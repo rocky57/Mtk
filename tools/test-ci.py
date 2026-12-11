@@ -4,6 +4,7 @@ import json, hashlib, subprocess, tempfile, os, sys, importlib.util, shutil
 from pathlib import Path
 r=Path(__file__).resolve().parents[1];p=r/'current/payload'
 subprocess.run([sys.executable,str(r/'tools/test-import.py')],check=True)
+subprocess.run([sys.executable,str(r/'tools/test-bootstrap.py')],check=True)
 for f in (r/'tools').glob('*.sh'):subprocess.run(['bash','-n',str(f)],check=True)
 for f in ('build-pd10.yml','build-recovery.yml'):
  s=(r/'.github/workflows'/f).read_text()
