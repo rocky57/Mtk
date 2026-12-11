@@ -1,0 +1,14 @@
+PD10 v31.2.5 - MT6620 STA compiler compatibility
+Base: v31.2.4 unified Manjaro. All non-WLAN driver code and toolchain unchanged.
+Evidence: build-v31.2-unified (3).log. vmlinux and in-tree modules linked;
+external MT6620 build failed in wlan_oid.c, wlan_lib.c, gl_init.c, assoc.c, swcr.c.
+- Kernel stddef header instead of host libc stddef.h.
+- Guard BOW-only FSM reference and P2P-only WSC association response callbacks;
+  disabled features remain disabled. No changes to normal station association.
+- Keep NL80211_TESTMODE disabled; no legacy testmode API registration in STA.
+- Inline all 12 original IEEE 802.11 rate initializers, no P2P header dependency.
+- Replace nonreproducible __DATE__/__TIME__ with pinned source revision.
+- Preserve compiler failure gates and keep-going diagnostics.
+Validation: source anchors checked against upstream pinned commit, host C fragment
+regression tests. ARM 5.19 full WLAN build, modpost, image and hardware not
+verified in this environment. No claim of working Wi-Fi or new hardware support.

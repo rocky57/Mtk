@@ -1,0 +1,17 @@
+config PD10_V29_POWER
+ bool "PD10 MT6575 power domains v29 (experimental)"
+ depends on OF && PM && MFD_SYSCON && ARM
+ select PM_GENERIC_DOMAINS
+config PD10_V29_M4U
+ bool "PD10 MT6575 four LARB M4U v29 (experimental private API)"
+ depends on OF && COMMON_CLK && HAS_DMA && ARM
+config PD10_V29_ALSA
+ bool "PD10 MT6575 ALSA DL1 (experimental)"
+ depends on OF && COMMON_CLK && SND=y && ARM
+ select SND_PCM
+config PD10_V29_SGX
+ tristate "PD10 MT6575 SGX platform identification (not acceleration)"
+ depends on OF && COMMON_CLK && ARM
+config PD10_V30_G2D
+ bool "PD10 MT6575 experimental G2D RGB565 accelerator"
+ depends on OF && COMMON_CLK && HAS_DMA && ARM

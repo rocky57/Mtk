@@ -1,0 +1,29 @@
+PD10 v30.23 - MT6620 vendor STA source-port candidate
+Base: v30.22 recovered byte for byte; original payload SHA256
+ a4e9ec051131abdaa5e679e1b407557571babff4973ef21dac6b1d3fcb44b02c
+
+- Source: MediaTek-Connectivity/mt6620 pinned commit
+  ebc1b2bf704c79438b277c673d411fc6258be6a6. Original license retained.
+- Direct Linux SDIO branch (037a:020a function 1, 256-byte block size),
+  original firmware protocol, MAC/MLME/RSN/key installation, TX/RX and
+  command/event logic retained. No Android 3.0 binary module is loaded.
+- Native request_firmware, cfg80211 5.19 STA API, scan completion,
+  association/disconnect/roam notifications, timer and netdev API,
+  bounded SDIO buffers, IRQ and failure cleanup. P2P/BOW/WMT reset,
+  Android early suspend and private vendor IOCTL not exposed.
+- 2.4 GHz STA only. WPA2 is the target; no claim of WPA3, AP, P2P or BT.
+- Optional original factory WLAN NVRAM captured read-only from stock or
+  PD10_WIFI_NVRAM=/path/to/WIFI. No invented TX power/calibration. Missing
+  board NVRAM means firmware defaults only; hardware behavior unverified.
+- Real cfg80211 kernel symbols generated before building the external
+  module. ARM ELF, exact vermagic, SDIO alias, MODPOST and symbol checks.
+  No unresolved-symbol bypass; no image if build/packing/verification fails.
+- Existing USB/SD/eMMC/charger and audio profile checks retained. No
+  flash or write to tablet/preloader. Keep previous images unchanged.
+- One-shot diagnostic HIF not embedded in native WLAN initramfs, to avoid
+  conflicting bindings and duplicate firmware. Original module is still
+  compiled for regression checks and saved separately in output.
+- Build-time and hardware status: source candidate; host API/anchor and
+  regression checks are not equivalent to actual ARM compilation or a
+  successful scan. Target compilation takes place on Manjaro. Actual
+  association, DHCP, packet transfer and audio must be checked on PD10.

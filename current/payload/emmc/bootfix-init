@@ -1,0 +1,112 @@
+#!/bin/busybox sh
+# External initramfs override for existing v32 BOOTIMG. Read-only rescue.
+export PATH=/bin:/sbin
+BB=/bin/busybox
+log(){ printf 'PD10 BOOTFIX: %s\n' "$*" >&2; [ ! -c /dev/kmsg ] || printf '<5>PD10 BOOTFIX: %s\n' "$*" >/dev/kmsg; }
+loaded(){ [ -d "/sys/module/$($BB echo "$1" | $BB tr - _)" ]; }
+load(){ loaded "$1" && return 0; mod=$1;shift; $BB timeout -s KILL 30 $BB insmod "/lib/pd10/$mod.ko" "$@"; }
+stop(){
+ log "STOP: $*"
+ load pd10-mt6575-display || :
+ # Do not let late deferred USB probe messages obscure the failure.
+ $BB dmesg -n 4 2>/dev/null || :
+ if [ -c /dev/tty0 ]; then
+  { printf '\nTabletOS v32 BOOTFIX (read-only)\n%s\n' "$*";
+    for f in /pd10-disk.info /pd10-read.info /pd10-attach.err /pd10-mount.err; do
+     if [ -s "$f" ]; then $BB cat "$f"; printf '\n'; fi
+    done
+    printf 'Recovery unchanged. No writes or formatting.\n'; } >/dev/tty0
+ fi
+ while :; do $BB sleep 15; done
+}
+$BB mount -t proc proc /proc || stop 'proc mount'
+$BB mount -t sysfs sysfs /sys || stop 'sysfs mount'
+$BB mount -t devtmpfs devtmpfs /dev || stop 'devtmpfs mount'
+load clk-mt6575-pd10 || stop 'clock provider'
+load gpio-mt6575-pd10 || stop 'GPIO provider'
+load pd10-extra-mmc wlan_runtime=1 emmc_state_rw=0 || stop 'eMMC host driver'
+find_emmc(){
+ found=''
+ for d in /sys/block/mmcblk*; do
+  [ -r "$d/device/type" ] && [ -r "$d/device/name" ] && [ -r "$d/size" ] || continue
+  name=${d##*/}; num=${name#mmcblk}
+  case "$num" in ''|*[!0-9]*) continue;; esac
+  [ "$($BB cat "$d/device/type")" = MMC ] || continue
+  [ "$($BB cat "$d/device/name")" = M4G1FB ] || continue
+  case "$($BB readlink -f "$d")" in */c1220000.mmc/*) ;; *) continue;; esac
+  case "$($BB cat "$d/size")" in 7606528|7634944) ;; *) continue;; esac
+  [ -b "/dev/${d##*/}" ] || continue
+  [ -z "$found" ] || return 2
+  found="/dev/${d##*/}"
+ done
+ [ -n "$found" ] || return 1
+ printf '%s\n' "$found"
+}
+i=0; disk=''
+while [ "$i" -lt 45 ]; do
+ disk=$(find_emmc); rc=$?
+ [ "$rc" != 2 ] || stop 'ambiguous internal storage'
+ [ "$rc" != 0 ] || break
+ i=$((i+1)); $BB sleep 1
+done
+[ -n "$disk" ] || stop 'verified eMMC did not enumerate'
+printf 'disk=%s, sectors=%s\n' "$disk" "$($BB cat /sys/block/${disk##*/}/size)" >/pd10-disk.info
+$BB blockdev --setro "$disk" || stop 'cannot set block device read-only'
+[ "$($BB blockdev --getro "$disk")" = 1 ] || stop 'read-only verification failed'
+# Read the exact, known physical USER sector; a wrong address is not a
+# reason to mount an arbitrary offset. Show the real error, including EIO.
+read_super(){
+ sector=$1
+ printf 'sector %s: ' "$sector" >>/pd10-read.info
+ if ! $BB timeout -s KILL 12 $BB dd if="$disk" of=/pd10-sector bs=512 skip="$sector" count=1 2>/pd10-dd.err; then
+  printf 'READ FAILED: ' >>/pd10-read.info; $BB cat /pd10-dd.err >>/pd10-read.info; return 2
+ fi
+ if [ "$($BB wc -c </pd10-sector)" -ne 512 ]; then printf 'SHORT READ\n' >>/pd10-read.info; return 2; fi
+ if [ "$($BB dd if=/pd10-sector bs=4 count=1 2>/dev/null)" = hsqs ]; then printf 'SquashFS magic OK\n' >>/pd10-read.info; return 0; fi
+ printf 'no SquashFS magic; first 16 bytes: ' >>/pd10-read.info
+ $BB od -An -tx1 -N16 /pd10-sector >>/pd10-read.info 2>/dev/null || printf '(hex dump unavailable)\n' >>/pd10-read.info
+ return 1
+}
+: >/pd10-read.info
+read_super 96032; read_rc=$?
+if [ "$read_rc" -ne 0 ]; then
+ if [ "$read_rc" = 2 ]; then stop 'eMMC read failed at correct SYSTEM offset (not a loop error)'; fi
+ if read_super 108320; then stop 'SYSTEM is 6 MiB too far into eMMC: check SP Flash Tool address mode'; fi
+ stop 'SYSTEM header missing at physical sector 96032; verify SP Flash Tool readback'
+fi
+# Same existing compiled stage helper, with its precise stderr saved.
+loop=$(/bin/pd10-stage attach "$disk" 2>/pd10-attach.err); attach_rc=$?
+mounted=0
+if [ "$attach_rc" = 0 ] && [ -b "$loop" ]; then
+ if $BB mount -t squashfs -o ro "$loop" /pd10-lower 2>/pd10-mount.err; then mounted=1; else
+  $BB losetup -d "$loop" 2>/dev/null || stop 'cannot detach failed read-only loop'
+ fi
+fi
+# A bounded physical partition with the exact stock geometry is an
+# independent read-only path. Do not trust its partition number alone.
+if [ "$mounted" = 0 ]; then
+ part=''
+ for d in /sys/block/${disk##*/}/${disk##*/}p*; do
+  [ -r "$d/start" ] && [ -r "$d/size" ] || continue
+  [ "$($BB cat "$d/start")" = 96032 ] && [ "$($BB cat "$d/size")" = 1048576 ] || continue
+  [ -b "/dev/${d##*/}" ] || continue
+  [ -z "$part" ] || stop 'ambiguous SYSTEM partition'
+  part="/dev/${d##*/}"
+ done
+ [ -n "$part" ] || stop 'loop attach/mount failed; exact stock partition unavailable'
+ $BB blockdev --setro "$part" || stop 'cannot make SYSTEM partition read-only'
+ [ "$($BB blockdev --getro "$part")" = 1 ] || stop 'partition read-only verification failed'
+ printf 'Direct partition fallback: %s\n' "$part" >>/pd10-read.info
+ $BB mount -t squashfs -o ro "$part" /pd10-lower 2>>/pd10-mount.err || stop 'direct SYSTEM mount also failed'
+fi
+[ -r /pd10-lower/etc/pd10-system-id ] && $BB cmp /pd10-lower/etc/pd10-system-id /pd10-system-id || stop 'BOOT and SYSTEM are from different builds'
+[ -x /pd10-lower/init ] && [ -x /pd10-lower/bin/busybox ] || stop 'SYSTEM missing init/busybox'
+# This diagnostic boot never writes to eMMC, even if mounting succeeds.
+PD10_EMMC_STATE=ram
+$BB mount -t tmpfs -o size=64m,mode=0755 tmpfs /pd10-state || stop 'RAM write layer'
+$BB mkdir -p /pd10-state/upper /pd10-state/work || stop 'overlay directories'
+$BB mount -t overlay -o lowerdir=/pd10-lower,upperdir=/pd10-state/upper,workdir=/pd10-state/work,index=off overlay /pd10-root || stop 'overlay mount'
+for d in dev proc sys; do [ -d "/pd10-root/$d" ] || stop "SYSTEM missing $d"; done
+export PD10_EMMC_STATE
+log "SYSTEM mounted from $disk, state=ram (BOOTFIX)"
+exec /bin/pd10-stage switch

@@ -1,0 +1,13 @@
+PD10 v31.2.6 - MT6620 WMT reset ownership dependency
+Based on v31.2.5 and build-v31.2-unified (4).log.
+Observed target build: Linux ARM vmlinux compiled, all WLAN objects compiled,
+LD [M] wlan_mt6620.o succeeded; MODPOST failed on fgIsResetting only.
+Pinned upstream nic/nic_pwr_mgt.c declares and reads this flag unconditionally;
+gl_rst.c defines it but is deliberately excluded in the native STA profile
+(CFG_CHIP_RESET_SUPPORT=0). Guard both declaration and ownership abort clause
+with the actual feature flag. Keep card-removed, bus-access-failed and timeout
+checks intact, and keep the reset check in builds with reset support enabled.
+No dummy global, no ignored MODPOST failure, no new WMT interface or flags.
+Added isolated host C compile/link and ownership decision regression checks.
+Unchanged kernel, toolchain/container tags, source pin, output path, other drivers.
+Full ARM module, final image, size and tablet operation require local build/test.

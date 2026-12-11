@@ -1,0 +1,66 @@
+{
+  "files": {
+    "drivers/clk/mediatek/clk-mt6575-pd10.c": {
+      "previous": "89295f1823922f4b28ff2439e77ab391376ea27ec427aa05d836dcf4845fd7d7",
+      "new": null
+    },
+    "drivers/regulator/regulator-mt6329-pd10.c": {
+      "previous": "eeca4af7793a1524685f33b9caebae804ce79f71512d18f695633820da038d54",
+      "new": null
+    },
+    "drivers/mmc/host/pd10-msdc-pio.c": {
+      "previous": "f17b5a6c12b74e1ebd7a9253975f1d8f3c56ba0b10b0026e8da2d58cc17f85de",
+      "new": "pd10-msdc-pio.c"
+    },
+    "drivers/input/touchscreen/pd10-gt827.c": {
+      "previous": "6901bd822f7f11dd4b9a9224a7afad17da730b8786d4dddba3a68b23871c649c",
+      "new": null
+    },
+    "arch/arm/boot/dts/pd10-common.dtsi": {
+      "previous": "abbec344f97afbda66a8151a592dfd5eb0dabb04782e60a08f50c42e5e92e4e0",
+      "new": "pd10-common.dtsi"
+    },
+    "arch/arm/boot/dts/pd10-display.dts": {
+      "previous": "00cc2cfc1f2e8174fe28f2e32725c8f43321cf9d4588ac9753de73045051a08d",
+      "new": null
+    },
+    "arch/arm/boot/dts/pd10-safe.dts": {
+      "previous": "5329e4148b59cc08dde319e496327ac15e2c681a3e01c2cec79a2828b5cd2dbf",
+      "new": null
+    },
+    "drivers/soc/mediatek/pd10-v29/Makefile": {
+      "previous": "158a70f4db7fec944eeafcb46af6892306ca36c64c47be62717a286093b13b29",
+      "new": null
+    },
+    "drivers/soc/mediatek/pd10-v29/pd10-g2d-v30.c": {
+      "previous": "e98588bac5a1f47f860e04e9888ef93460a46c74263147f0687dfb792fcbb78f",
+      "new": null
+    },
+    "drivers/soc/mediatek/pd10-v29/pd10-g2d-v30.h": {
+      "previous": "b218c249a1ef02ca21713eb692c9a6ca21c7f895468ebae6597f5b814ec3c712",
+      "new": null
+    },
+    "arch/arm/boot/dts/pd10-home-cpu.dts": {
+      "previous": "d6f9619fa62c26db1bfc931185f19930118744a6ac339e4c7079259241ca016d",
+      "new": null
+    },
+    "arch/arm/boot/dts/pd10-home.dts": {
+      "previous": "7fae999162581d1c3ad715809fb9411be8a8e5c5afefe6e5bb028eab9ff4ffac",
+      "new": null
+    },
+    "arch/arm/boot/dts/pd10-sgx.dts": {
+      "previous": "c85e22f5f969af3cf0f58d6f2e16aab84f4d8fcab26062b13adc12caae4078b9",
+      "new": null
+    },
+    "arch/arm/boot/dts/pd10-graphics-clocks.dtsi": {
+      "previous": "16d058d630874605d40f1c2cb59ae6281f6aa3aa09b82cfcf81f69ba29df6be9",
+      "new": null
+    },
+    "drivers/gpio/gpio-mt6575-pd10.c": {
+      "previous": "988810e1d2707c1a5aa9482fe37f772836e88ae26e7208e216fb1f6ad13a0155",
+      "new": "gpio-mt6575-pd10.c"
+    }
+  },
+  "prev_init": "c9b55c0f4420b89bf2687e6d701c9ebce5387fb74bb69055809a6392507a7cb2",
+  "revision": "9f81a055d2ba4b3d8d99e91f4cf8d2a0ba3c40ce"
+}

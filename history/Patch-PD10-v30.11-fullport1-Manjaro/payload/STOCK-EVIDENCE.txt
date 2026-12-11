@@ -1,0 +1,12 @@
+PD10 stock.raw sha256: 57772d685f7e03e9a628ae7ad3c470f8500963ff1e8d99b46270e6c74abdaeb2
+Stock storage report: mmcblk0 M4G1FB MMC, 7606528 sectors, two boot partitions; mtk-sd.0 f1220000. SDIO mtk-sd.3 f1240000. External SD mtk-sd.1 unchanged.
+Stock platform_device pdata pointer at +0x50: c0634780 -> c065794c id0; c0634858 -> c065798c id1; c0634930 -> c06579cc id3.
+msdc0_hw: 01 01 01 00 00 00 00 00 c0 00 00 00 08 00 00 00 (source1, falling/falling, drive0, flags0xc0, 8 pins).
+msdc3_hw: 01 01 01 04 04 04 00 00 90 10 00 00 04 00 00 00 (source1, falling/falling, drive4, flags0x1090, 4 pins; callbacks EINT and PM).
+msdc_select_clksrc c0331220: ECO>3 per-host selector shift array [0,3,5,7] at c04f48b0; source table at c04f48b4 [197000001,197000000,192000000,0]. E1 shared mux not changed. msdc_clksrc_onoff c03327d0: PERI gate id+15. No independent host3 combo power sequence implemented.
+Camera board record i2c_devs1 c002c9d8, board_init c000d780..84 registers bus1. iReadRegI2C c038da7c shifts 8-bit address >>1. OV2659_read_cmos_sensor c038de18 uses 0x60; OV2659Open c038ee64 reads 0x300a/b, expects 0x2656. OV7675_read_cmos_sensor c03905f4 uses 0x42; OV7675Open c03912ec reads 0x0a/b, expects 0x7673. Camera rails and MCLK not yet implemented; no sensor presence claim until actual read.
+Stock IRQ report: isp 46, jpeg_driver 48, MT6575_Vcodec 113/114, SGX ISR 120. Built-in symbols jpeg_drv_dec_*; camera sensor symbols listed above. mt_bt_power_on/off are logging stubs; combo firmware transport needs separate identification. SGX v30 hung; no SGX MMIO in this lab.
+Reference (pinned, different board): https://github.com/Demeterp/w732_kernel_src/tree/7fc283d1e0b00d51748c824ed7f311609211d8fe/mediatek/platform/mt6575/kernel/drivers
+Upstream Linux v5.19 camera sensor driver: drivers/media/i2c/ov2659.c; OV7670 not necessarily OV7675-compatible.
+Reference MT6620 combo/WMT/STP (chip identity not confirmed on PD10): https://github.com/MediaTek-Connectivity/mt6620/tree/master/kernel/drivers/staging/mtk_wcn_combo
+JPEG: jpeg_drv_6575_dec.c and jpeg_drv_6575_reg.h; video: videocodec/codec; SGX: gpu/pvr/services4/system/mt6575. These sources are evidence, not copied/compiled or asserted compatible.

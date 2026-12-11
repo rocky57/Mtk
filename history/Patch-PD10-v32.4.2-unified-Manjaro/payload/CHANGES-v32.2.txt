@@ -1,0 +1,13 @@
+PD10 v32.2 - hardware log regression fixes (2026-12-10)
+Source: PD10-USB-20261210-231853.log: WMT HVR=8a11 ROM=8a10; CMD6 width
+switch -EILSEQ and CMD18 DMA -EILSEQ; unable to read partition table.
+Prior logs 095712, 100641, 104215, 104341 show 512-byte PIO reads PASS.
+WMT E4 is explicitly mapped to E3 patch according to mt6620_info_table in
+MediaTek-Connectivity/mt6620 ebc1b2bf704c79438b277c673d411fc6258be6a6
+common/core/wmt_ic_6620.c, lines 543-558. E4 uses normal WLAN firmware.
+Retain actual HVR 8a11 through PID1 to WLAN module; check canonical E3 header.
+Default eMMC 1-bit PIO, no DMA, single-block at <=1 MHz. Separate opt-in
+PD10_EMMC_DMA=1 from unchanged SDIO PD10_MSDC_DMA=1. Wide mode remains opt-in.
+Do not claim correction of the underlying wide/DMA CRC failure.
+Retain v32.1 bounded scratch/state writes and ext4 overlay. Full-sector reads,
+write probe, normal boot, Wi-Fi association and audible playback unverified.

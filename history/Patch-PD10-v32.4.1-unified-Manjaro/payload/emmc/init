@@ -1,0 +1,85 @@
+#!/bin/busybox sh
+# Minimal PD10 stage0: immutable SYSTEM, bounded verified persistent state.
+export PATH=/bin:/sbin
+BB=/bin/busybox
+log(){ printf 'PD10 v32.3 stage0: %s\n' "$*" >&2; [ ! -c /dev/kmsg ] || printf '<5>PD10 v32.3 stage0: %s\n' "$*" >/dev/kmsg; }
+loaded(){ [ -d "/sys/module/$($BB echo "$1" | $BB tr - _)" ]; }
+load(){ loaded "$1" && return 0; mod=$1;shift; $BB timeout -s KILL 30 $BB insmod "/lib/pd10/$mod.ko" "$@"; }
+stop(){
+ log "STOP: $*; original recovery remains available"
+ load pd10-mt6575-display || :
+ if [ -c /dev/tty0 ]; then printf '\nTabletOS v32: BOOT FAILED\n%s\nReboot to existing Recovery. No automatic formatting.\n' "$*" >/dev/tty0; fi
+ while :; do $BB sleep 15; done
+}
+$BB mount -t proc proc /proc || stop 'proc mount'
+$BB mount -t sysfs sysfs /sys || stop 'sysfs mount'
+$BB mount -t devtmpfs devtmpfs /dev || stop 'devtmpfs mount'
+load clk-mt6575-pd10 || stop 'clock provider'
+load gpio-mt6575-pd10 || stop 'GPIO provider'
+load pd10-extra-mmc wlan_runtime=1 emmc_state_rw=1 || stop 'eMMC host driver'
+# Do not assume mmcblk0: the SD card can be enumerated first or second.
+find_emmc(){
+ found=''
+ for d in /sys/block/mmcblk*; do
+  [ -r "$d/device/type" ] && [ -r "$d/device/name" ] && [ -r "$d/size" ] || continue
+  name=${d##*/}; num=${name#mmcblk}
+  case "$num" in ''|*[!0-9]*) continue;; esac
+  [ "$($BB cat "$d/device/type")" = MMC ] || continue
+  [ "$($BB cat "$d/device/name")" = M4G1FB ] || continue
+  case "$($BB readlink -f "$d")" in */c1220000.mmc/*) ;; *) continue;; esac
+  case "$($BB cat "$d/size")" in 7606528|7634944) ;; *) continue;; esac
+  [ -b "/dev/${d##*/}" ] || continue
+  [ -z "$found" ] || return 2
+  found="/dev/${d##*/}"
+ done
+ [ -n "$found" ] || return 1
+ printf '%s\n' "$found"
+}
+i=0; disk=''
+while [ "$i" -lt 45 ]; do
+ disk=$(find_emmc); rc=$?
+ [ "$rc" != 2 ] || stop 'ambiguous internal storage'
+ [ "$rc" != 0 ] || break
+ i=$((i+1)); $BB sleep 1
+done
+[ -n "$disk" ] || stop 'verified eMMC did not enumerate'
+log "eMMC detected: $disk; verifying read of SYSTEM before writes"
+$BB blockdev --setro "$disk" || stop 'cannot set block device read-only'
+loop=$(/bin/pd10-stage attach "$disk") || stop 'wrong/missing SYSTEM image or loop setup failed'
+$BB mount -t squashfs -o ro "$loop" /pd10-lower || stop 'cannot mount SYSTEM SquashFS'
+[ -r /pd10-lower/etc/pd10-system-id ] && $BB cmp /pd10-lower/etc/pd10-system-id /pd10-system-id || stop 'BOOT and SYSTEM are from different builds'
+[ -x /pd10-lower/init ] && [ -x /pd10-lower/bin/busybox ] || stop 'SYSTEM missing init/busybox'
+# Root image identity verified before enabling any physical write.
+state_loop=''
+PD10_EMMC_STATE=ram
+# Recovery-style override, useful if persistent state becomes unusable.
+case " $($BB cat /proc/cmdline) " in
+ *' pd10.state=ram '*) log 'RAM state explicitly requested';;
+ *)
+  state_loop=$(/bin/pd10-stage attach-state "$disk") || state_loop=''
+  if [ -n "$state_loop" ]; then
+   if $BB mount -t ext4 -o rw,noatime,nodiscard,errors=remount-ro "$state_loop" /pd10-state &&
+      $BB awk '$2=="/pd10-state" && $3=="ext4" && $4 ~ /^rw(,|$)/ {ok=1} END{exit !ok}' /proc/mounts &&
+      $BB mkdir -p /pd10-state/upper /pd10-state/work &&
+      $BB mount -t overlay -o lowerdir=/pd10-lower,upperdir=/pd10-state/upper,workdir=/pd10-state/work,index=off overlay /pd10-root; then
+    PD10_EMMC_STATE=rw
+   else
+    log 'Persistent overlay failed; retaining state for later recovery'
+    # Never format/reinitialize an existing state filesystem on the device.
+    if $BB awk '$2=="/pd10-state"{found=1} END{exit !found}' /proc/mounts; then
+     $BB umount /pd10-state || stop 'cannot unmount failed state'
+    fi
+    $BB losetup -d "$state_loop" || stop 'cannot detach failed state loop'
+   fi
+  fi;;
+esac
+if [ "$PD10_EMMC_STATE" != rw ]; then
+ $BB blockdev --setro "$disk" || stop 'cannot restore eMMC read-only'
+ $BB mount -t tmpfs -o size=64m,mode=0755 tmpfs /pd10-state || stop 'RAM write layer'
+ $BB mkdir -p /pd10-state/upper /pd10-state/work || stop 'overlay directories'
+ $BB mount -t overlay -o lowerdir=/pd10-lower,upperdir=/pd10-state/upper,workdir=/pd10-state/work,index=off overlay /pd10-root || stop 'overlay mount'
+fi
+for d in dev proc sys; do [ -d "/pd10-root/$d" ] || stop "SYSTEM missing $d"; done
+export PD10_EMMC_STATE
+log "SYSTEM mounted from $disk, state=$PD10_EMMC_STATE (rw=persistent; ram=volatile)"
+exec /bin/pd10-stage switch

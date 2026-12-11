@@ -1,0 +1,12 @@
+PD10 v32.0 experimental eMMC installation candidate
+Base: v31.2.7; same source revisions, toolchain images, patch cache and hardware driver code.
+- Full verified runtime CPIO staged separately and converted on Manjaro to raw gzip SquashFS.
+- BOOTIMG retains original legacy layout and 6 MiB check, converts ramdisk MTK name to ROOTFS and recalculates Android SHA1; minimal embedded stage0.
+- Built-in loop, SquashFS/zlib, tmpfs/xattrs and overlayfs; no dependencies on rootfs modules for mount.
+- Exact stock Android physical sector/length mapping, matching only internal controller and card.
+- No eMMC write support added; read-only bounded loop plus volatile overlay.
+- Full runtime PID1 skips only pre-mounted virtual filesystems and previously loaded modules.
+- Both flash images verified against one archive identifier; full extracted SquashFS compared to CPIO.
+- Prior Recovery and Android partition table untouched by builder; manual flash only SYSTEM and BOOTIMG.
+- Host requires squashfs-tools (Manjaro pacman); no new Podman toolchain.
+- Not hardware-validated. Normal boot and multi-block eMMC read remain experimental.

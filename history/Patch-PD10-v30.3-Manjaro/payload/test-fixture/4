@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/* Experimental PD10 bring-up, derived from upstream MT6577 platform. */
+#include "mt6577.dtsi"
+/ {
+    model = "FreeLander PD10 / yecon75_tb_ics (experimental)";
+    compatible = "yecon,pd10", "mediatek,mt6575", "mediatek,mt6577";
+    aliases { serial0 = &uart0; serial1 = &uart1; serial2 = &uart2; serial3 = &uart3; };
+    chosen {
+        #address-cells = <1>;
+        #size-cells = <1>;
+        ranges;
+        stdout-path = "serial3:921600n8";
+        bootargs = "console=tty0 console=ttyS3,921600n8 earlycon=uart8250,mmio32,0xc100c000 maxcpus=1 nosmp clk_ignore_unused loglevel=8 ignore_loglevel rdinit=/init rodata=off nohlt nohz=off highres=off fbcon=map:0 fbcon=nodefer consoleblank=0 initcall_debug pd10.mode=normal";
+    };
+    cpus {
+        /delete-property/ enable-method;
+        /delete-node/ cpu@1;
+    };
+    /* Stock /proc/iomem: 01600000-1f5fffff, inclusive. */
+    memory@1600000 { device_type = "memory"; reg = <0x01600000 0x1e000000>; };
+    reserved-memory {
+        /* Within verified normal RAM, away from kernel load and framebuffer.
+         * Survives only a reset which does not clear DRAM. */
+        ramoops@1f500000 {
+            compatible = "ramoops";
+            reg = <0x1f500000 0x00100000>;
+            record-size = <0x20000>;
+            console-size = <0x40000>;
+            pmsg-size = <0x20000>;
+            no-map;
+        };
+        /* Stock Android reserved 1f600000-1fffffff for mtkfb. */
+        pd10_display: framebuffer-reservation@1f600000 {
+            reg = <0x1f600000 0x00a00000>;
+            no-map;
+        };
+    };
+    /* Experimental platform foundation: only SD + PMIC I2C2 active.
+     * Drivers are modules loaded from PID1 after diagnostic setup. */
+    pd10_clk: clock-controller@c100000c {
+        compatible = "yecon,pd10-mt6575-clocks";
+        reg = <0xc100000c 0x8>, <0xc00071c0 0x4>, <0xc2080000 0x2c>, <0xc0006210 0x4>, <0xc0006520 0x4>, <0xf8000000 0x10>, <0xc0007180 0x2>, <0xc0007b0c 0x2>, <0xc1003000 0x80>, <0xc00071e0 0x2>, <0xc0001000 0x10>, <0xc0007160 0x2>;
+        reg-names = "peri", "wpll", "mmsys1", "mm1-power", "power-status", "chip-id", "mdpll", "mm-mux", "rtc", "audpll", "top-mux", "upll";
+        #clock-cells = <1>;
+    };
+    pd10_gpio: gpio@c0005000 {
+        compatible = "yecon,pd10-mt6575-gpio";
+        reg = <0xc0005000 0x1000>;
+        gpio-controller;
+        #gpio-cells = <2>;
+        gpio-ranges = <&pd10_gpio 0 0 232>;
+        panel_pwm_pins: panel-pwm-pins { pins = "gpio19", "gpio21"; function = "mode1"; };
+        touch_irq_pin: touch-irq-pin { pins = "gpio75"; function = "mode1"; bias-disable; input-enable; };
+    };
+    pd10_i2c: i2c@c1014000 {
+        compatible = "yecon,pd10-mt6575-i2c2";
+        reg = <0xc1014000 0x100>;
+        #address-cells = <1>;
+        #size-cells = <0>;
+        clocks = <&pd10_clk 30>;
+        pmic@60 {
+            compatible = "yecon,pd10-mt6329-sd";
+            reg = <0x60>;
+            regulators {
+                vmch: vmch { regulator-name = "pd10-vmch"; regulator-min-microvolt = <3300000>; regulator-max-microvolt = <3300000>; };
+                vgp: vgp { regulator-name = "pd10-vgp"; regulator-min-microvolt = <3300000>; regulator-max-microvolt = <3300000>; };
+                vgp2: vgp2 { regulator-name = "pd10-vgp2-touch"; regulator-min-microvolt = <3000000>; regulator-max-microvolt = <3000000>; };
+                vusb: vusb { regulator-name = "pd10-vusb"; regulator-min-microvolt = <3300000>; regulator-max-microvolt = <3300000>; };
+            };
+        };
+    };
+    mmc@c1230000 {
+        compatible = "yecon,pd10-msdc1-pio";
+        reg = <0xc1230000 0x108>;
+        clocks = <&pd10_clk 16>;
+        clock-names = "source";
+        vmmc-supply = <&vmch>;
+        vqmmc-supply = <&vgp>;
+        bus-width = <4>;
+        status = "okay";
+    };
+    /delete-node/ pmu;
+    /delete-node/ hardware-id@f8000000;
+};
+&twd { status = "disabled"; };
+&rng { status = "disabled"; };
+&uart0 { status = "disabled"; };
+&uart1 { status = "disabled"; };
+&uart2 { status = "disabled"; };
+&uart3 { status = "okay"; };

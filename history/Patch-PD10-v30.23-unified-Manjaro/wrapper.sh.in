@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# TabletOS Nano PD10 v30.23-unified - native MT6620 STA source port candidate; exact target ARM build required.
+set -Eeuo pipefail
+umask 077
+usage() { echo 'Usage: bash Patch-PD10-v30.23-unified-Manjaro.sh [completed-v30.11-build-directory | --self-test]'; }
+[[ $# -le 1 ]] || { usage; exit 2; }
+case ${1:-} in --help|-h) usage; echo 'Optional: PD10_USB_SPEED=high (experimental), PD10_STOCK_AUDIO=/path/to/active-capture, PD10_AUDIO_NATIVE=0 (no native audio), PD10_MT6620_SOURCE=/path/to/pinned-git-repo, PD10_WIFI_NVRAM=/path/to/stock-WIFI'; exit 0;; esac
+usb_speed=${PD10_USB_SPEED:-full}; wlan=1
+[[ "$usb_speed" == full || "$usb_speed" == high ]] || { echo 'PD10_USB_SPEED must be full or high' >&2; exit 2; }
+[[ "$wlan" == 0 || "$wlan" == 1 ]] || { echo 'PD10_WLAN_STACK must be 0 or 1' >&2; exit 2; }
+audio_native=${PD10_AUDIO_NATIVE:-1}; wlan_native=1
+[[ "$audio_native" == 0 || "$audio_native" == 1 ]] || { echo 'PD10_AUDIO_NATIVE must be 0 or 1' >&2; exit 2; }
+tmp=$(mktemp -d); trap 'rm -rf -- "$tmp"' EXIT
+base64 -d >"$tmp/payload.tar.gz" <<'PD10_UNIFIED_PAYLOAD'
+__MTK_PAYLOAD_BASE64__
+PD10_UNIFIED_PAYLOAD
+printf '%s  %s\n' '__MTK_PAYLOAD_SHA256__' "$tmp/payload.tar.gz" | sha256sum -c -
+mkdir "$tmp/payload"; tar -xzf "$tmp/payload.tar.gz" -C "$tmp/payload"
+payload=$tmp/payload
+if [[ ${1:-} == --self-test ]]; then
+ python3 "$payload/test.py"; bash -n "$payload/rebuild.sh"; sh -n "$payload/init"; sh -n "$payload/usb-storage.sh"; sh -n "$payload/media-worker.sh"; bash -n "$payload/Capture-PD10-Stock-FullPort.sh"; bash -n "$payload/network/build-wifi.sh"; bash -n "$payload/network/kernel-network.sh"; sh -n "$payload/network/wifi-service.sh"; sh -n "$payload/network/dhcp-event.sh"
+ bash -n "$payload/native/Capture-Active-Audio.sh"; python3 "$payload/network/mt6620/test-port.py"; echo 'PASS: embedded payload integrity, unified build tests and syntax; not a target ARM build.'; exit 0
+fi
+if [[ $(id -u) == 0 ]]; then echo 'Run as regular user, not sudo/root.' >&2; exit 1; fi
+valid() { [[ -s "$1/out-v30.11/SHA256SUMS" && -s "$1/out-v30.11/zImage" && -s "$1/patch-v30.11/init" && -s "$1/linux/vmlinux" && -s "$1/linux/Module.symvers" && -s "$1/linux/.config" && -s "$1/rootfs.list" ]] && grep -qx 'CONFIG_LOCALVERSION="-tabletos-nano-pd10-v29.2"' "$1/linux/.config"; }
+if [[ $# == 1 ]]; then work=$(cd "$1" && pwd -P)
+elif valid "$PWD"; then work=$PWD
+else
+ work=''; newest=-1; scriptdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+ for root in "$PWD" "$scriptdir" "$HOME"; do
+  while IFS= read -r -d '' candidate; do
+   valid "$candidate" || continue; stamp=$(stat -c %Y "$candidate/out-v30.11/zImage")
+   if (( stamp > newest )); then work=$candidate; newest=$stamp; fi
+  done < <(find "$root" -maxdepth 5 -type d -name 'TabletOS-Nano-PD10-v29.2-*' -print0 -prune 2>/dev/null || :)
+ done
+fi
+if [[ -z "$work" ]] || ! valid "$work"; then echo 'Completed v30.11 build required. Run the existing v30.11 patch first, or pass its build directory.' >&2; exit 1; fi
+work=$(cd "$work" && pwd -P)
+command -v flock >/dev/null || { echo 'flock (util-linux) is required.' >&2; exit 1; }
+exec 9>"$work/.pd10-patch.lock"; flock -n 9 || { echo 'Another patch build is already running.' >&2; exit 1; }
+p="$work/patch-v30.23-unified"; mkdir -p "$p"
+while IFS= read -r -d '' f; do name=${f#"$payload/"}; mkdir -p "$(dirname "$p/$name")"; cmp -s "$f" "$p/$name" || cp "$f" "$p/$name"; done < <(find "$payload" -type f -print0)
+if ! bash "$p/network/mt6620/fetch.sh" "$p" 2>&1 | tee "$work/build-v30.23-wlan-source.log"; then
+ echo "MT6620 source preparation failed; see $work/build-v30.23-wlan-source.log. Prior images retained." >&2
+ exit 1
+fi
+if [[ ! -s "$p/native/last-profile-path" && -s "$work/patch-v30.22-unified/native/last-profile-path" ]]; then
+ cp "$work/patch-v30.22-unified/native/last-profile-path" "$p/native/last-profile-path"
+fi
+if [[ ! -s "$p/native/pd10-wifi-nvram.bin" && -s "$work/patch-v30.22-unified/native/pd10-wifi-nvram.bin" ]]; then
+ install -m 0600 "$work/patch-v30.22-unified/native/pd10-wifi-nvram.bin" "$p/native/pd10-wifi-nvram.bin"
+fi
+if [[ "$audio_native" == 1 ]]; then
+ capture=${PD10_STOCK_AUDIO:-}
+ if [[ -z "$capture" && -s "$p/native/last-profile-path" ]]; then
+  IFS= read -r capture < "$p/native/last-profile-path" || capture=''
+  if [[ -n "$capture" ]] && ! python3 "$p/native/audio-profile.py" "$capture" "$p/module"; then capture=''; fi
+ fi
+ if [[ -z "$capture" ]]; then
+  capture=$(mktemp -d "$work/pd10-active-audio-XXXXXXXX")
+  bash "$p/native/Capture-Active-Audio.sh" "$capture"
+ fi
+ capture=$(cd "$capture" && pwd -P)
+ python3 "$p/native/audio-profile.py" "$capture" "$p/module" || { echo 'Active stock PCM profile required; no new image published.' >&2; exit 1; }
+ printf '%s\n' "$capture" > "$p/native/last-profile-path"
+else
+ rm -f "$p/module/pd10-audio-profile-regs.h"
+fi
+if ! command -v podman >/dev/null; then sudo pacman -S --needed podman; fi
+image=localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3
+if ! podman image exists "$image"; then
+ toolchain_log="$work/build-v30.23-toolchain.log"
+ if ! podman build -t "$image" -f "$payload/Dockerfile" "$payload" 2>&1 | tee "$toolchain_log"; then
+  echo "Toolchain build failed; send $toolchain_log. Prior published images retained." >&2
+  exit 1
+ fi
+fi
+if [[ "$wlan" == 1 ]]; then
+ echo 'Mandatory WLAN userspace and native MT6620 source build enabled.' 
+ wlan_image=localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3-wlan-v1
+ if ! podman image exists "$wlan_image"; then
+  if ! podman build --pull=never -t "$wlan_image" -f "$payload/Dockerfile.wlan" "$payload" 2>&1 | tee "$work/build-v30.23-wlan-toolchain.log"; then
+   echo 'Required WLAN toolchain failed. No prior image changed.' >&2; exit 1
+  fi
+ fi
+ image=$wlan_image
+fi
+jobs=${JOBS:-4}; [[ "$jobs" =~ ^[1-9][0-9]*$ ]]
+set +e
+podman run --rm --network none --volume "$work:/work:rw" --workdir /work --env "JOBS=$jobs" --env "PD10_USB_SPEED=$usb_speed" --env "PD10_WLAN_STACK=$wlan" --env "PD10_AUDIO_NATIVE=$audio_native" --env "PD10_WLAN_NATIVE=$wlan_native" "$image" bash /work/patch-v30.23-unified/rebuild.sh 2>&1 | tee "$work/build-v30.23-unified.log"
+status=${PIPESTATUS[0]}; set -e
+(( status == 0 )) || { echo "Failed; send $work/build-v30.23-unified.log. Prior published images retained." >&2; exit "$status"; }
+(cd "$work/out-v30.23-unified"; sha256sum -c SHA256SUMS)
+echo "UNIFIED: $work/out-v30.23-unified"
+echo "  recovery-pd10-nano-v30.23-unified-home-EXPERIMENTAL.img"
+echo "USB policy=$usb_speed; native audio=$audio_native; WLAN stack=$wlan; built WLAN module=$wlan_native"
+echo 'Development candidate: exact-target ARM module build and image checks passed; no hardware WLAN or audio validation.'

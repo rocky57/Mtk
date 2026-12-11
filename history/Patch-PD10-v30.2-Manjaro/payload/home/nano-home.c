@@ -1,0 +1,179 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+#define _POSIX_C_SOURCE 200809L
+#include <errno.h>
+#include <dirent.h>
+#include <linux/input.h>
+#include <poll.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <linux/fb.h>
+#include <linux/kd.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <time.h>
+#include <unistd.h>
+#include "../g2d/pd10-g2d-v30.h"
+#include "glyphs.h"
+#define W 1024
+#define H 600
+static uint16_t pixels[W*H], overlay[W*H], area[W*H];
+#define PHOTO_DIR "/mnt/logcard/TabletOS-photos"
+#define MAX_PHOTOS 128
+static uint16_t photo[W*H];
+static char files[MAX_PHOTOS][256];
+static unsigned count=0,index_photo=0;
+static int have_photo=0, photo_mode=0, force_day=0, touch_fd=-1;
+static int gpu=-1; static unsigned int caps=0; static volatile sig_atomic_t stop;
+static uint16_t rgb(unsigned r,unsigned g,unsigned b){return (uint16_t)(((r>>3)<<11)|((g>>2)<<5)|(b>>3));}
+static void rect(int x,int y,int w,int h,uint16_t c){for(int j=y;j<y+h;j++)for(int i=x;i<x+w;i++)if(i>=0&&i<W&&j>=0&&j<H)pixels[j*W+i]=c;}
+static uint16_t blend565(uint16_t s,uint16_t d,unsigned a);
+static void text(int x,int y,const char *s,int scale,uint16_t c){
+ int w=10*scale,h=17*scale;
+ for(;*s;s++,x+=w){
+  unsigned char ch=(unsigned char)*s;const unsigned char *g;
+  if(ch<32||ch>126)ch='?';
+  if(scale==1)g=glyph_small[ch-32];else if(scale==2)g=glyph_medium[ch-32];
+  else {const char *digits="0123456789:-";const char *p=strchr(digits,ch);if(!p)continue;
+   g=scale==9?glyph_clock[p-digits]:glyph_night[p-digits];}
+  for(int j=0;j<h;j++)for(int i=0;i<w;i++){unsigned a=g[j*w+i];
+   if(a&&x+i>=0&&x+i<W&&y+j>=0&&y+j<H){uint16_t *d=&pixels[(y+j)*W+x+i];*d=blend565(c,*d,a);}}
+ }
+}
+static uint16_t blend565(uint16_t s,uint16_t d,unsigned a){unsigned b=255-a;unsigned r=(((s>>11)*a+(d>>11)*b+127)/255);unsigned g=((((s>>5)&63)*a+((d>>5)&63)*b+127)/255);unsigned z=(((s&31)*a+(d&31)*b+127)/255);return (uint16_t)((r<<11)|(g<<5)|z);}
+static int inside(int x,int y,int w,int h){
+ const int r=18;int cx=x<r?r-x:x>=w-r?x-(w-r-1):0;int cy=y<r?r-y:y>=h-r?y-(h-r-1):0;
+ return cx*cx+cy*cy<=r*r;
+}
+static void panel(int x,int y,int w,int h,uint16_t color,unsigned alpha){
+ size_t n=(size_t)w*h;int done=0;
+ if(gpu>=0&&(caps&PD10_G2D_BLEND)) {
+  for(int j=0;j<h;j++)memcpy(area+j*w,pixels+(y+j)*W+x,w*2);
+  for(size_t i=0;i<n;i++)overlay[i]=color;
+  struct pd10_g2d_job job={PD10_G2D_BLEND,w,h,alpha,(uintptr_t)overlay,(uintptr_t)area};
+  if(ioctl(gpu,PD10_G2D_RUN,&job)==0){for(int j=0;j<h;j++)for(int i=0;i<w;i++)if(inside(i,j,w,h))pixels[(y+j)*W+x+i]=area[j*w+i];done=1;}
+  else {caps=0;fprintf(stderr,"G2D failure: CPU fallback\n");}
+ }
+ if(!done)for(int j=y;j<y+h;j++)for(int i=x;i<x+w;i++)if(inside(i-x,j-y,w,h))pixels[j*W+i]=blend565(color,pixels[j*W+i],alpha);
+}
+static int cmp_names(const void *a,const void *b){return strcmp(a,b);}
+static void scan_photos(void){
+ DIR *d=opendir(PHOTO_DIR);struct dirent *e;
+ if(!d)return;
+ while(count<MAX_PHOTOS&&(e=readdir(d))){size_t n=strlen(e->d_name);
+  if(n<5||n>=sizeof(files[0])||strcmp(e->d_name+n-4,".ppm"))continue;
+  memcpy(files[count++],e->d_name,n+1);
+ }
+ closedir(d);qsort(files,count,sizeof(files[0]),cmp_names);
+}
+static int read_photo(const char *path){
+ int fd=open(path,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK); if(fd<0)return 0;
+ struct stat st; const char hdr[]="P6\n1024 600\n255\n";
+ if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size!=(off_t)(sizeof(hdr)-1+W*H*3)){close(fd);return 0;}
+ FILE *f=fdopen(fd,"rb");if(!f){close(fd);return 0;}
+ char head[sizeof(hdr)-1];unsigned char row[W*3];
+ if(fread(head,1,sizeof(head),f)!=sizeof(head)||memcmp(head,hdr,sizeof(head))){fclose(f);return 0;}
+ for(int y=0;y<H;y++){
+  if(fread(row,1,sizeof(row),f)!=sizeof(row)){fclose(f);return 0;}
+  for(int x=0;x<W;x++)photo[y*W+x]=rgb(row[3*x],row[3*x+1],row[3*x+2]);
+ }
+ fclose(f);return 1;
+}
+static void next_photo(void){
+ have_photo=0;
+ for(unsigned i=0;i<count;i++){
+  char path[512];snprintf(path,sizeof(path),"%s/%s",PHOTO_DIR,files[index_photo]);
+  index_photo=(index_photo+1)%count;
+  if(read_photo(path)){have_photo=1;break;}
+ }
+}
+static int open_touch(void){
+ for(int i=0;i<32;i++){
+  char path[64],name[128]={0};snprintf(path,sizeof(path),"/dev/input/event%d",i);
+  int fd=open(path,O_RDONLY|O_NONBLOCK|O_CLOEXEC);if(fd<0)continue;
+  if(ioctl(fd,EVIOCGNAME(sizeof(name)-1),name)>=0&&!strcmp(name,"PD10 Goodix GT827"))return fd;
+  close(fd);
+ }
+ return -1;
+}
+/* Type B multitouch: one action per fresh slot-0 press, after SYN_REPORT. */
+static int touch_action(void){
+ static int slot=0,x=-1,y=-1,press=0;struct input_event e;
+ if(touch_fd<0)return 0;
+ int action=0;ssize_t n;
+ while((n=read(touch_fd,&e,sizeof(e)))==sizeof(e)){
+  if(e.type==EV_SYN&&e.code==SYN_DROPPED){press=0;x=y=-1;continue;}
+  if(e.type==EV_ABS){
+   if(e.code==ABS_MT_SLOT)slot=e.value;
+   else if(slot==0){if(e.code==ABS_MT_TRACKING_ID){press=e.value>=0;}
+    else if(e.code==ABS_MT_POSITION_X)x=e.value;
+    else if(e.code==ABS_MT_POSITION_Y)y=e.value;}
+  }
+  if(e.type==EV_SYN&&e.code==SYN_REPORT&&press&&x>=0&&y>=0){press=0;action=x<W/2?1:2;}
+ }
+ if(n<0&&errno!=EAGAIN&&errno!=EINTR){close(touch_fd);touch_fd=-1;}
+ return action;
+}
+static void background(int night){
+ if(!night&&have_photo){memcpy(pixels,photo,sizeof(photo));return;}for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+ unsigned r=night?8:12+(unsigned)(x*35/W)+(unsigned)(y*13/H);
+ unsigned g=night?11:35+(unsigned)(x*43/W)+(unsigned)(y*25/H);
+ unsigned b=night?17:48+(unsigned)(x*40/W)+(unsigned)(y*32/H);
+ pixels[y*W+x]=rgb(r,g,b);
+}}
+static void render(time_t now,int preview){
+ struct tm t; char stamp[64],date[64];localtime_r(&now,&t);
+ int valid=t.tm_year>=125,night=!force_day&&valid&&(t.tm_hour>=22||t.tm_hour<6);
+ uint16_t white=rgb(240,246,250),muted=rgb(161,187,203),mint=rgb(118,228,190),amber=rgb(231,169,112);
+ background(night);
+ if(!valid){strcpy(stamp,"--:--");strcpy(date,"Clock not synchronized");}else{strftime(stamp,sizeof(stamp),"%H:%M",&t);strftime(date,sizeof(date),"%a, %d %b %Y",&t);}
+ if(photo_mode&&!night&&have_photo){panel(22,20,190,52,rgb(9,24,36),200);text(40,29,stamp,2,white);return;}
+ if(night){text(42,32,"NANO HOME / NIGHT",2,muted);text(260,188,stamp,10,amber);text(330,360,date,2,muted);text(340,535,"ALARM NOT CONFIGURED",1,muted);return;}
+ if(have_photo){panel(20,15,480,88,rgb(9,24,36),200);panel(20,103,552,203,rgb(9,24,36),155);}
+ text(42,24,"TABLETOS",2,white);text(246,24,"NANO HOME",2,mint);text(42,66,"PD10 / NATIVE FRAMEBUFFER",1,muted);
+ text(40,108,stamp,9,white);text(46,275,date,2,white);
+ panel(588,108,390,182,rgb(13,28,44),212);rect(610,130,4,36,mint);text(628,128,"Calendar",2,white);text(610,190,"Google Calendar",2,muted);text(610,238,"Not connected",1,muted);
+ panel(42,331,448,180,rgb(11,26,40),220);rect(64,352,4,36,amber);text(82,350,"Alarm",2,white);text(64,411,"Spotify / local audio",2,muted);text(64,464,"Not configured",1,muted);
+ panel(510,331,468,180,rgb(11,26,40),220);rect(532,352,4,36,mint);text(550,350,"Chromecast",2,white);text(532,411,"Network devices",2,muted);text(532,464,"Not connected",1,muted);
+ rect(0,552,W,48,rgb(9,24,36));
+ text(40,568,preview?"HOST PREVIEW / CPU":(caps&PD10_G2D_BLEND)?"G2D BLEND VERIFIED":(caps&PD10_G2D_COPY)?"G2D COPY VERIFIED / CPU UI":"CPU RENDERER",1,mint);
+ text(600,568,touch_fd>=0?"TAP LEFT / NEXT RIGHT":"TOUCH NOT AVAILABLE",1,muted);
+}
+static unsigned int getcaps(void){
+ if(getenv("NANO_CPU_ONLY"))return 0;
+ gpu=open("/dev/pd10-g2d",O_RDWR|O_CLOEXEC);
+ if(gpu<0)return 0;
+ if(ioctl(gpu,PD10_G2D_CAPS,&caps)<0){close(gpu);gpu=-1;caps=0;}
+ return caps;
+}
+static int preview(const char *path){FILE *f=fopen(path,"wb");if(!f)return 1;render(time(NULL),1);fprintf(f,"P6\n%d %d\n255\n",W,H);for(size_t i=0;i<W*H;i++){uint16_t p=pixels[i];fputc((p>>11)*255/31,f);fputc(((p>>5)&63)*255/63,f);fputc((p&31)*255/31,f);}return fclose(f)!=0;}
+static void sig(int n){(void)n;stop=1;}
+int main(int argc,char **argv){
+ if(argc==3&&!strcmp(argv[1],"--preview"))return preview(argv[2]);
+ if(argc==4&&!strcmp(argv[1],"--preview-photo")){have_photo=read_photo(argv[2]);if(!have_photo)return 2;force_day=1;return preview(argv[3]);}
+ if(argc==2&&!strcmp(argv[1],"--g2d-test")){unsigned c=getcaps();printf("G2D copy=%s alpha=%s; CPU fallback available\n",(c&PD10_G2D_COPY)?"PASS":"UNAVAILABLE",(c&PD10_G2D_BLEND)?"PASS":"UNAVAILABLE");if(gpu>=0)close(gpu);return c?0:1;}
+ struct fb_fix_screeninfo f;struct fb_var_screeninfo v;int fd=open("/dev/fb0",O_RDWR|O_CLOEXEC);
+ if(fd<0||ioctl(fd,FBIOGET_FSCREENINFO,&f)||ioctl(fd,FBIOGET_VSCREENINFO,&v)){perror("fb0");return 1;}
+ if(v.xres!=W||v.yres!=H||v.bits_per_pixel!=16||v.xoffset||v.yoffset||v.red.offset!=11||v.red.length!=5||v.green.offset!=5||v.green.length!=6||v.blue.offset!=0||v.blue.length!=5||f.line_length<W*2||f.smem_len<(size_t)f.line_length*H){fprintf(stderr,"Unsupported framebuffer geometry\n");close(fd);return 1;}
+ size_t bytes=(size_t)f.line_length*H;void *fb=mmap(NULL,bytes,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);if(fb==MAP_FAILED){perror("mmap fb0");close(fd);return 1;}
+ int tty=open("/dev/tty0",O_RDWR|O_CLOEXEC);int graphics=tty>=0&&ioctl(tty,KDSETMODE,KD_GRAPHICS)==0;
+ signal(SIGINT,sig);signal(SIGTERM,sig);getcaps();scan_photos();next_photo();touch_fd=open_touch();
+ struct timespec tick={0,100000000},mono;time_t last=(time_t)-1,next=0,reopen=0,day_until=0;int dirty=1;
+ while(!stop){time_t now=time(NULL);clock_gettime(CLOCK_MONOTONIC,&mono);
+  if(touch_fd<0&&mono.tv_sec>=reopen){reopen=mono.tv_sec+5;touch_fd=open_touch();if(touch_fd>=0)dirty=1;}
+  int action=touch_action();if(action==1){photo_mode=!photo_mode;force_day=1;day_until=mono.tv_sec+300;dirty=1;}if(action==2){next_photo();next=mono.tv_sec+30;force_day=1;day_until=mono.tv_sec+300;dirty=1;}
+  if(force_day&&mono.tv_sec>=day_until){force_day=0;dirty=1;}
+  if(count&&mono.tv_sec>=next){if(next)next_photo();next=mono.tv_sec+30;dirty=1;}
+  if(dirty||now/60!=last){last=now/60;dirty=0;render(now,0);for(int y=0;y<H;y++)memcpy((char*)fb+y*f.line_length,pixels+y*W,W*2);}
+  nanosleep(&tick,NULL);
+ }
+ if(touch_fd>=0)close(touch_fd);
+ if(graphics)ioctl(tty,KDSETMODE,KD_TEXT);
+ if(tty>=0)close(tty);
+ if(gpu>=0)close(gpu);
+ munmap(fb,bytes);close(fd);return 0;
+}

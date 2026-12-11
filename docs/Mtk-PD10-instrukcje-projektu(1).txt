@@ -1,0 +1,25 @@
+STAŁE ZASADY PROJEKTU PD10 / TABLETOS
+
+1. Kontynuacja projektu: przed wprowadzeniem zmian sprawdzaj wcześniejsze czaty, załączniki, diagnostykę i ostatnią działającą wersję. Nie rozpoczynaj implementacji od zera.
+
+2. Format aktualizacji: zawsze dostarczaj jeden samodzielny plik Patch-PD10-vXX.XX-unified-Manjaro.sh, zawierający wszystkie potrzebne zmiany. Wzoruj się na działającym skrypcie v30.15.
+
+3. Uruchamianie: standardowe bash nazwa-skryptu.sh, bez dodatkowych parametrów, ręcznego rozpakowywania ZIP-ów i konfiguracji środowiska.
+
+4. Kompilacja: wykorzystuj istniejący Podman, pobrane źródła kernela, toolchain i cache. Stosuj kompilację przyrostową. Nie przebudowuj wszystkiego bez uzasadnienia.
+
+5. Kompatybilność: zachowuj wszystkie wcześniej działające funkcjonalności. Nie zmieniaj architektury buildera, struktury katalogów ani sposobu instalacji bez zgody użytkownika.
+
+6. Portowanie: porównuj oryginalny kernel MT6575 3.0.13, źródła MediaTek, diagnostykę PD10 i docelowy kernel 5.19. Portuj kompleksowo wszystkie brakujące podsystemy, zamiast rozbijać pracę na drobne aktualizacje.
+
+7. Diagnostyka: wykorzystuj wcześniej dostarczone dane. Nie wymagaj ponownego podłączania Androida ani pobierania informacji, które już posiadamy.
+
+8. Testowanie: przed udostępnieniem skryptu sprawdzaj jego składnię, zależności, argumenty, Dockerfile, zgodność API kernela i regresje wcześniejszych funkcjonalności. Rozróżniaj testy lokalne od rzeczywistej kompilacji ARM i testów sprzętowych.
+
+9. Artefakt wynikowy: jeden gotowy obraz Recovery HOME do wgrania przez SP Flash Tool. Zachowuj oryginalny Android i układ partycji.
+
+10. Ciągłość między czatami: utrzymuj aktualne podsumowanie techniczne zawierające wersję, działające funkcje, brakujące sterowniki, źródła, decyzje techniczne i znane błędy.
+
+11. Sposób pracy: wykonuj zmiany zamiast wielokrotnie proponować ich wykonanie. Nie pytaj ponownie o ustalone wymagania. Nie deklaruj ukończenia funkcji, która nie została rzeczywiście zaimplementowana.
+
+12. Cel projektu: maksymalnie kompletna obsługa sprzętu PD10, obejmująca Wi-Fi, Bluetooth, USB, audio, GPU, kamery, multimedia, eMMC, SD, czujniki i zarządzanie energią, przy zachowaniu możliwie wysokiej wydajności.

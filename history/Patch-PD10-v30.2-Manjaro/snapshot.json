@@ -1,0 +1,7 @@
+{
+  "script": "Patch-PD10-v30.2-Manjaro.sh",
+  "original_sha256": "7d19cfacbac1e032e2ffd598f2abf65027594b033050aa64ccf1a9c4918b99c2",
+  "original_payload_sha256": "1097d8346b20b2a9a84913107dfb257ee3293c52e5f698663438b02147ebb8e9",
+  "local_assets": [],
+  "source_files": 29
+}

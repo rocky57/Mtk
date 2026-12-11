@@ -1,0 +1,7 @@
+{
+  "script": "Patch-PD10-v30.11-fullport2-Manjaro.sh",
+  "original_sha256": "f39defc5583b3a339428ac8df6f90245ea5bc74aa57ec979dba80032e15f91fd",
+  "original_payload_sha256": "5100271f69dde8875e5ce464823cd9669fb0f4850aab54952ac4e3f256b1b661",
+  "local_assets": [],
+  "source_files": 24
+}

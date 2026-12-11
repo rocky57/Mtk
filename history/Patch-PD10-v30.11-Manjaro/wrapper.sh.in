@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# TabletOS Nano PD10 v30.11 incremental patch. Reuses completed v30.6, v30.7, v30.8 or v30.9 or v30.10 ARM build.
+set -Eeuo pipefail
+umask 077
+usage() { echo 'Usage: bash Patch-PD10-v30.11-Manjaro.sh [path-to-original-v29.2-build-with-out-v30.6-or-v30.7-or-v30.8-or-v30.9-or-v30.10 | --self-test]'; }
+[[ $# -le 1 ]] || { usage; exit 2; }
+case ${1:-} in --help|-h) usage; exit 0;; esac
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+base64 -d >"$tmp/payload.tar.gz" <<'PD10_PATCH_PAYLOAD'
+__MTK_PAYLOAD_BASE64__
+PD10_PATCH_PAYLOAD
+printf '%s  %s\n' '__MTK_PAYLOAD_SHA256__' "$tmp/payload.tar.gz" | sha256sum -c -
+mkdir "$tmp/payload"; tar -xzf "$tmp/payload.tar.gz" -C "$tmp/payload"
+payload=$tmp/payload
+if [[ ${1:-} == --self-test ]]; then
+ python3 "$payload/test.py"; bash -n "$payload/rebuild.sh"; sh -n "$payload/init"; bash -n "$payload/PD10-USB-capture.sh"
+ if command -v cc >/dev/null; then cc -Wall -Wextra -Werror -O2 "$payload/test-usb-policy.c" -o "$tmp/test-usb-policy"; "$tmp/test-usb-policy"; else echo "SKIP: C policy unit test (no host cc)"; fi
+ if command -v cc >/dev/null; then
+  cc -DNANO_HOST_TEST -O2 -Wall -Wextra -Werror -Wno-misleading-indentation "$payload/home/nano-home.c" -o "$tmp/nano-home-test"
+  "$tmp/nano-home-test" --touch-filter-test; echo "PASS: stable release, duplicate/stale input, jump, multitouch, SYN_DROPPED"
+  "$tmp/nano-home-test" --clock-cal-test; echo "PASS: RTC UTC date parsing, leap year, local timezone, inverted/swapped axes, inconsistent calibration rejection"
+  python3 "$payload/test-wifi.py" "$tmp/nano-home-test"
+ else echo 'SKIP: native Wi-Fi test (no host cc)'; fi
+ echo 'PASS: embedded payload integrity and syntax; not an ARM build.'; exit 0
+fi
+if [[ $(id -u) == 0 ]]; then echo 'Run as regular user, not sudo/root.' >&2; exit 1; fi
+base_version() {
+ if [[ -s "$1/out-v30.10/SHA256SUMS" && -s "$1/out-v30.10/zImage" && -s "$1/patch-v30.10/init" ]]; then echo v30.10;
+ elif [[ -s "$1/out-v30.9/SHA256SUMS" && -s "$1/out-v30.9/zImage" && -s "$1/patch-v30.9/init" ]]; then echo v30.9;
+ elif [[ -s "$1/out-v30.8/SHA256SUMS" && -s "$1/out-v30.8/zImage" && -s "$1/patch-v30.8/init" ]]; then echo v30.8;
+ elif [[ -s "$1/out-v30.7/SHA256SUMS" && -s "$1/out-v30.7/zImage" && -s "$1/patch-v30.7/init" ]]; then echo v30.7;
+ elif [[ -s "$1/out-v30.6/SHA256SUMS" && -s "$1/out-v30.6/zImage" && -s "$1/patch-v30.6/init" ]]; then echo v30.6;
+ else return 1; fi
+}
+valid() { base_version "$1" >/dev/null && [[ -s "$1/patch-v29.3/rootfs.original.list" && -s "$1/linux/vmlinux" && -s "$1/linux/Module.symvers" && -s "$1/linux/.config" && -s "$1/out/kernelrelease.txt" && -s "$1/out/SHA256SUMS" && -s "$1/out/zImage" && -s "$1/rootfs.list" ]] && grep -qx 'CONFIG_LOCALVERSION="-tabletos-nano-pd10-v29.2"' "$1/linux/.config"; }
+if [[ $# == 1 ]]; then
+ work=$(cd "$1" && pwd -P)
+elif valid "$PWD"; then work=$PWD
+else
+ work=''; newest=-1
+ scriptdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+ # Search common locations; skip linux trees once a build folder is encountered.
+ for root in "$PWD" "$scriptdir" "$HOME"; do
+  while IFS= read -r -d '' candidate; do
+   valid "$candidate" || continue
+   candidate_base=$(base_version "$candidate")
+   stamp=$(stat -c %Y "$candidate/out-$candidate_base/zImage")
+   if (( stamp > newest )); then work=$candidate; newest=$stamp; fi
+  done < <(find "$root" -maxdepth 5 -type d -name 'TabletOS-Nano-PD10-v29.2-*' -print0 -prune 2>/dev/null || :)
+ done
+fi
+if [[ -z "$work" ]] || ! valid "$work"; then
+ echo 'No completed v30.6/v30.7/v30.8/v30.9/v30.10 patch build found. Pass its directory explicitly. Incremental build requires linux/, .o files, Module.symvers and out/; no new full build started.' >&2; exit 1
+fi
+work=$(cd "$work" && pwd -P)
+base=$(base_version "$work")
+echo "Reusing completed $base build: $work"
+# Serialize runs against the same source tree.
+command -v flock >/dev/null || { echo 'flock (util-linux) is required.' >&2; exit 1; }
+exec 9>"$work/.pd10-patch.lock"; flock -n 9 || { echo 'Another patch build is already running.' >&2; exit 1; }
+p="$work/patch-v30.11"
+mkdir -p "$p"
+# Refresh only bundled immutable files; preserve staged modules and original rootfs backup.
+while IFS= read -r -d '' f; do name=${f#"$payload/"}; mkdir -p "$(dirname "$p/$name")"; cmp -s "$f" "$p/$name" || cp "$f" "$p/$name"; done < <(find "$payload" -type f -print0)
+if ! command -v podman >/dev/null; then sudo pacman -S --needed podman; fi
+image=localhost/tabletos-pd10-toolchain:bookworm-armhf-v1
+if ! podman image exists "$image"; then
+ echo 'One-time setup: cache ARM toolchain image locally for future incremental builds.'
+ podman build -t "$image" -f "$payload/Dockerfile" "$payload"
+fi
+jobs=${JOBS:-4}; [[ "$jobs" =~ ^[1-9][0-9]*$ ]]
+# Keep /work identical to the original build to preserve Kbuild dependency paths.
+set +e
+podman run --rm --network none --volume "$work:/work:rw" --workdir /work --env "JOBS=$jobs" --env "BASE_VERSION=$base" "$image" bash /work/patch-v30.11/rebuild.sh 2>&1 | tee "$work/build-v30.11.log"
+status=${PIPESTATUS[0]}; set -e
+(( status == 0 )) || { echo "Failed; send $work/build-v30.11.log" >&2; exit "$status"; }
+(cd "$work/out-v30.11"; sha256sum -c SHA256SUMS)
+echo "HOME CPU clock / touch calibration / Wi-Fi / USB / SD / battery test: $work/out-v30.11/recovery-pd10-nano-v30.11-home-cpu-EXPERIMENTAL.img"
+echo "Previous images retained: $work/out/ and $work/out-$base/"

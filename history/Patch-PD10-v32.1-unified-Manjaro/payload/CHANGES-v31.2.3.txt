@@ -1,0 +1,11 @@
+v31.2.3: Fix observed CONFIG_WLAN=y loss after olddefconfig. Exact kernel
+9f81a055d2ba4b3d8d99e91f4cf8d2a0ba3c40ce drivers/net/Kconfig nests WLAN
+under NETDEVICES. Enable the parent, preserve CFG80211 WEXT core and
+firmware loader; promote RFKILL only if modular. Check all required flags
+before building, reporting every missing symbol. Remove attempts to set
+hidden/nonexistent WEXT symbols directly. Pinned MT6620 gl_wext.c uses
+private iw_handler_def fields that do not exist without CONFIG_WEXT_PRIV;
+conditionally initialize them (vendor private handlers remain unregistered).
+Existing Podman image tags, work directory, lock, recovery output path,
+firmware, DTS, all other driver code and prior images are retained.
+No complete ARM build or hardware test performed here.

@@ -1,0 +1,173 @@
+{
+  "files": {
+    "drivers/clk/mediatek/clk-mt6575-pd10.c": {
+      "previous": {
+        "v30.6": "89295f1823922f4b28ff2439e77ab391376ea27ec427aa05d836dcf4845fd7d7",
+        "v30.7": "89295f1823922f4b28ff2439e77ab391376ea27ec427aa05d836dcf4845fd7d7",
+        "v30.8": "e551201c832a5d9c0e64c3c3d9dad384d75f3867dfe5dbaf7b4e4a8562b0c3ba",
+        "v30.9": "e551201c832a5d9c0e64c3c3d9dad384d75f3867dfe5dbaf7b4e4a8562b0c3ba"
+      },
+      "new": "clk-mt6575-pd10.c"
+    },
+    "drivers/regulator/regulator-mt6329-pd10.c": {
+      "previous": {
+        "v30.6": "d2b9cce8c1d6881378d73dc476540b04a3c901c8b4f78e0c9b03b1b2f9410a06",
+        "v30.7": "0eac09e3b240626fd333a536edeab80148295d1f8e0955f1c7a52c0159d06ae4",
+        "v30.8": "0eac09e3b240626fd333a536edeab80148295d1f8e0955f1c7a52c0159d06ae4",
+        "v30.9": "0eac09e3b240626fd333a536edeab80148295d1f8e0955f1c7a52c0159d06ae4"
+      },
+      "new": "regulator-mt6329-pd10.c"
+    },
+    "drivers/mmc/host/pd10-msdc-pio.c": {
+      "previous": {
+        "v30.6": "785ea5092f942edc19b9f1fc3d37188f387e7307bca8438631738495e4bd8886",
+        "v30.7": "785ea5092f942edc19b9f1fc3d37188f387e7307bca8438631738495e4bd8886",
+        "v30.8": "a3bec80134091e2f54d03b9ce171fcd90734ed1947637b7091d7dc9f0b374d27",
+        "v30.9": "a3bec80134091e2f54d03b9ce171fcd90734ed1947637b7091d7dc9f0b374d27"
+      },
+      "new": "pd10-msdc-pio.c"
+    },
+    "drivers/input/touchscreen/pd10-gt827.c": {
+      "previous": {
+        "v30.6": "6901bd822f7f11dd4b9a9224a7afad17da730b8786d4dddba3a68b23871c649c",
+        "v30.7": "6901bd822f7f11dd4b9a9224a7afad17da730b8786d4dddba3a68b23871c649c",
+        "v30.8": "6901bd822f7f11dd4b9a9224a7afad17da730b8786d4dddba3a68b23871c649c",
+        "v30.9": "6901bd822f7f11dd4b9a9224a7afad17da730b8786d4dddba3a68b23871c649c"
+      },
+      "new": null
+    },
+    "arch/arm/boot/dts/pd10-common.dtsi": {
+      "previous": {
+        "v30.6": "c68ad9d4a0bcfa84d3f99403fb6a09e2f5d385da5da90f1e77a55184fc62b529",
+        "v30.7": "c68ad9d4a0bcfa84d3f99403fb6a09e2f5d385da5da90f1e77a55184fc62b529",
+        "v30.8": "c68ad9d4a0bcfa84d3f99403fb6a09e2f5d385da5da90f1e77a55184fc62b529",
+        "v30.9": "c68ad9d4a0bcfa84d3f99403fb6a09e2f5d385da5da90f1e77a55184fc62b529"
+      },
+      "new": null
+    },
+    "arch/arm/boot/dts/pd10-display.dts": {
+      "previous": {
+        "v30.6": "00cc2cfc1f2e8174fe28f2e32725c8f43321cf9d4588ac9753de73045051a08d",
+        "v30.7": "00cc2cfc1f2e8174fe28f2e32725c8f43321cf9d4588ac9753de73045051a08d",
+        "v30.8": "00cc2cfc1f2e8174fe28f2e32725c8f43321cf9d4588ac9753de73045051a08d",
+        "v30.9": "00cc2cfc1f2e8174fe28f2e32725c8f43321cf9d4588ac9753de73045051a08d"
+      },
+      "new": null
+    },
+    "arch/arm/boot/dts/pd10-safe.dts": {
+      "previous": {
+        "v30.6": "5329e4148b59cc08dde319e496327ac15e2c681a3e01c2cec79a2828b5cd2dbf",
+        "v30.7": "5329e4148b59cc08dde319e496327ac15e2c681a3e01c2cec79a2828b5cd2dbf",
+        "v30.8": "5329e4148b59cc08dde319e496327ac15e2c681a3e01c2cec79a2828b5cd2dbf",
+        "v30.9": "5329e4148b59cc08dde319e496327ac15e2c681a3e01c2cec79a2828b5cd2dbf"
+      },
+      "new": null
+    },
+    "drivers/soc/mediatek/pd10-v29/Makefile": {
+      "previous": {
+        "v30.6": "158a70f4db7fec944eeafcb46af6892306ca36c64c47be62717a286093b13b29",
+        "v30.7": "158a70f4db7fec944eeafcb46af6892306ca36c64c47be62717a286093b13b29",
+        "v30.8": "158a70f4db7fec944eeafcb46af6892306ca36c64c47be62717a286093b13b29",
+        "v30.9": "158a70f4db7fec944eeafcb46af6892306ca36c64c47be62717a286093b13b29"
+      },
+      "new": null
+    },
+    "drivers/soc/mediatek/pd10-v29/pd10-g2d-v30.c": {
+      "previous": {
+        "v30.6": "e98588bac5a1f47f860e04e9888ef93460a46c74263147f0687dfb792fcbb78f",
+        "v30.7": "e98588bac5a1f47f860e04e9888ef93460a46c74263147f0687dfb792fcbb78f",
+        "v30.8": "e98588bac5a1f47f860e04e9888ef93460a46c74263147f0687dfb792fcbb78f",
+        "v30.9": "e98588bac5a1f47f860e04e9888ef93460a46c74263147f0687dfb792fcbb78f"
+      },
+      "new": null
+    },
+    "drivers/soc/mediatek/pd10-v29/pd10-g2d-v30.h": {
+      "previous": {
+        "v30.6": "b218c249a1ef02ca21713eb692c9a6ca21c7f895468ebae6597f5b814ec3c712",
+        "v30.7": "b218c249a1ef02ca21713eb692c9a6ca21c7f895468ebae6597f5b814ec3c712",
+        "v30.8": "b218c249a1ef02ca21713eb692c9a6ca21c7f895468ebae6597f5b814ec3c712",
+        "v30.9": "b218c249a1ef02ca21713eb692c9a6ca21c7f895468ebae6597f5b814ec3c712"
+      },
+      "new": null
+    },
+    "arch/arm/boot/dts/pd10-home-cpu.dts": {
+      "previous": {
+        "v30.6": "d6f9619fa62c26db1bfc931185f19930118744a6ac339e4c7079259241ca016d",
+        "v30.7": "d6f9619fa62c26db1bfc931185f19930118744a6ac339e4c7079259241ca016d",
+        "v30.8": "d6f9619fa62c26db1bfc931185f19930118744a6ac339e4c7079259241ca016d",
+        "v30.9": "d6f9619fa62c26db1bfc931185f19930118744a6ac339e4c7079259241ca016d"
+      },
+      "new": null
+    },
+    "arch/arm/boot/dts/pd10-home.dts": {
+      "previous": {
+        "v30.6": "7fae999162581d1c3ad715809fb9411be8a8e5c5afefe6e5bb028eab9ff4ffac",
+        "v30.7": "7fae999162581d1c3ad715809fb9411be8a8e5c5afefe6e5bb028eab9ff4ffac",
+        "v30.8": "7fae999162581d1c3ad715809fb9411be8a8e5c5afefe6e5bb028eab9ff4ffac",
+        "v30.9": "7fae999162581d1c3ad715809fb9411be8a8e5c5afefe6e5bb028eab9ff4ffac"
+      },
+      "new": null
+    },
+    "arch/arm/boot/dts/pd10-sgx.dts": {
+      "previous": {
+        "v30.6": "c85e22f5f969af3cf0f58d6f2e16aab84f4d8fcab26062b13adc12caae4078b9",
+        "v30.7": "c85e22f5f969af3cf0f58d6f2e16aab84f4d8fcab26062b13adc12caae4078b9",
+        "v30.8": "c85e22f5f969af3cf0f58d6f2e16aab84f4d8fcab26062b13adc12caae4078b9",
+        "v30.9": "c85e22f5f969af3cf0f58d6f2e16aab84f4d8fcab26062b13adc12caae4078b9"
+      },
+      "new": null
+    },
+    "arch/arm/boot/dts/pd10-graphics-clocks.dtsi": {
+      "previous": {
+        "v30.6": "16d058d630874605d40f1c2cb59ae6281f6aa3aa09b82cfcf81f69ba29df6be9",
+        "v30.7": "16d058d630874605d40f1c2cb59ae6281f6aa3aa09b82cfcf81f69ba29df6be9",
+        "v30.8": "16d058d630874605d40f1c2cb59ae6281f6aa3aa09b82cfcf81f69ba29df6be9",
+        "v30.9": "16d058d630874605d40f1c2cb59ae6281f6aa3aa09b82cfcf81f69ba29df6be9"
+      },
+      "new": null
+    },
+    "drivers/gpio/gpio-mt6575-pd10.c": {
+      "previous": {
+        "v30.6": "fee5b1f641bc6e530d09bf267561b98af4677c07b8081695c6ac387d4e419d79",
+        "v30.7": "fee5b1f641bc6e530d09bf267561b98af4677c07b8081695c6ac387d4e419d79",
+        "v30.8": "fee5b1f641bc6e530d09bf267561b98af4677c07b8081695c6ac387d4e419d79",
+        "v30.9": "fee5b1f641bc6e530d09bf267561b98af4677c07b8081695c6ac387d4e419d79"
+      },
+      "new": null
+    },
+    "drivers/i2c/busses/i2c-mt6575-pd10.c": {
+      "previous": {
+        "v30.6": "fb86bc0565d72e2cfcfc610632d401b6bfdefd97a94e958718578facfabc74c2",
+        "v30.7": "34db140dd1bf308286ec46a07278aca49418b0c9b8e0d5665c20935c4a7e0f25",
+        "v30.8": "34db140dd1bf308286ec46a07278aca49418b0c9b8e0d5665c20935c4a7e0f25",
+        "v30.9": "34db140dd1bf308286ec46a07278aca49418b0c9b8e0d5665c20935c4a7e0f25"
+      },
+      "new": "i2c-mt6575-pd10.c"
+    },
+    "drivers/usb/musb/pd10-musb.c": {
+      "previous": {
+        "v30.6": "4ded49af3ed009d8016d77b3d7e4dac45df7b4c6ecc26f0b6302280e9b5783ad",
+        "v30.7": "4ded49af3ed009d8016d77b3d7e4dac45df7b4c6ecc26f0b6302280e9b5783ad",
+        "v30.8": "4ded49af3ed009d8016d77b3d7e4dac45df7b4c6ecc26f0b6302280e9b5783ad",
+        "v30.9": "709869d065e90a7d122d8d521a39f1e64feddb515938dd8146d399d7786042e6"
+      },
+      "new": "pd10-musb.c"
+    },
+    "drivers/phy/mediatek/pd10-mt6575-usb-phy.c": {
+      "previous": {
+        "v30.6": "75674601e0173b8cc88e90f656af11f199efbcd6694d888e196abf737dec6a53",
+        "v30.7": "75674601e0173b8cc88e90f656af11f199efbcd6694d888e196abf737dec6a53",
+        "v30.8": "75674601e0173b8cc88e90f656af11f199efbcd6694d888e196abf737dec6a53",
+        "v30.9": "be0b10e9f7a553befd19ff1047136b1ae9accfde3f96aa08a6c2b073c489f765"
+      },
+      "new": "pd10-mt6575-usb-phy.c"
+    }
+  },
+  "prev_init": {
+    "v30.6": "303c90d3addb5ecc2538deef43fda186548213fdf1cabf8c40f471059e93dfe9",
+    "v30.7": "1176ffae34b8eb1c26bddd493af2d073785fd163a8e0e9744f77aa82b053de16",
+    "v30.8": "6af4079acccd6c46287f06f6bbbc8c6872ec1c99d8606589940a7800bbeb7a6f",
+    "v30.9": "de82ab7e5129bf9b0763c023518666e4aa121773184db33834bea1092ed491e6"
+  },
+  "revision": "9f81a055d2ba4b3d8d99e91f4cf8d2a0ba3c40ce"
+}

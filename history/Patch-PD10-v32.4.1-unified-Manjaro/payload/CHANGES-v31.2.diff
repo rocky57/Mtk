@@ -1,0 +1,735 @@
+--- v31.1/module/clk-mt6575-pd10.c
++++ v31.2/module/clk-mt6575-pd10.c
+@@ -18,21 +18,29 @@
+ #define MSDC3 18
+ #define I2C2 30
+ #define RADIO32K 180
++#define UART2 26
++#include "pd10-uart-rate.h"
+ struct pd10_clock;
+ struct pd10_gate { struct clk_hw hw; struct pd10_clock *c; unsigned int id; };
+ struct pd10_clock {
+- struct device *dev; void __iomem *peri, *wpll, *eco, *eco0, *eco3, *mm, *power, *power_status, *chip, *mdpll, *mm_mux, *rtc, *audpll, *top, *upll, *mm2, *power2;
++ struct device *dev; void __iomem *peri, *wpll, *eco, *eco0, *eco3, *mm, *power, *power_status, *chip, *mdpll, *mm_mux, *rtc, *audpll, *top, *upll, *mm2, *power2, *mainpll;
+  unsigned long sd_rate;
+  struct mutex rtc_lock;
+  struct rtc_device *rtcdev;
+  bool alarm_pending;
+  int rtc_irq;
+- spinlock_t lock; struct pd10_gate g[25]; struct clk_hw_onecell_data *data;
++ spinlock_t lock; struct pd10_gate g[26]; struct clk_hw_onecell_data *data;
+ };
+ static struct pd10_gate *to_gate(struct clk_hw *hw)
+ { return container_of(hw, struct pd10_gate, hw); }
+ static unsigned long pd10_rate(struct clk_hw *hw, unsigned long parent)
+-{ return to_gate(hw)->id==RADIO32K ? 32768UL : (to_gate(hw)->id==MSDC0 || to_gate(hw)->id==MSDC3) ? 197000000UL : to_gate(hw)->id == MSDC1 ? READ_ONCE(to_gate(hw)->c->sd_rate) : (to_gate(hw)->id == I2C2 || to_gate(hw)->id == 28 || to_gate(hw)->id == 29) ? 16250000 : to_gate(hw)->id == 9 ? 48000000 : 0; }
++{
++ struct pd10_gate *g=to_gate(hw);struct pd10_clock *c=g->c;
++ if(g->id==UART2){
++  if(!c->mainpll)return 0;
++  return pd10_uart_rate(readl(c->top),readl(c->top+4),readw(c->mainpll),readw(c->mainpll+4));
++ }
++ return to_gate(hw)->id==RADIO32K ? 32768UL : (to_gate(hw)->id==MSDC0 || to_gate(hw)->id==MSDC3) ? 197000000UL : to_gate(hw)->id == MSDC1 ? READ_ONCE(to_gate(hw)->c->sd_rate) : (to_gate(hw)->id == I2C2 || to_gate(hw)->id == 28 || to_gate(hw)->id == 29) ? 16250000 : to_gate(hw)->id == 9 ? 48000000 : 0; }
+ /* RTC ABB 32k + AUDPLL sequence from MT6575 vendor switch_mmsys_clksrc.
+  * Do not change unrelated RTC bits, CPU PLL or memory PLL. */
+ static int rtc_wait(struct pd10_clock *c)
+@@ -154,6 +162,7 @@
+  struct pd10_gate *g=to_gate(hw); struct pd10_clock *c=g->c;
+  unsigned long flags; u32 v,eco=0,shift=0,mux; u16 pll;
+  if(g->id==RADIO32K)return pd10_radio_32k(c);
++ if(g->id==UART2&&(!c->mainpll||!pd10_rate(hw,0)))return -EINVAL;
+  if (g->id>=160) {
+   unsigned int bit=g->id-160; int ret=pd10_mm2_on(c); if(ret)return ret;
+   writel(BIT(bit),c->mm2+8);
+@@ -437,8 +446,8 @@
+ static int pd10_clk_probe(struct platform_device *pdev)
+ {
+  struct device *d=&pdev->dev; struct pd10_clock *c; int i,ret;
+- static const unsigned int ids[]={MSDC1,I2C2,3,71,72,101,132,135,136,28,9,160,177,163,162,164,174,176,179,MSDC0,MSDC3,29,178,RADIO32K,31};
+- static const char * const names[]={"mt6575-pd10-msdc1","mt6575-pd10-i2c2","mt6575-pd10-pwm2","mt6575-pd10-larb1-emi","mt6575-pd10-larb0-emi","mt6575-pd10-lcd","mt6575-pd10-dpi","mt6575-pd10-larb1","mt6575-pd10-larb0","mt6575-pd10-i2c0","mt6575-pd10-usb0","mt6575-pd10-larb3-full","mt6575-pd10-larb3-half","mt6575-pd10-g2d","mt6575-pd10-gdc-share","mt6575-pd10-mfg","mt6575-pd10-g3d","mt6575-pd10-gdc-half","mt6575-pd10-mfg-half","mt6575-pd10-msdc0","mt6575-pd10-msdc3","mt6575-pd10-i2c1","mt6575-pd10-audio-core","mt6575-pd10-radio32k","mt6575-pd10-auxadc"};
++ static const unsigned int ids[]={MSDC1,I2C2,3,71,72,101,132,135,136,28,9,160,177,163,162,164,174,176,179,MSDC0,MSDC3,29,178,RADIO32K,31,UART2};
++ static const char * const names[]={"mt6575-pd10-msdc1","mt6575-pd10-i2c2","mt6575-pd10-pwm2","mt6575-pd10-larb1-emi","mt6575-pd10-larb0-emi","mt6575-pd10-lcd","mt6575-pd10-dpi","mt6575-pd10-larb1","mt6575-pd10-larb0","mt6575-pd10-i2c0","mt6575-pd10-usb0","mt6575-pd10-larb3-full","mt6575-pd10-larb3-half","mt6575-pd10-g2d","mt6575-pd10-gdc-share","mt6575-pd10-mfg","mt6575-pd10-g3d","mt6575-pd10-gdc-half","mt6575-pd10-mfg-half","mt6575-pd10-msdc0","mt6575-pd10-msdc3","mt6575-pd10-i2c1","mt6575-pd10-audio-core","mt6575-pd10-radio32k","mt6575-pd10-auxadc","mt6575-pd10-uart2"};
+  if (!of_machine_is_compatible("yecon,pd10")) return -ENODEV;
+  c=devm_kzalloc(d,sizeof(*c),GFP_KERNEL); if (!c) return -ENOMEM;
+  c->dev=d; c->sd_rate=197000000UL; spin_lock_init(&c->lock);mutex_init(&c->rtc_lock);
+@@ -456,6 +465,10 @@
+  c->audpll=devm_platform_ioremap_resource(pdev,9);if(IS_ERR(c->audpll))return PTR_ERR(c->audpll);
+  c->top=devm_platform_ioremap_resource(pdev,10);if(IS_ERR(c->top))return PTR_ERR(c->top);
+  c->upll=devm_platform_ioremap_resource(pdev,11);if(IS_ERR(c->upll))return PTR_ERR(c->upll);
++ if(of_property_read_bool(d->of_node,"yecon,wmt-uart-clock")){
++  c->mainpll=devm_ioremap(d,0xc0007120,8);if(!c->mainpll)return -ENOMEM;
++  dev_info(d,"PD10 UART2 source %lu Hz (read-only bus PLL calculation)\n",pd10_uart_rate(readl(c->top),readl(c->top+4),readw(c->mainpll),readw(c->mainpll+4)));
++ }
+  /* These two ranges exist only in the experimental graphics variants. */
+  if(platform_get_resource_byname(pdev,IORESOURCE_MEM,"mmsys2")) {
+   c->mm2=devm_platform_ioremap_resource_byname(pdev,"mmsys2");if(IS_ERR(c->mm2))return PTR_ERR(c->mm2);
+@@ -469,6 +482,7 @@
+  c->data->num=181; for(i=0;i<181;i++) c->data->hws[i]=ERR_PTR(-ENOENT);
+  for(i=0;i<ARRAY_SIZE(ids);i++) {
+   struct clk_init_data init={.name=names[i],.ops=ids[i]==MSDC1?&sd_ops:&ops,.flags=CLK_GET_RATE_NOCACHE|CLK_IGNORE_UNUSED};
++  if(ids[i]==UART2&&!c->mainpll)continue;
+   if(ids[i]>=160&&ids[i]!=RADIO32K&&!c->mm2)continue;
+   c->g[i].c=c; c->g[i].id=ids[i]; c->g[i].hw.init=&init;
+   ret=devm_clk_hw_register(d,&c->g[i].hw); if(ret) return ret;
+--- v31.1/module/pd10-extra-mmc.c
++++ v31.2/module/pd10-extra-mmc.c
+@@ -82,6 +82,8 @@
+  void __iomem *base;
+  struct clk *clock;
+  bool sdio;
++ bool wmt_hold,host_added,emmc_wide;
++ struct mutex wmt_lock;
+  bool ext_seen;
+  u8 part_config;
+  u32 eco;
+@@ -197,10 +199,13 @@
+  if (ios->power_mode==MMC_POWER_OFF || !ios->clock) {
+   clock_set(h,0); h->ios_err=0; return;
+  }
+- /* Legacy 3.3V only; 4-bit uses the existing dedicated DAT pads. */
+- if (ios->bus_width!=MMC_BUS_WIDTH_1 && !(h->sdio && ios->bus_width==MMC_BUS_WIDTH_4)) { h->ios_err=-EINVAL; return; }
++ /* Stock host0 is wired for eight DAT pins. Linux MMC core verifies
++  * EXT_CSD after the width switch; retain legacy timings and clock. */
++ if (ios->bus_width!=MMC_BUS_WIDTH_1 &&
++     !((h->sdio||h->emmc_wide)&&ios->bus_width==MMC_BUS_WIDTH_4)&&
++     !(h->emmc_wide&&ios->bus_width==MMC_BUS_WIDTH_8)) { h->ios_err=-EINVAL; return; }
+  change(h,PAD1,BIT(16)|BIT(17),BIT(17)); change(h,PAD2,BIT(16)|BIT(17),BIT(17));
+- change(h,SDC_CFG,GENMASK(17,16)|GENMASK(31,24),0xff000000 | (ios->bus_width==MMC_BUS_WIDTH_4?BIT(16):0));
++ change(h,SDC_CFG,GENMASK(17,16)|GENMASK(31,24),0xff000000 | (ios->bus_width==MMC_BUS_WIDTH_8?BIT(17):ios->bus_width==MMC_BUS_WIDTH_4?BIT(16):0));
+  h->ios_err=clock_set(h,ios->clock);
+  if (h->ios_err) dev_err_ratelimited(mmc_dev(mmc),"clock setup failed %d\n",h->ios_err);
+  else if (ios->clock<=400000) {
+@@ -343,6 +348,7 @@
+  if (h->ios_err || !h->hz) return h->ios_err ?: -EIO;
+  /* Reject all unsupported or persistent commands before touching MMIO. */
+  rc=pd10_extra_policy(h->sdio,c->opcode,c->arg,!!d,write,h->ext_seen,h->part_config);
++ if(rc&&pd10_emmc_wide_ok(h->emmc_wide,h->sdio,c->opcode,c->arg,!!d,write,h->ext_seen,h->part_config))rc=0;
+  if(h->sdio&&wlan_runtime){
+   bool runtime_ok=pd10_sdio_runtime_ok(c->opcode,c->arg,!!d,write,d?d->blksz:0,d?d->blocks:0);
+   /* CMD53 runtime never falls back to the diagnostic read whitelist.
+@@ -508,6 +514,18 @@
+  if(a!=1||b!=1||c!=1){pd10_radio_off(r);return -EIO;}}
+  return 0;
+ }
++/* With the opt-in UART path, power the combo IC first but do not allow
++ * MMC core enumeration until the WMT worker finishes firmware setup. */
++static ssize_t wmt_start_store(struct device *d,struct device_attribute *a,const char *buf,size_t len)
++{
++ struct mmc_host *mmc=dev_get_drvdata(d);struct pd10_host *h=mmc_priv(mmc);int rc;
++ if(!h->wmt_hold||!sysfs_streq(buf,"start"))return -EINVAL;
++ mutex_lock(&h->wmt_lock);
++ if(h->host_added)rc=-EALREADY;
++ else {rc=mmc_add_host(mmc);if(!rc)h->host_added=true;}
++ mutex_unlock(&h->wmt_lock);return rc?rc:len;
++}
++static DEVICE_ATTR_WO(wmt_start);
+ static int pd10_probe(struct platform_device *pdev)
+ {
+  struct mmc_host *mmc;
+@@ -518,6 +536,9 @@
+  if(!mmc) return -ENOMEM;
+  h=mmc_priv(mmc); h->mmc=mmc; INIT_WORK(&h->work,pd10_work);
+  h->sdio=of_device_is_compatible(pdev->dev.of_node,"yecon,pd10-msdc3-sdio-lab");
++ h->emmc_wide=!h->sdio&&of_property_read_bool(pdev->dev.of_node,"yecon,emmc-wide");
++ h->wmt_hold=h->sdio&&of_property_read_bool(pdev->dev.of_node,"yecon,wmt-before-sdio");
++ mutex_init(&h->wmt_lock);
+  h->base=devm_platform_ioremap_resource(pdev,0);
+  if(IS_ERR(h->base)){rc=PTR_ERR(h->base);goto free;}
+  h->clock=devm_clk_get(&pdev->dev,"source");
+@@ -544,7 +565,8 @@
+  if(rc){dev_err(&pdev->dev,"MSDC-lab init failed %d\n",rc);goto free;}
+  dev_info(&pdev->dev,"PD10 %s legacy PIO lab\n",h->sdio?(wlan_runtime?"SDIO3 native runtime transport":"SDIO3 powered, restricted firmware boot"):"eMMC0 read-only");
+  mmc->ops=&ops; mmc->f_min=200000; mmc->f_max=h->sdio?clamp(sdio_max_hz,1000000U,25000000U):1000000U;
+- mmc->caps=MMC_CAP_NONREMOVABLE|(h->sdio?MMC_CAP_4_BIT_DATA:0);
++ mmc->caps=MMC_CAP_NONREMOVABLE|((h->sdio||h->emmc_wide)?MMC_CAP_4_BIT_DATA:0);
++ if(h->emmc_wide)mmc->caps|=MMC_CAP_8_BIT_DATA;
+  mmc->ocr_avail=MMC_VDD_32_33|MMC_VDD_33_34;
+  mmc->caps2=h->sdio?(MMC_CAP2_NO_SD|MMC_CAP2_NO_MMC):(MMC_CAP2_NO_SD|MMC_CAP2_NO_SDIO);
+  /* Only the opt-in basic DMA path permits eMMC multi-block reads.
+@@ -554,10 +576,12 @@
+   * not invented interrupt delivery or hard-coded DAT1 edge handling. */
+  mmc->max_seg_size=mmc->max_req_size; mmc->max_segs=1;
+  platform_set_drvdata(pdev,mmc);
+- rc=mmc_add_host(mmc); if(rc) goto free;
+-
++ if(h->wmt_hold){
++  rc=device_create_file(&pdev->dev,&dev_attr_wmt_start);if(rc)goto free;
++  dev_info(&pdev->dev,"RADIO powered; SDIO enumeration held until WMT start\n");
++ }else{rc=mmc_add_host(mmc);if(rc)goto free;h->host_added=true;}
+  return 0;
+-free: dma_release(h); mmc_free_host(mmc); return rc;
++free: platform_set_drvdata(pdev,NULL); dma_release(h); mmc_free_host(mmc); return rc;
+ }
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(6,11,0)
+ static void pd10_remove(struct platform_device *pdev)
+@@ -567,7 +591,9 @@
+ {
+  struct mmc_host *mmc=platform_get_drvdata(pdev);
+  struct pd10_host *h=mmc_priv(mmc);
+- mmc_remove_host(mmc); cancel_work_sync(&h->work); dma_release(h); mmc_free_host(mmc);
++ if(h->wmt_hold)device_remove_file(&pdev->dev,&dev_attr_wmt_start);
++ if(h->host_added)mmc_remove_host(mmc);
++ cancel_work_sync(&h->work); dma_release(h); mmc_free_host(mmc);
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(6,11,0)
+  return 0;
+ #endif
+--- v31.1/module/pd10-extra-policy.h
++++ v31.2/module/pd10-extra-policy.h
+@@ -22,6 +22,14 @@
+  if(response&(1U<<9))return -EINVAL;
+  if(response&(1U<<8))return -ERANGE;
+  return 0;
++}
++/* Only JEDEC EXT_CSD BUS_WIDTH (183), SDR encodings 1/2, in the
++ * already selected user partition. This volatile switch never changes
++ * permanent storage or boot configuration. Keep all other CMD6 rules. */
++static inline bool pd10_emmc_wide_ok(bool enabled,bool sdio,unsigned int op,u32 arg,bool data,bool write,bool ext_seen,u8 part)
++{
++ return enabled&&!sdio&&op==6&&!data&&!write&&ext_seen&&!(part&7)&&
++        (arg==0x03b70101U||arg==0x03b70201U);
+ }
+ /* SDIO writes limited to the exact volatile boot commands; eMMC remains RO.
+  * Packet bytes and dimensions are checked before any TX MMIO. */
+--- v31.1/module/pd10-uart-rate.h
++++ v31.2/module/pd10-uart-rate.h
+@@ -0,0 +1,18 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef PD10_UART_RATE_H
++#define PD10_UART_RATE_H
++/* MT6575 vendor mt6575_get_bus_freq() and uart.c use bus_khz*1000/4.
++ * Read PLL and divider only: never reprogram the system bus to set a baud. */
++static inline unsigned long pd10_uart_rate(unsigned int mux,unsigned int div,unsigned int con0,unsigned int con1)
++{
++ unsigned long khz; unsigned int fb,pre,post,sel=(mux&3),d=(div>>3)&3;
++ if(sel==0)khz=26000;
++ else if(sel==2)khz=197000;
++ else{
++  fb=(con0>>4)&3;pre=(con0>>6)&3;post=(con1>>4)&3;
++  khz=26000UL*(((con0>>8)&127)+1)*(fb==0?1:fb==1?2:4)/(pre==0?1:pre==1?2:4)/(post==0?1:post==1?2:4);
++ }
++ if(d)khz/=d==1?4:d==2?5:6;
++ return khz*250UL;
++}
++#endif
+--- v31.1/network/mt6620/port.py
++++ v31.2/network/mt6620/port.py
+@@ -171,16 +171,25 @@
+         _,_,end=fn_span(s,'kalFirmwareImageUnmapping',1)
+         end+=re.match(r'\s*#endif',s[end:]).end()
+         # Firmware ROM protocol remains in wlan_lib.c. No addr_limit/cred
+-        # manipulation; the only supported image is the original PD10 blob.
++        # manipulation; select one of the two recovered original PD10 blobs.
+         s=s[:first]+'''#if CFG_ENABLE_FW_DOWNLOAD
++#include <linux/moduleparam.h>
++/* Zero is the legacy unverified normal-image path. UART WMT startup
++ * supplies the exact hardware revision before registering this driver. */
++static unsigned int pd10_wmt_rev;
++module_param(pd10_wmt_rev, uint, 0400);
++MODULE_PARM_DESC(pd10_wmt_rev, "WMT-reported hardware revision (0, 0x8a10 or 0x8a30)");
+ PVOID kalFirmwareImageMapping(IN P_GLUE_INFO_T g, OUT PPVOID buf,
+                               OUT PUINT_32 size)
+ {
+     int ret;
++    bool e6 = pd10_wmt_rev == 0x8a30;
++    const char *name = e6 ? "WIFI_RAM_CODE_E6" : "WIFI_RAM_CODE";
+     *buf = NULL; *size = 0; g->prFw = NULL;
+-    ret = request_firmware(&g->prFw, "WIFI_RAM_CODE", &g->rHifInfo.func->dev);
++    if (pd10_wmt_rev != 0 && pd10_wmt_rev != 0x8a10 && !e6) return NULL;
++    ret = request_firmware(&g->prFw, name, &g->rHifInfo.func->dev);
+     if (ret) { dev_err(&g->rHifInfo.func->dev, "PD10 firmware request %d\\n", ret); return NULL; }
+-    if (g->prFw->size != 159280) {
++    if (g->prFw->size != (e6 ? 158288 : 159280)) {
+         dev_err(&g->rHifInfo.func->dev, "PD10 invalid firmware size %zu\\n", g->prFw->size);
+         release_firmware(g->prFw); g->prFw = NULL; return NULL;
+     }
+@@ -297,7 +306,7 @@
+ 
+     def init(self):
+         s=self.read('os/linux/gl_init.c')
+-        s=edit(s,'MODULE_SUPPORTED_DEVICE(NIC_NAME);','MODULE_FIRMWARE("WIFI_RAM_CODE");\nMODULE_FIRMWARE("pd10-wifi-nvram.bin");')
++        s=edit(s,'MODULE_SUPPORTED_DEVICE(NIC_NAME);','MODULE_FIRMWARE("WIFI_RAM_CODE");\nMODULE_FIRMWARE("WIFI_RAM_CODE_E6");\nMODULE_FIRMWARE("pd10-wifi-nvram.bin");')
+         s=edit(s,'static UINT_16 wlanSelectQueue(struct net_device *dev, struct sk_buff *skb)','static UINT_16 wlanSelectQueue(struct net_device *dev, struct sk_buff *skb, struct net_device *sb_dev)')
+         s=edit(s,'int wlanHardStartXmit(struct sk_buff *prSkb, struct net_device *prDev)','netdev_tx_t wlanHardStartXmit(struct sk_buff *prSkb, struct net_device *prDev)')
+         s=edit(s,'cfg80211_scan_done(prScanRequest, TRUE);','pd10_scan_done(prScanRequest, true);')
+--- v31.1/prepare.py
++++ v31.2/prepare.py
+@@ -5,7 +5,7 @@
+ names=['clk-mt6575-pd10','gpio-mt6575-pd10','i2c-mt6575-pd10','regulator-mt6329-pd10','pd10-msdc-pio','pd10-mt6575-display','pd10-mt6575-eint','pd10-gt827','pd10-mt6575-usb-phy']
+ replace={'clk-mt6575-pd10','pd10-gt827','i2c-mt6575-pd10'}
+ extra=['pd10-extra-mmc','pd10-camera-id','pd10-audio-diag','pd10-aux-i2c','pd10-mt6620-hif','pd10-watchdog','pd10-auxadc','pd10-keypad']
+-target='/work/patch-v31.1-integrated-dev'
++target='/work/patch-v31.2-integrated-dev'
+ old='/work/patch-v30.11'
+ def require(v,msg):
+  if not v:raise SystemExit(msg)
+@@ -27,6 +27,7 @@
+  if native_audio:
+   result+=f'file /lib/pd10/pd10-audio-native.ko {target}/module/pd10-audio-native.ko 0644 0 0\n'
+  if native_wlan:
++  result+=f'file /bin/pd10-wmt {target}/pd10-wmt 0755 0 0\n'
+   require(network,'Native WLAN requires userspace stack')
+   result=result.replace(f'file /lib/pd10/pd10-mt6620-hif.ko {target}/module/pd10-mt6620-hif.ko 0644 0 0\n','')
+   result+=f'file /lib/pd10/wlan_mt6620.ko {target}/native/wlan_mt6620.ko 0644 0 0\n'
+--- v31.1/radio/pd10-wmt.c
++++ v31.2/radio/pd10-wmt.c
+@@ -0,0 +1,169 @@
++/* SPDX-License-Identifier: GPL-2.0-only
++ * PD10 MT6620 single-patch WMT UART transport for Linux userspace.
++ * Protocol: stock PD10 mtk_stp_wmt.ko + MT6620 vendor reference, old
++ * single-patch initialization branch. No Android kernel ABI or fake HCI.
++ */
++#define _DEFAULT_SOURCE
++#include <errno.h>
++#include <fcntl.h>
++#include <poll.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/ioctl.h>
++#include <sys/stat.h>
++#include <termios.h>
++#include <time.h>
++#include <unistd.h>
++
++#define WMT 4
++#define BT 0
++#define MAX_FRAME 4095
++#define TIMEOUT_MS 2500
++struct link { int fd; bool full; uint8_t txseq, rxnext, ack; };
++struct frame { uint8_t type,seq,ack; size_t len; uint8_t data[MAX_FRAME]; };
++static void fail(const char *s) { fprintf(stderr,"WMT FAIL: %s (%s)\n",s,strerror(errno)); exit(1); }
++static void check(bool ok,const char *s) { if(!ok){errno=EPROTO;fail(s);} }
++static int64_t now_ms(void) { struct timespec t; if(clock_gettime(CLOCK_MONOTONIC,&t))fail("clock");return (int64_t)t.tv_sec*1000+t.tv_nsec/1000000; }
++static void io_exact(int fd,void *buf,size_t len,bool tx,int64_t deadline)
++{
++ uint8_t *p=buf;
++ while(len){
++  int64_t left=deadline-now_ms(); if(left<=0){errno=ETIMEDOUT;fail(tx?"UART TX":"UART RX");}
++  struct pollfd f={.fd=fd,.events=tx?POLLOUT:POLLIN};
++  int rc=poll(&f,1,(int)left); if(rc<0&&errno==EINTR)continue;
++  if(rc==0){errno=ETIMEDOUT;fail("UART timeout");} if(rc<0)fail("poll");
++  if(!(f.revents&f.events)){errno=EIO;fail("UART disconnected");}
++  ssize_t n=tx?write(fd,p,len):read(fd,p,len);
++  if(n<0&&(errno==EAGAIN||errno==EINTR))continue;
++  if(n<=0){if(!n)errno=EIO;fail(tx?"write":"read");} p+=n;len-=(size_t)n;
++ }
++}
++static uint16_t crc16(const uint8_t *p,size_t n)
++{
++ uint16_t c=0;while(n--){c^=*p++;for(int i=0;i<8;i++)c=(uint16_t)((c>>1)^((c&1)?0xa001:0));}return c;
++}
++static void put32(uint8_t *p,uint32_t v){for(int i=0;i<4;i++)p[i]=(uint8_t)(v>>(i*8));}
++static uint32_t get32(const uint8_t *p){return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;}
++static void send_frame(struct link *l,uint8_t type,const uint8_t *p,size_t n,int64_t end)
++{
++ uint8_t b[MAX_FRAME+6];check(n>0&&n<=MAX_FRAME&&type<7,"STP TX bounds");
++ b[0]=l->full?(uint8_t)(0x80|(l->txseq<<3)|l->ack):0x80;
++ b[1]=(uint8_t)((type<<4)|(n>>8)); b[2]=(uint8_t)n;
++ b[3]=l->full?(uint8_t)(b[0]+b[1]+b[2]):0;
++ memcpy(b+4,p,n);uint16_t c=l->full?crc16(p,n):0;b[4+n]=(uint8_t)c;b[5+n]=(uint8_t)(c>>8);
++ io_exact(l->fd,b,n+6,true,end);
++}
++static void receive_frame(struct link *l,struct frame *f,int64_t end)
++{
++ uint8_t h[4],c[2]; unsigned skip=0;
++ do {io_exact(l->fd,h,1,false,end);check(++skip<=64,"too many STP delimiters");}while(h[0]==0x55||h[0]==0x7f);
++ check((h[0]&0xc0)==0x80,"STP sync");io_exact(l->fd,h+1,3,false,end);
++ check(!(h[1]&0x80),"STP NAK or unsupported flag");
++ f->type=(h[1]>>4)&7; f->len=((size_t)(h[1]&15)<<8)|h[2];f->seq=(h[0]>>3)&7;f->ack=h[0]&7;
++ check(f->type<7,"STP task");
++ if(l->full)check(h[3]==(uint8_t)(h[0]+h[1]+h[2]),"STP header checksum");
++ else check(h[0]==0x80&&h[3]==0,"mandatory STP header");
++ if(!f->len){check(l->full&&f->type==0,"unexpected zero-length STP");return;}
++ io_exact(l->fd,f->data,f->len,false,end);io_exact(l->fd,c,2,false,end);
++ check(((uint16_t)c[0]|(uint16_t)c[1]<<8)==(l->full?crc16(f->data,f->len):0),"STP payload CRC");
++}
++static void send_ack(struct link *l,int64_t end)
++{
++ uint8_t b[4]={(uint8_t)(0x80|l->ack),0,0,(uint8_t)(0x80|l->ack)};io_exact(l->fd,b,sizeof b,true,end);
++}
++/* One transaction in flight. ACK each data frame, accept duplicates only
++ * of the last received frame, never retry a state-changing command blindly. */
++static void exchange(struct link *l,uint8_t type,const uint8_t *cmd,size_t n,uint8_t *out,size_t expected,bool raw)
++{
++ int64_t end=now_ms()+TIMEOUT_MS;bool acked=!l->full,got=false;struct frame f;
++ if(raw){check(!l->full&&n==1&&cmd[0]==0xff,"raw wake only");uint8_t b=0xff;io_exact(l->fd,&b,1,true,end);}else send_frame(l,type,cmd,n,end);
++ while(!acked||!got){
++  receive_frame(l,&f,end);
++  if(l->full){
++   if(f.ack==l->txseq)acked=true;
++   else check(f.ack==((l->txseq+7)&7),"unexpected ACK sequence");
++   if(!f.len)continue;
++   if(f.seq==l->rxnext){l->ack=f.seq;l->rxnext=(uint8_t)((f.seq+1)&7);send_ack(l,end);}
++   else if(f.seq==l->ack){send_ack(l,end);continue;}else check(false,"out-of-order STP sequence");
++  }
++  /* INFO messages are not command responses; consume within same deadline. */
++  if(f.type==6)continue;
++  check(f.type==type&&!got&&f.len==expected,"unexpected STP event task/length");
++  memcpy(out,f.data,f.len);got=true;
++ }
++ if(l->full)l->txseq=(uint8_t)((l->txseq+1)&7);
++}
++static void command(struct link *l,const uint8_t *cmd,size_t n,const uint8_t *expect,size_t k)
++{
++ uint8_t evt[256];check(k<=sizeof evt,"event bounds");exchange(l,WMT,cmd,n,evt,k,false);
++ if(memcmp(evt,expect,k)){fprintf(stderr,"WMT opcode 0x%02x unexpected response (status %u)\n",cmd[1],evt[4]);check(false,"WMT event mismatch");}
++}
++#define CMD(l,cmd,evt) command(l,cmd,sizeof(cmd),evt,sizeof(evt))
++static uint32_t read_reg(struct link *l,uint32_t addr)
++{
++ uint8_t cmd[20]={1,8,16,0,2,1,0,1},evt[16];put32(cmd+8,addr);put32(cmd+16,0xffff);
++ exchange(l,WMT,cmd,sizeof cmd,evt,sizeof evt,false);
++ check(!memcmp(evt,(uint8_t[]){2,8,12,0,0,0,0,1},8)&&get32(evt+8)==addr,"WMT register response");return get32(evt+12)&0xffff;
++}
++static void patch(struct link *l,const char *dir,uint32_t rev)
++{
++ const char *name=rev==0x8a10?"mt6620_patch_e3_hdr.bin":rev==0x8a30?"mt6620_patch_e6_hdr.bin":NULL;
++ check(name!=NULL,"no exact stock patch for reported HW revision");char path[512];
++ check(snprintf(path,sizeof path,"%s/%s",dir,name)>0&&strlen(dir)+strlen(name)+2<=sizeof path,"firmware path");
++ int fd=open(path,O_RDONLY|O_CLOEXEC|O_NOFOLLOW);if(fd<0)fail("open stock firmware");struct stat st;
++ if(fstat(fd,&st))fail("firmware stat");check(S_ISREG(st.st_mode)&&st.st_size==(rev==0x8a10?42956:39976),"stock firmware length");
++ uint8_t *b=malloc((size_t)st.st_size);if(!b)fail("malloc");size_t got=0;
++ while(got<(size_t)st.st_size){ssize_t n=read(fd,b+got,(size_t)st.st_size-got);if(n<0&&errno==EINTR)continue;if(n<=0)fail("firmware read");got+=(size_t)n;}close(fd);
++ check(b[20]==(rev>>8)&&b[21]==(rev&255),"firmware hardware header");
++ const uint8_t expect[]={2,1,1,0,0};uint8_t cmd[1005]={1,1,0,0,0};unsigned count=0;
++ for(size_t off=28;off<got;){size_t n=got-off;if(n>1000)n=1000;cmd[2]=(uint8_t)(n+1);cmd[3]=(uint8_t)((n+1)>>8);cmd[4]=off+n==got?3:off==28?1:2;memcpy(cmd+5,b+off,n);command(l,cmd,n+5,expect,sizeof expect);off+=n;count++;}
++ printf("WMT PATCH ACK: %s, %u fragments, %zu bytes\n",name,count,got-28);free(b);
++}
++static void coex(struct link *l)
++{
++ /* Board values from recovered stock WMT.cfg. Multi-byte PTA values are BE. */
++ const uint8_t e[]={2,0x10,1,0,0};
++ const uint8_t a[]={1,0x10,4,0,1,3,0,0};
++ const uint8_t b[]={1,0x10,11,0,2,0,0,0,0,0xd2,0xc8,0xba,5,5,5};
++ const uint8_t c[]={1,0x10,12,0,3,0,0,0,0,0,0xd2,0xc8,0xbf,10,10,10};
++ const uint8_t d[]={1,0x10,10,0,4,6,6,12,12,0,10,0,4,0};
++ const uint8_t m[]={1,0x10,9,0,5,0,0,0,0,255,255,255,255};
++ CMD(l,a,e);CMD(l,b,e);CMD(l,c,e);CMD(l,d,e);CMD(l,m,e);
++}
++static void initialize(struct link *l,const char *dir,bool probe_only,bool bt)
++{
++ const uint8_t baud[]={1,4,1,0,2},baud_e[]={2,4,6,0,0,2,0,0xc2,1,0};
++ const uint8_t stp[]={1,4,1,0,4},stp_e[]={2,4,6,0,0,4,0x11,0,0,0};
++ uint32_t chip=read_reg(l,0x80000008);check(chip==0x6620,"not MT6620");
++ uint32_t rev=read_reg(l,0x80000000),fw=read_reg(l,0x80000004);
++ printf("WMT ID ACK: chip=%04x hw=%04x rom=%04x\n",chip,rev,fw);fflush(stdout);
++ if(probe_only)return;
++ check(rev==0x8a10||rev==0x8a30,"unsupported exact patch revision");
++ CMD(l,baud,baud_e);CMD(l,stp,stp_e);
++ const uint8_t setbaud[]={1,4,5,0,1,0,0xc2,1,0},setbaud_e[]={2,4,2,0,0,1};CMD(l,setbaud,setbaud_e);
++ usleep(10000);const uint8_t wake[]={0xff},wake_e[]={2,3,2,0,0,3};uint8_t evt[sizeof wake_e];
++ exchange(l,WMT,wake,sizeof wake,evt,sizeof evt,true);check(!memcmp(evt,wake_e,sizeof evt),"wake event");CMD(l,baud,baud_e);
++ patch(l,dir,rev);
++ const uint8_t reset[]={1,7,1,0,4},reset_e[]={2,7,1,0,0};CMD(l,reset,reset_e);
++ coex(l);
++ const uint8_t setstp[]={1,4,5,0,3,0xdf,0x0e,0x68,1},setstp_e[]={2,4,2,0,0,3};CMD(l,setstp,setstp_e);
++ usleep(10000);l->full=true;l->txseq=0;l->rxnext=0;l->ack=7;
++ const uint8_t full_e[]={2,4,6,0,0,4,0xdf,0x0e,0x68,1};CMD(l,stp,full_e);CMD(l,baud,baud_e);
++ puts("WMT READY: exact patch, coex and full STP acknowledged (WLAN association not tested)");fflush(stdout);
++ if(bt){
++  const uint8_t on[]={1,6,2,0,0,1},off[]={1,6,2,0,0,0},func_e[]={2,6,1,0,0};CMD(l,on,func_e);
++  const uint8_t hci_reset[]={1,3,12,0},hci_e[]={4,14,4,1,3,12,0};uint8_t r[sizeof hci_e];
++  exchange(l,BT,hci_reset,sizeof hci_reset,r,sizeof r,false);check(!memcmp(r,hci_e,sizeof r),"Bluetooth HCI Reset event");CMD(l,off,func_e);puts("BT HCI Reset ACK; BT powered off; no BlueZ device registered");
++ }
++}
++int main(int argc,char **argv)
++{
++ if(argc!=4||(strcmp(argv[1],"probe")&&strcmp(argv[1],"init")&&strcmp(argv[1],"init-bt-test"))){fprintf(stderr,"Usage: pd10-wmt {probe|init|init-bt-test} /dev/tty... firmware-dir\n");return 2;}
++ int fd=open(argv[2],O_RDWR|O_NOCTTY|O_NONBLOCK|O_CLOEXEC);if(fd<0)fail("open UART");
++ if(ioctl(fd,TIOCEXCL))fail("exclusive UART");struct termios t;if(tcgetattr(fd,&t))fail("tcgetattr");cfmakeraw(&t);t.c_cflag&=~(CRTSCTS|HUPCL|PARENB|CSTOPB|CSIZE);t.c_cflag|=CS8|CLOCAL|CREAD;
++ if(cfsetispeed(&t,B115200)||cfsetospeed(&t,B115200)||tcsetattr(fd,TCSANOW,&t)||tcflush(fd,TCIOFLUSH))fail("UART configure");
++ struct link l={.fd=fd,.ack=7};initialize(&l,argv[3],!strcmp(argv[1],"probe"),!strcmp(argv[1],"init-bt-test"));close(fd);return 0;
++}
+--- v31.1/radio/test-clock.c
++++ v31.2/radio/test-clock.c
+@@ -0,0 +1,10 @@
++#include <assert.h>
++#include "../module/pd10-uart-rate.h"
++int main(void){
++ assert(pd10_uart_rate(0,0,0,0)==6500000UL);
++ assert(pd10_uart_rate(2,0,0,0)==49250000UL);
++ assert(pd10_uart_rate(2,8,0,0)==12312500UL);
++ assert(pd10_uart_rate(2,16,0,0)==9850000UL);
++ assert(pd10_uart_rate(2,24,0,0)==8208250UL);
++ assert(pd10_uart_rate(1,8,0x0f10,0x10)==26000000UL);
++}
+--- v31.1/radio/test-emmc-wide.c
++++ v31.2/radio/test-emmc-wide.c
+@@ -0,0 +1,17 @@
++#include <assert.h>
++#include "../module/pd10-extra-policy.h"
++int main(void){
++ unsigned int idx,val,acc,cs;
++ for(idx=0;idx<256;idx++)for(val=0;val<256;val++)for(acc=0;acc<4;acc++)for(cs=0;cs<4;cs++){
++  u32 arg=(acc<<24)|(idx<<16)|(val<<8)|cs;
++  bool expected=acc==3&&idx==183&&(val==1||val==2)&&cs==1;
++  assert(pd10_emmc_wide_ok(1,0,6,arg,0,0,1,0)==expected);
++ }
++ assert(!pd10_emmc_wide_ok(0,0,6,0x03b70101,0,0,1,0));
++ assert(!pd10_emmc_wide_ok(1,1,6,0x03b70101,0,0,1,0));
++ assert(!pd10_emmc_wide_ok(1,0,6,0x03b70101,1,0,1,0));
++ assert(!pd10_emmc_wide_ok(1,0,6,0x03b70101,0,1,1,0));
++ assert(!pd10_emmc_wide_ok(1,0,6,0x03b70101,0,0,0,0));
++ assert(!pd10_emmc_wide_ok(1,0,6,0x03b70101,0,0,1,1));
++ assert(!pd10_emmc_wide_ok(1,0,24,0x03b70101,0,0,1,0));
++}
+--- v31.1/radio/test-wmt.py
++++ v31.2/radio/test-wmt.py
+@@ -0,0 +1,90 @@
++#!/usr/bin/env python3
++"""PTY hardware-protocol emulator. No hardware results are inferred."""
++import os,pty,select,struct,subprocess,tempfile,time
++from pathlib import Path
++p=Path(__file__).resolve().parent.parent
++
++def crc(b):
++ c=0
++ for v in b:
++  c^=v
++  for _ in range(8):c=(c>>1)^(0xa001 if c&1 else 0)
++ return c
++
++def emulate(exe,rev,case):
++ master,slave=pty.openpty();proc=subprocess.Popen([exe,'init-bt-test',os.ttyname(slave),str(p/'stock-firmware')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
++ full=False;seq=0;hostseq=0;commands=0;patches=[];booted=False;coex=[]
++ def rd(n):
++  b=b'';end=time.monotonic()+4
++  while len(b)<n:
++   assert select.select([master],[],[],max(0,end-time.monotonic()))[0],('timeout',case,n,len(b))
++   b+=os.read(master,n-len(b))
++  return b
++ def tx(data,task=4,corrupt=False):
++  nonlocal seq
++  h=bytes([0x80|((seq<<3)|hostseq if full else 0),(task<<4)|(len(data)>>8),len(data)&255]);h+=bytes([sum(h)&255 if full else 0]);c=crc(data) if full else 0
++  b=h+data+struct.pack('<H',c^int(corrupt))
++  # Split header, data, and checksum to exercise exact UART reads.
++  for i in range(0,len(b),3):os.write(master,b[i:i+3])
++  if full and not corrupt:
++   ack=rd(4);assert ack==bytes([0x80|seq,0,0,0x80|seq]),ack;seq=(seq+1)&7
++ try:
++  while True:
++   x=rd(1)
++   if x==b'\xff':tx(bytes([2,3,2,0,0,3]));continue
++   h=x+rd(3);n=((h[1]&15)<<8)|h[2];task=h[1]>>4;assert n>0
++   b=rd(n);c=rd(2);commands+=1
++   if full:
++    assert h[0]==0x80|(hostseq<<3)|((seq-1)&7),h
++    assert h[3]==sum(h[:3])&255 and c==struct.pack('<H',crc(b))
++   else:assert h[0]==0x80 and h[3]==0 and c==b'\0\0'
++   if task==0:
++    assert full and b==bytes([1,3,12,0]);tx(bytes([4,14,4,1,3,12,0]),task=0);hostseq=(hostseq+1)&7;continue
++   assert task==4 and b[0]==1 and int.from_bytes(b[2:4],'little')==len(b)-4,b[:20]
++   op=b[1]
++   if op==8:
++    assert b[:8]==bytes([1,8,16,0,2,1,0,1]) and b[16:]==struct.pack('<I',0xffff)
++    a=int.from_bytes(b[8:12],'little');v={0x80000008:0x1234 if case=='wrong-chip' else 0x6620,0x80000000:rev,0x80000004:0x101}[a]
++    tx(bytes([2,8,12,0,0,0,0,1])+struct.pack('<II',a,v))
++    if case=='wrong-chip' or (case=='wrong-rev' and a==0x80000004):break
++    continue
++   if op==1:
++    patches.append((b[4],b[5:]));tx(bytes([2,1,1,0,1 if case=='patch-nack' else 0]))
++    if case=='patch-nack':break
++    continue
++   if op==7:
++    assert b==bytes([1,7,1,0,4]);assert [a for a,_ in patches]==[1]+[2]*(len(patches)-2)+[3]
++    f=p/'stock-firmware'/('mt6620_patch_e3_hdr.bin' if rev==0x8a10 else 'mt6620_patch_e6_hdr.bin');assert b''.join(c for _,c in patches)==f.read_bytes()[28:]
++    assert all(len(c)==1000 for _,c in patches[:-1]);booted=True;tx(bytes([2,7,1,0,0]));continue
++   if op==0x10:
++    coex.append(b);assert booted and b[4]==len(coex);tx(bytes([2,0x10,1,0,0]));continue
++   if op==4:
++    if b[4]==2:e=bytes([2,4,6,0,0,2,0,0xc2,1,0])
++    elif b[4]==4:e=bytes([2,4,6,0,0,4])+ (bytes([0xdf,0x0e,0x68,1]) if full else bytes([0x11,0,0,0]))
++    elif b[4]==1:assert b==bytes([1,4,5,0,1,0,0xc2,1,0]);e=bytes([2,4,2,0,0,1])
++    elif b[4]==3:
++     assert booted and len(coex)==5 and b==bytes([1,4,5,0,3,0xdf,0x0e,0x68,1]);tx(bytes([2,4,2,0,0,3]));full=True;continue
++    else:raise AssertionError(b)
++    corrupt=case=='bad-crc' and full;tx(e,corrupt=corrupt)
++    if corrupt:break
++   elif op==6:
++    assert full and b in (bytes([1,6,2,0,0,1]),bytes([1,6,2,0,0,0]));tx(bytes([2,6,1,0,0]))
++    if b[5]==0:break
++   else:raise AssertionError(b)
++   if full:hostseq=(hostseq+1)&7
++  out,err=proc.communicate(timeout=5)
++  if case=='ok':
++   assert proc.returncode==0 and 'WMT READY' in out and 'BT HCI Reset ACK' in out,(out,err)
++   assert len(patches)==(43 if rev==0x8a10 else 40)
++  else:
++   assert proc.returncode!=0 and 'WMT FAIL' in err and 'WMT READY' not in out,(out,err)
++   if case in ('wrong-chip','wrong-rev'):assert not patches
++  print('PASS: WMT PTY',hex(rev),case,'commands',commands)
++ finally:
++  if proc.poll() is None:proc.kill();proc.communicate()
++  os.close(slave);os.close(master)
++
++with tempfile.TemporaryDirectory() as td:
++ exe=str(Path(td)/'wmt');subprocess.run(['cc','-std=c11','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation',str(p/'radio/pd10-wmt.c'),'-o',exe],check=True)
++ assert crc(b'123456789')==0xbb3d
++ for rev,case in [(0x8a10,'ok'),(0x8a30,'ok'),(0x8a10,'wrong-chip'),(0x8a00,'wrong-rev'),(0x8a10,'patch-nack'),(0x8a30,'bad-crc')]:emulate(exe,rev,case)
+--- v31.1/rebuild.sh
++++ v31.2/rebuild.sh
+@@ -2,7 +2,7 @@
+ set -Eeuo pipefail
+ export LC_ALL=C ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf-
+ cd /work
+-p=/work/patch-v31.1-integrated-dev
++p=/work/patch-v31.2-integrated-dev
+ base=/work/out-v30.11
+ jobs=${JOBS:-4}; [[ $jobs =~ ^[1-9][0-9]*$ ]]
+ export PD10_WLAN_STACK=1
+@@ -23,7 +23,8 @@
+ dtsflags=(); [[ "$usb_speed" != high ]] || dtsflags+=(-DPD10_USB_HIGH_SPEED=1)
+ [[ ${PD10_WDT_ENABLE:-0} == 0 || ${PD10_WDT_ENABLE:-0} == 1 ]]
+ [[ ${PD10_WDT_ENABLE:-0} == 0 ]] || dtsflags+=(-DPD10_WDT_ENABLE=1)
+-for opt in PD10_MSDC_DMA PD10_BMA_ACTIVE; do
++if [[ ${PD10_WMT_BT_TEST:-0} == 1 && ${PD10_WMT_UART:-0} != 1 ]]; then echo 'BT HCI test requires WMT UART' >&2; exit 2; fi
++for opt in PD10_MSDC_DMA PD10_BMA_ACTIVE PD10_WMT_UART PD10_EMMC_WIDE PD10_WMT_BT_TEST; do
+  value=${!opt:-0}; [[ "$value" == 0 || "$value" == 1 ]]
+  [[ "$value" == 0 ]] || dtsflags+=("-D$opt=1")
+ done
+@@ -70,7 +71,13 @@
+ for opt in RTC_CLASS RTC_INTF_DEV RTC_INTF_SYSFS RTC_INTF_PROC INPUT INPUT_EVDEV IIO POWER_SUPPLY WATCHDOG WATCHDOG_CORE WATCHDOG_HANDLE_BOOT_ENABLED WATCHDOG_SYSFS; do
+  linux/scripts/config --file linux/.config --enable "$opt"
+ done
++if [[ ${PD10_WMT_UART:-0} == 1 ]]; then
++ for opt in SERIAL_8250 SERIAL_8250_MT6577; do linux/scripts/config --file linux/.config --enable "$opt"; done
++fi
+ make -C linux olddefconfig
++if [[ ${PD10_WMT_UART:-0} == 1 ]]; then
++ for opt in SERIAL_8250 SERIAL_8250_MT6577; do grep -qx "CONFIG_${opt}=y" linux/.config; done
++fi
+ for opt in RTC_CLASS INPUT INPUT_EVDEV IIO POWER_SUPPLY WATCHDOG WATCHDOG_CORE WATCHDOG_HANDLE_BOOT_ENABLED WATCHDOG_SYSFS; do grep -qx "CONFIG_${opt}=y" linux/.config || { echo "Missing hardware class CONFIG_${opt}=y" >&2; exit 1; }; done
+ if [[ "$PD10_WLAN_STACK" == 1 ]]; then
+  for opt in NET PACKET UNIX INET IPV6 WIRELESS WLAN CFG80211; do
+@@ -92,6 +99,9 @@
+  for opt in SND SND_PCM; do grep -qx "CONFIG_${opt}=y" linux/.config; done
+  grep -qx '# CONFIG_MODULE_UNLOAD is not set' linux/.config
+ fi
++arm-linux-gnueabihf-gcc -static -Os -Wall -Wextra -Werror -Wno-misleading-indentation "$p/radio/pd10-wmt.c" -o "$p/pd10-wmt"
++arm-linux-gnueabihf-readelf -h "$p/pd10-wmt" | grep -Eq 'Machine:.*ARM'
++if arm-linux-gnueabihf-readelf -l "$p/pd10-wmt" | grep -q INTERP; then echo 'WMT not static' >&2; exit 1; fi
+ python3 "$p/prepare.py" /work > "$p/unified-rootfs.list"
+ arm-linux-gnueabihf-gcc -DNANO_BUILD_EPOCH="$(date +%s)" -static -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -Wall -Wextra -Werror -Wno-misleading-indentation "$p/home/nano-home.c" -o "$p/nano-home"
+ arm-linux-gnueabihf-readelf -h "$p/nano-home" | grep -Eq 'Machine:.*ARM'
+@@ -121,6 +131,14 @@
+  count=$(grep -c "yecon,$opt;" "$p/unified.compiled.dts" || :)
+  [[ "$count" == "$((value * 2))" ]]
+ done
++count=$(grep -c 'yecon,emmc-wide;' "$p/unified.compiled.dts" || :)
++[[ "$count" == "${PD10_EMMC_WIDE:-0}" ]]
++count=$(grep -c 'yecon,wmt-bt-test;' "$p/unified.compiled.dts" || :)
++[[ "$count" == "${PD10_WMT_BT_TEST:-0}" ]]
++for property in wmt-uart wmt-before-sdio wmt-uart-clock; do
++ count=$(grep -c "yecon,$property;" "$p/unified.compiled.dts" || :)
++ [[ "$count" == "${PD10_WMT_UART:-0}" ]]
++done
+ python3 "$p/verify-usb-dt.py" "$p/unified.compiled.dts" "$usb_speed"
+ cp "$p/unified-rootfs.list" rootfs.list
+ rm -f linux/usr/initramfs_data.cpio* linux/usr/.initramfs_data.cpio*.cmd
+@@ -128,10 +146,10 @@
+ python3 "$p/verify.py" /work
+ cp linux/arch/arm/boot/zImage "$stage/zImage"
+ cp "$p/unified.dtb" "$p/unified.compiled.dts" "$stage/"
+-python3 pack-v22.py base-v05.img "$stage/zImage" "$stage/unified.dtb" "$stage/recovery-pd10-nano-v31.1-integrated-dev-home-EXPERIMENTAL.img"
++python3 pack-v22.py base-v05.img "$stage/zImage" "$stage/unified.dtb" "$stage/recovery-pd10-nano-v31.2-integrated-dev-home-EXPERIMENTAL.img"
+ cp "$p/README-PL.txt" "$p/STOCK-EVIDENCE.txt" "$p/PD10-USB-capture.sh" "$p/Prepare-PD10-photos.py" "$p/"Capture-PD10-Stock-*.sh "$stage/"
+ cp "$p/module/"*.ko "$stage/"
+-cp "$p/nano-home" "$p/pd10-media" "$stage/"
++cp "$p/nano-home" "$p/pd10-media" "$p/pd10-wmt" "$stage/"
+ if [[ "$PD10_WLAN_STACK" == 1 ]]; then
+  mkdir "$stage/network"
+  cp /opt/pd10-wlan-armhf/{wpa_supplicant,wpa_cli,wpa-backends,wpa-build.config,regulatory.db,regulatory.db.p7s,SHA256SUMS-wifi} "$stage/network/"
+@@ -167,9 +185,9 @@
+ if [[ -s /work/out-v30.22-unified/SHA256SUMS ]]; then (cd /work/out-v30.22-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+ if [[ -s /work/out-v30.23-unified/SHA256SUMS ]]; then (cd /work/out-v30.23-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+ if [[ -s /work/out-v30.24-unified/SHA256SUMS ]]; then (cd /work/out-v30.24-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+-{ echo 'PD10 v31.1-integrated-dev; source candidate, not hardware-certified'; echo 'ARM modules compiled and actual initramfs verified.'; printf 'MSDC basic DMA=%s; BMA250 active sampling=%s\n' "${PD10_MSDC_DMA:-0}" "${PD10_BMA_ACTIVE:-0}"; printf 'USB speed=%s; native audio=%s (%s Hz); WLAN stack=%s; built native driver=%s\n' "$usb_speed" "$PD10_AUDIO_NATIVE" "$PD10_AUDIO_RATE" "$PD10_WLAN_STACK" "$PD10_WLAN_NATIVE"; echo 'Original v30.21 USB/SD safety baseline retained. MT6620 vendor STA core ported and built against this exact kernel; no hardware Wi-Fi test. Native audio uses verified active stock profile and stock MT6329 Class D fields; hardware output unverified.'; arm-linux-gnueabihf-gcc --version | head -n1; } > "$stage/build-report.txt"
+-(cd "$stage"; sha256sum *.img *.dtb *.dts *.ko zImage kernel.config README-PL.txt STOCK-EVIDENCE.txt *.sh Prepare-PD10-photos.py nano-home pd10-media build-report.txt CHANGES-v30.22.txt CHANGES-v30.23.txt PD10-PORT-STATUS.txt MT6620-SOURCE-REVISION PD10-PORT-CHANGES.txt pd10-symbols.txt firmware-mt6620/* > SHA256SUMS; if [[ -d network ]]; then sha256sum network/* >> SHA256SUMS; fi; if [[ -f pd10-audio-profile.h ]]; then sha256sum pd10-audio-profile*.h >> SHA256SUMS; fi; sha256sum -c SHA256SUMS)
+-dest=/work/out-v31.1-integrated-dev
+-if [[ -e "$dest" ]]; then mv "$dest" "$(mktemp -d /work/.unified-previous-XXXXXXXX)/out-v31.1-integrated-dev"; fi
++{ echo 'PD10 v31.2-integrated-dev; source candidate, not hardware-certified'; echo 'ARM modules compiled and actual initramfs verified.'; printf 'WMT UART=%s; eMMC SDR 4/8 bit=%s; BT HCI one-shot=%s (experimental)\n' "${PD10_WMT_UART:-0}" "${PD10_EMMC_WIDE:-0}" "${PD10_WMT_BT_TEST:-0}"; printf 'MSDC basic DMA=%s; BMA250 active sampling=%s\n' "${PD10_MSDC_DMA:-0}" "${PD10_BMA_ACTIVE:-0}"; printf 'USB speed=%s; native audio=%s (%s Hz); WLAN stack=%s; built native driver=%s\n' "$usb_speed" "$PD10_AUDIO_NATIVE" "$PD10_AUDIO_RATE" "$PD10_WLAN_STACK" "$PD10_WLAN_NATIVE"; echo 'Original v30.21 USB/SD safety baseline retained. MT6620 vendor STA core ported and built against this exact kernel; no hardware Wi-Fi test. Native audio uses verified active stock profile and stock MT6329 Class D fields; hardware output unverified.'; arm-linux-gnueabihf-gcc --version | head -n1; } > "$stage/build-report.txt"
++(cd "$stage"; sha256sum *.img *.dtb *.dts *.ko zImage kernel.config README-PL.txt STOCK-EVIDENCE.txt *.sh Prepare-PD10-photos.py nano-home pd10-media pd10-wmt build-report.txt CHANGES-v30.22.txt CHANGES-v30.23.txt PD10-PORT-STATUS.txt MT6620-SOURCE-REVISION PD10-PORT-CHANGES.txt pd10-symbols.txt firmware-mt6620/* > SHA256SUMS; if [[ -d network ]]; then sha256sum network/* >> SHA256SUMS; fi; if [[ -f pd10-audio-profile.h ]]; then sha256sum pd10-audio-profile*.h >> SHA256SUMS; fi; sha256sum -c SHA256SUMS)
++dest=/work/out-v31.2-integrated-dev
++if [[ -e "$dest" ]]; then mv "$dest" "$(mktemp -d /work/.unified-previous-XXXXXXXX)/out-v31.2-integrated-dev"; fi
+ mv "$stage" "$dest"
+ echo "PASS: $dest; original out-v30.11 verified unchanged"
+--- v31.1/test.py
++++ v31.2/test.py
+@@ -57,7 +57,7 @@
+ print('PASS: single-image boot wiring, deferred probes, shared LARB3 mapping, read-only storage and USB diagnostics')
+ 
+ radio=(p/'module/pd10-extra-mmc.c').read_text();clk=(p/'module/clk-mt6575-pd10.c').read_text();aux=(p/'module/pd10-aux-i2c.c').read_text();bus=(p/'module/i2c-mt6575-pd10.c').read_text()
+-assert 'if(h->sdio){rc=pd10_radio_on' in radio and radio.index('pd10_radio_on(&pdev->dev)')<radio.index('mmc_add_host(mmc)')
++assert 'if(h->sdio){rc=pd10_radio_on' in radio and radio.index('pd10_radio_on(&pdev->dev)')<radio.index('rc=mmc_add_host(mmc);if(rc)goto free;')
+ assert all(x in d for x in ('<&pd10_gpio 59 64>','<&pd10_gpio 185 64>','<&pd10_gpio 149 64>','<&pd10_clk 180>'))
+ assert 'gpiod_set_value_cansleep(r->pmu185,1)' in radio and 'gpiod_set_value_cansleep(r->reset,1)' in radio
+ assert 'writew(pdn|BIT(9),c->rtc+0x58)' in clk and 'writew(con&~BIT(5),c->rtc+0x78)' in clk and 'RTC EARLY' in clk
+@@ -299,3 +299,23 @@
+ assert 'restore=bma_mode(b->client,power)' in aux
+ assert 'IIO_VAL_FRACTIONAL_LOG2' in (p/'module/pd10-auxadc.c').read_text()
+ print('PASS: DT opt-ins, DMA command ordering, quarantine, BMA mode restoration and nominal ADC scale (source checks)')
++
++# New WMT transport, clock arithmetic and widened read-only eMMC policy.
++with tempfile.TemporaryDirectory() as td:
++ for name in ('clock','emmc-wide'):
++  exe=Path(td)/name
++  subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror',str(p/'radio'/('test-'+name+'.c')),'-o',str(exe)],check=True)
++  subprocess.run([str(exe)],check=True)
++  print('PASS: '+name+' policy')
++subprocess.run(['python3',str(p/'radio/test-wmt.py')],check=True)
++assert 'PD10_WMT_UART' in b and 'PD10_EMMC_WIDE' in b
++assert 'yecon,wmt-before-sdio;' in d and 'yecon,emmc-wide;' in d
++assert 'gpio71", "gpio79"' in d and '&uart2' in d and 'yecon,wmt-uart-clock' in d
++assert 'pd10_uart_rate' in clk and 'readw(c->mainpll+4)' in clk
++assert 'if(h->wmt_hold)' in radio and 'if(h->host_added)mmc_remove_host(mmc)' in radio
++assert 'pd10_emmc_wide_ok' in radio and 'MMC_CAP_8_BIT_DATA' in radio
++assert i.index('/bin/pd10-wmt "$wmt_mode"') < i.index("printf 'start\\n' > /sys/bus/platform/devices/c1240000.mmc/wmt_start") < i.index('insmod /lib/pd10/wlan_mt6620.ko')
++assert 'pd10_wmt_rev=$wmt_rev' in i and 'file /bin/pd10-wmt' in native
++assert "a['bin/pd10-wmt']" in (p/'verify.py').read_text()
++assert 'WIFI_RAM_CODE_E6' in (p/'network/mt6620/port.py').read_text()
++print('PASS: WMT init-before-SDIO gate, revision-selected WLAN, UART clock and eMMC opt-in build wiring (source only)')
+--- v31.1/unified.dts
++++ v31.2/unified.dts
+@@ -32,3 +32,21 @@
+ &{/i2c@c1012000} { yecon,bma-active; };
+ &{/i2c@c1012000/accelerometer@18} { yecon,bma-active; };
+ #endif
++
++/* UART3 (vendor one-based; Linux uart2) GPIO71 TX and GPIO79 RX.
++ * No change to the UART4/ttyS3 diagnostic console. */
++#ifdef PD10_WMT_UART
++&pd10_clk { yecon,wmt-uart-clock; };
++&pd10_gpio { wmt_uart_pins: wmt-uart-pins { pins = "gpio71", "gpio79"; function = "mode1"; }; };
++&uart2 { status = "okay"; pinctrl-names = "default"; pinctrl-0 = <&wmt_uart_pins>; clocks = <&pd10_clk 26>, <&pd10_clk 26>; clock-names = "baud", "bus"; };
++&{/chosen} { yecon,wmt-uart; };
++&{/mmc@c1240000} { yecon,wmt-before-sdio; };
++#endif
++
++#ifdef PD10_EMMC_WIDE
++&{/mmc@c1220000} { yecon,emmc-wide; };
++#endif
++
++#if defined(PD10_WMT_UART) && defined(PD10_WMT_BT_TEST)
++&{/chosen} { yecon,wmt-bt-test; };
++#endif
+--- v31.1/verify.py
++++ v31.2/verify.py
+@@ -2,7 +2,7 @@
+ import lzma,sys,os
+ from pathlib import Path
+ from prepare import names,replace,extra
+-w=Path(sys.argv[1]);p=w/'patch-v31.1-integrated-dev';base=w/'patch-v30.11/ramdisk'
++w=Path(sys.argv[1]);p=w/'patch-v31.2-integrated-dev';base=w/'patch-v30.11/ramdisk'
+ def entries(data):
+  pos=0
+  while data[pos:pos+6] in (b'070701',b'070702'):
+@@ -24,6 +24,7 @@
+  if os.environ.get('PD10_AUDIO_NATIVE')=='1':
+   assert a['lib/pd10/pd10-audio-native.ko']==(p/'module/pd10-audio-native.ko').read_bytes()
+  if os.environ.get('PD10_WLAN_NATIVE')=='1':
++  assert a['bin/pd10-wmt']==(p/'pd10-wmt').read_bytes()
+   assert a['lib/pd10/wlan_mt6620.ko']==(p/'native/wlan_mt6620.ko').read_bytes()
+   for fw in ('WIFI_RAM_CODE','WIFI_RAM_CODE_E6','WMT.cfg','mt6620_patch_e3_hdr.bin','mt6620_patch_e6_hdr.bin'):
+    assert a['lib/firmware/'+fw]==(p/'stock-firmware'/fw).read_bytes()

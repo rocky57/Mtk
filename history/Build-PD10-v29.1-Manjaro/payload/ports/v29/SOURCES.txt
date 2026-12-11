@@ -1,0 +1,12 @@
+Stock PD10 kernel 3.0.13 decompressed SHA256:
+57772d685f7e03e9a628ae7ad3c470f8500963ff1e8d99b46270e6c74abdaeb2
+Recovered stock functions in evidence/; FIFO table c00356e8.
+Public source references, consulted for register/API facts:
+https://github.com/Demeterp/w732_kernel_src/blob/7fc283d1e0b00d51748c824ed7f311609211d8fe/mediatek/platform/mt6575/kernel/drivers/m4u/mt6575_m4u_reg.h
+https://github.com/Demeterp/w732_kernel_src/blob/7fc283d1e0b00d51748c824ed7f311609211d8fe/mediatek/platform/mt6575/kernel/core/include/mach/mt6575_reg_base.h
+https://github.com/4Fwolf/gs202-kernel-3.0.13/blob/master/mediatek/platform/mt6575/kernel/core/include/mach/mt6575_m4u.h
+https://github.com/4Fwolf/gs202-kernel-3.0.13/blob/master/mediatek/platform/mt6575/kernel/drivers/sound/auddrv_register.h
+https://github.com/Demeterp/w732_kernel_src/tree/7fc283d1e0b00d51748c824ed7f311609211d8fe/mediatek/platform/mt6575/kernel/drivers/gpu/pvr
+https://github.com/torvalds/linux/blob/v5.19/drivers/usb/musb/mediatek.c
+https://github.com/torvalds/linux/blob/v5.19/drivers/usb/musb/musb_core.c
+https://github.com/torvalds/linux/blob/v5.19/drivers/iommu/mtk_iommu_v1.c

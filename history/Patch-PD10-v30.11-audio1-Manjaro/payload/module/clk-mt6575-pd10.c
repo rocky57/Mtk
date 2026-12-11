@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* PD10 shared peripheral clock provider. Only validated consumers are exported. */
+#include <linux/clk-provider.h>
+#include <linux/delay.h>
+#include <linux/io.h>
+#include <linux/iopoll.h>
+#include <linux/module.h>
+#include <linux/of.h>
+#include <linux/platform_device.h>
+#include <linux/slab.h>
+#include <linux/spinlock.h>
+#define MSDC1 16
+#define I2C2 30
+struct pd10_clock;
+struct pd10_gate { struct clk_hw hw; struct pd10_clock *c; unsigned int id; };
+struct pd10_clock {
+ struct device *dev; void __iomem *peri, *wpll, *eco, *mm, *power, *power_status, *chip, *mdpll, *mm_mux, *rtc, *audpll, *top, *upll, *mm2, *power2;
+ unsigned long sd_rate;
+ spinlock_t lock; struct pd10_gate g[20]; struct clk_hw_onecell_data *data;
+};
+static struct pd10_gate *to_gate(struct clk_hw *hw)
+{ return container_of(hw, struct pd10_gate, hw); }
+static unsigned long pd10_rate(struct clk_hw *hw, unsigned long parent)
+{ return to_gate(hw)->id == MSDC1 ? READ_ONCE(to_gate(hw)->c->sd_rate) : (to_gate(hw)->id == I2C2 || to_gate(hw)->id == 28) ? 16250000 : to_gate(hw)->id == 9 ? 48000000 : 0; }
+/* RTC ABB 32k + AUDPLL sequence from MT6575 vendor switch_mmsys_clksrc.
+ * Do not change unrelated RTC bits, CPU PLL or memory PLL. */
+static int rtc_wait(struct pd10_clock *c)
+{
+ u16 v; return readw_poll_timeout_atomic(c->rtc,v,!(v&BIT(6)),10,100000);
+}
+static int mm_e1_clock(struct pd10_clock *c)
+{
+ u16 osc=readw(c->rtc+0x4c); int rc;
+ if((readl(c->top)&0x30)==0x30 && (readw(c->audpll)&1) && (osc&BIT(11))) return 0;
+ writel(readl(c->top)&~0x30,c->top);
+ writel(readl(c->top+0xc)&~1,c->top+0xc);
+ if(!(osc&BIT(11))) {
+  writew(0x1a57,c->rtc+0x4c);rc=rtc_wait(c);if(rc)return rc;
+  writew(0x2b68,c->rtc+0x4c);rc=rtc_wait(c);if(rc)return rc;
+  writew(osc|BIT(11),c->rtc+0x4c);rc=rtc_wait(c);if(rc)return rc;
+  writew(readw(c->rtc)|0x4300|BIT(5),c->rtc);writew(1,c->rtc+0x74);rc=rtc_wait(c);if(rc)return rc;
+  if(!(readw(c->rtc+0x4c)&BIT(11)))return -EIO;
+ }
+ writew(0x7200,c->audpll);writew(0x7201,c->audpll);msleep(10);
+ if(!(readw(c->audpll)&1))return -EIO;
+ writel(readl(c->top)|0x30,c->top);
+ return (readl(c->top)&0x30)==0x30?0:-EIO;
+}
+/* SC_PWR_CON4 sequence from MT6575 vendor enable_subsys_op. Only MM1.
+ * E2/E3 use MDPLL; E1 uses RTC ABB and AUDPLL. */
+static int pd10_mm1_on(struct pd10_clock *c)
+{
+ u32 v,chip,rev;
+ bool on=!!(readl(c->power_status)&BIT(4));
+ chip=readl(c->chip); rev=readl(c->chip+8);
+ dev_info(c->dev,"MM1: chip=%08x rev=%08x power=%d mux=%04x\n",chip,rev,on,readw(c->mm_mux));
+ /* Vendor E2/E3 enable_mmsys_clksrc_op; do not touch shared PLL for
+  * unidentified silicon, or the E1 RTC/AUDPLL path. */
+ if ((chip&0xffff)==0x6575 && (rev==0xcb00 || rev==0xcc00)) {
+  if ((readw(c->mm_mux)&0xc000)!=0xc000) {
+   writew(0x1310,c->mdpll); udelay(20);
+   writew(readw(c->mm_mux)|0xc000,c->mm_mux);
+   if ((readw(c->mm_mux)&0xc000)!=0xc000) return -EIO;
+  }
+ } else if ((chip&0xffff)==0x6575 && rev==0xca00) {
+  int ret=mm_e1_clock(c);if(ret)return ret;
+ } else if(!on) {
+  dev_err(c->dev,"MM1 off and ECO not supported; no shared PLL changes\n"); return -EOPNOTSUPP;
+ }
+ if(on) return 0;
+ dev_info(c->dev,"MM1 power on\n");
+ v=readl(c->power); writel(v|BIT(7),c->power);
+ v=readl(c->power); writel((v&~BIT(3))|BIT(2),c->power);
+ writel(readl(c->power)&~BIT(4),c->power);
+ writel(readl(c->power)&~BIT(1),c->power);
+ writel(readl(c->power)|BIT(0),c->power);
+ if (readl_poll_timeout(c->power_status,v,v&BIT(4),10,20000)) {
+  dev_err(c->dev,"MM1 failed to power on: SC_PWR_STA=%08x; no MMIO to display\n",v);
+  return -ETIMEDOUT;
+ }
+ return 0;
+}
+/* MM2 is only requested by the isolated graphics DT variants. Keep the
+ * shared source and power domain on; no context-loss/power-off yet. */
+static int pd10_mm2_on(struct pd10_clock *c)
+{
+ u32 v,chip,rev; int ret;
+ if(!c->mm2||!c->power2) return -ENODEV;
+ chip=readl(c->chip);rev=readl(c->chip+8);
+ if((chip&0xffff)!=0x6575||(rev!=0xca00&&rev!=0xcb00&&rev!=0xcc00)) return -EOPNOTSUPP;
+ /* Same verified shared multimedia source used by working LCD. */
+ ret=pd10_mm1_on(c);if(ret)return ret;
+ if(readl(c->power_status)&BIT(5))return 0;
+ writel(readl(c->power2)|BIT(7),c->power2);
+ v=readl(c->power2);writel((v&~BIT(3))|BIT(2),c->power2);
+ writel(readl(c->power2)&~BIT(4),c->power2);
+ writel(readl(c->power2)&~BIT(1),c->power2);
+ writel(readl(c->power2)|BIT(0),c->power2);
+ ret=readl_poll_timeout(c->power_status,v,v&BIT(5),10,20000);
+ if(ret)dev_err(c->dev,"MM2 power-on timeout: %08x\n",v);
+ return ret;
+}
+static int pd10_prepare(struct clk_hw *hw)
+{
+ struct pd10_gate *g=to_gate(hw); struct pd10_clock *c=g->c;
+ unsigned long flags; u32 v,eco=0,shift=0,mux; u16 pll;
+ if (g->id>=160) {
+  unsigned int bit=g->id-160; int ret=pd10_mm2_on(c); if(ret)return ret;
+  writel(BIT(bit),c->mm2+8);
+  if(readl_poll_timeout(c->mm2,v,!(v&BIT(bit)),10,10000))return -EIO;
+  dev_info(c->dev,"MM2 gate %u open\n",g->id);return 0;
+ }
+ if (g->id>=64) {
+  unsigned int bank=g->id/32-2, bit=g->id%32;
+  int ret=pd10_mm1_on(c); if(ret) return ret;
+  writel(BIT(bit),c->mm+0x20+bank*4);
+  if (readl_poll_timeout(c->mm+bank*4,v,!(v&BIT(bit)),10,10000)) return -EIO;
+  dev_info(c->dev,"MM1 gate %u open\n",g->id); return 0;
+ }
+ /* WPLL enable sequence from the MT6575 vendor clock manager. Never
+  * disable a shared PLL or change CPU, DRAM, or unrelated clock gates. */
+ if (g->id==9) {
+  u16 u=readw(c->upll);writew(u&~1,c->upll);udelay(50);
+  if(readw(c->upll)&1)return -EIO;
+ }
+ if (g->id==MSDC1) {
+  spin_lock_irqsave(&c->lock,flags);
+  pll=readw(c->wpll); writew(pll|3,c->wpll); pll=readw(c->wpll);
+  spin_unlock_irqrestore(&c->lock,flags);
+  if ((pll&3)!=3) return -EIO;
+  udelay(50);
+ }
+ spin_lock_irqsave(&c->lock,flags);
+ v=readl(c->peri+4); writel(v&~BIT(g->id),c->peri+4); v=readl(c->peri+4);
+ spin_unlock_irqrestore(&c->lock,flags);
+ if (v&BIT(g->id)) return -EIO;
+ if (g->id!=MSDC1) { dev_info(c->dev,"PERI gate %u open\n",g->id); return 0; }
+ /* VERSION/ECO readable only after gate is open. Do not select an
+  * E1 shared mux unless it already selects the validated source 1. */
+ eco=readl(c->eco); if (eco==0xffffffff || eco>255) return -ENODEV;
+ mux=readl(c->peri);
+ if (eco>=4) {
+  shift=3;
+  spin_lock_irqsave(&c->lock,flags);
+  /* Stock msdc_clksrc_onoff, MSDC1 ECO > 3: clear the independent
+   * source power-down bit 9 in PERI_GLOBALCON+0x0c. Preserve other
+   * hosts and all other mux fields. */
+  writel((readl(c->peri)&~((3U<<shift)|BIT(9)))|(1U<<shift),c->peri);
+  v=readl(c->peri); spin_unlock_irqrestore(&c->lock,flags);
+  if (((v>>shift)&3)!=1 || (v&BIT(9))) return -EIO;
+  dev_info(c->dev,"MSDC1 source gate bit9 cleared; mux=%08x PDN0=%08x WPLL=%04x\n",v,readl(c->peri+4),readw(c->wpll));
+  usleep_range(1000,1500);
+ } else if ((mux&3)!=1) {
+  dev_err(c->dev,"ECO=%u shared mux=%08x; refusing to alter shared E1 source\n",eco,mux);
+  return -EINVAL;
+ }
+ WRITE_ONCE(c->sd_rate,197000000UL);
+ dev_info(c->dev,"MSDC1 ECO=%u mux %08x -> %08x, source1 197MHz\n",eco,mux,readl(c->peri));
+ return 0;
+}
+/* The PD10 stock normal driver has an independent MSDC1 mux for ECO>3.
+ * Do not use shared source0 (the crash-dump clock table differs). The host
+ * stops SDCLK and waits for idle before asking CCF to select source2. */
+static long pd10_sd_round_rate(struct clk_hw *hw,unsigned long rate,unsigned long *parent)
+{
+ return rate<194500000UL?192000000L:197000000L;
+}
+static int pd10_sd_set_rate(struct clk_hw *hw,unsigned long rate,unsigned long parent)
+{
+ struct pd10_clock *c=to_gate(hw)->c;unsigned long flags;u32 before,v,sel;
+ if(rate!=192000000UL&&rate!=197000000UL)return -EINVAL;
+ if(rate==READ_ONCE(c->sd_rate))return 0;
+ if(readl(c->peri+4)&BIT(MSDC1))return -EBUSY;
+ if(readl(c->eco)<4||readl(c->eco)>255)return -EOPNOTSUPP;
+ sel=rate==192000000UL?2:1;
+ spin_lock_irqsave(&c->lock,flags);
+ before=readl(c->peri);
+ /* Gate only MSDC1's source (bit9), never the shared PLL or bus. */
+ writel(before|BIT(9),c->peri);readl(c->peri);udelay(5);
+ writel((before&~(3U<<3))|BIT(9)|(sel<<3),c->peri);readl(c->peri);udelay(5);
+ writel((before&~((3U<<3)|BIT(9)))|(sel<<3),c->peri);v=readl(c->peri);
+ if(((v>>3)&3)!=sel||(v&BIT(9))){writel(before,c->peri);spin_unlock_irqrestore(&c->lock,flags);return -EIO;}
+ WRITE_ONCE(c->sd_rate,rate);
+ spin_unlock_irqrestore(&c->lock,flags);
+ usleep_range(1000,1500);
+ dev_info(c->dev,"MSDC1 independent source%u %lu Hz mux=%08x\n",sel,rate,v);
+ return 0;
+}
+static void pd10_unprepare(struct clk_hw *hw) { /* preserve shared clocks */ }
+static const struct clk_ops ops={.prepare=pd10_prepare,.unprepare=pd10_unprepare,.recalc_rate=pd10_rate};
+static const struct clk_ops sd_ops={.prepare=pd10_prepare,.unprepare=pd10_unprepare,.recalc_rate=pd10_rate,.round_rate=pd10_sd_round_rate,.set_rate=pd10_sd_set_rate};
+/* Stock rtc_ops_read_time c0325f08: 16-bit counters, year since 1968.
+ * This read-only diagnostic reuses the already-owned RTC mapping. Never
+ * unlock the write interface, reset the RTC, or alter the alarm registers. */
+struct pd10_rtc_sample { unsigned int sec,min,hour,day,month,year,stable; };
+static void pd10_rtc_sample(struct pd10_clock *c,struct pd10_rtc_sample *v)
+{
+ unsigned int i;
+ v->stable=0;
+ for(i=0;i<4;i++) {
+  v->sec=readw(c->rtc+0x14);v->min=readw(c->rtc+0x18);
+  v->hour=readw(c->rtc+0x1c);v->day=readw(c->rtc+0x20);
+  v->month=readw(c->rtc+0x28);v->year=readw(c->rtc+0x2c);
+  if(v->sec==readw(c->rtc+0x14)){v->stable=1;break;}
+ }
+}
+static ssize_t rtc_time_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+ struct pd10_clock *c=dev_get_drvdata(dev);struct pd10_rtc_sample v;
+ unsigned int year,month,day,limit;
+ static const u8 days[]={31,28,31,30,31,30,31,31,30,31,30,31};
+ pd10_rtc_sample(c,&v);year=v.year;month=v.month;day=v.day;
+ if(!v.stable || v.sec>59 || v.min>59 || v.hour>23 || !month || month>12 || year>127 || !day)return -EINVAL;
+ year+=1968;limit=days[month-1];
+ if(month==2 && !(year%4) && ((year%100)||!(year%400)))limit++;
+ if(day>limit || year<2020)return -EINVAL;
+ return sysfs_emit(buf,"%04u-%02u-%02u %02u:%02u:%02u\n",year,month,day,v.hour,v.min,v.sec);
+}
+static DEVICE_ATTR_RO(rtc_time);
+static ssize_t rtc_raw_show(struct device *dev,struct device_attribute *attr,char *buf)
+{
+ struct pd10_clock *c=dev_get_drvdata(dev);struct pd10_rtc_sample v;
+ pd10_rtc_sample(c,&v);
+ return sysfs_emit(buf,"STABLE=%u YEAR_RAW=%u MONTH=%u DAY=%u HOUR=%u MIN=%u SEC=%u\n",v.stable,v.year,v.month,v.day,v.hour,v.min,v.sec);
+}
+static DEVICE_ATTR_RO(rtc_raw);
+static struct attribute *pd10_clk_attrs[]={&dev_attr_rtc_time.attr,&dev_attr_rtc_raw.attr,NULL};
+static const struct attribute_group pd10_clk_group={.attrs=pd10_clk_attrs};
+static int pd10_clk_probe(struct platform_device *pdev)
+{
+ struct device *d=&pdev->dev; struct pd10_clock *c; int i,ret;
+ static const unsigned int ids[]={MSDC1,I2C2,3,71,72,101,132,135,136,28,9,160,177,163,162,164,174,176,179,178};
+ static const char * const names[]={"mt6575-pd10-msdc1","mt6575-pd10-i2c2","mt6575-pd10-pwm2","mt6575-pd10-larb1-emi","mt6575-pd10-larb0-emi","mt6575-pd10-lcd","mt6575-pd10-dpi","mt6575-pd10-larb1","mt6575-pd10-larb0","mt6575-pd10-i2c0","mt6575-pd10-usb0","mt6575-pd10-larb3-full","mt6575-pd10-larb3-half","mt6575-pd10-g2d","mt6575-pd10-gdc-share","mt6575-pd10-mfg","mt6575-pd10-g3d","mt6575-pd10-gdc-half","mt6575-pd10-mfg-half","mt6575-pd10-audio-core"};
+ if (!of_machine_is_compatible("yecon,pd10")) return -ENODEV;
+ c=devm_kzalloc(d,sizeof(*c),GFP_KERNEL); if (!c) return -ENOMEM;
+ c->dev=d; c->sd_rate=197000000UL; spin_lock_init(&c->lock);
+ c->peri=devm_platform_ioremap_resource(pdev,0); if (IS_ERR(c->peri)) return PTR_ERR(c->peri);
+ c->wpll=devm_platform_ioremap_resource(pdev,1); if (IS_ERR(c->wpll)) return PTR_ERR(c->wpll);
+ c->mm=devm_platform_ioremap_resource(pdev,2); if(IS_ERR(c->mm)) return PTR_ERR(c->mm);
+ c->power=devm_platform_ioremap_resource(pdev,3); if(IS_ERR(c->power)) return PTR_ERR(c->power);
+ c->power_status=devm_platform_ioremap_resource(pdev,4); if(IS_ERR(c->power_status)) return PTR_ERR(c->power_status);
+ c->chip=devm_platform_ioremap_resource(pdev,5); if(IS_ERR(c->chip)) return PTR_ERR(c->chip);
+ c->mdpll=devm_platform_ioremap_resource(pdev,6); if(IS_ERR(c->mdpll)) return PTR_ERR(c->mdpll);
+ c->mm_mux=devm_platform_ioremap_resource(pdev,7); if(IS_ERR(c->mm_mux)) return PTR_ERR(c->mm_mux);
+ c->rtc=devm_platform_ioremap_resource(pdev,8);if(IS_ERR(c->rtc))return PTR_ERR(c->rtc);
+ c->audpll=devm_platform_ioremap_resource(pdev,9);if(IS_ERR(c->audpll))return PTR_ERR(c->audpll);
+ c->top=devm_platform_ioremap_resource(pdev,10);if(IS_ERR(c->top))return PTR_ERR(c->top);
+ c->upll=devm_platform_ioremap_resource(pdev,11);if(IS_ERR(c->upll))return PTR_ERR(c->upll);
+ /* These two ranges exist only in the experimental graphics variants. */
+ if(platform_get_resource_byname(pdev,IORESOURCE_MEM,"mmsys2")) {
+  c->mm2=devm_platform_ioremap_resource_byname(pdev,"mmsys2");if(IS_ERR(c->mm2))return PTR_ERR(c->mm2);
+  c->power2=devm_platform_ioremap_resource_byname(pdev,"mm2-power");if(IS_ERR(c->power2))return PTR_ERR(c->power2);
+ }
+ /* ECO is a read-only alias of a register owned by MSDC; no second resource claim. */
+ c->eco=devm_ioremap(d,0xc1230104,4); if (!c->eco) return -ENOMEM;
+ c->data=devm_kzalloc(d,struct_size(c->data,hws,180),GFP_KERNEL); if (!c->data) return -ENOMEM;
+ c->data->num=180; for(i=0;i<180;i++) c->data->hws[i]=ERR_PTR(-ENOENT);
+ for(i=0;i<ARRAY_SIZE(ids);i++) {
+  struct clk_init_data init={.name=names[i],.ops=ids[i]==MSDC1?&sd_ops:&ops,.flags=CLK_GET_RATE_NOCACHE|CLK_IGNORE_UNUSED};
+  if(ids[i]>=160&&!c->mm2)continue;
+  c->g[i].c=c; c->g[i].id=ids[i]; c->g[i].hw.init=&init;
+  ret=devm_clk_hw_register(d,&c->g[i].hw); if(ret) return ret;
+  c->data->hws[ids[i]]=&c->g[i].hw;
+ }
+ ret=devm_of_clk_add_hw_provider(d,of_clk_hw_onecell_get,c->data);
+ if(ret)return ret;
+ platform_set_drvdata(pdev,c);
+ ret=devm_device_add_group(d,&pd10_clk_group);
+ if(ret)dev_warn(d,"PD10 RTC read-only attribute unavailable: %d\n",ret);
+ return 0;
+}
+static const struct of_device_id ids[]={{.compatible="yecon,pd10-mt6575-clocks"},{}};
+MODULE_DEVICE_TABLE(of,ids);
+static struct platform_driver drv={.probe=pd10_clk_probe,.driver={.name="pd10-mt6575-clk",.of_match_table=ids}};
+module_platform_driver(drv);
+MODULE_LICENSE("GPL");

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Use the same source, driver and toolchain pipeline as eMMC, with a full RAM root.
+set -Eeuo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+root=${MTK_CI_ROOT:-$HOME/.cache/mtk-pd10-ci}
+work="$root/base/work"; out="$root/recovery-artifact"
+mkdir -p "$root/logs"; [[ -s "$root/base/READY" ]]
+export JOBS=${JOBS:-$(nproc)} PD10_AUDIO_NATIVE=0 PD10_IMAGE_MODE=recovery
+case ${PD10_RECOVERY_PROFILE:-current} in
+ current)
+  bash "$root/scripts/Patch-PD10-v32.4.3-unified-Manjaro.sh" "$work" 2>&1 | tee "$root/logs/recovery-build.log"
+  src="$work/out-v32.4-recovery"
+  img=recovery-pd10-nano-v32.4-home-EXPERIMENTAL.img
+  ;;
+ baseline)
+  # Explicitly selected older image. Never present it as current or silently
+  # fall back to it after an oversized current build.
+  src="$work/out-v30.11"
+  shopt -s nullglob
+  img=recovery-pd10-nano-v30.11-home-cpu-EXPERIMENTAL.img
+  [[ -s "$src/$img" ]]
+  ;;
+ *) echo 'Invalid Recovery profile' >&2; exit 2;;
+esac
+(cd "$src"; sha256sum -c SHA256SUMS)
+awk -v file="$img" '$2==file {n++} END{exit(n!=1)}' "$src/SHA256SUMS"
+[[ -s "$src/$img" && $(stat -c %s "$src/$img") -le 6291456 ]]
+python3 "$repo/tools/verify-recovery.py" "$src/$img" "$repo/history/Build-PD10-v29.2-Manjaro/payload/boot_format.py"
+[[ ! -e "$out" ]] || mv "$out" "$(mktemp -d "$root/.previous-recovery-XXXXXXXX")/artifact"
+mkdir "$out"
+cp "$src/$img" "$out/"
+if [[ ${PD10_RECOVERY_PROFILE:-current} == current ]]; then
+ cp "$src/INSTALL-PL.txt" "$src/image-size-report.txt" "$out/"
+else
+ { echo 'UWAGA: wybrany historyczny obraz v30.11, nie v32.4.'; cat "$repo/current/payload/image/INSTALL-RECOVERY-PL.txt" | sed "s/v32.4/v30.11/g; s/recovery-pd10-nano-v30.11-home-EXPERIMENTAL.img/$img/g"; } > "$out/INSTALL-PL.txt"
+ printf 'Explicit v30.11 baseline image: %s / 6291456 bytes\n' "$(stat -c %s "$src/$img")" > "$out/image-size-report.txt"
+fi
+(cd "$out"; sha256sum "$img" INSTALL-PL.txt image-size-report.txt > SHA256SUMS; sha256sum -c SHA256SUMS)
+shopt -s nullglob
+images=("$out"/*.img); [[ ${#images[@]} == 1 ]]
+echo "PASS: one Recovery IMG: $out/$img"

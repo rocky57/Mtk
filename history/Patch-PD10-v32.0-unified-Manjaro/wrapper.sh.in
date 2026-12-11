@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+# TabletOS Nano PD10 v32.0-unified - separate eMMC SYSTEM and normal BOOTIMG builder; experimental features enabled, no automatic flashing.
+set -Eeuo pipefail
+umask 077
+usage() { echo 'Usage: bash Patch-PD10-v32.0-unified-Manjaro.sh [completed-v30.11-build-directory | --self-test]'; }
+[[ $# -le 1 ]] || { usage; exit 2; }
+case ${1:-} in --help|-h) usage; echo 'Outputs BOOTIMG and raw SYSTEM SquashFS (512 MiB partition); preserves existing Recovery. Audio defaults to auto: use verified existing profile, otherwise diagnostic-only; no ADB during default build. PD10_AUDIO_NATIVE=1 requires an existing valid profile. Defaults: WMT UART, eMMC SDR4/8, MSDC DMA and BMA250 active enabled (experimental). Set PD10_WMT_UART=0, PD10_EMMC_WIDE=0, PD10_MSDC_DMA=0 or PD10_BMA_ACTIVE=0 to disable individually. Optional: PD10_WMT_BT_TEST=1 (requires WMT), PD10_USB_SPEED=high (experimental), PD10_STOCK_AUDIO=/path/to/active-capture, PD10_AUDIO_NATIVE=0 (no native audio), PD10_MT6620_SOURCE=/path/to/pinned-git-repo, PD10_WIFI_NVRAM=/path/to/stock-WIFI'; exit 0;; esac
+wdt=${PD10_WDT_ENABLE:-0}
+[[ "$wdt" == 0 || "$wdt" == 1 ]] || { echo "PD10_WDT_ENABLE must be 0 or 1" >&2; exit 2; }
+usb_speed=${PD10_USB_SPEED:-full}; wlan=1
+[[ "$usb_speed" == full || "$usb_speed" == high ]] || { echo 'PD10_USB_SPEED must be full or high' >&2; exit 2; }
+[[ "$wlan" == 0 || "$wlan" == 1 ]] || { echo 'PD10_WLAN_STACK must be 0 or 1' >&2; exit 2; }
+dma=${PD10_MSDC_DMA:-1}; bma=${PD10_BMA_ACTIVE:-1}
+[[ "$dma" == 0 || "$dma" == 1 ]] || { echo 'PD10_MSDC_DMA must be 0 or 1' >&2; exit 2; }
+[[ "$bma" == 0 || "$bma" == 1 ]] || { echo 'PD10_BMA_ACTIVE must be 0 or 1' >&2; exit 2; }
+wmt=${PD10_WMT_UART:-1}; wide=${PD10_EMMC_WIDE:-1}; bt=${PD10_WMT_BT_TEST:-0}
+for opt in wmt wide bt; do [[ "${!opt}" == 0 || "${!opt}" == 1 ]] || { echo "$opt must be 0 or 1" >&2; exit 2; }; done
+[[ "$bt" == 0 || "$wmt" == 1 ]] || { echo 'BT HCI test requires PD10_WMT_UART=1' >&2; exit 2; }
+audio_native=${PD10_AUDIO_NATIVE:-auto}; wlan_native=1
+[[ "$audio_native" == 0 || "$audio_native" == 1 || "$audio_native" == auto ]] || { echo 'PD10_AUDIO_NATIVE must be auto, 0 or 1' >&2; exit 2; }
+tmp=$(mktemp -d); trap 'rm -rf -- "$tmp"' EXIT
+base64 -d >"$tmp/payload.tar.gz" <<'PD10_UNIFIED_PAYLOAD'
+__MTK_PAYLOAD_BASE64__
+PD10_UNIFIED_PAYLOAD
+printf '%s  %s\n' '__MTK_PAYLOAD_SHA256__' "$tmp/payload.tar.gz" | sha256sum -c -
+mkdir "$tmp/payload"; tar -xzf "$tmp/payload.tar.gz" -C "$tmp/payload"
+payload=$tmp/payload
+if [[ ${1:-} == --self-test ]]; then
+ python3 "$payload/emmc/test-emmc.py"; sh -n "$payload/emmc/init"; python3 "$payload/image/test-image.py"; python3 "$payload/test.py"; python3 "$payload/network/test-wlan-toolchain.py"; python3 "$payload/native/test-resolve-audio.py"; bash -n "$payload/rebuild.sh"; sh -n "$payload/init"; sh -n "$payload/usb-storage.sh"; sh -n "$payload/media-worker.sh"; bash -n "$payload/Capture-PD10-Stock-FullPort.sh"; bash -n "$payload/network/build-wifi.sh"; bash -n "$payload/network/kernel-network.sh"; sh -n "$payload/network/wifi-service.sh"; sh -n "$payload/network/dhcp-event.sh"
+ bash -n "$payload/native/Capture-Active-Audio.sh"; python3 "$payload/network/mt6620/test-port.py"; python3 "$payload/network/test-kconfig.py"
+ python3 - "$tmp" <<'PD10_LOCK_TEST'
+import os, pathlib, subprocess, sys
+root = pathlib.Path(sys.argv[1]); lock = root / 'self-test.lock'
+cmd = ['flock', '-n', '-E', '75', '--close', str(lock)]
+with subprocess.Popen(cmd + ['bash', '-c', 'echo locked; read -r line'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as holder:
+    try:
+        assert holder.stdout.readline().strip() == 'locked'
+        assert subprocess.run(cmd + ['true']).returncode == 75
+    finally:
+        holder.communicate('release\n', timeout=5)
+    assert holder.returncode == 0
+# A surviving descendant must not retain the supervisor lock descriptor.
+pidfile = root / 'lock-test-child.pid'
+try:
+    subprocess.run(cmd + ['bash', '-c', 'sleep 30 </dev/null >/dev/null 2>&1 & echo $! > "$1"', 'test', str(pidfile)], check=True, timeout=5)
+    assert subprocess.run(cmd + ['true']).returncode == 0
+    assert subprocess.run(cmd + ['bash', '-c', 'exit 42']).returncode == 42
+    assert subprocess.run(cmd + ['true']).returncode == 0
+finally:
+    if pidfile.exists():
+        try: os.kill(int(pidfile.read_text()), 15)
+        except ProcessLookupError: pass
+print('PASS: shared lock excludes concurrent builds, releases on failure, and is not inherited by a surviving child')
+PD10_LOCK_TEST
+ echo 'PASS: embedded payload integrity, unified build tests and syntax; not a target ARM build.'; exit 0
+fi
+# This script only builds local experimental images; never flashes it.
+printf '%s\n' 'PD10 v32.0 DEV: separate BOOTIMG and eMMC SYSTEM; no automatic flashing.' "WMT=$wmt eMMC-wide=$wide DMA=$dma BMA250=$bma USB=$usb_speed BT-test=$bt" >&2
+if [[ $(id -u) == 0 ]]; then echo 'Run as regular user, not sudo/root.' >&2; exit 1; fi
+valid() { [[ -s "$1/out-v30.11/SHA256SUMS" && -s "$1/out-v30.11/zImage" && -s "$1/patch-v30.11/init" && -s "$1/linux/vmlinux" && -s "$1/linux/Module.symvers" && -s "$1/linux/.config" && -s "$1/rootfs.list" ]] && grep -qx 'CONFIG_LOCALVERSION="-tabletos-nano-pd10-v29.2"' "$1/linux/.config"; }
+if [[ $# == 1 ]]; then work=$(cd "$1" && pwd -P)
+elif valid "$PWD"; then work=$PWD
+else
+ work=''; newest=-1; scriptdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+ for root in "$PWD" "$scriptdir" "$HOME"; do
+  while IFS= read -r -d '' candidate; do
+   valid "$candidate" || continue; stamp=$(stat -c %Y "$candidate/out-v30.11/zImage")
+   if (( stamp > newest )); then work=$candidate; newest=$stamp; fi
+  done < <(find "$root" -maxdepth 5 -type d -name 'TabletOS-Nano-PD10-v29.2-*' -print0 -prune 2>/dev/null || :)
+ done
+fi
+if [[ -z "$work" ]] || ! valid "$work"; then echo 'Completed v30.11 build required. Run the existing v30.11 patch first, or pass its build directory.' >&2; exit 1; fi
+work=$(cd "$work" && pwd -P)
+command -v flock >/dev/null || { echo 'flock (util-linux) is required.' >&2; exit 1; }
+# The flock supervisor owns the existing lock inode; build children never inherit it.
+# Do not unlink the lock, even on failure. Older versions can leave it in an ADB daemon.
+pd10_locked_build() {
+local work=$1 payload=$2 audio_native=$3 wdt=$4 usb_speed=$5 wlan=$6 dma=$7 bma=$8 wmt=$9
+local wide=${10} bt=${11} wlan_native=${12}
+p="$work/patch-v31.2-unified"; mkdir -p "$p"
+# Preserve the existing compiler image; filesystem packaging runs on Manjaro.
+if ! command -v mksquashfs >/dev/null || ! command -v unsquashfs >/dev/null; then
+ sudo pacman -S --needed squashfs-tools
+fi
+command -v mksquashfs >/dev/null && command -v unsquashfs >/dev/null || { echo 'squashfs-tools required' >&2; exit 1; }
+while IFS= read -r -d '' f; do name=${f#"$payload/"}; mkdir -p "$(dirname "$p/$name")"; cmp -s "$f" "$p/$name" || cp "$f" "$p/$name"; done < <(find "$payload" -type f -print0)
+# Search all existing patch directories (including previous naming conventions).
+# Never trigger ADB during the normal build. Device-specific NVRAM remains local.
+if [[ -z ${PD10_MT6620_SOURCE:-} ]]; then
+ for previous in "$work"/patch-v*; do
+  candidate="$previous/native/upstream.git"
+  if [[ -d "$candidate" ]] && git -C "$candidate" cat-file -e 'ebc1b2bf704c79438b277c673d411fc6258be6a6^{commit}' 2>/dev/null; then
+   export PD10_MT6620_SOURCE="$candidate"; break
+  fi
+ done
+fi
+if [[ -z ${PD10_WIFI_NVRAM:-} && ! -s "$p/native/pd10-wifi-nvram.bin" ]]; then
+ for previous in "$work"/patch-v*; do
+  candidate="$previous/native/pd10-wifi-nvram.bin"
+  if [[ -f "$candidate" && $(wc -c < "$candidate") -eq 512 ]]; then
+   install -m 0600 "$candidate" "$p/native/pd10-wifi-nvram.bin"; break
+  fi
+ done
+fi
+printf '[PD10] 1/4: resolve existing audio profile (no Android connection needed)\n'
+requested_audio=$audio_native
+if [[ "$requested_audio" == 0 ]]; then
+ audio_native=0
+elif [[ -n ${PD10_STOCK_AUDIO:-} ]]; then
+ if python3 "$p/native/resolve-audio.py" "$work" "$p" --capture "$PD10_STOCK_AUDIO"; then audio_native=1
+ else echo 'ERROR: explicitly supplied PD10_STOCK_AUDIO is not a valid active profile.' >&2; exit 1; fi
+elif python3 "$p/native/resolve-audio.py" "$work" "$p"; then
+ audio_native=1
+elif [[ "$requested_audio" == 1 ]]; then
+ echo 'ERROR: PD10_AUDIO_NATIVE=1 requested but no valid cached active PCM profile exists. Use default auto to build without native audio.' >&2; exit 1
+else
+ audio_native=0
+ echo 'WARNING: no verified active stock audio profile; continuing build with diagnostic audio only. No ADB required.' >&2
+fi
+if [[ "$audio_native" == 0 ]]; then
+ rm -f "$p/module/pd10-audio-profile-regs.h"
+ cp "$payload/module/pd10-audio-profile.h" "$p/module/pd10-audio-profile.h"
+fi
+printf '[PD10] 2/4: prepare pinned MT6620 WLAN source\n'
+if ! bash "$p/network/mt6620/fetch.sh" "$p" 2>&1 | tee "$work/build-v31.2-unified-wlan-source.log"; then
+ echo "MT6620 source preparation failed; see $work/build-v31.2-unified-wlan-source.log. Prior images retained." >&2
+ exit 1
+fi
+printf '[PD10] 3/4: prepare or reuse existing Podman toolchain\n'
+python3 "$p/network/test-wlan-toolchain.py"
+if ! command -v podman >/dev/null; then sudo pacman -S --needed podman; fi
+image=localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3
+if ! podman image exists "$image"; then
+ toolchain_log="$work/build-v31.2-unified-toolchain.log"
+ if ! podman build -t "$image" -f "$payload/Dockerfile" "$payload" 2>&1 | tee "$toolchain_log"; then
+  echo "Toolchain build failed; send $toolchain_log. Prior published images retained." >&2
+  exit 1
+ fi
+fi
+if [[ "$wlan" == 1 ]]; then
+ echo 'Mandatory WLAN userspace and native MT6620 source build enabled.' 
+ wlan_image=localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3-wlan-v3
+ if ! podman image exists "$wlan_image"; then
+  if ! podman build --pull=never -t "$wlan_image" -f "$payload/Dockerfile.wlan" "$payload" 2>&1 | tee "$work/build-v31.2-unified-wlan-toolchain.log"; then
+   echo 'Required WLAN toolchain failed. No prior image changed.' >&2; exit 1
+  fi
+ fi
+ image=$wlan_image
+fi
+jobs=${JOBS:-4}; [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || { echo 'JOBS must be a positive integer' >&2; exit 2; }
+printf '[PD10] 4/4: starting ARM kernel build (audio_native=%s, jobs=%s)\n' "$audio_native" "$jobs"
+printf '[PD10] log: %s/build-v32.0-unified.log\n' "$work"
+set +e
+podman run --rm --network none --volume "$work:/work:rw" --workdir /work --env "JOBS=$jobs" --env "PD10_WDT_ENABLE=$wdt" --env "PD10_MSDC_DMA=$dma" --env "PD10_BMA_ACTIVE=$bma" --env "PD10_WMT_UART=$wmt" --env "PD10_EMMC_WIDE=$wide" --env "PD10_WMT_BT_TEST=$bt" --env "PD10_USB_SPEED=$usb_speed" --env "PD10_WLAN_STACK=$wlan" --env "PD10_AUDIO_NATIVE=$audio_native" --env "PD10_WLAN_NATIVE=$wlan_native" "$image" bash /work/patch-v31.2-unified/rebuild.sh 2>&1 | tee "$work/build-v32.0-unified.log"
+statuses=("${PIPESTATUS[@]}"); set -e
+status=${statuses[0]}; if (( status == 0 && statuses[1] != 0 )); then status=${statuses[1]}; fi
+(( status == 0 )) || { echo "Failed; send $work/build-v32.0-unified.log. Prior published images retained." >&2; exit "$status"; }
+candidate="$work/out-v32.0-candidate"
+dest="$work/out-v32.0-unified"
+(cd "$candidate"; sha256sum -c SHA256SUMS)
+echo '[PD10] Packing full runtime into raw SquashFS, checking all files and sizes'
+if ! python3 "$p/emmc/make-system.py" "$candidate" 2>&1 | tee -a "$work/build-v32.0-unified.log"; then
+ echo 'SYSTEM packing failed; no final images published. Prior output retained.' >&2; exit 1
+fi
+(cd "$candidate"; sha256sum system-pd10-nano-v32.0.img FLASH-LAYOUT.tsv >> SHA256SUMS; sha256sum -c SHA256SUMS)
+shopt -s nullglob
+images=("$candidate"/*.img)
+[[ ${#images[@]} == 2 && -s "$candidate/boot-pd10-nano-v32.0-EXPERIMENTAL.img" && -s "$candidate/system-pd10-nano-v32.0.img" ]]
+previous_dest=''
+if [[ -e "$dest" ]]; then
+ previous_dest="$(mktemp -d "$work/.unified-previous-XXXXXXXX")/out-v32.0-unified"
+ mv "$dest" "$previous_dest"
+fi
+if ! mv "$candidate" "$dest"; then
+ if [[ -n "$previous_dest" ]]; then mv "$previous_dest" "$dest"; fi
+ exit 1
+fi
+(cd "$dest"; sha256sum -c SHA256SUMS)
+echo "UNIFIED: $dest"
+echo '  system-pd10-nano-v32.0.img (ANDROID, flash first)'
+echo '  boot-pd10-nano-v32.0-EXPERIMENTAL.img (BOOTIMG, flash second)'
+echo '  FLASH-LAYOUT.tsv and INSTALL-PL.txt (verify addressing before flashing)'
+cat "$dest/FLASH-LAYOUT.tsv"
+echo "WMT UART=$wmt; eMMC SDR4/8=$wide; BT one-shot=$bt"
+echo "MSDC DMA=$dma; BMA250 wake/read/restore=$bma"
+echo "USB policy=$usb_speed; native audio=$audio_native; WLAN stack=$wlan; built WLAN module=$wlan_native"
+echo 'INCOMPLETE DEV: ARM build, BOOTIMG and SYSTEM extraction checks passed on this host; eMMC read-only, writes volatile; WMT bootstrap and eMMC width experimental; missing continuous STP, GPU/IOMMU, codecs, camera, PM and other ports. Not a release.'
+}
+export -f pd10_locked_build
+lock="$work/.pd10-patch.lock"
+set +e
+flock -n -E 75 --close "$lock" bash -Eeuo pipefail -c 'pd10_locked_build "$@"' pd10-build "$work" "$payload" "$audio_native" "$wdt" "$usb_speed" "$wlan" "$dma" "$bma" "$wmt" "$wide" "$bt" "$wlan_native"
+status=$?
+set -e
+if (( status == 75 )); then
+ echo "PD10 build lock busy: $lock" >&2
+ if command -v fuser >/dev/null; then
+  echo 'Processes with the lock file open (not necessarily lock owners):' >&2
+  fuser -v -- "$lock" >&2 || true
+ fi
+ echo 'If an older build is still running, let it finish. If only a leftover ADB server holds the lock and ADB is idle, run: adb kill-server' >&2
+ echo 'Then run this script again. Never remove the lock file while it is in use.' >&2
+fi
+exit "$status"

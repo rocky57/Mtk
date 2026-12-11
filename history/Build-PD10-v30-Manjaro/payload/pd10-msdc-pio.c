@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* PD10 MSDC1 experimental single-block PIO SD host. No DMA, IRQ,
+ * voltage switching, high speed, eMMC, or SDIO. Based on MT6575 register
+ * descriptions; actual board clock/pad/power state is not yet verified.
+ */
+#include <linux/module.h>
+#include <linux/clk.h>
+#include <linux/version.h>
+#include <linux/platform_device.h>
+#include <linux/of.h>
+#include <linux/io.h>
+#include <linux/iopoll.h>
+#include <linux/delay.h>
+#include <linux/ktime.h>
+#include <linux/workqueue.h>
+#include <linux/scatterlist.h>
+#include <linux/mmc/host.h>
+#include <linux/mmc/mmc.h>
+#include <linux/mmc/card.h>
+#include <linux/slab.h>
+#include <linux/regulator/consumer.h>
+#define CFG 0x00
+#define IOCON 0x04
+#define PS 0x08
+#define INT 0x0c
+#define INTEN 0x10
+#define FIFO 0x14
+#define TX 0x18
+#define RX 0x1c
+#define SDC_CFG 0x30
+#define CMD 0x34
+#define ARG 0x38
+#define STS 0x3c
+#define RESP0 0x40
+#define BLKNUM 0x50
+#define MODE BIT(0)
+#define CKPDN BIT(1)
+#define RST BIT(2)
+#define PIO BIT(3)
+#define CKSTB BIT(7)
+#define DIVMASK GENMASK(15,8)
+#define MODMASK GENMASK(17,16)
+#define CMDOK BIT(8)
+#define CMDTO BIT(9)
+#define CMDCRC BIT(10)
+#define XFER BIT(12)
+#define DATTO BIT(14)
+#define DATCRC BIT(15)
+#define CLR BIT(31)
+#define FIFO_BYTES 128
+#define PATCH0 0xb0
+#define PATCH1 0xb4
+#define PAD0 0xe0
+#define PAD1 0xe4
+#define PAD2 0xe8
+#define TUNE 0xec
+#define RDDLY0 0xf0
+#define RDDLY1 0xf4
+#define VERSION 0x100
+#define ECO 0x104
+struct pd10_host {
+ struct mmc_host *mmc;
+ void __iomem *base;
+ struct clk *clock;
+ struct regulator *vmmc,*vqmmc;
+ u32 eco;
+ unsigned long parent_hz;
+ struct work_struct work;
+ struct mmc_request *mrq;
+ int ios_err;
+ unsigned int hz;
+ u8 buf[512];
+};
+static bool allow_writes;
+static char write_cid[33];
+module_param_string(write_cid,write_cid,sizeof(write_cid),0600);
+module_param(allow_writes, bool, 0644);
+MODULE_PARM_DESC(allow_writes, "Allow SD single block writes (dedicated log card only)");
+static inline u32 rd(struct pd10_host *h, unsigned int r) { return readl(h->base+r); }
+static inline void wr(struct pd10_host *h, unsigned int r, u32 v) { writel(v,h->base+r); }
+static void change(struct pd10_host *h, unsigned int r, u32 mask, u32 v)
+{ wr(h,r,(rd(h,r)&~mask)|(v&mask)); }
+static int fifo_clear(struct pd10_host *h)
+{
+ u32 v;
+ wr(h,FIFO,CLR);
+ return readl_poll_timeout_atomic(h->base+FIFO,v,!(v&CLR),10,100000);
+}
+static int reset_host(struct pd10_host *h)
+{
+ u32 v;
+ change(h,CFG,RST,RST);
+ if (readl_poll_timeout_atomic(h->base+CFG,v,!(v&RST),10,100000)) return -ETIMEDOUT;
+ wr(h,INTEN,0);
+ wr(h,INT,rd(h,INT));
+ change(h,CFG,MODE|PIO,MODE|PIO);
+ return fifo_clear(h);
+}
+static int pd10_hw_init(struct pd10_host *h)
+{
+ int rc; u32 drive[3],patch; unsigned int i;
+ h->eco=rd(h,ECO); if(h->eco>255) return -ENODEV;
+ for(i=0;i<3;i++) drive[i]=rd(h,PAD0+4*i)&0x77;
+ dev_info(mmc_dev(h->mmc),"MSDC1 version=%08x eco=%u pads-before=%08x/%08x/%08x\n",rd(h,VERSION),h->eco,rd(h,PAD0),rd(h,PAD1),rd(h,PAD2));
+ rc=reset_host(h); if(rc) return rc;
+ change(h,PS,BIT(0),0);
+ /* Stock reset/tuning sequence and input filter. Keep existing drive
+  * strength; use conservative strength 1 if unconfigured. */
+ for(i=0;i<3;i++) wr(h,PAD0+4*i,(i?0x000e0000:0x000d0000)|(drive[i]?:0x11));
+ wr(h,TUNE,0); wr(h,RDDLY0,0); wr(h,RDDLY1,0); wr(h,IOCON,0);
+ patch=0x003c000f|BIT(30); if(h->eco>=4) patch|=BIT(6);
+ wr(h,PATCH0,patch); if(h->eco>=4) change(h,PATCH1,0x3f,0x0a);
+ change(h,SDC_CFG,BIT(19)|BIT(20),BIT(19));
+ dev_info(mmc_dev(h->mmc),"MSDC1 pad/patch initialized %08x/%08x/%08x patch=%08x/%08x\n",rd(h,PAD0),rd(h,PAD1),rd(h,PAD2),rd(h,PATCH0),rd(h,PATCH1));
+ return 0;
+}
+static int clock_set(struct pd10_host *h,unsigned int hz)
+{
+ u32 v,div;
+ if (!hz) { change(h,CFG,CKPDN,0); h->hz=0; h->mmc->actual_clock=0; return 0; }
+ hz=min(hz,1000000U);
+ div=DIV_ROUND_UP(h->parent_hz,4*hz);
+ if (!div || div>255) return -EINVAL;
+ change(h,CFG,CKPDN,0);
+ change(h,CFG,DIVMASK|MODMASK,div<<8);
+ if (readl_poll_timeout_atomic(h->base+CFG,v,v&CKSTB,10,100000)) return -ETIMEDOUT;
+ change(h,CFG,CKPDN,CKPDN);
+ h->hz=hz;
+ /* Rate derived from the mux and the nominal hardware source rate. */
+ h->mmc->actual_clock=h->parent_hz/(4*div);
+ return 0;
+}
+static void pd10_set_ios(struct mmc_host *mmc,struct mmc_ios *ios)
+{
+ struct pd10_host *h=mmc_priv(mmc);
+ if (ios->power_mode==MMC_POWER_OFF || !ios->clock) {
+  clock_set(h,0); h->ios_err=0; return;
+ }
+ /* Legacy 3.3V only; 4-bit uses the existing dedicated DAT pads. */
+ if (ios->bus_width!=MMC_BUS_WIDTH_1 && ios->bus_width!=MMC_BUS_WIDTH_4) { h->ios_err=-EINVAL; return; }
+ change(h,PAD1,BIT(16)|BIT(17),BIT(17)); change(h,PAD2,BIT(16)|BIT(17),BIT(17));
+ change(h,SDC_CFG,GENMASK(17,16)|GENMASK(31,24),0xff000000 | (ios->bus_width==MMC_BUS_WIDTH_4?BIT(16):0));
+ h->ios_err=clock_set(h,ios->clock);
+ if (h->ios_err) dev_err_ratelimited(mmc_dev(mmc),"clock setup failed %d\n",h->ios_err);
+}
+static int response_type(struct mmc_command *c)
+{
+ if (!(c->flags&MMC_RSP_PRESENT)) return 0;
+ if (c->flags&MMC_RSP_136) return 2;
+ if (c->flags&MMC_RSP_BUSY) return 7;
+ if (!(c->flags&MMC_RSP_CRC)) return 3;
+ return 1;
+}
+static int pio_transfer(struct pd10_host *h,struct mmc_data *d)
+{
+ unsigned int n=d->blksz*d->blocks, pos=0, avail, k;
+ bool write=!!(d->flags&MMC_DATA_WRITE), done=false;
+ ktime_t deadline=ktime_add_ms(ktime_get(),2000);
+ u32 st,f,v;
+ unsigned int loops=100000;
+ while (loops-- && ktime_before(ktime_get(),deadline)) {
+  st=rd(h,INT);
+  if (st&DATTO) return -ETIMEDOUT;
+  if (st&DATCRC) return -EILSEQ;
+  if (st&XFER) done=true;
+  f=rd(h,FIFO);
+  avail=write ? ((f>>16)&255) : (f&255);
+  if (avail>FIFO_BYTES) return -EIO;
+  if (write) avail=FIFO_BYTES-avail;
+  k=min(avail,n-pos);
+  if (k) {
+   while(k>=4) {
+    if(write) {
+     v=(u32)h->buf[pos]|(u32)h->buf[pos+1]<<8|(u32)h->buf[pos+2]<<16|(u32)h->buf[pos+3]<<24;
+     wr(h,TX,v);
+    } else {
+     v=rd(h,RX); h->buf[pos]=v; h->buf[pos+1]=v>>8; h->buf[pos+2]=v>>16; h->buf[pos+3]=v>>24;
+    }
+    pos+=4; k-=4;
+   }
+   while(k && (n-pos)<4) {
+    k--;
+    if(write) writeb(h->buf[pos],h->base+TX);
+    else h->buf[pos]=readb(h->base+RX);
+    pos++;
+   }
+  }
+  if (pos==n && done) {
+   if (readl_poll_timeout_atomic(h->base+STS,v,!(v&BIT(0)),10,1000000)) return -ETIMEDOUT;
+   return 0;
+  }
+  if (done && pos<n && !avail) return -EIO;
+  udelay(20);
+ }
+ return -ETIMEDOUT;
+}
+static bool write_card_allowed(struct pd10_host *h)
+{
+ struct mmc_card *c=h->mmc->card; char cid[33];
+ if(!READ_ONCE(allow_writes)||!c||!mmc_card_sd(c)) return false;
+ snprintf(cid,sizeof(cid),"%08x%08x%08x%08x",c->raw_cid[0],c->raw_cid[1],c->raw_cid[2],c->raw_cid[3]);
+ return !strcmp(cid,write_cid);
+}
+static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data *d)
+{
+ u32 v,raw,resp=response_type(c);
+ unsigned int n=0;
+ int rc;
+ if (c->opcode==0 || c->opcode==8 || c->opcode==41 || c->opcode==2 || c->opcode==3 || c->opcode==9 || c->opcode==7)
+  dev_info_ratelimited(mmc_dev(h->mmc),"SD init CMD%u arg=%08x clock=%u\n",c->opcode,c->arg,h->hz);
+ if (h->ios_err || !h->hz) return h->ios_err ?: -EIO;
+ /* No erase, permanent card configuration, password or vendor commands. */
+ switch(c->opcode) {
+ case 26: case 27: case 28: case 29: case 32: case 33: case 35: case 36:
+ case 38: case 42: case 56: return -EOPNOTSUPP;
+ default: break;
+ }
+ if (d) {
+  n=d->blksz*d->blocks;
+  if(d->blocks!=1 || !d->blksz || n>sizeof(h->buf)) return -EINVAL;
+  if(d->flags&MMC_DATA_WRITE) {
+   if(!write_card_allowed(h) || c->opcode!=MMC_WRITE_BLOCK) return -EROFS;
+   if(sg_copy_to_buffer(d->sg,d->sg_len,h->buf,n)!=n) return -EIO;
+  }
+  if(fifo_clear(h)) return -ETIMEDOUT;
+  wr(h,BLKNUM,1);
+ }
+ rc=readl_poll_timeout_atomic(h->base+STS,v,!(v&(c->opcode==MMC_STOP_TRANSMISSION?BIT(1):GENMASK(1,0))),10,500000);
+ if(rc) return rc;
+ wr(h,INT,rd(h,INT));
+ raw=(c->opcode&63)|(resp<<7);
+ if(d) raw|=BIT(11)|(d->blksz<<16)|((d->flags&MMC_DATA_WRITE)?BIT(13):0);
+ if(c->opcode==MMC_STOP_TRANSMISSION) raw|=BIT(14);
+ wr(h,ARG,c->arg); wr(h,CMD,raw);
+ rc=readl_poll_timeout_atomic(h->base+INT,v,v&(CMDOK|CMDTO|CMDCRC),10,500000);
+ if(rc || v&CMDTO) return -ETIMEDOUT;
+ if(v&CMDCRC) return -EILSEQ;
+ if(resp==2) { c->resp[0]=rd(h,RESP0+12); c->resp[1]=rd(h,RESP0+8); c->resp[2]=rd(h,RESP0+4); c->resp[3]=rd(h,RESP0); }
+ else if(resp) c->resp[0]=rd(h,RESP0);
+ wr(h,INT,v&(CMDOK|CMDTO|CMDCRC));
+ if(d) {
+  rc=pio_transfer(h,d);
+  if(!rc && !(d->flags&MMC_DATA_WRITE) && sg_copy_from_buffer(d->sg,d->sg_len,h->buf,n)!=n) rc=-EIO;
+  d->error=rc; d->bytes_xfered=rc?0:n;
+  if(rc) { dev_err_ratelimited(mmc_dev(h->mmc),"CMD%u PIO failed %d INT=%08x STS=%08x\n",c->opcode,rc,rd(h,INT),rd(h,STS)); fifo_clear(h); }
+  return 0; /* command itself succeeded; data error reported separately */
+ }
+ if(resp==7) return readl_poll_timeout_atomic(h->base+STS,v,!(v&BIT(0)),10,1000000);
+ return 0;
+}
+static void pd10_work(struct work_struct *work)
+{
+ struct pd10_host *h=container_of(work,struct pd10_host,work);
+ struct mmc_request *m=READ_ONCE(h->mrq);
+ if(m->data) m->data->bytes_xfered=0;
+ if(m->sbc) { m->sbc->error=-EOPNOTSUPP; goto finish; }
+ m->cmd->error=exec_cmd(h,m->cmd,m->data);
+ if(m->stop && !m->cmd->error) m->stop->error=exec_cmd(h,m->stop,NULL);
+ if(m->cmd->error && m->cmd->opcode!=8 && m->cmd->opcode!=5)
+  dev_warn_ratelimited(mmc_dev(h->mmc),"CMD%u failed %d INT=%08x STS=%08x\n",m->cmd->opcode,m->cmd->error,rd(h,INT),rd(h,STS));
+finish:
+ WRITE_ONCE(h->mrq,NULL); mmc_request_done(h->mmc,m);
+}
+static void pd10_request(struct mmc_host *mmc,struct mmc_request *m)
+{
+ struct pd10_host *h=mmc_priv(mmc);
+ if(WARN_ON_ONCE(READ_ONCE(h->mrq))) { m->cmd->error=-EBUSY; mmc_request_done(mmc,m); return; }
+ WRITE_ONCE(h->mrq,m); schedule_work(&h->work);
+}
+static int pd10_get_cd(struct mmc_host *mmc) { return 1; } /* insert before power-on */
+static int pd10_get_ro(struct mmc_host *mmc) { return 0; } /* writes gated in exec_cmd after marker */
+static const struct mmc_host_ops ops={.request=pd10_request,.set_ios=pd10_set_ios,.get_cd=pd10_get_cd,.get_ro=pd10_get_ro};
+static void pd10_clock_release(void *data)
+{ clk_disable_unprepare(data); }
+static int pd10_probe(struct platform_device *pdev)
+{
+ struct mmc_host *mmc;
+ struct pd10_host *h;
+ int rc;
+ if(!of_machine_is_compatible("yecon,pd10")) return -ENODEV;
+ mmc=mmc_alloc_host(sizeof(*h),&pdev->dev);
+ if(!mmc) return -ENOMEM;
+ h=mmc_priv(mmc); h->mmc=mmc; INIT_WORK(&h->work,pd10_work);
+ h->base=devm_platform_ioremap_resource(pdev,0);
+ if(IS_ERR(h->base)){rc=PTR_ERR(h->base);goto free;}
+ h->clock=devm_clk_get(&pdev->dev,"source");
+ if(IS_ERR(h->clock)){rc=dev_err_probe(&pdev->dev,PTR_ERR(h->clock),"MSDC1 clock provider unavailable\n");goto free;}
+ h->vmmc=devm_regulator_get_optional(&pdev->dev,"vmmc");
+ if(IS_ERR(h->vmmc)){rc=dev_err_probe(&pdev->dev,PTR_ERR(h->vmmc),"VMCH rail unavailable\n");goto free;}
+ h->vqmmc=devm_regulator_get_optional(&pdev->dev,"vqmmc");
+ if(IS_ERR(h->vqmmc)){rc=dev_err_probe(&pdev->dev,PTR_ERR(h->vqmmc),"VGP rail unavailable\n");goto free;}
+ /* Request the exact board voltages independently of PMIC registration.
+  * Provider refuses changes to a live or HW-controlled rail. */
+ rc=regulator_set_voltage(h->vqmmc,3300000,3300000);
+ if(rc){dev_err(&pdev->dev,"PD10 SD VGP 3.3V request failed %d\n",rc);goto free;}
+ rc=regulator_set_voltage(h->vmmc,3300000,3300000);
+ if(rc){dev_err(&pdev->dev,"PD10 SD VMCH 3.3V request failed %d\n",rc);goto free;}
+ if(regulator_get_voltage(h->vmmc)!=3300000 || regulator_get_voltage(h->vqmmc)!=3300000){
+  rc=-EPERM;dev_err(&pdev->dev,"PD10 SD rails not both 3.3V after request\n");goto free;
+ }
+ rc=regulator_enable(h->vqmmc);if(rc){dev_err(&pdev->dev,"PD10 SD VGP enable failed %d\n",rc);goto free;}
+ rc=regulator_enable(h->vmmc);if(rc){dev_err(&pdev->dev,"PD10 SD VMCH enable failed %d\n",rc);goto free;}
+ /* Rails remain enabled for bring-up; never disable a shared supply. */
+ mdelay(5);
+ rc=clk_prepare_enable(h->clock);
+ if(rc){dev_err(&pdev->dev,"MSDC1 clock enable failed %d\n",rc);goto free;}
+ rc=devm_add_action_or_reset(&pdev->dev,pd10_clock_release,h->clock);
+ if(rc) goto free;
+ h->parent_hz=clk_get_rate(h->clock);
+ if(h->parent_hz!=197000000){rc=-EINVAL;goto free;}
+ rc=pd10_hw_init(h);
+ if(rc){dev_err(&pdev->dev,"MSDC1 init failed %d\n",rc);goto free;}
+ dev_info(&pdev->dev,"MSDC1 PIO legacy SD only: cfg=%08x parent=%lu Hz; PMIC rails checked\n",rd(h,CFG),h->parent_hz);
+ mmc->ops=&ops; mmc->f_min=260000; mmc->f_max=1000000;
+ mmc->caps=MMC_CAP_4_BIT_DATA;
+ mmc->ocr_avail=MMC_VDD_32_33|MMC_VDD_33_34;
+ mmc->caps2=MMC_CAP2_NO_SDIO|MMC_CAP2_NO_MMC;
+ mmc->max_blk_count=1; mmc->max_blk_size=512; mmc->max_req_size=512;
+ mmc->max_seg_size=512; mmc->max_segs=1;
+ platform_set_drvdata(pdev,mmc);
+ rc=mmc_add_host(mmc); if(rc) goto free;
+ return 0;
+free: mmc_free_host(mmc); return rc;
+}
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,11,0)
+static void pd10_remove(struct platform_device *pdev)
+#else
+static int pd10_remove(struct platform_device *pdev)
+#endif
+{
+ struct mmc_host *mmc=platform_get_drvdata(pdev);
+ struct pd10_host *h=mmc_priv(mmc);
+ mmc_remove_host(mmc); cancel_work_sync(&h->work); mmc_free_host(mmc);
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6,11,0)
+ return 0;
+#endif
+}
+static const struct of_device_id ids[]={{.compatible="yecon,pd10-msdc1-pio"},{}};
+MODULE_DEVICE_TABLE(of,ids);
+static struct platform_driver pd10_driver={.probe=pd10_probe,.remove=pd10_remove,.driver={.name="pd10-msdc-pio",.of_match_table=ids}};
+module_platform_driver(pd10_driver);
+MODULE_LICENSE("GPL");
+MODULE_DESCRIPTION("Experimental PD10 external SD MSDC1 single-block PIO");

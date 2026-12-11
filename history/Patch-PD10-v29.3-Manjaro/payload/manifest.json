@@ -1,0 +1,27 @@
+{
+  "revision": "9f81a055d2ba4b3d8d99e91f4cf8d2a0ba3c40ce",
+  "files": {
+    "clk-mt6575-pd10.c": {
+      "path": "linux/drivers/clk/mediatek/clk-mt6575-pd10.c",
+      "old": "c148e79b666e19e5b4fbf723b6def1f29ca3d75db6eab30c6827a12d5d1ed78b",
+      "new": "4104304dccb8f3b97b0f288abe84b909071983172492b6209951ab153aaa89f6"
+    },
+    "regulator-mt6329-pd10.c": {
+      "path": "linux/drivers/regulator/regulator-mt6329-pd10.c",
+      "old": "970b2d85baba94ab87fe12f4e7d6e82dfb1a1b4d51790759e4a04ac2ff120197",
+      "new": "d9906b963554540edfd0cd492883e2c249a18f56713449c2763f7e2f3f8a83c2"
+    },
+    "pd10-msdc-pio.c": {
+      "path": "linux/drivers/mmc/host/pd10-msdc-pio.c",
+      "old": "673ce0cc82913ed4e2cfdddad75e22743ea8f7544ff9438fb898743268eb35b4",
+      "new": "89dd59950c8cc23487f664f7bf87e050d24b18db51ab0897490ff8554416aefe"
+    },
+    "pd10-gt827.c": {
+      "path": "linux/drivers/input/touchscreen/pd10-gt827.c",
+      "old": "4c1af07096457b87d8a31b1b3b1c57bac31fd41900558e0b79e54495397bb81a",
+      "new": "6901bd822f7f11dd4b9a9224a7afad17da730b8786d4dddba3a68b23871c649c"
+    }
+  },
+  "init_original": "c5f1486618f49228e6c86df4bcbab42fef9a36e4d16f73371ebd0f91b813d506",
+  "init_new": "cc63ddafa003e98b0f16ebb7d1a3c08a316c86c122ac4c3518737abb604a5d10"
+}

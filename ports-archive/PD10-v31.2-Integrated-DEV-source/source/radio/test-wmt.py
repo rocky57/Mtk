@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""PTY hardware-protocol emulator. No hardware results are inferred."""
+import os,pty,select,struct,subprocess,tempfile,time
+from pathlib import Path
+p=Path(__file__).resolve().parent.parent
+
+def crc(b):
+ c=0
+ for v in b:
+  c^=v
+  for _ in range(8):c=(c>>1)^(0xa001 if c&1 else 0)
+ return c
+
+def emulate(exe,rev,case):
+ master,slave=pty.openpty();proc=subprocess.Popen([exe,'init-bt-test',os.ttyname(slave),str(p/'stock-firmware')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+ full=False;seq=0;hostseq=0;commands=0;patches=[];booted=False;coex=[]
+ def rd(n):
+  b=b'';end=time.monotonic()+4
+  while len(b)<n:
+   assert select.select([master],[],[],max(0,end-time.monotonic()))[0],('timeout',case,n,len(b))
+   b+=os.read(master,n-len(b))
+  return b
+ def tx(data,task=4,corrupt=False):
+  nonlocal seq
+  h=bytes([0x80|((seq<<3)|hostseq if full else 0),(task<<4)|(len(data)>>8),len(data)&255]);h+=bytes([sum(h)&255 if full else 0]);c=crc(data) if full else 0
+  b=h+data+struct.pack('<H',c^int(corrupt))
+  # Split header, data, and checksum to exercise exact UART reads.
+  for i in range(0,len(b),3):os.write(master,b[i:i+3])
+  if full and not corrupt:
+   ack=rd(4);assert ack==bytes([0x80|seq,0,0,0x80|seq]),ack;seq=(seq+1)&7
+ try:
+  while True:
+   x=rd(1)
+   if x==b'\xff':tx(bytes([2,3,2,0,0,3]));continue
+   h=x+rd(3);n=((h[1]&15)<<8)|h[2];task=h[1]>>4;assert n>0
+   b=rd(n);c=rd(2);commands+=1
+   if full:
+    assert h[0]==0x80|(hostseq<<3)|((seq-1)&7),h
+    assert h[3]==sum(h[:3])&255 and c==struct.pack('<H',crc(b))
+   else:assert h[0]==0x80 and h[3]==0 and c==b'\0\0'
+   if task==0:
+    assert full and b==bytes([1,3,12,0]);tx(bytes([4,14,4,1,3,12,0]),task=0);hostseq=(hostseq+1)&7;continue
+   assert task==4 and b[0]==1 and int.from_bytes(b[2:4],'little')==len(b)-4,b[:20]
+   op=b[1]
+   if op==8:
+    assert b[:8]==bytes([1,8,16,0,2,1,0,1]) and b[16:]==struct.pack('<I',0xffff)
+    a=int.from_bytes(b[8:12],'little');v={0x80000008:0x1234 if case=='wrong-chip' else 0x6620,0x80000000:rev,0x80000004:0x101}[a]
+    tx(bytes([2,8,12,0,0,0,0,1])+struct.pack('<II',a,v))
+    if case=='wrong-chip' or (case=='wrong-rev' and a==0x80000004):break
+    continue
+   if op==1:
+    patches.append((b[4],b[5:]));tx(bytes([2,1,1,0,1 if case=='patch-nack' else 0]))
+    if case=='patch-nack':break
+    continue
+   if op==7:
+    assert b==bytes([1,7,1,0,4]);assert [a for a,_ in patches]==[1]+[2]*(len(patches)-2)+[3]
+    f=p/'stock-firmware'/('mt6620_patch_e3_hdr.bin' if rev==0x8a10 else 'mt6620_patch_e6_hdr.bin');assert b''.join(c for _,c in patches)==f.read_bytes()[28:]
+    assert all(len(c)==1000 for _,c in patches[:-1]);booted=True;tx(bytes([2,7,1,0,0]));continue
+   if op==0x10:
+    coex.append(b);assert booted and b[4]==len(coex);tx(bytes([2,0x10,1,0,0]));continue
+   if op==4:
+    if b[4]==2:e=bytes([2,4,6,0,0,2,0,0xc2,1,0])
+    elif b[4]==4:e=bytes([2,4,6,0,0,4])+ (bytes([0xdf,0x0e,0x68,1]) if full else bytes([0x11,0,0,0]))
+    elif b[4]==1:assert b==bytes([1,4,5,0,1,0,0xc2,1,0]);e=bytes([2,4,2,0,0,1])
+    elif b[4]==3:
+     assert booted and len(coex)==5 and b==bytes([1,4,5,0,3,0xdf,0x0e,0x68,1]);tx(bytes([2,4,2,0,0,3]));full=True;continue
+    else:raise AssertionError(b)
+    corrupt=case=='bad-crc' and full;tx(e,corrupt=corrupt)
+    if corrupt:break
+   elif op==6:
+    assert full and b in (bytes([1,6,2,0,0,1]),bytes([1,6,2,0,0,0]));tx(bytes([2,6,1,0,0]))
+    if b[5]==0:break
+   else:raise AssertionError(b)
+   if full:hostseq=(hostseq+1)&7
+  out,err=proc.communicate(timeout=5)
+  if case=='ok':
+   assert proc.returncode==0 and 'WMT READY' in out and 'BT HCI Reset ACK' in out,(out,err)
+   assert len(patches)==(43 if rev==0x8a10 else 40)
+  else:
+   assert proc.returncode!=0 and 'WMT FAIL' in err and 'WMT READY' not in out,(out,err)
+   if case in ('wrong-chip','wrong-rev'):assert not patches
+  print('PASS: WMT PTY',hex(rev),case,'commands',commands)
+ finally:
+  if proc.poll() is None:proc.kill();proc.communicate()
+  os.close(slave);os.close(master)
+
+with tempfile.TemporaryDirectory() as td:
+ exe=str(Path(td)/'wmt');subprocess.run(['cc','-std=c11','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation',str(p/'radio/pd10-wmt.c'),'-o',exe],check=True)
+ assert crc(b'123456789')==0xbb3d
+ for rev,case in [(0x8a10,'ok'),(0x8a30,'ok'),(0x8a10,'wrong-chip'),(0x8a00,'wrong-rev'),(0x8a10,'patch-nack'),(0x8a30,'bad-crc')]:emulate(exe,rev,case)

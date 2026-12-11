@@ -1,0 +1,6 @@
+Packaging-only hotfix; same v32.4 kernel/cache and output naming.
+Fix non-root unsquashfs inheriting launcher umask 077 (0755 -> 0700).
+Isolated extraction child uses umask 000; parent stays 077. Keep exact
+mode, type, content, symlink and hardlink verification. Shared extraction
+helper in real host preflight and candidate packaging. --recover uses
+existing v32.2/v32.3/v32.4 candidate unchanged; no compiler or Podman.

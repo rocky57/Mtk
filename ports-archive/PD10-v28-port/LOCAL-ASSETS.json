@@ -1,0 +1,68 @@
+[
+  {
+    "path": "PD10-v28-port/evidence/power.txt",
+    "sha256": "2ec8fc1117ca83da07527355ebfdd5512cb66dfb53e1c24ec26b620bb9fc77b6",
+    "size": 51834,
+    "mode": 420
+  },
+  {
+    "path": "PD10-v28-port/evidence/eint-init.txt",
+    "sha256": "fd251b56b8c936c729976e05671096a6e65fb9226e1eba50a21e22acf802c0c5",
+    "size": 9490,
+    "mode": 420
+  },
+  {
+    "path": "PD10-v28-port/evidence/audio-dl1.txt",
+    "sha256": "05d4e362ea7a63734716529bfc99b9b8ec1d4ac8763d107c22645b60697846b5",
+    "size": 7676,
+    "mode": 420
+  },
+  {
+    "path": "PD10-v28-port/evidence/audio-irq.txt",
+    "sha256": "4f2b4028f17360f0c864f6ab48efbf05694a6b839b6214d8fb23db22206bec3c",
+    "size": 2059,
+    "mode": 420
+  },
+  {
+    "path": "PD10-v28-port/evidence/usb-phy.txt",
+    "sha256": "65080546b97abe0da290f345cbd53ca3da159af12e52bf91758dfcbda6e8069b",
+    "size": 13151,
+    "mode": 420
+  },
+  {
+    "path": "PD10-v28-port/evidence/m4u-stub.txt",
+    "sha256": "0b0165c2ee9251318a345b87c09881257483def0c26cdc7c59fcaf778c6b1988",
+    "size": 1587,
+    "mode": 420
+  },
+  {
+    "path": "PD10-v28-port/evidence/audio-tasklet.txt",
+    "sha256": "32ed251e41ba2bc6d5cfa1a0e1f3fee4f8987b7ff2933e6bf84d00ba2f47b075",
+    "size": 20196,
+    "mode": 420
+  },
+  {
+    "path": "PD10-v28-port/evidence/stock-symbols.txt",
+    "sha256": "1f0b634c761a0f142e7ab1bce8a9bc82ee18d8c9120cb8a9f716cbedeff3774e",
+    "size": 1137983,
+    "mode": 420
+  },
+  {
+    "path": "PD10-v28-port/evidence/eint-registers.txt",
+    "sha256": "36ee6378f8da5ca7c092b570abc22bbc14619efde2b328250c1bd917add681d0",
+    "size": 9404,
+    "mode": 420
+  },
+  {
+    "path": "PD10-v28-port/evidence/audio-afe.txt",
+    "sha256": "c733cc1b0295623d3a17760d961f0e7711e8137861186eb177d2d5250c6f4b22",
+    "size": 2348,
+    "mode": 420
+  },
+  {
+    "path": "PD10-v28-port/tests/compile-host.log",
+    "sha256": "03b6711f170e5009cb9340ee7e9bd7746b7a3be8f39d448e4461c3ff11a2b8db",
+    "size": 516,
+    "mode": 420
+  }
+]

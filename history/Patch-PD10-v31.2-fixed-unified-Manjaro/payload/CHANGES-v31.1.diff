@@ -1,0 +1,644 @@
+diff --git a/module/i2c-mt6575-pd10.c b/module/i2c-mt6575-pd10.c
+index b428a89..f06b26c 100644
+--- a/module/i2c-mt6575-pd10.c
++++ b/module/i2c-mt6575-pd10.c
+@@ -29,7 +29,7 @@ MODULE_PARM_DESC(speaker_access,"Enable only stock MT6329 bank1 speaker fields")
+ #define HS 0x48
+ #define RESET 0x50
+ #define IRQSEL 0x60
+-struct pd10_i2c { void __iomem *b; struct clk *clk; struct i2c_adapter a; u32 allowed; };
++struct pd10_i2c { void __iomem *b; struct clk *clk; struct i2c_adapter a; u32 allowed; bool bma_active; };
+ static void wr(struct pd10_i2c *i,u32 r,u32 v) { writel(v,i->b+r); }
+ static int pd10_i2c_raw(struct i2c_adapter *a,struct i2c_msg *m,int n)
+ {
+@@ -64,6 +64,17 @@ static int pd10_i2c_xfer(struct i2c_adapter *a,struct i2c_msg *m,int n)
+  struct i2c_msg rd[2]; int rc;
+  if(n<1||n>2||!m[0].len)return -EOPNOTSUPP;
+  if(i->allowed==0x5d && m[0].addr!=0x5d){
++  if(i->bma_active&&n==1&&m[0].addr==0x18&&m[0].len==2&&
++     !(m[0].flags&~I2C_M_DMA_SAFE)&&m[0].buf[0]==0x11){
++   u8 idreg=0,modereg=0x11,id=0;
++   rd[0]=(struct i2c_msg){.addr=0x18,.len=1,.buf=&idreg};
++   rd[1]=(struct i2c_msg){.addr=0x18,.flags=I2C_M_RD,.len=1,.buf=&id};
++   rc=pd10_i2c_raw(a,rd,2);if(rc!=2)return rc<0?rc:-EIO;
++   rd[0].buf=&modereg;rd[1].buf=&old;
++   rc=pd10_i2c_raw(a,rd,2);if(rc!=2)return rc<0?rc:-EIO;
++   if(!pd10_bma_mode_ok(0x18,modereg,id,old,m[0].buf[1]))return -EPERM;
++   return pd10_i2c_raw(a,m,n);
++  }
+   if(n!=2 || m[1].addr!=m[0].addr || m[0].len!=1 || (m[0].flags&I2C_M_RD) || !(m[1].flags&I2C_M_RD) || !pd10_aux_read_ok(m[0].addr,m[0].buf[0],m[1].len))return -EOPNOTSUPP;
+  } else if(m[0].addr!=i->allowed){
+   if(i->allowed!=0x60||m[0].addr!=0x61||(m[0].flags&I2C_M_RD))return -EOPNOTSUPP;
+@@ -89,6 +100,7 @@ static int pd10_i2c_probe(struct platform_device *pdev)
+  if(!of_machine_is_compatible("yecon,pd10")) return -ENODEV;
+  i=devm_kzalloc(d,sizeof(*i),GFP_KERNEL); if(!i) return -ENOMEM;
+  i->allowed=of_device_is_compatible(d->of_node,"yecon,pd10-mt6575-i2c0")?0x5d:0x60;
++ i->bma_active=of_property_read_bool(d->of_node,"yecon,bma-active");
+  i->b=devm_platform_ioremap_resource(pdev,0); if(IS_ERR(i->b)) return PTR_ERR(i->b);
+  i->clk=devm_clk_get(d,NULL); if(IS_ERR(i->clk)) return dev_err_probe(d,PTR_ERR(i->clk),"I2C clock\n");
+  rc=clk_prepare_enable(i->clk); if(rc) return rc;
+diff --git a/module/pd10-aux-i2c.c b/module/pd10-aux-i2c.c
+index 7ab21f2..d5a6a44 100644
+--- a/module/pd10-aux-i2c.c
++++ b/module/pd10-aux-i2c.c
+@@ -1,12 +1,14 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+-/* PD10 read-only board diagnostics. Do not initialize a charger or reset a sensor.
+- * I2C adapter independently restricts registers/length and forbids data writes. */
++/* PD10 board diagnostics and optional BMA250 wake/read/restore.
++ * The charger remains strictly read-only; adapter validates sensor mode changes. */
+ #include <linux/module.h>
+ #include <linux/version.h>
+ #include <linux/i2c.h>
+ #include <linux/of.h>
+ #include <linux/device.h>
+ #include <linux/bitops.h>
++#include <linux/delay.h>
++#include <linux/mutex.h>
+ #include <linux/iio/iio.h>
+ #include <linux/power_supply.h>
+ #include "pd10-i2c-read-policy.h"
+@@ -26,15 +28,46 @@ static int bma_axis(const u8 *p)
+ /* BMA250: same 10-bit signed little-endian data and scale table as
+  * Linux 5.19 drivers/iio/accel/bma180.c. Use the already-powered sensor,
+  * no invented regulator, mount matrix, IRQ or reset. */
+-struct pd10_bma {struct i2c_client *client;};
++struct pd10_bma {struct i2c_client *client;struct mutex lock;bool active;};
++static int bma_mode(struct i2c_client *c,u8 power)
++{
++ u8 data[]={0x11,power};struct i2c_msg m={.addr=c->addr,.len=2,.buf=data};
++ u8 check;int rc=i2c_transfer(c->adapter,&m,1);
++ if(rc!=1)return rc<0?rc:-EIO;
++ rc=rd(c,0x11,&check,1);return rc?rc:check==power?0:-EIO;
++}
++static int bma_sample(struct pd10_bma *b,u8 *data)
++{
++ u8 power;int rc,restore,i;bool changed=false;
++ mutex_lock(&b->lock);
++ rc=rd(b->client,0x11,&power,1);if(rc)goto out;
++ if(power&0xc0){
++  if(!b->active){if(power&BIT(7)){rc=-EAGAIN;goto out;}}
++  else {
++   if((power&0xc0)==0xc0){rc=-EIO;goto out;}
++   changed=true;rc=bma_mode(b->client,power&~0xc0);if(rc)goto restore_mode;
++   usleep_range(10000,15000);
++  }
++ }
++ rc=rd(b->client,2,data,6);
++ if(changed){
++  /* Slowest bandwidth may take much longer than the initial wake delay. */
++  for(i=0;!rc&&i<30&&!((data[0]&data[2]&data[4])&1);i++){
++   usleep_range(8000,12000);rc=rd(b->client,2,data,6);
++  }
++  if(!rc&&!((data[0]&data[2]&data[4])&1))rc=-ETIMEDOUT;
++restore_mode:
++  restore=bma_mode(b->client,power);
++  if(restore){dev_err_ratelimited(&b->client->dev,"BMA250 mode restore failed: %d\n",restore);if(!rc)rc=restore;}
++ }
++out:mutex_unlock(&b->lock);return rc;
++}
+ static int bma_read_raw(struct iio_dev *indio,const struct iio_chan_spec *chan,int *val,int *val2,long mask)
+ {
+- struct pd10_bma *b=iio_priv(indio);u8 data[6],power,range;int rc;
++ struct pd10_bma *b=iio_priv(indio);u8 data[6],range;int rc;
+  switch(mask){
+  case IIO_CHAN_INFO_RAW:
+-  rc=rd(b->client,0x11,&power,1);if(rc)return rc;
+-  if(power&BIT(7))return -EAGAIN;
+-  rc=rd(b->client,2,data,6);if(rc)return rc;
++  rc=bma_sample(b,data);if(rc)return rc;
+   *val=bma_axis(data+2*chan->scan_index);return IIO_VAL_INT;
+  case IIO_CHAN_INFO_SCALE:
+   rc=rd(b->client,0x0f,&range,1);if(rc)return rc;
+@@ -53,7 +86,7 @@ static int register_bma(struct i2c_client *c)
+  if(rc)return rc;
+  if(id!=3)return -ENODEV;
+  indio=devm_iio_device_alloc(&c->dev,sizeof(*b));if(!indio)return -ENOMEM;
+- b=iio_priv(indio);b->client=c;indio->name="pd10-bma250";indio->info=&bma_info;indio->modes=INDIO_DIRECT_MODE;indio->channels=bma_channels;indio->num_channels=ARRAY_SIZE(bma_channels);
++ b=iio_priv(indio);b->client=c;mutex_init(&b->lock);b->active=of_property_read_bool(c->dev.of_node,"yecon,bma-active");indio->name="pd10-bma250";indio->info=&bma_info;indio->modes=INDIO_DIRECT_MODE;indio->channels=bma_channels;indio->num_channels=ARRAY_SIZE(bma_channels);
+  return devm_iio_device_register(&c->dev,indio);
+ }
+ /* Expose charger state only, not fictitious battery capacity/current/voltage. */
+diff --git a/module/pd10-auxadc.c b/module/pd10-auxadc.c
+index 741e4a0..adf4822 100644
+--- a/module/pd10-auxadc.c
++++ b/module/pd10-auxadc.c
+@@ -17,7 +17,11 @@ struct pd10_adc { void __iomem *base; struct clk *clk; struct mutex lock; };
+ static int adc_read(struct iio_dev *indio,const struct iio_chan_spec *chan,int *val,int *val2,long mask)
+ {
+  struct pd10_adc *adc=iio_priv(indio);void __iomem *data;u16 old,v;int rc;
+- if(mask!=IIO_CHAN_INFO_RAW||chan->channel<0||chan->channel>13)return -EINVAL;
++ if(chan->channel<0||chan->channel>13)return -EINVAL;
++ /* Stock AUXADC input full scale 2500 mV / 4096 codes. This is not
++  * the PMIC battery ADC or calibrated battery terminal voltage. */
++ if(mask==IIO_CHAN_INFO_SCALE){*val=2500;*val2=12;return IIO_VAL_FRACTIONAL_LOG2;}
++ if(mask!=IIO_CHAN_INFO_RAW)return -EINVAL;
+  data=adc->base+ADC_DAT0+4*chan->channel;
+  mutex_lock(&adc->lock);
+  rc=clk_prepare_enable(adc->clk);if(rc)goto out;
+@@ -33,7 +37,7 @@ static int adc_read(struct iio_dev *indio,const struct iio_chan_spec *chan,int *
+  disable:clk_disable_unprepare(adc->clk);
+  out:mutex_unlock(&adc->lock);return rc;
+ }
+-#define CH(n) { .type=IIO_VOLTAGE,.indexed=1,.channel=n,.info_mask_separate=BIT(IIO_CHAN_INFO_RAW) }
++#define CH(n) { .type=IIO_VOLTAGE,.indexed=1,.channel=n,.info_mask_separate=BIT(IIO_CHAN_INFO_RAW),.info_mask_shared_by_type=BIT(IIO_CHAN_INFO_SCALE) }
+ static const struct iio_chan_spec channels[]={CH(0),CH(1),CH(2),CH(3),CH(4),CH(5),CH(6),CH(7),CH(8),CH(9),CH(10),CH(11),CH(12),CH(13)};
+ static const struct iio_info info={.read_raw=adc_read};
+ static int probe(struct platform_device *pdev)
+diff --git a/module/pd10-dma-policy.h b/module/pd10-dma-policy.h
+new file mode 100644
+index 0000000..fbfdaf6
+--- /dev/null
++++ b/module/pd10-dma-policy.h
+@@ -0,0 +1,15 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef PD10_DMA_POLICY_H
++#define PD10_DMA_POLICY_H
++/* MT6575 basic DMA, not descriptor DMA; original controller size is 16 bits.
++ * Keep identification, short HIF registers, odd lengths and EXT_CSD in PIO. */
++static inline int pd10_dma_eligible(unsigned int op,unsigned int n,int sdio)
++{
++ return n>=256 && n<=16384 && !(n&3) && (sdio?op==53:((op==17&&n==512)||(op==18&&n>=1024&&!(n&511))));
++}
++static inline unsigned int pd10_dma_ctrl(unsigned int n)
++{
++ /* LASTBUF, conservative burst encoding zero, basic mode. */
++ return (n<<16)|(1U<<10);
++}
++#endif
+diff --git a/module/pd10-extra-mmc.c b/module/pd10-extra-mmc.c
+index 22daeb3..e26f6f4 100644
+--- a/module/pd10-extra-mmc.c
++++ b/module/pd10-extra-mmc.c
+@@ -1,5 +1,5 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+-/* PD10 isolated legacy PIO eMMC / SDIO host port, derived from working MSDC-lab.
++/* PD10 isolated legacy eMMC / SDIO (PIO and opt-in basic DMA) host port, derived from working MSDC-lab.
+  * eMMC strictly read-only at request layer, no permanent EXT_CSD changes.
+  * SDIO enumeration and validated volatile MT6620 ROM boot packets.
+  * No PMIC writes, no persistent eMMC writes. */
+@@ -14,6 +14,7 @@
+ #include <linux/ktime.h>
+ #include <linux/workqueue.h>
+ #include <linux/scatterlist.h>
++#include <linux/dma-mapping.h>
+ #include <linux/mmc/host.h>
+ #include <linux/mmc/mmc.h>
+ #include <linux/mmc/card.h>
+@@ -66,6 +67,14 @@ MODULE_PARM_DESC(wlan_runtime,"MT6620 runtime CMD52/CMD53 (native WLAN driver on
+ #define TUNE 0xec
+ #define RDDLY0 0xf0
+ #define RDDLY1 0xf4
++#define DMA_SA 0x90
++#define DMA_CTRL 0x98
++#define DMA_CFG 0x9c
++#define DMA_START BIT(0)
++#define DMA_STOP BIT(1)
++#define DMA_ACTIVE BIT(0)
++#define DMA_DESC_CHECK BIT(1)
++#include "pd10-dma-policy.h"
+ #define VERSION 0x100
+ #define ECO 0x104
+ struct pd10_host {
+@@ -85,6 +94,10 @@ struct pd10_host {
+  bool seen_response;
+  bool sampled_falling;
+  bool first_user_read;
++ struct device *dma_dev;
++ void *dma_buf;
++ dma_addr_t dma_addr;
++ bool dma_poisoned;
+  u8 buf[PD10_SDIO_RUNTIME_MAX];
+ };
+ static inline u32 rd(struct pd10_host *h, unsigned int r) { return readl(h->base+r); }
+@@ -180,6 +193,7 @@ static int clock_set(struct pd10_host *h,unsigned int hz)
+ static void pd10_set_ios(struct mmc_host *mmc,struct mmc_ios *ios)
+ {
+  struct pd10_host *h=mmc_priv(mmc);
++ if(h->dma_poisoned){h->ios_err=-EIO;return;}
+  if (ios->power_mode==MMC_POWER_OFF || !ios->clock) {
+   clock_set(h,0); h->ios_err=0; return;
+  }
+@@ -278,14 +292,54 @@ static int pio_transfer(struct pd10_host *h,struct mmc_data *d)
+  }
+  return -ETIMEDOUT;
+ }
++/* MT6575 vendor basic DMA: mode selected before command, start after
++ * command response; length lives in CTRL[31:16], not a later SoC register.
++ * Only a bounded, coherent 32-bit bounce buffer can be addressed. */
++static int dma_transfer(struct pd10_host *h,struct mmc_data *d,unsigned int n)
++{
++ u32 st=0,v;int rc,stop_rc;
++ bool write=!!(d->flags&MMC_DATA_WRITE);
++ wr(h,DMA_SA,lower_32_bits(h->dma_addr));
++ change(h,DMA_CFG,DMA_DESC_CHECK,0);
++ wr(h,DMA_CTRL,pd10_dma_ctrl(n));
++ dma_wmb();
++ wr(h,DMA_CTRL,pd10_dma_ctrl(n)|DMA_START);
++ rc=readl_poll_timeout(h->base+INT,st,st&(XFER|DATTO|DATCRC),20,2000000);
++ if(st&DATTO)rc=-ETIMEDOUT;else if(st&DATCRC)rc=-EILSEQ;
++ wr(h,DMA_CTRL,pd10_dma_ctrl(n)|DMA_STOP);
++ stop_rc=readl_poll_timeout(h->base+DMA_CFG,v,!(v&DMA_ACTIVE),20,100000);
++ if(stop_rc){
++  /* Never reuse or free memory while the engine might own it. */
++  h->dma_poisoned=true;h->ios_err=-EIO;
++  dev_err(mmc_dev(h->mmc),"MSDC DMA did not stop; host and buffer quarantined until reboot\n");
++  return -EIO;
++ }
++ change(h,CFG,PIO,PIO);
++ /* Catch errors that arrived while the engine was stopping. */
++ st|=rd(h,INT);wr(h,INT,st&(XFER|DATTO|DATCRC));
++ if(st&DATTO)rc=-ETIMEDOUT;else if(st&DATCRC)rc=-EILSEQ;
++ if(!rc && !(st&XFER))rc=-EIO;
++ /* For CMD18 the card remains in DATA until CMD12. */
++ if(!rc&&(h->sdio||d->blocks==1))rc=readl_poll_timeout(h->base+STS,v,!(v&BIT(0)),50,1000000);
++ if(!rc&&!write){dma_rmb();memcpy(h->buf,h->dma_buf,n);}
++ if(!rc)dev_info_ratelimited(mmc_dev(h->mmc),"MSDC basic DMA transfer complete bytes=%u write=%u\n",n,write);
++ return rc;
++}
++static void dma_release(struct pd10_host *h)
++{
++ if(h->dma_buf&&!h->dma_poisoned)
++  dma_free_coherent(h->dma_dev,sizeof(h->buf),h->dma_buf,h->dma_addr);
++}
+ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data *d)
+ {
+  u32 v,raw,resp=response_type(c),busy;
+  unsigned int n=0;
+  bool trace=(c->opcode==0 || c->opcode==1 || c->opcode==2 || c->opcode==5 || c->opcode==8 || c->opcode==3 || c->opcode==9 || c->opcode==7) && !h->mmc->card;
+- bool write=d && (d->flags&MMC_DATA_WRITE);
++ bool write=d && (d->flags&MMC_DATA_WRITE),use_dma=false;
+  int rc;
+  if(!h->sdio && c->opcode==6) trace=true;
++ if(!h->sdio && c->opcode==18 && (!h->dma_buf||!d||d->blksz!=512||d->blocks<2))return -EOPNOTSUPP;
++ if(h->dma_poisoned)return -EIO;
+  if (h->ios_err || !h->hz) return h->ios_err ?: -EIO;
+  /* Reject all unsupported or persistent commands before touching MMIO. */
+  rc=pd10_extra_policy(h->sdio,c->opcode,c->arg,!!d,write,h->ext_seen,h->part_config);
+@@ -305,14 +359,21 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data
+   dev_info(mmc_dev(h->mmc),"eMMC CMD6 POLICY allowed arg=%08x\n",c->arg);
+  if(c->opcode==0){h->init_attempt++;h->ext_seen=false;usleep_range(2000,3000);}
+  if (d) {
+-  if(!d->blocks||d->blocks>(h->sdio&&wlan_runtime?32:9)||!d->blksz||d->blksz>512)return -EINVAL;
++  if(!d->blocks||d->blocks>(h->sdio?(wlan_runtime?32:9):(h->dma_buf?32:1))||!d->blksz||d->blksz>512)return -EINVAL;
+   n=d->blksz*d->blocks;
+-  if(n>sizeof(h->buf)||(!h->sdio&&(d->blocks!=1||n>512)))return -EINVAL;
++  if(n>sizeof(h->buf)||(!h->sdio&&(d->blksz!=512||(c->opcode!=18&&d->blocks!=1))))return -EINVAL;
+   if(write) {
+    if(!h->sdio||sg_copy_to_buffer(d->sg,d->sg_len,h->buf,n)!=n)return -EROFS;
+    if(!(wlan_runtime&&pd10_sdio_runtime_ok(c->opcode,c->arg,1,1,d->blksz,d->blocks)) &&
+       !pd10_fw_wire_ok(c->arg,h->buf,n,d->blksz,d->blocks))return -EPERM;
+-  }else if((d->blocks!=1||n>512)&&!(h->sdio&&wlan_runtime&&pd10_sdio_runtime_ok(c->opcode,c->arg,1,0,d->blksz,d->blocks)))return -EOPNOTSUPP;
++  }else if((d->blocks!=1||n>512)&&!((!h->sdio&&c->opcode==18&&h->dma_buf)||
++      (h->sdio&&wlan_runtime&&pd10_sdio_runtime_ok(c->opcode,c->arg,1,0,d->blksz,d->blocks))))return -EOPNOTSUPP;
++  use_dma=h->dma_buf&&pd10_dma_eligible(c->opcode,n,h->sdio);
++  if(c->opcode==18&&!use_dma)return -EOPNOTSUPP;
++  if(use_dma){
++   if(rd(h,DMA_CFG)&DMA_ACTIVE){h->dma_poisoned=true;h->ios_err=-EIO;return -EIO;}
++   if(write)memcpy(h->dma_buf,h->buf,n);
++  }
+   if(fifo_clear(h)) return -ETIMEDOUT;
+   wr(h,BLKNUM,d->blocks);
+  }
+@@ -323,6 +384,7 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data
+   if(recover_host(h)) return rc;
+   rc=readl_poll_timeout(h->base+STS,v,!(v&busy),10,100000);if(rc)return rc;
+  }
++ if(use_dma)change(h,CFG,PIO,0);
+  wr(h,INT,rd(h,INT));
+  raw=(c->opcode&63)|(resp<<7);
+  if(d) raw|=(d->blocks>1?BIT(12):BIT(11))|(d->blksz<<16)|((d->flags&MMC_DATA_WRITE)?BIT(13):0);
+@@ -350,8 +412,9 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data
+   rc=pd10_sdio_r5_error(c->resp[0]);
+   if(rc){dev_warn_ratelimited(mmc_dev(h->mmc),"SDIO CMD%u R5 rejected arg=%08x resp=%08x err=%d\n",c->opcode,c->arg,c->resp[0],rc);if(d)recover_host(h);return rc;}
+  }
++ if(use_dma&&!h->sdio&&R1_STATUS(c->resp[0])){recover_host(h);return -EIO;}
+  if(d) {
+-  rc=pio_transfer(h,d);
++  rc=use_dma?dma_transfer(h,d,n):pio_transfer(h,d);
+   if(!rc && !h->sdio && c->opcode==8 && n==512) {
+    h->part_config=h->buf[179]; h->ext_seen=true;
+    dev_info(mmc_dev(h->mmc),"eMMC EXT_CSD rev=%u partition_access=%u sectors=%u\n",h->buf[192],h->part_config&7,(unsigned int)h->buf[212]|((unsigned int)h->buf[213]<<8)|((unsigned int)h->buf[214]<<16)|((unsigned int)h->buf[215]<<24));
+@@ -359,10 +422,10 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data
+   if(!rc && !(d->flags&MMC_DATA_WRITE) && sg_copy_from_buffer(d->sg,d->sg_len,h->buf,n)!=n) rc=-EIO;
+   if(!rc && !h->sdio && c->opcode==17 && !h->first_user_read){
+    h->first_user_read=true;
+-   dev_info(mmc_dev(h->mmc),"eMMC user-area read PASS bytes=%u (PIO; not a write test)\n",n);
++   dev_info(mmc_dev(h->mmc),"eMMC user-area read PASS bytes=%u (%s; not a write test)\n",n,use_dma?"DMA":"PIO");
+   }
+   d->error=rc; d->bytes_xfered=rc?0:n;
+-  if(rc) { dev_err_ratelimited(mmc_dev(h->mmc),"CMD%u PIO failed %d INT=%08x STS=%08x\n",c->opcode,rc,rd(h,INT),rd(h,STS)); recover_host(h); }
++  if(rc) { dev_err_ratelimited(mmc_dev(h->mmc),"CMD%u %s failed %d INT=%08x STS=%08x\n",c->opcode,use_dma?"DMA":"PIO",rc,rd(h,INT),rd(h,STS)); if(!h->dma_poisoned&&c->opcode!=18)recover_host(h); }
+   return 0; /* command itself succeeded; data error reported separately */
+  }
+  if(resp==7) {
+@@ -378,8 +441,18 @@ static void pd10_work(struct work_struct *work)
+  struct mmc_request *m=READ_ONCE(h->mrq);
+  if(m->data) m->data->bytes_xfered=0;
+  if(m->sbc) { m->sbc->error=-EOPNOTSUPP; goto finish; }
++ /* CMD18 must have a terminating CMD12, never a write or partition switch. */
++ if(!h->sdio&&m->cmd->opcode==18&&(!m->stop||m->stop->opcode!=MMC_STOP_TRANSMISSION||m->stop->arg)){
++  m->cmd->error=-EINVAL;goto finish;
++ }
++ if(m->stop&&(h->sdio||m->cmd->opcode!=18||m->stop->opcode!=MMC_STOP_TRANSMISSION||m->stop->arg)){
++  m->cmd->error=-EOPNOTSUPP;goto finish;
++ }
+  m->cmd->error=exec_cmd(h,m->cmd,m->data);
+- if(m->stop && !m->cmd->error) m->stop->error=exec_cmd(h,m->stop,NULL);
++ if(m->stop && !m->cmd->error) {
++  m->stop->error=exec_cmd(h,m->stop,NULL);
++  if(!h->dma_poisoned&&((m->data&&m->data->error)||m->stop->error))recover_host(h);
++ }
+  if(m->cmd->error && m->cmd->opcode!=8 && m->cmd->opcode!=5)
+   dev_warn_ratelimited(mmc_dev(h->mmc),"CMD%u failed %d INT=%08x STS=%08x\n",m->cmd->opcode,m->cmd->error,rd(h,INT),rd(h,STS));
+ finish:
+@@ -458,6 +531,15 @@ static int pd10_probe(struct platform_device *pdev)
+  if(rc) goto free;
+  h->parent_hz=clk_get_rate(h->clock);
+  if(h->parent_hz!=197000000){rc=-EINVAL;goto free;}
++ if(of_property_read_bool(pdev->dev.of_node,"yecon,msdc-dma")){
++  if(rd(h,DMA_CFG)&DMA_ACTIVE){rc=-EBUSY;goto free;}
++  h->dma_dev=&pdev->dev;
++  rc=dma_set_mask_and_coherent(h->dma_dev,DMA_BIT_MASK(32));
++  if(!rc)h->dma_buf=dma_alloc_coherent(h->dma_dev,sizeof(h->buf),&h->dma_addr,GFP_KERNEL);
++  if(h->dma_buf&&((h->dma_addr&3)||(u64)h->dma_addr+sizeof(h->buf)>0x100000000ULL)){dma_release(h);h->dma_buf=NULL;}
++  if(!h->dma_buf)dev_warn(&pdev->dev,"MSDC DMA buffer unavailable, PIO retained\n");
++  else dev_info(&pdev->dev,"Experimental MT6575 basic DMA enabled\n");
++ }
+  rc=pd10_hw_init(h);
+  if(rc){dev_err(&pdev->dev,"MSDC-lab init failed %d\n",rc);goto free;}
+  dev_info(&pdev->dev,"PD10 %s legacy PIO lab\n",h->sdio?(wlan_runtime?"SDIO3 native runtime transport":"SDIO3 powered, restricted firmware boot"):"eMMC0 read-only");
+@@ -465,9 +547,9 @@ static int pd10_probe(struct platform_device *pdev)
+  mmc->caps=MMC_CAP_NONREMOVABLE|(h->sdio?MMC_CAP_4_BIT_DATA:0);
+  mmc->ocr_avail=MMC_VDD_32_33|MMC_VDD_33_34;
+  mmc->caps2=h->sdio?(MMC_CAP2_NO_SD|MMC_CAP2_NO_MMC):(MMC_CAP2_NO_SD|MMC_CAP2_NO_SDIO);
+- /* Only SDIO may use up to 9 blocks for a complete ROM boot packet.
++ /* Only the opt-in basic DMA path permits eMMC multi-block reads.
+   * The request filter and packet validator are stricter than these maxima. */
+- mmc->max_blk_count=h->sdio?(wlan_runtime?32:9):1; mmc->max_blk_size=512; mmc->max_req_size=h->sdio?(wlan_runtime?PD10_SDIO_RUNTIME_MAX:PD10_FW_WIRE):512;
++ mmc->max_blk_count=h->sdio?(wlan_runtime?32:9):(h->dma_buf?32:1); mmc->max_blk_size=512; mmc->max_req_size=h->sdio?(wlan_runtime?PD10_SDIO_RUNTIME_MAX:PD10_FW_WIRE):(h->dma_buf?sizeof(h->buf):512);
+  /* No MMC_CAP_SDIO_IRQ: use Linux MMC core's native polling fallback,
+   * not invented interrupt delivery or hard-coded DAT1 edge handling. */
+  mmc->max_seg_size=mmc->max_req_size; mmc->max_segs=1;
+@@ -475,7 +557,7 @@ static int pd10_probe(struct platform_device *pdev)
+  rc=mmc_add_host(mmc); if(rc) goto free;
+ 
+  return 0;
+-free: mmc_free_host(mmc); return rc;
++free: dma_release(h); mmc_free_host(mmc); return rc;
+ }
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(6,11,0)
+ static void pd10_remove(struct platform_device *pdev)
+@@ -485,7 +567,7 @@ static int pd10_remove(struct platform_device *pdev)
+ {
+  struct mmc_host *mmc=platform_get_drvdata(pdev);
+  struct pd10_host *h=mmc_priv(mmc);
+- mmc_remove_host(mmc); cancel_work_sync(&h->work); mmc_free_host(mmc);
++ mmc_remove_host(mmc); cancel_work_sync(&h->work); dma_release(h); mmc_free_host(mmc);
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(6,11,0)
+  return 0;
+ #endif
+@@ -495,4 +577,4 @@ MODULE_DEVICE_TABLE(of,ids);
+ static struct platform_driver pd10_driver={.probe=pd10_probe,.remove=pd10_remove,.driver={.name="pd10-extra-mmc",.of_match_table=ids}};
+ module_platform_driver(pd10_driver);
+ MODULE_LICENSE("GPL");
+-MODULE_DESCRIPTION("PD10 isolated eMMC read-only and SDIO enumeration PIO");
++MODULE_DESCRIPTION("PD10 isolated eMMC read-only and SDIO PIO/basic DMA");
+diff --git a/module/pd10-extra-policy.h b/module/pd10-extra-policy.h
+index b2a4f94..d45b85d 100644
+--- a/module/pd10-extra-policy.h
++++ b/module/pd10-extra-policy.h
+@@ -48,7 +48,8 @@ static inline int pd10_extra_policy(bool sdio,unsigned int op,u32 arg,bool data,
+  switch(op){
+  case 0:case 1:case 2:case 3:case 7:case 9:case 13:case 16:return data?-EINVAL:0;
+  case 8:return data?0:-EINVAL;
+- case 17:return data&&ext_seen&&!(part&7)?0:-EPERM;
++ case 17:case 18:return data&&ext_seen&&!(part&7)?0:-EPERM;
++ case 12:return !data&&ext_seen&&!(part&7)?0:-EPERM;
+  case 6:{
+   unsigned int access=(arg>>24)&255,idx=(arg>>16)&255,val=(arg>>8)&255;
+   /* Linux mmc_switch() uses EXT_CSD_CMD_SET_NORMAL == 1.
+diff --git a/module/pd10-i2c-read-policy.h b/module/pd10-i2c-read-policy.h
+index 00c4d82..283baa6 100644
+--- a/module/pd10-i2c-read-policy.h
++++ b/module/pd10-i2c-read-policy.h
+@@ -2,11 +2,19 @@
+ #ifndef PD10_I2C_READ_POLICY_H
+ #define PD10_I2C_READ_POLICY_H
+ /* Auxiliary addresses on physical I2C0 only. Combined register-address
+- * write + read, no register data writes. Avoid read-to-clear IRQ banks. */
++ * write + read, and optional BMA250 mode-only writes. Avoid read-to-clear IRQ banks. */
+ static inline int pd10_aux_read_ok(unsigned int addr,unsigned int reg,unsigned int len)
+ {
+  if(addr==0x36)return len==1&&(reg==0||reg==1||reg==2||reg==7||reg==8||reg==9||reg==0x0f||reg==0x10);
+  if(addr==0x18)return (len==1&&(reg==0||reg==0x0f||reg==0x11))||(reg==2&&len==6);
+  return 0;
+ }
++/* BMA250 PMU_LPW: only mode bits, never modify sleep duration or range.
++ * Chip identity must be read from the same locked adapter. */
++static inline int pd10_bma_mode_ok(unsigned int addr,unsigned int reg,
++ unsigned int id,unsigned int old,unsigned int next)
++{
++ return addr==0x18&&reg==0x11&&id==3&&old<=255&&next<=255&&
++        !((old^next)&~0xc0U)&&((next&0xc0U)!=0xc0U);
++}
+ #endif
+diff --git a/prepare.py b/prepare.py
+index d7f69ac..ca73d85 100644
+--- a/prepare.py
++++ b/prepare.py
+@@ -5,7 +5,7 @@ p=Path(__file__).resolve().parent
+ names=['clk-mt6575-pd10','gpio-mt6575-pd10','i2c-mt6575-pd10','regulator-mt6329-pd10','pd10-msdc-pio','pd10-mt6575-display','pd10-mt6575-eint','pd10-gt827','pd10-mt6575-usb-phy']
+ replace={'clk-mt6575-pd10','pd10-gt827','i2c-mt6575-pd10'}
+ extra=['pd10-extra-mmc','pd10-camera-id','pd10-audio-diag','pd10-aux-i2c','pd10-mt6620-hif','pd10-watchdog','pd10-auxadc','pd10-keypad']
+-target='/work/patch-v31.0-fullport-source'
++target='/work/patch-v31.1-integrated-dev'
+ old='/work/patch-v30.11'
+ def require(v,msg):
+  if not v:raise SystemExit(msg)
+diff --git a/rebuild.sh b/rebuild.sh
+index 5c77c94..ef37124 100644
+--- a/rebuild.sh
++++ b/rebuild.sh
+@@ -2,7 +2,7 @@
+ set -Eeuo pipefail
+ export LC_ALL=C ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf-
+ cd /work
+-p=/work/patch-v31.0-fullport-source
++p=/work/patch-v31.1-integrated-dev
+ base=/work/out-v30.11
+ jobs=${JOBS:-4}; [[ $jobs =~ ^[1-9][0-9]*$ ]]
+ export PD10_WLAN_STACK=1
+@@ -23,6 +23,10 @@ usb_speed=${PD10_USB_SPEED:-full}
+ dtsflags=(); [[ "$usb_speed" != high ]] || dtsflags+=(-DPD10_USB_HIGH_SPEED=1)
+ [[ ${PD10_WDT_ENABLE:-0} == 0 || ${PD10_WDT_ENABLE:-0} == 1 ]]
+ [[ ${PD10_WDT_ENABLE:-0} == 0 ]] || dtsflags+=(-DPD10_WDT_ENABLE=1)
++for opt in PD10_MSDC_DMA PD10_BMA_ACTIVE; do
++ value=${!opt:-0}; [[ "$value" == 0 || "$value" == 1 ]]
++ [[ "$value" == 0 ]] || dtsflags+=("-D$opt=1")
++done
+ if [[ "$PD10_WLAN_STACK" == 1 ]]; then
+  (cd /opt/pd10-wlan-armhf; sha256sum -c SHA256SUMS-wifi)
+  grep -qx 'nl80211,wext' /opt/pd10-wlan-armhf/wpa-backends || { echo 'Native nl80211 required' >&2; exit 1; }
+@@ -112,6 +116,11 @@ linux/scripts/dtc/dtc -I dtb -O dts -o "$p/unified.compiled.dts" "$p/unified.dtb
+ for compat in g2d-v30 msdc0-emmc-lab msdc3-sdio-lab camera-id-lab audio-diag mt6575-auxadc mt6575-keypad; do grep -q "yecon,pd10-$compat" "$p/unified.compiled.dts"; done
+ if grep -q 'yecon,pd10-sgx-identify-v29' "$p/unified.compiled.dts"; then echo 'SGX prohibited in unified build' >&2; exit 1; fi
+ grep -q 'pd10.mode=home-g2d' "$p/unified.compiled.dts"
++for opt in msdc-dma bma-active; do
++ case $opt in msdc-dma) value=${PD10_MSDC_DMA:-0};; bma-active) value=${PD10_BMA_ACTIVE:-0};; esac
++ count=$(grep -c "yecon,$opt;" "$p/unified.compiled.dts" || :)
++ [[ "$count" == "$((value * 2))" ]]
++done
+ python3 "$p/verify-usb-dt.py" "$p/unified.compiled.dts" "$usb_speed"
+ cp "$p/unified-rootfs.list" rootfs.list
+ rm -f linux/usr/initramfs_data.cpio* linux/usr/.initramfs_data.cpio*.cmd
+@@ -119,7 +128,7 @@ make -C linux -j"$jobs" zImage
+ python3 "$p/verify.py" /work
+ cp linux/arch/arm/boot/zImage "$stage/zImage"
+ cp "$p/unified.dtb" "$p/unified.compiled.dts" "$stage/"
+-python3 pack-v22.py base-v05.img "$stage/zImage" "$stage/unified.dtb" "$stage/recovery-pd10-nano-v31.0-fullport-source-home-EXPERIMENTAL.img"
++python3 pack-v22.py base-v05.img "$stage/zImage" "$stage/unified.dtb" "$stage/recovery-pd10-nano-v31.1-integrated-dev-home-EXPERIMENTAL.img"
+ cp "$p/README-PL.txt" "$p/STOCK-EVIDENCE.txt" "$p/PD10-USB-capture.sh" "$p/Prepare-PD10-photos.py" "$p/"Capture-PD10-Stock-*.sh "$stage/"
+ cp "$p/module/"*.ko "$stage/"
+ cp "$p/nano-home" "$p/pd10-media" "$stage/"
+@@ -158,9 +167,9 @@ if [[ -s /work/out-v30.21-unified/SHA256SUMS ]]; then (cd /work/out-v30.21-unifi
+ if [[ -s /work/out-v30.22-unified/SHA256SUMS ]]; then (cd /work/out-v30.22-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+ if [[ -s /work/out-v30.23-unified/SHA256SUMS ]]; then (cd /work/out-v30.23-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+ if [[ -s /work/out-v30.24-unified/SHA256SUMS ]]; then (cd /work/out-v30.24-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+-{ echo 'PD10 v31.0-fullport-source; source candidate, not hardware-certified'; echo 'ARM modules compiled and actual initramfs verified.'; printf 'USB speed=%s; native audio=%s (%s Hz); WLAN stack=%s; built native driver=%s\n' "$usb_speed" "$PD10_AUDIO_NATIVE" "$PD10_AUDIO_RATE" "$PD10_WLAN_STACK" "$PD10_WLAN_NATIVE"; echo 'Original v30.21 USB/SD safety baseline retained. MT6620 vendor STA core ported and built against this exact kernel; no hardware Wi-Fi test. Native audio uses verified active stock profile and stock MT6329 Class D fields; hardware output unverified.'; arm-linux-gnueabihf-gcc --version | head -n1; } > "$stage/build-report.txt"
++{ echo 'PD10 v31.1-integrated-dev; source candidate, not hardware-certified'; echo 'ARM modules compiled and actual initramfs verified.'; printf 'MSDC basic DMA=%s; BMA250 active sampling=%s\n' "${PD10_MSDC_DMA:-0}" "${PD10_BMA_ACTIVE:-0}"; printf 'USB speed=%s; native audio=%s (%s Hz); WLAN stack=%s; built native driver=%s\n' "$usb_speed" "$PD10_AUDIO_NATIVE" "$PD10_AUDIO_RATE" "$PD10_WLAN_STACK" "$PD10_WLAN_NATIVE"; echo 'Original v30.21 USB/SD safety baseline retained. MT6620 vendor STA core ported and built against this exact kernel; no hardware Wi-Fi test. Native audio uses verified active stock profile and stock MT6329 Class D fields; hardware output unverified.'; arm-linux-gnueabihf-gcc --version | head -n1; } > "$stage/build-report.txt"
+ (cd "$stage"; sha256sum *.img *.dtb *.dts *.ko zImage kernel.config README-PL.txt STOCK-EVIDENCE.txt *.sh Prepare-PD10-photos.py nano-home pd10-media build-report.txt CHANGES-v30.22.txt CHANGES-v30.23.txt PD10-PORT-STATUS.txt MT6620-SOURCE-REVISION PD10-PORT-CHANGES.txt pd10-symbols.txt firmware-mt6620/* > SHA256SUMS; if [[ -d network ]]; then sha256sum network/* >> SHA256SUMS; fi; if [[ -f pd10-audio-profile.h ]]; then sha256sum pd10-audio-profile*.h >> SHA256SUMS; fi; sha256sum -c SHA256SUMS)
+-dest=/work/out-v31.0-fullport-source
+-if [[ -e "$dest" ]]; then mv "$dest" "$(mktemp -d /work/.unified-previous-XXXXXXXX)/out-v31.0-fullport-source"; fi
++dest=/work/out-v31.1-integrated-dev
++if [[ -e "$dest" ]]; then mv "$dest" "$(mktemp -d /work/.unified-previous-XXXXXXXX)/out-v31.1-integrated-dev"; fi
+ mv "$stage" "$dest"
+ echo "PASS: $dest; original out-v30.11 verified unchanged"
+diff --git a/test-aux-policy.c b/test-aux-policy.c
+index aa1fc81..77be616 100644
+--- a/test-aux-policy.c
++++ b/test-aux-policy.c
+@@ -7,5 +7,12 @@ int main(void){
+   int expected=(a==0x36&&n==1&&(r==0||r==1||r==2||r==7||r==8||r==9||r==15||r==16))||(a==0x18&&((n==1&&(r==0||r==15||r==17))||(n==6&&r==2)));
+   assert(!!pd10_aux_read_ok(a,r,n)==!!expected);total++;allowed+=expected;
+  }
++ for(a=0;a<256;a++)for(r=0;r<256;r++){
++  assert(!!pd10_bma_mode_ok(0x18,0x11,3,a,r)==(!((a^r)&~0xc0U)&&((r&0xc0U)!=0xc0U)));
++  assert(!pd10_bma_mode_ok(0x36,0x11,3,a,r));
++  assert(!pd10_bma_mode_ok(0x18,0x10,3,a,r));
++  assert(!pd10_bma_mode_ok(0x18,0x11,2,a,r));
++ }
++ puts("PASS: BMA250 mode-only policy; all charger writes blocked");
+  assert(allowed==12);printf("PASS: auxiliary I2C register/length policy %u combinations, %u allowed\n",total,allowed);return 0;
+ }
+diff --git a/test-dma.c b/test-dma.c
+new file mode 100644
+index 0000000..a54ae6f
+--- /dev/null
++++ b/test-dma.c
+@@ -0,0 +1,12 @@
++#include <assert.h>
++#include <stdio.h>
++#include "module/pd10-dma-policy.h"
++int main(void){
++ unsigned int n,op,sdio;
++ for(n=0;n<=20000;n++)for(op=0;op<64;op++)for(sdio=0;sdio<2;sdio++){
++  int ok=n>=256&&n<=16384&&!(n&3)&&(sdio?op==53:((op==17&&n==512)||(op==18&&n>=1024&&!(n&511))));
++  assert(!!pd10_dma_eligible(op,n,sdio)==!!ok);
++  if(ok){unsigned int ctrl=pd10_dma_ctrl(n);assert((ctrl>>16)==n);assert((ctrl&0xffff)==(1U<<10));}
++ }
++ puts("PASS: MT6575 DMA lengths, command limits, basic-mode control bits");return 0;
++}
+diff --git a/test-policy.c b/test-policy.c
+index 99e82f2..d353017 100644
+--- a/test-policy.c
++++ b/test-policy.c
+@@ -33,7 +33,12 @@ int main(void)
+  for(part=0;part<256;part++){
+   assert((pd10_extra_policy(false,17,0,true,false,true,part)==0)==!(part&7));
+   assert(pd10_extra_policy(false,17,0,true,false,false,part)<0);
+-  checks+=2;
++  assert((pd10_extra_policy(false,18,0,true,false,true,part)==0)==!(part&7));
++  assert(pd10_extra_policy(false,18,0,true,false,false,part)<0);
++  assert(pd10_extra_policy(false,18,0,false,false,true,part)<0);
++  assert((pd10_extra_policy(false,12,0,false,false,true,part)==0)==!(part&7));
++  assert(pd10_extra_policy(false,12,0,true,false,true,part)<0);
++  checks+=7;
+  }
+  for(fn=0;fn<8;fn++)for(idx=0;idx<0x800;idx++){
+   bool want=!fn && (idx==6||(idx>=0x10&&idx<=0x710&&(idx&255)==0x10)||(idx>=0x11&&idx<=0x711&&(idx&255)==0x11));
+diff --git a/test.py b/test.py
+index c4e4bfc..7073590 100644
+--- a/test.py
++++ b/test.py
+@@ -37,6 +37,8 @@ with tempfile.TemporaryDirectory() as td:
+  subprocess.run([str(w/'policy')],check=True)
+  subprocess.run(['cc','-Wall','-Wextra','-Werror','-std=c99',str(p/'test-aux-policy.c'),'-o',str(w/'aux-policy')],check=True)
+  subprocess.run([str(w/'aux-policy')],check=True)
++ subprocess.run(['cc','-Wall','-Wextra','-Werror','-std=c99',str(p/'test-dma.c'),'-o',str(w/'dma-policy')],check=True)
++ subprocess.run([str(w/'dma-policy')],check=True)
+  state=w/'power.txt'
+  for code,expected in [(0,'EXT / CHG OFF'),(2,'CHG SAFE'),(3,'CHG PRE'),(4,'CHG ACTIVE*'),(6,'CHG DONE'),(7,'POWER PATH'),(11,'CHG FAULT'),(15,'CHG FAULT'),(16,'EXT / CHG ?')]:
+   state.write_text(f'POWER uptime=15 CPU_BUSY_PCT=2.1\nNCP1851 STATUS=00 STATE={code} CTRL1=40\n')
+@@ -119,7 +121,7 @@ assert 'pd10-mt6620-hif' in (p/'module/Makefile').read_text()
+ assert 'sdio_enable_func' in (p/'module/pd10-mt6620-hif.c').read_text()
+ assert 'pd10_fw_write_arg(arg)' in (p/'module/pd10-extra-policy.h').read_text()
+ assert 'pd10_fw_wire_ok(c->arg,h->buf,n,d->blksz,d->blocks)' in radio
+-assert 'h->sdio?(wlan_runtime?32:9):1' in radio and 'd->blocks>1?BIT(12):BIT(11)' in radio
++assert 'h->sdio?(wlan_runtime?32:9):(h->dma_buf?32:1)' in radio and 'd->blocks>1?BIT(12):BIT(11)' in radio
+ assert 'if(!h->sdio||sg_copy_to_buffer' in radio
+ assert 'stop_local ||' in u and 'not_mounted "$disk"' in u
+ assert u.index('  printf \'%s\' "$cid" > "$CIDPARAM"')<u.index('  printf \'1\\n\' > "$PARAM"')<u.index('/proc/self/fd/9 "$LUN/file"')
+@@ -245,7 +247,7 @@ with tempfile.TemporaryDirectory() as td:
+   f.write_text('/ {\n usb@c1210000 { maximum-speed = "'+speed+'-speed"; dr_mode = "peripheral"; }; };')
+   subprocess.run(['python3',str(p/'verify-usb-dt.py'),str(f),speed],check=True)
+   assert subprocess.run(['python3',str(p/'verify-usb-dt.py'),str(f),'high' if speed=='full' else 'full'],capture_output=True).returncode!=0
+-assert 'pd10_sdio_r5_error(c->resp[0])' in radio and radio.index('pd10_sdio_r5_error(c->resp[0])')<radio.index('rc=pio_transfer(h,d)')
++assert 'pd10_sdio_r5_error(c->resp[0])' in radio and radio.index('pd10_sdio_r5_error(c->resp[0])')<radio.index('rc=use_dma?dma_transfer(h,d,n):pio_transfer(h,d)')
+ assert 'radio_worker >>' in i and i.index('radio_worker >>')<i.index('lab_load pd10-camera-id')
+ assert 'PD10_USB_HIGH_SPEED' in d and 'verify-usb-dt.py' in b
+ assert 'PD10_WLAN_STACK' in b and 'sha256sum -c SHA256SUMS-wifi' in b
+@@ -288,3 +290,12 @@ assert 'yecon,keycodes' not in d and 'interrupt-names = "rtc"' not in d
+ assert 'of_irq_get_byname(d->of_node,"rtc")' in clk and 'clear_bit(RTC_FEATURE_ALARM' in clk
+ assert radio.index('devm_add_action_or_reset(d,pd10_clock_release,r->rtc)')<radio.index('devm_add_action_or_reset(d,pd10_radio_off,r)')
+ print('PASS: keypad module wiring, conditional RTC alarm, radio release order')
++assert 'PD10_MSDC_DMA' in d and 'PD10_BMA_ACTIVE' in d
++assert d.count('yecon,msdc-dma;')==2 and d.count('yecon,bma-active;')==2
++assert 'for opt in PD10_MSDC_DMA PD10_BMA_ACTIVE' in b
++assert radio.index('if(use_dma)change(h,CFG,PIO,0)')<radio.index('wr(h,ARG,c->arg); wr(h,CMD,raw)')
++assert 'h->dma_buf&&!h->dma_poisoned' in radio and 'h->dma_poisoned=true;h->ios_err=-EIO' in radio
++assert 'pd10_bma_mode_ok(0x18,modereg,id,old,m[0].buf[1])' in bus
++assert 'restore=bma_mode(b->client,power)' in aux
++assert 'IIO_VAL_FRACTIONAL_LOG2' in (p/'module/pd10-auxadc.c').read_text()
++print('PASS: DT opt-ins, DMA command ordering, quarantine, BMA mode restoration and nominal ADC scale (source checks)')
+diff --git a/unified.dts b/unified.dts
+index 8caf3bb..4cda520 100644
+--- a/unified.dts
++++ b/unified.dts
+@@ -22,3 +22,13 @@
+ #ifdef PD10_USB_HIGH_SPEED
+ &{/usb@c1210000} { maximum-speed = "high-speed"; };
+ #endif
++
++/* Explicitly enabled development features; no implicit power/voltage changes. */
++#ifdef PD10_MSDC_DMA
++&{/mmc@c1220000} { yecon,msdc-dma; };
++&{/mmc@c1240000} { yecon,msdc-dma; };
++#endif
++#ifdef PD10_BMA_ACTIVE
++&{/i2c@c1012000} { yecon,bma-active; };
++&{/i2c@c1012000/accelerometer@18} { yecon,bma-active; };
++#endif
+diff --git a/verify.py b/verify.py
+index 7c22694..5e4781b 100644
+--- a/verify.py
++++ b/verify.py
+@@ -2,7 +2,7 @@
+ import lzma,sys,os
+ from pathlib import Path
+ from prepare import names,replace,extra
+-w=Path(sys.argv[1]);p=w/'patch-v31.0-fullport-source';base=w/'patch-v30.11/ramdisk'
++w=Path(sys.argv[1]);p=w/'patch-v31.1-integrated-dev';base=w/'patch-v30.11/ramdisk'
+ def entries(data):
+  pos=0
+  while data[pos:pos+6] in (b'070701',b'070702'):

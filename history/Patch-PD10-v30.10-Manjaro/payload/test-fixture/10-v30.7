@@ -1,0 +1,4 @@
+#include "pd10-display.dts"
+/ {
+ chosen { bootargs = "console=tty0 console=ttyS3,921600n8 earlycon=uart8250,mmio32,0xc100c000 maxcpus=1 nosmp clk_ignore_unused loglevel=8 ignore_loglevel rdinit=/init rodata=off nohlt nohz=off highres=off fbcon=map:0 fbcon=nodefer consoleblank=0 initcall_debug pd10.mode=home-cpu"; };
+};

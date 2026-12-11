@@ -1,0 +1,73 @@
+/dts-v1/;
+#include "pd10-common.dtsi"
+/ {
+    pd10_eint: interrupt-controller@c000c000 {
+        compatible = "yecon,pd10-mt6575-eint";
+        reg = <0xc000c000 0x100>;
+        interrupt-controller;
+        #interrupt-cells = <2>;
+        #address-cells = <0>;
+        interrupts = <0 96 4>;
+        yecon,ap-lines = <0x40>;
+    };
+    i2c@c1012000 {
+        compatible = "yecon,pd10-mt6575-i2c0";
+        reg = <0xc1012000 0x100>;
+        #address-cells = <1>;
+        #size-cells = <0>;
+        clocks = <&pd10_clk 28>;
+        touchscreen@5d {
+            compatible = "yecon,pd10-gt827";
+            reg = <0x5d>;
+            interrupt-parent = <&pd10_eint>;
+            interrupts = <6 2>;
+            pinctrl-names = "default";
+            pinctrl-0 = <&touch_irq_pin>;
+            reset-gpios = <&pd10_gpio 86 0>;
+            vdd-supply = <&vgp2>;
+            yecon,write-stock-config;
+            yecon,stock-config = [0d 1b 0c 1a 0b 19 0a 18 09 17 08 16 07 15 06 14 05 13 04 12 03 11 02 10 01 0f 00 ff 1c 1d 13 09 12 08 11 07 10 06 0f 05 0e 04 0d 03 0c 02 ff 11 12 13 1f 03 88 00 00 25 00 00 04 00 00 02 50 40 35 03 00 05 00 04 00 02 58 5a 59 54 53 08 00 28 19 05 14 10 03 84 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01];
+            yecon,calibration = <0xffffe4ad 0 4190208 0 2398 0>;
+        };
+    };
+    pd10_usbphy: phy@c1260800 {
+        compatible = "yecon,pd10-mt6575-usb-phy";
+        reg = <0xc1260800 0x100>;
+        #phy-cells = <0>;
+        clocks = <&pd10_clk 9>;
+        vusb-supply = <&vusb>;
+    };
+    usb@c1210000 {
+        compatible = "yecon,pd10-musb-v29";
+        reg = <0xc1210000 0x1000>;
+        interrupts = <0 8 8>;
+        interrupt-names = "mc";
+        clocks = <&pd10_clk 9>, <&pd10_clk 9>, <&pd10_clk 9>;
+        clock-names = "main", "mcu", "univpll";
+        phys = <&pd10_usbphy>;
+        dr_mode = "peripheral";
+        maximum-speed = "full-speed";
+    };
+    /* Do not instantiate simplefb until the native DPI driver has set scanout. */
+    display@c208c000 {
+        compatible = "yecon,pd10-mt6575-display";
+        reg = <0xc208c000 0xb8>, <0xc20a1000 0x10>,
+              <0xc20a3800 0x28>, <0xc2080858 0x2>,
+              <0xc2080900 0x4>, <0xc0007044 0x2>,
+              <0xc0001890 0x4>, <0xc1008000 0x80>, <0xc2082200 0x4>;
+        reg-names = "dpi", "lcd", "mipi", "pll-route", "io-pad", "ana26", "mipi-iso", "pwm", "larb1-mmu-enable";
+        clocks = <&pd10_clk 71>, <&pd10_clk 72>, <&pd10_clk 135>,
+                 <&pd10_clk 136>, <&pd10_clk 101>, <&pd10_clk 132>, <&pd10_clk 3>;
+        clock-names = "larb1-emi", "larb0-emi", "larb1", "larb0", "lcd", "dpi", "pwm";
+        pinctrl-names = "panel";
+        pinctrl-0 = <&panel_pwm_pins>;
+        vled-gpios = <&pd10_gpio 52 0>;
+        standby-gpios = <&pd10_gpio 12 0>;
+        reset-gpios = <&pd10_gpio 49 0>;
+        lvds-gpios = <&pd10_gpio 51 0>;
+        memory-region = <&pd10_display>;
+        /* Direct RGB565 scanout is separate from the stock ARGB8888 area. */
+        yecon,scanout = <0x1fac0000 0x0012c000>;
+        interrupts = <0 11 8>;
+    };
+};

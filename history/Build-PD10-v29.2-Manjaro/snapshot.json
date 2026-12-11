@@ -1,0 +1,278 @@
+{
+  "script": "Build-PD10-v29.2-Manjaro.sh",
+  "original_sha256": "399fff608d31aff4cf747b063b19750d38f93b99f72ed48ba26a84f300f8ce6c",
+  "original_payload_sha256": "0462c23a4af97e91e2022fbaea0b23952c01b168c6e23af77a12938e07f9d611",
+  "local_assets": [
+    {
+      "path": "base-v05.img",
+      "sha256": "024b36ceebb9281a0d6c52a251216192818246e934f53698d306dfd0bfcf2b95",
+      "size": 2392064,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/Ana_Recover_AudioPlayback.txt",
+      "sha256": "ba3b27360e51a475a288280ce9c8e8a1166537decf750a26f7675ee9b0a26414",
+      "size": 4993,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/AudDrv_Clk_On.txt",
+      "sha256": "e6347754e72f61af4db8967ffcb131fcdab10465d3d112fcb85e18063cca00c4",
+      "size": 10705,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/AudDrv_DL1_Stream_Standby.txt",
+      "sha256": "69450732de24b80da3ca71497b7e0f548d2da18a753a08a478ff1eb7bbbc4cae",
+      "size": 2593,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/AudDrv_Start_AWB_Stream.txt",
+      "sha256": "08ea8c579e6403d3170c48b521022b7c5f81ea840bef97c1354c780ca6930c38",
+      "size": 3771,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/AudDrv_probe.txt",
+      "sha256": "47af26f2092cf4b75bbbd358198dbcacfd714777e972ce4cabdc3981ed91d60c",
+      "size": 17391,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/AudDrv_resume.txt",
+      "sha256": "0499069e0613d514db3b13b9ab388883c0c5146c014b13e703e94155a79a97bd",
+      "size": 17952,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/AudDrv_suspend.txt",
+      "sha256": "57d00218dc6c1b71503dbde223be0111204b912a9e795782bd8254ecaa9187a8",
+      "size": 28532,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/MAU_get_port_with_m4u.txt",
+      "sha256": "ca707dd89601ba69c8467063a20bc13462269ef0b028f0224be3868941043005",
+      "size": 1149,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/Sound_Speaker_Turnoff.txt",
+      "sha256": "b31270cdbe11c067e2705fba0531b16a10618872fdb5dcad27b4b2675bf27264",
+      "size": 808,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/Sound_Speaker_Turnon.txt",
+      "sha256": "3e6ee77f8128ea178869a3ba7888625f42f0611a40555d8f0335bf2fdfdd0f8b",
+      "size": 1157,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/audio-afe.txt",
+      "sha256": "c733cc1b0295623d3a17760d961f0e7711e8137861186eb177d2d5250c6f4b22",
+      "size": 2348,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/audio-dl1.txt",
+      "sha256": "05d4e362ea7a63734716529bfc99b9b8ec1d4ac8763d107c22645b60697846b5",
+      "size": 7676,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/audio-irq.txt",
+      "sha256": "4f2b4028f17360f0c864f6ab48efbf05694a6b839b6214d8fb23db22206bec3c",
+      "size": 2059,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/audio-tasklet.txt",
+      "sha256": "32ed251e41ba2bc6d5cfa1a0e1f3fee4f8987b7ff2933e6bf84d00ba2f47b075",
+      "size": 20196,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/disable_subsys.txt",
+      "sha256": "a49392eb38b00277eeb2b0840dda66d0cce21a695c9720e4c40918969fbb2ebf",
+      "size": 12698,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/eint-init.txt",
+      "sha256": "fd251b56b8c936c729976e05671096a6e65fb9226e1eba50a21e22acf802c0c5",
+      "size": 9490,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/eint-registers.txt",
+      "sha256": "36ee6378f8da5ca7c092b570abc22bbc14619efde2b328250c1bd917add681d0",
+      "size": 9404,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/enable_subsys.txt",
+      "sha256": "aeab02542b8999277439e4b77dc402201e9e740b152abb43a61b768f292c1dc3",
+      "size": 11193,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/larb_backup.txt",
+      "sha256": "f9b76ff4bfad082e727938fd61689e348b48e22bf69f9334aae9d365426b05d2",
+      "size": 2419,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/larb_restore.txt",
+      "sha256": "5052369ab6b6bbff1c3e77577cbbb79b73d4874fc2ee8eaa1b2a3f7cfd46e471",
+      "size": 2275,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/m4u-stub.txt",
+      "sha256": "0b0165c2ee9251318a345b87c09881257483def0c26cdc7c59fcaf778c6b1988",
+      "size": 1587,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/musb_platform_enable.txt",
+      "sha256": "df3f13936f1e813648ea341197839dc3f5bafb9032f712b02a16cd23500167f5",
+      "size": 11729,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/musb_platform_init.txt",
+      "sha256": "a175bae6c30c6166078d7e47f2e78677e89d6e1a767c0f7c7738e7dc378c66ef",
+      "size": 10223,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/musb_platform_reset.txt",
+      "sha256": "0ba910ef6bfebe90dd02e2253948365e664d0c1446dee80ea12b84ac19803ba3",
+      "size": 4286,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/musb_read_clear_generic_interrupt.txt",
+      "sha256": "88c698bd103e506cc6cc76d30c407ff44fee756a5520ee314f820fce9c03af9f",
+      "size": 12624,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/power.txt",
+      "sha256": "2ec8fc1117ca83da07527355ebfdd5512cb66dfb53e1c24ec26b620bb9fc77b6",
+      "size": 51834,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/stock-symbols.txt",
+      "sha256": "1f0b634c761a0f142e7ab1bce8a9bc82ee18d8c9120cb8a9f716cbedeff3774e",
+      "size": 1137983,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/evidence/usb-phy.txt",
+      "sha256": "65080546b97abe0da290f345cbd53ca3da159af12e52bf91758dfcbda6e8069b",
+      "size": 13151,
+      "mode": 420
+    },
+    {
+      "path": "ports/v28/tests/compile-host.log",
+      "sha256": "03b6711f170e5009cb9340ee7e9bd7746b7a3be8f39d448e4461c3ff11a2b8db",
+      "size": 516,
+      "mode": 420
+    },
+    {
+      "path": "ports/v29/evidence/audio-dl1.txt",
+      "sha256": "05d4e362ea7a63734716529bfc99b9b8ec1d4ac8763d107c22645b60697846b5",
+      "size": 7676,
+      "mode": 420
+    },
+    {
+      "path": "ports/v29/evidence/audio-irq.txt",
+      "sha256": "4f2b4028f17360f0c864f6ab48efbf05694a6b839b6214d8fb23db22206bec3c",
+      "size": 2059,
+      "mode": 420
+    },
+    {
+      "path": "ports/v29/evidence/disable_subsys.txt",
+      "sha256": "a49392eb38b00277eeb2b0840dda66d0cce21a695c9720e4c40918969fbb2ebf",
+      "size": 12698,
+      "mode": 420
+    },
+    {
+      "path": "ports/v29/evidence/enable_subsys.txt",
+      "sha256": "aeab02542b8999277439e4b77dc402201e9e740b152abb43a61b768f292c1dc3",
+      "size": 11193,
+      "mode": 420
+    },
+    {
+      "path": "ports/v29/evidence/fifo-stock.txt",
+      "sha256": "1192e3c6473889fe0cc1edcf7a5d5e63b3e71185ad256e7f7710ee6d73b10709",
+      "size": 715,
+      "mode": 420
+    },
+    {
+      "path": "ports/v29/evidence/irq-polarity.txt",
+      "sha256": "d5782e213bca57d03d810a6036fc1eacd0b47b837e2e3cb1a3fcc9a663323261",
+      "size": 2499,
+      "mode": 420
+    },
+    {
+      "path": "ports/v29/evidence/larb_backup.txt",
+      "sha256": "f9b76ff4bfad082e727938fd61689e348b48e22bf69f9334aae9d365426b05d2",
+      "size": 2419,
+      "mode": 420
+    },
+    {
+      "path": "ports/v29/evidence/larb_restore.txt",
+      "sha256": "5052369ab6b6bbff1c3e77577cbbb79b73d4874fc2ee8eaa1b2a3f7cfd46e471",
+      "size": 2275,
+      "mode": 420
+    },
+    {
+      "path": "ports/v29/evidence/musb_platform_reset.txt",
+      "sha256": "0ba910ef6bfebe90dd02e2253948365e664d0c1446dee80ea12b84ac19803ba3",
+      "size": 4286,
+      "mode": 420
+    },
+    {
+      "path": "ports/v29/evidence/musb_read_clear_generic_interrupt.txt",
+      "sha256": "88c698bd103e506cc6cc76d30c407ff44fee756a5520ee314f820fce9c03af9f",
+      "size": 12624,
+      "mode": 420
+    },
+    {
+      "path": "ports/v29/tests/compile-host.log",
+      "sha256": "70a59e4a50cdda425774a92c68dffef2b31ef8eeba51f4f49954609ee3db51e6",
+      "size": 324,
+      "mode": 420
+    },
+    {
+      "path": "ports/v29/tests/install-test.log",
+      "sha256": "a0daa1f3048c0436e893e63076c2d21e8fb005887f9debe9ebf19f8ae5fac1a8",
+      "size": 301,
+      "mode": 420
+    },
+    {
+      "path": "ports/v29/tests/table-test.log",
+      "sha256": "fbd4e15ce48834f50996c6f8d0451b809135b97bff57a002a0fa3864b7bf47dc",
+      "size": 77,
+      "mode": 420
+    },
+    {
+      "path": "test-compile.log",
+      "sha256": "4b5f4f2e5fce05db6e7e8c55c5b6b5d53a6e0e254b3d12f8d59090c769276fe6",
+      "size": 1723,
+      "mode": 420
+    },
+    {
+      "path": "test-verification.log",
+      "sha256": "e98a8e6c59d994c3b10cc0f2e6ee06c9a21933017a783566f5c99f7dee37478f",
+      "size": 357,
+      "mode": 420
+    }
+  ],
+  "source_files": 60
+}

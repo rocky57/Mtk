@@ -1,0 +1,7 @@
+{
+  "init": "79d7e835af659c297e74ea6c2613fcfb0e6a0c759481b80add8a367d94df72cc",
+  "clk-mt6575-pd10.c": "6956effb51c69de7106285c01c7acb1941fc40b39bccc39b40492cd8ce754d7f",
+  "pd10-common.dtsi": "c68ad9d4a0bcfa84d3f99403fb6a09e2f5d385da5da90f1e77a55184fc62b529",
+  "pd10-graphics-clocks.dtsi": "16d058d630874605d40f1c2cb59ae6281f6aa3aa09b82cfcf81f69ba29df6be9",
+  "pd10-display.dts": "00cc2cfc1f2e8174fe28f2e32725c8f43321cf9d4588ac9753de73045051a08d"
+}

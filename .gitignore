@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+*.o
+*.ko
+*.mod.c
+*.cmd
+*.tmp
+.cache/
+dist/
+out*/
+private/
+private-backup/
+.env
+*.key
+*.pem
+pd10-wifi-nvram.bin

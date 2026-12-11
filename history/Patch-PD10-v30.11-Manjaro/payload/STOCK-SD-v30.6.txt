@@ -1,0 +1,14 @@
+PD10 stock raw SHA256 57772d685f7e03e9a628ae7ad3c470f8500963ff1e8d99b46270e6c74abdaeb2
+platform_device at c0634858, id=1; platform_data pointer +0x50 -> c065798c
+msdc_hw bytes: 01 01 01 00 00 00 00 00 e3 04 00 00 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+clk_src=1, cmd_edge=1, data_edge=1, drive CLK/CMD/DAT=0, flags=0x4e3, data_pins=4.
+Flags bit 0 CD, bit 1 WP, bit 5 removable, bit 6 system suspend, bit 7 high speed, bit 10 SPE. No board-specific CD callback in this record.
+Stock msdc_enable_cd_irq c0330aa8: PS[15:12]=8, PS[0]=1 at c0330b90..c0330bc0. We poll only; do not enable IRQ/wakeup.
+Stock msdc_drv_probe c0334e80..c0334f28: base PAD0=0x90000 PAD1/2=0xa0000, then set bit18. Stock drive fields c0334f2c..c0335030.
+Stock source selector c0331220, MSDC1 independent clock gate c03327d0. Source1=197 MHz.
+GPIO163=MSDC1_INSI per MT6575 reference schematic, GPIO176..181 CMD/CLK/DAT. Reference GPIO163 mux1 input pull-up; not a measured PD10 pin state.
+Reference: https://github.com/Demeterp/w732_kernel_src/blob/7fc283d1e0b00d51748c824ed7f311609211d8fe/mediatek/platform/mt6575/kernel/core/include/mach/board.h
+Reference: https://github.com/Demeterp/w732_kernel_src/blob/7fc283d1e0b00d51748c824ed7f311609211d8fe/mediatek/custom/simcom75_cu_ics/kernel/dct/dct/cust_gpio_boot.h
+Stock msdc_tasklet_card c0335b68..c0335b70: ldr r0,[r7,#8]; eor r0,r0,#2; ubfx r0,r0,#1,#1. No board CD callback in msdc1_hw, therefore PS bit1=0 means present. v30.6 uses MMC_CAP_NEEDS_POLL, default force_scan=false, read-only sysfs status. GPIO163 mapping is SoC reference, actual physical connectivity on PD10 not yet measured.
+
+Stock voltage evidence (addresses from raw kallsyms): msdc_sd1_power c0333564 calls msdc_ldo_power c0333488 with rail IDs 12 (VGP) and 11 (VMCH); callers c0333710 and c03352b8 load r1=0xce4 (3300 mV). hwPowerOn c0064690 first request c006479c calls pmic_ldo_vol_sel, c00647a8 calls enable. dct_pmic_VGP_sel c02f9f14 accepts 1800/3300 mV and calls upmu_ldo_vosel c0308ba8 with ID12. Selector write uses mask 7 shift4, base register +1. v30.6 only allows SW-owned VGP selector 2->6/7, plus previous VGP2 4->5; HW-owned and all other live transitions remain blocked. Physical voltage and card enumeration not yet measured.

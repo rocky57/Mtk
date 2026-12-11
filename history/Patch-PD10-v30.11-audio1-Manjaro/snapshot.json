@@ -1,0 +1,7 @@
+{
+  "script": "Patch-PD10-v30.11-audio1-Manjaro.sh",
+  "original_sha256": "3f328f9df01db24ac5e2c75d5290adcc927bc8481803f81f631fb58f81ef8bfb",
+  "original_payload_sha256": "fedf2d7130e50862324ebedcce98793357c6178a2eb265db41fac1edd746acdd",
+  "local_assets": [],
+  "source_files": 18
+}

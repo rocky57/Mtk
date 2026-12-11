@@ -1,0 +1,4 @@
+FROM localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3
+COPY enable-debian-sources.sh /tmp/pd10-enable-debian-sources.sh
+COPY network/build-wifi.sh /tmp/pd10-build-wifi.sh
+RUN bash /tmp/pd10-enable-debian-sources.sh /etc/apt && apt-get update -qq && apt-get install -y --no-install-recommends libnl-3-dev:armhf libnl-genl-3-dev:armhf wireless-regdb && bash /tmp/pd10-build-wifi.sh /opt/pd10-wlan-armhf && cp -L /lib/firmware/regulatory.db /lib/firmware/regulatory.db.p7s /opt/pd10-wlan-armhf/ && (cd /opt/pd10-wlan-armhf && sha256sum regulatory.db regulatory.db.p7s >> SHA256SUMS-wifi) && rm -rf /var/lib/apt/lists/* /tmp/pd10-enable-debian-sources.sh /tmp/pd10-build-wifi.sh

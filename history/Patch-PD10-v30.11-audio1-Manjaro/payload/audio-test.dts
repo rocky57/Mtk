@@ -1,0 +1,11 @@
+#include "pd10-display.dts"
+#include "pd10-graphics-clocks.dtsi"
+/ {
+ chosen { bootargs = "console=tty0 console=ttyS3,921600n8 earlycon=uart8250,mmio32,0xc100c000 maxcpus=1 nosmp clk_ignore_unused loglevel=8 ignore_loglevel rdinit=/init rodata=off nohlt nohz=off highres=off fbcon=map:0 fbcon=nodefer consoleblank=0 initcall_debug pd10.mode=audio-test"; };
+ audio-diag@c2071000 {
+  compatible = "yecon,pd10-audio-diag";
+  reg = <0xc2071000 0x3cc>, <0xc20c1200 0x4>;
+  clocks = <&pd10_clk 160>, <&pd10_clk 177>, <&pd10_clk 178>;
+  clock-names = "larb3-full", "larb3-half", "audio-core";
+ };
+};

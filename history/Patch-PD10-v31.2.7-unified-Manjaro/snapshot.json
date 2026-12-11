@@ -1,0 +1,50 @@
+{
+  "script": "Patch-PD10-v31.2.7-unified-Manjaro.sh",
+  "original_sha256": "e2c147455c34d7915a1c78c988834783a25305b8dd5e2bbfcc0acc2882de9d68",
+  "original_payload_sha256": "5fb1440c3e8b1c13cbd537ba95c6c4bb6ff1104a7ea35f8ed4ac744c3149a255",
+  "local_assets": [
+    {
+      "path": "HOST-COMPILE-v31.2-x86_64-6.12.log",
+      "sha256": "3192e51cfc60d42e2047a299e12f95f4d83f72aebb6b6890b0891c7d4e6471d2",
+      "size": 242,
+      "mode": 420
+    },
+    {
+      "path": "HOST-COMPILE-x86_64-6.12.log",
+      "sha256": "70869685495a336d7e738ef67ca679625924f953f19ece5b2283fc17732885be",
+      "size": 1157,
+      "mode": 420
+    },
+    {
+      "path": "stock-firmware/WIFI_RAM_CODE",
+      "sha256": "21e63d688c4bf13b7917f96e986cef091e51d83b49e9120a17b6b20dc38f423a",
+      "size": 159280,
+      "mode": 420
+    },
+    {
+      "path": "stock-firmware/WIFI_RAM_CODE_E6",
+      "sha256": "b0a69fbb71ce1d38973034201f0859502b961bf4ea1f98350db0a17c5cf5067a",
+      "size": 158288,
+      "mode": 420
+    },
+    {
+      "path": "stock-firmware/WMT.cfg",
+      "sha256": "6302411e615a177f1d2c31ad939589ff95866ede12cda91065ca95a4d6947488",
+      "size": 673,
+      "mode": 420
+    },
+    {
+      "path": "stock-firmware/mt6620_patch_e3_hdr.bin",
+      "sha256": "49c93e7c06beff463e3a735561313872f41b94f66a6c16d60e36d2c724c8102c",
+      "size": 42956,
+      "mode": 420
+    },
+    {
+      "path": "stock-firmware/mt6620_patch_e6_hdr.bin",
+      "sha256": "8f4f94ba4b0aa84a33308f89312001b8ea0e9c5407be2234e569ed07b9e52009",
+      "size": 39976,
+      "mode": 420
+    }
+  ],
+  "source_files": 114
+}

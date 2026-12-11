@@ -1,0 +1,54 @@
+/* One owner per register range; never enable duplicate v27/v28 devices.
+ * Example assumes 1-cell addresses/sizes. Supply confirmed clocks, power
+ * domain, parent IRQ and register ownership from the actual board tree.
+ * The status values deliberately prevent unverified hardware activation. */
+/ {
+ pd10_power_v29: power-controller@c0006000 {
+  compatible = "yecon,pd10-mm-power-v29";
+  reg = <0xc0006000 0x1000>;
+  #power-domain-cells = <1>;
+  /* mediatek,eco-version = <0xca00>;  // only if confirmed E1
+   * mediatek,irq-polarity = <&existing_polarity_syscon>; // base c0009000
+   * interrupts = <0 75 4>, <0 77 4>, <0 79 4>;
+   * yecon,all-clients-context-managed; // ONLY after every client verified
+   */
+  status = "disabled";
+ };
+ pd10_m4u_v29: iommu-experiment@c0008000 {
+  compatible = "yecon,pd10-m4u-v29";
+  reg = <0xc0008000 0x1000>, <0xc2081000 0x1000>,
+        <0xc2082000 0x1000>, <0xc2083000 0x1000>, <0xc20c1000 0x1000>;
+  /* This is NOT a Linux IOMMU provider: no #iommu-cells.
+   * Supply verified mediatek,pte-flags and all LARB/common clocks;
+   * do not add yecon,translation-experiment before descriptor verification.
+   * Supply verified IRQs if used. Do not power-gate live M4U. */
+  status = "disabled";
+ };
+ pd10_musb_v29: usb@c1210000 {
+  compatible = "yecon,pd10-musb-v29";
+  reg = <0xc1210000 0x1000>;
+  dr_mode = "peripheral";
+  /* phys = <&pd10_usbphy_v28>; // after verifying PHY clock & address
+   * interrupts = <...>; // actual USB0 controller IRQ, not ID pin IRQ
+   */
+  status = "disabled";
+ };
+ pd10_alsa_v29: audio@c2071000 {
+  compatible = "yecon,pd10-alsa-v29";
+  reg = <0xc2071000 0x3cc>;
+  interrupts = <0 91 8>; /* stock request_threaded_irq(123, ..., 8) */
+  /* Supply verified AFE clock and profile before enabling:
+   * yecon,48k-digital-route-ready;
+   * yecon,dl1-48k-profile = <enable-bits rate-mask rate-value
+   *                            irq-rate-mask irq-rate-value max-period>;
+   */
+  status = "disabled";
+ };
+ pd10_sgx_v29: gpu@c2060000 {
+  compatible = "yecon,pd10-sgx-identify-v29";
+  reg = <0xc2060000 0x10000>;
+  clock-names = "g3d", "mfg", "mfg-half", "gdc-share", "gdc-half";
+  /* Supply all five clocks and the correct domain. No rendering. */
+  status = "disabled";
+ };
+};

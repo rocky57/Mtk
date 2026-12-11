@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# TabletOS Nano PD10 v30.14-unified - one combined HOME image, not new base.
+set -Eeuo pipefail
+umask 077
+usage() { echo 'Usage: bash Patch-PD10-v30.14-unified-Manjaro.sh [completed-v30.11-build-directory | --self-test]'; }
+[[ $# -le 1 ]] || { usage; exit 2; }
+case ${1:-} in --help|-h) usage; exit 0;; esac
+tmp=$(mktemp -d); trap 'rm -rf -- "$tmp"' EXIT
+base64 -d >"$tmp/payload.tar.gz" <<'PD10_UNIFIED_PAYLOAD'
+__MTK_PAYLOAD_BASE64__
+PD10_UNIFIED_PAYLOAD
+printf '%s  %s\n' '__MTK_PAYLOAD_SHA256__' "$tmp/payload.tar.gz" | sha256sum -c -
+mkdir "$tmp/payload"; tar -xzf "$tmp/payload.tar.gz" -C "$tmp/payload"
+payload=$tmp/payload
+if [[ ${1:-} == --self-test ]]; then
+ python3 "$payload/test.py"; bash -n "$payload/rebuild.sh"; sh -n "$payload/init"; bash -n "$payload/Capture-PD10-Stock-FullPort.sh"
+ echo 'PASS: embedded payload integrity, unified build tests and syntax; not a target ARM build.'; exit 0
+fi
+if [[ $(id -u) == 0 ]]; then echo 'Run as regular user, not sudo/root.' >&2; exit 1; fi
+valid() { [[ -s "$1/out-v30.11/SHA256SUMS" && -s "$1/out-v30.11/zImage" && -s "$1/patch-v30.11/init" && -s "$1/linux/vmlinux" && -s "$1/linux/Module.symvers" && -s "$1/linux/.config" && -s "$1/rootfs.list" ]] && grep -qx 'CONFIG_LOCALVERSION="-tabletos-nano-pd10-v29.2"' "$1/linux/.config"; }
+if [[ $# == 1 ]]; then work=$(cd "$1" && pwd -P)
+elif valid "$PWD"; then work=$PWD
+else
+ work=''; newest=-1; scriptdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+ for root in "$PWD" "$scriptdir" "$HOME"; do
+  while IFS= read -r -d '' candidate; do
+   valid "$candidate" || continue; stamp=$(stat -c %Y "$candidate/out-v30.11/zImage")
+   if (( stamp > newest )); then work=$candidate; newest=$stamp; fi
+  done < <(find "$root" -maxdepth 5 -type d -name 'TabletOS-Nano-PD10-v29.2-*' -print0 -prune 2>/dev/null || :)
+ done
+fi
+if [[ -z "$work" ]] || ! valid "$work"; then echo 'Completed v30.11 build required. Run the existing v30.11 patch first, or pass its build directory.' >&2; exit 1; fi
+work=$(cd "$work" && pwd -P)
+command -v flock >/dev/null || { echo 'flock (util-linux) is required.' >&2; exit 1; }
+exec 9>"$work/.pd10-patch.lock"; flock -n 9 || { echo 'Another patch build is already running.' >&2; exit 1; }
+p="$work/patch-v30.14-unified"; mkdir -p "$p"
+while IFS= read -r -d '' f; do name=${f#"$payload/"}; mkdir -p "$(dirname "$p/$name")"; cmp -s "$f" "$p/$name" || cp "$f" "$p/$name"; done < <(find "$payload" -type f -print0)
+if ! command -v podman >/dev/null; then sudo pacman -S --needed podman; fi
+image=localhost/tabletos-pd10-toolchain:bookworm-armhf-v1
+if ! podman image exists "$image"; then podman build -t "$image" -f "$payload/Dockerfile" "$payload"; fi
+jobs=${JOBS:-4}; [[ "$jobs" =~ ^[1-9][0-9]*$ ]]
+set +e
+podman run --rm --network none --volume "$work:/work:rw" --workdir /work --env "JOBS=$jobs" "$image" bash /work/patch-v30.14-unified/rebuild.sh 2>&1 | tee "$work/build-v30.14-unified.log"
+status=${PIPESTATUS[0]}; set -e
+(( status == 0 )) || { echo "Failed; send $work/build-v30.14-unified.log. Prior published images retained." >&2; exit "$status"; }
+(cd "$work/out-v30.14-unified"; sha256sum -c SHA256SUMS)
+echo "UNIFIED: $work/out-v30.14-unified"
+echo "  recovery-pd10-nano-v30.14-unified-home-EXPERIMENTAL.img"
+echo 'One combined HOME image. eMMC/SD read-only; MT6620 one-shot SDIO enumeration, then radio-only unbind; read-only NCP1851/BMA250; reduced USB logging and live power status; camera ID and silent audio DMA; SGX excluded.'

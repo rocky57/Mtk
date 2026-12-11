@@ -1,0 +1,32 @@
+/* Integration example ONLY, assuming the MT6575 root uses one address
+ * and one size cell. Do not copy without checking existing v27 nodes,
+ * register ownership, interrupt parent, clock and real ECO revision.
+ * All nodes deliberately disabled; duplicate MMIO ownership is forbidden.
+ */
+/ {
+ pd10_eint_v28: interrupt-controller@c000c000 {
+  compatible = "yecon,pd10-eint-v28";
+  reg = <0xc000c000 0x1000>;
+  interrupt-controller;
+  #interrupt-cells = <2>;
+  #address-cells = <0>;
+  interrupts = <0 96 4>;
+  status = "disabled";
+ };
+ pd10_mm_v28: power-controller@c0006000 {
+  compatible = "yecon,pd10-mm-power-v28";
+  reg = <0xc0006000 0x1000>;
+  #power-domain-cells = <1>;
+  /* Set mediatek,eco-version to verified 0xca00 (E1) or 0xcb00 (E2).
+   * For E1 add three GIC SPI interrupts 75,77,79 with verified flags. */
+  status = "disabled";
+ };
+ pd10_usbphy_v28: phy@c1260800 {
+  compatible = "yecon,pd10-usb-phy-v28";
+  reg = <0xc1260800 0x100>, <0xc1260f00 0x20>;
+  #phy-cells = <0>;
+  /* Supply actual PHY clock, optional regulator and MUSB phy linkage.
+   * Check that MUSB register resource does not overlap these ranges. */
+  status = "disabled";
+ };
+};

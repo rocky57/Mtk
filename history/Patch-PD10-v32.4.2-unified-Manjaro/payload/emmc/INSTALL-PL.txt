@@ -1,0 +1,70 @@
+TABLETOS NANO PD10 v32.4 - INSTALACJA ZAMIAST ANDROIDA (EKSPERYMENTALNA)
+======================================================================
+To JEDNA aktualizacja, ale wymaga DWÓCH obrazów, bo kernel i rootfs są rozdzielone.
+Budowanie NIE zapisuje tabletu. Nie formatuj calego eMMC, nie zmieniaj scattera.
+
+1. Zachowaj oryginalny backup BOOTIMG i ANDROID / ROM. Zachowaj działające Recovery.
+2. Sprawdz SHA256SUMS po skopiowaniu plikow. Oba obrazy MUSZA pochodzic z tego
+   samego builda (stage0 sprawdza identyfikator SYSTEM).
+3. SP Flash Tool: ten sam tryb Write Memory, ktory byl sprawdzony przy PD10,
+   bez Format All / Firmware Upgrade. Ustal, czy adresowanie jest LEGACY LINEAR
+   (scatter starego MT6575), czy RELATIVE wzgledem regionu EMMC_USER.
+   Nie mieszaj tych adresow! W niepewnym trybie NIE zapisuj.
+   Wykonaj odczyt kontrolny przed zapisem, zeby potwierdzic wybrany tryb.
+
+   PARTYCJA | LEGACY LINEAR | EMMC_USER RELATIVE | POJEMNOSC
+   ANDROID  | 0x034E4000    | 0x02EE4000        | 0x20000000 (512 MiB)
+   BOOTIMG  | 0x00DE0000    | 0x007E0000        | 0x00600000 (6 MiB)
+   RECOVERY | 0x013E0000    | 0x00DE0000        | NIE ZAPISYWAC
+
+   Linear: oryginalny MT6575_Android_scatter_emmc.txt.
+   Relative: odczyt /proc/dumchar_info dla boot/recovery oraz stock sysfs
+   mmcblk0p6 start=96032 size=1048576 sektorow (512 B) dla ANDROID.
+   Dwa systemy adresowania roznia sie o 0x00600000.
+
+4. Najpierw zapisz SYSTEM (system-pd10-nano-v32.4.img) do ANDROID.
+   To pelny surowy obraz 512 MiB (SquashFS + ext4), NIE androidowy sparse image. Uzyj Write Memory;
+   nie wymuszaj formatu ext4 i nie pozwalaj narzedziu przeliczyc partycji.
+   Readback dokladnie tylu bajtow, ile ma plik, i porownaj SHA256.
+   Potem zapisz BOOTIMG (boot-pd10-nano-v32.4-EXPERIMENTAL.img) do BOOTIMG.
+   Ponownie readback i kontrola SHA256. Dopiero wtedy normalny restart.
+5. Nie zapisuj innych partycji, w szczegolnosci PRELOADER, DSP_BL, MBR, PMT,
+   NVRAM, UBOOT, RECOVERY, CACHE, USRDATA, FAT. Dotychczasowy Recovery pozostaje
+   niezalezna droga powrotu. Pliki .ko, zImage, DTB i CPIO to artefakty builda,
+   NIE dodatkowe obrazy do flashowania. FLASH-LAYOUT.tsv zawiera tylko dwa.
+
+BOOTIMG ma naglowek MTK KERNEL/ROOTFS (zamiast RECOVERY) i przeliczony SHA1.
+UWAGA: normalny start BOOTIMG i odczyt calego systemu SquashFS na tym PD10
+nie byly testowane. Wczesniejsze logi potwierdzily odczyt jednego sektora
+wewnetrznego eMMC, nie poprawny odczyt wszystkich sektorow ani bezpieczny zapis.
+Stage0 identyfikuje fizyczny kontroler c1220000.mmc, typ MMC, nazwe M4G1FB
+oraz pojemnosc z diagnostyki, montuje niezmienny SYSTEM RO i sprawdza jego ID.
+Podzial surowego SYSTEM: 128 MiB SquashFS, 1 MiB obszar testowy (dozwolone
+pierwsze 8 sektorow), 383 MiB ext4 z dziennikiem na warstwe zapisywalna.
+Dopiero po sprawdzeniu obu identyfikatorow nastepuje proba zapisu i odczytu
+512 oraz 4096 bajtow z O_DIRECT. Po udanej probie ext4 jest montowany RW.
+W razie bledu powrot do RAM (64 MiB), bez formatowania systemu na tablecie.
+Log startowy: state=rw oznacza podlaczona trwala warstwe, state=ram oznacza
+tryb tymczasowy. Status /run/pd10/emmc-state.txt. Zmiany w /run sa ulotne.
+Zegar odczytu eMMC kwalifikowany stopniowo; zapis pozostaje przy <=1 MHz. Cache pozostaje niedozwolony; nie udajemy flush.
+Nie zezwalamy na zapis poza obszarem ext4 i testowym, nawet przez raw I/O.
+Pierwsze 128 MiB ANDROID, BOOTIMG, RECOVERY, PMT, NVRAM, CACHE, USRDATA i FAT
+sa chronione podczas pracy. Zapis SYSTEM przez SP Flash Tool kasuje stary
+ANDROID i cala poprzednia warstwe danych; zachowaj kopie przed aktualizacja.
+Pelna weryfikacja ARM i sprzetu wymagana. Wzrost zegara wymaga zgodnosci odczytu tego samego sektora; to nie pelny test sprzetu.
+Brak pelnej obslugi GPU, kamery, kodekow, BT, PM; Wi-Fi/audio wymagaja proby
+sprzetowej. To TabletOS Nano, nie pelna dystrybucja desktopowa.
+
+v32.2: Nowy log 20261210-231853: HVR=8A11 (E4), WMT patch E3 wedlug
+oryginalnej tabeli MediaTek. CMD6 4/8 bit i eMMC DMA z bledami CRC.
+Domyslnie eMMC: PIO, 1 bit, 1 MHz, pojedyncze bloki; SDIO bez zmiany.
+Zapis danych nadal ograniczony do state/scratch i wymaga testu na tablecie.
+Nie wlaczaj PD10_EMMC_WIDE=1 ani PD10_EMMC_DMA=1 na podstawie tego logu.
+
+v32.3: MSDC1 SD i MSDC0 eMMC: start 1 MHz; kwalifikacja odczytu 2/4/8 MHz
+(SD dodatkowo do 12 MHz nominalnie), maksymalnie 16 sektorow w jednym PIO
+CMD18, CMD12 przed oczekiwaniem na zwolnienie kontrolera. Powrot do 1 MHz
+i pojedynczych odczytow przy bledzie. Zapis nadal pojedynczy, przy <=1 MHz
+i z dotychczasowymi zabezpieczeniami. USB MUSB respektuje DT high-speed
+(domyslnie); mozna zbudowac z PD10_USB_SPEED=full. Nie sprawdzono 480 Mb/s
+na sprzecie. Media przerywane przed eksportem karty; nie ma lazy unmount.

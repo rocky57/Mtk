@@ -1,0 +1,74 @@
+ARCHIWALNA ANALIZA przed odzyskaniem v30.20; aktualny stan w CHANGES-v30.21.txt.
+
+PD10 - porownanie zrodla bazowego, stock 3.0.13 i ostatnich dostepnych logow
+2026-12-10
+
+Stock archive: PD10-stock-hardware-v2-P7yUJUaX.tar.gz
+Zweryfikowano wszystkie pozycje SHA256SUMS (26 plikow).
+
+WIFI
+- Stock wlan.ko: vermagic 3.0.13 preempt mod_unload ARMv7, depends
+  mtk_hif_sdio,mtk_stp_wmt. Niekompatybilny binarnie z 5.19.
+- Stock mtk_hif_sdio: alias 037a:020a, importy sdio_claim_irq,
+  sdio_readsb/writesb, claim_host, enable_func, readl/writel.
+- Stock wlan: importy register_netdev, netif_rx, netif_rx_ni,
+  wireless_send_event, wake_lock, register_early_suspend oraz transport
+  mtk_wcn_hif_sdio_read_buf/write_buf, WMT callbacks/hwver.
+  Port musi dostarczyc te funkcje, dostosowac API sieciowe 5.19,
+  obsluge IRQ i usunac zaleznosci od androidowego early_suspend/wakelock.
+  Sama rejestracja SDIO i start firmware nie tworza interfejsu wlan.
+- Log v30.16 z 10:43: CMD5 i karta SDIO mmc2, WCIR=00116620 chip 6620,
+  ownership PASS WHLPCR=00000100; ready=0 w momencie odczytu WCIR.
+- v30.16 kod hosta dopuszcza tylko CMD53 do WHLPCR, max_req_size=512,
+  max_blk_count=1. Stan v30.20 wg poprzedniej rozmowy: rozszerzono go
+  o 78 porcje firmware i wieloblokowe SDIO, ale nie potwierdzono startu
+  firmware na fizycznym sprzecie. Nalezy zachowac ten kod zamiast cofac.
+- Pierwotny Build-PD10-v30-Manjaro.sh wylaczal NET/WLAN/WIRELESS.
+  Odzyskany v30.20 nie wlacza sieci w rebuild.sh. Do wlaczenia infrastruktury
+  sieciowej przygotowano kernel-network.sh (wymaga olddefconfig i kontroli).
+- Publiczna referencja: https://github.com/MediaTek-Connectivity/mt6620
+  WEXT i stos combo, nie potwierdzony port na 5.19.
+  https://android.googlesource.com/kernel/mediatek/+/android-mtk-3.18/drivers/misc/mediatek/connectivity/common/common_detect/sdio_detect.c
+  Identyfikator 037a:020a to MT6620 SDIO1, funkcja 1 Wi-Fi.
+
+AUDIO
+- Stock zrzut: wszystkie 5 audio-playing snapshots z DL1 BASE/CUR/END=0;
+  podsumowanie: 0 aktywnych snapshotow. Nie jest to profil odtwarzania.
+- v30.16: DMA PROGRESS valid=40 moves=40 STOP=OK. Prawdziwy transfer DMA,
+  ale test wypelnia bufor zerami, nie konfiguruje routingu/analogu.
+- W pelnym builderze v30 istnieje juz ports/v29/drivers/pd10-alsa-v29.c
+  z prawdziwymi snd_card/PCM, prepare/trigger/pointer i IRQ. Nie jest
+  przywiazany do aktywnego profilu audio w uzywanym obrazie. Wymaga
+  yecon,48k-digital-route-ready i yecon,dl1-48k-profile. Nie nalezy
+  wymyslac wartosci tych rejestrow. Zachowac i rozbudowac ten driver,
+  dostosowac do potwierdzonego zegara MM2/LARB3/core, DL1_ON i master,
+  unikac wspolnego dostepu z pd10-audio-diag. Potrzebny routing AFE,
+  kodek/PMIC, bezpieczna obsluga glosnika, IRQ i sprawdzenie realnego PCM.
+
+USB / SD
+- Stock FIFO z zachowanego disassembly: bulk endpointy 512 B.
+- v30.16 usb-storage.sh tworzy gadget CDC ACM + mass storage, zada
+  high-speed w configfs, lecz komentarz w kodzie potwierdza ograniczenie
+  kontrolera do FULL. Samo ustawienie max_speed nie negocjuje HS.
+- Najnowszy dostepny log z 10:43 faktycznie z wersji v30.16, nie v30.20:
+  USB STORAGE SD RW exported; brak potwierdzenia mount/write na PC.
+  Link action=2 VBUS=1 oraz action=1 VBUS=3 i liczniki resetow 2->4.
+- v30.19 wg rozmowy oddziela CDC od SD i przywraca stabilne 1 MHz.
+  v30.20 odzyskany i zweryfikowany; poprawki v30.21 bazuja na nim, nie na v30.16.
+  Do pelnego HS potrzebny poprawny MUSB/PHY, endpointy 512 B w HS,
+  zgodnosc FIFO i negocjacji, stabilne zdarzenia VBUS/reset. Zachowac
+  exclusive SD ownership, CID i blokade zapisu do eMMC.
+
+POWER
+- Stock NCP1851 i BMA250 zidentyfikowane. v30.17 wg rozmowy dodaje
+  diagnostyke, nie pelny sterownik ladowania. Nie zmieniano nastaw pradu,
+  napiecia, temperatury ani watchdog bez potwierdzonego schematu.
+
+BUILD
+- Recovery ma nieprzekraczalny limit 6 MiB z pack-v22.py.
+  Wlaczenie infrastruktury sieciowej i statycznego supplicanta wymaga
+  sprawdzenia rozmiaru rzeczywistego obrazu. Nie wylaczac limitu.
+- Zachowac wszystkie ostatnie poprawki, nie wymuszac instalacji starszych.
+- Ten pakiet to praca zrodlowa, nie obraz do flashowania. ARM toolchain
+  i Podman nie sa dostepne w srodowisku autora. Proba git ls-remote
+  publicznego repo nie przeszla z powodu braku rozpoznania DNS.

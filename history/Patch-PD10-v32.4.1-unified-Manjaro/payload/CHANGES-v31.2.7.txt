@@ -1,0 +1,19 @@
+PD10 v31.2.7 - fit all current features in the original Recovery partition.
+User's v31.2.6 build (5).log confirms ARM kernel, MT6620 module, all PD10
+modules, DT and actual initramfs checks passed. Only pack-v22.py rejected
+an image exceeding 0x600000 bytes. Actual size was not reported.
+Use CONFIG_INITRAMFS_COMPRESSION_NONE and the existing ARM XZ zImage.
+Linux 5.19 usr/Kconfig, usr/Makefile, scripts/xz_wrap.sh and Makefile.lib
+confirm support. Raw CPIO is compressed with the whole kernel using a
+32 MiB dictionary rather than nested XZ with a 1 MiB dictionary. Verify
+raw CPIO in Image, decompress actual piggy_data and compare Image, and
+verify piggy_data in zImage. If needed, retry only XZ extreme preset,
+select smaller of ARM BCJ/no BCJ and compare against initial candidate.
+If still too large and original kernel not already size-optimized,
+automatically build once with KCFLAGS=-Os, all same features and modules;
+compare complete sorted kernel Module.symvers to reject ABI differences.
+Restore compiler flags, .config and rootfs. Do not change original packer,
+partition map, limit, firmware, programs, driver sources, toolchain tags,
+or output directory. No image published on overflow or any other error.
+Raw initramfs increases transient boot RAM requirements; target has 480 MiB
+normal RAM in its DT. Actual boot and final Recovery size not verified here.

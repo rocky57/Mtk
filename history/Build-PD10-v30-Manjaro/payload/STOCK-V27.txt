@@ -1,0 +1,28 @@
+PD10 stock kernel evidence for v27
+SHA256 stock.raw 57772d685f7e03e9a628ae7ad3c470f8500963ff1e8d99b46270e6c74abdaeb2
+Decoded kallsyms count: 36345
+Raw offset = symbol address - 0xc0008000.
+Selected symbols:
+c001f700 t tpd_driver_init
+c0035890 t i2c_tpd
+c0207438 T simple_strtoul
+c0307568 T upmu_status_vgp2
+c03076f0 T upmu_status_vusb
+c0317210 T m4u_config_port_stub
+c03755d4 T usb_enable_clock
+c037565c T usb_phy_recover
+c0375844 T usb_phy_poweron
+c0393ad8 t tpd_i2c_probe
+c03942f0 T tpd_local_init
+c0394868 t touch_event_handler
+
+Touch board info at c0035890: 6d 74 6b 2d 74 70 64 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 5d 00 00 00 00 00 00 00 00 00
+tpd_driver_init passes bus 0 and board info; address 0x5d.
+tpd_local_init calls simple_strtoul("3", NULL, 0), selects config3 at c04fb528.
+Old GT827 config bytes: 0d 1b 0c 1a 0b 19 0a 18 09 17 08 16 07 15 06 14 05 13 04 12 03 11 02 10 01 0f 00 ff 1c 1d 13 09 12 08 11 07 10 06 0f 05 0e 04 0d 03 0c 02 ff 11 12 13 1f 03 88 00 00 25 00 00 04 00 00 02 50 40 35 03 00 05 00 04 00 02 58 5a 59 54 53 08 00 28 19 05 14 10 03 84 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01
+Normal calibration: (-6995, 0, 4190208, 0, 2398, 0, 0, 0)
+Stock touch_event_handler reads 0x0f40 (status), 0x0f42 (five bytes per point), commands 0x0fff and 0x8000.
+GPIO75 mux1 input bias-disable; GPIO86 reset low 10ms/high 50ms; EINT6 falling; VGP2 3.0V.
+USB PHY recover and power-on: old virtual base f1260800, physical c1260800; source gate9.
+M4U config_port is a stub in this stock built-in kernel, full implementation not recovered. MT6577 reference uses LARB+0x200; MT6575 header confirms DPI LARB1 index2.
+Audio: stock Android legacy ioctl ABI is not ALSA. SGX acceleration requires driver/firmware/userspace.

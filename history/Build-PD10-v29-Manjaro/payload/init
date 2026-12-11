@@ -1,0 +1,156 @@
+#!/bin/busybox sh
+# PD10 v29: RAM diagnostics before touching experimental hardware.
+export PATH=/bin:/sbin
+BB=/bin/busybox
+$BB mount -t proc proc /proc
+$BB mount -t sysfs sysfs /sys
+$BB mount -t devtmpfs devtmpfs /dev
+$BB mount -t tmpfs -o size=12m tmpfs /run
+$BB mkdir -p /run/pd10/previous /mnt/logcard
+LOG=/run/pd10
+note() {
+ printf 'PD10-v29: %s\n' "$*" >> "$LOG/stages.txt"
+ printf '<5>PD10-v29: %s\n' "$*" > /dev/kmsg
+ [ ! -c /dev/pmsg0 ] || printf 'PD10-v29: %s\n' "$*" > /dev/pmsg0
+}
+snap() {
+ name=$1
+ $BB dmesg > "$LOG/dmesg-$name.txt" 2>&1
+ for f in version cmdline iomem interrupts partitions meminfo filesystems mounts modules; do
+  $BB cat "/proc/$f" > "$LOG/$f-$name.txt" 2>&1
+ done
+ { $BB ls -l /sys/class/mmc_host /sys/block /sys/bus/platform/devices /sys/bus/i2c/devices /sys/class/regulator /sys/class/udc /sys/class/input /sys/class/tty/ttyGS0; 
+   for f in /sys/class/graphics/fb0/name /sys/class/graphics/fb0/bits_per_pixel /sys/class/graphics/fb0/stride /sys/class/graphics/fb0/virtual_size /sys/class/graphics/fb0/modes; do [ ! -r "$f" ] || { printf '%s\n' "$f"; $BB cat "$f"; }; done
+   for r in /sys/class/regulator/regulator*; do [ ! -d "$r" ] || { printf '%s\n' "$r"; for f in name microvolts state status; do [ ! -r "$r/$f" ] || $BB cat "$r/$f"; done; }; done
+   if [ -r /sys/kernel/debug/clk/clk_summary ]; then $BB cat /sys/kernel/debug/clk/clk_summary; fi
+ } > "$LOG/hardware-$name.txt" 2>&1
+}
+idle() {
+ note "STOP: $*; RAM/UART diagnostics available; no automatic reset on failure"
+ snap failure
+ $BB cat "$LOG/stages.txt" "$LOG/dmesg-failure.txt" >&2
+ if [ -c /dev/tty0 ]; then $BB cat "$LOG/stages.txt" > /dev/tty0; fi
+ # PID1 must remain alive; if a serial console is connected, allow inspection.
+ while :; do
+  if [ -c /dev/ttyS3 ]; then $BB sh </dev/ttyS3 >/dev/ttyS3 2>&1; fi
+  $BB sleep 5
+ done
+}
+$BB mount -t pstore pstore /sys/fs/pstore 2>/dev/null || :
+$BB mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null || :
+for f in /sys/fs/pstore/*; do [ ! -f "$f" ] || $BB cp "$f" "$LOG/previous/"; done
+note 'PID1 started before experimental modules'
+snap start
+case " $($BB cat /proc/cmdline) " in
+ *' pd10.mode=safe '*)
+ note 'SAFE boot: no experimental modules loaded; reboot after 15s'
+ $BB cat "$LOG/stages.txt" >&2; $BB sleep 15; $BB reboot -f; idle 'safe reboot returned';;
+esac
+load() {
+ note "LOAD $1"
+ if ! $BB timeout -s KILL 20 $BB insmod "/lib/pd10/$1.ko" >> "$LOG/module-load.txt" 2>&1; then note "FAILED: module $1"; snap "$1-failed"; return 1; fi
+ note "MODULE $1 loaded; inspect device binding in snapshot"
+ snap "$1"
+}
+# Read-only USB serial log stream. No root shell on USB, no mass-storage.
+# Run separately so a disconnected USB host cannot block PID1.
+(
+ while :; do
+  if [ -c /dev/ttyGS0 ]; then
+   $BB timeout -s KILL 5 $BB sh -c 'exec > /dev/ttyGS0; stty -F /dev/ttyGS0 raw -echo; printf "\nPD10-v29 diagnostics\n"; cat /run/pd10/stages.txt; dmesg' 2>/dev/null || :
+  fi
+  $BB sleep 8
+ done
+) &
+
+load clk-mt6575-pd10 || idle 'clock provider load failed'
+load gpio-mt6575-pd10 || note 'GPIO provider load failed; continue'
+# Display first: SD or PMIC failure must not prevent LCD diagnostics.
+load pd10-mt6575-display || note 'display module failed; continue SD diagnostics'
+if [ -c /dev/fb0 ]; then
+ note 'fb0 registered; console output enabled, not proof of visible image'
+ printf '\nTabletOS Nano v29 - LCD diagnostic console\n' > /dev/tty0
+ $BB cat "$LOG/stages.txt" > /dev/tty0
+else
+ note 'fb0 absent after native display probe'
+fi
+# Bring up independent routes before waiting for a card. Deferred probes
+# resolve as the clock, irqdomain, PMIC and PHY providers appear.
+load pd10-mt6575-eint || note 'EINT load failed; continue'
+load i2c-mt6575-pd10 || note 'I2C load failed; continue'
+load regulator-mt6329-pd10 || note 'PMIC load failed; continue'
+load pd10-mt6575-usb-phy || note 'USB PHY load failed; continue'
+load pd10-gt827 || note 'GT827 load failed; continue'
+load pd10-msdc-pio || idle 'MSDC1 module load failed' 
+PARAM=/sys/module/pd10_msdc_pio/parameters/allow_writes
+CIDPARAM=/sys/module/pd10_msdc_pio/parameters/write_cid
+[ -w "$PARAM" ] && [ -w "$CIDPARAM" ] || idle 'write gates missing'
+printf '0\n' > "$PARAM" || idle 'cannot lock writes'
+# Device paths are captured rather than claiming successful probe from insmod.
+note 'waiting at most 60s for external SD on MSDC1' 
+SD=''
+for t in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+ for b in /sys/block/mmcblk*; do
+  [ -f "$b/device/type" ] || continue
+  [ "$($BB cat "$b/device/type")" = SD ] || continue
+  case "$($BB readlink -f "$b")" in */c1230000.mmc/*) ;; *) continue;; esac
+  [ -z "$SD" ] || idle 'multiple SD candidates'
+  SD=${b##*/}
+ done
+ [ -n "$SD" ] && break
+ $BB sleep 2
+done
+[ -n "$SD" ] || idle 'no external SD found (check staged driver logs)'
+CID=$($BB cat /sys/block/"$SD"/device/cid)
+[ "${#CID}" -eq 32 ] || idle 'invalid card CID'
+case "$CID" in *[!0-9a-fA-F]*) idle 'invalid CID';; esac
+note "identified $SD via SD type + MSDC1 path"
+DEV=''
+for part in /sys/block/"$SD"/"$SD"p* /sys/block/"$SD"; do
+ [ -e "$part/dev" ] || continue
+ candidate=/dev/${part##*/}
+ [ -b "$candidate" ] || continue
+ if $BB timeout -s KILL 15 $BB mount -t vfat -o ro,nosuid,nodev,noexec "$candidate" /mnt/logcard; then
+  if [ -f /mnt/logcard/PD10-LOG.OK ] && [ "$($BB cat /mnt/logcard/PD10-LOG.OK)" = PD10-LOG-CARD ]; then DEV=$candidate; break; fi
+  $BB umount /mnt/logcard || idle 'cannot unmount read-only candidate'
+ fi
+done
+[ -n "$DEV" ] || idle 'no mountable marked FAT card'
+if $BB dmesg | $BB grep -E 'PIO failed|Buffer I/O error|I/O error, dev|clock setup failed' > "$LOG/sd-errors"; then
+ $BB umount /mnt/logcard
+ idle 'I/O error before write enable; inspect UART'
+fi
+printf '%s' "$CID" > "$CIDPARAM" || idle 'cannot bind write CID'
+printf '1\n' > "$PARAM" || idle 'cannot enable writes'
+note "marker and CID verified on $DEV; enabling SD writes"
+if ! $BB timeout -s KILL 15 $BB mount -o remount,rw,sync,nosuid,nodev,noexec "$DEV" /mnt/logcard; then
+ printf '0\n' > "$PARAM"; $BB umount /mnt/logcard; idle 'RW remount failed'
+fi
+stop_write() {
+ $BB sync
+ if $BB umount /mnt/logcard; then printf '0\n' > "$PARAM"; else note 'unmount failed; do not remove card'; fi
+ idle "$*"
+}
+$BB mkdir -p /mnt/logcard/TabletOS-logs || stop_write 'mkdir failed'
+ROOT=/mnt/logcard/TabletOS-logs
+n=1
+while [ "$n" -le 999 ]; do DIR=$ROOT/boot-$n; [ -e "$DIR" ] || break; n=$((n+1)); done
+[ "$n" -le 999 ] || stop_write 'log directory limit'
+$BB mkdir "$DIR" || stop_write 'create run directory failed'
+printf 'PD10 v29 PID1; SD=%s\n' "$DEV" > "$DIR/STARTED.txt" || stop_write 'cannot write STARTED'
+$BB sync
+# Flush initial and all stage snapshots, including any previous RAM log.
+$BB cp -R "$LOG/." "$DIR/" || stop_write 'initial snapshot copy failed'
+$BB sync
+for name in first second last; do
+ snap "$name"
+ $BB cp -R "$LOG/." "$DIR/" || stop_write 'snapshot write failed'
+ $BB sync; note "snapshot $name synced"; $BB sleep 3
+done
+printf 'completed\n' > "$DIR/DONE.txt" || stop_write 'cannot write DONE'
+$BB sync
+$BB umount /mnt/logcard || stop_write 'unmount failed'
+printf '0\n' > "$PARAM"
+note 'SD logs saved; card unmounted; display left active'
+[ ! -c /dev/tty0 ] || $BB cat "$LOG/stages.txt" > /dev/tty0
+while :; do $BB sleep 10; done

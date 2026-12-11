@@ -1,0 +1,21 @@
+config PD10_V28_EINT
+ bool "PD10 MT6575 external interrupt controller (experimental)"
+ depends on OF && IRQ_DOMAIN && ARM
+ help
+   32-line controller reconstructed from PD10 stock kernel. Do not bind
+   alongside another driver for the same EINT hardware.
+
+config PD10_V28_USB_PHY
+ tristate "PD10 MT6575 USB2 PHY (experimental)"
+ depends on OF && COMMON_CLK && HAS_IOMEM
+ select GENERIC_PHY
+ help
+   Implements power-on, recover, savecurrent and slew calibration.
+   Requires the matching MUSB controller glue and actual clock gate.
+
+config PD10_V28_POWER
+ bool "PD10 MT6575 MM1/MM2 power-on controller (experimental)"
+ depends on OF && PM_GENERIC_DOMAINS_OF && ARM
+ help
+   Always-on multimedia domains with E1 polarity handling. No power-off
+   until LARB and active consumer state can be saved and restored.

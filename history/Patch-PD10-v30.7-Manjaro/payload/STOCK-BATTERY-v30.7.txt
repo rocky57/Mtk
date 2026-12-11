@@ -1,0 +1,6 @@
+PD10 stock.raw SHA256 57772d685f7e03e9a628ae7ad3c470f8500963ff1e8d99b46270e6c74abdaeb2.
+Decoded stock symbols: BAT_Get_Battery_Voltage c030df30 -> PMIC_IMM_GetOneChannelValue c030c578 channel 1; PMIC_IMM_GetOneChannelValueSleep c030c3c4 same sequence.
+Channel 1: bank0 E9[7:4]=1; E8=0x12 then 0x13; DD bit7 ready, DD bits1:0 high, DC low. E1 input 31 bit5. Stock upmu_otpc_otp_pdo_55_48 and 63_56 read bank1 92/93 (address 0x61), gain/offset calibration; computed mV=(raw+offset+raw*gain/1024)*4800/1024.
+Stock BattVoltToPercent c0309990 uses table at c0651868: 3400:0,3641:10,3708:20,3741:30,3765:40,3793:50,3836:60,3891:70,3960:80,4044:90,4183:100. Terminal voltage is not true SOC; label estimate.
+Stock charger presence c03071e8 bank0 09 bit5 and battery undetected c0307220 bit6. No writes to charging thresholds, charge enable, watchdog or fuel gauge. ADC configuration restored after each read; no sample if ADC already active.
+SGX hardware hang reported by owner; do not generate or activate SGX test variant. No inference of exact cause.

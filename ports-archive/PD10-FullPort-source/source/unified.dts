@@ -1,0 +1,24 @@
+#include "pd10-home.dts"
+/ {
+ i2c@c1012000 {
+  charger@36 { compatible = "yecon,pd10-ncp1851-ro"; reg = <0x36>; };
+  accelerometer@18 { compatible = "yecon,pd10-bma250-ro"; reg = <0x18>; };
+ };
+ mmc@c1220000 { compatible = "yecon,pd10-msdc0-emmc-lab"; reg = <0xc1220000 0x108>; clocks = <&pd10_clk 15>; clock-names = "source"; status = "okay"; };
+ mmc@c1240000 { compatible = "yecon,pd10-msdc3-sdio-lab"; reg = <0xc1240000 0x108>; clocks = <&pd10_clk 18>, <&pd10_clk 180>; clock-names = "source", "radio32k"; radio-reset-gpios = <&pd10_gpio 59 64>; radio-pmu185-gpios = <&pd10_gpio 185 64>; radio-pmu149-gpios = <&pd10_gpio 149 64>; status = "okay"; };
+ keypad@c100e000 { compatible = "yecon,pd10-mt6575-keypad"; reg = <0xc100e000 0x1c>; status = "okay"; };
+ auxadc@c1006000 { compatible = "yecon,pd10-mt6575-auxadc"; reg = <0xc1006000 0xa4>; clocks = <&pd10_clk 31>; status = "okay"; };
+ camera-probe@c1013000 { compatible = "yecon,pd10-camera-id-lab"; reg = <0xc1013000 0x100>; clocks = <&pd10_clk 29>; status = "okay"; };
+ audio-diag@c2071000 { compatible = "yecon,pd10-audio-diag"; reg = <0xc2071000 0x3cc>; clocks = <&pd10_clk 160>, <&pd10_clk 177>, <&pd10_clk 178>; clock-names = "larb3-full", "larb3-half", "audio-core"; speaker-i2c = <&pd10_i2c>; status = "okay"; };
+};
+
+#ifdef PD10_WDT_ENABLE
+/ { watchdog@c0000000 { compatible = "yecon,pd10-mt6575-wdt"; reg = <0xc0000000 0x14>; status = "okay"; }; };
+#endif
+
+/* Stock MUSB FIFOs have 512-byte bulk endpoints. Default stays the
+ * previous full-speed limit; the high-speed build explicitly tests PHY
+ * negotiation without changing FIFO layout, SD clock, or charger code. */
+#ifdef PD10_USB_HIGH_SPEED
+&{/usb@c1210000} { maximum-speed = "high-speed"; };
+#endif

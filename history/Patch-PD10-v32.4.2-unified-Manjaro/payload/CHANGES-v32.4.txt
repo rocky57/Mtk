@@ -1,0 +1,17 @@
+PD10 v32.4 - incremental builder; identical hardware sources to v32.3.
+- Persistent isolated kernel tree cloned from the existing v30.11 build, same
+  /work/linux path, no final base kernel rebuild or restore. Original files untouched.
+- Toolchain and baseline fingerprint, exact desired .config comparison, stable
+  CPIO metadata, cache of userspace binaries and transformed vendor WLAN sources.
+- Keep bootstrap CPIO, Kbuild objects and selected compression/optimization.
+- Check actual host filesystem utilities before ARM compilation and validate full
+  CPIO before final boot packing. Preserve a built candidate on packaging failure.
+- No changes to eMMC/SD/USB/WLAN hardware source or raw partition boundaries.
+- First build for the new configuration may still recompile. No promise of a
+  particular build duration; target ARM and tablet tests remain necessary.
+- Fix actual v32.2 packaging failure: Linux gen_init_cpio symlink targets
+  include a single terminating NUL. Strip only that byte in the extracted
+  tree, keep the archive and BOOT/SYSTEM ID unchanged, reject malformed links.
+- --recover repack a verified v32.2/v32.3/v32.4 candidate using host tools
+  only. No compiler, no Podman, no change to the original compiled BOOTIMG.
+  The recovered pair retains its real original version.

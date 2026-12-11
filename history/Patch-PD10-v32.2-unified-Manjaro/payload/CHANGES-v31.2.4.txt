@@ -1,0 +1,9 @@
+PD10 v31.2.4 - MT6620 mainline API compatibility
+Base: v31.2.3 unified Manjaro, unchanged toolchain, kernel tree, output path and hardware options.
+User's build-v31.2-unified (2).log: ARM vmlinux and in-tree modules linked successfully. External MT6620 objects failed because linux/wakelock.h is absent. No new recovery image was published.
+- Mainline CONFIG_ANDROID (Binder) is not an Android wakelock capability. Keep Binder unchanged; replace vendor KAL wake-lock type/macros with mainline wakeup_source operations.
+- IRQ source allocated before SDIO bus registration, freed on init failure and after bus teardown; native SDIO IRQ uses the original intended 100 ms timeout. KAL_HZ=1000 is a millisecond time base, not kernel HZ.
+- Do not change PM_SLEEP/suspend policy. With PM_SLEEP disabled the mainline API has no wakeup source to hold. The driver logs allocation failure when PM_SLEEP is enabled.
+- Remove obsolete net_device.last_rx assignment; leave packet accounting and delivery unchanged.
+- Compile independent WLAN objects with make -k to report more remaining errors in one log; any nonzero build exit still prevents publication.
+Validation: exact source-snippet transforms and lifecycle/order checks, isolated WEXT test, compiled wakeup API test module against host Linux 6.12 headers. The complete ARM 5.19 WLAN module has NOT been compiled here, and hardware is untested.

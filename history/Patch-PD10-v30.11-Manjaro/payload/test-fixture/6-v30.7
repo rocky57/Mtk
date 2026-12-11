@@ -1,0 +1,5 @@
+/dts-v1/;
+#include "pd10-common.dtsi"
+/ {
+    chosen { bootargs = "console=ttyS3,921600n8 earlycon=uart8250,mmio32,0xc100c000 maxcpus=1 nosmp clk_ignore_unused loglevel=8 ignore_loglevel rdinit=/init rodata=off nohlt nohz=off highres=off fbcon=map:1 initcall_debug pd10.mode=safe"; };
+};

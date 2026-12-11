@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+export LC_ALL=C ARCH=arm CROSS_COMPILE=arm-linux-gnueabihf-
+cd /work
+p=/work/patch-v31.0-fullport-source
+base=/work/out-v30.11
+jobs=${JOBS:-4}; [[ $jobs =~ ^[1-9][0-9]*$ ]]
+export PD10_WLAN_STACK=1
+export PD10_AUDIO_NATIVE=${PD10_AUDIO_NATIVE:-0}
+export PD10_WLAN_NATIVE=1
+export PD10_AUDIO_RATE=48000
+if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then
+ grep -qx '#define PD10_AUDIO_PROFILE_READY 1' "$p/module/pd10-audio-profile.h"
+ PD10_AUDIO_RATE=$(awk '/^#define PD10_AUDIO_RATE /{print $3}' "$p/module/pd10-audio-profile.h")
+ [[ "$PD10_AUDIO_RATE" == 44100 || "$PD10_AUDIO_RATE" == 48000 ]]
+fi
+[[ -f "$p/native/MT6620-SOURCE-REVISION" && -f "$p/native/wlan-src/PD10-PORT-CHANGES.txt" ]]
+[[ $(cat "$p/native/MT6620-SOURCE-REVISION") == ebc1b2bf704c79438b277c673d411fc6258be6a6 ]]
+
+usb_speed=${PD10_USB_SPEED:-full}
+[[ "$PD10_WLAN_STACK" == 0 || "$PD10_WLAN_STACK" == 1 ]]
+[[ "$usb_speed" == full || "$usb_speed" == high ]]
+dtsflags=(); [[ "$usb_speed" != high ]] || dtsflags+=(-DPD10_USB_HIGH_SPEED=1)
+[[ ${PD10_WDT_ENABLE:-0} == 0 || ${PD10_WDT_ENABLE:-0} == 1 ]]
+[[ ${PD10_WDT_ENABLE:-0} == 0 ]] || dtsflags+=(-DPD10_WDT_ENABLE=1)
+if [[ "$PD10_WLAN_STACK" == 1 ]]; then
+ (cd /opt/pd10-wlan-armhf; sha256sum -c SHA256SUMS-wifi)
+ grep -qx 'nl80211,wext' /opt/pd10-wlan-armhf/wpa-backends || { echo 'Native nl80211 required' >&2; exit 1; }
+ for binary in wpa_supplicant wpa_cli; do
+  arm-linux-gnueabihf-readelf -h "/opt/pd10-wlan-armhf/$binary" | grep -Eq 'Machine:.*ARM'
+  if arm-linux-gnueabihf-readelf -l "/opt/pd10-wlan-armhf/$binary" | grep -q INTERP; then echo 'Non-static WPA binary' >&2; exit 1; fi
+ done
+fi
+[[ $(git -C linux rev-parse HEAD) == 9f81a055d2ba4b3d8d99e91f4cf8d2a0ba3c40ce ]]
+cmp linux/.config "$base/kernel.config"
+for opt in MMC MMC_BLOCK I2C; do grep -qx "CONFIG_${opt}=y" linux/.config; done
+grep -qx 'CONFIG_INITRAMFS_SOURCE="/work/rootfs.list"' linux/.config
+[[ -s linux/Module.symvers && -s linux/vmlinux ]]
+(cd "$base"; sha256sum -c SHA256SUMS >/dev/null)
+if [[ -s /work/out-v30.12-unified/SHA256SUMS ]]; then (cd /work/out-v30.12-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.13-unified/SHA256SUMS ]]; then (cd /work/out-v30.13-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.14-unified/SHA256SUMS ]]; then (cd /work/out-v30.14-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.15-unified/SHA256SUMS ]]; then (cd /work/out-v30.15-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.16-unified/SHA256SUMS ]]; then (cd /work/out-v30.16-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.17-unified/SHA256SUMS ]]; then (cd /work/out-v30.17-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.18-unified/SHA256SUMS ]]; then (cd /work/out-v30.18-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.19-unified/SHA256SUMS ]]; then (cd /work/out-v30.19-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.20-unified/SHA256SUMS ]]; then (cd /work/out-v30.20-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.21-unified/SHA256SUMS ]]; then (cd /work/out-v30.21-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.22-unified/SHA256SUMS ]]; then (cd /work/out-v30.22-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.23-unified/SHA256SUMS ]]; then (cd /work/out-v30.23-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.24-unified/SHA256SUMS ]]; then (cd /work/out-v30.24-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+# Hotfix: verify and link media before modifying the kernel config/rootfs.
+bash "$p/build-media.sh" "$p/media/pd10-media.c" "$p/pd10-media"
+stage=$(mktemp -d /work/.unified-out-XXXXXXXX)
+backup=$(mktemp /work/.unified-rootfs-XXXXXXXX)
+config_backup=$(mktemp /work/.unified-config-XXXXXXXX)
+cp rootfs.list "$backup"
+cp linux/.config "$config_backup"
+restore() { cp "$backup" rootfs.list; cp "$config_backup" linux/.config; rm -f "$backup" "$config_backup"; rm -rf "$stage"; }
+trap restore EXIT
+# Existing g_serial is built-in and monopolizes the UDC. Replace it only in
+# this image; CONFIGFS built-ins need no modprobe/udev on the target.
+linux/scripts/config --file linux/.config --disable USB_G_SERIAL --enable USB_CONFIGFS --enable USB_CONFIGFS_ACM --enable USB_CONFIGFS_MASS_STORAGE
+if [[ "$PD10_WLAN_STACK" == 1 ]]; then bash "$p/network/kernel-network.sh" /work/linux; fi
+for opt in RTC_CLASS RTC_INTF_DEV RTC_INTF_SYSFS RTC_INTF_PROC INPUT INPUT_EVDEV IIO POWER_SUPPLY WATCHDOG WATCHDOG_CORE WATCHDOG_HANDLE_BOOT_ENABLED WATCHDOG_SYSFS; do
+ linux/scripts/config --file linux/.config --enable "$opt"
+done
+make -C linux olddefconfig
+for opt in RTC_CLASS INPUT INPUT_EVDEV IIO POWER_SUPPLY WATCHDOG WATCHDOG_CORE WATCHDOG_HANDLE_BOOT_ENABLED WATCHDOG_SYSFS; do grep -qx "CONFIG_${opt}=y" linux/.config || { echo "Missing hardware class CONFIG_${opt}=y" >&2; exit 1; }; done
+if [[ "$PD10_WLAN_STACK" == 1 ]]; then
+ for opt in NET PACKET UNIX INET IPV6 WIRELESS WLAN CFG80211; do
+  grep -qx "CONFIG_${opt}=y" linux/.config || { echo "Missing WLAN infrastructure CONFIG_${opt}=y" >&2; exit 1; }
+ done
+fi
+for opt in USB_CONFIGFS USB_CONFIGFS_ACM USB_CONFIGFS_MASS_STORAGE USB_LIBCOMPOSITE USB_F_ACM USB_F_MASS_STORAGE CONFIGFS_FS; do
+ grep -qx "CONFIG_${opt}=y" linux/.config || { echo "Missing CONFIG_${opt}=y" >&2; exit 1; }
+done
+grep -qx '# CONFIG_USB_G_SERIAL is not set' linux/.config
+[[ $(make -s -C linux kernelrelease) == "$(cat "$base/kernelrelease.txt")" ]]
+make -C linux -j"$jobs" prepare modules_prepare
+# Built-in cfg80211 symbols must exist in the actual kernel export table.
+# Build the kernel before external MODPOST, then rebuild with the final cpio.
+make -C linux -j"$jobs" vmlinux modules
+bash "$p/network/mt6620/build.sh" /work/linux "$p/native/wlan-src"
+
+if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then
+ for opt in SND SND_PCM; do grep -qx "CONFIG_${opt}=y" linux/.config; done
+ grep -qx '# CONFIG_MODULE_UNLOAD is not set' linux/.config
+fi
+python3 "$p/prepare.py" /work > "$p/unified-rootfs.list"
+arm-linux-gnueabihf-gcc -DNANO_BUILD_EPOCH="$(date +%s)" -static -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -Wall -Wextra -Werror -Wno-misleading-indentation "$p/home/nano-home.c" -o "$p/nano-home"
+arm-linux-gnueabihf-readelf -h "$p/nano-home" | grep -Eq 'Machine:.*ARM'
+if arm-linux-gnueabihf-readelf -l "$p/nano-home" | grep -q INTERP; then echo 'Renderer not static' >&2; exit 1; fi
+python3 "$p/gen-fw.py"
+make -C linux -j"$jobs" M="$p/module" modules
+python3 - "$p" <<'PY_CHECK'
+import sys
+from pathlib import Path
+p=Path(sys.argv[1]);fw=(p/'stock-firmware/WIFI_RAM_CODE').read_bytes()
+assert fw in (p/'module/pd10-mt6620-hif.ko').read_bytes(), 'Original firmware missing from ARM module'
+print('PASS: exact recovered firmware embedded in built ARM module')
+PY_CHECK
+for mod in pd10-audio-native clk-mt6575-pd10 pd10-extra-mmc pd10-camera-id pd10-audio-diag pd10-watchdog pd10-auxadc pd10-keypad pd10-gt827 i2c-mt6575-pd10 pd10-aux-i2c pd10-mt6620-hif; do
+ test -s "$p/module/$mod.ko"
+ arm-linux-gnueabihf-readelf -h "$p/module/$mod.ko" | grep -Eq 'Machine:.*ARM'
+done
+[[ $(make -s -C linux kernelrelease) == "$(cat "$base/kernelrelease.txt")" ]]
+arm-linux-gnueabihf-gcc -E "${dtsflags[@]}" -nostdinc -I linux/arch/arm/boot/dts -I linux/include -I linux/scripts/dtc/include-prefixes -undef -D__DTS__ -x assembler-with-cpp "$p/unified.dts" > "$p/unified.pre.dts"
+linux/scripts/dtc/dtc -I dts -O dtb -o "$p/unified.dtb" "$p/unified.pre.dts"
+linux/scripts/dtc/dtc -I dtb -O dts -o "$p/unified.compiled.dts" "$p/unified.dtb"
+for compat in g2d-v30 msdc0-emmc-lab msdc3-sdio-lab camera-id-lab audio-diag mt6575-auxadc mt6575-keypad; do grep -q "yecon,pd10-$compat" "$p/unified.compiled.dts"; done
+if grep -q 'yecon,pd10-sgx-identify-v29' "$p/unified.compiled.dts"; then echo 'SGX prohibited in unified build' >&2; exit 1; fi
+grep -q 'pd10.mode=home-g2d' "$p/unified.compiled.dts"
+python3 "$p/verify-usb-dt.py" "$p/unified.compiled.dts" "$usb_speed"
+cp "$p/unified-rootfs.list" rootfs.list
+rm -f linux/usr/initramfs_data.cpio* linux/usr/.initramfs_data.cpio*.cmd
+make -C linux -j"$jobs" zImage
+python3 "$p/verify.py" /work
+cp linux/arch/arm/boot/zImage "$stage/zImage"
+cp "$p/unified.dtb" "$p/unified.compiled.dts" "$stage/"
+python3 pack-v22.py base-v05.img "$stage/zImage" "$stage/unified.dtb" "$stage/recovery-pd10-nano-v31.0-fullport-source-home-EXPERIMENTAL.img"
+cp "$p/README-PL.txt" "$p/STOCK-EVIDENCE.txt" "$p/PD10-USB-capture.sh" "$p/Prepare-PD10-photos.py" "$p/"Capture-PD10-Stock-*.sh "$stage/"
+cp "$p/module/"*.ko "$stage/"
+cp "$p/nano-home" "$p/pd10-media" "$stage/"
+if [[ "$PD10_WLAN_STACK" == 1 ]]; then
+ mkdir "$stage/network"
+ cp /opt/pd10-wlan-armhf/{wpa_supplicant,wpa_cli,wpa-backends,wpa-build.config,regulatory.db,regulatory.db.p7s,SHA256SUMS-wifi} "$stage/network/"
+ cp "$p/network/"{wifi-service.sh,dhcp-event.sh} "$stage/network/"
+fi
+cp "$p/CHANGES-v30.22.txt" "$p/CHANGES-v30.23.txt" "$p/PD10-PORT-STATUS.txt" "$stage/"
+cp "$p/native/MT6620-SOURCE-REVISION" "$p/native/wlan-src/PD10-PORT-CHANGES.txt" "$p/native/wlan-src/pd10-symbols.txt" "$stage/"
+if [[ "$PD10_WLAN_NATIVE" == 1 ]]; then cp "$p/native/wlan_mt6620.ko" "$stage/"; fi
+if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then cp "$p/module/"pd10-audio-profile*.h "$stage/"; fi
+# Preserve original extracted firmware alongside the module containing WIFI_RAM_CODE.
+# No legacy kernel modules are loaded.
+(cd "$p/stock-firmware"; sha256sum -c SHA256SUMS)
+mkdir "$stage/firmware-mt6620"
+cp "$p/stock-firmware/"* "$stage/firmware-mt6620/"
+cp linux/.config "$stage/kernel.config"
+cp "$backup" rootfs.list
+cp "$config_backup" linux/.config
+make -C linux olddefconfig
+rm -f linux/usr/initramfs_data.cpio* linux/usr/.initramfs_data.cpio*.cmd
+make -C linux -j"$jobs" zImage
+cmp linux/.config "$base/kernel.config"
+(cd "$base"; sha256sum -c SHA256SUMS >/dev/null)
+if [[ -s /work/out-v30.12-unified/SHA256SUMS ]]; then (cd /work/out-v30.12-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.13-unified/SHA256SUMS ]]; then (cd /work/out-v30.13-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.14-unified/SHA256SUMS ]]; then (cd /work/out-v30.14-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.15-unified/SHA256SUMS ]]; then (cd /work/out-v30.15-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.16-unified/SHA256SUMS ]]; then (cd /work/out-v30.16-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.17-unified/SHA256SUMS ]]; then (cd /work/out-v30.17-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.18-unified/SHA256SUMS ]]; then (cd /work/out-v30.18-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.19-unified/SHA256SUMS ]]; then (cd /work/out-v30.19-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.20-unified/SHA256SUMS ]]; then (cd /work/out-v30.20-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.21-unified/SHA256SUMS ]]; then (cd /work/out-v30.21-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.22-unified/SHA256SUMS ]]; then (cd /work/out-v30.22-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.23-unified/SHA256SUMS ]]; then (cd /work/out-v30.23-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+if [[ -s /work/out-v30.24-unified/SHA256SUMS ]]; then (cd /work/out-v30.24-unified; sha256sum -c SHA256SUMS >/dev/null); fi
+{ echo 'PD10 v31.0-fullport-source; source candidate, not hardware-certified'; echo 'ARM modules compiled and actual initramfs verified.'; printf 'USB speed=%s; native audio=%s (%s Hz); WLAN stack=%s; built native driver=%s\n' "$usb_speed" "$PD10_AUDIO_NATIVE" "$PD10_AUDIO_RATE" "$PD10_WLAN_STACK" "$PD10_WLAN_NATIVE"; echo 'Original v30.21 USB/SD safety baseline retained. MT6620 vendor STA core ported and built against this exact kernel; no hardware Wi-Fi test. Native audio uses verified active stock profile and stock MT6329 Class D fields; hardware output unverified.'; arm-linux-gnueabihf-gcc --version | head -n1; } > "$stage/build-report.txt"
+(cd "$stage"; sha256sum *.img *.dtb *.dts *.ko zImage kernel.config README-PL.txt STOCK-EVIDENCE.txt *.sh Prepare-PD10-photos.py nano-home pd10-media build-report.txt CHANGES-v30.22.txt CHANGES-v30.23.txt PD10-PORT-STATUS.txt MT6620-SOURCE-REVISION PD10-PORT-CHANGES.txt pd10-symbols.txt firmware-mt6620/* > SHA256SUMS; if [[ -d network ]]; then sha256sum network/* >> SHA256SUMS; fi; if [[ -f pd10-audio-profile.h ]]; then sha256sum pd10-audio-profile*.h >> SHA256SUMS; fi; sha256sum -c SHA256SUMS)
+dest=/work/out-v31.0-fullport-source
+if [[ -e "$dest" ]]; then mv "$dest" "$(mktemp -d /work/.unified-previous-XXXXXXXX)/out-v31.0-fullport-source"; fi
+mv "$stage" "$dest"
+echo "PASS: $dest; original out-v30.11 verified unchanged"

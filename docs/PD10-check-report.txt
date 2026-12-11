@@ -1,0 +1,17 @@
+PD10 readback verification
+Expected linear start: 0x00DE0000
+File size: 18874368 bytes
+No binary data included in this report.
+
+BOOTIMG @ linear 0x00DE0000:
+  Android boot header: YES
+  Exact match: boot.img, boot-partition.bin
+  Partition SHA256: d48d3141d472a48f6416274cc81601b0829a5a371b739804c22df63faa9c9e0e
+
+RECOVERY @ linear 0x013E0000:
+  Android boot header: YES
+  Exact match: recovery-pd10-nano-v02-legacy.img
+  Partition SHA256: 3a2bf6e0a208601f455c3f06d8b25f0dd46ccc991768cb81050189905f94e05d
+
+SEC_RO @ linear 0x019E0000:
+  Exact match: NONE of our known images

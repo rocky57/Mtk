@@ -1,0 +1,34 @@
+PD10 v30.22 - native audio and SDIO runtime development candidate
+Base: exact v30.21, preserving all prior USB/SD/eMMC/charger restrictions.
+
+Audio: implemented a real playback-only ALSA PCM device (S16LE stereo,
+44.1/48 kHz), coherent DMA ring, actual DL1 cursor/period reporting,
+MT6329 bank1 Class D on/off using the original PD10 kernel's speaker
+functions. No invented IRQ; PCM position polled with bounded failure
+handling. Amp off on STOP/close/reboot. Gain code matches stock; MP3 player
+initially attenuates samples by 4. No charger/protection/regulator writes.
+The original Android image maps ABB 0xfd114000 -> 0xd1140000, AFE
+0xf2071000 -> 0xc2071000. Speaker bank1 exact masks: 15:02, 46/4c:15,
+47/4d:07, 4b/51:40, 55:0c. Original stock audio-playing dumps were IDLE:
+DAC0=0, DL1_BASE/CUR/END=0, Audio_on=0. They cannot establish a PCM route.
+The builder acquires two moving, stable, active DL1 register snapshots
+and validates PCM16 stereo rate from AudioFlinger before compiling the
+native module. Capture is read-only, on the user's Manjaro, no upload.
+If capture fails, the builder stops BEFORE building or publishing an image.
+
+Wi-Fi: optional native runtime SDIO transport for a *real* MT6620 driver.
+16 KiB bounded TX/RX, MCR register whitelist and CCCR function1 IRQ polling.
+Native module may be integrated only with correct ARM ELF and exact kernel
+release; do not load Android 3.0.13 binary modules. The full MT6620 WLAN
+protocol driver (scan, association, encryption, TX/RX netdev) is NOT included
+or completed. Default remains prior one-shot RAM boot probe. Do not expect
+working Wi-Fi merely from this release or from PD10_WLAN_STACK=1.
+Reference: MediaTek-Connectivity/mt6620 ebc1b2bf704c79438b277c673d411fc6258be6a6,
+include/nic/mt6620_reg.h, actual stock PD10 original boot and symbol list.
+
+Validation: full inherited host tests, exhaustive speaker field mask tests,
+new SDIO transport boundaries, profile validation fixtures, resampler at
+44.1 and 48 kHz. Actual non-stub audio / I2C / MMC compiled with installed
+Linux 6.12 x86_64 headers and modpost. NOT ARM 5.19 or hardware validated.
+Do not flash as a finished audio + Wi-Fi release. Keep stock Android boot,
+preloader and original images unchanged. No automatic flash.

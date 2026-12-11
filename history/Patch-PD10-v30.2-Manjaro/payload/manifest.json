@@ -1,0 +1,62 @@
+{
+  "files": {
+    "drivers/clk/mediatek/clk-mt6575-pd10.c": {
+      "previous": "4104304dccb8f3b97b0f288abe84b909071983172492b6209951ab153aaa89f6",
+      "new": "clk-mt6575-pd10.c"
+    },
+    "drivers/regulator/regulator-mt6329-pd10.c": {
+      "previous": "d9906b963554540edfd0cd492883e2c249a18f56713449c2763f7e2f3f8a83c2",
+      "new": null
+    },
+    "drivers/mmc/host/pd10-msdc-pio.c": {
+      "previous": "89dd59950c8cc23487f664f7bf87e050d24b18db51ab0897490ff8554416aefe",
+      "new": null
+    },
+    "drivers/input/touchscreen/pd10-gt827.c": {
+      "previous": "6901bd822f7f11dd4b9a9224a7afad17da730b8786d4dddba3a68b23871c649c",
+      "new": null
+    },
+    "arch/arm/boot/dts/pd10-common.dtsi": {
+      "previous": "5ea1f5155e5d875f364e152476099d676da8b742a8735fecd87d3d50ef28a9a8",
+      "new": null
+    },
+    "arch/arm/boot/dts/pd10-display.dts": {
+      "previous": "00cc2cfc1f2e8174fe28f2e32725c8f43321cf9d4588ac9753de73045051a08d",
+      "new": null
+    },
+    "arch/arm/boot/dts/pd10-safe.dts": {
+      "previous": "5329e4148b59cc08dde319e496327ac15e2c681a3e01c2cec79a2828b5cd2dbf",
+      "new": null
+    },
+    "drivers/soc/mediatek/pd10-v29/Makefile": {
+      "previous": "e1a6b8107071800bb6e6201156dd500866c48ac82d6325e516a8e0088a1cb38d",
+      "new": "g2d/Makefile"
+    },
+    "drivers/soc/mediatek/pd10-v29/pd10-g2d-v30.c": {
+      "previous": null,
+      "new": "g2d/pd10-g2d-v30.c"
+    },
+    "drivers/soc/mediatek/pd10-v29/pd10-g2d-v30.h": {
+      "previous": null,
+      "new": "g2d/pd10-g2d-v30.h"
+    },
+    "arch/arm/boot/dts/pd10-home-cpu.dts": {
+      "previous": null,
+      "new": "pd10-home-cpu.dts"
+    },
+    "arch/arm/boot/dts/pd10-home.dts": {
+      "previous": null,
+      "new": "pd10-home.dts"
+    },
+    "arch/arm/boot/dts/pd10-sgx.dts": {
+      "previous": null,
+      "new": "pd10-sgx.dts"
+    },
+    "arch/arm/boot/dts/pd10-graphics-clocks.dtsi": {
+      "previous": null,
+      "new": "pd10-graphics-clocks.dtsi"
+    }
+  },
+  "prev_init": "cc63ddafa003e98b0f16ebb7d1a3c08a316c86c122ac4c3518737abb604a5d10",
+  "revision": "9f81a055d2ba4b3d8d99e91f4cf8d2a0ba3c40ce"
+}

@@ -1,0 +1,141 @@
+name: PD10 eMMC (BOOTIMG + SYSTEM)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mtk-pd10-build-main
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      MTK_CI_ROOT: /home/runner/.cache/mtk-pd10-ci
+      JOBS: '4'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install host tools
+        run: |
+          df -h /
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends podman squashfs-tools e2fsprogs build-essential python3 device-tree-compiler rsync cpio xz-utils file zstd
+          podman info
+          mkdir -p "$MTK_CI_ROOT/logs"
+      - name: Assemble wrappers and validate source
+        run: |
+          python3 tools/test-ci.py
+          bash tools/ci-prepare.sh
+      - name: Tests and real filesystem-tool preflight
+        run: |
+          set -o pipefail
+          bash "$MTK_CI_ROOT/scripts/Patch-PD10-v32.4.3-unified-Manjaro.sh" --self-test 2>&1 | tee "$MTK_CI_ROOT/logs/self-test.log"
+          python3 current/payload/cache/preflight.py "$MTK_CI_ROOT" 2>&1 | tee "$MTK_CI_ROOT/logs/filesystem-preflight.log"
+      - name: Restore original v30.11 Podman toolchain
+        id: old-image-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/.cache/mtk-pd10-ci/images/old.*
+          key: mtk-old-image-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ci-images.sh', 'history/Patch-PD10-v29.3-Manjaro/payload/Dockerfile') }}
+      - name: Prepare or load original compiler
+        run: bash tools/ci-images.sh old
+      - name: Save original toolchain
+        if: steps.old-image-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/.cache/mtk-pd10-ci/images/old.*
+          key: ${{ steps.old-image-cache.outputs.cache-primary-key }}
+      - name: Restore media and WLAN toolchains
+        id: image-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /home/runner/.cache/mtk-pd10-ci/images/media.*
+            /home/runner/.cache/mtk-pd10-ci/images/wlan.*
+          key: mtk-images-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ci-images.sh', 'current/payload/Dockerfile*', 'current/payload/build-*.sh', 'current/payload/enable-debian-sources.sh', 'current/payload/media/**', 'current/payload/network/build-wifi.sh') }}
+      - name: Prepare or load media and WLAN toolchains
+        run: bash tools/ci-images.sh current
+      - name: Save current toolchains immediately
+        if: steps.image-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /home/runner/.cache/mtk-pd10-ci/images/media.*
+            /home/runner/.cache/mtk-pd10-ci/images/wlan.*
+          key: ${{ steps.image-cache.outputs.cache-primary-key }}
+      - name: Restore immutable v30.11 base
+        id: base-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/.cache/mtk-pd10-ci/base
+          key: mtk-base-v3-${{ steps.old-image-cache.outputs.cache-primary-key }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ci-bootstrap.sh', 'tools/repack.py', 'history/Build-PD10-v29.2-Manjaro/**', 'history/Patch-PD10-v29.3-Manjaro/**', 'history/Patch-PD10-v30.3-Manjaro/**', 'history/Patch-PD10-v30.4-Manjaro/**', 'history/Patch-PD10-v30.5-Manjaro/**', 'history/Patch-PD10-v30.6-Manjaro/**', 'history/Patch-PD10-v30.11-Manjaro/**', 'build-assets/manifest.json') }}
+      - name: Bootstrap or verify cached v30.11
+        run: bash tools/ci-bootstrap.sh
+      - name: Save baseline before experimental build
+        if: steps.base-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/.cache/mtk-pd10-ci/base
+          key: ${{ steps.base-cache.outputs.cache-primary-key }}
+      - name: Restore incremental kernel, vendor source and external modules
+        id: target-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /home/runner/.cache/mtk-pd10-ci/base/work/.pd10-v32-cache-*
+            /home/runner/.cache/mtk-pd10-ci/base/work/patch-v31.2-unified
+            /home/runner/.cache/mtk-pd10-ci/base/work/.pd10-v32-baseline.config
+          key: mtk-v32-v2-${{ steps.base-cache.outputs.cache-primary-key }}-${{ hashFiles('current/payload/Dockerfile*', 'current/payload/build-*.sh', 'current/payload/enable-debian-sources.sh', 'current/payload/media/**', 'current/payload/network/build-wifi.sh', 'tools/ci-images.sh') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            mtk-v32-v2-${{ steps.base-cache.outputs.cache-primary-key }}-${{ hashFiles('current/payload/Dockerfile*', 'current/payload/build-*.sh', 'current/payload/enable-debian-sources.sh', 'current/payload/media/**', 'current/payload/network/build-wifi.sh', 'tools/ci-images.sh') }}-
+      - name: Incremental ARM build and verified SYSTEM packaging
+        id: build
+        run: bash tools/ci-build.sh
+      - name: Check whether incremental tree is reusable
+        id: cache-ready
+        if: always()
+        run: |
+          shopt -s nullglob
+          trees=("$MTK_CI_ROOT"/base/work/.pd10-v32-cache-*/linux/Module.symvers)
+          if [[ ${#trees[@]} -gt 0 ]]; then echo 'ready=true' >> "$GITHUB_OUTPUT"; fi
+      - name: Save updated incremental cache
+        if: always() && github.ref == 'refs/heads/main' && steps.cache-ready.outputs.ready == 'true' && steps.target-cache.outcome == 'success' && steps.target-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /home/runner/.cache/mtk-pd10-ci/base/work/.pd10-v32-cache-*
+            /home/runner/.cache/mtk-pd10-ci/base/work/patch-v31.2-unified
+            /home/runner/.cache/mtk-pd10-ci/base/work/.pd10-v32-baseline.config
+          key: ${{ steps.target-cache.outputs.cache-primary-key }}
+      - name: Upload flash images and build manifest
+        if: steps.build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: PD10-v32.4-EXPERIMENTAL-${{ github.run_number }}
+          path: /home/runner/.cache/mtk-pd10-ci/base/work/out-v32.4-unified/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 7
+      - name: Upload recoverable ARM candidate on packaging failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PD10-candidate-${{ github.run_number }}
+          path: /home/runner/.cache/mtk-pd10-ci/base/work/out-v32.4-candidate/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload build logs even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PD10-logs-${{ github.run_number }}
+          path: |
+            /home/runner/.cache/mtk-pd10-ci/logs/
+            /home/runner/.cache/mtk-pd10-ci/base/**/build*.log
+          if-no-files-found: warn
+          retention-days: 7

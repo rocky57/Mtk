@@ -1,0 +1,14 @@
+PD10 v32.3 - storage read latency and USB handover (experimental)
+Base: v32.2, and the exact v30.11 MSDC1/MUSB sources. Latest v31.2 log
+reports full-speed USB, SD RW exported, and eMMC wide/DMA CRC errors.
+Read path: keep legacy 3.3V, existing pad/rail/width and 1 MHz enumeration.
+Compare the first successful CMD17 to repeated reads of the same sector at
+stepped clocks (SD 2/4/8/12 MHz; eMMC 2/4/8 MHz; actual divider rounds down).
+Only then advertise multi-read through multi_io_quirk; CMD18 PIO <=16 sectors,
+explicit CMD12, controller busy check; downgrade on error. No accelerated
+writes, no new DMA or wide-bus default, no eMMC range/cache policy change.
+USB: fixed ignored DT speed in built-in MUSB glue. HS default; full fallback
+build option. PC request precedes media scan; cancellable decoder/dd child,
+verified unmount, CID marker still required for RW; otherwise RO. Timing log.
+No claim of measured speed improvement or hardware qualification. No ARM
+build in this environment. All previous firmware and drivers retained.

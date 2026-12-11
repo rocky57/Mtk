@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# TabletOS Nano v29 integrated MT6575 platform + v28/v29 source build, no flashing, rootless Podman.
+set -Eeuo pipefail
+umask 077
+mode=${1:-build}
+case "$mode" in
+ --help|-h) echo 'Usage: bash Build-PD10-v29-Manjaro.sh [--extract-only|--self-test]'; exit 0;;
+ build|--extract-only|--self-test) ;;
+ *) echo 'Unknown argument' >&2; exit 2;;
+esac
+base=${TABLETOS_BUILD_DIR:-$PWD}
+mkdir -p "$base"
+work=$(mktemp -d "$base/TabletOS-Nano-PD10-v29-XXXXXXXX")
+work=$(cd "$work" && pwd -P)
+echo "Work directory: $work"
+base64 -d >"$work/.payload.tar.gz" <<'TABLETOS_PAYLOAD'
+__MTK_PAYLOAD_BASE64__
+TABLETOS_PAYLOAD
+printf '%s  %s\n' '__MTK_PAYLOAD_SHA256__' "$work/.payload.tar.gz" | sha256sum -c -
+tar -xzf "$work/.payload.tar.gz" -C "$work"
+rm "$work/.payload.tar.gz"
+(cd "$work" && sha256sum -c SHA256SUMS-source)
+if [[ "$mode" == --extract-only ]]; then
+ echo "Sources and README: $work"; exit 0
+fi
+if [[ "$mode" == --self-test ]]; then
+ python3 "$work/test-pack.py"
+ python3 "$work/test-v27.py"
+ python3 "$work/test-v29-integrated.py"
+ bash -n "$work/build-container.sh"; sh -n "$work/init"; bash -n "$work/PD10-UART-capture.sh"
+ echo 'PASS: packaging and shell syntax. No target build or hardware test.'; exit 0
+fi
+if [[ $(id -u) == 0 ]]; then echo 'Run as regular user, not sudo/root.' >&2; exit 1; fi
+if ! command -v podman >/dev/null 2>&1; then
+ command -v pacman >/dev/null 2>&1 || { echo 'Install rootless Podman first.' >&2; exit 1; }
+ echo 'Installing Podman from Manjaro repositories (sudo only for package install).'
+ sudo pacman -S --needed podman
+fi
+jobs=${JOBS:-4}
+[[ "$jobs" =~ ^[1-9][0-9]*$ ]] || { echo 'Invalid JOBS' >&2; exit 2; }
+echo 'Building pinned 5.19-rc4 + nine platform modules + eight new built-in driver objects + LCD/SD/GT827/USB logging; no flashing.'
+set +e
+podman run --rm --volume "$work:/work:rw" --workdir /work --env "JOBS=$jobs" docker.io/library/debian:bookworm-slim bash /work/build-container.sh 2>&1 | tee "$work/build.log"
+status=${PIPESTATUS[0]}
+set -e
+if (( status != 0 )); then echo "Build failed. Send: $work/build.log" >&2; exit "$status"; fi
+(cd "$work/out" && sha256sum -c SHA256SUMS)
+echo "Build output: $work/out"
+echo "Send build-report.txt and build.log for review. Read README-PL.txt before flashing."
+echo 'Copy PD10-LOG.OK to the root of a dedicated backed-up FAT32 SD card.'

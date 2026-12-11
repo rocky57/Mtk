@@ -1,0 +1,187 @@
+PD10 stock reference: recovery-pd10-nano-v03-debug.img (stock kernel + diagnostic initramfs)
+ef6dbc2ee8595ae2b0f58ce1405a47474eb44ab5abf9173d4a26d43d7887a140  recovery-pd10-nano-v03-debug.img
+57772d685f7e03e9a628ae7ad3c470f8500963ff1e8d99b46270e6c74abdaeb2  stock.raw
+Raw virtual base 0xc0008000; offsets below are relative to decompressed kernel.
+Panel get_params, GPIO init, PLL and PWM table (original PD10 binary):
+
+/mnt/data/pd10-v26-work/stock-text.o:	file format elf32-littlearm
+
+Disassembly of section .text:
+
+00000000 <_binary_stock_raw_start>:
+  38a32c: e1a0c00d     	mov	r12, sp
+  38a330: e92dd830     	push	{r4, r5, r11, r12, lr, pc}
+  38a334: e24cb004     	sub	r11, r12, #4
+  38a338: e1a04000     	mov	r4, r0
+  38a33c: e3a01f5f     	mov	r1, #380
+  38a340: ebf9b2ae     	bl	0x1f6e00 <_binary_stock_raw_start+0x1f6e00> @ imm = #-0x193548
+  38a344: e3a03000     	mov	r3, #0
+  38a348: e3a02001     	mov	r2, #1
+  38a34c: e3a01002     	mov	r1, #2
+  38a350: e3a00b01     	mov	r0, #1024
+  38a354: e58430dc     	str	r3, [r4, #0xdc]
+  38a358: e5840008     	str	r0, [r4, #0x8]
+  38a35c: e3a00f96     	mov	r0, #600
+  38a360: e58420b8     	str	r2, [r4, #0xb8]
+  38a364: e584000c     	str	r0, [r4, #0xc]
+  38a368: e3a0002e     	mov	r0, #46
+  38a36c: e58410e8     	str	r1, [r4, #0xe8]
+  38a370: e584009c     	str	r0, [r4, #0x9c]
+  38a374: e3a00006     	mov	r0, #6
+  38a378: e5842000     	str	r2, [r4]
+  38a37c: e58400a0     	str	r0, [r4, #0xa0]
+  38a380: e3a00080     	mov	r0, #128
+  38a384: e5842004     	str	r2, [r4, #0x4]
+  38a388: e58400bc     	str	r0, [r4, #0xbc]
+  38a38c: e3a00098     	mov	r0, #152
+  38a390: e5843010     	str	r3, [r4, #0x10]
+  38a394: e58400c0     	str	r0, [r4, #0xc0]
+  38a398: e3a00028     	mov	r0, #40
+  38a39c: e5843098     	str	r3, [r4, #0x98]
+  38a3a0: e58400c4     	str	r0, [r4, #0xc4]
+  38a3a4: e3a00003     	mov	r0, #3
+  38a3a8: e58410a4     	str	r1, [r4, #0xa4]
+  38a3ac: e58400c8     	str	r0, [r4, #0xc8]
+  38a3b0: e3a00016     	mov	r0, #22
+  38a3b4: e58420a8     	str	r2, [r4, #0xa8]
+  38a3b8: e58400cc     	str	r0, [r4, #0xcc]
+  38a3bc: e3a0000a     	mov	r0, #10
+  38a3c0: e58430ac     	str	r3, [r4, #0xac]
+  38a3c4: e58400d0     	str	r0, [r4, #0xd0]
+  38a3c8: e3a00030     	mov	r0, #48
+  38a3cc: e58430b0     	str	r3, [r4, #0xb0]
+  38a3d0: e58400ec     	str	r0, [r4, #0xec]
+  38a3d4: e58420b4     	str	r2, [r4, #0xb4]
+  38a3d8: e58410d4     	str	r1, [r4, #0xd4]
+  38a3dc: e58430d8     	str	r3, [r4, #0xd8]
+  38a3e0: e89da830     	ldm	sp, {r4, r5, r11, sp, pc}
+
+/mnt/data/pd10-v26-work/stock-text.o:	file format elf32-littlearm
+
+Disassembly of section .text:
+
+00000000 <_binary_stock_raw_start>:
+  389f44: e1a0c00d     	mov	r12, sp
+  389f48: e92dd830     	push	{r4, r5, r11, r12, lr, pc}
+  389f4c: e24cb004     	sub	r11, r12, #4
+  389f50: e30e46f4     	movw	r4, #0xe6f4
+  389f54: e3a01000     	mov	r1, #0
+  389f58: e34c4074     	movt	r4, #0xc074
+  389f5c: e3a00034     	mov	r0, #52
+  389f60: e1a0e00f     	mov	lr, pc
+  389f64: e594f03c     	ldr	pc, [r4, #0x3c]
+  389f68: e3a01001     	mov	r1, #1
+  389f6c: e3a00034     	mov	r0, #52
+  389f70: e1a0e00f     	mov	lr, pc
+  389f74: e594f040     	ldr	pc, [r4, #0x40]
+  389f78: e3a01001     	mov	r1, #1
+  389f7c: e3a00034     	mov	r0, #52
+  389f80: e1a0e00f     	mov	lr, pc
+  389f84: e594f004     	ldr	pc, [r4, #0x4]
+  389f88: e3a0001e     	mov	r0, #30
+  389f8c: e1a0e00f     	mov	lr, pc
+  389f90: e594f00c     	ldr	pc, [r4, #0xc]
+  389f94: e3a01000     	mov	r1, #0
+  389f98: e3a0000c     	mov	r0, #12
+  389f9c: e1a0e00f     	mov	lr, pc
+  389fa0: e594f03c     	ldr	pc, [r4, #0x3c]
+  389fa4: e3a01001     	mov	r1, #1
+  389fa8: e3a0000c     	mov	r0, #12
+  389fac: e1a0e00f     	mov	lr, pc
+  389fb0: e594f040     	ldr	pc, [r4, #0x40]
+  389fb4: e3a01001     	mov	r1, #1
+  389fb8: e3a0000c     	mov	r0, #12
+  389fbc: e1a0e00f     	mov	lr, pc
+  389fc0: e594f004     	ldr	pc, [r4, #0x4]
+  389fc4: e3a0000a     	mov	r0, #10
+  389fc8: e1a0e00f     	mov	lr, pc
+  389fcc: e594f00c     	ldr	pc, [r4, #0xc]
+  389fd0: e3a01000     	mov	r1, #0
+  389fd4: e3a00031     	mov	r0, #49
+  389fd8: e1a0e00f     	mov	lr, pc
+  389fdc: e594f03c     	ldr	pc, [r4, #0x3c]
+  389fe0: e3a01001     	mov	r1, #1
+  389fe4: e3a00031     	mov	r0, #49
+  389fe8: e1a0e00f     	mov	lr, pc
+  389fec: e594f040     	ldr	pc, [r4, #0x40]
+  389ff0: e3a01001     	mov	r1, #1
+  389ff4: e3a00031     	mov	r0, #49
+  389ff8: e1a0e00f     	mov	lr, pc
+  389ffc: e594f004     	ldr	pc, [r4, #0x4]
+  38a000: e3a0000a     	mov	r0, #10
+  38a004: e1a0e00f     	mov	lr, pc
+  38a008: e594f00c     	ldr	pc, [r4, #0xc]
+  38a00c: e3a01001     	mov	r1, #1
+  38a010: e3a00013     	mov	r0, #19
+  38a014: e1a0e00f     	mov	lr, pc
+  38a018: e594f03c     	ldr	pc, [r4, #0x3c]
+  38a01c: e3a0000a     	mov	r0, #10
+  38a020: e1a0e00f     	mov	lr, pc
+  38a024: e594f00c     	ldr	pc, [r4, #0xc]
+  38a028: e3a01001     	mov	r1, #1
+  38a02c: e3a00015     	mov	r0, #21
+  38a030: e1a0e00f     	mov	lr, pc
+  38a034: e594f03c     	ldr	pc, [r4, #0x3c]
+  38a038: e3a0000a     	mov	r0, #10
+  38a03c: e1a0e00f     	mov	lr, pc
+  38a040: e594f00c     	ldr	pc, [r4, #0xc]
+  38a044: e3a01000     	mov	r1, #0
+  38a048: e3a00033     	mov	r0, #51
+  38a04c: e1a0e00f     	mov	lr, pc
+  38a050: e594f03c     	ldr	pc, [r4, #0x3c]
+  38a054: e3a01001     	mov	r1, #1
+  38a058: e3a00033     	mov	r0, #51
+  38a05c: e1a0e00f     	mov	lr, pc
+  38a060: e594f040     	ldr	pc, [r4, #0x40]
+  38a064: e3a01001     	mov	r1, #1
+  38a068: e3a00033     	mov	r0, #51
+  38a06c: e1a0e00f     	mov	lr, pc
+  38a070: e594f004     	ldr	pc, [r4, #0x4]
+  38a074: e89da830     	ldm	sp, {r4, r5, r11, sp, pc}
+
+/mnt/data/pd10-v26-work/stock-text.o:	file format elf32-littlearm
+
+Disassembly of section .text:
+
+00000000 <_binary_stock_raw_start>:
+  30dc80: e1a0c00d     	mov	r12, sp
+  30dc84: e92ddbf0     	push	{r4, r5, r6, r7, r8, r9, r11, r12, lr, pc}
+  30dc88: e24cb004     	sub	r11, r12, #4
+  30dc8c: e3034800     	movw	r4, #0x3800
+  30dc90: e1a05001     	mov	r5, r1
+  30dc94: e34f420a     	movt	r4, #0xf20a
+  30dc98: e30d1518     	movw	r1, #0xd518
+  30dc9c: e34c105d     	movt	r1, #0xc05d
+  30dca0: e3a00000     	mov	r0, #0
+  30dca4: e1a08002     	mov	r8, r2
+  30dca8: e5947000     	ldr	r7, [r4]
+  30dcac: e5946004     	ldr	r6, [r4, #0x4]
+  30dcb0: ebf5557e     	bl	0x632b0 <_binary_stock_raw_start+0x632b0> @ imm = #-0x2aaa08
+  30dcb4: e3003800     	movw	r3, #0x800
+  30dcb8: e3072000     	movw	r2, #0x7000
+  30dcbc: e34f3208     	movt	r3, #0xf208
+  30dcc0: e34f2000     	movt	r2, #0xf000
+  30dcc4: e3a01902     	mov	r1, #32768
+  30dcc8: e7c66015     	bfi	r6, r5, #0, #7
+  30dccc: e1c315b8     	strh	r1, [r3, #88]
+  30dcd0: e3043008     	movw	r3, #0x4008
+  30dcd4: e30f1ff3     	movw	r1, #0xfff3
+  30dcd8: e1c432b4     	strh	r3, [r4, #36]
+  30dcdc: e1d400bc     	ldrh	r0, [r4, #12]
+  30dce0: e3401000     	movt	r1, #0x0
+  30dce4: e3033000     	movw	r3, #0x3000
+  30dce8: e7cb6418     	bfi	r6, r8, #8, #4
+  30dcec: e34f320a     	movt	r3, #0xf20a
+  30dcf0: e0001001     	and	r1, r0, r1
+  30dcf4: e1c410bc     	strh	r1, [r4, #12]
+  30dcf8: e3877023     	orr	r7, r7, #35
+  30dcfc: e1d214b4     	ldrh	r1, [r2, #68]
+  30dd00: e3a00000     	mov	r0, #0
+  30dd04: e3811010     	orr	r1, r1, #16
+  30dd08: e1c214b4     	strh	r1, [r2, #68]
+  30dd0c: e5837800     	str	r7, [r3, #0x800]
+  30dd10: e5836804     	str	r6, [r3, #0x804]
+  30dd14: e89dabf0     	ldm	sp, {r4, r5, r6, r7, r8, r9, r11, sp, pc}
+0x6544a4 0xc05fb844 0xc0391f20 0xc039232c 0xc0391f44 0xc0392078 0xc03921ec
+0x65458c 0xc05efa24 0x1 0x1 0x1 0x0 0x1 0x1 0x0
+0x62ecd0 0xf1008010 0xf1008050 0xf1008090 0xf10080d0 0xf1008110 0xf1008150

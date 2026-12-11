@@ -1,0 +1,54 @@
+Hardware-register reference, not PD10 board-specific source:
+https://github.com/4Fwolf/gs202-kernel-3.0.13
+Base https://raw.githubusercontent.com/4Fwolf/gs202-kernel-3.0.13/master/mediatek/platform/mt6575/kernel/core/
+include/mach/mt6575_reg_base.h (PERICFG, APMIXED, GPIO)
+include/mach/memory.h (Fxxxxxxx -> Cxxxxxxx for these regions)
+include/mach/mt6575_clock_manager.h (PDN0 bit 16, mux, 26/197/208 MHz)
+mt6575_clock_manager.c (gate RMW; WPLL bits 0/1 and 50 us delay; ECO dependent mux fields)
+include/mach/mt6575_gpio.h (232 lines, register layout, 16-bit banks, 5 mux fields)
+mt6575_gpio.c (direction, pull and mode operations)
+mt6575_boot.c and include/mach/mt6575_boot.h (read-only chip info and ECO mapping)
+Linux 5.19 CCF API:
+https://raw.githubusercontent.com/torvalds/linux/v5.19/include/linux/clk-provider.h
+Base build: arzam16/linux-mt6577 commit 9f81a055d2ba4b3d8d99e91f4cf8d2a0ba3c40ce, inherited from successful user v22 compilation.
+
+v25 additional exact references (GPL vendor source; independently implemented interfaces):
+https://raw.githubusercontent.com/4Fwolf/gs202-kernel-3.0.13/master/mediatek/platform/mt6575/kernel/drivers/i2c/i2c.c
+https://raw.githubusercontent.com/4Fwolf/gs202-kernel-3.0.13/master/mediatek/platform/mt6575/kernel/drivers/mmc-host/sd.c
+https://raw.githubusercontent.com/4Fwolf/gs202-kernel-3.0.13/master/mediatek/platform/mt6575/kernel/drivers/mmc-host/mt6575_sd.h
+https://raw.githubusercontent.com/4Fwolf/gs202-kernel-3.0.13/master/mediatek/platform/mt6575/kernel/drivers/power/pmic_mt6329.c
+https://raw.githubusercontent.com/4Fwolf/gs202-kernel-3.0.13/master/mediatek/platform/mt6575/kernel/drivers/power/pmic_mt6329_bank1.c
+https://raw.githubusercontent.com/4Fwolf/gs202-kernel-3.0.13/master/mediatek/platform/mt6575/kernel/drivers/power/upmu_common.c
+https://raw.githubusercontent.com/4Fwolf/gs202-kernel-3.0.13/master/mediatek/platform/mt6575/kernel/core/include/mach/upmu_hw.h
+https://raw.githubusercontent.com/4Fwolf/gs202-kernel-3.0.13/master/mediatek/platform/mt6575/kernel/core/include/mach/pmic_mt6329_hw.h
+Board-specific evidence: PD10-stock-display.txt, PD10-stock-storage.txt,
+PD10-SD-identify-20261209-161012.txt, v18 and v22 hardware results.
+
+v26 display and power dependencies:
+https://raw.githubusercontent.com/4Fwolf/gs202-kernel-3.0.13/master/mediatek/platform/mt6575/kernel/drivers/video/dpi_drv.c
+https://raw.githubusercontent.com/4Fwolf/gs202-kernel-3.0.13/master/mediatek/platform/mt6575/kernel/drivers/video/dpi_reg.h
+https://raw.githubusercontent.com/4Fwolf/gs202-kernel-3.0.13/master/mediatek/platform/mt6575/kernel/drivers/video/lcd_reg.h
+https://raw.githubusercontent.com/4Fwolf/gs202-kernel-3.0.13/master/mediatek/platform/mt6575/kernel/core/include/mach/mt6575_sc.h
+https://raw.githubusercontent.com/4Fwolf/gs202-kernel-3.0.13/master/mediatek/platform/mt6575/kernel/core/include/mach/mt6575_pwm.h
+https://raw.githubusercontent.com/4Fwolf/gs202-kernel-3.0.13/master/mediatek/source/kernel/drivers/leds/leds.c
+https://raw.githubusercontent.com/torvalds/linux/v5.19/drivers/video/fbdev/simplefb.c
+PD10-specific panel values and PWM register table: recovered from stock kernel, see STOCK-PANEL.txt.
+
+v27 additional source basis (public GPL reference, not exact PD10 board sources):
+https://github.com/4Fwolf/gs202-kernel-3.0.13/blob/master/mediatek/platform/mt6575/kernel/core/mt6575_clock_manager.c
+https://github.com/4Fwolf/gs202-kernel-3.0.13/blob/master/mediatek/platform/mt6575/kernel/core/include/mach/eint.h
+https://github.com/4Fwolf/gs202-kernel-3.0.13/blob/master/mediatek/platform/mt6575/kernel/core/mt6575_eint.c
+https://github.com/4Fwolf/gs202-kernel-3.0.13/blob/master/mediatek/custom/common/kernel/touchpanel/GT827/gt827_driver.c
+https://github.com/4Fwolf/gs202-kernel-3.0.13/blob/master/mediatek/platform/mt6575/kernel/core/include/mach/pmic_mt6329_hw.h
+https://github.com/4Fwolf/gs202-kernel-3.0.13/blob/master/mediatek/platform/mt6575/kernel/core/include/mach/mt6575_pm_ldo.h
+https://github.com/4Fwolf/gs202-kernel-3.0.13/blob/master/mediatek/platform/mt6575/kernel/drivers/usb20/usb20.c
+https://github.com/4Fwolf/gs202-kernel-3.0.13/blob/master/mediatek/platform/mt6575/kernel/core/include/mach/mtk_musb.h
+https://github.com/4Fwolf/gs202-kernel-3.0.13/blob/master/mediatek/platform/mt6575/kernel/core/include/mach/mt6575_m4u.h
+https://github.com/arzam16/mt6577_kernel_Acer_B1_A71/blob/master/mediatek/platform/mt6577/kernel/drivers/m4u/m4u.c
+https://github.com/arzam16/mt6577_kernel_Acer_B1_A71/blob/master/mediatek/platform/mt6577/kernel/drivers/m4u/m4u_reg.h
+https://github.com/arzam16/linux-mt6577/blob/9f81a055d2ba4b3d8d99e91f4cf8d2a0ba3c40ce/drivers/usb/musb/mediatek.c
+https://github.com/4Fwolf/gs202-kernel-3.0.13/blob/master/mediatek/platform/mt6575/kernel/drivers/sound/auddrv_register.h
+https://github.com/openpvrsgx-devgroup/linux_openpvrsgx
+STOCK-V27.txt: actual PD10 disassembly and data evidence, no firmware copied.
+
+Additional v28/v29 port sources and evidence in ports/v28 and ports/v29.
