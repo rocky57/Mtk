@@ -13,6 +13,9 @@ import tempfile
 
 p = Path(__file__).resolve().parent
 helper = p / 'kernel-network.sh'
+# Keep the reduced WLAN fixture independent of an outer build's BT option;
+# the optional BT helper/gate is exercised explicitly below with both values.
+os.environ['PD10_BT_ENABLE'] = '0'
 # Verify the actual production helper and gate are wired in the right order.
 rebuild = (p.parent / 'rebuild.sh').read_text()
 assert rebuild.index('PD10_CONFIG_FILE="$desired" bash "$p/network/kernel-network.sh" /work/linux') < rebuild.index('make -C linux KCONFIG_CONFIG="$desired" olddefconfig') < rebuild.index('pd10_copy_changed "$desired" linux/.config') < rebuild.index('network/kernel-network.sh" --check /work/linux') < rebuild.index('vmlinux modules')
@@ -42,6 +45,19 @@ p.write_text(s+('CONFIG_'+sym+'=y' if op=='--enable' else '# CONFIG_'+sym+' is n
     assert 'CONFIG_WEXT_PRIV=y' not in config.read_text()
     failed = subprocess.run(['bash', str(helper), '--check', str(root)], capture_output=True, text=True)
     assert failed.returncode and 'WEXT_CORE' in failed.stderr
+    # Exercise optional Bluetooth using the real helper and its final-config
+    # gate. BT is opt-in; a missing VHCI must fail a requested BT build.
+    config.write_text(config.read_text()+'CONFIG_WEXT_CORE=y\n')
+    subprocess.run(['bash',str(helper),'--check',str(root)],check=True,stdout=subprocess.DEVNULL)
+    env_bt=dict(os.environ,PD10_BT_ENABLE='1')
+    missing_bt=subprocess.run(['bash',str(helper),'--check',str(root)],env=env_bt,capture_output=True,text=True)
+    assert missing_bt.returncode and 'BT_HCIVHCI' in missing_bt.stderr
+    subprocess.run(['bash',str(helper),str(root)],env=env_bt,check=True)
+    subprocess.run(['bash',str(helper),'--check',str(root)],env=env_bt,check=True,stdout=subprocess.DEVNULL)
+    subprocess.run(['bash',str(helper),str(root)],env=dict(os.environ,PD10_BT_ENABLE='0'),check=True)
+    assert '# CONFIG_BT_HCIVHCI is not set\n' in config.read_text()
+    invalid=subprocess.run(['bash',str(helper),str(root)],env=dict(os.environ,PD10_BT_ENABLE='true'),capture_output=True,text=True)
+    assert invalid.returncode==2 and 'must be 0 or 1' in invalid.stderr
     candidates = [os.getenv('PD10_KCONFIG_CONF'), shutil.which('conf')] + sorted(glob.glob('/usr/lib/linux-kbuild-*/scripts/kconfig/conf'),reverse=True)
     conf = next((x for x in candidates if x and os.access(x,os.X_OK)),None)
     if conf:

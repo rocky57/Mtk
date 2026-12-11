@@ -24,6 +24,7 @@ def prepare(w,network=False,native_audio=False,native_wlan=False):
  for a,b in edits.items():
   require(orig.count(a)==1,'Unexpected rootfs entry: '+a);orig=orig.replace(a,b)
  result=orig.rstrip('\n')+'\n'+f'file /bin/pd10-usb-storage.sh {target}/usb-storage.sh 0755 0 0\nfile /bin/pd10-media-worker.sh {target}/media-worker.sh 0755 0 0\nfile /bin/pd10-media {target}/pd10-media 0755 0 0\n'+''.join(f'file /lib/pd10/{n}.ko {target}/module/{n}.ko 0644 0 0\n' for n in extra)
+ result+=f'file /bin/pd10-driver-status.sh {target}/gpu/pd10-driver-status.sh 0755 0 0\n'
  if native_audio:
   result+=f'file /lib/pd10/pd10-audio-native.ko {target}/module/pd10-audio-native.ko 0644 0 0\n'
  if native_wlan:

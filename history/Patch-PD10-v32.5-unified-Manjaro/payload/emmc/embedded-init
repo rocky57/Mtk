@@ -1,0 +1,74 @@
+#!/bin/busybox sh
+export PATH=/bin:/sbin
+B=/bin/busybox
+log(){ printf 'V32 EMBEDFIX: %s\n' "$*" >&2; }
+load(){ [ -d "/sys/module/$(printf '%s' "$1" | $B tr - _)" ] && return 0; m=$1;shift; $B timeout -s KILL 30 $B insmod "/lib/pd10/$m.ko" "$@"; }
+stop(){
+ log "$*"; load pd10-mt6575-display || :
+ $B dmesg -n 4 2>/dev/null || :
+ if [ -c /dev/tty0 ]; then
+ { printf '\nV32 EMBEDFIX (RO): %s\n' "$*"; for f in /diskinfo /readinfo /attacherr /mounterr; do [ ! -s "$f" ] || $B cat "$f"; done; printf '\nNo eMMC writes. Recovery unchanged.\n'; } >/dev/tty0
+ fi
+ while :; do $B sleep 15; done
+}
+$B mount -t proc proc /proc || stop 'proc mount'
+$B mount -t sysfs sysfs /sys || stop 'sysfs mount'
+$B mount -t devtmpfs devtmpfs /dev || stop 'devtmpfs mount'
+load clk-mt6575-pd10 || stop 'clock driver'
+load gpio-mt6575-pd10 || stop 'GPIO driver'
+load pd10-extra-mmc wlan_runtime=1 emmc_state_rw=0 || stop 'eMMC driver'
+find_disk(){
+ disk=''
+ for d in /sys/block/mmcblk*; do
+  case "${d##*/}" in *boot*|*rpmb*) continue;; esac
+  [ -r "$d/device/type" ] && [ -r "$d/device/name" ] || continue
+  [ "$($B cat "$d/device/type")" = MMC ] && [ "$($B cat "$d/device/name")" = M4G1FB ] || continue
+  case "$($B readlink -f "$d")" in */c1220000.mmc/*) ;; *) continue;; esac
+  case "$($B cat "$d/size")" in 7606528|7634944) ;; *) continue;; esac
+  [ -b "/dev/${d##*/}" ] || continue
+  [ -z "$disk" ] || stop 'ambiguous eMMC'; disk="/dev/${d##*/}"
+ done
+ [ -n "$disk" ]
+}
+i=0; until find_disk; do i=$((i+1)); [ "$i" -lt 45 ] || stop 'eMMC not found'; $B sleep 1; done
+printf 'Disk=%s sectors=%s\n' "$disk" "$($B cat /sys/block/${disk##*/}/size)" >/diskinfo
+$B blockdev --setro "$disk" || stop 'setro failed'
+[ "$($B blockdev --getro "$disk")" = 1 ] || stop 'disk not RO'
+read_header(){
+ printf 'sector %s: ' "$1" >>/readinfo
+ if ! $B timeout -s KILL 12 $B dd if="$disk" of=/sector bs=512 skip="$1" count=1 2>/readerr; then $B cat /readerr >>/readinfo; return 2; fi
+ [ "$($B wc -c </sector)" = 512 ] || { printf 'short read\n' >>/readinfo; return 2; }
+ if [ "$($B dd if=/sector bs=4 count=1 2>/dev/null)" = hsqs ]; then printf 'hsqs OK\n' >>/readinfo; return 0; fi
+ $B od -An -tx1 -N16 /sector >>/readinfo 2>/dev/null || printf 'bad magic\n' >>/readinfo
+ return 1
+}
+read_header 96032; r=$?
+[ "$r" != 2 ] || stop 'eMMC READ failed, before loop'
+if [ "$r" != 0 ]; then
+ if read_header 108320; then stop 'SYSTEM is 6 MiB too far; verify flash address mode'; fi
+ stop 'SYSTEM magic missing; verify readback'
+fi
+ok=0
+loop=$(/bin/pd10-stage attach "$disk" 2>/attacherr); r=$?
+if [ "$r" = 0 ] && [ -b "$loop" ]; then
+ if $B mount -t squashfs -o ro "$loop" /pd10-lower 2>/mounterr; then ok=1; else $B losetup -d "$loop" || stop 'loop detach failed'; fi
+fi
+if [ "$ok" = 0 ]; then
+ for d in /sys/block/${disk##*/}/${disk##*/}p*; do
+  [ -r "$d/start" ] && [ -r "$d/size" ] || continue
+  [ "$($B cat "$d/start")" = 96032 ] && [ "$($B cat "$d/size")" = 1048576 ] || continue
+  part="/dev/${d##*/}"; $B blockdev --setro "$part" || stop 'partition setro'
+  [ "$($B blockdev --getro "$part")" = 1 ] || stop 'partition not RO'
+  if $B mount -t squashfs -o ro "$part" /pd10-lower 2>>/mounterr; then ok=1; break; fi
+ done
+fi
+[ "$ok" = 1 ] || stop 'header OK; loop/direct mount failed'
+$B cmp /pd10-lower/etc/pd10-system-id /pd10-system-id || stop 'BOOT/SYSTEM ID mismatch'
+[ -x /pd10-lower/init ] && [ -x /pd10-lower/bin/busybox ] || stop 'missing runtime'
+export PD10_EMMC_STATE=ram
+$B mount -t tmpfs -o size=64m,mode=0755 tmpfs /pd10-state || stop 'RAM layer'
+$B mkdir -p /pd10-state/upper /pd10-state/work || stop 'RAM dirs'
+$B mount -t overlay -o lowerdir=/pd10-lower,upperdir=/pd10-state/upper,workdir=/pd10-state/work,index=off overlay /pd10-root || stop 'overlay mount'
+for d in dev proc sys; do [ -d "/pd10-root/$d" ] || stop "missing $d"; done
+log 'SYSTEM OK; state=ram'
+exec /bin/pd10-stage switch

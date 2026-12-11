@@ -518,7 +518,7 @@
     ]
   },
   {
-    "snapshot": "current",
+    "snapshot": "history/Patch-PD10-v32.4.3-unified-Manjaro",
     "script": "Patch-PD10-v32.4.3-unified-Manjaro.sh",
     "original": "Patch-PD10-v32.4.3-unified-Manjaro.sh",
     "sha256": "b40f08a106482d8dd0254c8b4fe4181c8055c87db4f755bf80741d827fa6744d",
@@ -527,5 +527,25 @@
     "aliases": [
       "Patch-PD10-v32.4.3-unified-Manjaro.sh"
     ]
+  },
+  {
+    "snapshot": "history/Patch-PD10-v32.5-unified-Manjaro",
+    "script": "Patch-PD10-v32.5-unified-Manjaro.sh",
+    "original": "Patch-PD10-v32.5-unified-Manjaro.sh",
+    "sha256": "b1b05a269d2107b2ac591b912ef0029ca5a3c3520bb323e603c0cadd88ebaf34",
+    "source_files": 153,
+    "local_assets": 7,
+    "aliases": [
+      "Patch-PD10-v32.5-unified-Manjaro.sh"
+    ]
+  },
+  {
+    "snapshot": "current",
+    "script": "Patch-PD10-v32.6-unified-Manjaro.sh",
+    "original": "derived source v32.6",
+    "sha256": null,
+    "source_files": 164,
+    "local_assets": 7,
+    "aliases": []
   }
 ]

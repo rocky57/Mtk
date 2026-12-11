@@ -191,6 +191,74 @@ def port_reset_guard(s):
     return edit(s, old, new)
 
 
+def port_connect_lifecycle(s):
+    """Reserve the cfg80211 connect before any command that clears key tables.
+
+    The vendor connect callback changes infrastructure/authentication first.
+    Checking PD10_IDLE only before SetSsid is too late: a concurrent/repeated
+    connect could destroy an existing WPA connection and then return EBUSY.
+    Every failed command releases only this attempt's CONNECTING state.
+    """
+    a, b, e = fn_span(s, 'mtk_cfg80211_connect')
+    t = s[a:e]
+    t = edit(t, 'ENUM_PARAM_AUTH_MODE_T eAuthMode;',
+             'ENUM_PARAM_AUTH_MODE_T eAuthMode = AUTH_MODE_OPEN;\n\tint ret;')
+    for msg in ('set auth mode error', 'set encryption mode error'):
+        old = 'DBGLOG(REQ, WARN, ("' + msg + ':%lx\\n", rStatus));'
+        t = edit(t, old, old + '\n\t\treturn -EIO;')
+    for error in ('EINVAL', 'EFAULT', 'EIO'):
+        t = t.replace('return -' + error + ';',
+                      '{ ret = -' + error + '; goto connect_failed; }')
+    t = edit(t, '\tASSERT(prGlueInfo);', '''\tASSERT(prGlueInfo);
+    if (!sme || sme->ssid_len > 32 || (sme->ssid_len && !sme->ssid) ||
+        (!sme->ssid_len && !sme->bssid) ||
+        (sme->bssid && !is_valid_ether_addr(sme->bssid)) ||
+        sme->crypto.n_ciphers_pairwise > 1 || sme->crypto.n_akm_suites > 1 ||
+        (sme->crypto.wpa_versions && !sme->crypto.n_akm_suites)) return -EINVAL;
+    if (sme->mfp == NL80211_MFP_REQUIRED ||
+        (sme->crypto.wpa_versions & ~(NL80211_WPA_VERSION_1 | NL80211_WPA_VERSION_2)) ||
+        (sme->auth_type != NL80211_AUTHTYPE_OPEN_SYSTEM &&
+         sme->auth_type != NL80211_AUTHTYPE_SHARED_KEY &&
+         sme->auth_type != NL80211_AUTHTYPE_AUTOMATIC)) return -EOPNOTSUPP;
+    if (atomic_cmpxchg(&prGlueInfo->pd10_link_state, PD10_IDLE, PD10_CONNECTING) != PD10_IDLE)
+        return -EBUSY;
+    prGlueInfo->pd10_local_disconnect = false;
+    prGlueInfo->prAdapter->rWifiVar.rConnSettings.fgIsConnByBssidIssued = FALSE;''')
+    # Vendor scan.c filters this existing BSSID constraint before evaluating
+    # the SSID policy. Preserve both fields in ONE join request; SetBssid
+    # alone discards the SSID, while SetSsid alone ignores a selected AP.
+    t = edit(t, '\tif (sme->ssid_len > 0) {', '''\tif (sme->ssid_len > 0) {
+        if (sme->bssid) {
+            COPY_MAC_ADDR(prGlueInfo->prAdapter->rWifiVar.rConnSettings.aucBSSID,
+                          sme->bssid);
+            prGlueInfo->prAdapter->rWifiVar.rConnSettings.fgIsConnByBssidIssued = TRUE;
+        }''')
+    t = edit(t, '''if (sme->crypto.wpa_versions & NL80211_WPA_VERSION_1)
+\t\tprGlueInfo->rWpaInfo.u4WpaVersion = IW_AUTH_WPA_VERSION_WPA;
+\telse if (sme->crypto.wpa_versions & NL80211_WPA_VERSION_2)
+\t\tprGlueInfo->rWpaInfo.u4WpaVersion = IW_AUTH_WPA_VERSION_WPA2;''',
+             '''if (sme->crypto.wpa_versions & NL80211_WPA_VERSION_2)
+\t\tprGlueInfo->rWpaInfo.u4WpaVersion = IW_AUTH_WPA_VERSION_WPA2;
+\telse if (sme->crypto.wpa_versions & NL80211_WPA_VERSION_1)
+\t\tprGlueInfo->rWpaInfo.u4WpaVersion = IW_AUTH_WPA_VERSION_WPA;''')
+    t = t[:-1] + '''connect_failed:
+    atomic_cmpxchg(&prGlueInfo->pd10_link_state, PD10_CONNECTING, PD10_IDLE);
+    return ret;
+}'''
+    return s[:a] + t + s[e:]
+
+
+def port_key_log_redaction(s):
+    # This vendor trace was enabled by the default DBG_CLASS_TRACE mask and
+    # printed the installed PTK/GTK. Keep status/error diagnostics, not keys.
+    a, b, e = fn_span(s, 'wlanoidSetAddKey')
+    t = s[a:e]
+    start = t.index('/* Dump PARAM_KEY content. */')
+    end = t.index('\n\tif (prAdapter->rWifiVar.rConnSettings.eAuthMode', start)
+    t = t[:start] + '/* PD10: never log installed encryption key material. */\n' + t[end:]
+    return s[:a] + t + s[e:]
+
+
 class Port:
     def __init__(self, path): self.path=path; self.changed=[]
     def read(self, name): return (self.path/name).read_text(encoding='utf-8',errors='surrogateescape')
@@ -397,9 +465,6 @@ VOID kalFirmwareImageUnmapping(IN P_GLUE_INFO_T g, IN PVOID handle, IN PVOID buf
                     s=s.replace('STATION_INFO_'+name,'BIT_ULL(NL80211_STA_INFO_'+name+')')
                 s=edit(s,'sinfo->rx_packets = prGlueInfo->rNetDevStats.rx_packets;','sinfo->rx_packets = prGlueInfo->rNetDevStats.rx_packets;\n\tsinfo->filled |= BIT_ULL(NL80211_STA_INFO_RX_PACKETS);')
                 s=s.replace('params->channel','params->chandef.chan')
-                s=edit(s,'\tif (sme->ssid_len > 0) {','\tif (atomic_cmpxchg(&prGlueInfo->pd10_link_state, PD10_IDLE, PD10_CONNECTING) != PD10_IDLE) return -EBUSY;\n\tprGlueInfo->pd10_local_disconnect = false;\n\tif (sme->ssid_len > 0) {')
-                s=edit(s,'DBGLOG(REQ, WARN, ("set SSID:%lx\\n", rStatus));\n\t\t\treturn -EINVAL;','DBGLOG(REQ, WARN, ("set SSID:%lx\\n", rStatus));\n\t\t\tatomic_cmpxchg(&prGlueInfo->pd10_link_state, PD10_CONNECTING, PD10_IDLE);\n\t\t\treturn -EINVAL;')
-                s=edit(s,'DBGLOG(REQ, WARN, ("set BSSID:%lx\\n", rStatus));\n\t\t\treturn -EINVAL;','DBGLOG(REQ, WARN, ("set BSSID:%lx\\n", rStatus));\n\t\t\tatomic_cmpxchg(&prGlueInfo->pd10_link_state, PD10_CONNECTING, PD10_IDLE);\n\t\t\treturn -EINVAL;')
                 s=edit(s,'sizeof(MAC_ADDR_LEN),','MAC_ADDR_LEN,')
                 s=edit(s,'\tif (params->key) {','\tif (!params->key || params->key_len <= 0 || params->key_len > sizeof(rKey.aucKeyMaterial) || key_index > 3) return -EINVAL;\n\tif (params->key) {')
                 s=edit(s,'((UINT_32) & (((P_P2P_PARAM_KEY_T) 0)->aucKeyMaterial))','offsetof(PARAM_KEY_T, aucKeyMaterial)')
@@ -550,6 +615,8 @@ void wlanUnregisterNotifier(void) { }
         self.mod('mgmt/assoc.c', port_assoc_p2p_guard)
         self.mod('mgmt/swcr.c', port_reproducible_build)
         self.mod('nic/nic_pwr_mgt.c', port_reset_guard)
+        self.mod('os/linux/gl_cfg80211.c', port_connect_lifecycle)
+        self.mod('common/wlan_oid.c', port_key_log_redaction)
         need('RATETAB_ENT(' not in self.read('os/linux/gl_init.c'), 'legacy P2P rate initializer')
         need('<stddef.h>' not in self.read('common/wlan_oid.c'), 'host stddef header in kernel source')
         need(not any(x in self.read('mgmt/swcr.c') for x in ('__DATE__', '__TIME__')), 'nonreproducible build macros')

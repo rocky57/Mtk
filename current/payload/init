@@ -1,5 +1,5 @@
 #!/bin/busybox sh
-# PD10 v32.3-unified: RAM diagnostics before touching experimental hardware.
+# PD10 v32.6-unified: RAM diagnostics before touching experimental hardware.
 export PATH=/bin:/sbin
 BB=/bin/busybox
 if [ "${PD10_EMMC_BOOT:-0}" != 1 ]; then
@@ -11,9 +11,9 @@ $BB mount -t tmpfs -o size=12m tmpfs /run
 $BB mkdir -p /run/pd10/previous /mnt/logcard
 LOG=/run/pd10
 note() {
- printf 'PD10-v32.3-unified: %s\n' "$*" >> "$LOG/stages.txt"
- printf '<5>PD10-v32.3-unified: %s\n' "$*" > /dev/kmsg
- [ ! -c /dev/pmsg0 ] || printf 'PD10-v32.3-unified: %s\n' "$*" > /dev/pmsg0
+ printf 'PD10-v32.6-unified: %s\n' "$*" >> "$LOG/stages.txt"
+ printf '<5>PD10-v32.6-unified: %s\n' "$*" > /dev/kmsg
+ [ ! -c /dev/pmsg0 ] || printf 'PD10-v32.6-unified: %s\n' "$*" > /dev/pmsg0
 }
 snap() {
  name=$1
@@ -46,14 +46,24 @@ watch_sd() {
   tick=$((tick+1)); $BB sleep 2
  done
 }
+battery_telemetry() {
+ # Adapter IDs depend on probe order. Identify the board PMIC controller.
+ for f in /sys/bus/i2c/devices/*-0060/battery_status; do
+  [ -r "$f" ] || continue
+  case "$($BB readlink -f "$f")" in
+   */c1014000.i2c/*) $BB timeout -s KILL 3 $BB cat "$f"; return $?;;
+  esac
+ done
+ printf 'BATTERY unavailable\n'; return 1
+}
 screen_status() {
  {
-  printf '\n=== PD10 v32.3-unified hardware status ===\n'
-  for item in /sys/bus/i2c/devices/0-0060 /sys/bus/i2c/devices/1-005d /sys/bus/platform/devices/c1260800.phy /sys/bus/platform/devices/c1230000.mmc; do
+  printf '\n=== PD10 v32.6-unified hardware status ===\n'
+  for item in /sys/bus/i2c/devices/*-0060 /sys/bus/i2c/devices/*-005d /sys/bus/platform/devices/c1260800.phy /sys/bus/platform/devices/c1230000.mmc; do
    if [ -L "$item/driver" ]; then printf '%s: BOUND\n' "${item##*/}"; else printf '%s: NOT BOUND\n' "${item##*/}"; fi
   done
   sd_live
-  for b in /sys/bus/i2c/devices/0-0060/battery_status; do [ ! -r "$b" ] || { printf "Battery: "; $BB cat "$b"; }; done
+  printf "Battery: "; battery_telemetry || :
   printf 'SD: '; for card in /sys/block/mmcblk*; do [ ! -e "$card" ] || printf '%s ' "${card##*/}"; done; printf '\n'
   [ ! -r "$LOG/usb-link.txt" ] || $BB cat "$LOG/usb-link.txt"
   [ ! -r "$LOG/rtc.txt" ] || $BB cat "$LOG/rtc.txt"
@@ -98,7 +108,7 @@ $BB mount -t pstore pstore /sys/fs/pstore 2>/dev/null || :
 $BB mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null || :
 for f in /sys/fs/pstore/*; do [ ! -f "$f" ] || $BB cp "$f" "$LOG/previous/"; done
 if [ "${PD10_EMMC_BOOT:-0}" = 1 ]; then
- note "v32.3: SYSTEM from internal eMMC; state=${PD10_EMMC_STATE:-ram}"
+ note "v32.6: SYSTEM from internal eMMC; state=${PD10_EMMC_STATE:-ram}"
  printf '%s\n' "${PD10_EMMC_STATE:-ram}" > "$LOG/emmc-state.txt"
 else
  note 'PID1 started before experimental modules'
@@ -159,7 +169,7 @@ usb_serial_worker() {
    # First and every third interval: full report. Others: compact live data.
    # Keep retries bounded so an unopened host cannot flood the system.
    mode=brief; [ "$count" -ne 0 ] || mode=full
-   $BB timeout -s KILL 8 $BB sh -c 'exec > /dev/ttyGS0; /bin/busybox stty -F /dev/ttyGS0 raw -echo clocal -hupcl; printf "\nPD10-v32.3-unified CDC ACM %s diagnostics\n" "$1"; for f in /run/pd10/usb-link.txt /run/pd10/power.txt /run/pd10/power-samples.txt /run/pd10/touch-cal.txt /run/pd10/radio-result.txt /run/pd10/wmt-uart.txt /run/pd10/radio-hif.txt /run/pd10/wlan-status.txt /run/pd10/usb-storage.txt /run/pd10/audio-status.txt /run/pd10/audio-decode.txt /run/pd10/audio-play.txt /run/pd10/emmc-state.txt; do [ ! -r "$f" ] || /bin/busybox cat "$f"; done; if [ "$1" = full ]; then for f in /run/pd10/stages.txt /run/pd10/sd-stage.txt /run/pd10/sd-timing.txt /run/pd10/rtc.txt /run/pd10/rtc-original.txt /run/pd10/rtc-early.txt /run/pd10/rtc-raw.txt /run/pd10/rtc-later.txt /run/pd10/unified.txt /run/pd10/home.txt /run/pd10/usb-gadget-stage.txt /run/pd10/usb-gadget-worker.txt /run/pd10/module-load.txt /run/pd10/usb-storage-worker.txt /sys/bus/platform/devices/c1230000.mmc/sd_status /sys/bus/platform/devices/c0005000.gpio/sd_pins; do [ ! -r "$f" ] || /bin/busybox cat "$f"; done; /bin/busybox dmesg | /bin/busybox tail -n 80; fi' pd10 "$mode" 2>/dev/null || :
+   $BB timeout -s KILL 8 $BB sh -c 'exec > /dev/ttyGS0; /bin/busybox stty -F /dev/ttyGS0 raw -echo clocal -hupcl; printf "\nPD10-v32.6-unified CDC ACM %s diagnostics\n" "$1"; for f in /run/pd10/usb-link.txt /run/pd10/power.txt /run/pd10/power-samples.txt /run/pd10/touch-cal.txt /run/pd10/radio-result.txt /run/pd10/wmt-uart.txt /run/pd10/wmt-ready /run/pd10/radio-hif.txt /run/pd10/wlan-status.txt /run/pd10/usb-storage.txt /run/pd10/audio-status.txt /run/pd10/audio-decode.txt /run/pd10/audio-play.txt /run/pd10/emmc-state.txt /run/pd10/driver-status.txt /sys/bus/platform/devices/c1220000.mmc/emmc_layout; do [ ! -r "$f" ] || /bin/busybox cat "$f"; done; if [ "$1" = full ]; then for f in /run/pd10/stages.txt /run/pd10/sd-stage.txt /run/pd10/sd-timing.txt /run/pd10/rtc.txt /run/pd10/rtc-original.txt /run/pd10/rtc-early.txt /run/pd10/rtc-raw.txt /run/pd10/rtc-later.txt /run/pd10/unified.txt /run/pd10/home.txt /run/pd10/usb-gadget-stage.txt /run/pd10/usb-gadget-worker.txt /run/pd10/module-load.txt /run/pd10/usb-storage-worker.txt /sys/bus/platform/devices/c1230000.mmc/sd_status /sys/bus/platform/devices/c0005000.gpio/sd_pins; do [ ! -r "$f" ] || /bin/busybox cat "$f"; done; /bin/busybox dmesg | /bin/busybox tail -n 80; fi' pd10 "$mode" 2>/dev/null || :
    count=$(((count+1)%3))
   else count=0; fi
   $BB sleep 10
@@ -223,9 +233,21 @@ lab_load() {
   note "UNIFIED MODULE $1 loaded (not a hardware pass)"
  else note "UNIFIED MODULE $1 failed or timed out"; fi
 }
+driver_status_snapshot() {
+ # Workers use separate temporary paths; readers only see complete reports.
+ status_tmp="$LOG/driver-status.${1:-unified}.tmp"
+ if $BB timeout -s KILL 3 $BB sh /bin/pd10-driver-status.sh > "$status_tmp" 2>&1; then
+  $BB mv "$status_tmp" "$LOG/driver-status.txt"
+ else
+  $BB rm -f "$status_tmp"
+ fi
+}
 unified_snapshot() {
+ driver_status_snapshot unified
  {
   printf '=== Unified hardware report ===\n'
+  [ ! -r /sys/bus/platform/devices/c1220000.mmc/emmc_layout ] || $BB cat /sys/bus/platform/devices/c1220000.mmc/emmc_layout
+  [ ! -r "$LOG/driver-status.txt" ] || $BB cat "$LOG/driver-status.txt"
   $BB dmesg | $BB grep -E 'G2D|AUDIO |RADIO |RTC EARLY|PD10 storage|MSDC-lab|MMC/SDIO CMD|eMMC (EXT_CSD|CMD6 POLICY|user-area read)|MSDC[03] LAB|CAMERA (OV2659|OV7675)|GT827 invalid raw|mmc[0-9]+: new|mmcblk[0-9]+:' | $BB tail -n 75
   for b in /sys/block/mmcblk*; do
    [ -r "$b/device/type" ] || continue
@@ -256,7 +278,7 @@ power_worker() {
    cpu=$($BB awk -v a="$previous" -v b="$now" 'BEGIN{split(a,x," ");split(b,y," ");t=y[1]-x[1];i=y[2]-x[2];if(t>0&&i>=0&&i<=t)printf "%.1f",100*(t-i)/t;else printf "unknown"}')
   fi
   previous=$now
-  battery=$($BB cat /sys/bus/i2c/devices/0-0060/battery_status 2>/dev/null) || battery='BATTERY unavailable'
+  battery=$(battery_telemetry 2>/dev/null) || battery='BATTERY unavailable or read timeout'
   charger='NCP1851 unavailable'
   for f in /sys/bus/i2c/devices/*-0036/status; do
    [ -r "$f" ] || continue
@@ -276,13 +298,18 @@ power_worker() {
  done
 }
 radio_quiesce() {
+ if [ -n "${wmt_pid:-}" ]; then
+  kill -TERM "$wmt_pid" 2>/dev/null || :
+  wait "$wmt_pid" 2>/dev/null || :
+  wmt_pid=''
+ fi
  # Only detach the SDIO instance; never detach MSDC0/eMMC or MSDC1/SD.
  # Device-managed cleanup asserts RESET and lowers PMU GPIOs. Shared clock
  # provider is still conservative, so this is not full clock gating.
  node=/sys/bus/platform/devices/c1240000.mmc
  if [ -L "$node/driver" ]; then
   if $BB timeout -s KILL 8 $BB sh -c 'printf "%s" c1240000.mmc > /sys/bus/platform/drivers/pd10-extra-mmc/unbind'; then
-   note 'RADIO one-shot firmware test finished; SDIO detached, PMU GPIO cleanup requested'
+   note 'RADIO stopped; SDIO detached, PMU GPIO cleanup requested'
   else note 'RADIO unbind failed/timeout; power-off not confirmed'; fi
  else note 'RADIO no bound SDIO device; power-off not independently confirmed'; fi
 }
@@ -291,6 +318,7 @@ radio_worker() {
  # read-only at the controller request layer regardless of this probe.
  note 'UNIFIED BEGIN pd10-extra-mmc'
  wmt_rev=0
+ wmt_pid=''
  wlan_option='wlan_runtime=0'
  [ ! -f /lib/pd10/wlan_mt6620.ko ] || wlan_option='wlan_runtime=1'
  if [ ! -d /sys/module/pd10_extra_mmc ] && ! $BB insmod /lib/pd10/pd10-extra-mmc.ko "$wlan_option" >> "$LOG/radio-load.txt" 2>&1; then
@@ -318,15 +346,40 @@ radio_worker() {
    note 'WMT UART or SDIO hold missing; radio aborted'; radio_quiesce; return 1
   fi
   # Files in initramfs were checked against stock SHA256 at build time.
-  wmt_mode=init
-  [ ! -e /sys/firmware/devicetree/base/chosen/yecon,wmt-bt-test ] || wmt_mode=init-bt-test
-  if ! $BB timeout -s KILL 150 /bin/pd10-wmt "$wmt_mode" "$uart" /lib/firmware > "$LOG/wmt-uart.txt" 2>&1; then
-   note 'WMT init failed; not starting SDIO'; $BB cat "$LOG/wmt-uart.txt" > "$LOG/radio-result.txt"; radio_quiesce; return 1
+  # Keep the WMT/STP transport open for control events after initialization.
+  # The legacy one-shot diagnostic remains explicitly selectable.
+  wmt_mode=serve
+  [ ! -e /sys/firmware/devicetree/base/chosen/yecon,bt-hci ] || wmt_mode=serve-bt
+  if [ -e /sys/firmware/devicetree/base/chosen/yecon,wmt-bt-test ]; then
+   wmt_mode=init-bt-test
+   if ! $BB timeout -s KILL 150 /bin/pd10-wmt "$wmt_mode" "$uart" /lib/firmware > "$LOG/wmt-uart.txt" 2>&1; then
+    note 'WMT one-shot test failed'; radio_quiesce; return 1
+   fi
+   hw=$($BB sed -n 's/^WMT ID ACK: chip=6620 hw=\([0-9a-f]*\) rom=.*/\1/p' "$LOG/wmt-uart.txt")
+  else
+   $BB rm -f "$LOG/wmt-ready"
+   /bin/pd10-wmt "$wmt_mode" "$uart" /lib/firmware "$LOG/wmt-ready" > "$LOG/wmt-uart.txt" 2>&1 &
+   wmt_pid=$!
+   waited=0; hw=''
+   while [ "$waited" -lt 150 ]; do
+    kill -0 "$wmt_pid" 2>/dev/null || break
+    if [ -r "$LOG/wmt-ready" ]; then
+     # Never eval daemon text. Require this child's PID and a known ABI.
+     hw=$($BB awk -v pid="$wmt_pid" '$1=="WMT_READY" && $2=="v1" && $3=="pid="pid && $4 ~ /^hw=[0-9a-f]+$/ && $5 ~ /^bluetooth=(disabled|unavailable|hci-pending|hci[0-9]+)$/ && NF==5 {sub(/^hw=/,"",$4);print $4}' "$LOG/wmt-ready")
+     [ -z "$hw" ] || break
+    fi
+    waited=$((waited+1)); $BB sleep 1
+   done
+   if [ -z "$hw" ] || ! kill -0 "$wmt_pid" 2>/dev/null; then
+    note 'WMT daemon failed or no valid readiness marker; SDIO not started'
+    $BB cat "$LOG/wmt-uart.txt" > "$LOG/radio-result.txt"
+    radio_quiesce; return 1
+   fi
   fi
-  case "$($BB grep '^WMT ID ACK: chip=6620 hw=' "$LOG/wmt-uart.txt")" in
-   'WMT ID ACK: chip=6620 hw=8a10 rom='*) wmt_rev=0x8a10;;
-   'WMT ID ACK: chip=6620 hw=8a11 rom='*) wmt_rev=0x8a11;;
-   'WMT ID ACK: chip=6620 hw=8a30 rom='*) wmt_rev=0x8a30;;
+  case "$hw" in
+   8a10) wmt_rev=0x8a10;;
+   8a11) wmt_rev=0x8a11;;
+   8a30) wmt_rev=0x8a30;;
    *) note 'WMT revision unknown; abort SDIO'; radio_quiesce; return 1;;
   esac
   if ! printf 'start\n' > /sys/bus/platform/devices/c1240000.mmc/wmt_start; then
@@ -356,6 +409,14 @@ radio_worker() {
      if [ -d "$n/phy80211" ]; then
       note "Native MT6620 WLAN interface ${n##*/} is present"
       printf 'Native WLAN netdev %s; association not yet verified\n' "${n##*/}" > "$LOG/radio-hif.txt"
+      driver_status_snapshot radio
+      if [ -n "$wmt_pid" ]; then
+       note 'WMT runtime active; supervising continuous UART/STP transport'
+       wait "$wmt_pid"; wmt_status=$?; wmt_pid=''
+       note "WMT runtime stopped (exit=$wmt_status); detaching SDIO"
+       printf 'WMT runtime stopped; WLAN unavailable\n' > "$LOG/radio-hif.txt"
+       radio_quiesce; driver_status_snapshot radio; return 1
+      fi
       return 0
      fi
     done
@@ -428,7 +489,7 @@ esac
 # USB/UART services continue in RAM; no automatic reset or log-card writes.
 while :; do
  if [ -c /dev/tty0 ]; then
-  printf '\nPD10 v32.3-unified live: ' > /dev/tty0
+  printf '\nPD10 v32.6-unified live: ' > /dev/tty0
   [ ! -r "$LOG/sd-stage.txt" ] || $BB cat "$LOG/sd-stage.txt" > /dev/tty0
   sd_live > /dev/tty0
   [ ! -r "$LOG/usb-link.txt" ] || $BB cat "$LOG/usb-link.txt" > /dev/tty0

@@ -22,9 +22,9 @@
 #include "pd10-sdio-runtime.h"
 #include "pd10-emmc-state.h"
 #include "pd10-read-policy.h"
-static unsigned int emmc_max_hz=8000000U;
+static unsigned int emmc_max_hz=PD10_SAFE_HZ;
 module_param(emmc_max_hz,uint,0400);
-MODULE_PARM_DESC(emmc_max_hz,"Qualified legacy eMMC PIO read clock cap, 1..8 MHz");
+MODULE_PARM_DESC(emmc_max_hz,"Legacy eMMC PIO read cap, 1..8 MHz; faster/batched reads opt-in");
 static bool emmc_state_rw;
 module_param(emmc_state_rw,bool,0400);
 MODULE_PARM_DESC(emmc_state_rw,"Allow only PD10 ANDROID state/scratch writes on verified eMMC");
@@ -93,6 +93,10 @@ struct pd10_host {
  bool wmt_hold,host_added,emmc_wide;
  struct mutex wmt_lock;
  bool ext_seen,cache_active,write_failed,multi_started;
+ bool reinit_cid_ok;
+ struct mutex layout_lock;
+ struct pd10_emmc_layout layout;
+ unsigned int layout_generation,ext_refreshes;
  u8 part_config;
  u32 eco;
  unsigned long parent_hz;
@@ -253,6 +257,9 @@ fail:
 }
 static int response_type(struct mmc_command *c)
 {
+ /* The vendor controller requires R1B for CMD7 selection even when the
+  * MMC core requests plain R1. De-selection (arg=0) has no response. */
+ if(c->opcode==MMC_SELECT_CARD)return c->arg?7:0;
  if (!(c->flags&MMC_RSP_PRESENT)) return 0;
  if (c->flags&MMC_RSP_136) return 2;
  if (c->flags&MMC_RSP_BUSY) return 7;
@@ -300,6 +307,11 @@ static int pio_transfer(struct pd10_host *h,struct mmc_data *d)
     * controller XFER_COMPL. Sleep so UI and serial remain runnable. */
    if(write && readl_poll_timeout(h->base+FIFO,v,!((v>>16)&255),50,1000000))return -ETIMEDOUT;
    if((h->sdio||d->blocks==1)&&readl_poll_timeout(h->base+STS,v,!(v&BIT(0)),50,1000000))return -ETIMEDOUT;
+   /* Re-read after the final FIFO access and idle wait. The earlier
+    * sample can miss a late CRC/timeout while those bytes complete. */
+   st=rd(h,INT);
+   if(st&DATTO)return -ETIMEDOUT;
+   if(st&DATCRC)return -EILSEQ;
    /* SDIO does not use SD-memory DAT0 programming busy. */
    if(write)dev_info_ratelimited(mmc_dev(h->mmc),"%s PIO write done bytes=%u PS=%08x\n",h->sdio?"SDIO HIF":"eMMC",pos,rd(h,PS));
    return 0;
@@ -336,6 +348,8 @@ static int dma_transfer(struct pd10_host *h,struct mmc_data *d,unsigned int n)
  st|=rd(h,INT);wr(h,INT,st&(XFER|DATTO|DATCRC));
  if(st&DATTO)rc=-ETIMEDOUT;else if(st&DATCRC)rc=-EILSEQ;
  if(!rc && !(st&XFER))rc=-EIO;
+ if(rc)dev_err_ratelimited(mmc_dev(h->mmc),"MSDC DMA data failure err=%d INT(snapshot)=%08x STS=%08x FIFO=%08x bytes=%u\n",
+   rc,st,rd(h,STS),rd(h,FIFO),n);
  /* For CMD18/CMD25 the card remains in DATA/RCV until CMD12. */
  if(!rc&&(h->sdio||d->blocks==1))rc=readl_poll_timeout(h->base+STS,v,!(v&BIT(0)),50,1000000);
  if(!rc&&!write){dma_rmb();memcpy(h->buf,h->dma_buf,n);}
@@ -346,6 +360,14 @@ static void dma_release(struct pd10_host *h)
 {
  if(h->dma_buf&&!h->dma_poisoned)
   dma_free_coherent(h->dma_dev,sizeof(h->buf),h->dma_buf,h->dma_addr);
+}
+static void pd10_invalidate_ext_csd(struct pd10_host *h)
+{
+ h->reinit_cid_ok=false;
+ mutex_lock(&h->layout_lock);
+ h->ext_seen=false;h->cache_active=true;h->layout.valid=0;
+ h->layout.mbr_lba=PD10_MBR_UNKNOWN;
+ mutex_unlock(&h->layout_lock);
 }
 static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data *d)
 {
@@ -364,9 +386,9 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
  if(!h->sdio&&write&&d){
   struct mmc_card *card=h->mmc->card;
   if(card&&mmc_card_mmc(card)&&!strcmp(card->cid.prod_name,"M4G1FB")&&
-     !card->ext_csd.cache_ctrl&&pd10_emmc_write_ok(emmc_state_rw&&!h->write_failed,
+     !card->ext_csd.cache_ctrl&&pd10_emmc_write_ok_at(emmc_state_rw&&!h->write_failed&&h->layout.valid,
        h->ext_seen&&!(h->part_config&7),mmc_card_is_blockaddr(card),!h->cache_active,
-       card->ext_csd.sectors,c->opcode,c->arg,d->blksz,d->blocks,!!h->dma_buf))rc=0;
+       card->ext_csd.sectors,c->opcode,c->arg,d->blksz,d->blocks,!!h->dma_buf,h->layout.mbr_lba))rc=0;
  }
  if(h->sdio&&wlan_runtime){
   bool runtime_ok=pd10_sdio_runtime_ok(c->opcode,c->arg,!!d,write,d?d->blksz:0,d?d->blocks:0);
@@ -382,9 +404,12 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
  }
  if(!h->sdio && c->opcode==6)
   dev_info(mmc_dev(h->mmc),"eMMC CMD6 POLICY allowed arg=%08x\n",c->arg);
- if(c->opcode==0){h->init_attempt++;h->ext_seen=false;h->cache_active=true;usleep_range(2000,3000);}
+ if(c->opcode==0){
+  h->init_attempt++;pd10_invalidate_ext_csd(h);
+  usleep_range(2000,3000);
+ }
  if (d) {
-  if(!d->blocks||d->blocks>(h->sdio?(wlan_runtime?32:9):(h->dma_buf?32:PD10_READ_BLOCKS))||!d->blksz||d->blksz>512)return -EINVAL;
+  if(!d->blocks||d->blocks>h->mmc->max_blk_count||!d->blksz||d->blksz>512)return -EINVAL;
   n=d->blksz*d->blocks;
   if(n>sizeof(h->buf)||(!h->sdio&&(d->blksz!=512||(c->opcode!=18&&c->opcode!=25&&d->blocks!=1))))return -EINVAL;
   if(write) {
@@ -433,6 +458,8 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
  if(trace||write)dev_info_ratelimited(mmc_dev(h->mmc),"MMC/SDIO CMD%u OK INT=%08x RESP=%08x PS=%08x\n",c->opcode,v,rd(h,RESP0),rd(h,PS));
  if(resp==2) { c->resp[0]=rd(h,RESP0+12); c->resp[1]=rd(h,RESP0+8); c->resp[2]=rd(h,RESP0+4); c->resp[3]=rd(h,RESP0); }
  else if(resp) c->resp[0]=rd(h,RESP0);
+ if(!h->sdio&&c->opcode==MMC_ALL_SEND_CID&&h->mmc->card)
+  h->reinit_cid_ok=!memcmp(c->resp,h->mmc->card->raw_cid,sizeof(c->resp));
  wr(h,INT,v&(CMDOK|CMDTO|CMDCRC));
  /* R5 is not an ordinary successful data response. Avoid a 2-second
   * FIFO wait after a rejected CMD53, and reset only this host. */
@@ -447,7 +474,11 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
  if(d) {
   rc=use_dma?dma_transfer(h,d,n):pio_transfer(h,d);
   if(!rc && !h->sdio && c->opcode==8 && n==512) {
+   mutex_lock(&h->layout_lock);
+   pd10_emmc_decode_layout(h->buf,&h->layout);
    h->part_config=h->buf[179]; h->cache_active=!!h->buf[33]; h->ext_seen=true;
+   h->layout_generation++;
+   mutex_unlock(&h->layout_lock);
    dev_info(mmc_dev(h->mmc),"eMMC EXT_CSD rev=%u partition_access=%u sectors=%u\n",h->buf[192],h->part_config&7,(unsigned int)h->buf[212]|((unsigned int)h->buf[213]<<8)|((unsigned int)h->buf[214]<<16)|((unsigned int)h->buf[215]<<24));
   }
   if(!rc && !(d->flags&MMC_DATA_WRITE) && sg_copy_from_buffer(d->sg,d->sg_len,h->buf,n)!=n) rc=-EIO;
@@ -456,14 +487,54 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
    dev_info(mmc_dev(h->mmc),"eMMC user-area read PASS bytes=%u (%s; not a write test)\n",n,use_dma?"DMA":"PIO");
   }
   d->error=rc; d->bytes_xfered=rc?0:n;
-  if(rc) { dev_err_ratelimited(mmc_dev(h->mmc),"CMD%u %s failed %d INT=%08x STS=%08x\n",c->opcode,use_dma?"DMA":"PIO",rc,rd(h,INT),rd(h,STS)); if(!h->dma_poisoned&&c->opcode!=18&&c->opcode!=25)recover_host(h); }
+  if(rc) { dev_err_ratelimited(mmc_dev(h->mmc),"CMD%u %s failed %d arg=%08x blocks=%u blksz=%u INT=%08x STS=%08x FIFO=%08x\n",c->opcode,use_dma?"DMA":"PIO",rc,c->arg,d->blocks,d->blksz,rd(h,INT),rd(h,STS),rd(h,FIFO)); if(!h->dma_poisoned&&c->opcode!=18&&c->opcode!=25)recover_host(h); }
   return 0; /* command itself succeeded; data error reported separately */
  }
  if(resp==7) {
   rc=readl_poll_timeout(h->base+STS,v,!(v&BIT(0)),50,1000000);
-  if(!rc && !h->sdio && c->opcode==6 && ((c->arg>>16)&255)==179 && !(c->resp[0]&R1_SWITCH_ERROR))h->part_config=(c->arg>>8)&255;
+  if(!rc)rc=readl_poll_timeout(h->base+PS,v,v&BIT(16),50,1000000);
+  if(!rc && !h->sdio && c->opcode==6 && ((c->arg>>16)&255)==179 &&
+     !R1_STATUS(c->resp[0]) && !(c->resp[0]&R1_SWITCH_ERROR)){
+   mutex_lock(&h->layout_lock);
+   h->part_config=(c->arg>>8)&255;h->layout.user_partition=h->part_config&7;
+   h->layout.valid=!h->layout.user_partition&&h->layout.mbr_lba!=PD10_MBR_UNKNOWN;
+   h->layout_generation++;
+   mutex_unlock(&h->layout_lock);
+  }
   return rc;
  }
+ return 0;
+}
+/* Linux 5.19 mmc_init_card(oldcard) skips mmc_read_ext_csd(). After CMD0
+ * our command policy correctly invalidates the old partition/cache state,
+ * but previously never refreshed it: the next ERASE_GROUP_DEF CMD6 was
+ * blocked with -EPERM and all later reads failed. Read the actual device
+ * after its CID has been verified and CMD7 reselected it. This runs inside
+ * our serialized worker, never via nested mmc_wait_for_req() on the host. */
+static int pd10_reselect_ext_csd(struct pd10_host *h,struct mmc_command *select)
+{
+ struct mmc_command cmd={.opcode=MMC_SEND_EXT_CSD,.flags=MMC_RSP_R1|MMC_CMD_ADTC};
+ struct mmc_data data={.blksz=512,.blocks=1,.flags=MMC_DATA_READ,
+   .timeout_ns=1000000000U};
+ struct scatterlist sg;
+ int rc;
+ if(h->sdio||select->opcode!=MMC_SELECT_CARD||!select->arg||!h->mmc->card||h->ext_seen)return 0;
+ if(!h->reinit_cid_ok)return -ENODEV;
+ sg_init_one(&sg,h->probe_buf,512);data.sg=&sg;data.sg_len=1;
+ rc=exec_cmd(h,&cmd,&data);
+ if(!rc)rc=data.error;
+ if(!rc&&(data.bytes_xfered!=512||!h->ext_seen||
+    h->probe_buf[192]!=h->mmc->card->ext_csd.rev||
+    h->layout.raw_sectors!=h->mmc->card->ext_csd.sectors))rc=-EIO;
+ if(rc){
+  mutex_lock(&h->layout_lock);h->ext_seen=false;h->layout.valid=0;
+  h->layout.mbr_lba=PD10_MBR_UNKNOWN;mutex_unlock(&h->layout_lock);
+  dev_err(mmc_dev(h->mmc),"eMMC reselect EXT_CSD refresh failed %d; state remains invalid\n",rc);
+  return rc;
+ }
+ h->ext_refreshes++;
+ dev_info(mmc_dev(h->mmc),"eMMC reselect EXT_CSD refreshed: generation=%u partition=%u cache=%u\n",
+   h->layout_generation,h->part_config&7,h->cache_active);
  return 0;
 }
 /* Qualify faster legacy SDR reads using the same single sector, before
@@ -487,7 +558,7 @@ static void pd10_qualify_reads(struct pd10_host *h,struct mmc_command *c,struct 
  if(h->sdio||h->dma_buf||h->emmc_wide||h->read_qualified||!h->mmc->card||!d||c->opcode!=MMC_READ_SINGLE_BLOCK||
     d->blksz!=512||d->blocks!=1||d->error||c->error||d->bytes_xfered!=512)return;
  goal=min(h->mmc->ios.clock,h->mmc->f_max);
- if(goal<PD10_SAFE_HZ)return;
+ if(goal<=PD10_SAFE_HZ)return;
  memcpy(h->reference,h->buf,512);
  sg_init_one(&sg,h->probe_buf,512);
  while(h->io_limit<goal){
@@ -568,6 +639,7 @@ static void pd10_work(struct work_struct *work)
  m->cmd->error=pd10_data_clock(h,m->data);
  if(m->cmd->error)goto finish;
  m->cmd->error=exec_cmd(h,m->cmd,m->data);
+ if(!m->cmd->error)m->cmd->error=pd10_reselect_ext_csd(h,m->cmd);
  if(m->stop&&h->multi_started&&!h->dma_poisoned){
   m->stop->error=exec_cmd(h,m->stop,NULL);
   if(!m->stop->error&&(R1_STATUS(m->stop->resp[0])||(m->stop->resp[0]&R1_SWITCH_ERROR)))m->stop->error=-EIO;
@@ -606,8 +678,33 @@ static void pd10_request(struct mmc_host *mmc,struct mmc_request *m)
  WRITE_ONCE(h->mrq,m); schedule_work(&h->work);
 }
 static int pd10_get_cd(struct mmc_host *mmc){return 1;}
+static int pd10_card_busy(struct mmc_host *mmc)
+{ struct pd10_host *h=mmc_priv(mmc);return !(rd(h,PS)&BIT(16)); }
+static void pd10_init_card(struct mmc_host *mmc,struct mmc_card *card)
+{
+ struct pd10_host *h=mmc_priv(mmc);
+ /* HPI command semantics are not implemented by this host. Tell MMC
+  * core before EXT_CSD decoding, rather than retrying a blocked CMD6. */
+ if(!h->sdio&&mmc_card_mmc(card))card->quirks|=MMC_QUIRK_BROKEN_HPI;
+}
 static int pd10_get_ro(struct mmc_host *mmc){struct pd10_host *h=mmc_priv(mmc);return h->sdio||!emmc_state_rw||h->write_failed;}
-static const struct mmc_host_ops ops={.request=pd10_request,.set_ios=pd10_set_ios,.get_cd=pd10_get_cd,.get_ro=pd10_get_ro,.multi_io_quirk=pd10_read_quirk};
+static const struct mmc_host_ops ops={.request=pd10_request,.set_ios=pd10_set_ios,.get_cd=pd10_get_cd,.get_ro=pd10_get_ro,.multi_io_quirk=pd10_read_quirk,.card_busy=pd10_card_busy,.init_card=pd10_init_card};
+static ssize_t emmc_layout_show(struct device *dev,struct device_attribute *attr,char *buf)
+{
+ struct mmc_host *mmc=dev_get_drvdata(dev);
+ struct pd10_host *h=mmc_priv(mmc);
+ struct pd10_emmc_layout layout;
+ unsigned int valid,generation;
+ mutex_lock(&h->layout_lock);
+ layout=h->layout;valid=h->ext_seen&&layout.valid;
+ generation=h->layout_generation;
+ mutex_unlock(&h->layout_lock);
+ return sysfs_emit(buf,"valid=%u raw_sectors=%u boot_bytes=%u rpmb_bytes=%u gp0_mult=%u gp1_mult=%u gp2_mult=%u gp3_mult=%u mbr_lba=%u user_partition=%u generation=%u\n",
+   valid,layout.raw_sectors,layout.boot_bytes,layout.rpmb_bytes,
+   layout.gp_mult[0],layout.gp_mult[1],layout.gp_mult[2],layout.gp_mult[3],
+   layout.mbr_lba,layout.user_partition,generation);
+}
+static DEVICE_ATTR_RO(emmc_layout);
 static void pd10_clock_release(void *data)
 { clk_disable_unprepare(data); }
 /* The GPIO numbers and ordering come from the user's stock WMT module.
@@ -674,6 +771,7 @@ static int pd10_probe(struct platform_device *pdev)
  h->emmc_wide=!h->sdio&&of_property_read_bool(pdev->dev.of_node,"yecon,emmc-wide");
  h->wmt_hold=h->sdio&&of_property_read_bool(pdev->dev.of_node,"yecon,wmt-before-sdio");
  mutex_init(&h->wmt_lock);
+ mutex_init(&h->layout_lock);h->layout.mbr_lba=PD10_MBR_UNKNOWN;
  h->base=devm_platform_ioremap_resource(pdev,0);
  if(IS_ERR(h->base)){rc=PTR_ERR(h->base);goto free;}
  h->clock=devm_clk_get(&pdev->dev,"source");
@@ -704,9 +802,11 @@ static int pd10_probe(struct platform_device *pdev)
  if(h->emmc_wide)mmc->caps|=MMC_CAP_8_BIT_DATA;
  mmc->ocr_avail=MMC_VDD_32_33|MMC_VDD_33_34;
  mmc->caps2=h->sdio?(MMC_CAP2_NO_SD|MMC_CAP2_NO_MMC):(MMC_CAP2_NO_SD|MMC_CAP2_NO_SDIO);
- /* Default eMMC uses qualified multiblock PIO reads and single-sector
-  * writes. The old opt-in DMA and wide-bus paths remain experimental. */
- mmc->max_blk_count=h->sdio?(wlan_runtime?32:9):(h->dma_buf?32:h->emmc_wide?1:PD10_READ_BLOCKS); mmc->max_blk_size=512; mmc->max_req_size=h->sdio?(wlan_runtime?PD10_SDIO_RUNTIME_MAX:PD10_FW_WIRE):(h->dma_buf?sizeof(h->buf):h->emmc_wide?512:PD10_READ_BLOCKS*512);
+ /* Keep the established v32.5 baseline while fixing mapping/recovery;
+  * DMA and wider eMMC remain explicit, independent experimental paths. */
+ mmc->max_blk_count=h->sdio?(wlan_runtime?32:9):(h->dma_buf?32:pd10_emmc_pio_blocks(mmc->f_max,h->emmc_wide));
+ mmc->max_blk_size=512;
+ mmc->max_req_size=h->sdio?(wlan_runtime?PD10_SDIO_RUNTIME_MAX:PD10_FW_WIRE):mmc->max_blk_count*512;
  /* No MMC_CAP_SDIO_IRQ: use Linux MMC core's native polling fallback,
   * not invented interrupt delivery or hard-coded DAT1 edge handling. */
  mmc->max_seg_size=mmc->max_req_size; mmc->max_segs=h->sdio?1:PD10_READ_BLOCKS;
@@ -718,6 +818,10 @@ static int pd10_probe(struct platform_device *pdev)
   rc=device_create_file(&pdev->dev,&dev_attr_wmt_start);if(rc)goto free;
   dev_info(&pdev->dev,"RADIO powered; SDIO enumeration held until WMT start\n");
  }else{rc=mmc_add_host(mmc);if(rc)goto free;h->host_added=true;}
+ if(!h->sdio){
+  rc=device_create_file(&pdev->dev,&dev_attr_emmc_layout);
+  if(rc){mmc_remove_host(mmc);cancel_work_sync(&h->work);h->host_added=false;goto free;}
+ }
  return 0;
 free: platform_set_drvdata(pdev,NULL); dma_release(h); mmc_free_host(mmc); return rc;
 }
@@ -730,6 +834,7 @@ static int pd10_remove(struct platform_device *pdev)
  struct mmc_host *mmc=platform_get_drvdata(pdev);
  struct pd10_host *h=mmc_priv(mmc);
  if(h->wmt_hold)device_remove_file(&pdev->dev,&dev_attr_wmt_start);
+ if(!h->sdio)device_remove_file(&pdev->dev,&dev_attr_emmc_layout);
  if(h->host_added)mmc_remove_host(mmc);
  cancel_work_sync(&h->work); dma_release(h); mmc_free_host(mmc);
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6,11,0)

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "board": "yecon75_tb_ics / FreeLander PD10 / MT6575",
+  "note": "An implementation and a successful module load are not hardware validation. See docs/DRIVER-STATUS-v32.6.md and per-boot driver-status.txt.",
+  "drivers": [
+    {"module": "clk-mt6575-pd10", "source": "module/clk-mt6575-pd10.c", "scope": "Clocks, 32k radio output and RTC class", "state": "partial", "missing": "CPU DVFS, complete suspend/resume and board alarm IRQ", "check": "Clock consumers bind; RTC explicit set/read survives reboot"},
+    {"module": "pd10-extra-mmc", "source": "module/pd10-extra-mmc.c", "scope": "MSDC0 eMMC and MSDC3 SDIO host", "state": "partial", "missing": "Confirmed recovery after faults, sustained I/O and radio end-to-end hardware tests", "check": "eMMC exact sector readback/mount, SDIO CMD52/CMD53 and WLAN traffic"},
+    {"module": "pd10-camera-id", "source": "module/pd10-camera-id.c", "scope": "I2C camera identity probe only", "state": "probe_only", "missing": "Board sensor power/MCLK, sensor drivers, ISP/V4L2 pipeline", "check": "Sensor ID match is a prerequisite; capture and frame readback are separate"},
+    {"module": "pd10-audio-diag", "source": "module/pd10-audio-diag.c", "scope": "Silent AFE DMA progress and stop", "state": "diagnostic_only", "missing": "Analog playback and PCM user interface", "check": "Moving DMA pointer and stopped engine; never claim audible sound"},
+    {"module": "pd10-gt827", "source": "module/pd10-gt827.c", "scope": "GT827 touch input", "state": "implemented", "missing": "Suspend/resume validation", "check": "IRQ input events and physical calibration in Nano Home"},
+    {"module": "i2c-mt6575-pd10", "source": "module/i2c-mt6575-pd10.c", "scope": "Board-limited I2C0/I2C2 PIO", "state": "partial", "missing": "General peripheral transactions, IRQ/DMA and suspend", "check": "PMIC, GT827, NCP1851 and BMA250 valid responses"},
+    {"module": "pd10-aux-i2c", "source": "module/pd10-aux-i2c.c", "scope": "BMA250 IIO and read-only NCP1851 power_supply", "state": "partial", "missing": "Board mount matrix, charging control and calibrated fuel gauge", "check": "BMA250 ID03 and live XYZ; charger state is not measured current"},
+    {"module": "pd10-mt6620-hif", "source": "module/pd10-mt6620-hif.c", "scope": "Alternative SDIO firmware/HIF diagnostic", "state": "diagnostic_only", "missing": "A network interface and association stack", "check": "Use instead of wlan_mt6620, never alongside it"},
+    {"module": "pd10-audio-native", "source": "module/pd10-audio-native.c", "scope": "Optional DL1 ALSA playback with verified stock profile", "state": "conditional", "missing": "Verified active stock profile in supplied captures; microphone/headphones/capture", "check": "Valid moving DL1 profile, ALSA playback and audible speaker output"},
+    {"module": "pd10-watchdog", "source": "module/pd10-watchdog.c", "scope": "MT6575 RGU watchdog class", "state": "conditional", "missing": "Controlled hardware reset validation; DT disabled by default", "check": "Explicit watchdog opt-in, ping, timeout and reboot reason"},
+    {"module": "pd10-auxadc", "source": "module/pd10-auxadc.c", "scope": "14-channel AUXADC IIO raw conversions", "state": "partial", "missing": "Board channel mapping and calibration", "check": "RAW conversion and scale; not a battery fuel gauge"},
+    {"module": "pd10-keypad", "source": "module/pd10-keypad.c", "scope": "Polled matrix keypad MSC_SCAN and runtime keycodes", "state": "partial", "missing": "Verified board keymap, PMIC power key and wake IRQ", "check": "Physical button scan codes, then matching KEY events"},
+    {"module": "pd10-msdc-pio", "source": "module/pd10-msdc-pio.c", "scope": "MSDC1 external SD PIO", "state": "partial", "missing": "DMA, high-throughput qualification and removal/write endurance tests", "check": "SD FAT read/hash, exclusive local/USB ownership, remove/reinsert"},
+    {"module": "gpio-mt6575-pd10", "origin": "baseline-v30.11", "scope": "GPIO/pinctrl", "state": "partial", "missing": "Complete pad coverage and wake states", "check": "Board-pinned panel, touch, SD and radio consumers"},
+    {"module": "regulator-mt6329-pd10", "origin": "baseline-v30.11", "scope": "MT6329 selected regulators and battery telemetry", "state": "partial", "missing": "Full PMIC/fuel gauge/charging policy", "check": "Actual voltages and live telemetry; percentage remains an estimate"},
+    {"module": "pd10-mt6575-display", "origin": "baseline-v30.11", "scope": "RGB565 DPI/LVDS framebuffer and panel PWM init", "state": "implemented", "missing": "DRM/KMS, runtime backlight class and suspend/resume", "check": "1024x600 fb0 and correct visible scanout"},
+    {"module": "pd10-mt6575-eint", "origin": "baseline-v30.11", "scope": "Board-limited EINT controller", "state": "partial", "missing": "All interrupt lines and wake management", "check": "GT827 EINT6 interrupts and events"},
+    {"module": "pd10-mt6575-usb-phy", "origin": "baseline-v30.11", "scope": "USB peripheral PHY", "state": "partial", "missing": "OTG/host/VBUS control and high-speed transfer qualification", "check": "Enumeration plus host data-copy checksum"},
+    {"module": "pd10-g2d-v30", "origin": "built-in-baseline-v30.11", "scope": "2D RGB565 copy and blend", "state": "implemented", "missing": "This engine does not implement 3D/OpenGL ES", "check": "COPY/BLEND pixel readback, not merely device registration"},
+    {"module": "wlan_mt6620", "origin": "network/mt6620", "scope": "MT6620 vendor STA core adapted to the target kernel", "state": "partial", "missing": "Hardware WMT-to-IP qualification", "check": "Interface, scan, WPA2, DHCP/DNS and packet transfer"}
+  ],
+  "unimplemented_subsystems": [
+    {"name": "PowerVR SGX531 3D", "blockers": "Linux 5.19 Services/DDK port, SoC power/MMU/display glue, matching userspace ABI and successful draw/readback"},
+    {"name": "M4U Linux IOMMU", "blockers": "Private archived v29 tables are not iommu_ops/DMA API integration"},
+    {"name": "Sensor/ISP camera streaming", "blockers": "Verified board sensor sequence and V4L2 capture pipeline"},
+    {"name": "Vcodec/JPEG/MDP hardware media", "blockers": "Kernel API, buffer ownership and codec userspace integration"},
+    {"name": "GPS/FM/modem", "blockers": "Runtime transport, services and hardware qualification; stock modules alone do not prove complete function"},
+    {"name": "CPUfreq/CPUidle/thermal/suspend", "blockers": "Verified frequency/voltage/thermal and wake/restore policy"},
+    {"name": "HDMI/MATV/other board variants", "blockers": "Exact fitted hardware is unconfirmed in supplied data"}
+  ]
+}

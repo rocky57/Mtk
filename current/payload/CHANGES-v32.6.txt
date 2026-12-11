@@ -1,0 +1,39 @@
+PD10 v32.6 — poprawki protokołu, mapowania i stanu sterowników
+Data: 2026-12-11. Kandydat źródłowy, bez nowego testu sprzętowego.
+
+1. eMMC: dynamiczne mapowanie stock MBR -> surowy USER na podstawie
+   EXT_CSD BOOT/RPMB. GP != 0, obca geometria i niespójny stan są odrzucane.
+   SYSTEM/scratch/state korzystają z jednego mapowania. Stage0 sprawdza
+   MBR, oczekiwany EBR2 i SquashFS; dokładnych bajtów EBR2 PD10 nie było
+   w otrzymanych zrzutach, więc dopasowanie pozostaje bramką na urządzeniu.
+2. CMD0/oldcard: ponowny rzeczywisty CMD8 po zweryfikowaniu CID i CMD7,
+   bez nested mmc_wait_for_req. Błędne R1 CMD6 nie zatwierdza PART_CONFIG.
+   Stare BOOT-only rescue zachowane wyłącznie w history/; aktualny obraz
+   wymaga przebudowy poprawionego hosta MMC.
+3. eMMC/SD: CMD7 R1b, DAT0 busy, późny CRC/timeout po opróżnieniu FIFO,
+   ograniczenia liczby bloków i diagnostyka przed kasowaniem INT. Blokada
+   HPI deklarowana przed dekodowaniem EXT_CSD. Szeroka magistrala i DMA
+   eMMC pozostają opcjonalne: ich wcześniejsze CRC nie zostało wyjaśnione.
+4. Radio: ciągły pd10-wmt serve z nadzorem procesu i atomowym markerem;
+   STP ACK/seq, ograniczone retransmisje, odrębne komunikaty firmware.
+   Opcjonalne serve-bt przekazuje rzeczywiste H4 przez Linux hci_vhci.
+   Brak BlueZ/parowania/profili użytkowych; potrzebny test na PD10.
+5. WLAN: poprawione rezerwowanie CONNECTING przed zmianą stanu firmware,
+   obsługa parametrów cfg80211 oraz WPA2; wymagany nl80211. Usunięty dump
+   PTK/GTK w kodzie vendor. Status rozróżnia netdev, WPA, adres i błąd.
+6. Diagnostyka: pełny rejestr modułów, pasywny status i osobna ocena
+   framebuffer/G2D/SGX. Telemetria baterii identyfikuje właściwy adapter
+   fizyczny zamiast zakładać numer i2c-0.
+7. Oba Actions: obrazy v32.6, istniejące warstwy cache i opcjonalne HCI.
+   Recovery nadal jeden IMG, limit 6 MiB bez usuwania funkcji po cichu.
+   Nie wykonano tutaj pełnej kompilacji ARM ani testu rozmiaru v32.6.
+
+Testy hosta: parser geometrii i rzeczywisty kod stage0 na sparse fixture;
+polityka zapisu; rzeczywiste funkcje hosta MMC w harnessie MMIO;
+STP/WMT na PTY; callback cfg80211; status sterowników; cache; repack i
+integralność payloadu; pakowanie MTK na fixture. Wyniki i SKIP są w
+repo/docs/VALIDATION-v32.6.md. Nie utożsamiać PASS hosta z PASS tabletu.
+
+Audyty: repo/docs/{STORAGE,WIRELESS,GPU}-AUDIT-v32.6.md oraz
+repo/docs/DRIVER-STATUS-v32.6.md. Wszystkie wcześniejsze dostępne źródła
+pozostały w historii i kopii prywatnej.

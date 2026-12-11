@@ -22,8 +22,8 @@
 #define BT 0
 #define MAX_FRAME 4095
 #define TIMEOUT_MS 2500
-struct link { int fd; bool full; uint8_t txseq, rxnext, ack; };
-struct frame { uint8_t type,seq,ack; size_t len; uint8_t data[MAX_FRAME]; };
+struct link { int fd; bool full, discard_bt; uint8_t txseq, rxnext, ack; };
+struct frame { uint8_t type,seq,ack; bool nak, firmware; size_t len; uint8_t data[MAX_FRAME]; };
 static void fail(const char *s) { fprintf(stderr,"WMT FAIL: %s (%s)\n",s,strerror(errno)); exit(1); }
 static void check(bool ok,const char *s) { if(!ok){errno=EPROTO;fail(s);} }
 static int64_t now_ms(void) { struct timespec t; if(clock_gettime(CLOCK_MONOTONIC,&t))fail("clock");return (int64_t)t.tv_sec*1000+t.tv_nsec/1000000; }
@@ -61,14 +61,35 @@ static void receive_frame(struct link *l,struct frame *f,int64_t end)
  uint8_t h[4],c[2]; unsigned skip=0;
  do {io_exact(l->fd,h,1,false,end);check(++skip<=64,"too many STP delimiters");}while(h[0]==0x55||h[0]==0x7f);
  check((h[0]&0xc0)==0x80,"STP sync");io_exact(l->fd,h+1,3,false,end);
- check(!(h[1]&0x80),"STP NAK or unsupported flag");
  f->type=(h[1]>>4)&7; f->len=((size_t)(h[1]&15)<<8)|h[2];f->seq=(h[0]>>3)&7;f->ack=h[0]&7;
  check(f->type<7,"STP task");
+ f->nak=!!(h[1]&0x80);f->firmware=f->type==5||f->type==6;
+ /* Vendor MTKSTP_FW_MSG bypasses both checksums AND the reliable stream's
+  * sequence/ACK handling. Its two trailer bytes are discarded, not a CRC.
+  * Consume them even when the UART split is exactly at the payload end. */
+ if(f->firmware){
+  check(f->len<=2048,"firmware STP message bounds");
+  if(f->type==5&&!f->len)return; /* unsolicited reset/assert: fail below */
+  io_exact(l->fd,f->data,f->len,false,end);io_exact(l->fd,c,2,false,end);return;
+ }
+ check(l->full||!f->nak,"mandatory STP NAK");
  if(l->full)check(h[3]==(uint8_t)(h[0]+h[1]+h[2]),"STP header checksum");
  else check(h[0]==0x80&&h[3]==0,"mandatory STP header");
  if(!f->len){check(l->full&&f->type==0,"unexpected zero-length STP");return;}
  io_exact(l->fd,f->data,f->len,false,end);io_exact(l->fd,c,2,false,end);
  check(((uint16_t)c[0]|(uint16_t)c[1]<<8)==(l->full?crc16(f->data,f->len):0),"STP payload CRC");
+}
+static bool consume_firmware_message(const struct frame *f)
+{
+ static unsigned info_count;
+ if(!f->firmware)return false;
+ if(f->type==5){errno=EIO;fail("MT6620 firmware assert/reset; radio restart required");}
+ /* Firmware log content may contain private data. Keep bounded metadata,
+  * never treat it as a WMT response or fabricate an ACK for it. */
+ if(info_count<8)fprintf(stderr,"STP firmware INFO: %zu bytes consumed outside ACK sequence\n",f->len);
+ else if(info_count==8)fputs("STP firmware INFO: further log notices suppressed\n",stderr);
+ if(info_count<9)info_count++;
+ return true;
 }
 static void send_ack(struct link *l,int64_t end)
 {
@@ -82,6 +103,8 @@ static void exchange(struct link *l,uint8_t type,const uint8_t *cmd,size_t n,uin
  if(raw){check(!l->full&&n==1&&cmd[0]==0xff,"raw wake only");uint8_t b=0xff;io_exact(l->fd,&b,1,true,end);}else send_frame(l,type,cmd,n,end);
  while(!acked||!got){
   receive_frame(l,&f,end);
+  if(consume_firmware_message(&f))continue;
+  check(!f.nak,"STP command NAK; no blind WMT replay");
   if(l->full){
    if(f.ack==l->txseq)acked=true;
    else check(f.ack==((l->txseq+7)&7),"unexpected ACK sequence");
@@ -89,8 +112,7 @@ static void exchange(struct link *l,uint8_t type,const uint8_t *cmd,size_t n,uin
    if(f.seq==l->rxnext){l->ack=f.seq;l->rxnext=(uint8_t)((f.seq+1)&7);send_ack(l,end);}
    else if(f.seq==l->ack){send_ack(l,end);continue;}else check(false,"out-of-order STP sequence");
   }
-  /* INFO messages are not command responses; consume within same deadline. */
-  if(f.type==6)continue;
+  if(l->discard_bt&&f.type==BT)continue;
   check(f.type==type&&!got&&f.len==expected,"unexpected STP event task/length");
   memcpy(out,f.data,f.len);got=true;
  }
@@ -136,14 +158,14 @@ static void coex(struct link *l)
  const uint8_t m[]={1,0x10,9,0,5,0,0,0,0,255,255,255,255};
  CMD(l,a,e);CMD(l,b,e);CMD(l,c,e);CMD(l,d,e);CMD(l,m,e);
 }
-static void initialize(struct link *l,const char *dir,bool probe_only,bool bt)
+static uint32_t initialize(struct link *l,const char *dir,bool probe_only,bool bt)
 {
  const uint8_t baud[]={1,4,1,0,2},baud_e[]={2,4,6,0,0,2,0,0xc2,1,0};
  const uint8_t stp[]={1,4,1,0,4},stp_e[]={2,4,6,0,0,4,0x11,0,0,0};
  uint32_t chip=read_reg(l,0x80000008);check(chip==0x6620,"not MT6620");
  uint32_t rev=read_reg(l,0x80000000),fw=read_reg(l,0x80000004);
  printf("WMT ID ACK: chip=%04x hw=%04x rom=%04x\n",chip,rev,fw);fflush(stdout);
- if(probe_only)return;
+ if(probe_only)return rev;
  check(rev==0x8a10||rev==0x8a11||rev==0x8a30,"unsupported exact patch revision");
  CMD(l,baud,baud_e);CMD(l,stp,stp_e);
  const uint8_t setbaud[]={1,4,5,0,1,0,0xc2,1,0},setbaud_e[]={2,4,2,0,0,1};CMD(l,setbaud,setbaud_e);
@@ -161,12 +183,55 @@ static void initialize(struct link *l,const char *dir,bool probe_only,bool bt)
   const uint8_t hci_reset[]={1,3,12,0},hci_e[]={4,14,4,1,3,12,0};uint8_t r[sizeof hci_e];
   exchange(l,BT,hci_reset,sizeof hci_reset,r,sizeof r,false);check(!memcmp(r,hci_e,sizeof r),"Bluetooth HCI Reset event");CMD(l,off,func_e);puts("BT HCI Reset ACK; BT powered off; no BlueZ device registered");
  }
+ return rev;
+}
+#include "stp-runtime.h"
+
+static bool start_bt(struct link *l)
+{
+ const uint8_t on[]={1,6,2,0,0,1},evt[]={2,6,1,0,0};uint8_t r[sizeof evt];
+ exchange(l,WMT,on,sizeof on,r,sizeof r,false);
+ if(memcmp(r,evt,sizeof r)){
+  fprintf(stderr,"BT WMT function-on rejected (status %u); WLAN retained\n",r[4]);return false;
+ }
+ const uint8_t reset[]={1,3,12,0},done[]={4,14,4,1,3,12,0};uint8_t h[sizeof done];
+ exchange(l,BT,reset,sizeof reset,h,sizeof h,false);
+ if(memcmp(h,done,sizeof h)){
+  const uint8_t off[]={1,6,2,0,0,0};l->discard_bt=true;CMD(l,off,evt);l->discard_bt=false;
+  fprintf(stderr,"BT HCI Reset rejected; no Linux HCI controller created; WLAN retained\n");return false;
+ }
+ puts("BT hardware HCI Reset acknowledged; creating Linux transport endpoint");fflush(stdout);return true;
 }
 int main(int argc,char **argv)
 {
- if(argc!=4||(strcmp(argv[1],"probe")&&strcmp(argv[1],"init")&&strcmp(argv[1],"init-bt-test"))){fprintf(stderr,"Usage: pd10-wmt {probe|init|init-bt-test} /dev/tty... firmware-dir\n");return 2;}
+ bool serve=argc>=2&&(!strcmp(argv[1],"serve")||!strcmp(argv[1],"serve-bt"));
+ if((serve&&argc!=5)||(!serve&&(argc!=4||(strcmp(argv[1],"probe")&&strcmp(argv[1],"init")&&strcmp(argv[1],"init-bt-test"))))){fprintf(stderr,"Usage: pd10-wmt {probe|init|init-bt-test} UART firmware-dir\n       pd10-wmt {serve|serve-bt} UART firmware-dir ready-file\n");return 2;}
  int fd=open(argv[2],O_RDWR|O_NOCTTY|O_NONBLOCK|O_CLOEXEC);if(fd<0)fail("open UART");
  if(ioctl(fd,TIOCEXCL))fail("exclusive UART");struct termios t;if(tcgetattr(fd,&t))fail("tcgetattr");cfmakeraw(&t);t.c_cflag&=~(CRTSCTS|HUPCL|PARENB|CSTOPB|CSIZE);t.c_cflag|=CS8|CLOCAL|CREAD;
  if(cfsetispeed(&t,B115200)||cfsetospeed(&t,B115200)||tcsetattr(fd,TCSANOW,&t)||tcflush(fd,TCIOFLUSH))fail("UART configure");
- struct link l={.fd=fd,.ack=7};initialize(&l,argv[3],!strcmp(argv[1],"probe"),!strcmp(argv[1],"init-bt-test"));close(fd);return 0;
+ struct link l={.fd=fd,.ack=7};uint32_t rev=initialize(&l,argv[3],!strcmp(argv[1],"probe"),!strcmp(argv[1],"init-bt-test"));
+ if(serve){
+  int vhci=-1;bool bt_started=false;const char *bt_status="disabled";struct stat st;
+  struct sigaction sa={.sa_handler=stop_service};sigemptyset(&sa.sa_mask);
+  if(sigaction(SIGTERM,&sa,NULL)||sigaction(SIGINT,&sa,NULL))fail("service signal handlers");
+  signal(SIGPIPE,SIG_IGN);atexit(remove_ready);
+  if(!strcmp(argv[1],"serve-bt")){
+   bt_status="unavailable";
+   if(lstat("/dev/vhci",&st)||!S_ISCHR(st.st_mode)||access("/dev/vhci",R_OK|W_OK))
+    fprintf(stderr,"BT unavailable: Linux /dev/vhci missing or inaccessible; WLAN retained\n");
+   else if((bt_started=start_bt(&l))){
+    vhci=create_vhci("/dev/vhci");
+    if(vhci<0)fprintf(stderr,"BT VHCI create failed: %s; WLAN retained\n",strerror(errno));
+    else bt_status="hci-pending";
+   }
+  }
+  publish_ready(argv[4],rev,bt_status);
+  bool pending=service_loop(&l,&vhci,argv[4],rev);
+  remove_ready();if(vhci>=0)close(vhci);
+  if(bt_started&&!pending){
+   const uint8_t off[]={1,6,2,0,0,0},evt[]={2,6,1,0,0};l.discard_bt=true;CMD(&l,off,evt);
+  }
+  if(pending)fprintf(stderr,"STP stopping with unacknowledged TX; radio owner must reset power before restart\n");
+ }
+ close(fd);return 0;
 }

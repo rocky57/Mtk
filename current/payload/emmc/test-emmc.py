@@ -24,6 +24,10 @@ with tempfile.TemporaryDirectory() as d:
  # Compile and actually execute the new userspace helper, not the ARM binary.
  subprocess.run(['cc','-Wall','-Wextra','-Werror','-O2',str(p/'stage.c'),'-o',str(t/'stage')],check=True)
  subprocess.run([str(t/'stage'),'self-test'],check=True)
+ subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror',str(p/'test-layout.c'),'-o',str(t/'layout')],check=True)
+ subprocess.run([str(t/'layout')],check=True)
+ subprocess.run(['cc','-O2','-Wall','-Wextra','-Werror',str(p/'test-stage-layout.c'),'-o',str(t/'stage-layout')],check=True)
+ subprocess.run([str(t/'stage-layout')],check=True)
  assert subprocess.run([str(t/'stage'),'switch'],capture_output=True).returncode!=0
  assert subprocess.run([str(t/'stage'),'attach',str(t/'stage')],capture_output=True).returncode!=0
  # Construct a complete, small newc fixture containing directories, a virtual
@@ -48,9 +52,9 @@ with tempfile.TemporaryDirectory() as d:
  assert m.check_squashfs(image)==m.SQUASH_LIMIT
  with image.open('r+b') as f:f.truncate(m.SQUASH_LIMIT+512)
  expect_bad(lambda:m.check_squashfs(image));image.unlink()
- assert m.OFFSET==96032*512 and m.CAP==1048576*512
+ assert m.STOCK_MBR_RELATIVE_OFFSET==96032*512 and m.CAP==1048576*512
  assert m.STATE_SIZE==383*1024**2 and m.STATE_OFFSET==129*1024**2
- print('PASS: real stock sector offsets and maximum raw SYSTEM length')
+ print('PASS: stock MBR-relative partition offset (not physical USER) and raw SYSTEM length')
  # Synthetic superblock and sparse region fixture, independent of host tools.
  sb=bytearray(1024);sb[56:58]=b'\x53\xef';struct.pack_into('<I',sb,24,2);struct.pack_into('<I',sb,4,m.STATE_SIZE//4096)
  struct.pack_into('<III',sb,92,4,0x42,3);sb[104:120]=bytes.fromhex(marker[:32]);sb[120:130]=b'PD10_STATE'
@@ -82,7 +86,7 @@ with tempfile.TemporaryDirectory() as d:
  print('PASS: normal MTK boot header conversion and exact SHA1 verification')
  if all(shutil.which(x) for x in ('mksquashfs','unsquashfs','mke2fs','e2fsck')):
   candidate=t/'candidate';candidate.mkdir();(candidate/'system-rootfs.cpio').write_bytes(data);(candidate/'system-id.txt').write_text(marker+'\n');(candidate/m.BOOT).write_bytes(normal)
-  m.pack(candidate);assert (candidate/m.SYSTEM).stat().st_size==m.CAP;assert '0x02EE4000' in (candidate/'FLASH-LAYOUT.tsv').read_text()
+  m.pack(candidate);assert (candidate/m.SYSTEM).stat().st_size==m.CAP;assert 'emmc_user_relative_hex' not in (candidate/'FLASH-LAYOUT.tsv').read_text();assert '0x034E4000' in (candidate/'FLASH-LAYOUT.tsv').read_text()
   (candidate/'system-id.txt').write_text('0'*64+'\n');expect_bad(lambda:m.pack(candidate))
  else:print('SKIP: filesystem utilities missing; actual SquashFS/ext4 creation and verification mandatory in normal Manjaro build')
  i=(p/'init').read_text();main=(p.parent/'init').read_text();b=(p.parent/'rebuild.sh').read_text()

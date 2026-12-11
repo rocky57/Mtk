@@ -4,6 +4,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      bluetooth:
+        description: 'Experimental continuous STP/HCI transport (no pairing UI)'
+        type: boolean
+        default: false
       profile:
         description: 'Current full Recovery or original v30.11 rescue image'
         type: choice
@@ -21,6 +25,7 @@ jobs:
     env:
       MTK_CI_ROOT: /home/runner/.cache/mtk-pd10-ci
       JOBS: '4'
+      PD10_BT_ENABLE: ${{ inputs.bluetooth && '1' || '0' }}
       PD10_IMAGE_MODE: recovery
       PD10_RECOVERY_PROFILE: ${{ inputs.profile || 'current' }}
       PYTHONDONTWRITEBYTECODE: '1'
@@ -42,7 +47,7 @@ jobs:
       - name: Tests and real filesystem-tool preflight
         run: |
           set -o pipefail
-          bash "$MTK_CI_ROOT/scripts/Patch-PD10-v32.4.3-unified-Manjaro.sh" --self-test 2>&1 | tee "$MTK_CI_ROOT/logs/self-test.log"
+          bash "$MTK_CI_ROOT/scripts/Patch-PD10-v32.6-unified-Manjaro.sh" --self-test 2>&1 | tee "$MTK_CI_ROOT/logs/self-test.log"
           python3 current/payload/cache/preflight.py "$MTK_CI_ROOT" 2>&1 | tee "$MTK_CI_ROOT/logs/filesystem-preflight.log"
       - name: Restore original v30.11 Podman toolchain
         id: old-image-cache

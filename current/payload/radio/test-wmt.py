@@ -3,6 +3,7 @@
 import os,pty,select,struct,subprocess,tempfile,time
 from pathlib import Path
 p=Path(__file__).resolve().parent.parent
+firmware=Path(os.environ.get('PD10_TEST_FIRMWARE',str(p/'stock-firmware')))
 
 def crc(b):
  c=0
@@ -12,8 +13,10 @@ def crc(b):
  return c
 
 def emulate(exe,rev,case):
- master,slave=pty.openpty();proc=subprocess.Popen([exe,'init-bt-test',os.ttyname(slave),str(p/'stock-firmware')],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
- full=False;seq=0;hostseq=0;commands=0;patches=[];booted=False;coex=[]
+ service=case in ('serve','serve-no-vhci');mode='serve-bt' if case=='serve-no-vhci' else 'serve' if service else 'init-bt-test'
+ tmp=tempfile.TemporaryDirectory();ready=Path(tmp.name)/'wmt-ready'
+ master,slave=pty.openpty();proc=subprocess.Popen([exe,mode,os.ttyname(slave),str(firmware),*([str(ready)] if service else [])],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+ full=False;seq=0;hostseq=0;commands=0;patches=[];booted=False;coex=[];info_sent=False
  def rd(n):
   b=b'';end=time.monotonic()+4
   while len(b)<n:
@@ -28,6 +31,10 @@ def emulate(exe,rev,case):
   for i in range(0,len(b),3):os.write(master,b[i:i+3])
   if full and not corrupt:
    ack=rd(4);assert ack==bytes([0x80|seq,0,0,0x80|seq]),ack;seq=(seq+1)&7
+ def tx_info():
+  # Vendor FW_MSG is outside STP sequence accounting and has no CRC.
+  wire=bytes([0xa9,0x60,6,0])+b'status'+b'\x12\x34'
+  for i in range(0,len(wire),3):os.write(master,wire[i:i+3])
  try:
   while True:
    x=rd(1)
@@ -37,6 +44,7 @@ def emulate(exe,rev,case):
    if full:
     assert h[0]==0x80|(hostseq<<3)|((seq-1)&7),h
     assert h[3]==sum(h[:3])&255 and c==struct.pack('<H',crc(b))
+    if not info_sent:tx_info();info_sent=True
    else:assert h[0]==0x80 and h[3]==0 and c==b'\0\0'
    if task==0:
     assert full and b==bytes([1,3,12,0]);tx(bytes([4,14,4,1,3,12,0]),task=0);hostseq=(hostseq+1)&7;continue
@@ -54,7 +62,7 @@ def emulate(exe,rev,case):
     continue
    if op==7:
     assert b==bytes([1,7,1,0,4]);assert [a for a,_ in patches]==[1]+[2]*(len(patches)-2)+[3]
-    f=p/'stock-firmware'/('mt6620_patch_e3_hdr.bin' if rev in (0x8a10,0x8a11) else 'mt6620_patch_e6_hdr.bin');assert b''.join(c for _,c in patches)==f.read_bytes()[28:]
+    f=firmware/('mt6620_patch_e3_hdr.bin' if rev in (0x8a10,0x8a11) else 'mt6620_patch_e6_hdr.bin');assert b''.join(c for _,c in patches)==f.read_bytes()[28:]
     assert all(len(c)==1000 for _,c in patches[:-1]);booted=True;tx(bytes([2,7,1,0,0]));continue
    if op==0x10:
     coex.append(b);assert booted and b[4]==len(coex);tx(bytes([2,0x10,1,0,0]));continue
@@ -72,9 +80,23 @@ def emulate(exe,rev,case):
     if b[5]==0:break
    else:raise AssertionError(b)
    if full:hostseq=(hostseq+1)&7
+   if service and full and op==4 and b[4]==2:
+    end=time.monotonic()+3
+    while not ready.exists():
+     assert proc.poll() is None and time.monotonic()<end,'serve ready deadline'
+     time.sleep(.005)
+    assert f'pid={proc.pid} hw={rev:04x} bluetooth=' in ready.read_text()
+    if case=='serve-no-vhci':assert 'bluetooth=unavailable' in ready.read_text()
+    else:assert 'bluetooth=disabled' in ready.read_text()
+    # INFO neither ACKs our prior TX nor consumes RX sequence; the following
+    # ordinary WMT event must use unchanged sequence accounting.
+    tx_info();hostseq=(hostseq+7)&7;tx(b'status',task=4)
+    proc.terminate();break
   out,err=proc.communicate(timeout=5)
-  if case=='ok':
-   assert proc.returncode==0 and 'WMT READY' in out and 'BT HCI Reset ACK' in out,(out,err)
+  if case=='ok' or service:
+   assert proc.returncode==0 and 'WMT READY' in out,(out,err)
+   if not service:assert 'BT HCI Reset ACK' in out
+   else:assert not ready.exists()
    assert len(patches)==(43 if rev in (0x8a10,0x8a11) else 40)
   else:
    assert proc.returncode!=0 and 'WMT FAIL' in err and 'WMT READY' not in out,(out,err)
@@ -83,8 +105,12 @@ def emulate(exe,rev,case):
  finally:
   if proc.poll() is None:proc.kill();proc.communicate()
   os.close(slave);os.close(master)
+  tmp.cleanup()
 
 with tempfile.TemporaryDirectory() as td:
  exe=str(Path(td)/'wmt');subprocess.run(['cc','-std=c11','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation',str(p/'radio/pd10-wmt.c'),'-o',exe],check=True)
  assert crc(b'123456789')==0xbb3d
  for rev,case in [(0x8a10,'ok'),(0x8a11,'ok'),(0x8a30,'ok'),(0x8a10,'wrong-chip'),(0x8a00,'wrong-rev'),(0x8a10,'patch-nack'),(0x8a30,'bad-crc')]:emulate(exe,rev,case)
+ emulate(exe,0x8a11,'serve')
+ if not Path('/dev/vhci').exists():emulate(exe,0x8a11,'serve-no-vhci')
+ else:print('SKIP: absence-of-VHCI test; this host has a real /dev/vhci (not touched)')

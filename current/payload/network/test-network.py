@@ -27,8 +27,12 @@ exec "$@"
     def test_backend(self):
         (self.sys/'wlan0/phy80211').mkdir(parents=True)
         cmd=['sh','-c','f=$1; set -- --library; . "$f"; backend wlan0','test',str(P/'wifi-service.sh')]
-        self.assertEqual(subprocess.check_output(cmd,env=self.env,text=True).strip(),'nl80211,wext')
-        self.backends.write_text('wext\n');self.assertEqual(subprocess.check_output(cmd,env=self.env,text=True).strip(),'wext')
+        self.assertEqual(subprocess.check_output(cmd,env=self.env,text=True).strip(),'nl80211')
+        self.backends.write_text('wext\n')
+        self.assertNotEqual(subprocess.run(cmd,env=self.env,capture_output=True).returncode,0)
+        (self.sys/'wlan0/phy80211').rmdir()
+        (self.sys/'wlan0/wireless').mkdir()
+        self.assertEqual(subprocess.check_output(cmd,env=self.env,text=True).strip(),'wext')
     def test_lease_renew_and_disconnect(self):
         a=self.dhcp('bound',ip='192.168.1.23',subnet='255.255.255.0',router='192.168.1.1',dns='1.1.1.1 8.8.8.8 bad');self.assertEqual(a.returncode,0,a.stderr)
         self.assertEqual(self.resolv.read_text(),'nameserver 1.1.1.1\nnameserver 8.8.8.8\n')

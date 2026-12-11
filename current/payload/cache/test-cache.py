@@ -30,7 +30,7 @@ pd10_cached_binary "$2" identity "$3" -- bash -c 'printf x >> "$1"; cp "$2" "$3"
  # are real; no Podman or target build is claimed.
  work=t/'work';(work/'linux').mkdir(parents=True);base=work/'out-v30.11';base.mkdir();(work/'linux/.config').write_text('base\n');(base/'kernel.config').write_text('base\n');(base/'SHA256SUMS').write_text('fixture\n');(work/'linux/test.o').write_text('original')
  bindir=t/'bin';bindir.mkdir();git=bindir/'git';git.write_text('#!/bin/sh\necho 9f81a055d2ba4b3d8d99e91f4cf8d2a0ba3c40ce\n');git.chmod(0o755)
- env=dict(os.environ,PATH=str(bindir)+':'+os.environ['PATH'])
+ env=dict(os.environ,PATH=str(bindir)+':'+os.environ['PATH'],PD10_IMAGE_MODE='emmc')
  def cache(img):return pathlib.Path(subprocess.check_output(['bash',str(p/'prepare-cache.sh'),str(work),img],env=env,text=True).strip())
  first=cache('image-a');assert (first/'linux/test.o').read_text()=='original'
  (first/'linux/test.o').write_text('new object');(first/'linux/.config').write_text('new config')

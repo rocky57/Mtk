@@ -54,3 +54,7 @@
 #if defined(PD10_WMT_UART) && defined(PD10_WMT_BT_TEST)
 &{/chosen} { yecon,wmt-bt-test; };
 #endif
+
+#ifdef PD10_BT_ENABLE
+&{/chosen} { yecon,bt-hci; };
+#endif

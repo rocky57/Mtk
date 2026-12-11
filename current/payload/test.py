@@ -123,7 +123,7 @@ assert 'pd10-mt6620-hif' in (p/'module/Makefile').read_text()
 assert 'sdio_enable_func' in (p/'module/pd10-mt6620-hif.c').read_text()
 assert 'pd10_fw_write_arg(arg)' in (p/'module/pd10-extra-policy.h').read_text()
 assert 'pd10_fw_wire_ok(c->arg,h->buf,n,d->blksz,d->blocks)' in radio
-assert 'h->sdio?(wlan_runtime?32:9):(h->dma_buf?32:PD10_READ_BLOCKS)' in radio and 'd->blocks>1?BIT(12):BIT(11)' in radio
+assert 'd->blocks>h->mmc->max_blk_count' in radio and 'd->blocks>1?BIT(12):BIT(11)' in radio
 assert 'if(sg_copy_to_buffer' in radio and 'pd10_emmc_write_ok' in radio
 assert 'stop_local ||' in u and 'not_mounted "$disk"' in u
 assert u.index('  printf \'%s\' "$cid" > "$CIDPARAM"')<u.index('  printf \'1\\n\' > "$PARAM"')<u.index('/proc/self/fd/9 "$LUN/file"')

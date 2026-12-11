@@ -28,7 +28,7 @@ dtsflags=(); [[ "$usb_speed" != high ]] || dtsflags+=(-DPD10_USB_HIGH_SPEED=1)
 [[ ${PD10_WDT_ENABLE:-0} == 0 || ${PD10_WDT_ENABLE:-0} == 1 ]]
 [[ ${PD10_WDT_ENABLE:-0} == 0 ]] || dtsflags+=(-DPD10_WDT_ENABLE=1)
 if [[ ${PD10_WMT_BT_TEST:-0} == 1 && ${PD10_WMT_UART:-0} != 1 ]]; then echo 'BT HCI test requires WMT UART' >&2; exit 2; fi
-for opt in PD10_MSDC_DMA PD10_BMA_ACTIVE PD10_WMT_UART PD10_EMMC_WIDE PD10_WMT_BT_TEST PD10_EMMC_DMA; do
+for opt in PD10_MSDC_DMA PD10_BMA_ACTIVE PD10_WMT_UART PD10_EMMC_WIDE PD10_WMT_BT_TEST PD10_EMMC_DMA PD10_BT_ENABLE; do
  value=${!opt:-0}; [[ "$value" == 0 || "$value" == 1 ]]
  [[ "$value" == 0 ]] || dtsflags+=("-D$opt=1")
 done
@@ -151,7 +151,7 @@ if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then
  for opt in SND SND_PCM; do grep -qx "CONFIG_${opt}=y" linux/.config; done
  grep -qx '# CONFIG_MODULE_UNLOAD is not set' linux/.config
 fi
-pd10_cached_binary "$p/pd10-wmt" "$PD10_CACHE_KEY" "$p/radio/pd10-wmt.c" -- arm-linux-gnueabihf-gcc -static -Os -Wall -Wextra -Werror -Wno-misleading-indentation "$p/radio/pd10-wmt.c" -o "$p/pd10-wmt"
+pd10_cached_binary "$p/pd10-wmt" "$PD10_CACHE_KEY" "$p/radio/pd10-wmt.c" "$p/radio/stp-runtime.h" -- arm-linux-gnueabihf-gcc -static -Os -Wall -Wextra -Werror -Wno-misleading-indentation "$p/radio/pd10-wmt.c" -o "$p/pd10-wmt"
 arm-linux-gnueabihf-readelf -h "$p/pd10-wmt" | grep -Eq 'Machine:.*ARM'
 if arm-linux-gnueabihf-readelf -l "$p/pd10-wmt" | grep -q INTERP; then echo 'WMT not static' >&2; exit 1; fi
 python3 "$p/prepare.py" /work > "$p/unified-rootfs.list"
@@ -206,7 +206,7 @@ if [[ "$image_mode" == recovery ]]; then
  make_zimage "$compression"
  cmp "$bootstrap" linux/usr/initramfs_inc_data
 else
-pd10_cached_binary "$p/emmc/pd10-stage" "$PD10_CACHE_KEY" "$p/emmc/stage.c" "$p/module/pd10-emmc-state.h" -- arm-linux-gnueabihf-gcc -static -Os -s -Wall -Wextra -Werror "$p/emmc/stage.c" -o "$p/emmc/pd10-stage"
+pd10_cached_binary "$p/emmc/pd10-stage" "$PD10_CACHE_KEY" "$p/emmc/stage.c" "$p/emmc/layout.h" "$p/module/pd10-emmc-state.h" "$p/module/pd10-emmc-layout.h" -- arm-linux-gnueabihf-gcc -static -Os -s -Wall -Wextra -Werror "$p/emmc/stage.c" -o "$p/emmc/pd10-stage"
 arm-linux-gnueabihf-readelf -h "$p/emmc/pd10-stage" | grep -Eq 'Machine:.*ARM'
 if arm-linux-gnueabihf-readelf -l "$p/emmc/pd10-stage" | grep -q INTERP; then echo 'Non-static stage0' >&2; exit 1; fi
 python3 "$p/emmc/make-stage0.py" "$p" "$stage/system-rootfs.cpio"
@@ -225,8 +225,8 @@ python3 "$p/image/verify-zimage.py" /work/linux "$bootstrap"
 source "$p/image/recovery.sh"
 report="$p/image-size-report.txt"
 : > "$report"
-output="$stage/boot-pd10-nano-v32.4-EXPERIMENTAL.img"
-if [[ "$image_mode" == recovery ]]; then output="$stage/recovery-pd10-nano-v32.4-home-EXPERIMENTAL.img"; fi
+output="$stage/boot-pd10-nano-v32.6-EXPERIMENTAL.img"
+if [[ "$image_mode" == recovery ]]; then output="$stage/recovery-pd10-nano-v32.6-home-EXPERIMENTAL.img"; fi
 # Kbuild tracks commands, but not the XZ environment hidden in xz_wrap.sh.
 # Invalidate only the compressed payload when the selected compressor changes.
 make_zimage() {
@@ -301,11 +301,11 @@ if [[ "$image_mode" == recovery ]]; then
  cp linux/.config "$stage/recovery-release/kernel.config"
  cp "$p/image/INSTALL-RECOVERY-PL.txt" "$stage/recovery-release/INSTALL-PL.txt"
  (cd "$stage/recovery-release"; sha256sum *.img image-size-report.txt kernel.config INSTALL-PL.txt > SHA256SUMS; sha256sum -c SHA256SUMS)
- dest=/work/out-v32.4-recovery
+ dest=/work/out-v32.6-recovery
  cmp /work/.pd10-v32-baseline.config "$base/kernel.config"
  (cd "$base"; sha256sum -c SHA256SUMS >/dev/null)
  previous=''
- if [[ -e "$dest" ]]; then previous="$(mktemp -d /work/.recovery-previous-XXXXXXXX)/out-v32.4-recovery"; mv "$dest" "$previous"; fi
+ if [[ -e "$dest" ]]; then previous="$(mktemp -d /work/.recovery-previous-XXXXXXXX)/out-v32.6-recovery"; mv "$dest" "$previous"; fi
  if ! mv "$stage/recovery-release" "$dest"; then
   [[ -z "$previous" ]] || mv "$previous" "$dest"
   exit 1
@@ -314,7 +314,7 @@ if [[ "$image_mode" == recovery ]]; then
  exit 0
 fi
 cp "$p/emmc/INSTALL-PL.txt" "$stage/"
-cp "$p/CHANGES-v32.0.txt" "$p/CHANGES-v32.1.txt" "$p/CHANGES-v32.2.txt" "$p/CHANGES-v32.3.txt" "$p/CHANGES-v32.4.txt" "$stage/"
+cp "$p/CHANGES-v32.0.txt" "$p/CHANGES-v32.1.txt" "$p/CHANGES-v32.2.txt" "$p/CHANGES-v32.3.txt" "$p/CHANGES-v32.6.txt" "$stage/"
 cp "$p/README-PL.txt" "$p/STOCK-EVIDENCE.txt" "$p/PD10-USB-capture.sh" "$p/Prepare-PD10-photos.py" "$p/"Capture-PD10-Stock-*.sh "$stage/"
 cp "$p/module/"*.ko "$stage/"
 cp "$p/nano-home" "$p/pd10-media" "$p/pd10-wmt" "$stage/"
@@ -349,9 +349,26 @@ if [[ -s /work/out-v30.21-unified/SHA256SUMS ]]; then (cd /work/out-v30.21-unifi
 if [[ -s /work/out-v30.22-unified/SHA256SUMS ]]; then (cd /work/out-v30.22-unified; sha256sum -c SHA256SUMS >/dev/null); fi
 if [[ -s /work/out-v30.23-unified/SHA256SUMS ]]; then (cd /work/out-v30.23-unified; sha256sum -c SHA256SUMS >/dev/null); fi
 if [[ -s /work/out-v30.24-unified/SHA256SUMS ]]; then (cd /work/out-v30.24-unified; sha256sum -c SHA256SUMS >/dev/null); fi
-{ echo 'PD10 v32.4-unified; source candidate, not hardware-certified'; echo 'ARM modules compiled, full runtime and minimal embedded initramfs verified.'; echo "BOOTIMG compression: raw bootstrap initramfs + outer ARM XZ; optimization=$optimization"; echo 'SYSTEM SquashFS and journaled ext4 state image produced on Manjaro; bounded eMMC writes are experimental and gated by boot-time readback.'; printf 'WMT UART=%s; eMMC SDR 4/8 bit=%s; BT HCI one-shot=%s (experimental)\n' "${PD10_WMT_UART:-0}" "${PD10_EMMC_WIDE:-0}" "${PD10_WMT_BT_TEST:-0}"; printf 'SDIO basic DMA=%s; eMMC basic DMA=%s; BMA250 active sampling=%s\n' "${PD10_MSDC_DMA:-0}" "${PD10_EMMC_DMA:-0}" "${PD10_BMA_ACTIVE:-0}"; printf 'USB speed=%s; native audio=%s (%s Hz); WLAN stack=%s; built native driver=%s\n' "$usb_speed" "$PD10_AUDIO_NATIVE" "$PD10_AUDIO_RATE" "$PD10_WLAN_STACK" "$PD10_WLAN_NATIVE"; echo 'Original v30.21 USB/SD safety baseline retained. MT6620 vendor STA core ported and built against this exact kernel; no hardware Wi-Fi test.'; if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then echo 'Native audio profile reused or validated from active stock PCM; hardware output unverified.'; else echo 'Native PCM playback unavailable: no verified active stock profile; diagnostic audio driver only.'; fi; arm-linux-gnueabihf-gcc --version | head -n1; } > "$stage/build-report.txt"
-(cd "$stage"; sha256sum *.img *.dtb *.dts *.ko zImage kernel.config README-PL.txt STOCK-EVIDENCE.txt *.sh Prepare-PD10-photos.py nano-home pd10-media pd10-wmt build-report.txt CHANGES-v30.22.txt CHANGES-v30.23.txt CHANGES-v31.2.3.txt CHANGES-v31.2.4.txt CHANGES-v31.2.5.txt CHANGES-v31.2.6.txt CHANGES-v31.2.7.txt CHANGES-v32.0.txt CHANGES-v32.1.txt CHANGES-v32.2.txt CHANGES-v32.3.txt CHANGES-v32.4.txt INSTALL-PL.txt system-rootfs.cpio system-id.txt image-size-report.txt PD10-PORT-STATUS.txt MT6620-SOURCE-REVISION PD10-PORT-CHANGES.txt pd10-symbols.txt firmware-mt6620/* > SHA256SUMS; if [[ -d network ]]; then sha256sum network/* >> SHA256SUMS; fi; if [[ -f pd10-audio-profile.h ]]; then sha256sum pd10-audio-profile*.h >> SHA256SUMS; fi; sha256sum -c SHA256SUMS)
-dest=/work/out-v32.4-candidate
-if [[ -e "$dest" ]]; then mv "$dest" "$(mktemp -d /work/.unified-previous-XXXXXXXX)/out-v32.4-candidate"; fi
+{
+ echo 'PD10 v32.6-unified; source candidate, not hardware-certified'
+ echo 'ARM modules compiled; full runtime and minimal embedded initramfs verified.'
+ echo "BOOTIMG compression: raw bootstrap initramfs + outer ARM XZ; optimization=$optimization"
+ echo 'Candidate prepared. Host packaging assembles SYSTEM SquashFS and journaled ext4 state; its SHA256SUMS and report certify that separate step.'
+ echo 'eMMC geometry is read from EXT_CSD at boot; MBR/EBR/SYSTEM are validated before use. State writes require matching identity and readback.'
+ printf 'WMT UART=%s; eMMC SDR 4/8 bit=%s; continuous BT HCI=%s; legacy one-shot BT=%s\n' "${PD10_WMT_UART:-0}" "${PD10_EMMC_WIDE:-0}" "${PD10_BT_ENABLE:-0}" "${PD10_WMT_BT_TEST:-0}"
+ printf 'SDIO basic DMA=%s; eMMC basic DMA=%s; BMA250 active sampling=%s\n' "${PD10_MSDC_DMA:-0}" "${PD10_EMMC_DMA:-0}" "${PD10_BMA_ACTIVE:-0}"
+ printf 'USB speed=%s; native audio=%s (%s Hz); WLAN stack=%s; built native driver=%s\n' "$usb_speed" "$PD10_AUDIO_NATIVE" "$PD10_AUDIO_RATE" "$PD10_WLAN_STACK" "$PD10_WLAN_NATIVE"
+ echo 'Native MT6620 STA is built against this kernel. Continuous WMT/STP and optional HCI transport require hardware verification; no Wi-Fi association or Bluetooth pairing is claimed.'
+ echo 'G2D is 2D only. SGX531 kernel/userspace 3D port remains incomplete.'
+ if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then
+  echo 'Native audio profile reused or validated from active stock PCM; hardware output unverified.'
+ else
+  echo 'Native PCM playback unavailable: no verified active stock profile; diagnostic audio driver only.'
+ fi
+ arm-linux-gnueabihf-gcc --version | head -n1
+} > "$stage/build-report.txt"
+(cd "$stage"; sha256sum *.img *.dtb *.dts *.ko zImage kernel.config README-PL.txt STOCK-EVIDENCE.txt *.sh Prepare-PD10-photos.py nano-home pd10-media pd10-wmt build-report.txt CHANGES-v30.22.txt CHANGES-v30.23.txt CHANGES-v31.2.3.txt CHANGES-v31.2.4.txt CHANGES-v31.2.5.txt CHANGES-v31.2.6.txt CHANGES-v31.2.7.txt CHANGES-v32.0.txt CHANGES-v32.1.txt CHANGES-v32.2.txt CHANGES-v32.3.txt CHANGES-v32.6.txt INSTALL-PL.txt system-rootfs.cpio system-id.txt image-size-report.txt PD10-PORT-STATUS.txt MT6620-SOURCE-REVISION PD10-PORT-CHANGES.txt pd10-symbols.txt firmware-mt6620/* > SHA256SUMS; if [[ -d network ]]; then sha256sum network/* >> SHA256SUMS; fi; if [[ -f pd10-audio-profile.h ]]; then sha256sum pd10-audio-profile*.h >> SHA256SUMS; fi; sha256sum -c SHA256SUMS)
+dest=/work/out-v32.6-candidate
+if [[ -e "$dest" ]]; then mv "$dest" "$(mktemp -d /work/.unified-previous-XXXXXXXX)/out-v32.6-candidate"; fi
 mv "$stage" "$dest"
 echo "PASS: $dest; original out-v30.11 verified unchanged; v32 kernel cache retained"

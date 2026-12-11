@@ -1,0 +1,31 @@
+TabletOS Nano PD10 v30.21 - continuation of recovered v30.20
+Source payload v30.20 SHA256 5fe846d4ee952ddc777e80e716cead2477c09c29cfa1c21f5ed0fce171c031c9.
+
+1. PCM: previous renderer requested 4096 frames (16 KiB S16 stereo),
+   more than the existing inactive DL1 ALSA driver's 12 KiB limit.
+   New 512/2048 frame period/buffer (2/8 KiB stereo), native format first,
+   then streaming integer linear interpolation to 48000 stereo on EINVAL.
+   The original audio analog path is still absent. No audible-output claim.
+2. SDIO: decode R5 errors before waiting for data; re-read WCIR once host
+   owns chip; separate radio worker avoids waiting on ROM download before
+   camera/audio, and no competing unbind while insmod probe is active.
+   Still RAM firmware boot test, not a WLAN driver, no legacy .ko loaded.
+3. USB: retain exact v30.19/v30.20 gadget implementation and conservative
+   1MHz SD. Existing DT forced full-speed (12 Mbit/s signaling). Optional
+   PD10_USB_SPEED=high requests high-speed (480 Mbit/s signaling) using
+   stock-sized 512-byte MUSB bulk FIFOs; actual speed and stable PHY not
+   confirmed. Default full; no eMMC export or write gate relaxation.
+4. Optional PD10_WLAN_STACK=1: ARM static wpa_supplicant/wpa_cli built from
+   authenticated Debian sources in separate toolchain cache; IPv4/IPv6,
+   cfg80211/WEXT infra, real-interface-only worker, DHCP and DNS hook.
+   Default off, as existing MT6620 firmware probe does not register wlan0.
+   The optional profile alone does NOT enable Wi-Fi; 6MiB image limit
+   remains hard and may prevent the larger network-enabled image.
+   Firmware and USB/storage ownership checks carried over from v30.20.
+   The full MT6620 WMT/STP + WLAN data/scan/key/IRQ driver and analogue
+   audio routing remain blockers. No speculative register writes added.
+
+Test scope: local host C/shell/Python unit tests, original regression tests,
+firmware SHA and protocol checks. No target ARM compiler/Podman/PD10 here.
+The builder on Manjaro must link, compile and verify actual ARM image before
+publication. No automatic flash, no changes to Android/preloader/boot.

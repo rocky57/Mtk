@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      bluetooth:
+        description: 'Experimental continuous STP/HCI transport (no pairing UI)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -15,6 +20,7 @@ jobs:
     env:
       MTK_CI_ROOT: /home/runner/.cache/mtk-pd10-ci
       JOBS: '4'
+      PD10_BT_ENABLE: ${{ inputs.bluetooth && '1' || '0' }}
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@v4
@@ -34,7 +40,7 @@ jobs:
       - name: Tests and real filesystem-tool preflight
         run: |
           set -o pipefail
-          bash "$MTK_CI_ROOT/scripts/Patch-PD10-v32.4.3-unified-Manjaro.sh" --self-test 2>&1 | tee "$MTK_CI_ROOT/logs/self-test.log"
+          bash "$MTK_CI_ROOT/scripts/Patch-PD10-v32.6-unified-Manjaro.sh" --self-test 2>&1 | tee "$MTK_CI_ROOT/logs/self-test.log"
           python3 current/payload/cache/preflight.py "$MTK_CI_ROOT" 2>&1 | tee "$MTK_CI_ROOT/logs/filesystem-preflight.log"
       - name: Restore original v30.11 Podman toolchain
         id: old-image-cache
@@ -116,8 +122,8 @@ jobs:
         if: steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: PD10-v32.4-EXPERIMENTAL-${{ github.run_number }}
-          path: /home/runner/.cache/mtk-pd10-ci/base/work/out-v32.4-unified/
+          name: PD10-v32.6-EXPERIMENTAL-${{ github.run_number }}
+          path: /home/runner/.cache/mtk-pd10-ci/base/work/out-v32.6-unified/
           if-no-files-found: error
           compression-level: 1
           retention-days: 7
@@ -126,7 +132,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: PD10-candidate-${{ github.run_number }}
-          path: /home/runner/.cache/mtk-pd10-ci/base/work/out-v32.4-candidate/
+          path: /home/runner/.cache/mtk-pd10-ci/base/work/out-v32.6-candidate/
           if-no-files-found: ignore
           retention-days: 7
       - name: Upload build logs even on failure

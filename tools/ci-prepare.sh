@@ -10,7 +10,7 @@ for name in Build-PD10-v29.2-Manjaro Patch-PD10-v29.3-Manjaro Patch-PD10-v30.3-M
  python3 "$repo/tools/repack.py" "history/$name" --public --output "$target"
  bash -n "$target"
 done
-target="$root/scripts/Patch-PD10-v32.4.3-unified-Manjaro.sh"
+target="$root/scripts/Patch-PD10-v32.6-unified-Manjaro.sh"
 rm -f -- "$target"
 python3 "$repo/tools/repack.py" current --public --output "$target"
 bash -n "$target"

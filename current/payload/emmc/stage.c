@@ -14,14 +14,13 @@
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <unistd.h>
-#include "../module/pd10-emmc-state.h"
+#include "layout.h"
 #define SECTOR UINT64_C(512)
-#define SYSTEM_OFFSET (SECTOR*PD10_SYSTEM_SECTOR)
 #define SYSTEM_LIMIT (SECTOR*PD10_SYSTEM_SECTORS)
 #define SQUASH_LIMIT (SECTOR*PD10_SQUASH_SECTORS)
-#define SCRATCH_OFFSET (SECTOR*PD10_SCRATCH_SECTOR)
-#define STATE_OFFSET (SECTOR*PD10_STATE_SECTOR)
-#define STATE_LIMIT (SECTOR*(PD10_END_SECTOR-PD10_STATE_SECTOR))
+#define SCRATCH_RELATIVE (SECTOR*PD10_SQUASH_SECTORS)
+#define STATE_RELATIVE (SECTOR*(PD10_SQUASH_SECTORS+2048U))
+#define STATE_LIMIT (SYSTEM_LIMIT-STATE_RELATIVE)
 #define PROBE_BYTES (512U*PD10_PROBE_SECTORS)
 static uint32_t le32(const unsigned char *p) {
  uint32_t v=0; for(unsigned i=0;i<4;i++) v|=(uint32_t)p[i]<<(8*i); return v;
@@ -30,8 +29,8 @@ static uint64_t le64(const unsigned char *p) {
  uint64_t v=0; for(unsigned i=0;i<8;i++) v|=(uint64_t)p[i]<<(8*i); return v;
 }
 static void put32(unsigned char *p,uint32_t v) { for(unsigned i=0;i<4;i++)p[i]=(unsigned char)(v>>(8*i)); }
-static int valid_super(const unsigned char *p, uint64_t total) {
- return total>=SYSTEM_OFFSET+SYSTEM_LIMIT && !memcmp(p,"hsqs",4) && p[28]==4 && p[29]==0 && p[30]==0 && p[31]==0 && le64(p+40)>=96 && le64(p+40)<=SQUASH_LIMIT;
+static int valid_super(const unsigned char *p, uint64_t total, uint64_t offset) {
+ return offset<=total && SYSTEM_LIMIT<=total-offset && !memcmp(p,"hsqs",4) && p[28]==4 && p[29]==0 && p[30]==0 && p[31]==0 && le64(p+40)>=96 && le64(p+40)<=SQUASH_LIMIT;
 }
 static int valid_state(const unsigned char *p,const unsigned char *uuid) {
  /* ext4 magic, 4KiB block size, exact bounded size, journal, filetype,
@@ -77,6 +76,40 @@ static int exact_read(int fd,void *buf,size_t n,off_t off) {
  ssize_t r;do{r=pread(fd,buf,n,off);}while(r<0&&errno==EINTR);
  if(r!=(ssize_t)n){if(r>=0)errno=EIO;return -1;}return 0;
 }
+static int read_layout(uint64_t total,struct pd10_user_layout *layout) {
+ char line[512];
+ const char *path="/sys/bus/platform/devices/c1220000.mmc/emmc_layout";
+ if(read_text(path,line,sizeof line)){return fail("read EXT_CSD layout (requires v32.6 host)");}
+ if(pd10_parse_user_layout(line,layout)||total/512!=layout->raw_sectors){
+  fprintf(stderr,"Invalid EXT_CSD address mapping; no offset guessed and no write authorized\n");return 1;
+ }
+ fprintf(stderr,"eMMC layout: raw=%u sectors, one boot=%u bytes, RPMB=%u bytes, MBR raw LBA=%u, SYSTEM raw LBA=%" PRIu64 " (stock LBA=96032), generation=%u\n",
+   layout->raw_sectors,layout->boot_bytes,layout->rpmb_bytes,layout->mbr_lba,
+   pd10_system_raw_offset(layout)/512,layout->generation);
+ return 0;
+}
+static int verify_partition_layout(int fd,const struct pd10_user_layout *layout) {
+ unsigned char sector[512];
+ if(exact_read(fd,sector,sizeof sector,(off_t)layout->mbr_lba*512))return fail("read physical MBR");
+ if(sector[510]!=0x55||sector[511]!=0xaa||
+    (sector[450]!=0x05&&sector[450]!=0x0f)||le32(sector+454)!=32){
+  fprintf(stderr,"MBR signature/extended partition mismatch at raw LBA=%u; refusing unverified mapping\n",layout->mbr_lba);return 1;
+ }
+ if(exact_read(fd,sector,sizeof sector,((off_t)layout->mbr_lba+PD10_STOCK_EBR2_LBA)*512))return fail("read physical EBR2");
+ if(sector[510]!=0x55||sector[511]!=0xaa||sector[450]!=0x83||
+    le32(sector+454)!=32||le32(sector+458)!=PD10_SYSTEM_SECTORS){
+  fprintf(stderr,"EBR2 ANDROID extent mismatch at raw LBA=%u; expected relative start=32 size=%u\n",layout->mbr_lba+PD10_STOCK_EBR2_LBA,PD10_SYSTEM_SECTORS);return 1;
+ }
+ return 0;
+}
+static int read_system(int fd,uint64_t total,const struct pd10_user_layout *layout) {
+ unsigned char sb[96];uint64_t offset=pd10_system_raw_offset(layout);
+ if(exact_read(fd,sb,sizeof sb,(off_t)offset))return fail("read physical SYSTEM superblock");
+ if(!valid_super(sb,total,offset)){
+  fprintf(stderr,"SYSTEM read succeeded at raw LBA=%" PRIu64 " but SquashFS v4 is absent/invalid (magic=%02x%02x%02x%02x). Check the original scatter target; clock tuning cannot repair an address mismatch.\n",offset/512,sb[0],sb[1],sb[2],sb[3]);return 1;
+ }
+ fprintf(stderr,"SYSTEM superblock: SquashFS v4, bytes=%" PRIu64 ", raw_offset=0x%08" PRIx64 "\n",le64(sb+40),offset);return 0;
+}
 static int exact_write(int fd,const void *buf,size_t n,off_t off) {
  ssize_t r;do{r=pwrite(fd,buf,n,off);}while(r<0&&errno==EINTR);
  if(r!=(ssize_t)n){if(r>=0)errno=EIO;return -1;}return fsync(fd);
@@ -110,17 +143,22 @@ static int configure_loop(int fd,uint64_t offset,uint64_t limit,int readonly) {
  done: if(loop>=0)close(loop);close(ctl);return rc;
 }
 static int attach(const char *dev,int state) {
- int fd=-1,rw=-1,rc=1,ro=0,activated=0;uint64_t total=0;
+ int fd=-1,rw=-1,rc=1,ro=0,activated=0;uint64_t total=0,system_offset=0;
+ struct pd10_user_layout layout;
  unsigned char sb[1024],uuid[16];char marker[80];struct stat a,b;
  fd=open(dev,O_RDONLY|O_CLOEXEC);if(fd<0)return fail("open eMMC");
- if(disk_identity(fd,&total)||ioctl(fd,BLKROGET,&ro)||ro!=1){fprintf(stderr,"Expected verified read-only PD10 eMMC\n");goto done;}
+ if(disk_identity(fd,&total)){fprintf(stderr,"PD10 raw eMMC identity/capacity does not match\n");goto done;}
+ if(ioctl(fd,BLKROGET,&ro)<0){fail("query eMMC read-only flag");goto done;}
+ if(ro!=1){fprintf(stderr,"Expected verified read-only PD10 eMMC\n");goto done;}
+ if(read_layout(total,&layout)||verify_partition_layout(fd,&layout))goto done;
+ system_offset=pd10_system_raw_offset(&layout);
  if(!state){
-  if(exact_read(fd,sb,96,(off_t)SYSTEM_OFFSET)||!valid_super(sb,total)){fprintf(stderr,"PD10 SquashFS not found at verified ANDROID offset\n");goto done;}
-  rc=configure_loop(fd,SYSTEM_OFFSET,SQUASH_LIMIT,1);goto done;
+  if(read_system(fd,total,&layout))goto done;
+  rc=configure_loop(fd,system_offset,SQUASH_LIMIT,1);goto done;
  }
  /* stage0 already mounted SYSTEM and compared its exact build marker. */
  if(read_text("/pd10-system-id",marker,sizeof marker)||marker_uuid(marker,uuid)||
-    exact_read(fd,sb,sizeof sb,(off_t)(STATE_OFFSET+1024))||!valid_state(sb,uuid)){
+    exact_read(fd,sb,sizeof sb,(off_t)(system_offset+STATE_RELATIVE+1024))||!valid_state(sb,uuid)){
   fprintf(stderr,"Missing, incompatible or mismatched ext4 state; no write attempted\n");goto done;
  }
  /* Only the tested boot device is made RW. Kernel CMD policy still rejects
@@ -128,11 +166,11 @@ static int attach(const char *dev,int state) {
  ro=0;if(ioctl(fd,BLKROSET,&ro)){fail("enable bounded eMMC writes");goto done;}activated=1;
  rw=open(dev,O_RDWR|O_CLOEXEC|O_DIRECT);
  if(rw<0||fstat(fd,&a)||fstat(rw,&b)||a.st_rdev!=b.st_rdev||disk_identity(rw,&total)||
-    probe_region(rw,(off_t)SCRATCH_OFFSET)){fail("eMMC direct scratch write/readback");goto done;}
+    probe_region(rw,(off_t)(system_offset+SCRATCH_RELATIVE))){fail("eMMC direct scratch write/readback");goto done;}
  fprintf(stderr,"PASS: eMMC direct 512-byte + 4096-byte write/readback and scratch restored\n");
  close(rw);rw=open(dev,O_RDWR|O_CLOEXEC);
  if(rw<0||fstat(rw,&b)||a.st_rdev!=b.st_rdev){fail("open state backing device");goto done;}
- rc=configure_loop(rw,STATE_OFFSET,STATE_LIMIT,0);
+ rc=configure_loop(rw,system_offset+STATE_RELATIVE,STATE_LIMIT,0);
  done: if(rw>=0)close(rw);if(rc&&activated){ro=1;if(ioctl(fd,BLKROSET,&ro))perror("restore eMMC RO");}close(fd);return rc;
 }
 static int enter_root(void) {
@@ -148,14 +186,20 @@ static int enter_root(void) {
  execl("/init","/init",(char*)NULL);return fail("exec system init");
 }
 int main(int argc,char **argv){
+ if(argc==3&&!strcmp(argv[1],"inspect")){
+  uint64_t total;struct pd10_user_layout layout;int fd=open(argv[2],O_RDONLY|O_CLOEXEC);
+  if(fd<0)return fail("open eMMC read-only");
+  int rc=disk_identity(fd,&total)||read_layout(total,&layout)||verify_partition_layout(fd,&layout)||read_system(fd,total,&layout);
+  close(fd);return !!rc;
+ }
  if(argc==3&&!strcmp(argv[1],"attach"))return attach(argv[2],0);
  if(argc==3&&!strcmp(argv[1],"attach-state"))return attach(argv[2],1);
  if(argc==2&&!strcmp(argv[1],"switch")){int rc=enter_root();if(getpid()==1){fprintf(stderr,"PD10 v32.3 root switch failed; reboot to Recovery\n");for(;;)sleep(30);}return rc;}
  if(argc==2&&!strcmp(argv[1],"self-test")){
   unsigned char sb[1024]={0},uuid[16]={0};memcpy(sb,"hsqs",4);sb[28]=4;sb[40]=96;
-  if(!valid_super(sb,SYSTEM_OFFSET+SYSTEM_LIMIT)||valid_super(sb,SYSTEM_OFFSET+SYSTEM_LIMIT-1))return 1;
-  sb[28]=3;if(valid_super(sb,UINT64_MAX))return 1;sb[28]=4;sb[40]=0;if(valid_super(sb,UINT64_MAX))return 1;
-  sb[43]=8;sb[40]=0;if(!valid_super(sb,UINT64_MAX))return 1;sb[40]=1;if(valid_super(sb,UINT64_MAX))return 1;
+  if(!valid_super(sb,UINT64_C(0x032e4000)+SYSTEM_LIMIT,UINT64_C(0x032e4000))||valid_super(sb,UINT64_C(0x032e4000)+SYSTEM_LIMIT-1,UINT64_C(0x032e4000)))return 1;
+  sb[28]=3;if(valid_super(sb,UINT64_MAX,UINT64_C(0x032e4000)))return 1;sb[28]=4;sb[40]=0;if(valid_super(sb,UINT64_MAX,UINT64_C(0x032e4000)))return 1;
+  sb[43]=8;sb[40]=0;if(!valid_super(sb,UINT64_MAX,UINT64_C(0x032e4000)))return 1;sb[40]=1;if(valid_super(sb,UINT64_MAX,UINT64_C(0x032e4000)))return 1;
   memset(sb,0,sizeof sb);sb[56]=0x53;sb[57]=0xef;put32(sb+24,2);put32(sb+4,STATE_LIMIT/4096);
   put32(sb+92,4);put32(sb+96,0x42);put32(sb+100,3);memcpy(sb+120,"PD10_STATE",10);
   if(!valid_state(sb,uuid))return 1;
@@ -168,5 +212,5 @@ int main(int argc,char **argv){
   close(fd);if(!ok)return 1;
   puts("PASS: SquashFS/ext4 bounds and UUID, scratch write/readback/restore on regular file (not eMMC)");return 0;
  }
- fprintf(stderr,"usage: pd10-stage attach DEVICE | attach-state DEVICE | switch\n");return 2;
+ fprintf(stderr,"usage: pd10-stage inspect DEVICE | attach DEVICE | attach-state DEVICE | switch\n");return 2;
 }

@@ -1,118 +1,146 @@
-# Mtk — TabletOS Nano / PD10 (MT6575)
+# Mtk — TabletOS Nano / PD10 (MT6575), v32.6
 
-Experimental Linux 5.19 ARMv7 port for the PD10 `yecon75_tb_ics` tablet.
-This repository is independent of rocky57/TabletOS (Lenovo etc.).
+Port Linux 5.19 ARMv7 dla PD10 `yecon75_tb_ics`. Osobne repozytorium
+`rocky57/Mtk`. Bieżące źródła są w `current/payload/`; starsze, rzeczywiście
+otrzymane wersje zachowano w `history/`.
 
-## Build
+## Co zmienia v32.6
 
-Two independent Actions workflows run on pushes to `main` and can be run manually:
+- **eMMC:** rozdziela adresy liniowe scatter, sektory stockowego Androida i
+  surowy USER nowego hosta. Wylicza MBR/SYSTEM ze świeżego EXT_CSD, sprawdza
+  oczekiwany MBR/EBR i superblok. Nie próbuje kolejnych stałych offsetów.
+- **MMC recovery:** po CMD0 i ponownym wyborze tej samej karty odczytuje EXT_CSD,
+  którego Linux 5.19 nie odczytuje ponownie w ścieżce `oldcard`. Stan USER i
+  dozwolone komendy wynikają z rzeczywistej odpowiedzi karty.
+- **eMMC/SD:** poprawia CMD7 R1b/DAT0, obsługę późnych błędów CRC/timeout oraz
+  diagnostykę zakończenia transferu. Zachowuje ostrożne ustawienia eMMC;
+  szersza magistrala i DMA eMMC nadal wymagają osobnej kwalifikacji.
+- **MT6620:** dodaje ciągły serwis UART/STP z nadzorem procesu, poprawia stan
+  cfg80211/connect i ścieżkę WPA/nl80211. Opcjonalny most STP/HCI do `/dev/vhci`
+  jest rzeczywistym transportem pakietów, ale nie zawiera gotowego parowania BlueZ.
+- **Sterowniki:** rejestr obejmuje każdy kompilowany/pakowany moduł i jego
+  warunki funkcjonalnego sprawdzenia. Pasywny status rozdziela framebuffer,
+  G2D 2D i brak potwierdzonego SGX531 3D.
 
-| Workflow | Flash artifact |
+Dokładne dowody, zakres zmian i ograniczenia:
+
+| Raport | Zakres |
 | --- | --- |
-| **PD10 eMMC (BOOTIMG + SYSTEM)** | `boot-pd10-nano-v32.4-EXPERIMENTAL.img` + `system-pd10-nano-v32.4.img` |
-| **PD10 Recovery (one IMG)** | `recovery-pd10-nano-v32.4-home-EXPERIMENTAL.img` (one self-contained RAM image) |
+| [STORAGE-AUDIT-v32.6.md](docs/STORAGE-AUDIT-v32.6.md) | Wszystkie 11 dostępnych logów build/runtime, stock, adresy, reset, PIO/DMA i SD |
+| [WIRELESS-AUDIT-v32.6.md](docs/WIRELESS-AUDIT-v32.6.md) | WMT, STP, cfg80211, WPA/DHCP i eksperymentalny HCI |
+| [GPU-AUDIT-v32.6.md](docs/GPU-AUDIT-v32.6.md) | SGX531, DDK, ABI i granica między 2D a 3D |
+| [DRIVER-STATUS-v32.6.md](docs/DRIVER-STATUS-v32.6.md) | Pełna mapa funkcji, dowodów i brakujących portów |
+| [VALIDATION-v32.6.md](docs/VALIDATION-v32.6.md) | Wykonane testy lokalne i niewykonane testy docelowe |
 
-The Recovery workflow embeds the full verified runtime and retains the old
-RAM-root PID1. It does not need SYSTEM and leaves internal eMMC write access
-disabled. The original MTK RECOVERY packer verifies the header and enforces
-6 MiB. The full current build may still exceed that physical limit; such a
-build fails rather than publishing an oversized image or silently removing
-features. For a rescue image choose **Run workflow → profile: baseline**
-to explicitly build/reuse the older v30.11 HOME CPU image (not current drivers).
-Recovery's flash artifact contains only one IMG; checksums/instructions are
-uploaded separately. GitHub Actions downloads artifacts as ZIP containers.
+## GitHub Actions i cache
 
-The first cold run builds the pinned v29.2 → v29.3 → v30.3 → v30.4 → v30.5
-→ v30.6 → v30.11 baseline. Both workflows share the original toolchain,
-media/WLAN toolchains and immutable baseline cache. The current kernel tree,
-external modules and vendor source have separate incremental caches for eMMC
-and Recovery. Cache keys account for inputs and source revisions, with
-restore-prefixes for previous compatible builds. Partial compilation is
-reusable after packaging failures. No rebuilding v30.11 after target builds.
-Changes to the old baseline or toolchain, GitHub cache eviction/size limits,
-or first-time runs can still require a cold build. The shared concurrency
-group prevents simultaneous expensive bootstrap runs; a newer push can replace
-a pending run. No flashing is automated.
+Oba workflow uruchamiają się przy pushu do `main`; można je również wywołać
+ręcznie w Actions. Flashowanie pozostaje osobną czynnością użytkownika.
 
-The current editable payload is `current/payload/`; `current/wrapper.sh.in`
-contains the host builder and `current/snapshot.json` the asset manifest.
-The ordinary build of the latest v32.4.3 wrapper produces **v32.4** images;
-`--repair-boot` is the separately tested offline v32.4.3 repair for an existing
-verified image pair (default v32.2; use PD10_REPAIR_VERSION=32.4 for v32.4).
+| Workflow | Wynik po udanym buildzie |
+| --- | --- |
+| **PD10 eMMC (BOOTIMG + SYSTEM)** | `boot-pd10-nano-v32.6-EXPERIMENTAL.img` i `system-pd10-nano-v32.6.img` |
+| **PD10 Recovery (one IMG)**, `profile: current` | `recovery-pd10-nano-v32.6-home-EXPERIMENTAL.img`, jeden samodzielny obraz RAM |
+| Recovery, `profile: baseline` | Starszy obraz HOME CPU v30.11, bez nowych sterowników v32.6 |
 
-On Manjaro, to regenerate the self-contained patch from the public sources:
+Recovery nie wymaga SYSTEM i nie udziela uprawnień do zapisu stanu na eMMC.
+Packer sprawdza oryginalny nagłówek MTK oraz limit **6 291 456 B**. Pełnego
+Recovery v32.6 nie skompilowano tutaj dla ARM: dopasowanie do limitu nie jest
+potwierdzone. Build odrzuci za duży obraz; dowodem dopasowania będzie
+`image-size-report.txt`. Artefakt flash Recovery zawiera tylko jeden IMG;
+instrukcja i sumy kontrolne są osobnym artefaktem. GitHub pobiera artefakty w ZIP.
+
+Cache jest włączony: oryginalny toolchain Podman, toolchainy media/WLAN,
+niezmienna baza v30.11 i osobne przyrostowe drzewa eMMC/Recovery. Poprzednie
+zgodne cache są odtwarzane, a przydatny stan kompilacji zachowywany także po
+błędzie pakowania. Zmiana kodu bieżącego sterownika nie przebudowuje celowo całej
+bazy. Pierwsze uruchomienie lub brak cache oznacza pełny build.
+
+W obu workflow ręczne pole **bluetooth** domyślnie jest wyłączone. Włącza
+`PD10_BT_ENABLE=1`: ciągły most HCI wymagający weryfikacji na tablecie, bez UI
+parowania i bez obietnicy obsługi profili audio. W profilu `baseline` budowany
+jest wyłącznie historyczny obraz; nowe opcje nie dodają mu współczesnego radia.
+
+## Build lokalny
+
+Z repozytorium można odtworzyć samodzielny skrypt Manjaro:
 
 ```bash
 python3 tools/repack.py current --public
-bash dist/Patch-PD10-v32.4.3-unified-Manjaro.sh --self-test
-bash dist/Patch-PD10-v32.4.3-unified-Manjaro.sh /path/to/completed-v30.11-build
+bash dist/Patch-PD10-v32.6-unified-Manjaro.sh --self-test
+bash dist/Patch-PD10-v32.6-unified-Manjaro.sh /sciezka/do/ukonczonej-bazy-v30.11
 ```
 
-A full cold build uses the same scripts as CI, as a regular user with Podman,
-Python, GCC, squashfs-tools and e2fsprogs installed:
+Gotowy załączony `Patch-PD10-v32.6-unified-Manjaro.sh` zawiera ten sam payload;
+można uruchomić go bez ręcznego rozpakowywania. Wyszukuje istniejącą bazę,
+używa lokalnego cache i nie prosi o ponowne połączenie z Androidem.
+Domyślnie buduje eMMC. Jeden Recovery:
+
+```bash
+PD10_IMAGE_MODE=recovery bash Patch-PD10-v32.6-unified-Manjaro.sh
+```
+
+Opcjonalny HCI: dodaj `PD10_BT_ENABLE=1`. Nie łącz tej opcji z historycznym
+jednorazowym testem `PD10_WMT_BT_TEST=1`.
+
+Zimny build od zera używa tych samych kroków co CI, jako zwykły użytkownik z
+Podmanem i wymaganymi narzędziami hosta:
 
 ```bash
 bash tools/ci-prepare.sh
 bash tools/ci-images.sh
 bash tools/ci-bootstrap.sh
 bash tools/ci-build.sh
-# Or build one self-contained recovery image using the same baseline:
+# Albo:
 bash tools/ci-recovery.sh
 ```
 
-The eMMC Actions artifact contains BOOTIMG (<=6 MiB) and SYSTEM (512 MiB),
-manifest, checksums, kernel config, diagnostics and build report. Recovery
-uses the original RECOVERY header and a single IMG <=6 MiB. Do not use Format All;
-keep original Recovery. Follow the generated INSTALL-PL.txt, verify whether
-SP Flash Tool uses linear or EMMC_USER-relative offsets, and verify readback.
+`--recover` kończy pakowanie wyłącznie kandydata v32.6. Stary `--repair-boot`
+nie potrafi wstawić poprawionego hosta MMC do wcześniej skompilowanego kernela,
+więc w aktualnym skrypcie jest odrzucany z wyjaśnieniem. Jego oryginały pozostają
+w historii. Nie należy przenosić dawnych stałych adresów do nowego stage0.
 
-## Repository structure
+## Faktyczny stan sprzętu
 
-- `current/`: editable latest source and wrapper template.
-- `history/`: extracted source snapshots and wrappers, not fabricated Git commits.
-- `ports-archive/`: source-only copies of available earlier port archives.
-- `build-assets/`: exact non-personal build inputs with provenance and hashes.
-- `tools/`: deterministic wrapper repack, CI bootstrap and cache integration.
-- `docs/`: project rules, source inventory, board map and status.
+Testy regresji kodu i pakowania przechodzą lokalnie. **Nie wykonano tutaj
+nowego builda ARM 5.19 ani uruchomienia v32.6 na PD10.** Stary udany build
+modułu WLAN nie oznacza potwierdzonego WPA2/IP; dostarczone logi nie pokazują
+udanego parowania Bluetooth ani renderowania SGX.
 
-To reconstruct a historical standalone script with all original local evidence,
-use `python3 tools/repack.py history/<snapshot> --assets /path/to/private/assets`.
-The companion backup retains original scripts, additional binary inputs, logs
-and evidence. Raw diagnostics and factory/device-specific calibration are not
-committed automatically. Original historical snapshots are not modified; current
-Kconfig regression test was updated for the existing v32.4 isolated config path,
-and the shared builder now supports `PD10_IMAGE_MODE=recovery`.
+Odczyt SD/FAT i testy G2D COPY/BLEND mają dowody w wcześniejszych logach.
+CRC eMMC przy większej szerokości/DMA pozostaje nierozstrzygnięte. SGX531
+wymaga portu Services/SoC glue i zgodnych bibliotek EGL/GLES; samo G2D,
+`insmod` lub obecność bibliotek nie jest dowodem 3D. Dostępne capture audio
+nie zawierają aktywnego DL1, więc domyślny build używa diagnostyki audio.
+Kamery, M4U/multimedia, pełny PMIC/fuel gauge i zarządzanie energią mają
+jawnie opisane braki w rejestrze sterowników.
 
-Local Recovery build on Manjaro: `PD10_IMAGE_MODE=recovery bash dist/Patch-PD10-v32.4.3-unified-Manjaro.sh /path/to/completed-v30.11-build`.
+Instrukcja wynikowego obrazu opisuje wybór partycji według oryginalnego
+scatter. **Adres liniowy scatter nie jest surowym adresem USER.** Nie używaj
+Format All; sprawdź wygenerowane sumy i odczyt zwrotny zapisanej partycji.
 
-## Known limitations — NOT a certified release
+## Źródła i import
 
-v32.2 ARM compiled and was packaged, but real normal boot stopped at SYSTEM
-mount. v32.4.3 attempts a BOOT-only embedded-initramfs correction without
-rebuilding ARM; its hardware result remains unknown. eMMC write support,
-faster clocks, USB high-speed and WLAN association are experimental. Native
-speaker output, continuous Bluetooth HCI/STP, GPU/IOMMU, cameras, hardware
-multimedia codecs and power management remain incomplete. CI does not emulate
-or validate physical MT6575 hardware. CI uses diagnostic-only audio rather than
-inventing or exposing a stock audio profile.
+- `current/`: edytowalny kod v32.6 i wrapper.
+- `history/`: 49 zachowanych historycznych snapshotów; to odzyskane źródła,
+  a nie odtworzona z pamięci historia commitów.
+- `ports-archive/`: źródła wcześniejszych dostępnych archiwów.
+- `build-assets/`: wymagane firmware/config MT6620 i szablon obrazu z hashami.
+- `tools/`: repack, Actions/cache i walidacja.
+- `docs/`: audyty, inwentarz i instrukcje projektu.
 
-Pinned upstream kernel: arzam16/linux-mt6577
-`9f81a055d2ba4b3d8d99e91f4cf8d2a0ba3c40ce`.
-Pinned MT6620 vendor source: MediaTek-Connectivity/mt6620
-`ebc1b2bf704c79438b277c673d411fc6258be6a6`.
-The full upstream trees are fetched at those revisions; they are not duplicated
-in Git. Retain the source-specific license notices; see build-assets/README.md.
+ZIP towarzyszący zachowuje także oryginalne skrypty, pełne wcześniejsze ZIP-y,
+logi i dane stock w osobnym `private/`. Skrypt Termux publikuje tylko `repo/`,
+a pozostałą część przenosi do `~/Mtk-backups/`. Tworzy publiczne `rocky57/Mtk`
+lub aktualizuje istniejące `main`; zachowuje historię i nie używa force-push.
 
-## Import and licensing
+Pełne drzewa upstream są pobierane podczas builda w przypiętych rewizjach:
 
-The companion ZIP preserves original wrappers, older ports and diagnostic logs
-in a separate `private/` directory. Only `repo/` is pushed by the Termux script.
-The public build assets are a previously generated v05 template and five
-stock MT6620 firmware/config files necessary for the current autonomous
-build; no device-specific NVRAM or calibration is included. Redistribution
-rights for these stock firmware files have not been independently established.
-Verify rights before publishing. See `build-assets/README.md`.
+- kernel `arzam16/linux-mt6577@9f81a055d2ba4b3d8d99e91f4cf8d2a0ba3c40ce`;
+- MT6620 `MediaTek-Connectivity/mt6620@ebc1b2bf704c79438b277c673d411fc6258be6a6`.
 
-This initial CI integration was locally checked for shell syntax, YAML
-structure, wrapper reconstruction, cache separation, MTK header and artifact
-routing. No actual fresh GitHub-hosted ARM build or hardware boot was run here.
+Nie są dublowane w ZIP-ie. Zachowano oryginalne noty licencyjne; pochodzenie
+pięciu plików firmware/config i ograniczenia ustalenia ich praw redystrybucji
+opisuje `build-assets/README.md`. Device-specific NVRAM, klucze i surowe logi
+pozostają poza automatycznym pushem. Dokładne dostępne i brakujące archiwa:
+`docs/inventory.tsv` oraz `docs/IMPORT-STATUS.md`.

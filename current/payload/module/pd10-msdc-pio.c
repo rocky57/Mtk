@@ -287,6 +287,9 @@ fail:
 }
 static int response_type(struct mmc_command *c)
 {
+ /* CMD7 selection uses the controller's R1B encoding in the vendor
+  * driver even when the MMC core requests plain R1. */
+ if(c->opcode==MMC_SELECT_CARD)return c->arg?7:0;
  if (!(c->flags&MMC_RSP_PRESENT)) return 0;
  if (c->flags&MMC_RSP_136) return 2;
  if (c->flags&MMC_RSP_BUSY) return 7;
@@ -335,6 +338,10 @@ static int pio_transfer(struct pd10_host *h,struct mmc_data *d)
    /* Open-ended CMD18 may remain busy until explicit CMD12. */
    if(d->blocks==1&&readl_poll_timeout(h->base+STS,v,!(v&BIT(0)),50,1000000))return -ETIMEDOUT;
    if(write && readl_poll_timeout(h->base+PS,v,v&BIT(16),100,3000000))return -ETIMEDOUT;
+   /* The first status sample preceded FIFO drain and the idle waits. */
+   st=rd(h,INT);
+   if(st&DATTO)return -ETIMEDOUT;
+   if(st&DATCRC)return -EILSEQ;
    if(write)dev_info_ratelimited(mmc_dev(h->mmc),"MSDC1 PIO write done bytes=%u PS=%08x\n",pos,rd(h,PS));
    return 0;
   }
@@ -414,10 +421,14 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
   rc=pio_transfer(h,d);
   if(!rc && !(d->flags&MMC_DATA_WRITE) && sg_copy_from_buffer(d->sg,d->sg_len,h->buf,n)!=n) rc=-EIO;
   d->error=rc; d->bytes_xfered=rc?0:n;
-  if(rc) { dev_err_ratelimited(mmc_dev(h->mmc),"CMD%u PIO failed %d INT=%08x STS=%08x\n",c->opcode,rc,rd(h,INT),rd(h,STS)); if(c->opcode!=MMC_READ_MULTIPLE_BLOCK)recover_host(h); }
+  if(rc) { dev_err_ratelimited(mmc_dev(h->mmc),"CMD%u PIO failed %d arg=%08x blocks=%u blksz=%u INT=%08x STS=%08x FIFO=%08x\n",c->opcode,rc,c->arg,d->blocks,d->blksz,rd(h,INT),rd(h,STS),rd(h,FIFO)); if(c->opcode!=MMC_READ_MULTIPLE_BLOCK)recover_host(h); }
   return 0; /* command itself succeeded; data error reported separately */
  }
- if(resp==7) return readl_poll_timeout(h->base+STS,v,!(v&BIT(0)),50,1000000);
+ if(resp==7){
+  rc=readl_poll_timeout(h->base+STS,v,!(v&BIT(0)),50,1000000);
+  if(!rc)rc=readl_poll_timeout(h->base+PS,v,v&BIT(16),50,1000000);
+  return rc;
+ }
  return 0;
 }
 /* Qualify faster legacy SDR reads using the same single sector, before
@@ -521,6 +532,8 @@ static int pd10_get_cd(struct mmc_host *mmc)
  /* Stock PD10 msdc_tasklet_card c0335b68..c0335b70: invert PS[1]. */
  return READ_ONCE(force_scan)?1:!(ps&BIT(1));
 }
+static int pd10_card_busy(struct mmc_host *mmc)
+{ struct pd10_host *h=mmc_priv(mmc);return !(rd(h,PS)&BIT(16)); }
 /* Read-only live diagnostic. No raw-register write interface. */
 static ssize_t sd_status_show(struct device *dev,struct device_attribute *attr,char *buf)
 {
@@ -533,7 +546,7 @@ static ssize_t sd_status_show(struct device *dev,struct device_attribute *attr,c
 }
 static DEVICE_ATTR_RO(sd_status);
 static int pd10_get_ro(struct mmc_host *mmc) { return 0; } /* writes gated in exec_cmd after marker */
-static const struct mmc_host_ops ops={.request=pd10_request,.set_ios=pd10_set_ios,.get_cd=pd10_get_cd,.get_ro=pd10_get_ro,.multi_io_quirk=pd10_read_quirk};
+static const struct mmc_host_ops ops={.request=pd10_request,.set_ios=pd10_set_ios,.get_cd=pd10_get_cd,.get_ro=pd10_get_ro,.multi_io_quirk=pd10_read_quirk,.card_busy=pd10_card_busy};
 static void pd10_clock_release(void *data)
 { clk_disable_unprepare(data); }
 static int pd10_probe(struct platform_device *pdev)

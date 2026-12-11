@@ -1,10 +1,11 @@
-PD10 / MT6575 / yecon75_tb_ics - eksperymentalny TabletOS Nano v32.4 Recovery
-Jeden obraz recovery-pd10-nano-v32.4-home-EXPERIMENTAL.img (maks. 6291456 B).
+PD10 / MT6575 / yecon75_tb_ics - eksperymentalny TabletOS Nano v32.6 Recovery
+Jeden obraz recovery-pd10-nano-v32.6-home-EXPERIMENTAL.img (maks. 6291456 B).
 Nie wymaga SYSTEM ani BOOTIMG. System i ustawienia w RAM, nie zapisuje wewnetrznego eMMC.
 Sprawdz SHA256SUMS. Nie flashuj obrazu wiekszego niz 6 MiB.
 Uzyj oryginalnego scattera dla tego konkretnego PD10, zaznacz TYLKO RECOVERY,
-lub Write Memory z potwierdzonym przez readback trybem adresowania.
-Legacy Linear: 0x013E0000; wzgledny EMMC_USER: 0x00DE0000.
-Nie zamieniaj tych adresow. Nie uzywaj Format All ani Firmware Upgrade.
+Legacy Linear z oryginalnego scattera: 0x013E0000.
+Stare 0x00DE0000 bylo adresem wzgledem MBR, NIE surowym adresem EMMC_USER.
+Nie uzywaj starej kolumny EMMC_USER ani nie zgaduj stalego przesuniecia.
+Nie uzywaj Format All ani Firmware Upgrade.
 Przed zapisem zachowaj kopie poprzedniego Recovery. Start w trybie Recovery.
 CI weryfikuje budowe i format; nie potwierdza dzialania sprzetu.

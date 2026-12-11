@@ -20,11 +20,11 @@ CONFIG_INTERNAL_LIBTOMMATH=y
 CONFIG_NO_EAP=y
 CONFIG_NO_CONFIG_WRITE=y
 CONF
-# Enable nl80211 in the same tiny static binary if ARM libnl static libraries exist.
+# The native MT6620 port exposes cfg80211 only. A WEXT-only build cannot
+# control it; fail while building instead of publishing an unusable image.
 lib=/usr/lib/arm-linux-gnueabihf
-if [[ -s "$lib/libnl-3.a" && -s "$lib/libnl-genl-3.a" && -d /usr/include/libnl3 ]]; then
- printf 'CONFIG_DRIVER_NL80211=y\nCONFIG_LIBNL32=y\nCFLAGS += -I/usr/include/libnl3\n' >> .config
-fi
+[[ -s "$lib/libnl-3.a" && -s "$lib/libnl-genl-3.a" && -d /usr/include/libnl3 ]] || { echo 'Native MT6620 requires ARM libnl-3/libnl-genl static libraries for nl80211' >&2; exit 1; }
+printf 'CONFIG_DRIVER_NL80211=y\nCONFIG_LIBNL32=y\nCFLAGS += -I/usr/include/libnl3\n' >> .config
 cat >> .config <<'CONF'
 CFLAGS += -Os -ffunction-sections -fdata-sections
 LDFLAGS += -static -Wl,--gc-sections

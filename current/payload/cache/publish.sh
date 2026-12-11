@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 [[ $# == 3 ]] || { echo 'Usage: publish.sh WORK VERSION LOG' >&2; exit 2; }
 work=$1 version=$2 log=$3
-case "$version" in 32.2|32.3|32.4) ;; *) exit 2;; esac
+case "$version" in 32.6) ;; *) exit 2;; esac
 p=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 candidate="$work/out-v$version-candidate"; dest="$work/out-v$version-unified"
 boot="boot-pd10-nano-v$version-EXPERIMENTAL.img"; system="system-pd10-nano-v$version.img"

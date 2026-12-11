@@ -3,6 +3,7 @@
 import json, hashlib, subprocess, tempfile, os, sys, importlib.util, shutil
 from pathlib import Path
 r=Path(__file__).resolve().parents[1];p=r/'current/payload'
+subprocess.run([sys.executable,str(r/'tools/test-import.py')],check=True)
 for f in (r/'tools').glob('*.sh'):subprocess.run(['bash','-n',str(f)],check=True)
 for f in ('build-pd10.yml','build-recovery.yml'):
  s=(r/'.github/workflows'/f).read_text()
@@ -11,7 +12,7 @@ for f in ('build-pd10.yml','build-recovery.yml'):
  assert 'steps.cache-ready.outputs.ready' in s and 'cancel-in-progress: false' in s
 rec=(r/'.github/workflows/build-recovery.yml').read_text();normal=(r/'.github/workflows/build-pd10.yml').read_text()
 assert 'recovery-artifact/*.img' in rec and 'PD10_IMAGE_MODE: recovery' in rec and '.pd10-recovery-cache-*' in rec
-assert '.pd10-v32-cache-*' in normal and 'out-v32.4-unified/' in normal
+assert '.pd10-v32-cache-*' in normal and 'out-v32.6-unified/' in normal
 for a in json.loads((r/'build-assets/manifest.json').read_text()):
  data=(r/'build-assets'/a['sha256']).read_bytes();assert len(data)==a['size'] and hashlib.sha256(data).hexdigest()==a['sha256']
 # Exercise real verifier and the CI Recovery artifact staging with the actual

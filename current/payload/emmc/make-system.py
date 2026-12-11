@@ -3,14 +3,15 @@
 import hashlib, os, stat, struct, subprocess, sys, tempfile, uuid
 from pathlib import Path, PurePosixPath
 CAP = 0x20000000
-OFFSET = 0x02ee4000
+# Stock-MBR-relative offset, never a raw EMMC_USER write address.
+STOCK_MBR_RELATIVE_OFFSET = 0x02ee4000
 SQUASH_LIMIT = 128 * 1024**2
 SCRATCH_SIZE = 1024**2
 STATE_OFFSET = SQUASH_LIMIT + SCRATCH_SIZE
 STATE_SIZE = CAP - STATE_OFFSET
 assert STATE_SIZE == 383 * 1024**2
-SYSTEM = 'system-pd10-nano-v32.4.img'
-BOOT = 'boot-pd10-nano-v32.4-EXPERIMENTAL.img'
+SYSTEM = 'system-pd10-nano-v32.6.img'
+BOOT = 'boot-pd10-nano-v32.6-EXPERIMENTAL.img'
 
 def check(ok, msg):
     if not ok: raise ValueError(msg)
@@ -185,8 +186,8 @@ def combine(squash, state, combined, marker):
         f.seek(STATE_OFFSET+1024);check_state_header(f.read(1024),marker)
     return n
 
-def pack(stage, version='32.4'):
-    check(version in ('32.2','32.3','32.4'),'unsupported candidate version')
+def pack(stage, version='32.6'):
+    check(version == '32.6','v32.6 requires the corrected MMC host, not a historical ARM candidate')
     SYSTEM=f'system-pd10-nano-v{version}.img'
     BOOT=f'boot-pd10-nano-v{version}-EXPERIMENTAL.img' 
     data=(stage/'system-rootfs.cpio').read_bytes()
@@ -205,12 +206,13 @@ def pack(stage, version='32.4'):
         state=Path(tmp)/'state.ext4';make_state(state,marker)
         combined=Path(tmp)/SYSTEM;combine(image,state,combined,marker)
         os.replace(combined,stage/SYSTEM)
-    (stage/'FLASH-LAYOUT.tsv').write_text('partition\tfile\tlegacy_linear_hex\temmc_user_relative_hex\tmax_bytes\tactual_bytes\n'+
-        f'ANDROID\t{SYSTEM}\t0x034E4000\t0x02EE4000\t{CAP}\t{CAP}\n'+
-        f'BOOTIMG\t{BOOT}\t0x00DE0000\t0x007E0000\t6291456\t{(stage/BOOT).stat().st_size}\n')
+    # Raw USER mapping requires the tablet's EXT_CSD, not a guessed constant.
+    (stage/'FLASH-LAYOUT.tsv').write_text('partition\tfile\tlegacy_linear_hex\tmax_bytes\tactual_bytes\n'+
+        f'ANDROID\t{SYSTEM}\t0x034E4000\t{CAP}\t{CAP}\n'+
+        f'BOOTIMG\t{BOOT}\t0x00DE0000\t6291456\t{(stage/BOOT).stat().st_size}\n')
     print(f'PASS: full immutable SYSTEM verified: {n}/{SQUASH_LIMIT} bytes; 1 MiB scratch; {STATE_SIZE} bytes ext4 state; full raw image {CAP} bytes')
     print('PASS: BOOTIMG + SYSTEM + state match exact archive id '+marker)
 
 if __name__=='__main__':
-    if len(sys.argv) not in (2,3):sys.exit('Usage: make-system.py CANDIDATE [32.2|32.3|32.4]')
-    pack(Path(sys.argv[1]),sys.argv[2] if len(sys.argv)==3 else '32.4')
+    if len(sys.argv) not in (2,3):sys.exit('Usage: make-system.py CANDIDATE [32.6]')
+    pack(Path(sys.argv[1]),sys.argv[2] if len(sys.argv)==3 else '32.6')

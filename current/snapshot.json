@@ -1,5 +1,5 @@
 {
-  "script": "Patch-PD10-v32.4.3-unified-Manjaro.sh",
+  "script": "Patch-PD10-v32.6-unified-Manjaro.sh",
   "original_sha256": "b40f08a106482d8dd0254c8b4fe4181c8055c87db4f755bf80741d827fa6744d",
   "original_payload_sha256": "cce93b8c37fe166489648d0791a8994dd58b891da64bb91f71ceb12a8dee0a53",
   "local_assets": [
@@ -46,5 +46,11 @@
       "mode": 420
     }
   ],
-  "source_files": 152
+  "source_files": 164,
+  "derived_from": [
+    "v32.4.3 (current with Recovery CI)",
+    "v32.5 diagnostics reviewed"
+  ],
+  "original_script": "Patch-PD10-v32.4.3-unified-Manjaro.sh",
+  "snapshot_kind": "derived editable source; original hashes refer to v32.4.3 only"
 }

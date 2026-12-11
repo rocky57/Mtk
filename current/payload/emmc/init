@@ -2,7 +2,7 @@
 # Minimal PD10 stage0: immutable SYSTEM, bounded verified persistent state.
 export PATH=/bin:/sbin
 BB=/bin/busybox
-log(){ printf 'PD10 v32.3 stage0: %s\n' "$*" >&2; [ ! -c /dev/kmsg ] || printf '<5>PD10 v32.3 stage0: %s\n' "$*" >/dev/kmsg; }
+log(){ printf 'PD10 v32.6 stage0: %s\n' "$*" >&2; [ ! -c /dev/kmsg ] || printf '<5>PD10 v32.6 stage0: %s\n' "$*" >/dev/kmsg; }
 loaded(){ [ -d "/sys/module/$($BB echo "$1" | $BB tr - _)" ]; }
 load(){ loaded "$1" && return 0; mod=$1;shift; $BB timeout -s KILL 30 $BB insmod "/lib/pd10/$mod.ko" "$@"; }
 stop(){
@@ -45,8 +45,11 @@ done
 [ -n "$disk" ] || stop 'verified eMMC did not enumerate'
 log "eMMC detected: $disk; verifying read of SYSTEM before writes"
 $BB blockdev --setro "$disk" || stop 'cannot set block device read-only'
-loop=$(/bin/pd10-stage attach "$disk") || stop 'wrong/missing SYSTEM image or loop setup failed'
-$BB mount -t squashfs -o ro "$loop" /pd10-lower || stop 'cannot mount SYSTEM SquashFS'
+loop=$(/bin/pd10-stage attach "$disk" 2>/pd10-attach.err) ||
+ stop "SYSTEM attach failed: $($BB cat /pd10-attach.err)"
+$BB cat /pd10-attach.err >&2
+$BB mount -t squashfs -o ro "$loop" /pd10-lower 2>/pd10-mount.err ||
+ stop "SYSTEM mount failed: $($BB cat /pd10-mount.err)"
 [ -r /pd10-lower/etc/pd10-system-id ] && $BB cmp /pd10-lower/etc/pd10-system-id /pd10-system-id || stop 'BOOT and SYSTEM are from different builds'
 [ -x /pd10-lower/init ] && [ -x /pd10-lower/bin/busybox ] || stop 'SYSTEM missing init/busybox'
 # Root image identity verified before enabling any physical write.

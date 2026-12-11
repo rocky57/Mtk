@@ -22,7 +22,16 @@ find_wlan() {
     done
     return 1
 }
-backend() { if [ -d "$SYS/class/net/$1/phy80211" ] && [ "$("$BB" cat "$BACKENDS" 2>/dev/null)" = nl80211,wext ]; then printf '%s\n' 'nl80211,wext'; else printf '%s\n' 'wext'; fi; }
+backend() {
+    if [ -d "$SYS/class/net/$1/phy80211" ]; then
+        case "$("$BB" cat "$BACKENDS" 2>/dev/null)" in
+            nl80211|nl80211,wext) printf '%s\n' nl80211;;
+            *) return 1;;
+        esac
+    else
+        printf '%s\n' wext
+    fi
+}
 # Only this worker runs DHCP on the selected interface. No global process kills.
 stop_child() {
     [ -n "$1" ] || return 0
@@ -35,11 +44,12 @@ stop_child() {
 clear_lease() { interface="$iface" "$BB" sh "$DHCP" deconfig >/dev/null 2>&1 || :; }
 run_iface() {
     iface=$1; wpid=''; dpid=''; connected=0
+    driver=$(backend "$iface") || { log "WLAN $iface: nl80211 backend missing; rebuild WLAN toolchain"; return 1; }
     cleanup() { stop_child "$dpid"; stop_child "$wpid"; clear_lease; "$BB" ip link set dev "$iface" down 2>/dev/null || :; }
     trap 'cleanup; exit 0' INT TERM HUP
     "$BB" ip link set dev "$iface" up || { log 'WLAN link-up failed'; return 1; }
     # Foreground process with a private control socket. Never use -K/-dd.
-    "$WPA" -i "$iface" -D "$(backend "$iface")" -c "$RUN/wpa.conf" >/dev/null 2>&1 & wpid=$!
+    "$WPA" -i "$iface" -D "$driver" -c "$RUN/wpa.conf" >/dev/null 2>&1 & wpid=$!
     log "WLAN $iface: service starting"
     while kill -0 "$wpid" 2>/dev/null && [ -d "$SYS/class/net/$iface" ]; do
         state=$("$BB" timeout 4 "$CLI" -p "$CTRL" -i "$iface" status 2>/dev/null | "$BB" sed -n 's/^wpa_state=//p')

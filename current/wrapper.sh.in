@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# TabletOS Nano PD10 v32.4.3-unified (embedded BOOT-only rescue hotfix; v32.4 target) - persistent eMMC SYSTEM and normal BOOTIMG builder; experimental features enabled, no automatic flashing.
+# TabletOS Nano PD10 v32.6-unified (EXT_CSD address mapping, storage recovery and radio runtime) - persistent eMMC SYSTEM and normal BOOTIMG builder; experimental features enabled, no automatic flashing.
 set -Eeuo pipefail
 umask 077
-usage() { echo 'Usage: bash Patch-PD10-v32.4.3-unified-Manjaro.sh [completed-v30.11-build-directory | --recover | --repair-boot | --self-test]'; }
+usage() { echo 'Usage: bash Patch-PD10-v32.6-unified-Manjaro.sh [completed-v30.11-build-directory | --recover | --repair-boot | --self-test]'; }
 [[ $# -le 1 ]] || { usage; exit 2; }
-case ${1:-} in --help|-h) usage; echo '--repair-boot uses a verified published v32.2 pair to create a read-only embedded-initramfs BOOTIMG repair without compiling; PD10_REPAIR_VERSION=32.3 or 32.4 selects another exact pair. --recover finishes the newest existing v32.2/v32.3/v32.4 ARM candidate without recompiling. Outputs BOOTIMG and raw SYSTEM SquashFS + journaled ext4 (512 MiB partition); preserves existing Recovery. Audio defaults to auto: use verified existing profile, otherwise diagnostic-only; no ADB during default build. PD10_AUDIO_NATIVE=1 requires an existing valid profile. Defaults: WMT UART, SDIO DMA and BMA250 active; eMMC 1-bit PIO, qualified faster reads, USB high-speed (experimental). Explicit experimental eMMC overrides: PD10_EMMC_WIDE=1, PD10_EMMC_DMA=1. PD10_WMT_UART=0, PD10_MSDC_DMA=0 or PD10_BMA_ACTIVE=0 disable those features. Optional: PD10_WMT_BT_TEST=1 (requires WMT), PD10_USB_SPEED=full (fallback), PD10_STOCK_AUDIO=/path/to/active-capture, PD10_AUDIO_NATIVE=0 (no native audio), PD10_MT6620_SOURCE=/path/to/pinned-git-repo, PD10_WIFI_NVRAM=/path/to/stock-WIFI'; exit 0;; esac
+case ${1:-} in --help|-h) usage; echo 'PD10 v32.6: builds the current kernel and runtime with verified EXT_CSD eMMC mapping. PD10_IMAGE_MODE=recovery produces one RAM Recovery image; emmc produces BOOTIMG + SYSTEM. --recover finishes only a v32.6 ARM candidate. Historical BOOT-only rescue cannot fix the old host geometry and is retained in history. Existing Podman/Kbuild cache is reused. Optional PD10_BT_ENABLE=1 enables the experimental continuous STP/HCI transport. No automatic flash.'; exit 0;; esac
 export PD10_IMAGE_MODE=${PD10_IMAGE_MODE:-emmc}
 case "$PD10_IMAGE_MODE" in emmc|recovery) ;; *) echo 'PD10_IMAGE_MODE must be emmc or recovery' >&2; exit 2;; esac
 wdt=${PD10_WDT_ENABLE:-0}
@@ -16,6 +16,10 @@ dma=${PD10_MSDC_DMA:-1}; bma=${PD10_BMA_ACTIVE:-1}
 [[ "$dma" == 0 || "$dma" == 1 ]] || { echo 'PD10_MSDC_DMA must be 0 or 1' >&2; exit 2; }
 [[ "$bma" == 0 || "$bma" == 1 ]] || { echo 'PD10_BMA_ACTIVE must be 0 or 1' >&2; exit 2; }
 wmt=${PD10_WMT_UART:-1}; wide=${PD10_EMMC_WIDE:-0}; emmc_dma=${PD10_EMMC_DMA:-0}; bt=${PD10_WMT_BT_TEST:-0}
+export PD10_BT_ENABLE=${PD10_BT_ENABLE:-0}
+[[ "$PD10_BT_ENABLE" == 0 || "$PD10_BT_ENABLE" == 1 ]] || { echo 'PD10_BT_ENABLE must be 0 or 1' >&2; exit 2; }
+[[ "$PD10_BT_ENABLE" == 0 || "$wmt" == 1 ]] || { echo 'BT HCI requires WMT UART' >&2; exit 2; }
+[[ "$PD10_BT_ENABLE" == 0 || "$bt" == 0 ]] || { echo 'Choose continuous BT HCI or legacy one-shot BT test, not both' >&2; exit 2; }
 for opt in wmt wide bt emmc_dma; do [[ "${!opt}" == 0 || "${!opt}" == 1 ]] || { echo "$opt must be 0 or 1" >&2; exit 2; }; done
 [[ "$bt" == 0 || "$wmt" == 1 ]] || { echo 'BT HCI test requires PD10_WMT_UART=1' >&2; exit 2; }
 audio_native=${PD10_AUDIO_NATIVE:-auto}; wlan_native=1
@@ -28,12 +32,11 @@ printf '%s  %s\n' '__MTK_PAYLOAD_SHA256__' "$tmp/payload.tar.gz" | sha256sum -c 
 mkdir "$tmp/payload"; tar -xzf "$tmp/payload.tar.gz" -C "$tmp/payload"
 payload=$tmp/payload
 if [[ ${1:-} == --repair-boot ]]; then
- [[ $(id -u) != 0 ]] || { echo 'Run as regular user, not root.' >&2; exit 1; }
- python3 "$payload/emmc/embedfix.py" "$PWD"
- exit $?
+ echo 'v32.6 requires the corrected MMC host and its EXT_CSD layout API. The old BOOT-only rewrite cannot install them. Run this script normally to build v32.6; historical rescue source remains in history.' >&2
+ exit 2
 fi
 if [[ ${1:-} == --self-test ]]; then
- python3 "$payload/emmc/test-embedfix.py"; python3 "$payload/emmc/test-bootfix.py"; python3 "$payload/emmc/test-extract-mode.py"; python3 "$payload/cache/test-cache.py"; python3 "$payload/storage/test-storage.py"; python3 "$payload/emmc/test-log-regression.py"; python3 "$payload/emmc/test-emmc.py"; sh -n "$payload/emmc/init"; python3 "$payload/image/test-image.py"; python3 "$payload/image/test-recovery-mode.py"; python3 "$payload/test.py"; python3 "$payload/network/test-wlan-toolchain.py"; python3 "$payload/native/test-resolve-audio.py"; bash -n "$payload/rebuild.sh"; sh -n "$payload/init"; sh -n "$payload/usb-storage.sh"; sh -n "$payload/media-worker.sh"; bash -n "$payload/Capture-PD10-Stock-FullPort.sh"; bash -n "$payload/network/build-wifi.sh"; bash -n "$payload/network/kernel-network.sh"; sh -n "$payload/network/wifi-service.sh"; sh -n "$payload/network/dhcp-event.sh"
+ python3 "$payload/radio/test-stp-runtime.py"; python3 "$payload/network/mt6620/test-connect.py"; python3 "$payload/storage/test-msdc-protocol.py"; python3 "$payload/gpu/test-driver-status.py"; python3 "$payload/gpu/check-driver-manifest.py"; python3 "$payload/emmc/test-extract-mode.py"; python3 "$payload/cache/test-cache.py"; python3 "$payload/storage/test-storage.py"; python3 "$payload/emmc/test-log-regression.py"; python3 "$payload/emmc/test-emmc.py"; sh -n "$payload/emmc/init"; python3 "$payload/image/test-image.py"; python3 "$payload/image/test-recovery-mode.py"; python3 "$payload/test.py"; python3 "$payload/network/test-wlan-toolchain.py"; python3 "$payload/native/test-resolve-audio.py"; bash -n "$payload/rebuild.sh"; sh -n "$payload/init"; sh -n "$payload/usb-storage.sh"; sh -n "$payload/media-worker.sh"; bash -n "$payload/Capture-PD10-Stock-FullPort.sh"; bash -n "$payload/network/build-wifi.sh"; bash -n "$payload/network/kernel-network.sh"; sh -n "$payload/network/wifi-service.sh"; sh -n "$payload/network/dhcp-event.sh"
  bash -n "$payload/native/Capture-Active-Audio.sh"; python3 "$payload/network/mt6620/test-port.py"; python3 "$payload/network/test-kconfig.py"
  python3 - "$tmp" <<'PD10_LOCK_TEST'
 import os, pathlib, subprocess, sys
@@ -62,12 +65,12 @@ PD10_LOCK_TEST
  echo 'PASS: embedded payload integrity, unified build tests and syntax; not a target ARM build.'; exit 0
 fi
 # This script only builds local experimental images; never flashes it.
-printf '%s\n' 'PD10 v32.4.3 DEV (embedded BOOT-only rescue mode, v32.4 target): separate BOOTIMG and persistent eMMC SYSTEM; no automatic flashing.' "WMT=$wmt eMMC-wide=$wide eMMC-DMA=$emmc_dma SDIO-DMA=$dma BMA250=$bma USB=$usb_speed BT-test=$bt" >&2
+printf '%s\n' "PD10 v32.6 DEV: mode=$PD10_IMAGE_MODE, EXT_CSD mapping and protocol fixes; no automatic flashing." "WMT=$wmt eMMC-wide=$wide eMMC-DMA=$emmc_dma SDIO-DMA=$dma BMA250=$bma USB=$usb_speed BT-HCI=$PD10_BT_ENABLE BT-test=$bt" >&2
 if [[ $(id -u) == 0 ]]; then echo 'Run as regular user, not sudo/root.' >&2; exit 1; fi
 recover=0; [[ ${1:-} != --recover ]] || recover=1
 find_candidate_version() {
  local v best='' stamp newest=-1
- for v in 32.2 32.3 32.4; do
+ for v in 32.6; do
   local d="$1/out-v$v-candidate"
   if [[ -s "$d/SHA256SUMS" && -s "$d/boot-pd10-nano-v$v-EXPERIMENTAL.img" && -s "$d/system-rootfs.cpio" && -s "$d/system-id.txt" ]]; then
    stamp=$(stat -c %Y "$d/SHA256SUMS")
@@ -184,27 +187,27 @@ cache_key=$(cat "$kcache/identity")
 if [[ "$PD10_IMAGE_MODE" == recovery ]]; then cache_key="$cache_key-recovery"; fi
 jobs=${JOBS:-4}; [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || { echo 'JOBS must be a positive integer' >&2; exit 2; }
 printf '[PD10] 4/4: starting ARM kernel build (audio_native=%s, jobs=%s)\n' "$audio_native" "$jobs"
-build_log="$work/build-v32.4-unified.log"
-if [[ "$PD10_IMAGE_MODE" == recovery ]]; then build_log="$work/build-v32.4-recovery.log"; fi
+build_log="$work/build-v32.6-unified.log"
+if [[ "$PD10_IMAGE_MODE" == recovery ]]; then build_log="$work/build-v32.6-recovery.log"; fi
 printf '[PD10] log: %s\n' "$build_log"
 set +e
-podman run --rm --network none --volume "$work:/work:rw" --volume "$kcache/linux:/work/linux:rw" --workdir /work --env "PD10_IMAGE_MODE=$PD10_IMAGE_MODE" --env "PD10_CACHE_KEY=$cache_key" --env "JOBS=$jobs" --env "PD10_WDT_ENABLE=$wdt" --env "PD10_MSDC_DMA=$dma" --env "PD10_BMA_ACTIVE=$bma" --env "PD10_WMT_UART=$wmt" --env "PD10_EMMC_WIDE=$wide" --env "PD10_EMMC_DMA=$emmc_dma" --env "PD10_WMT_BT_TEST=$bt" --env "PD10_USB_SPEED=$usb_speed" --env "PD10_WLAN_STACK=$wlan" --env "PD10_AUDIO_NATIVE=$audio_native" --env "PD10_WLAN_NATIVE=$wlan_native" "$image" bash /work/patch-v31.2-unified/rebuild.sh 2>&1 | tee "$build_log"
+podman run --rm --network none --volume "$work:/work:rw" --volume "$kcache/linux:/work/linux:rw" --workdir /work --env "PD10_IMAGE_MODE=$PD10_IMAGE_MODE" --env "PD10_CACHE_KEY=$cache_key" --env "JOBS=$jobs" --env "PD10_WDT_ENABLE=$wdt" --env "PD10_MSDC_DMA=$dma" --env "PD10_BMA_ACTIVE=$bma" --env "PD10_WMT_UART=$wmt" --env "PD10_EMMC_WIDE=$wide" --env "PD10_EMMC_DMA=$emmc_dma" --env "PD10_WMT_BT_TEST=$bt" --env "PD10_BT_ENABLE=$PD10_BT_ENABLE" --env "PD10_USB_SPEED=$usb_speed" --env "PD10_WLAN_STACK=$wlan" --env "PD10_AUDIO_NATIVE=$audio_native" --env "PD10_WLAN_NATIVE=$wlan_native" "$image" bash /work/patch-v31.2-unified/rebuild.sh 2>&1 | tee "$build_log"
 statuses=("${PIPESTATUS[@]}"); set -e
 status=${statuses[0]}; if (( status == 0 && statuses[1] != 0 )); then status=${statuses[1]}; fi
 (( status == 0 )) || { echo "Failed; send $build_log. Prior published images retained." >&2; exit "$status"; }
 cmp "$work/linux/.config" "$work/out-v30.11/kernel.config"
 if [[ "$PD10_IMAGE_MODE" == recovery ]]; then
- out="$work/out-v32.4-recovery"
+ out="$work/out-v32.6-recovery"
  (cd "$out"; sha256sum -c SHA256SUMS)
- echo "RECOVERY: $out/recovery-pd10-nano-v32.4-home-EXPERIMENTAL.img"
+ echo "RECOVERY: $out/recovery-pd10-nano-v32.6-home-EXPERIMENTAL.img"
  echo 'Single self-contained RAM image; no SYSTEM required; internal eMMC write authorization remains disabled.'
  return 0
 fi
-bash "$p/cache/publish.sh" "$work" 32.4 "$build_log"
+bash "$p/cache/publish.sh" "$work" 32.6 "$build_log"
 echo "WMT UART=$wmt; eMMC SDR4/8=$wide; BT one-shot=$bt"
 echo "SDIO DMA=$dma; eMMC DMA=$emmc_dma; BMA250 wake/read/restore=$bma"
 echo "USB policy=$usb_speed; native audio=$audio_native; WLAN stack=$wlan; built WLAN module=$wlan_native"
-echo 'INCOMPLETE DEV: ARM build, BOOTIMG and SYSTEM extraction checks passed on this host; eMMC state writes experimental, runtime scratch readback required; WMT bootstrap and eMMC width experimental; missing continuous STP, GPU/IOMMU, codecs, camera, PM and other ports. Not a release.'
+echo 'INCOMPLETE DEV: ARM build, BOOTIMG and SYSTEM extraction checks passed on this host; eMMC state writes experimental, runtime scratch readback required; WMT bootstrap and eMMC width experimental; experimental continuous STP/HCI; missing SGX 3D, full multimedia, camera, PM and other ports. Not a release.'
 }
 export -f pd10_locked_build
 lock="$work/.pd10-patch.lock"

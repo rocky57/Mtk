@@ -1,0 +1,333 @@
+#!/bin/busybox sh
+# PD10 v30.11: RAM diagnostics before touching experimental hardware.
+export PATH=/bin:/sbin
+BB=/bin/busybox
+$BB mount -t proc proc /proc
+$BB mount -t sysfs sysfs /sys
+$BB mount -t devtmpfs devtmpfs /dev
+$BB mount -t tmpfs -o size=12m tmpfs /run
+$BB mkdir -p /run/pd10/previous /mnt/logcard
+LOG=/run/pd10
+note() {
+ printf 'PD10-v30.11: %s\n' "$*" >> "$LOG/stages.txt"
+ printf '<5>PD10-v30.11: %s\n' "$*" > /dev/kmsg
+ [ ! -c /dev/pmsg0 ] || printf 'PD10-v30.11: %s\n' "$*" > /dev/pmsg0
+}
+snap() {
+ name=$1
+ $BB dmesg > "$LOG/dmesg-$name.txt" 2>&1
+ for f in version cmdline iomem interrupts partitions meminfo filesystems mounts modules; do
+  $BB cat "/proc/$f" > "$LOG/$f-$name.txt" 2>&1
+ done
+ { $BB ls -l /sys/class/mmc_host /sys/block /sys/bus/platform/devices /sys/bus/i2c/devices /sys/class/regulator /sys/class/udc /sys/class/input /sys/class/tty/ttyGS0; 
+   for f in /sys/class/graphics/fb0/name /sys/class/graphics/fb0/bits_per_pixel /sys/class/graphics/fb0/stride /sys/class/graphics/fb0/virtual_size /sys/class/graphics/fb0/modes; do [ ! -r "$f" ] || { printf '%s\n' "$f"; $BB cat "$f"; }; done
+   for r in /sys/class/regulator/regulator*; do [ ! -d "$r" ] || { printf '%s\n' "$r"; for f in name microvolts state status; do [ ! -r "$r/$f" ] || $BB cat "$r/$f"; done; }; done
+   if [ -r /sys/kernel/debug/clk/clk_summary ]; then $BB cat /sys/kernel/debug/clk/clk_summary; fi
+ } > "$LOG/hardware-$name.txt" 2>&1
+}
+# Last screen shows the failure cause, not a second list of insmod successes.
+sd_live() {
+ for f in /sys/bus/platform/devices/c1230000.mmc/sd_status /sys/bus/platform/devices/c0005000.gpio/sd_pins; do
+  [ ! -r "$f" ] || $BB cat "$f"
+ done
+}
+watch_sd() {
+ prev=''; tick=0
+ printf '\nSD LIVE: insert/remove card; CD=0 present, CD=1 absent. No card writes in this monitor.\n' > /dev/tty0
+ while :; do
+  now=$(sd_live)
+  if [ "$now" != "$prev" ] || [ "$tick" -ge 5 ]; then
+   printf '%s\n' "$now" > /dev/tty0
+   if [ "$now" != "$prev" ]; then printf '%s\n' "$now" > "$LOG/sd-live.txt"; fi
+   prev=$now; tick=0
+  fi
+  tick=$((tick+1)); $BB sleep 2
+ done
+}
+screen_status() {
+ {
+  printf '\n=== PD10 v30.11 hardware status ===\n'
+  for item in /sys/bus/i2c/devices/0-0060 /sys/bus/i2c/devices/1-005d /sys/bus/platform/devices/c1260800.phy /sys/bus/platform/devices/c1230000.mmc; do
+   if [ -L "$item/driver" ]; then printf '%s: BOUND\n' "${item##*/}"; else printf '%s: NOT BOUND\n' "${item##*/}"; fi
+  done
+  sd_live
+  for b in /sys/bus/i2c/devices/0-0060/battery_status; do [ ! -r "$b" ] || { printf "Battery: "; $BB cat "$b"; }; done
+  printf 'SD: '; for card in /sys/block/mmcblk*; do [ ! -e "$card" ] || printf '%s ' "${card##*/}"; done; printf '\n'
+  [ ! -r "$LOG/usb-link.txt" ] || $BB cat "$LOG/usb-link.txt"
+  [ ! -r "$LOG/rtc.txt" ] || $BB cat "$LOG/rtc.txt"
+  [ ! -r "$LOG/rtc-raw.txt" ] || $BB cat "$LOG/rtc-raw.txt"
+  printf 'USB UDC: '; $BB ls /sys/class/udc 2>/dev/null
+  for udc in /sys/class/udc/*; do [ ! -r "$udc/state" ] || { printf 'USB state: '; $BB cat "$udc/state"; }; done
+  if [ -c /dev/ttyGS0 ]; then printf 'USB serial: ttyGS0 present\n'; else printf 'USB serial: not present\n'; fi
+  printf 'PMIC / SD / touch diagnostics:\n'
+  $BB dmesg | $BB grep -E 'PD10 PMIC.*(READY|live|selector|failed|timeout)|PD10 GT827|GT827 protocol|I2C transfer failed|pd10-gt827.*(error|failed)' | $BB tail -n 6
+  $BB dmesg | $BB grep -E 'MSDC1 CD (initial|before CMD0|after power)|MSDC1 stock profile|MSDC1 CARD RESPONSE' | $BB tail -n 6
+  $BB dmesg | $BB grep -E 'MSDC1 response diagnostic|SD CMD(8|55|41) (hardware error|OK)|mmc[0-9]+: new|pd10-msdc-pio.*(error|failed)' | $BB tail -n 6
+ } > "$LOG/screen-status.txt" 2>&1
+ if [ -c /dev/tty0 ]; then $BB cat "$LOG/screen-status.txt" > /dev/tty0; else $BB cat "$LOG/screen-status.txt" >&2; fi
+}
+start_home() {
+ case " $($BB cat /proc/cmdline) " in
+ *' pd10.mode=home-cpu '*|*' pd10.mode=home-g2d '*)
+   [ -c /dev/fb0 ] || return 0
+   note 'HOME: native framebuffer; touch and RAM-staged SD photos'
+   case " $($BB cat /proc/cmdline) " in *' pd10.mode=home-cpu '*) export NANO_CPU_ONLY=1;; esac
+   # RTC read by PID1; manual clock setting available in HOME. No NTP yet.
+   TZ='CET-1CEST,M3.5.0,M10.5.0/3' /bin/nano-home 2>> "$LOG/home.txt" || note 'HOME renderer exited; back to console'
+   ;;
+ esac
+}
+idle() {
+ note "STOP: $*; RAM/UART diagnostics available; no automatic reset on failure"
+ snap failure
+ $BB cat "$LOG/stages.txt" "$LOG/dmesg-failure.txt" >&2
+ screen_status
+ case " $($BB cat /proc/cmdline) " in
+ *' pd10.mode=home-cpu '*|*' pd10.mode=home-g2d '*) start_home;;
+ *) if [ -c /dev/tty0 ] && [ -r /sys/bus/platform/devices/c1230000.mmc/sd_status ]; then watch_sd; fi;;
+ esac
+ # PID1 must remain alive; if a serial console is connected, allow inspection.
+ while :; do
+  if [ -c /dev/ttyS3 ]; then $BB sh </dev/ttyS3 >/dev/ttyS3 2>&1; fi
+  $BB sleep 5
+ done
+}
+$BB mount -t pstore pstore /sys/fs/pstore 2>/dev/null || :
+$BB mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null || :
+for f in /sys/fs/pstore/*; do [ ! -f "$f" ] || $BB cp "$f" "$LOG/previous/"; done
+note 'PID1 started before experimental modules'
+snap start
+case " $($BB cat /proc/cmdline) " in
+ *' pd10.mode=safe '*)
+ note 'SAFE boot: no experimental modules loaded; reboot after 15s'
+ $BB cat "$LOG/stages.txt" >&2; $BB sleep 15; $BB reboot -f; idle 'safe reboot returned';;
+esac
+load() {
+ note "LOAD $1"
+ if ! $BB timeout -s KILL 20 $BB insmod "/lib/pd10/$1.ko" >> "$LOG/module-load.txt" 2>&1; then note "FAILED: module $1"; snap "$1-failed"; return 1; fi
+ note "MODULE $1 loaded; inspect device binding in snapshot"
+ snap "$1"
+}
+# USB status and read-only serial output are separate from PID1 and SD.
+# Publish status from sysfs to RAM, never expose a shell or storage over USB.
+USB_LINK=/sys/bus/platform/devices/c1210000.usb/usb_link
+usb_state() {
+ for udc in /sys/class/udc/*; do
+  [ ! -r "$udc/state" ] || { $BB cat "$udc/state"; return; }
+ done
+ printf 'no udc\n'
+}
+usb_status_worker() {
+ while :; do
+  state=$(usb_state); link=''
+  if [ -r "$USB_LINK" ]; then link=$($BB cat "$USB_LINK" 2>/dev/null); fi
+  case "$state" in
+   configured) label='CONNECTED';;
+   suspended) label='SUSPENDED';;
+   default|address|powered|attached|reconnecting) label='ENUMERATING';;
+   'no udc') label='NO UDC';;
+   *) case "$link" in
+       *'READY=1 VBUS=3 DEVICE=0 '*) label='ROLE ERROR';;
+       *'READY=1 VBUS=3 DEVICE=1 '*) label='WAIT HOST';;
+       *'READY=1 VBUS='*) label='NO VALID VBUS';;
+       *) label='DIAG WAIT';;
+      esac;;
+  esac
+  printf '%s\n' "$label" > "$LOG/usb-label.tmp" && $BB mv "$LOG/usb-label.tmp" "$LOG/usb-label.txt"
+  printf 'UDC=%s\n%s\n' "$state" "$link" > "$LOG/usb-link.tmp" && $BB mv "$LOG/usb-link.tmp" "$LOG/usb-link.txt"
+  $BB sleep 1
+ done
+}
+usb_serial_worker() {
+ while :; do
+  if [ -c /dev/ttyGS0 ] && [ "$(usb_state)" = configured ]; then
+   # Bound each attempt; the host must open its ACM port to consume data.
+   $BB timeout -s KILL 8 $BB sh -c 'exec > /dev/ttyGS0; /bin/busybox stty -F /dev/ttyGS0 raw -echo clocal -hupcl; printf "\nPD10-v30.11 CDC ACM diagnostics\n"; for f in /run/pd10/stages.txt /run/pd10/usb-link.txt /run/pd10/sd-stage.txt /sys/bus/platform/devices/c1230000.mmc/sd_status /sys/bus/platform/devices/c0005000.gpio/sd_pins; do [ ! -r "$f" ] || /bin/busybox cat "$f"; done; /bin/busybox dmesg | /bin/busybox tail -n 160' 2>/dev/null || :
+  fi
+  $BB sleep 5
+ done
+}
+usb_status_worker &
+usb_serial_worker &
+
+load clk-mt6575-pd10 || idle 'clock provider load failed'
+load gpio-mt6575-pd10 || note 'GPIO provider load failed; continue'
+# Display first: SD or PMIC failure must not prevent LCD diagnostics.
+load pd10-mt6575-display || note 'display module failed; continue SD diagnostics'
+if [ -c /dev/fb0 ]; then
+ note 'fb0 registered; console output enabled'
+ printf '\nTabletOS Nano v30.11 - LCD diagnostic console\n' > /dev/tty0
+ $BB cat "$LOG/stages.txt" > /dev/tty0
+else
+ note 'fb0 absent after native display probe'
+fi
+# Bring up independent routes before waiting for a card. Deferred probes
+# resolve as the clock, irqdomain, PMIC and PHY providers appear.
+load pd10-mt6575-eint || note 'EINT load failed; continue'
+load i2c-mt6575-pd10 || note 'I2C load failed; continue'
+load regulator-mt6329-pd10 || note 'PMIC load failed; continue'
+load pd10-mt6575-usb-phy || note 'USB PHY load failed; continue'
+load pd10-gt827 || note 'GT827 load failed; continue'
+# Read the existing RTC, explicitly interpreted as UTC. The renderer sets
+# only Linux CLOCK_REALTIME; no RTC/PMIC writes. Record invalid raw fields.
+RTC=/sys/bus/platform/devices/c100000c.clock-controller/rtc_time
+RAW=/sys/bus/platform/devices/c100000c.clock-controller/rtc_raw
+if [ -r "$RAW" ]; then $BB timeout -s KILL 3 $BB cat "$RAW" > "$LOG/rtc-raw.txt" 2>&1 || :; fi
+if $BB timeout -s KILL 3 /bin/nano-home --sync-rtc "$RTC" > "$LOG/rtc.txt" 2>&1; then note "RTC: $($BB cat "$LOG/rtc.txt")"; else note "RTC: invalid/unavailable; tap clock to set manually"; fi
+load pd10-msdc-pio || note 'MSDC1 module load failed; HOME remains available'
+# All storage operations are in a child, not PID1 or the renderer. The
+# renderer never opens a file from the SD filesystem. RAM contains one
+# validated frame and at most one temporary copy. No writes by default.
+SLIDES=/run/pd10/slides
+$BB mkdir -p "$SLIDES"
+$BB mount -t tmpfs -o size=6m,nosuid,nodev,noexec tmpfs "$SLIDES" || note 'slide cache mount failed; RAM root fallback'
+PARAM=/sys/module/pd10_msdc_pio/parameters/allow_writes
+CIDPARAM=/sys/module/pd10_msdc_pio/parameters/write_cid
+sd_stage() {
+ [ ! -r "$LOG/sd-stage.txt" ] || [ "$($BB cat "$LOG/sd-stage.txt")" != "$*" ] || return 0
+ printf '%s\n' "$*" > "$LOG/sd-stage.tmp"
+ $BB mv -f "$LOG/sd-stage.tmp" "$LOG/sd-stage.txt"
+ note "SD stage: $*"
+}
+card_current() {
+ [ -r "/sys/block/$SD/device/cid" ] && [ "$($BB cat "/sys/block/$SD/device/cid")" = "$CID" ]
+}
+# Dedicated, explicit opt-in write diagnostic. Only DISPLAY, and only
+# an already marked BACKED-UP card with a second marker. Never format,
+# touch existing files, use raw writes, or automatically retry writes.
+# If a write sleeps in uninterruptible I/O, PID1 and HOME do not wait.
+write_test() {
+ case " $($BB cat /proc/cmdline) " in *' pd10.mode=home-cpu '*|*' pd10.mode=home-g2d '*) return 0;; esac
+ [ -f /mnt/logcard/PD10-WRITE-TEST.OK ] || return 0
+ [ "$($BB cat /mnt/logcard/PD10-WRITE-TEST.OK)" = PD10-WRITE-TEST-CARD ] || return 0
+ # Refuse to overwrite any existing result, or to run twice on one boot.
+ [ ! -e /mnt/logcard/PD10-WRITE-RESULT.txt ] || { sd_stage 'WRITE TEST ALREADY EXISTS / RO'; return 0; }
+ [ ! -e "$LOG/write-attempted" ] || return 0
+ : > "$LOG/write-attempted"
+ card_current || { sd_stage 'CID CHANGED / RO'; return 1; }
+ printf '%s' "$CID" > "$CIDPARAM" || return 1
+ printf '1\n' > "$PARAM" || return 1
+ sd_stage 'RW REMOUNT BEGIN'
+ if ! $BB timeout -s KILL 15 $BB mount -o remount,rw,sync,nosuid,nodev,noexec "$DEV" /mnt/logcard; then
+  sd_stage 'RW REMOUNT FAILED'; printf '0\n' > "$PARAM"; return 1
+ fi
+ sd_stage 'RW REMOUNT OK / WRITE BEGIN'
+ printf 'PD10 v30.11 write test CID=%s\n' "$CID" > "$LOG/write-expected.txt"
+ if ! $BB timeout -s KILL 20 $BB sh -c 'set -C; cat /run/pd10/write-expected.txt > /mnt/logcard/PD10-WRITE-RESULT.txt'; then
+  sd_stage 'WRITE FAILED'; printf '0\n' > "$PARAM"; return 1
+ fi
+ sd_stage 'WRITE RETURNED / SYNC BEGIN'
+ if ! $BB timeout -s KILL 20 $BB sync -f /mnt/logcard; then
+  sd_stage 'SYNC FAILED'; printf '0\n' > "$PARAM"; return 1
+ fi
+ sd_stage 'SYNC OK / UNMOUNT BEGIN'
+ if ! $BB timeout -s KILL 15 $BB umount /mnt/logcard; then
+  sd_stage 'UNMOUNT FAILED'; printf '0\n' > "$PARAM"; return 1
+ fi
+ printf '0\n' > "$PARAM"
+ card_current || { sd_stage 'CID CHANGED / NO READBACK'; return 1; }
+ if ! $BB timeout -s KILL 15 $BB mount -t vfat -o ro,nosuid,nodev,noexec "$DEV" /mnt/logcard; then
+  sd_stage 'RO REMOUNT FAILED'; return 1
+ fi
+ sd_stage 'RO REMOUNT OK / READBACK BEGIN'
+ if $BB timeout -s KILL 10 $BB cmp "$LOG/write-expected.txt" /mnt/logcard/PD10-WRITE-RESULT.txt; then
+  sd_stage 'WRITE TEST OK (READBACK)'; return 0
+ fi
+ sd_stage 'READBACK FAILED'; return 1
+}
+# Copy a single fixed-size PPM to tmpfs, verify the expected byte length
+# and publish by rename. Native HOME validates the header as well.
+photos_loop() {
+ case " $($BB cat /proc/cmdline) " in *' pd10.mode=home-cpu '*|*' pd10.mode=home-g2d '*) ;; *) return 0;; esac
+ while card_current; do
+  shown=0; seen=0
+  for src in /mnt/logcard/TabletOS-photos/*.ppm; do
+   [ -f "$src" ] || continue
+   seen=$((seen+1)); [ "$seen" -le 128 ] || break
+   card_current || return 0
+   # 16-byte P6 header + 1024*600*3. Bound copy even for malformed files.
+   [ "$($BB stat -c %s "$src")" = 1843216 ] || continue
+   if $BB timeout -s KILL 25 $BB dd if="$src" of="$SLIDES/pending.ppm" bs=4096 count=451 2>> "$LOG/photo-copy.txt" && [ "$($BB stat -c %s "$SLIDES/pending.ppm")" = 1843216 ] && card_current; then
+    $BB mv -f "$SLIDES/pending.ppm" "$SLIDES/current.ppm"
+    shown=1; sd_stage 'FAT READ OK / PHOTO READY'
+    for tick in $($BB seq 1 30); do
+     card_current || return 0
+     if [ -e "$LOG/photo-next" ]; then $BB rm -f "$LOG/photo-next"; break; fi
+     $BB sleep 1
+    done
+   else
+    $BB rm -f "$SLIDES/pending.ppm"; sd_stage 'PHOTO READ FAILED / RO'
+   fi
+  done
+  [ "$shown" = 1 ] || { sd_stage 'FAT READ OK / NO PHOTOS'; $BB sleep 10; }
+ done
+}
+# No SD dependency for HOME; read-only card monitor handles late insertion.
+sd_worker() {
+ [ -w "$PARAM" ] && [ -w "$CIDPARAM" ] || { sd_stage 'WRITE GATES MISSING'; return; }
+ printf '0\n' > "$PARAM" || { sd_stage 'CANNOT LOCK WRITES'; return; }
+ sd_stage 'WAITING FOR EXTERNAL SD'
+ while :; do
+  SD=''; CID=''; DEV=''
+  for b in /sys/block/mmcblk*; do
+   [ -f "$b/device/type" ] || continue
+   [ "$($BB cat "$b/device/type")" = SD ] || continue
+   case "$($BB readlink -f "$b")" in */c1230000.mmc/*) ;; *) continue;; esac
+   [ -z "$SD" ] || { sd_stage 'MULTIPLE SD CANDIDATES'; return; }
+   SD=${b##*/}
+  done
+  if [ -z "$SD" ]; then $BB sleep 2; continue; fi
+  CID=$($BB cat /sys/block/"$SD"/device/cid)
+  if [ "${#CID}" -ne 32 ]; then sd_stage 'INVALID CID'; $BB sleep 2; continue; fi
+  case "$CID" in *[!0-9a-fA-F]*) sd_stage 'INVALID CID'; $BB sleep 2; continue;; esac
+  sd_stage "CARD ENUMERATED: $SD"
+  # Prefer partition nodes; the whole-device fallback supports FAT superfloppy.
+  for part in /sys/block/"$SD"/"$SD"p* /sys/block/"$SD"; do
+   [ -e "$part/dev" ] || continue
+   candidate=/dev/${part##*/}; [ -b "$candidate" ] || continue
+   sd_stage "RO MOUNT BEGIN: ${candidate##*/}"
+   if $BB timeout -s KILL 15 $BB mount -t vfat -o ro,nosuid,nodev,noexec "$candidate" /mnt/logcard; then
+    if [ -f /mnt/logcard/PD10-LOG.OK ] && [ "$($BB cat /mnt/logcard/PD10-LOG.OK)" = PD10-LOG-CARD ] && card_current; then DEV=$candidate; break; fi
+    $BB timeout -s KILL 15 $BB umount /mnt/logcard || { sd_stage 'RO UNMOUNT FAILED'; return; }
+   fi
+  done
+  if [ -z "$DEV" ]; then
+   sd_stage 'NO MARKED FAT / RO'
+   while card_current; do $BB sleep 2; done
+   sd_stage 'CARD REMOVED'; continue
+  fi
+  sd_stage 'FAT READ OK / RO'
+  # Read 64 KiB from the identified, marked external device. No raw writes.
+  sd_stage '64K READ TEST BEGIN'
+  if $BB timeout -s KILL 15 $BB dd if="$DEV" of="$LOG/sd-read.bin" bs=512 count=128 2>"$LOG/sd-read.txt" && [ "$($BB stat -c %s "$LOG/sd-read.bin")" = 65536 ]; then
+   $BB sha256sum "$LOG/sd-read.bin" >> "$LOG/sd-read.txt"
+   sd_stage '64K READ OK / RO'
+  else
+   sd_stage '64K READ FAILED / RO'
+   $BB timeout -s KILL 15 $BB umount /mnt/logcard || :; return
+  fi
+  $BB rm -f "$LOG/sd-read.bin"
+  write_test || { printf '0\n' > "$PARAM"; note 'write test failed; never retry automatically; do not remove until powered off'; return; }
+  photos_loop
+  while card_current; do $BB sleep 2; done
+  $BB timeout -s KILL 15 $BB umount /mnt/logcard || { sd_stage 'UNMOUNT FAILED'; return; }
+  $BB rm -f "$SLIDES/current.ppm" "$SLIDES/pending.ppm"
+  sd_stage 'CARD REMOVED / RO'
+ done
+}
+sd_worker >> "$LOG/sd-worker.txt" 2>&1 &
+# Home starts immediately even if mount, PIO or SD read blocks in worker.
+case " $($BB cat /proc/cmdline) " in
+ *' pd10.mode=home-cpu '*|*' pd10.mode=home-g2d '*) start_home;;
+esac
+# Diagnostic display remains alive and reports the last storage checkpoint.
+# USB/UART services continue in RAM; no automatic reset or log-card writes.
+while :; do
+ if [ -c /dev/tty0 ]; then
+  printf '\nPD10 v30.11 live: ' > /dev/tty0
+  [ ! -r "$LOG/sd-stage.txt" ] || $BB cat "$LOG/sd-stage.txt" > /dev/tty0
+  sd_live > /dev/tty0
+  [ ! -r "$LOG/usb-link.txt" ] || $BB cat "$LOG/usb-link.txt" > /dev/tty0
+ fi
+ $BB sleep 10
+done
