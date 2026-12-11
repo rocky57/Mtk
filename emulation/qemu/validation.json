@@ -1,7 +1,7 @@
 {
-  "revision": "pd10-qemu-r2",
+  "revision": "pd10-qemu-r3",
   "prepared_date": "2026-12-11",
-  "status": "memory_api_declaration_fixed_pending_full_qtest_and_boot",
+  "status": "reporting_and_shutdown_corrected_pending_actual_r3_QEMU_run",
   "executed": {
     "GPT_SYSIRQ_real_C_host_test": {
       "result": "PASS",
@@ -18,8 +18,10 @@
     },
     "runner_control_process_fixtures": {
       "result": "PASS",
-      "cases": 11,
-      "QEMU_executed": false
+      "cases": 24,
+      "revision": "pd10-qemu-r3",
+      "QEMU_executed": false,
+      "scope": "host process fixtures, including literal interleaved record from Actions #3, printk prefixes, LF boundaries and all previous failure gates"
     },
     "source_and_media_preflight": "PASS",
     "github_actions_run_1": {
@@ -43,18 +45,20 @@
       "revision": "pd10-qemu-r1-ci1"
     },
     "qtest_runner_unix_socket_process_fixtures": {
-      "result": "BLOCKED",
-      "reason": "Local socket(AF_UNIX) denied with EPERM; required process fixture suite exits 2 and remains mandatory in Actions",
+      "result": "BLOCKED_LOCALLY_FOR_R3",
+      "reason": "socket(AF_UNIX) denied EPERM; script exits 2 and remains mandatory in Actions",
       "QEMU_executed": false,
-      "cases_pending": 11
+      "cases_pending": 15,
+      "previous_r2_result": "11 cases PASS in delivered Actions #3 log"
     },
     "ci_cache_review": {
       "result": "PASS",
-      "scope": "YAML parse, restore/save ordering, failure conditions and publication gate; no new Actions execution"
+      "scope": "r3 package preserves QEMU cache key inputs, pinned versions, workflow and cache directories",
+      "observed_run_3": "compiled QEMU and ccache save steps succeeded; later boot gate failed; binary publication skipped"
     },
     "model_and_device_test_preservation": {
       "result": "PASS",
-      "scope": "r2 board delta is only the address-spaces header; peripheral C hashes and Card/eight MMIO test ASTs unchanged"
+      "scope": "all five C model SHA256 hashes, Card class and existing MMIO test functions are unchanged by r3"
     },
     "missing_prototype_abi_isolated_reproduction": {
       "result": "PASS",
@@ -67,16 +71,61 @@
       "result": "PASS",
       "revision": "pd10-qemu-r2",
       "scope": "Parser validation plus 3 subprocess pipe controls: handshake/events/IDs, EOF, absolute deadline. Not Unix-socket or QEMU execution"
+    },
+    "PID1_actual_C_emitter_pipe_fixtures": {
+      "result": "PASS",
+      "cases": 9,
+      "revision": "pd10-qemu-r3",
+      "scope": "compiles actual init.c helper, with mount/reboot forbidden and result writes directed to a pipe",
+      "QEMU_executed": false
+    },
+    "qtest_shutdown_without_unix_socket": {
+      "result": "PASS",
+      "groups": 7,
+      "revision": "pd10-qemu-r3",
+      "scope": "resource probes test real close() order, timeout/kill, process status, GLib log scan and original exception preservation",
+      "QEMU_executed": false
+    },
+    "github_actions_run_3": {
+      "url": "https://github.com/rocky57/Mtk/actions/runs/48740391184",
+      "commit": "80d5660c3c39ee50de91156f03b997b6e829ad24",
+      "workflow_result": "FAIL",
+      "evidence": "All 27 regular files from user-supplied PD10-QEMU-logs-3.zip reviewed",
+      "archive_sha256": "6fdc88f7626235b829df1773f4120100a98bb19995e339fcf05a3581e45ac18e",
+      "complete_QEMU_compilation": "PASS",
+      "compiled_QEMU_contract_tests": {
+        "result": "PASS",
+        "cases": 17,
+        "qtest_process_logs": "GLib timer assertion in all 7 process logs; corrected shutdown pending new actual run"
+      },
+      "qtest_runner_socket_process_fixtures": {
+        "result": "PASS",
+        "cases": 11,
+        "QEMU_executed": false
+      },
+      "linux_runner_process_fixtures": {
+        "result": "PASS",
+        "cases": 11,
+        "QEMU_executed": false
+      },
+      "ARM_kernel_build": "PASS",
+      "Linux_guest_boot": "OBSERVED: Linux, PID1, GPT, both driver bindings and 4 byte-checked O_DIRECT synthetic-media reads",
+      "host_boot_gate": "FAIL",
+      "missing_assertions": [
+        "PD10_LAB_PID1=READY"
+      ],
+      "confirmed_defect": "PID1 marker at linux-boot.log line 138 interleaves with printk before its newline; complete-line parser rejects it",
+      "QEMU_exit": 0,
+      "physical_hardware_validation": false
     }
   },
   "not_executed": [
-    "Complete QEMU r2 build",
-    "QEMU r2 real qtest",
-    "ARM cross-compilation of the lab kernel",
-    "Linux guest boot",
+    "Full QEMU qtest after the r3 runner shutdown change",
+    "ARM build and Linux guest boot with the new r3 kmsg emitter",
+    "15 r3 qtest-runner Unix-socket process fixtures (local EPERM; required in Actions)",
     "Physical PD10 validation"
   ],
-  "blocker": "Full QEMU source/development environment and Unix sockets unavailable locally. Confirmed source defect corrected; complete emulator execution must be verified by Actions.",
+  "blocker": "Actual r2 QEMU/kernel execution is present in run #3 logs. This local environment cannot run full QEMU/ARM or Unix-socket fixtures; new end-to-end r3 execution remains an Actions gate.",
   "model_sha256": {
     "pd10-gpt.c": "7b20b947d97ec425d3d748417f770f7b1e8565f8f603fbad9e8e90ebad61dcf2",
     "pd10-msdc.c": "19ce67a1c060824d408978edfc84b97ffc25aebf661de75e7f4111553c5a6ffa",
@@ -85,11 +134,12 @@
     "pd10.c": "1f227f5345fc06d7cdd44084313ff3e27c661e47b5a91ab8b8502f3295cc3aa5"
   },
   "ci_changes": [
-    "Add system/address-spaces.h for correct pointer return type",
-    "Reject implicit function declarations, int/pointer conversions and incompatible pointer types",
-    "Wait for QMP capabilities and query-status replies before qtest commands",
-    "Save compiled QEMU before qtest",
-    "Save ccache after later failures",
-    "Retain process, command, full logs and explicit suite error"
-  ]
+    "Emit bounded single-write /dev/kmsg records from PID1; add initramfs char 1:11 node",
+    "Use printk.devkmsg=on and supported oops=panic for the lab guest",
+    "Recognize only complete LF/CRLF records with known printk prefixes; preserve all 9 required assertions and first-PASS ordering",
+    "Stop and reap qtest QEMU before transport closure; verify exit and GLib critical diagnostics",
+    "Add real corrupted-record, native C emitter and shutdown regression tests",
+    "Preserve models, driver parameters, version pins, QEMU cache key and binary publication gate"
+  ],
+  "model_revision": "pd10-qemu-r2"
 }

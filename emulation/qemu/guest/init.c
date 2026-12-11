@@ -22,11 +22,56 @@
 #include <time.h>
 #include <unistd.h>
 
+#define LAB_RECORD_MAX 768
+static int lab_kmsg_fd = -1;
+
+static void channel_error(const char *operation, int error) __attribute__((noreturn));
+static void channel_error(const char *operation, int error)
+{
+    /* A broken result channel must never fall back to a console PASS. This
+     * best-effort diagnostic is ERROR only; the host also fails on timeout. */
+    char message[256];
+    int n = snprintf(message, sizeof(message),
+                     "PD10_LAB_ERROR=result channel %s errno=%d\n", operation, error);
+    if (n > 0) {
+        size_t length = (size_t)n < sizeof(message) ? (size_t)n : sizeof(message) - 1;
+        ssize_t ignored = write(STDERR_FILENO, message, length);
+        (void)ignored;
+    }
+    for (;;) pause();
+}
+
+static void lab_record(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void lab_record(const char *fmt, ...)
+{
+    char record[LAB_RECORD_MAX];
+    va_list ap;
+    int n;
+    ssize_t written;
+    if (lab_kmsg_fd < 0) channel_error("not open", EBADF);
+    memcpy(record, "<5>", 3);
+    va_start(ap, fmt);
+    n = vsnprintf(record + 3, sizeof(record) - 3, fmt, ap);
+    va_end(ap);
+    if (n < 0 || (size_t)n >= sizeof(record) - 3)
+        channel_error("format length", EOVERFLOW);
+    if (memchr(record + 3, '\n', (size_t)n) || memchr(record + 3, '\r', (size_t)n))
+        channel_error("embedded newline", EINVAL);
+    size_t length = 3 + (size_t)n;
+    record[length++] = '\n';
+    /* /dev/kmsg creates one printk record per write. Retry only EINTR; a
+     * short write is a failed record, never a request to append a fragment. */
+    do {
+        written = write(lab_kmsg_fd, record, length);
+    } while (written < 0 && errno == EINTR);
+    if (written < 0) channel_error("write", errno);
+    if ((size_t)written != length) channel_error("short write", EIO);
+}
+
 static void finish(bool ok) __attribute__((noreturn));
 static void finish(bool ok)
 {
-    printf("PD10_LAB_RESULT=%s\n", ok ? "PASS" : "FAIL");
-    fflush(stdout);
+    lab_record("PD10_LAB_RESULT=%s", ok ? "PASS" : "FAIL");
     sync();
     reboot(RB_POWER_OFF);
     /* This board has no PMIC poweroff model. The host runner observes the
@@ -36,12 +81,13 @@ static void finish(bool ok)
 
 static void fail(const char *fmt, ...)
 {
+    char message[640];
     va_list ap;
-    printf("PD10_LAB_ERROR=");
     va_start(ap, fmt);
-    vprintf(fmt, ap);
+    int n = vsnprintf(message, sizeof(message), fmt, ap);
     va_end(ap);
-    printf("\n");
+    if (n < 0 || (size_t)n >= sizeof(message)) channel_error("error format length", EOVERFLOW);
+    lab_record("PD10_LAB_ERROR=%s", message);
     finish(false);
 }
 
@@ -81,7 +127,7 @@ static void check_driver(const char *node, const char *expected)
     const char *base = strrchr(target, '/');
     if (!base || strcmp(base + 1, expected))
         fail("driver mismatch %s: %s", node, target);
-    printf("PD10_LAB_DRIVER=%s:%s\n", node, expected);
+    lab_record("PD10_LAB_DRIVER=%s:%s", node, expected);
 }
 
 static bool find_card(const char *wanted, char *name, size_t capacity)
@@ -139,7 +185,7 @@ static void check_blocks(const char *name, const char *type)
                 fail("%s data mismatch lba=%u offset=%zu expected=%u actual=%u",
                      type, lba, i % 512, expected, buf[i]);
         }
-        printf("PD10_LAB_READ=%s lba=%u bytes=%zu PASS\n", type, first[t], lengths[t]);
+        lab_record("PD10_LAB_READ=%s lba=%u bytes=%zu PASS", type, first[t], lengths[t]);
     }
     free(allocation);
     close(fd);
@@ -149,7 +195,6 @@ int main(void)
 {
     char emmc[64] = "", sd[64] = "", layout[1024] = "";
     struct timespec before, after;
-    setvbuf(stdout, NULL, _IONBF, 0);
     if (getpid() != 1) {
         fputs("This binary is a laboratory initramfs PID 1, not a host tool.\n", stderr);
         return 2;
@@ -161,16 +206,20 @@ int main(void)
         dup2(console, STDERR_FILENO);
         if (console > STDERR_FILENO) close(console);
     }
+    /* This node is in the initramfs. Keep the open descriptor across the
+     * devtmpfs mount so even early mount failures use the same record path. */
+    lab_kmsg_fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
+    if (lab_kmsg_fd < 0) channel_error("open /dev/kmsg", errno);
     mount_fs("proc", "/proc");
     mount_fs("sysfs", "/sys");
     mount_fs("devtmpfs", "/dev");
-    printf("PD10_LAB_PID1=READY\n");
+    lab_record("PD10_LAB_PID1=READY");
     if (clock_gettime(CLOCK_MONOTONIC, &before)) fail("clock_gettime start");
     sleep_ms(500);
     if (clock_gettime(CLOCK_MONOTONIC, &after)) fail("clock_gettime end");
     double delta = after.tv_sec - before.tv_sec + (after.tv_nsec - before.tv_nsec) / 1e9;
     if (delta < 0.4) fail("monotonic timer did not advance: %f", delta);
-    printf("PD10_LAB_TIMER=PASS elapsed=%.6f\n", delta);
+    lab_record("PD10_LAB_TIMER=PASS elapsed=%.6f", delta);
     /* Enumeration uses asynchronous MMC workers. Bound this wait; the host
      * also has a wall-clock timeout if guest timer/interrupt delivery stalls. */
     for (unsigned int i = 0; i < 600; i++) {
@@ -184,13 +233,13 @@ int main(void)
     check_driver("c1230000.mmc", "pd10-msdc-pio");
     if (read_text("/sys/bus/platform/devices/c1220000.mmc/emmc_layout", layout, sizeof(layout)))
         fail("missing eMMC EXT_CSD layout status");
-    printf("PD10_LAB_EMMC_LAYOUT=%s\n", layout);
+    lab_record("PD10_LAB_EMMC_LAYOUT=%s", layout);
     if (!strstr(layout, "valid=1 ") || !strstr(layout, "raw_sectors=7634944 ") ||
         !strstr(layout, "boot_bytes=1048576 ") || !strstr(layout, "rpmb_bytes=131072 ") ||
         !strstr(layout, "mbr_lba=7936 ") || !strstr(layout, "user_partition=0 "))
         fail("eMMC EXT_CSD profile did not match test fixture");
     check_blocks(emmc, "MMC");
     check_blocks(sd, "SD");
-    printf("PD10_LAB_COVERAGE=kernel,PID1,GPT,UART,MMC-core,PD10-PIO-read\n");
+    lab_record("PD10_LAB_COVERAGE=kernel,PID1,GPT,UART,MMC-core,PD10-PIO-read");
     finish(true);
 }

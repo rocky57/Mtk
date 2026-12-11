@@ -30,6 +30,23 @@ if mode in ('preconnect', 'summary'):
     sys.stderr.write('OLD-LOG-PREFIX-MUST-BE-TRUNCATED\n' + 'x' * 10000 + '\nFIXTURE_PRECONNECT_EXIT\n')
     sys.stderr.flush()
     sys.exit(23)
+
+def terminate(signum, frame):
+    if mode == 'shutdown-order':
+        # A readable, empty socket means the client closed it before SIGTERM.
+        for transport in (s, qmp):
+            if select.select([transport], [], [], 0)[0] and not transport.recv(1, socket.MSG_PEEK):
+                sys.stderr.write('FIXTURE_TRANSPORT_CLOSED_BEFORE_TERMINATE\n')
+                sys.stderr.flush()
+                sys.exit(29)
+        sys.stderr.write('FIXTURE_SHUTDOWN_SOCKETS_OPEN\n')
+    if mode == 'shutdown-glib':
+        sys.stderr.write("qemu-system-arm: GLib: g_timer_elapsed: assertion 'timer != NULL' failed\n")
+    sys.stderr.write('FIXTURE_TERMINATED\n')
+    sys.stderr.flush()
+    sys.exit(31 if mode == 'shutdown-exit' else 0)
+
+signal.signal(signal.SIGTERM, terminate)
 if mode == 'ignore-term':
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
 endpoint = sys.argv[sys.argv.index('-qtest') + 1]
@@ -92,7 +109,7 @@ if mode == 'eof':
     os._exit(24)
 if mode in ('protocol', 'ignore-term'):
     s.sendall(b'FAIL fixture-protocol-rejected\n')
-if mode == 'qmp-ready':
+if mode in ('qmp-ready', 'shutdown-order', 'shutdown-exit', 'shutdown-glib'):
     assert command == b'writel 0x1601000 0xa57a1234\n'
     s.sendall(b'OK\n')
 while True:
@@ -173,9 +190,162 @@ def parser_checks():
     print('PASS qtest runner diagnostic parser checks (no sockets, QEMU or hardware)', flush=True)
 
 
+def cleanup_checks():
+    # Exercise the real cleanup method without sockets or an emulator. These
+    # resource/process probes assert lifetime ordering, not MMIO behavior.
+    count = 0
+    transports = ('stream', 'conn', 'server', 'qmp_conn', 'qmp_server')
+
+    class Resource:
+        def __init__(self, name, events, error=False, path=None):
+            self.name, self.events, self.error, self.path = name, events, error, path
+            self.closed = False
+
+        def close(self):
+            self.events.append('close:' + self.name)
+            self.closed = True
+            if self.error:
+                raise OSError('fixture resource close failure')
+
+        def cleanup(self):
+            self.events.append('cleanup:directory')
+            self.path.rmdir()
+
+    class Process:
+        pid = 12345
+
+        def __init__(self, events, resources, exit_code, timeout):
+            self.events, self.resources = events, resources
+            self.exit_code, self.timeout = exit_code, timeout
+            self.returncode = None
+            self.killed = False
+
+        def poll(self):
+            return self.returncode
+
+        def terminate(self):
+            self.events.append('terminate')
+
+        def kill(self):
+            self.events.append('kill')
+            self.killed = True
+
+        def wait(self, timeout):
+            self.events.append('wait')
+            require(all(not resource.closed for resource in self.resources),
+                    'transport was closed before child was reaped')
+            if self.timeout and not self.killed:
+                raise subprocess.TimeoutExpired('fixture-process', timeout)
+            self.returncode = -signal.SIGKILL if self.killed else self.exit_code
+            return self.returncode
+
+    def passed(name):
+        nonlocal count
+        count += 1
+        print(f'PASS qtest cleanup: {name} (resource probes, no sockets or QEMU)', flush=True)
+
+    with tempfile.TemporaryDirectory(prefix='pd10-qtest-cleanup-') as temp:
+        root = Path(temp)
+        serial = 0
+
+        def make(exit_code=0, timeout=False, log=b'', close_error=None):
+            nonlocal serial
+            serial += 1
+            q = runner.QTest.__new__(runner.QTest)
+            q.closed, q.ready, q.cleanup_errors = False, True, []
+            q.startup_stage, q.args = 'ready', ['fixture-process']
+            q.path = root / ('sockets-' + str(serial))
+            q.path.mkdir()
+            q.logpath = root / (str(serial) + '.log')
+            q.logpath.write_bytes(log)
+            q.argvpath = q.logpath.with_suffix('.argv.json')
+            events, resources = [], []
+            for name in transports:
+                resource = Resource(name, events, name == close_error)
+                setattr(q, name, resource)
+                resources.append(resource)
+            q.log = Resource('log', events)
+            q.dir = Resource('directory', events, path=q.path)
+            q.proc = Process(events, resources, exit_code, timeout)
+            return q, events
+
+        q, events = make()
+        q.close()
+        require(events[:2] == ['terminate', 'wait'], f'wrong process order: {events}')
+        require(events[2:] == ['close:' + name for name in transports] + ['close:log', 'cleanup:directory'],
+                f'resources did not close after reaping: {events}')
+        check_cleaned(q)
+        before = list(events)
+        q.close()
+        require(events == before and not q.cleanup_errors, 'cleanup was not idempotent')
+        passed('terminate/reap precedes every transport close; repeat close is inert')
+
+        q, events = make(timeout=True)
+        expect_error(q.close, ["command='<shutdown>'", 'timed out', 'sending SIGKILL',
+                               f'exit={-signal.SIGKILL}', 'expected=0'])
+        require(events[:4] == ['terminate', 'wait', 'kill', 'wait'], 'missing bounded kill/reap fallback')
+        check_cleaned(q)
+        q.close()
+        passed('termination timeout kills/reaps before releasing transports and fails shutdown')
+
+        q, events = make(exit_code=19)
+        q.proc.returncode = 19
+        expect_error(q.close, ['unexpected QEMU exit=19', 'expected=0'])
+        require('terminate' not in events, 'terminated a child that already exited')
+        check_cleaned(q)
+        passed('unexpected prior process exit cannot pass cleanup')
+
+        for critical in (
+                b"qemu-system-arm: GLib: g_timer_elapsed: assertion 'timer != NULL' failed\n",
+                b'(fixture:1): GLib-GObject-CRITICAL **: g_object_unref: assertion failed\n'):
+            q, _ = make(log=critical + b'x' * 10000 + b'\nfixture tail\n')
+            expect_error(q.close, ['GLib critical in QEMU log', critical.decode().strip()])
+            require('GLib' not in q.stderr_tail(), 'fixture did not exercise full-log scanning')
+            require(q.logpath.read_bytes().startswith(critical), 'critical was filtered from retained log')
+            check_cleaned(q)
+        passed('GLib critical fails exit=0 even outside diagnostic tail; log remains complete')
+
+        q, _ = make(log=b'GLib-WARNING: fixture ordinary warning\nunsupported DMA: expected model error\n')
+        q.close()
+        require(not q.cleanup_errors, 'ordinary model/warning output became a false critical')
+        check_cleaned(q)
+        passed('ordinary warning and expected model diagnostic remain diagnostic output')
+
+        q, _ = make(exit_code=31, close_error='conn')
+        primary = AssertionError('fixture original card assertion')
+        try:
+            with q:
+                raise primary
+        except AssertionError as exc:
+            require(exc is primary and str(exc) == 'fixture original card assertion',
+                    'cleanup replaced or rewrote the primary assertion')
+            notes = '\n'.join(getattr(exc, '__notes__', []))
+            require('unexpected QEMU exit=31' in notes and 'fixture resource close failure' in notes,
+                    'primary assertion lost cleanup diagnosis')
+        else:
+            raise AssertionError('context manager suppressed the original assertion')
+        check_cleaned(q)
+        passed('original assertion survives failed exit and socket close; remaining resources released')
+
+        q, events = make(timeout=True)
+        failure = q.failure('fixture-command', TimeoutError('fixture original command deadline'))
+        require('TimeoutError: fixture original command deadline' in str(failure) and
+                'sending SIGKILL' in str(failure) and 'expected=0' in str(failure),
+                'command diagnostic lost its original failure or cleanup evidence')
+        before = list(events)
+        q.__exit__(RuntimeError, failure, None)
+        require(events == before and not getattr(failure, '__notes__', []),
+                'command cleanup was repeated or diagnostic duplicated')
+        check_cleaned(q)
+        passed('command failure retains cleanup evidence once; subsequent context exit is inert')
+
+    print(f'PASS: {count} qtest cleanup checks without sockets; process fixtures remain mandatory.', flush=True)
+
+
 def main():
     count = 0
     parser_checks()
+    cleanup_checks()
 
     # Keep a denied transport distinct from a passing diagnostic test. Never
     # replace the real Unix socket with a pretend MMIO/protocol responder.
@@ -216,6 +386,43 @@ def main():
             require("FIXTURE_PREMATURE_QTEST" not in q.logpath.read_text(), "qtest preceded QMP ready")
         check_cleaned(q)
         passed("no qtest before QMP greeting, capabilities and status; asynchronous events handled")
+
+        order = make_process(root, 'shutdown-order')
+        with runner.QTest(order, root, cards=False) as q:
+            q.write(0x01601000, 0xa57a1234)
+        require('FIXTURE_SHUTDOWN_SOCKETS_OPEN' in q.logpath.read_text(),
+                'child did not observe both live transports at SIGTERM')
+        require(q.proc.returncode == 0, 'order fixture did not shut down successfully')
+        check_cleaned(q)
+        passed('child observes both transports open at SIGTERM; parent reaps before closing')
+
+        for mode, token in (('shutdown-exit', 'unexpected QEMU exit=31'),
+                            ('shutdown-glib', 'GLib critical in QEMU log')):
+            fixture = make_process(root, mode)
+
+            def finish():
+                nonlocal q
+                with runner.QTest(fixture, root, cards=False) as q:
+                    q.write(0x01601000, 0xa57a1234)
+
+            expect_error(finish, ["command='<shutdown>'", token, 'FIXTURE_TERMINATED'])
+            check_cleaned(q)
+            passed(f'{mode} after successful command fails context exit and retains diagnostics')
+
+        fixture = make_process(root, 'shutdown-exit')
+        primary = AssertionError('fixture original MMIO assertion')
+        try:
+            with runner.QTest(fixture, root, cards=False) as q:
+                q.write(0x01601000, 0xa57a1234)
+                raise primary
+        except AssertionError as exc:
+            require(exc is primary, 'shutdown failure replaced the test assertion')
+            require('unexpected QEMU exit=31' in '\n'.join(getattr(exc, '__notes__', [])),
+                    'original test assertion lost the shutdown diagnostic')
+        else:
+            raise AssertionError('test assertion was suppressed')
+        check_cleaned(q)
+        passed('real child shutdown failure is attached to the original test assertion')
 
         for mode, token in (("qmp-id", "ID mismatch"), ("qmp-error", "fixture capability error")):
             fixture = make_process(root, mode)

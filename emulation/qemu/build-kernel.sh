@@ -58,6 +58,7 @@ dir /dev 0755 0 0
 dir /proc 0555 0 0
 dir /sys 0555 0 0
 nod /dev/console 0600 0 0 c 5 1
+nod /dev/kmsg 0600 0 0 c 1 11
 nod /dev/null 0666 0 0 c 1 3
 file /init $OUTROOT/ramdisk/init 0755 0 0
 EOF

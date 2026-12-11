@@ -1,24 +1,26 @@
-# PD10 / MT6575 — własna maszyna QEMU, prototyp r2
+# PD10 / MT6575 — własna maszyna QEMU r2, raportowanie r3
 
 Maszyna `mt6575-pd10` jest implementacją w C dla przypiętego QEMU 10.1.0.
 Jej cel to uruchamianie laboratoryjnego wariantu naszego kernela 5.19-rc4
 i sprawdzanie logiki istniejących sterowników PIO SD/eMMC.
 
-**r2 usuwa potwierdzony błąd inicjalizacji RAM z pierwszego buildu:**
-w `pd10.c` brakowało deklaracji `get_system_memory()`. Kompilator potraktował
-wskaźnik jako `int`, a poprzedni build dopuścił te ostrzeżenia. Dodano
-właściwy nagłówek `system/address-spaces.h` oraz błędy kompilacji dla
-brakujących deklaracji i niezgodnych konwersji wskaźników. Runner czeka
-również na odpowiedź QMP przed pierwszą operacją qtest.
+**[QEMU laboratory #3](https://github.com/rocky57/Mtk/actions/runs/48740391184)
+potwierdza 17/17 testów urządzeń, build kernela ARM, start Linuksa/PID1
+oraz cztery poprawne odczyty syntetycznego eMMC i SD.** Cały workflow ma
+jednak FAIL: `PID1=READY` skleił się na konsoli z komunikatem kernela,
+więc ścisły parser odrzucił niekompletny zestaw wyników.
 
-Pierwszy [QEMU laboratory #1](https://github.com/rocky57/Mtk/actions/runs/48733418637),
-commit `4e4e90ab27cbff554a0bb32a14c8d54547c9e0a7`, zakończył się zerwaniem
-połączenia przy pierwszym zapisie RAM. **Pełny qtest i boot po poprawce r2
-wymagają ponownego wykonania Actions; nie są jeszcze potwierdzone.**
-[Analiza błędu i granice weryfikacji](QEMU-CRASH-r2.md).
-Brak tu pełnej specyfikacji
-krzemu MT6575; implementacja korzysta z konkretnych źródeł i kontraktów
-odczytanych z naszych sterowników. Wynik modelu nie dowodzi działania na PD10.
+r3 przenosi raportowanie PID1 do pojedynczych rekordów `/dev/kmsg`,
+obsługuje ich prefiksy printk i poprawia kolejność zamykania qtest.
+**Pełny build i boot z r3 wymagają nowego Actions.**
+[Analiza logów #3 i zakres poprawki](QEMU-BOOT-r3.md).
+
+Maszyna QEMU pozostaje w wersji r2. Ta wersja naprawiła brak deklaracji
+`get_system_memory()` i dodała barierę gotowości QMP;
+[analiza poprzedniego błędu](QEMU-CRASH-r2.md) pozostaje zapisem historycznym.
+Nie mamy pełnej specyfikacji krzemu MT6575. Implementacja korzysta z konkretnych
+źródeł i kontraktów naszych sterowników; wynik modelu nie dowodzi działania
+na fizycznym PD10.
 
 ## Co jest zaimplementowane
 
@@ -97,6 +99,23 @@ Gotowość maszyny jest ustalana przez osobny kanał QMP: greeting,
 połączenia qtest nie oznacza zakończenia inicjalizacji płyty. Przed
 zakończeniem tego handshake runner nie wysyła poleceń MMIO.
 
+Przy kończeniu qtest proces jest zatrzymywany i zbierany przed zamknięciem
+socketów. Błędny status procesu lub krytyczny komunikat GLib nie mogą zostać
+zaliczone jako sukces zestawu. Poprawka r3 zachowuje wszystkie wejścia klucza
+cache QEMU; wersja modeli w `versions.json` i ścieżki cache nie zmieniają się.
+
+### Wyniki PID1
+
+Każdy znacznik gościa jest pojedynczym rekordem `/dev/kmsg`, aby zapisy TTY
+nie przeplatały się z printk. Initramfs zawiera wymagany węzeł urządzenia,
+a `printk.devkmsg=on` w laboratoryjnej linii startowej zapobiega zgubieniu
+wyników przez domyślny limit wiadomości. Używamy też poprawnego `oops=panic`.
+
+Runner dopuszcza wyłącznie całe linie LF/CRLF, z rozpoznanym prefiksem printk
+lub bez niego. Nie odtwarza znaczników z przypadkowych podciągów. Wszystkie
+asercje muszą poprzedzać pierwszy końcowy PASS. Sklejona linia z #3, urwany
+PASS, brak odczytu lub błąd kanału raportowania nadal oznaczają FAIL.
+
 ## Uruchomienie na komputerze z Ubuntu 24.04
 
 W katalogu repozytorium:
@@ -165,31 +184,32 @@ Nie są to zmierzone parametry MT6575. Błędy jednorazowe nie są ponownie
 uzbrajane przez reset samego kontrolera. Pozwala to odróżniać recovery hosta
 od ponownej inicjalizacji karty.
 
-## Weryfikacja wykonana przy przygotowaniu
+## Stan weryfikacji
 
-- 9 grup testów rzeczywistego C GPT/SYSIRQ — PASS.
-- 9 grup testów rzeczywistego C MSDC — PASS, w tym odczyt/zapis pliku,
-  granice, IRQ/W1C, błędy backendu, timeout/CRC/krótki transfer/busy.
-- MSDC AddressSanitizer + UndefinedBehaviorSanitizer — PASS;
-  lokalny LeakSanitizer wyłączony, ponieważ środowisko jest pod ptrace.
-- Kontrola składni Pythona/Basha, hostowa kompilacja składni PID1 oraz
-  geometria i ochrona przed nadpisaniem mediów — PASS.
-- Testy sterowania runnerem wykorzystują osobne sztuczne procesy;
-  ich wyniku nie wolno utożsamiać ze startem Linuksa.
-- Pierwszy build QEMU w Actions — **zlinkowany z błędnymi ostrzeżeniami ABI**.
-  Krok prawdziwego qtest — **FAIL przy pierwszej operacji RAM**.
-  Szczegółowy log ujawnił brak deklaracji `get_system_memory()` w `pd10.c`.
-- Cross-build laboratoryjnego kernela ARM i boot — **pominięte po błędzie
-  qtest**. Nie ma jeszcze potwierdzonego startu Linuksa w tej maszynie.
-- r2 poprawia nagłówek, odrzuca ten rodzaj błędu podczas kompilacji i dodaje
-  barierę gotowości QMP. Zachowuje poprawki cache i raportowania błędów.
-- Izolowana reprodukcja ABI na hoście potwierdza błąd bez prototypu,
-  poprawny wynik z prototypem i odrzucenie błędnego wariantu przez nowe
-  flagi. Nie jest to wykonanie całej maszyny QEMU.
-- Lokalne sprawdzenia parsera QMP oraz trzy kontrole negocjacji przez
-  procesy/potoki — PASS. Jedenaście testów runnera z gniazdami Unix — **BLOCKED**,
-  ponieważ środowisko odmawia `socket(AF_UNIX)`. Zestaw zwraca kod 2,
-  bez zaliczenia testów; workflow wymaga ich wykonania przed buildem.
+W dostarczonym Actions #3 (commit `80d5660c`):
+
+- 17 testów rzeczywistych urządzeń QEMU — PASS, w tym CMD17/CMD18/CMD12
+  obu modeli i pięć kontrolowanych błędów. W logach pozostało ostrzeżenie
+  GLib przy kończeniu procesów, które adresuje r3.
+- 11 testów procesu runnera qtest oraz 11 testów runnera Linux — PASS.
+  To testy sterowania procesem, a nie uruchomienia kernela.
+- 9 grup hostowych testów C GPT/SYSIRQ i 9 grup C MSDC — PASS.
+- Cross-build ARM, boot Linuksa/PID1, binding obu sterowników, zegar GPT
+  oraz odczyty 512 B/8192 B na obu syntetycznych mediach — potwierdzone logiem.
+- Końcowy hostowy boot gate — **FAIL**, ponieważ brakuje oddzielnego rekordu
+  PID1. Publikacja binariów została prawidłowo pominięta. Cache QEMU i ccache
+  zapisano mimo późniejszego błędu.
+
+Przy przygotowaniu r3 wykonano rozszerzone testy parsera i emitera C,
+w tym dosłowną uszkodzoną linię z #3 jako oczekiwany FAIL. Szczegółowe wyniki,
+liczby przypadków i ograniczenia lokalnego środowiska są w `validation.json`.
+Nowa pełna sesja QEMU/ARM w Actions oraz test fizycznego PD10 pozostają
+osobnymi, jeszcze niewykonanymi sprawdzeniami r3.
+
+Odczyt 8192 B eMMC przez gościa nie potwierdza jednego CMD18: sterownik
+ma limit jednego bloku, a MMC core używa CMD17. CMD18/CMD12 są potwierdzone
+w odrębnym qtest modelu. Również dla SD sam wynik `pread()` nie dokumentuje
+liczby wykonanych komend ani ewentualnego fallbacku.
 
 Hostowe adaptery testowe zastępują wyłącznie otoczenie QEMU (QOM, timer,
 backend plikowy). Kompilują te same pliki modeli C, lecz nie potwierdzają

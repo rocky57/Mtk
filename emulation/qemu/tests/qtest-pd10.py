@@ -47,6 +47,7 @@ class QTest:
         self.path = None
         self.args = []
         self.cleanup_errors = []
+        self.closed = False
         self.ready = False
         self.startup_stage = "prepare resources"
         stem = fault + ("" if cards else "-empty")
@@ -85,7 +86,7 @@ class QTest:
             self.qmp_ready(deadline)
         except BaseException as exc:
             if isinstance(exc, (KeyboardInterrupt, SystemExit)):
-                self.close()
+                self.close(check=False)
                 raise
             raise self.failure("<startup>", exc) from exc
 
@@ -186,8 +187,18 @@ class QTest:
     def __enter__(self):
         return self
 
-    def __exit__(self, *exc):
-        self.close()
+    def __exit__(self, exc_type, exc, traceback):
+        already_closed = self.closed
+        self.close(check=exc is None)
+        if exc is not None and not already_closed and self.cleanup_errors:
+            # Keep the original assertion/exception and traceback. Command
+            # failures already include cleanup diagnostics from failure().
+            note = (f"qtest cleanup={self.cleanup_errors!r}; after_cleanup={self.process_status()}; "
+                    f"log={self.logpath}\n{self.stderr_tail() or '<empty>'}")
+            if hasattr(exc, "add_note"):
+                exc.add_note(note)
+            else:
+                exc.__notes__ = [*getattr(exc, "__notes__", []), note]
 
     def process_status(self):
         if self.proc is None:
@@ -208,7 +219,7 @@ class QTest:
         status = self.process_status()
         # Stop/reap first so an exit message already in flight reaches the log.
         # Preserve the status at failure separately from the cleanup signal.
-        self.close()
+        self.close(check=False)
         cleanup = f"; cleanup={self.cleanup_errors!r}" if self.cleanup_errors else ""
         return RuntimeError(
             f"qtest command={command!r}: {type(exc).__name__}: {exc}; "
@@ -219,25 +230,24 @@ class QTest:
             f"stderr/stdout tail (at most {self.STDERR_TAIL_BYTES} bytes), log={self.logpath}:\n"
             f"{self.stderr_tail() or '<empty>'}")
 
-    def close(self):
+    def close(self, check=True):
         # Cleanup is idempotent and each resource is independent: an exception
         # closing one socket cannot skip process termination or log retention.
+        if self.closed:
+            return
+        self.closed = True
         self.ready = False
-        for attr in ("stream", "conn", "server", "qmp_conn", "qmp_server"):
-            resource = getattr(self, attr)
-            if resource is not None:
-                try:
-                    resource.close()
-                except Exception as exc:
-                    self.cleanup_errors.append(f"{attr}: {exc}")
-                finally:
-                    setattr(self, attr, None)
+        # Match QEMU's libqtest: stop/reap before closing either transport.
+        # Closing qtest first gives QEMU 10.1 two CHR_EVENT_CLOSED callbacks
+        # (socket EOF, then chardev finalization), the latter with no log timer.
         if self.proc is not None:
             try:
                 if self.proc.poll() is None:
                     self.proc.terminate()
                 self.proc.wait(timeout=self.TERMINATE_TIMEOUT)
             except subprocess.TimeoutExpired:
+                self.cleanup_errors.append(
+                    f"terminate timed out after {self.TERMINATE_TIMEOUT}s; sending SIGKILL")
                 try:
                     self.proc.kill()
                     self.proc.wait(timeout=self.TERMINATE_TIMEOUT)
@@ -251,6 +261,20 @@ class QTest:
                     self.proc.wait(timeout=self.TERMINATE_TIMEOUT)
                 except Exception as final:
                     self.cleanup_errors.append(f"fallback kill/reap: {final}")
+            code = self.proc.poll()
+            if code is None:
+                self.cleanup_errors.append("QEMU remains running after cleanup")
+            elif code != 0:
+                self.cleanup_errors.append(f"unexpected QEMU exit={code}; expected=0")
+        for attr in ("stream", "conn", "server", "qmp_conn", "qmp_server"):
+            resource = getattr(self, attr)
+            if resource is not None:
+                try:
+                    resource.close()
+                except Exception as exc:
+                    self.cleanup_errors.append(f"{attr}: {exc}")
+                finally:
+                    setattr(self, attr, None)
         if self.log is not None:
             try:
                 self.log.close()
@@ -265,6 +289,20 @@ class QTest:
                 self.cleanup_errors.append(f"socket directory: {exc}")
             finally:
                 self.dir = None
+        # GLib criticals need not make QEMU exit nonzero. Inspect the complete
+        # retained log after reaping, not only its bounded diagnostic tail.
+        try:
+            with self.logpath.open("rb") as log:
+                for line in log:
+                    if b"GLib" in line and (b"CRITICAL" in line or
+                            (b"assertion" in line and b"failed" in line)):
+                        self.cleanup_errors.append(
+                            "GLib critical in QEMU log: " + line[:1024].decode("utf-8", errors="replace").strip())
+                        break
+        except OSError as exc:
+            self.cleanup_errors.append(f"read QEMU log after cleanup: {exc}")
+        if check and self.cleanup_errors:
+            raise self.failure("<shutdown>", RuntimeError("QEMU shutdown verification failed"))
 
     def command(self, command):
         try:
@@ -536,6 +574,8 @@ def main():
             suite_complete = True
     except BaseException as exc:
         suite_error = f"{type(exc).__name__}: {exc}"
+        if getattr(exc, "__notes__", None):
+            suite_error += "\n" + "\n".join(exc.__notes__)
         print("ERROR:", suite_error, flush=True)
         raise
     finally:

@@ -23,25 +23,46 @@ REQUIRED = (
     "PD10_LAB_RESULT=PASS",
 )
 FAILURE = re.compile(r"PD10_LAB_RESULT=FAIL|PD10_LAB_ERROR=|Kernel panic - not syncing:|Oops:|Unable to handle kernel|\bBUG:")
+PROTOCOL_LINE = re.compile(
+    r"(?:\[[ ]*[0-9]+\.[0-9]{6}\](?:\[[ ]*[TC][0-9]+\])? )?"
+    r"(?P<payload>PD10_LAB_[^\r\n]*)"
+)
+TIMER_RECORD = re.compile(r"PD10_LAB_TIMER=PASS elapsed=([0-9]+\.[0-9]{6})")
 CMDLINE = (
     "console=ttyS0,921600n8 earlycon=uart8250,mmio32,0xc100c000 "
     "rdinit=/init maxcpus=1 nosmp nohz=off highres=off "
-    "panic=-1 panic_on_oops=1 loglevel=7 "
+    "panic=-1 oops=panic loglevel=7 printk.devkmsg=on "
     "pd10_msdc_pio.cycle_vmch=0 pd10_msdc_pio.allow_writes=0 "
     "pd10_extra_mmc.emmc_state_rw=0 pd10_extra_mmc.wlan_runtime=0"
 )
 
 
+def protocol_records(text):
+    """Return ordered, complete LF/CRLF records, with a known printk prefix.
+
+    Bare complete records remain valid for older guests. Do not recover
+    fragments from a line interleaved with a TTY write or from quoted text.
+    The unfinished final line is not a record, including a terminal PASS.
+    """
+    records = []
+    for line in text.split("\n")[:-1]:
+        if line.endswith("\r"):
+            line = line[:-1]
+        match = PROTOCOL_LINE.fullmatch(line)
+        if not match:
+            continue
+        payload = match["payload"]
+        if payload in REQUIRED and payload != "PD10_LAB_TIMER=PASS":
+            records.append(payload)
+            continue
+        timer = TIMER_RECORD.fullmatch(payload)
+        if timer and float(timer[1]) >= 0.4:
+            records.append("PD10_LAB_TIMER=PASS")
+    return records
+
+
 def seen_markers(text):
-    """Use complete protocol lines, not matching fragments of diagnostics."""
-    lines = text.splitlines()
-    seen = set()
-    for line in lines:
-        for marker in REQUIRED:
-            if line == marker or (marker == "PD10_LAB_TIMER=PASS" and
-                                  line.startswith(marker + " elapsed=")):
-                seen.add(marker)
-    return seen
+    return set(protocol_records(text))
 
 
 def main():
@@ -97,12 +118,12 @@ def main():
                 if FAILURE.search(text):
                     reason = "guest failure or kernel fault"
                     break
-                seen = seen_markers(text)
-                if "PD10_LAB_RESULT=PASS" in seen:
+                records = protocol_records(text)
+                if "PD10_LAB_RESULT=PASS" in records:
                     # PASS is a terminal message: accepting a premature one
                     # could hide a truncated or broken guest test protocol.
-                    terminal = re.search(r"(?m)^PD10_LAB_RESULT=PASS\r?$", text)
-                    before_terminal = seen_markers(text[:terminal.start()])
+                    terminal = records.index("PD10_LAB_RESULT=PASS")
+                    before_terminal = set(records[:terminal])
                     if all(marker == "PD10_LAB_RESULT=PASS" or marker in before_terminal
                            for marker in REQUIRED):
                         passed = True
