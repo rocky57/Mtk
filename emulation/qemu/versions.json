@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "lab_revision": "pd10-qemu-r2",
+  "lab_revision": "pd10-qemu-r4-wifi",
   "qemu_repository": "https://github.com/qemu/qemu.git",
   "qemu_tag": "v10.1.0",
   "qemu_commit": "f8b2f64e2336a28bf0d50b6ef8a7d8c013e9bcf3",
@@ -9,5 +9,7 @@
   "machine": "mt6575-pd10",
   "emmc_user_sectors": 7634944,
   "sector_bytes": 512,
-  "sd_bytes": 67108864
+  "sd_bytes": 67108864,
+  "mt6620_repository": "https://github.com/MediaTek-Connectivity/mt6620.git",
+  "mt6620_commit": "ebc1b2bf704c79438b277c673d411fc6258be6a6"
 }

@@ -5,7 +5,8 @@
  * This is an independently implemented PIO host + test card, not a physical
  * timing model. Register/command contracts come from pd10-msdc-pio.c and
  * pd10-extra-mmc.c. Delays below are deterministic test delays, not measured
- * MediaTek timings. No SDIO, boot/RPMB access, erase, DMA or migration.
+ * MediaTek timings. SDIO function 1 is an optional MT6620 HIF model;
+ * no boot/RPMB access, erase, DMA, RF or migration.
  *
  * The drive is USER-ONLY: block N maps to byte N*512 in the backend. eMMC
  * reports the observed PD10 geometry but has an explicitly synthetic CID.
@@ -31,6 +32,7 @@
 #include "qemu/module.h"
 #include "qemu/timer.h"
 #include "qemu/bswap.h"
+#include "pd10-mt6620.h"
 
 #define TYPE_PD10_MSDC "pd10-msdc"
 OBJECT_DECLARE_SIMPLE_TYPE(PD10MSDCState, PD10_MSDC)
@@ -51,6 +53,8 @@ enum {
 #define CFG_CKSTB      (1u << 7)
 #define CFG_CLK_MASK   0x0003ff00u
 #define INT_CMDRDY     (1u << 8)
+#define INT_SDIO       (1u << 7)
+#define SDC_SDIO_IRQ   (1u << 20)
 #define INT_CMDTMO     (1u << 9)
 #define INT_CMDCRC     (1u << 10)
 #define INT_XFER       (1u << 12)
@@ -87,6 +91,9 @@ struct PD10MSDCState {
     qemu_irq irq;
     BlockBackend *blk;
     bool emmc;
+    bool sdio, wifi_loopback;
+    char *wifi_fault;
+    PD10MT6620 wifi;
     char *fault;
     FaultMode fault_mode;
     bool fault_used;
@@ -116,12 +123,16 @@ struct PD10MSDCState {
 static void pd10_msdc_raise(PD10MSDCState *s, uint32_t bits)
 {
     s->regs[INT / 4] |= bits;
+    if (s->sdio && (s->regs[SDC_CFG / 4] & SDC_SDIO_IRQ) &&
+        pd10_mt6620_irq_pending(&s->wifi)) {
+        s->regs[INT / 4] |= INT_SDIO;
+    }
     qemu_set_irq(s->irq, !!(s->regs[INT / 4] & s->regs[INTEN / 4]));
 }
 
 static bool pd10_msdc_present(PD10MSDCState *s)
 {
-    return s->blk && blk_is_inserted(s->blk);
+    return s->sdio || (s->blk && blk_is_inserted(s->blk));
 }
 
 static void pd10_msdc_schedule(QEMUTimer *timer, int64_t delay)
@@ -273,7 +284,13 @@ static void pd10_msdc_card_reset(PD10MSDCState *s)
     s->rca = 0;
     s->sd_width = 1;
     s->card_error = 0;
-    pd10_msdc_profile(s);
+    if (s->sdio) {
+        pd10_mt6620_reset(&s->wifi);
+        pd10_mt6620_set_fault(&s->wifi, s->wifi_fault ? s->wifi_fault : "none");
+        pd10_mt6620_set_lab_loopback(&s->wifi, s->wifi_loopback);
+    } else {
+        pd10_msdc_profile(s);
+    }
 }
 
 static void pd10_msdc_busy_done(void *opaque)
@@ -333,6 +350,20 @@ static void pd10_msdc_data_step(void *opaque)
         s->fifo_count = s->fifo_head = 0;
     }
     if (s->card_pos != s->data_len) {
+        return;
+    }
+    /* A fixed SDIO FIFO packet commits once, only after every PIO byte.
+     * Unlike SD memory, CMD53 completes without CMD12 or DAT0 busy. */
+    if (s->sdio) {
+        uint32_t arg = s->command_arg;
+        uint32_t r5 = pd10_mt6620_cmd53(&s->wifi, true, (arg >> 28) & 7,
+                                       (arg >> 9) & 0x1ffff,
+                                       !!(arg & (1u << 26)), s->data,
+                                       s->data_len);
+        pd10_msdc_drop_data(s);
+        s->state = CARD_TRAN;
+        s->data_busy = false;
+        pd10_msdc_raise(s, r5 ? INT_DATTO : INT_XFER);
         return;
     }
     /* No acknowledgement of a write before the backend accepts it. */
@@ -481,6 +512,143 @@ static void pd10_msdc_switch(PD10MSDCState *s, uint32_t arg)
     pd10_msdc_r1(s, 0, false);
 }
 
+static void pd10_msdc_sdio_data(PD10MSDCState *s, uint32_t arg)
+{
+    bool write = !!(arg & (1u << 31));
+    bool block_mode = !!(arg & (1u << 27));
+    bool increment = !!(arg & (1u << 26));
+    unsigned fn = (arg >> 28) & 7, addr = (arg >> 9) & 0x1ffff;
+    unsigned count = arg & 511, block, blocks, bytes;
+    unsigned width = (s->regs[SDC_CFG / 4] >> 16) & 3;
+    unsigned card_width = pd10_mt6620_bus_width(&s->wifi) == 4 ? 1 : 0;
+    uint32_t r5;
+
+    if (s->state != CARD_TRAN || s->data_active || s->card_busy) {
+        pd10_msdc_reply(s, PD10_MT6620_R5_ERROR);
+        return;
+    }
+    if (fn != 1) {
+        pd10_msdc_reply(s, PD10_MT6620_R5_FUNCTION);
+        return;
+    }
+    if (block_mode) {
+        /* Count=0 denotes an open-ended SDIO transfer; not implemented. */
+        block = pd10_mt6620_block_size(&s->wifi, fn);
+        blocks = count;
+    } else {
+        block = count ? count : 512;
+        blocks = 1;
+    }
+    bytes = block * blocks;
+    if (!block || block > 512 || !blocks || bytes > MAX_TRANSFER ||
+        ((s->command_raw >> 16) & 4095) != block ||
+        s->regs[BLKNUM / 4] != blocks ||
+        !pd10_msdc_dimensions(s, bytes, write, blocks > 1)) {
+        pd10_msdc_reply(s, PD10_MT6620_R5_RANGE);
+        return;
+    }
+    r5 = pd10_mt6620_validate(&s->wifi, write, fn, addr, increment, bytes);
+    if (r5) {
+        pd10_msdc_reply(s, r5);
+        return;
+    }
+    if (width != card_width) {
+        pd10_msdc_reply(s, 0);
+        pd10_msdc_raise(s, INT_DATCRC);
+        return;
+    }
+    pd10_msdc_drop_data(s);
+    s->data = g_malloc0(bytes);
+    s->data_len = s->data_limit = bytes;
+    s->data_active = s->data_busy = true;
+    s->data_write = write;
+    /* CMD53 block mode has a finite count and does not require CMD12. */
+    s->data_multi = false;
+    s->data_media = false;
+    if (!write) {
+        r5 = pd10_mt6620_cmd53(&s->wifi, false, fn, addr, increment,
+                              s->data, bytes);
+        if (r5) {
+            pd10_msdc_drop_data(s);
+            s->data_busy = false;
+            pd10_msdc_reply(s, r5);
+            return;
+        }
+    }
+    /* SDIO function state is independent of the SD-memory DATA/RCV states.
+     * An interrupted CMD53 can be retried after a controller FIFO reset. */
+    s->state = CARD_TRAN;
+    pd10_msdc_reply(s, 0);
+    if (!write && (s->regs[CFG / 4] & CFG_PIO)) {
+        pd10_msdc_schedule(s->data_timer, STEP_NS);
+    }
+}
+
+static void pd10_msdc_sdio_command(PD10MSDCState *s, unsigned cmd,
+                                   uint32_t arg)
+{
+    switch (cmd) {
+    case 5: /* IO_SEND_OP_COND: one function, no memory, 3.3 V only. */
+        if (s->state != CARD_IDLE && s->state != CARD_READY) {
+            pd10_msdc_raise(s, INT_CMDTMO);
+            return;
+        }
+        if (arg && !(arg & 0x00ff8000u)) {
+            pd10_msdc_reply(s, 0x10000000u | 0x00ff8000u);
+        } else {
+            if (arg) {
+                s->state = CARD_READY;
+            }
+            pd10_msdc_reply(s, 0x90000000u | 0x00ff8000u);
+        }
+        break;
+    case 3:
+        if (s->state != CARD_READY || arg) {
+            pd10_msdc_raise(s, INT_CMDTMO);
+        } else {
+            s->rca = 1;
+            s->state = CARD_STBY;
+            pd10_msdc_reply(s, (uint32_t)s->rca << 16);
+        }
+        break;
+    case 7:
+        if (arg == 0 && s->state == CARD_TRAN) {
+            s->state = CARD_STBY;
+            pd10_msdc_reply(s, 0);
+        } else if (arg >> 16 != s->rca || s->state != CARD_STBY) {
+            pd10_msdc_raise(s, INT_CMDTMO);
+        } else {
+            s->state = CARD_TRAN;
+            pd10_msdc_reply(s, 0);
+        }
+        break;
+    case 52:
+        {
+            uint32_t r5 = pd10_mt6620_cmd52(&s->wifi, arg);
+            bool abort = (arg & (1u << 31)) && !((arg >> 28) & 7) &&
+                         ((arg >> 9) & 0x1ffff) == 6;
+            if (!(r5 & 0xcb00u) && abort &&
+                ((arg & 8) || (arg & 255) == 1)) {
+                pd10_msdc_drop_data(s);
+                s->data_busy = false;
+                s->state = (arg & 8) ? CARD_IDLE : CARD_TRAN;
+                if (arg & 8) {
+                    s->rca = 0;
+                }
+            }
+            pd10_msdc_reply(s, r5);
+        }
+        break;
+    case 53:
+        pd10_msdc_sdio_data(s, arg);
+        break;
+    default:
+        /* SD memory commands must not accidentally enumerate this IO card. */
+        pd10_msdc_raise(s, INT_CMDTMO);
+        break;
+    }
+}
+
 static void pd10_msdc_command_done(void *opaque)
 {
     PD10MSDCState *s = opaque;
@@ -500,6 +668,10 @@ static void pd10_msdc_command_done(void *opaque)
     }
     if (!pd10_msdc_present(s)) {
         pd10_msdc_raise(s, INT_CMDTMO);
+        return;
+    }
+    if (s->sdio) {
+        pd10_msdc_sdio_command(s, cmd, arg);
         return;
     }
     if (app && !s->emmc) {
@@ -824,6 +996,10 @@ static void pd10_msdc_write(void *opaque, hwaddr offset, uint64_t value,
         s->regs[off / 4] = v;
         pd10_msdc_raise(s, 0);
         break;
+    case SDC_CFG:
+        s->regs[off / 4] = v;
+        pd10_msdc_raise(s, 0);
+        break;
     case PS:
         s->regs[off / 4] = v & 0x0000f001;
         break;
@@ -863,7 +1039,10 @@ static void pd10_msdc_write(void *opaque, hwaddr offset, uint64_t value,
         if (s->command_pending || s->reset_pending || s->fifo_clearing ||
             !s->clock_stable || !(s->regs[CFG / 4] & CFG_MODE) ||
             !(s->regs[CFG / 4] & CFG_CKPDN) ||
-            (s->data_busy && cmd != 0 && cmd != 12 && cmd != 13)) {
+            (s->data_busy && cmd != 0 && cmd != 12 && cmd != 13 &&
+             !(s->sdio && cmd == 52 && (s->regs[ARG / 4] & (1u << 31)) &&
+               !((s->regs[ARG / 4] >> 28) & 7) &&
+               ((s->regs[ARG / 4] >> 9) & 0x1ffff) == 6))) {
             pd10_msdc_raise(s, INT_CMDTMO);
             break;
         }
@@ -940,6 +1119,17 @@ static void pd10_msdc_realize(DeviceState *dev, Error **errp)
         return;
     }
     s->fault_mode = i;
+    if (s->sdio) {
+        if (s->emmc || s->blk) {
+            error_setg(errp, "pd10-msdc: SDIO function cannot have a storage drive");
+            return;
+        }
+        if (!pd10_mt6620_set_fault(&s->wifi,
+                                   s->wifi_fault ? s->wifi_fault : "none")) {
+            error_setg(errp, "pd10-msdc: unknown Wi-Fi fault '%s'", s->wifi_fault);
+            return;
+        }
+    }
     s->sectors = s->emmc ? EMMC_SECTORS : 1024;
     if (s->blk) {
         length = blk_getlength(s->blk);
@@ -993,6 +1183,9 @@ static void pd10_msdc_finalize(Object *obj)
 
 static const Property pd10_msdc_properties[] = {
     DEFINE_PROP_BOOL("emmc", PD10MSDCState, emmc, false),
+    DEFINE_PROP_BOOL("sdio", PD10MSDCState, sdio, false),
+    DEFINE_PROP_BOOL("wifi-loopback", PD10MSDCState, wifi_loopback, false),
+    DEFINE_PROP_STRING("wifi-fault", PD10MSDCState, wifi_fault),
     DEFINE_PROP_DRIVE("drive", PD10MSDCState, blk),
     DEFINE_PROP_STRING("fault", PD10MSDCState, fault),
 };
@@ -1006,7 +1199,7 @@ static void pd10_msdc_class_init(ObjectClass *oc, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(oc);
 
-    dc->desc = "PD10 old MSDC PIO contract model with synthetic memory card";
+    dc->desc = "PD10 MSDC PIO memory-card or MT6620 SDIO/HIF contract model";
     dc->realize = pd10_msdc_realize;
     dc->vmsd = &pd10_msdc_vmstate;
     dc->user_creatable = false;

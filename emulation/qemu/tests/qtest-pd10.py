@@ -38,7 +38,8 @@ class QTest:
     TERMINATE_TIMEOUT = 2.0
     STDERR_TAIL_BYTES = 8192
 
-    def __init__(self, binary, root, fault="none", cards=True, log_root=None):
+    def __init__(self, binary, root, fault="none", cards=True, log_root=None,
+                 wifi_fault="none", wifi_loopback=False, label=None):
         # All resources exist as attributes before the first fallible operation.
         # Logs/argv live outside the disposable socket directory.
         self.dir = self.server = self.conn = self.stream = self.log = self.proc = None
@@ -50,7 +51,7 @@ class QTest:
         self.closed = False
         self.ready = False
         self.startup_stage = "prepare resources"
-        stem = fault + ("" if cards else "-empty")
+        stem = label or (fault + ("" if cards else "-empty"))
         self.logpath = (log_root or root) / (stem + ".log")
         self.argvpath = self.logpath.with_suffix(".argv.json")
         try:
@@ -64,6 +65,8 @@ class QTest:
                          "-chardev", f"socket,path={self.path / 'qmp.sock'},id=pd10-qmp",
                          "-mon", "chardev=pd10-qmp,mode=control",
                          "-d", "guest_errors,unimp", "-global", "pd10-msdc.fault=" + fault]
+            self.args += ["-global", "pd10-msdc.wifi-fault=" + wifi_fault,
+                          "-global", "pd10-msdc.wifi-loopback=" + ("on" if wifi_loopback else "off")]
             if cards:
                 for ident, name in (("emmc", "emmc-user.raw"), ("sd", "sd.raw")):
                     self.args += ["-drive", f"if=none,id={ident},file={root / name},format=raw,readonly=on"]

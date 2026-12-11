@@ -8,6 +8,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/fs.h>
+#include <limits.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -191,9 +192,84 @@ static void check_blocks(const char *name, const char *type)
     close(fd);
 }
 
-int main(void)
+static bool find_sdio(char *path, size_t capacity)
+{
+    DIR *dir = opendir("/sys/bus/sdio/devices");
+    struct dirent *entry;
+    unsigned int found = 0;
+    if (!dir) return false;
+    while ((entry = readdir(dir))) {
+        char base[512], file[600], value[64], resolved[PATH_MAX];
+        snprintf(base, sizeof(base), "/sys/bus/sdio/devices/%s", entry->d_name);
+        snprintf(file, sizeof(file), "%s/vendor", base);
+        if (read_text(file, value, sizeof(value)) || strcmp(value, "0x037a")) continue;
+        snprintf(file, sizeof(file), "%s/device", base);
+        if (read_text(file, value, sizeof(value)) || strcmp(value, "0x020a")) continue;
+        const char *function = strrchr(entry->d_name, ':');
+        if (!function || strcmp(function, ":1")) continue;
+        if (!realpath(base, resolved) || !strstr(resolved, "/c1240000.mmc/")) continue;
+        if (strlen(base) >= capacity) fail("SDIO sysfs path overflow");
+        strcpy(path, base);
+        found++;
+    }
+    closedir(dir);
+    if (found > 1) fail("more than one laboratory SDIO function");
+    return found == 1;
+}
+
+static void check_wifi(const char *expected_failure)
+{
+    char device[512] = "", status[512] = "", file[600], target[512];
+    static const char success[] =
+        "PASS phase=complete errno=0 ownership=1 fw_bytes=159280 fw_chunks=78 ready=1 tx=2 rx=2 irq=1 cleanup=0";
+    static const char ownership_failure[] =
+        "FAIL phase=ownership errno=-110 ownership=0 fw_bytes=0 fw_chunks=0 ready=0 tx=0 rx=0 irq=0 cleanup=0";
+    static const char ready_failure[] =
+        "FAIL phase=firmware-ready errno=-110 ownership=1 fw_bytes=159280 fw_chunks=78 ready=0 tx=0 rx=0 irq=0 cleanup=0";
+    bool have_function = false;
+    for (unsigned int i = 0; i < 900; i++) {
+        have_function = find_sdio(device, sizeof(device));
+        if (!read_text("/sys/module/pd10_qemu_sdio/parameters/result", status, sizeof(status)) &&
+            have_function && (strncmp(status, "PASS ", 5) == 0 || strncmp(status, "FAIL ", 5) == 0))
+            break;
+        sleep_ms(100);
+    }
+    if (!have_function) fail("SDIO 037a:020a function 1 did not enumerate on MSDC3");
+    check_driver("c1240000.mmc", "pd10-extra-mmc");
+    lab_record("PD10_LAB_SDIO=037a:020a fn=1 PASS");
+    if (*expected_failure) {
+        bool ownership = !strcmp(expected_failure, "ownership-timeout");
+        const char *expected = ownership ? ownership_failure : ready_failure;
+        if (strcmp(status, expected))
+            fail("Wi-Fi expected %s, actual client status: %s", expected_failure, status);
+        if (!ownership) {
+            lab_record("PD10_LAB_WIFI_OWNERSHIP=PASS");
+            lab_record("PD10_LAB_WIFI_FW=synthetic bytes=159280 chunks=78 PASS");
+        }
+        lab_record("PD10_LAB_WIFI_EXPECTED_FAILURE=%s phase=%s errno=-110 PASS",
+                   expected_failure, ownership ? "ownership" : "firmware-ready");
+        return;
+    }
+    if (strcmp(status, success)) fail("Wi-Fi transport client did not pass: %s", status);
+    snprintf(file, sizeof(file), "%s/driver", device);
+    ssize_t n = readlink(file, target, sizeof(target) - 1);
+    if (n < 0) fail("SDIO client driver is not bound");
+    target[n] = '\0';
+    const char *name = strrchr(target, '/');
+    if (!name || strcmp(name + 1, "pd10-qemu-sdio-lab"))
+        fail("unexpected SDIO client driver: %s", target);
+    lab_record("PD10_LAB_WIFI_OWNERSHIP=PASS");
+    lab_record("PD10_LAB_WIFI_FW=synthetic bytes=159280 chunks=78 PASS");
+    lab_record("PD10_LAB_WIFI_READY=model PASS");
+    lab_record("PD10_LAB_WIFI_TXRX=synthetic packets=2 logical_bytes=693 PASS");
+    lab_record("PD10_LAB_WIFI_IRQ=linux-polling PASS");
+    lab_record("PD10_LAB_WIFI_RESULT=transport-only PASS");
+}
+
+int main(int argc, char **argv)
 {
     char emmc[64] = "", sd[64] = "", layout[1024] = "";
+    const char *expected_failure = "";
     struct timespec before, after;
     if (getpid() != 1) {
         fputs("This binary is a laboratory initramfs PID 1, not a host tool.\n", stderr);
@@ -210,6 +286,14 @@ int main(void)
      * devtmpfs mount so even early mount failures use the same record path. */
     lab_kmsg_fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
     if (lab_kmsg_fd < 0) channel_error("open /dev/kmsg", errno);
+    if (argc > 2) fail("unexpected init arguments");
+    if (argc == 2) {
+        const char prefix[] = "pd10-wifi-expect=";
+        if (strncmp(argv[1], prefix, sizeof(prefix) - 1)) fail("unknown init argument");
+        expected_failure = argv[1] + sizeof(prefix) - 1;
+        if (strcmp(expected_failure, "ownership-timeout") && strcmp(expected_failure, "fw-no-ready"))
+            fail("unknown expected Wi-Fi failure");
+    }
     mount_fs("proc", "/proc");
     mount_fs("sysfs", "/sys");
     mount_fs("devtmpfs", "/dev");
@@ -240,6 +324,13 @@ int main(void)
         fail("eMMC EXT_CSD profile did not match test fixture");
     check_blocks(emmc, "MMC");
     check_blocks(sd, "SD");
-    lab_record("PD10_LAB_COVERAGE=kernel,PID1,GPT,UART,MMC-core,PD10-PIO-read");
+    check_wifi(expected_failure);
+    lab_record("PD10_LAB_COVERAGE=kernel,PID1,GPT,UART,MMC-core,PD10-PIO-read,synthetic-SDIO-HIF");
+    if (*expected_failure) {
+        lab_record("PD10_LAB_RESULT=EXPECTED_FAIL");
+        sync();
+        reboot(RB_POWER_OFF);
+        for (;;) pause();
+    }
     finish(true);
 }

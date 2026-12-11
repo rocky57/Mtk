@@ -92,7 +92,7 @@ done
 make -C "$SOURCE" O="$BUILD" "${make_options[@]}" olddefconfig
 for opt in ARCH_MEDIATEK MACH_MT6577 ARM_GIC MTK_TIMER AUTO_ZRELADDR ARM_PATCH_PHYS_VIRT \
     BLK_DEV_INITRD DEVTMPFS PROC_FS SYSFS SERIAL_8250_MT6577 SERIAL_8250_CONSOLE \
-    SERIAL_EARLYCON MMC MMC_BLOCK REGULATOR_FIXED_VOLTAGE VFP BINFMT_ELF; do
+    SERIAL_EARLYCON MMC MMC_BLOCK REGULATOR_FIXED_VOLTAGE GPIOLIB OF_GPIO VFP BINFMT_ELF; do
     grep -qx "CONFIG_${opt}=y" "$BUILD/.config" || { echo "Missing $opt" >&2; exit 1; }
 done
 grep -qx '# CONFIG_ARM_APPENDED_DTB is not set' "$BUILD/.config"
@@ -105,13 +105,15 @@ cp "$BUILD/.config" "$OUT/kernel.config"
 # These objects must be linked, rather than merely present in the source.
 test -s "$BUILD/drivers/mmc/host/pd10-extra-mmc.o"
 test -s "$BUILD/drivers/mmc/host/pd10-msdc-pio.o"
+test -s "$BUILD/drivers/mmc/host/pd10-qemu-gpio.o"
+test -s "$BUILD/drivers/mmc/host/pd10-qemu-sdio.o"
 grep -q ' pd10_probe$' "$OUT/kernel-symbols.txt"
 python3 - "$OUT" <<'PY'
 from pathlib import Path
 import hashlib,json,sys
 p=Path(sys.argv[1]); report=json.loads((p/'inputs.json').read_text())
 report.update(build='compiled', boot='not run by build-kernel.sh',
-    scope='laboratory DT, fixed clocks/supplies, unchanged PIO drivers, no MT6620/SGX',
+    scope='laboratory DT, fixed clocks/supplies/software GPIO, unchanged PIO drivers, synthetic MT6620 SDIO transport, no RF/SGX',
     artifacts_sha256={n:hashlib.sha256((p/n).read_bytes()).hexdigest()
         for n in ('zImage','pd10-qemu.dtb','vmlinux','kernel.config')})
 (p/'build-report.json').write_text(json.dumps(report,indent=2)+'\n')

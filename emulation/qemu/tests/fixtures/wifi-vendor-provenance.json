@@ -1,0 +1,118 @@
+{
+  "revision": "ebc1b2bf704c79438b277c673d411fc6258be6a6",
+  "repository": "MediaTek-Connectivity/mt6620",
+  "functions": {
+    "nicTxInitialize": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/nic/nic_tx.c",
+      "blob_sha1": "75cb21021ef0e172146ad74348f0deb51d1969e3",
+      "sha256": "5d1a452e12eac098cad19feec9e9ebe21b9adf8bad0c665805d470d87eb5204a"
+    },
+    "nicTxInitCmd": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/nic/nic_tx.c",
+      "blob_sha1": "75cb21021ef0e172146ad74348f0deb51d1969e3",
+      "sha256": "6c8c3c6f26f665da1a80b2d780b59942c2ad5f7ac6559d7a237f42795ebab40b"
+    },
+    "nicTxCmd": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/nic/nic_tx.c",
+      "blob_sha1": "75cb21021ef0e172146ad74348f0deb51d1969e3",
+      "sha256": "879d811043e59602c083f5970fa07f09a2df2b1499b195d4dee5bce22823b97c"
+    },
+    "nicTxAcquireResource": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/nic/nic_tx.c",
+      "blob_sha1": "75cb21021ef0e172146ad74348f0deb51d1969e3",
+      "sha256": "cdb753ae7f591708ea4a58a03819b250929fceb7cc36ea979ce1191667b9acd6"
+    },
+    "nicTxReleaseResource": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/nic/nic_tx.c",
+      "blob_sha1": "75cb21021ef0e172146ad74348f0deb51d1969e3",
+      "sha256": "a79bdbba1a3af2991d5842d4fdf6e1afc7bf3c81369d265a6d027da6661b796e"
+    },
+    "nicTxPollingResource": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/nic/nic_tx.c",
+      "blob_sha1": "75cb21021ef0e172146ad74348f0deb51d1969e3",
+      "sha256": "8537be1e7a981f03ad17e820d20cc774dd5bfe14cbd15438824ec567199f4817"
+    },
+    "nicTxResetResource": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/nic/nic_tx.c",
+      "blob_sha1": "75cb21021ef0e172146ad74348f0deb51d1969e3",
+      "sha256": "5bd04a976f13efce15776c0a384c2b74305ce93eca406a3f4d9773e7d0e57b40"
+    },
+    "nicTxInitResetResource": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/nic/nic_tx.c",
+      "blob_sha1": "75cb21021ef0e172146ad74348f0deb51d1969e3",
+      "sha256": "9661c554ee188585aa0f11c705825309dee0bdf33f032d94f13f4247b84d8b6b"
+    },
+    "nicRxWaitResponse": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/nic/nic_rx.c",
+      "blob_sha1": "2eb862b298118f93ae35ae557e8c5df356253c74",
+      "sha256": "3af5121e0956f50cf0a2f0a4dfba255a0132afe31780832953a0475a7b9f7114"
+    },
+    "wlanCRC32": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/common/wlan_lib.c",
+      "blob_sha1": "ec2daca3a5f28dd7f08b54e8b52fe7f0dc61ea44",
+      "sha256": "2525b0c32f292a21e6b8a75a45ea999b16f4d29646d86c955fae125e60c2d2a8"
+    },
+    "wlanImageSectionDownload": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/common/wlan_lib.c",
+      "blob_sha1": "ec2daca3a5f28dd7f08b54e8b52fe7f0dc61ea44",
+      "sha256": "60df499d963aece16728a5dae3bbe566d671403b5846e0d9483802d524fb281e"
+    },
+    "wlanImageSectionDownloadStatus": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/common/wlan_lib.c",
+      "blob_sha1": "ec2daca3a5f28dd7f08b54e8b52fe7f0dc61ea44",
+      "sha256": "74ea7b37ada6babb40b06d4e019d20cf671c08fe350765e1c794aa3c3d28a0e7"
+    },
+    "wlanConfigWifiFunc": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/common/wlan_lib.c",
+      "blob_sha1": "ec2daca3a5f28dd7f08b54e8b52fe7f0dc61ea44",
+      "sha256": "77b1478a3fc7b94a04490017335ad20222ee457d27309bba470b10a4e2ed3bf4"
+    },
+    "kalDevPortRead": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/os/linux/hif/sdio/sdio.c",
+      "blob_sha1": "ae34f73fb463a3f99fa0284cc33024eff0be400f",
+      "sha256": "68ef1aea5213ac20ada99b6335cb6bb6d297edfbc8f7bd53d42d99fe719a521d"
+    },
+    "kalDevPortWrite": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/os/linux/hif/sdio/sdio.c",
+      "blob_sha1": "ae34f73fb463a3f99fa0284cc33024eff0be400f",
+      "sha256": "9012dab35fcbf7f9bc240438ef7423c06edf8df9c50f8712659d0c045af4d457"
+    }
+  },
+  "macros": {
+    "HAL_SET_FLAG": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/include/nic/hal.h",
+      "blob_sha1": "a74e0a15d89e09dd25b1c8e234f3ea073ae40246",
+      "sha256": "62657fc6d99b46acb335493e144b74c0c9b8f11779cb915208013557a020a65e"
+    },
+    "HAL_TEST_FLAG": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/include/nic/hal.h",
+      "blob_sha1": "a74e0a15d89e09dd25b1c8e234f3ea073ae40246",
+      "sha256": "957a6dd18499ccf2c67b92756ab97762ba5ecedea375055cf39dbc9f6cfa5938"
+    },
+    "HAL_MCR_RD": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/include/nic/hal.h",
+      "blob_sha1": "a74e0a15d89e09dd25b1c8e234f3ea073ae40246",
+      "sha256": "75711f44ecb7ff3b764330a10ffc9dfa52109118d86d37dc4469d7848546ed07"
+    },
+    "HAL_PORT_RD": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/include/nic/hal.h",
+      "blob_sha1": "a74e0a15d89e09dd25b1c8e234f3ea073ae40246",
+      "sha256": "9a4a51d339f1be9c68c78f60e79cb700251e917f845df1286bd4d7ff0990fa45"
+    },
+    "HAL_PORT_WR": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/include/nic/hal.h",
+      "blob_sha1": "a74e0a15d89e09dd25b1c8e234f3ea073ae40246",
+      "sha256": "2ba8b50d609c88833d574b5bc19841d5915eb5211ffd80fc725a59ab109b92da"
+    },
+    "HAL_WRITE_TX_PORT": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/include/nic/hal.h",
+      "blob_sha1": "a74e0a15d89e09dd25b1c8e234f3ea073ae40246",
+      "sha256": "a2fda16287decfa29ee4838f6a99f4200ee2a3c9d9a6dfa7f7d092040ec0c57f"
+    },
+    "HAL_READ_TX_RELEASED_COUNT": {
+      "path": "kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan/include/nic/hal.h",
+      "blob_sha1": "a74e0a15d89e09dd25b1c8e234f3ea073ae40246",
+      "sha256": "eccc82f8b683aa0a80a8947c10753c395adf295affdaa6edb1e570135c9372b7"
+    }
+  }
+}

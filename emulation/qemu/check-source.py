@@ -18,10 +18,11 @@ def main():
         subprocess.run(["bash", "-n", str(path)], check=True)
     print("PASS: Python parsing and Bash syntax")
     versions = json.loads((HERE / "versions.json").read_text())
-    for name in ("qemu_commit", "kernel_commit"):
+    for name in ("qemu_commit", "kernel_commit", "mt6620_commit"):
         if len(versions[name]) != 40 or any(c not in "0123456789abcdef" for c in versions[name]):
             raise SystemExit("Invalid pinned source: " + name)
-    for name in ("pd10.c", "pd10-gpt.c", "pd10-sysirq.c", "pd10-uart.c", "pd10-msdc.c"):
+    for name in ("pd10.c", "pd10-gpt.c", "pd10-sysirq.c", "pd10-uart.c", "pd10-msdc.c",
+                 "pd10-mt6620.c", "pd10-mt6620.h"):
         if not (HERE / "overlay/hw/arm" / name).is_file():
             raise SystemExit("Missing emulator source: " + name)
     with tempfile.TemporaryDirectory(prefix="pd10-media-check-") as tmp:

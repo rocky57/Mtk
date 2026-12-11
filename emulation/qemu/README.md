@@ -1,26 +1,22 @@
-# PD10 / MT6575 — własna maszyna QEMU r2, raportowanie r3
+# PD10 / MT6575 — QEMU r4: transport Wi-Fi MT6620
 
-Maszyna `mt6575-pd10` jest implementacją w C dla przypiętego QEMU 10.1.0.
-Jej cel to uruchamianie laboratoryjnego wariantu naszego kernela 5.19-rc4
-i sprawdzanie logiki istniejących sterowników PIO SD/eMMC.
+Maszyna `mt6575-pd10` dla przypiętego QEMU 10.1.0 uruchamia laboratoryjny
+wariant kernela 5.19-rc4. r4 dodaje MSDC3/SDIO i model interfejsu MT6620:
+CCCR/FBR/CIS, CMD52/CMD53, ownership, przesyłanie firmware, ACK, kredyty
+TX, kolejki RX oraz kontrolowane błędy. Model nie wykonuje kodu firmware
+ani nie emuluje radia lub połączenia z routerem.
 
-**[QEMU laboratory #3](https://github.com/rocky57/Mtk/actions/runs/48740391184)
-potwierdza 17/17 testów urządzeń, build kernela ARM, start Linuksa/PID1
-oraz cztery poprawne odczyty syntetycznego eMMC i SD.** Cały workflow ma
-jednak FAIL: `PID1=READY` skleił się na konsoli z komunikatem kernela,
-więc ścisły parser odrzucił niekompletny zestaw wyników.
+[Zakres, poprawki produkcyjnego sterownika i wyniki r4](QEMU-WIFI-r4.md).
+[Szczegółowy kontrakt modelu MT6620](MT6620-MODEL.md).
+**Lokalne testy wykonują rzeczywisty kod C modelu, klienta laboratoryjnego
+oraz wybrane funkcje sterownika producenta. Pełny build QEMU, boot ARM
+i 13scenariuszy nowego qtest pozostają osobnymi wymaganymi etapami Actions.**
 
-r3 przenosi raportowanie PID1 do pojedynczych rekordów `/dev/kmsg`,
-obsługuje ich prefiksy printk i poprawia kolejność zamykania qtest.
-**Pełny build i boot z r3 wymagają nowego Actions.**
-[Analiza logów #3 i zakres poprawki](QEMU-BOOT-r3.md).
-
-Maszyna QEMU pozostaje w wersji r2. Ta wersja naprawiła brak deklaracji
-`get_system_memory()` i dodała barierę gotowości QMP;
-[analiza poprzedniego błędu](QEMU-CRASH-r2.md) pozostaje zapisem historycznym.
-Nie mamy pełnej specyfikacji krzemu MT6575. Implementacja korzysta z konkretnych
-źródeł i kontraktów naszych sterowników; wynik modelu nie dowodzi działania
-na fizycznym PD10.
+Zachowano poprawkę raportowania PID1 i zamykania qtest z r3.
+Historia potwierdzonego wcześniejszego uruchomienia kernela/storage:
+[analiza Actions #3](QEMU-BOOT-r3.md); wcześniejsza naprawa ABI:
+[QEMU-CRASH-r2.md](QEMU-CRASH-r2.md). Nie mamy pełnej specyfikacji krzemu
+MT6575; zakres modelu wynika z podanych źródeł i kontraktów sterowników.
 
 ## Co jest zaimplementowane
 
@@ -33,8 +29,9 @@ na fizycznym PD10.
 | GPT | Własne GPT1/GPT2: clockevent, clocksource, porównanie, IRQ i W1C; `0xc1002000`, SPI57 |
 | UART3 | Istniejący model 16550 + rejestry rozszerzeń MTK; `0xc100c000`, SPI54 |
 | L2 | Istniejący model QEMU `l2x0`, `0xc000e000`; laboratoryjny kernel nie włącza L2 |
-| MSDC0/eMMC | Własny kontroler PIO i syntetyczna karta, `0xc1220000`, SPI44 |
-| MSDC1/SDHC | Własny kontroler PIO i syntetyczna karta, `0xc1230000`, SPI45 |
+| MSDC0/eMMC | Własny kontroler PIO i syntetyczna karta, `0xc1220000`, SPI47 |
+| MSDC1/SDHC | Własny kontroler PIO i syntetyczna karta, `0xc1230000`, SPI44 |
+| MSDC3/MT6620 | Kontroler PIO+SDIO i model HIF, `0xc1240000`, SPI45; funkcja 1 `037a:020a` |
 
 Model MSDC obsługuje inicjalizację karty, CID/CSD/EXT_CSD, single/multiblock
 PIO, jawny CMD12, CMD13, W1C i maskowanie przerwań. FIFO ma 128 bajtów,
@@ -44,26 +41,31 @@ nie udaje resetu karty.
 
 Zapisy PIO są realizowane tylko na zapisywalnym backendzie; błąd zapisu lub
 flush nie staje się sukcesem. Oba testowe media podłączamy domyślnie jako
-read-only. DMA, CMD52/53 i inne niezaimplementowane operacje nie dostają
-fikcyjnego zakończenia transferu.
+read-only. SDIO ma własną ścieżkę CMD5/52/53 i skończonych transferów
+bajtowych/blokowych; nie jest kartą pamięci. DMA i inne niezaimplementowane
+operacje są odrzucane.
 
-**Nie ma modeli MT6620 Wi-Fi/Bluetooth, SGX/3D, ekranu, USB, PMIC, PLL,
+**Nie ma emulacji RF/firmware CPU MT6620, Bluetooth, SGX/3D, ekranu, USB, PMIC, PLL,
 boot ROM, preloadera ani pełnego zasilania/suspend.** Nie jest to emulator
 całego tabletu, Androida ani produkcyjnego pliku Recovery 1:1.
 
 ## Actions i cache
 
 Workflow: **PD10 QEMU laboratory**, plik `.github/workflows/qemu-pd10.yml`.
-Uruchamia się ręcznie oraz po zmianach laboratorium i obu sterowników.
+Uruchamia się ręcznie oraz po zmianach laboratorium, hostów MMC i portu MT6620.
 
 Kolejność:
 
 1. Weryfikacja pakietu i testy rzeczywistego kodu C modeli na hoście.
-2. Kompilacja przypiętego QEMU z naszymi pięcioma plikami C.
-3. Testy modeli przez prawdziwy protokół qtest zbudowanego emulatora.
+2. Kompilacja przypiętego QEMU z sześcioma plikami C modeli.
+3. Dotychczasowe 17 testów storage/SoC oraz 13 scenariuszy SDIO/HIF przez qtest.
 4. Cross-build przypiętego Linuksa i statycznego PID1 w C.
 5. Start jądra pod TCG. PID1 sprawdza binding sterowników, geometrię eMMC,
    upływ czasu oraz każdy bajt odczytów SD/eMMC przy LBA0 i LBA7936.
+   Dodatkowo wymaga 8 znaczników rzeczywistego klienta Linux SDIO, w tym
+   przesłania 159280 B, dwóch transferów i callbacku IRQ przez polling.
+6. Dwa dodatkowe starty z oczekiwaną odmową ownership i brakiem READY.
+   Zaliczenie wymaga dokładnej diagnozy oraz pełnego testu storage.
 
 Samo wyświetlenie promptu lub jednego napisu PASS nie wystarcza. Runner
 odrzuca niekompletny zestaw wyników, przedwczesny końcowy PASS, timeout,
@@ -101,8 +103,8 @@ zakończeniem tego handshake runner nie wysyła poleceń MMIO.
 
 Przy kończeniu qtest proces jest zatrzymywany i zbierany przed zamknięciem
 socketów. Błędny status procesu lub krytyczny komunikat GLib nie mogą zostać
-zaliczone jako sukces zestawu. Poprawka r3 zachowuje wszystkie wejścia klucza
-cache QEMU; wersja modeli w `versions.json` i ścieżki cache nie zmieniają się.
+zaliczone jako sukces zestawu. W r4 hash nowych modeli i `versions.json` tworzy nowy klucz cache QEMU;
+cache kompilatora pozostaje wspólny. Stary emulator nie jest zaliczany jako nowy build.
 
 ### Wyniki PID1
 
@@ -127,10 +129,11 @@ sudo apt-get install -y build-essential git python3 python3-venv ninja-build pkg
 export CCACHE_DIR="$HOME/.cache/pd10-qemu-ccache"
 export CCACHE_MAXSIZE=2G
 export JOBS=4
-lab_dir="$HOME/.cache/pd10-qemu-r2"
+lab_dir="$HOME/.cache/pd10-qemu-r4"
 
 bash emulation/qemu/build-qemu.sh "$lab_dir"
 python3 emulation/qemu/tests/qtest-pd10.py --qemu "$lab_dir/out/qemu-system-arm" --out "$lab_dir/logs/qtest"
+python3 emulation/qemu/tests/qtest-wifi.py --qemu "$lab_dir/out/qemu-system-arm" --out "$lab_dir/logs/qtest-wifi"
 bash emulation/qemu/build-kernel.sh "$lab_dir/linux"
 
 media_dir=$(mktemp -d "$HOME/pd10-media-XXXXXXXX")
@@ -144,8 +147,8 @@ python3 emulation/qemu/run-linux.py \
 
 Produkcja kernela używa niezmienionych `current/payload/module/pd10-extra-mmc.c`
 i `pd10-msdc-pio.c`. Build zapisuje SHA-256 ich wejściowych źródeł. Lab DT
-dostarcza jawne fixed-clock i fixed-regulator, zastępując nieemulowane
-zasilanie i zegary. Produkcyjne źródła i obrazy pozostają osobnym buildem.
+dostarcza jawne fixed-clock, fixed-regulator i programowy provider GPIO
+dla sekwencji radia; nie odwzorowuje fizycznych napięć, PLL ani pinów. Produkcyjne źródła i obrazy pozostają osobnym buildem.
 Raw `zImage` nie ma appended DTB: `-dtb` wskazuje laboratoryjny DT.
 Jedyny port szeregowy dostaje w tym kernelu `ttyS0`, chociaż blok sprzętowy
 pozostaje UART3. PID1 nie wymaga BusyBox.
@@ -168,7 +171,9 @@ tożsamości zezwalającą na zapis produkcyjnego eMMC.
 
 ## Kontrolowane błędy
 
-Wybór przez `-global pd10-msdc.fault=NAZWA` dotyczy obu kontrolerów.
+Wybór przez `-global pd10-msdc.fault=NAZWA` steruje testami kart pamięci
+(ogólny błąd zegara dotyczy także hosta SDIO). Błędy MT6620 wybiera się osobno:
+`-global pd10-msdc.wifi-fault=NAZWA` — patrz `MT6620-MODEL.md`.
 Wartość domyślna to `none`.
 
 | Wartość | Kontrakt testu |
@@ -186,25 +191,12 @@ od ponownej inicjalizacji karty.
 
 ## Stan weryfikacji
 
-W dostarczonym Actions #3 (commit `80d5660c`):
-
-- 17 testów rzeczywistych urządzeń QEMU — PASS, w tym CMD17/CMD18/CMD12
-  obu modeli i pięć kontrolowanych błędów. W logach pozostało ostrzeżenie
-  GLib przy kończeniu procesów, które adresuje r3.
-- 11 testów procesu runnera qtest oraz 11 testów runnera Linux — PASS.
-  To testy sterowania procesem, a nie uruchomienia kernela.
-- 9 grup hostowych testów C GPT/SYSIRQ i 9 grup C MSDC — PASS.
-- Cross-build ARM, boot Linuksa/PID1, binding obu sterowników, zegar GPT
-  oraz odczyty 512 B/8192 B na obu syntetycznych mediach — potwierdzone logiem.
-- Końcowy hostowy boot gate — **FAIL**, ponieważ brakuje oddzielnego rekordu
-  PID1. Publikacja binariów została prawidłowo pominięta. Cache QEMU i ccache
-  zapisano mimo późniejszego błędu.
-
-Przy przygotowaniu r3 wykonano rozszerzone testy parsera i emitera C,
-w tym dosłowną uszkodzoną linię z #3 jako oczekiwany FAIL. Szczegółowe wyniki,
-liczby przypadków i ograniczenia lokalnego środowiska są w `validation.json`.
-Nowa pełna sesja QEMU/ARM w Actions oraz test fizycznego PD10 pozostają
-osobnymi, jeszcze niewykonanymi sprawdzeniami r3.
+Bieżące wyniki i ograniczenia są w `validation.json` i `QEMU-WIFI-r4.md`.
+Adaptery hostowe kompilują faktyczne źródła modeli, ale nie są pełnym QEMU.
+`test-wifi-scenarios-host.py` wykonuje 13 scenariuszy przez jawny adapter C
+z komunikacją pipe. Nie może zastąpić wymaganego qtest działającego emulatora.
+Dotychczasowe logi Actions #3 są historycznym dowodem działania storage
+przed r4; nie stanowią wyniku nowych modeli Wi-Fi ani nowego boot gate.
 
 Odczyt 8192 B eMMC przez gościa nie potwierdza jednego CMD18: sterownik
 ma limit jednego bloku, a MMC core używa CMD17. CMD18/CMD12 są potwierdzone
@@ -227,5 +219,6 @@ służą oddzielne qtest i boot, których nie zastępujemy wynikiem z adapterów
   oraz nagłówki polityk i geometrii eMMC. Geometria jest zgodna z logiem
   PD10 z 2026-12-11, lecz nie zastępuje kompletnego obrazu specyfikacji karty.
 
-Modele C są na GPL-2.0-or-later; guest zgodnie z nagłówkami GPL-2.0-only.
+Licencje modeli i gościa są podane w nagłówkach każdego pliku. Fixtures
+funkcji producenta zachowują przypiętą proweniencję i licencję źródła.
 QEMU i kernel zachowują własne licencje oraz przypięte źródła.

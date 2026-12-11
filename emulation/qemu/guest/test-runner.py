@@ -8,13 +8,14 @@ that the host's subprocess, timeout and result gates reject bad transcripts.
 """
 import json
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import tempfile
 
 RUNNER = Path(__file__).resolve().parents[1] / "run-linux.py"
 # Keep the expected guest contract independent of the runner implementation.
-ASSERTIONS = [
+STORAGE_ASSERTIONS = [
     "PD10_LAB_PID1=READY",
     "PD10_LAB_TIMER=PASS elapsed=0.500000",
     "PD10_LAB_DRIVER=c1220000.mmc:pd10-extra-mmc",
@@ -24,6 +25,17 @@ ASSERTIONS = [
     "PD10_LAB_READ=SD lba=0 bytes=512 PASS",
     "PD10_LAB_READ=SD lba=7936 bytes=8192 PASS",
 ]
+WIFI_ASSERTIONS = [
+    "PD10_LAB_DRIVER=c1240000.mmc:pd10-extra-mmc",
+    "PD10_LAB_SDIO=037a:020a fn=1 PASS",
+    "PD10_LAB_WIFI_OWNERSHIP=PASS",
+    "PD10_LAB_WIFI_FW=synthetic bytes=159280 chunks=78 PASS",
+    "PD10_LAB_WIFI_READY=model PASS",
+    "PD10_LAB_WIFI_TXRX=synthetic packets=2 logical_bytes=693 PASS",
+    "PD10_LAB_WIFI_IRQ=linux-polling PASS",
+    "PD10_LAB_WIFI_RESULT=transport-only PASS",
+]
+ASSERTIONS = STORAGE_ASSERTIONS + WIFI_ASSERTIONS
 FINAL = "PD10_LAB_RESULT=PASS"
 # Literal failed record from the real third Actions log. It must remain
 # invalid: recovering READY as a substring would weaken the protocol.
@@ -32,29 +44,36 @@ INTERLEAVED_READY = (
     "MMC/SDIO CMD9 OK INT=00000100 RESP=0a4000c7 PS=01ff0000\r\n"
 )
 FIXTURE_PROGRAM = r'''
-import json, os, sys, time
+import json, os, signal, sys, time
 from pathlib import Path
 scenario = json.loads(Path(__file__).with_suffix('.json').read_text())
+if 'terminate_exit' in scenario:
+    signal.signal(signal.SIGTERM, lambda signum, frame: os._exit(scenario['terminate_exit']))
 for chunk in scenario['chunks']:
     sys.stdout.write(chunk)
     sys.stdout.flush()
     time.sleep(scenario.get('chunk_delay', 0))
 time.sleep(scenario.get('sleep', 0))
-sys.exit(scenario.get('exit', 0))
+if 'signal' in scenario:
+    os.kill(os.getpid(), scenario['signal'])
+os._exit(scenario.get('exit', 0))
 '''
 
 
-def run_case(root, name, scenario, expected, reason=None):
+def run_case(root, name, scenario, expected, reason=None, expected_failure=None):
     script = root / f"process-fixture-{name}.py"
     script.write_text("#!" + sys.executable + "\n" + FIXTURE_PROGRAM)
     script.chmod(0o755)
     script.with_suffix(".json").write_text(json.dumps(scenario))
     log = root / f"fixture-{name}.log"
-    completed = subprocess.run([
+    command = [
         sys.executable, str(RUNNER), "--qemu", str(script),
         "--kernel-dir", str(root / "kernel"), "--emmc", str(root / "emmc.raw"),
         "--sd", str(root / "sd.raw"), "--log", str(log), "--timeout", "0.7",
-    ], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=10)
+    ]
+    if expected_failure:
+        command += ["--expect-wifi-failure", expected_failure]
+    completed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=10)
     report = json.loads(log.with_suffix(".result.json").read_text())
     want_status = "PASS" if expected == 0 else "FAIL"
     if completed.returncode != expected or report["result"] != want_status:
@@ -63,6 +82,8 @@ def run_case(root, name, scenario, expected, reason=None):
         raise AssertionError(f"{name}: unexpected reason {report['reason']}")
     if report["qemu_exit"] is None:
         raise AssertionError(f"{name}: fixture process was not reaped")
+    if report["expected_wifi_failure"] != expected_failure:
+        raise AssertionError(f"{name}: report lost expected failure selection")
     print(f"PASS host-runner process fixture: {name} (not a QEMU/kernel test)")
     return report
 
@@ -172,8 +193,32 @@ def main():
         (root / "sd.raw").write_bytes(bytes(512))
         emitter_checks(root)
         complete = "\n".join(ASSERTIONS + [FINAL]) + "\n"
+        missing_read = [item for item in ASSERTIONS if item != STORAGE_ASSERTIONS[-1]]
         run_case(root, "complete", {"chunks": [complete]}, 0)
-        run_case(root, "missing-read", {"chunks": ["\n".join(ASSERTIONS[:-1] + [FINAL]) + "\n"]}, 1,
+        report = run_case(root, "complete-spontaneous-exit-42",
+                          {"chunks": [complete], "exit": 42}, 1,
+                          "unexpected QEMU exit after complete guest result")
+        if report["qemu_exit"] != 42 or report["runner_signals"]:
+            raise AssertionError(f"nonzero natural exit was not distinguished from runner shutdown: {report}")
+        report = run_case(root, "complete-spontaneous-sigterm",
+                          {"chunks": [complete], "signal": signal.SIGTERM}, 1,
+                          "unexpected QEMU exit after complete guest result")
+        if report["qemu_exit"] != -signal.SIGTERM or report["runner_signals"]:
+            raise AssertionError(f"unsolicited SIGTERM was treated as runner shutdown: {report}")
+        report = run_case(root, "complete-runner-sigterm",
+                          {"chunks": [complete], "sleep": 5}, 0)
+        if report["qemu_exit"] != -signal.SIGTERM or report["runner_signals"] != ["SIGTERM"]:
+            raise AssertionError(f"controlled SIGTERM was not recorded: {report}")
+        report = run_case(root, "complete-clean-exit-on-runner-sigterm",
+                          {"chunks": [complete], "sleep": 5, "terminate_exit": 0}, 0)
+        if report["qemu_exit"] != 0 or report["runner_signals"] != ["SIGTERM"]:
+            raise AssertionError(f"controlled clean shutdown was not recorded: {report}")
+        report = run_case(root, "complete-nonzero-exit-on-runner-sigterm",
+                          {"chunks": [complete], "sleep": 5, "terminate_exit": 42}, 1,
+                          "unexpected QEMU exit after complete guest result")
+        if report["qemu_exit"] != 42 or report["runner_signals"] != ["SIGTERM"]:
+            raise AssertionError(f"nonzero exit during shutdown was not rejected: {report}")
+        run_case(root, "missing-read", {"chunks": ["\n".join(missing_read + [FINAL]) + "\n"]}, 1,
                  "premature final result")
         run_case(root, "explicit-failure", {"chunks": [complete + "PD10_LAB_RESULT=FAIL\n"]}, 1,
                  "guest failure")
@@ -209,7 +254,7 @@ def main():
             run_case(root, f"{name}-terminal-without-newline",
                      {"chunks": [transcript.rstrip("\r\n")]}, 1, "unexpected QEMU exit")
         run_case(root, "printk-missing-read",
-                 {"chunks": ["\n".join(prefix + item for item in ASSERTIONS[:-1] + [FINAL]) + "\n"]}, 1,
+                 {"chunks": ["\n".join(prefix + item for item in missing_read + [FINAL]) + "\n"]}, 1,
                  "premature final result")
         run_case(root, "printk-premature-pass-same-chunk",
                  {"chunks": [prefix + FINAL + "\n" + framed]}, 1, "premature final result")
@@ -227,7 +272,47 @@ def main():
         run_case(root, "timer-below-required-delay",
                  {"chunks": [framed.replace("elapsed=0.500000", "elapsed=0.100000")]}, 1,
                  "premature final result")
-    print("PASS: 24 host-runner and 9 C-emitter control tests. No QEMU or guest kernel was executed.")
+        run_case(root, "storage-only-cannot-pass-new-suite",
+                 {"chunks": ["\n".join(STORAGE_ASSERTIONS + [FINAL]) + "\n"]}, 1,
+                 "premature final result")
+        expected_terminal = "PD10_LAB_RESULT=EXPECTED_FAIL"
+        negative = {}
+        for fault, phase, prerequisites in (("ownership-timeout", "ownership", WIFI_ASSERTIONS[:2]),
+                                             ("fw-no-ready", "firmware-ready", WIFI_ASSERTIONS[:4])):
+            diagnosis = f"PD10_LAB_WIFI_EXPECTED_FAILURE={fault} phase={phase} errno=-110 PASS"
+            negative[fault] = "\n".join(STORAGE_ASSERTIONS + prerequisites + [diagnosis, expected_terminal]) + "\n"
+            report = run_case(root, "expected-" + fault, {"chunks": [negative[fault]]}, 0,
+                              "expected Wi-Fi failure verified", expected_failure=fault)
+            if report["test_kind"] != "expected-wifi-failure":
+                raise AssertionError("negative scenario mislabeled as positive integration")
+            report = run_case(root, "expected-" + fault + "-spontaneous-exit-42",
+                              {"chunks": [negative[fault]], "exit": 42}, 1,
+                              "unexpected QEMU exit after complete guest result", expected_failure=fault)
+            if report["qemu_exit"] != 42 or report["runner_signals"]:
+                raise AssertionError(f"expected-failure transcript hid a process failure: {report}")
+        run_case(root, "negative-missing-storage",
+                 {"chunks": [negative["ownership-timeout"].replace(STORAGE_ASSERTIONS[-1] + "\n", "")]}, 1,
+                 "premature final result", expected_failure="ownership-timeout")
+        run_case(root, "negative-wrong-phase",
+                 {"chunks": [negative["ownership-timeout"].replace("phase=ownership", "phase=firmware-ready")]}, 1,
+                 "premature final result", expected_failure="ownership-timeout")
+        run_case(root, "negative-missing-firmware-proof",
+                 {"chunks": [negative["fw-no-ready"].replace(WIFI_ASSERTIONS[3] + "\n", "")]}, 1,
+                 "premature final result", expected_failure="fw-no-ready")
+        run_case(root, "unexpected-positive-in-negative", {"chunks": [complete]}, 1,
+                 "unexpected final result", expected_failure="ownership-timeout")
+        run_case(root, "unexpected-negative-in-positive", {"chunks": [negative["ownership-timeout"]]}, 1,
+                 "unexpected final result")
+        run_case(root, "negative-contradictory-success",
+                 {"chunks": [WIFI_ASSERTIONS[-1] + "\n" + negative["ownership-timeout"]]}, 1,
+                 "contradicts the expected failure", expected_failure="ownership-timeout")
+        run_case(root, "negative-terminal-without-newline",
+                 {"chunks": [negative["ownership-timeout"].rstrip("\n")]}, 1,
+                 "unexpected QEMU exit", expected_failure="ownership-timeout")
+        run_case(root, "negative-does-not-hide-actual-failure",
+                 {"chunks": ["PD10_LAB_ERROR=storage mismatch\n" + negative["ownership-timeout"]]}, 1,
+                 "guest failure", expected_failure="ownership-timeout")
+    print("PASS: 42 host-runner and 9 C-emitter control tests. No QEMU or guest kernel was executed.")
 
 
 if __name__ == "__main__":

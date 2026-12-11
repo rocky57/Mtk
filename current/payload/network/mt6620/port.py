@@ -301,6 +301,48 @@ def port_tx_coalescing_buffer(s):
     return s[:a] + t + s[e:]
 
 
+def port_fw_download_status(s):
+    # Firmware ACKs are exactly the 4-byte init event header plus the
+    # 4-byte result. The legacy consumer checked only the upper bound in
+    # nicRxWaitResponse and could accept an inconsistent declared length.
+    # HAL_PORT_RD records failures in fgIsBusAccessFailed, not fgResult;
+    # recheck after the receive before inspecting any response fields.
+    a, _, e = fn_span(s, 'wlanImageSectionDownloadStatus')
+    t = edit(s[a:e],
+             '\t\t} else {\n\t\t\tprInitHifRxHeader = (P_INIT_HIF_RX_HEADER_T) aucBuffer;',
+             '\t\t} else if (fgIsBusAccessFailed == TRUE ||\n'
+             '\t\t\t   kalIsCardRemoved(prAdapter->prGlueInfo) == TRUE ||\n'
+             '\t\t\t   u4RxPktLength != sizeof(aucBuffer)) {\n'
+             '\t\t\tu4Status = WLAN_STATUS_FAILURE;\n'
+             '\t\t} else {\n\t\t\tprInitHifRxHeader = (P_INIT_HIF_RX_HEADER_T) aucBuffer;\n'
+             '\t\t\tif (prInitHifRxHeader->rInitWifiEvent.u2RxByteCount !=\n'
+             '\t\t\t    sizeof(aucBuffer)) {\n'
+             '\t\t\t\tu4Status = WLAN_STATUS_FAILURE;\n'
+             '\t\t\t\tbreak;\n'
+             '\t\t\t}')
+    return s[:a] + t + s[e:]
+
+
+def port_rx_wait_response(s):
+    # HAL sets fgIsBusAccessFailed on register/port errors. Its fgResult
+    # assignment is commented out, so the legacy checks can report success
+    # even when the receive port operation failed.
+    a, _, e = fn_span(s, 'nicRxWaitResponse')
+    t = edit(s[a:e], '\tDEBUGFUNC("nicRxWaitResponse");\n',
+             '\tDEBUGFUNC("nicRxWaitResponse");\n'
+             '\tif (!prAdapter || !pucRspBuffer || !pu4Length ||\n'
+             '\t    ucPortIdx >= 2 || !u4MaxRespBufferLen)\n'
+             '\t\treturn WLAN_STATUS_FAILURE;\n'
+             '\t*pu4Length = 0;\n'
+             '\tif (fgIsBusAccessFailed == TRUE ||\n'
+             '\t    kalIsCardRemoved(prAdapter->prGlueInfo) == TRUE)\n'
+             '\t\treturn WLAN_STATUS_FAILURE;\n')
+    t = sub(t, r'if \(!fgResult\)',
+            'if (!fgResult || fgIsBusAccessFailed == TRUE ||\n'
+            '\t\t    kalIsCardRemoved(prAdapter->prGlueInfo) == TRUE)', 2)
+    return s[:a] + t + s[e:]
+
+
 class Port:
     def __init__(self, path): self.path=path; self.changed=[]
     def read(self, name): return (self.path/name).read_text(encoding='utf-8',errors='surrogateescape')
@@ -660,6 +702,8 @@ void wlanUnregisterNotifier(void) { }
         self.mod('os/linux/gl_cfg80211.c', port_connect_lifecycle)
         self.mod('common/wlan_oid.c', port_key_log_redaction)
         self.mod('nic/nic_tx.c', port_tx_coalescing_buffer)
+        self.mod('common/wlan_lib.c', port_fw_download_status)
+        self.mod('nic/nic_rx.c', port_rx_wait_response)
         need('RATETAB_ENT(' not in self.read('os/linux/gl_init.c'), 'legacy P2P rate initializer')
         need('<stddef.h>' not in self.read('common/wlan_oid.c'), 'host stddef header in kernel source')
         need(not any(x in self.read('mgmt/swcr.c') for x in ('__DATE__', '__TIME__')), 'nonreproducible build macros')

@@ -10,6 +10,7 @@ on:
       - 'current/payload/module/pd10-msdc-pio.c'
       - 'current/payload/module/pd10-extra-mmc.c'
       - 'current/payload/module/pd10-*.h'
+      - 'current/payload/network/mt6620/**'
   pull_request:
     paths:
       - 'emulation/qemu/**'
@@ -17,6 +18,7 @@ on:
       - 'current/payload/module/pd10-msdc-pio.c'
       - 'current/payload/module/pd10-extra-mmc.c'
       - 'current/payload/module/pd10-*.h'
+      - 'current/payload/network/mt6620/**'
 
 permissions:
   contents: read
@@ -42,7 +44,7 @@ jobs:
       - name: Install host and ARM build dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends build-essential git python3 python3-venv ninja-build pkg-config libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev gcc-arm-linux-gnueabihf libc6-dev-armhf-cross bison flex bc libelf-dev libssl-dev device-tree-compiler ccache
+          sudo apt-get install -y --no-install-recommends build-essential clang git python3 python3-venv ninja-build pkg-config libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev gcc-arm-linux-gnueabihf libc6-dev-armhf-cross bison flex bc libelf-dev libssl-dev device-tree-compiler ccache
           mkdir -p "$PD10_LAB_ROOT/logs" "$PD10_LAB_ROOT/out"
       - name: Source and fixture preflight
         run: |
@@ -51,7 +53,17 @@ jobs:
           python3 emulation/qemu/tests/test-qtest-runner.py 2>&1 | tee "$PD10_LAB_ROOT/logs/qtest-runner-tests.log"
           python3 emulation/qemu/tests/test-gpt-host.py 2>&1 | tee "$PD10_LAB_ROOT/logs/gpt-host.log"
           python3 emulation/qemu/tests/test-msdc-host.py --sanitize 2>&1 | tee "$PD10_LAB_ROOT/logs/msdc-host.log"
+          python3 emulation/qemu/tests/test-msdc-host.py --sdio --sanitize 2>&1 | tee "$PD10_LAB_ROOT/logs/sdio-host.log"
+          python3 emulation/qemu/tests/test-mt6620-host.py --sanitize 2>&1 | tee "$PD10_LAB_ROOT/logs/mt6620-host.log"
+          python3 emulation/qemu/tests/test-wifi-vendor.py --sanitize 2>&1 | tee "$PD10_LAB_ROOT/logs/wifi-vendor.log"
+          python3 emulation/qemu/tests/test-wifi-scenarios-host.py --sanitize 2>&1 | tee "$PD10_LAB_ROOT/logs/wifi-scenarios-host.log"
           python3 emulation/qemu/guest/test-runner.py 2>&1 | tee "$PD10_LAB_ROOT/logs/runner-tests.log"
+          python3 emulation/qemu/guest/test-sdio-client.py 2>&1 | tee "$PD10_LAB_ROOT/logs/sdio-client-tests.log"
+      - name: Test vendor functions with Clang as well as GCC
+        run: |
+          set -o pipefail
+          clang --version | tee "$PD10_LAB_ROOT/logs/clang-version.log"
+          HOSTCC=clang python3 emulation/qemu/tests/test-wifi-vendor.py 2>&1 | tee "$PD10_LAB_ROOT/logs/wifi-vendor-clang.log"
       - name: Restore compiler cache
         id: compiler-cache
         uses: actions/cache/restore@v4
@@ -83,17 +95,20 @@ jobs:
         run: |
           set -o pipefail
           python3 emulation/qemu/tests/qtest-pd10.py --qemu "$PD10_LAB_ROOT/out/qemu-system-arm" --out "$PD10_LAB_ROOT/logs/qtest" 2>&1 | tee "$PD10_LAB_ROOT/logs/qtest.log"
+          python3 emulation/qemu/tests/qtest-wifi.py --qemu "$PD10_LAB_ROOT/out/qemu-system-arm" --out "$PD10_LAB_ROOT/logs/qtest-wifi" 2>&1 | tee "$PD10_LAB_ROOT/logs/qtest-wifi.log"
       - name: Build pinned Linux and static diagnostic initramfs
         run: |
           set -o pipefail
           bash emulation/qemu/build-kernel.sh "$PD10_LAB_ROOT/linux" 2>&1 | tee "$PD10_LAB_ROOT/logs/kernel-build.log"
-      - name: Boot the Linux drivers against synthetic SD and eMMC
+      - name: Boot Linux storage and MT6620 SDIO tests, including expected failures
         id: boot
         run: |
           set -o pipefail
           media_dir=$(mktemp -d "$RUNNER_TEMP/pd10-media-XXXXXXXX")
           python3 emulation/qemu/make-media.py "$media_dir"
           python3 emulation/qemu/run-linux.py --qemu "$PD10_LAB_ROOT/out/qemu-system-arm" --kernel-dir "$PD10_LAB_ROOT/linux/out" --emmc "$media_dir/emmc-user.raw" --sd "$media_dir/sd.raw" --log "$PD10_LAB_ROOT/logs/linux-boot.log" --timeout 180
+          python3 emulation/qemu/run-linux.py --qemu "$PD10_LAB_ROOT/out/qemu-system-arm" --kernel-dir "$PD10_LAB_ROOT/linux/out" --emmc "$media_dir/emmc-user.raw" --sd "$media_dir/sd.raw" --log "$PD10_LAB_ROOT/logs/linux-wifi-ownership.log" --timeout 180 --expect-wifi-failure ownership-timeout
+          python3 emulation/qemu/run-linux.py --qemu "$PD10_LAB_ROOT/out/qemu-system-arm" --kernel-dir "$PD10_LAB_ROOT/linux/out" --emmc "$media_dir/emmc-user.raw" --sd "$media_dir/sd.raw" --log "$PD10_LAB_ROOT/logs/linux-wifi-not-ready.log" --timeout 180 --expect-wifi-failure fw-no-ready
       - name: Publish binaries only after model and Linux tests pass
         if: steps.boot.outcome == 'success'
         uses: actions/upload-artifact@v4

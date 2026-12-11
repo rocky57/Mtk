@@ -23,7 +23,7 @@ def main():
         originals[name] = subprocess.check_output(
             ["git", "-C", str(root), "show", f"{pin}:{name}"], text=True)
     kconfig = """
-# PD10 laboratory model; PIO storage and direct kernel boot only.
+# PD10 laboratory model; PIO storage, SDIO/HIF and direct kernel boot.
 config MT6575_PD10
     bool
     default y
@@ -35,7 +35,8 @@ config MT6575_PD10
 """
     anchor = "arm_common_ss.add(files('boot.c'))"
     meson = """arm_common_ss.add(when: 'CONFIG_MT6575_PD10', if_true: files(
-  'pd10.c', 'pd10-gpt.c', 'pd10-sysirq.c', 'pd10-uart.c', 'pd10-msdc.c'))
+  'pd10.c', 'pd10-gpt.c', 'pd10-sysirq.c', 'pd10-uart.c', 'pd10-msdc.c',
+  'pd10-mt6620.c'))
 
 """
     if originals["hw/arm/meson.build"].count(anchor) != 1:

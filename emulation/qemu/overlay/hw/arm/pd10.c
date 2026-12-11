@@ -46,14 +46,15 @@ static DeviceState *pd10_child(MachineState *ms, const char *name,
     return dev;
 }
 
-static void pd10_msdc(MachineState *ms, DeviceState *sysirq, bool emmc,
+static void pd10_msdc(MachineState *ms, DeviceState *sysirq, const char *name,
+                      bool emmc, bool sdio,
                       hwaddr addr, unsigned int spi)
 {
-    const char *name = emmc ? "emmc" : "sd";
     DeviceState *dev = pd10_child(ms, name, "pd10-msdc");
-    BlockBackend *blk = blk_by_name(name);
+    BlockBackend *blk = sdio ? NULL : blk_by_name(name);
 
     qdev_prop_set_bit(dev, "emmc", emmc);
+    qdev_prop_set_bit(dev, "sdio", sdio);
     if (blk) {
         qdev_prop_set_drive(dev, "drive", blk);
     }
@@ -131,8 +132,12 @@ static void pd10_init(MachineState *ms)
     sysbus_realize_and_unref(SYS_BUS_DEVICE(l2), &error_fatal);
     sysbus_mmio_map(SYS_BUS_DEVICE(l2), 0, 0xc000e000);
 
-    pd10_msdc(ms, sysirq, true, 0xc1220000, 44);
-    pd10_msdc(ms, sysirq, false, 0xc1230000, 45);
+    /* Non-FPGA MT6575 vendor mt6575_irq.h: MSDC0=47, MSDC1=44,
+     * MSDC3=45 (SPI numbers, excluding the 32 private GIC signals).
+     * MSDC3 address/name follows the production PD10 DT. */
+    pd10_msdc(ms, sysirq, "emmc", true, false, 0xc1220000, 47);
+    pd10_msdc(ms, sysirq, "sd", false, false, 0xc1230000, 44);
+    pd10_msdc(ms, sysirq, "wifi", false, true, 0xc1240000, 45);
 
     s->bootinfo.ram_size = ms->ram_size;
     s->bootinfo.loader_start = PD10_RAM_BASE;

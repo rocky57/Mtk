@@ -3,9 +3,10 @@
 
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/gpio/gpio.h>
 
 /* A deliberately bounded laboratory board, not the physical PD10 DT.
- * UART, GPT, GIC, SYSIRQ and the two MSDC hosts are modeled in QEMU.
+ * UART, GPT, GIC, SYSIRQ and the three MSDC hosts are modeled in QEMU.
  * Clocks and 3.3 V supplies below are fixed software providers.  They
  * do not validate the PLL, pad wiring or MT6329 power sequencing.
  */
@@ -18,7 +19,7 @@
 
     /* The pinned mtk8250 driver registers the only UART as line 0. The
      * hardware block is UART3; this alias describes its Linux numbering. */
-    aliases { serial0 = &uart3; mmc0 = &emmc; mmc1 = &sd; };
+    aliases { serial0 = &uart3; mmc0 = &emmc; mmc1 = &sd; mmc2 = &radio; };
     chosen { stdout-path = "serial0:921600n8"; };
     memory@1600000 { device_type = "memory"; reg = <0x01600000 0x1e000000>; };
 
@@ -98,6 +99,23 @@
         vmmc-supply = <&vmch>;
         vqmmc-supply = <&vgp>;
     };
-    /* There are no nodes for MT6620, SGX, PMIC, USB, display, watchdog,
-     * ACP or private timer.  Missing models must not appear as devices. */
+    /* A software GPIO provider lets the unchanged host execute its actual
+     * set/get/delay sequence. This does not model physical radio power. */
+    radio_lines: radio-lines {
+        compatible = "yecon,pd10-qemu-radio-lines";
+        gpio-controller;
+        #gpio-cells = <2>;
+    };
+    radio: mmc@c1240000 {
+        compatible = "yecon,pd10-msdc3-sdio-lab";
+        reg = <0xc1240000 0x1000>;
+        clocks = <&msdcclk>, <&rtcclk>;
+        clock-names = "source", "radio32k";
+        radio-reset-gpios = <&radio_lines 0 GPIO_ACTIVE_HIGH>;
+        radio-pmu185-gpios = <&radio_lines 1 GPIO_ACTIVE_HIGH>;
+        radio-pmu149-gpios = <&radio_lines 2 GPIO_ACTIVE_HIGH>;
+        non-removable;
+        /* Linux core polls function IRQs; no invented DAT1 IRQ support. */
+    };
+    /* No SGX, PMIC, USB, display, watchdog, ACP or private timer models. */
 };

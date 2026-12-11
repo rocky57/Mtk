@@ -5,7 +5,7 @@
 These sources target QEMU **10.1.0**, pinned by the parent build to
 `f8b2f64e2336a28bf0d50b6ef8a7d8c013e9bcf3`. They implement a bounded
 Linux laboratory machine called `mt6575-pd10`. They do not emulate the
-MediaTek boot ROM, preloader, PMIC, radio, display, SGX, or the whole SoC.
+MediaTek boot ROM, preloader, PMIC, radio RF, display, SGX, or the whole SoC.
 
 The GPT/SYSIRQ host test compiles and executes the actual model C with a small
 adapter for QEMU plumbing. It passed locally. A complete QEMU build, its qtest
@@ -31,7 +31,7 @@ Add to the ARM common source set in `hw/arm/meson.build`:
 ```meson
 arm_common_ss.add(when: 'CONFIG_MT6575_PD10',
                   if_true: files('pd10.c', 'pd10-gpt.c', 'pd10-sysirq.c',
-                                 'pd10-uart.c', 'pd10-msdc.c'))
+                                 'pd10-uart.c', 'pd10-msdc.c', 'pd10-mt6620.c'))
 ```
 
 The cache model's Kconfig name is **PL310**, and its QOM type is **l2x0**.
@@ -59,7 +59,7 @@ Primary API checks were made against the QEMU v10.1.0 files:
   Device-model IRQ outputs are active-high; board inverters connect them
   to the SYSIRQ input pins.
 - MSDC0/eMMC at 0xc1220000 and MSDC1/SD at 0xc1230000. They connect
-  analogously to SPI44/45; the production PIO hosts poll controller status.
+  analogously to SPI47/44; the production PIO hosts poll controller status.
 - Named block backends: `-drive if=none,id=emmc,...` and
   `-drive if=none,id=sd,...`. No backend means no card.
   Both are USER-only raw media as defined by the MSDC model.
@@ -75,7 +75,7 @@ Primary API checks were made against the QEMU v10.1.0 files:
 - Migration is explicitly blocked for the initial GPT/SYSIRQ/UART models.
 
 Stable QOM paths for tests are `/machine/gpt`, `/machine/sysirq`,
-`/machine/uart`, `/machine/emmc`, `/machine/sd`,
+`/machine/uart`, `/machine/emmc`, `/machine/sd`, `/machine/wifi`,
 `/machine/a9-peripherals`, and `/machine/l2`.
 
 ## GPT contracts and qtest checks
@@ -138,3 +138,11 @@ The adapter lives only in `tests/stubs/gpt`. It replaces QOM, memory-region
 registration, IRQ sinks and the virtual-clock event queue. It does not validate
 QEMU registration, guest bus transactions, ARM execution or Linux boot.
 Those remain separate gates in the real qtest and guest workflow.
+
+## SDIO/HIF addition in r4
+
+MSDC3 at 0xc1240000 routes to SPI45. All three MSDC SPI numbers now follow
+[non-FPGA MT6575 reference](https://github.com/Demeterp/w732_kernel_src/blob/7fc283d1e0b00d51748c824ed7f311609211d8fe/mediatek/platform/mt6575/kernel/core/include/mach/mt6575_irq.h):
+MSDC0=47, MSDC1=44, MSDC3=45. The Linux hosts use polling.
+MT6620 SDIO/HIF is described in the parent MT6620-MODEL.md. Firmware bytes
+are checked as a synthetic protocol image, not executed. Lab echo is opt-in.

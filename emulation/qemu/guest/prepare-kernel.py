@@ -65,7 +65,15 @@ def main():
     line = "obj-y += pd10-extra-mmc.o pd10-msdc-pio.o\n"
     if line not in text:
         makefile.write_text(text + "\n# Unchanged hosts, test tree only\n" + line)
-    for name in ("init.c", "pd10-qemu.dts"):
+    lab_names = ("pd10-qemu-gpio.c", "pd10-qemu-sdio.c")
+    for name in lab_names:
+        src = Path(__file__).with_name(name)
+        shutil.copyfile(src, dest / name)
+    line = "obj-y += pd10-qemu-gpio.o pd10-qemu-sdio.o\n"
+    text = makefile.read_text()
+    if line not in text:
+        makefile.write_text(text + "\n# Explicit QEMU-only GPIO and SDIO clients\n" + line)
+    for name in ("init.c", "pd10-qemu.dts", *lab_names):
         src = Path(__file__).with_name(name)
         inputs[str(src.relative_to(ROOT))] = hashlib.sha256(src.read_bytes()).hexdigest()
     args.manifest.write_text(json.dumps({"kernel_revision": REV, "inputs_sha256": inputs}, indent=2) + "\n")
