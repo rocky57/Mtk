@@ -32,63 +32,178 @@ def require(condition, message):
 
 
 class QTest:
-    def __init__(self, binary, root, fault="none", cards=True):
-        self.dir = tempfile.TemporaryDirectory(prefix="pd10-qt-")
-        self.path = Path(self.dir.name)
-        self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.server.bind(str(self.path / "qtest.sock"))
-        self.server.listen(1)
-        self.server.settimeout(15)
-        self.logpath = root / (fault + ("" if cards else "-empty") + ".log")
-        self.log = self.logpath.open("wb")
-        args = [str(binary), "-machine", "mt6575-pd10", "-accel", "qtest",
-                "-display", "none", "-monitor", "none", "-serial", "null", "-nodefaults",
-                "-qtest", f"unix:{self.path / 'qtest.sock'}", "-qtest-log", "/dev/null",
-                "-d", "guest_errors,unimp", "-global", "pd10-msdc.fault=" + fault]
-        if cards:
-            for ident, name in (("emmc", "emmc-user.raw"), ("sd", "sd.raw")):
-                args += ["-drive", f"if=none,id={ident},file={root / name},format=raw,readonly=on"]
-        self.proc = subprocess.Popen(args, stdout=self.log, stderr=subprocess.STDOUT)
+    STARTUP_TIMEOUT = 15.0
+    COMMAND_TIMEOUT = 5.0
+    ACCEPT_POLL = 0.1
+    TERMINATE_TIMEOUT = 2.0
+    STDERR_TAIL_BYTES = 8192
+
+    def __init__(self, binary, root, fault="none", cards=True, log_root=None):
+        # All resources exist as attributes before the first fallible operation.
+        # Logs/argv live outside the disposable socket directory.
+        self.dir = self.server = self.conn = self.stream = self.log = self.proc = None
+        self.path = None
+        self.args = []
+        self.cleanup_errors = []
+        stem = fault + ("" if cards else "-empty")
+        self.logpath = (log_root or root) / (stem + ".log")
+        self.argvpath = self.logpath.with_suffix(".argv.json")
         try:
-            self.conn, _ = self.server.accept()
-            self.conn.settimeout(5)
+            self.dir = tempfile.TemporaryDirectory(prefix="pd10-qt-")
+            self.path = Path(self.dir.name)
+            self.logpath.parent.mkdir(parents=True, exist_ok=True)
+            self.log = self.logpath.open("wb")
+            self.args = [str(binary), "-machine", "mt6575-pd10", "-accel", "qtest",
+                         "-display", "none", "-monitor", "none", "-serial", "null", "-nodefaults",
+                         "-qtest", f"unix:{self.path / 'qtest.sock'}", "-qtest-log", "/dev/null",
+                         "-d", "guest_errors,unimp", "-global", "pd10-msdc.fault=" + fault]
+            if cards:
+                for ident, name in (("emmc", "emmc-user.raw"), ("sd", "sd.raw")):
+                    self.args += ["-drive", f"if=none,id={ident},file={root / name},format=raw,readonly=on"]
+            self.argvpath.write_text(json.dumps({"argv": self.args}, indent=2) + "\n")
+            print(f"START: qtest process fault={fault} cards={cards}; argv={self.argvpath}", flush=True)
+            self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.server.bind(str(self.path / "qtest.sock"))
+            self.server.listen(1)
+            self.proc = subprocess.Popen(self.args, stdin=subprocess.DEVNULL,
+                                         stdout=self.log, stderr=subprocess.STDOUT)
+            deadline = time.monotonic() + self.STARTUP_TIMEOUT
+            while True:
+                if self.proc.poll() is not None:
+                    raise RuntimeError("emulator exited before the qtest connection")
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError(f"no qtest connection within {self.STARTUP_TIMEOUT:g}s")
+                self.server.settimeout(min(self.ACCEPT_POLL, remaining))
+                try:
+                    self.conn, _ = self.server.accept()
+                    break
+                except socket.timeout:
+                    continue
+            self.conn.settimeout(self.COMMAND_TIMEOUT)
             self.stream = self.conn.makefile("rwb", buffering=0)
-        except BaseException:
-            self.proc.terminate()
-            self.proc.wait(timeout=10)
-            self.log.close()
-            self.server.close()
-            self.dir.cleanup()
-            raise RuntimeError("qtest startup failed: " + self.logpath.read_text(errors="replace"))
+        except BaseException as exc:
+            if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+                self.close()
+                raise
+            raise self.failure("<startup>", exc) from exc
 
     def __enter__(self):
         return self
 
     def __exit__(self, *exc):
-        self.stream.close()
-        self.conn.close()
-        self.server.close()
-        self.proc.terminate()
+        self.close()
+
+    def process_status(self):
+        if self.proc is None:
+            return "not started"
+        code = self.proc.poll()
+        return f"running pid={self.proc.pid}" if code is None else f"exit={code} pid={self.proc.pid}"
+
+    def stderr_tail(self):
         try:
-            self.proc.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            self.proc.kill()
-            self.proc.wait(timeout=10)
-        self.log.close()
-        self.dir.cleanup()
+            with self.logpath.open("rb") as log:
+                log.seek(0, os.SEEK_END)
+                log.seek(max(0, log.tell() - self.STDERR_TAIL_BYTES))
+                return log.read(self.STDERR_TAIL_BYTES).decode("utf-8", errors="replace")
+        except OSError as exc:
+            return f"<log unavailable: {exc}>"
+
+    def failure(self, command, exc):
+        status = self.process_status()
+        # Stop/reap first so an exit message already in flight reaches the log.
+        # Preserve the status at failure separately from the cleanup signal.
+        self.close()
+        cleanup = f"; cleanup={self.cleanup_errors!r}" if self.cleanup_errors else ""
+        return RuntimeError(
+            f"qtest command={command!r}: {type(exc).__name__}: {exc}; "
+            f"process={status}; after_cleanup={self.process_status()}{cleanup}\n"
+            f"argv: {json.dumps(self.args)}\n"
+            f"argv JSON: {self.argvpath}\n"
+            f"stderr/stdout tail (at most {self.STDERR_TAIL_BYTES} bytes), log={self.logpath}:\n"
+            f"{self.stderr_tail() or '<empty>'}")
+
+    def close(self):
+        # Cleanup is idempotent and each resource is independent: an exception
+        # closing one socket cannot skip process termination or log retention.
+        for attr in ("stream", "conn", "server"):
+            resource = getattr(self, attr)
+            if resource is not None:
+                try:
+                    resource.close()
+                except Exception as exc:
+                    self.cleanup_errors.append(f"{attr}: {exc}")
+                finally:
+                    setattr(self, attr, None)
+        if self.proc is not None:
+            try:
+                if self.proc.poll() is None:
+                    self.proc.terminate()
+                self.proc.wait(timeout=self.TERMINATE_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                try:
+                    self.proc.kill()
+                    self.proc.wait(timeout=self.TERMINATE_TIMEOUT)
+                except Exception as exc:
+                    self.cleanup_errors.append(f"kill/reap: {exc}")
+            except Exception as exc:
+                self.cleanup_errors.append(f"terminate/reap: {exc}")
+                try:
+                    if self.proc.poll() is None:
+                        self.proc.kill()
+                    self.proc.wait(timeout=self.TERMINATE_TIMEOUT)
+                except Exception as final:
+                    self.cleanup_errors.append(f"fallback kill/reap: {final}")
+        if self.log is not None:
+            try:
+                self.log.close()
+            except Exception as exc:
+                self.cleanup_errors.append(f"log: {exc}")
+            finally:
+                self.log = None
+        if self.dir is not None:
+            try:
+                self.dir.cleanup()
+            except Exception as exc:
+                self.cleanup_errors.append(f"socket directory: {exc}")
+            finally:
+                self.dir = None
 
     def command(self, command):
-        self.stream.write((command + "\n").encode())
-        while True:
-            reply = self.stream.readline().decode().strip()
-            if reply.startswith("IRQ "):
-                continue
-            if not reply.startswith("OK"):
-                raise RuntimeError(f"qtest {command!r}: {reply!r}; see {self.logpath}")
-            return reply.split()[1:]
+        try:
+            deadline = time.monotonic() + self.COMMAND_TIMEOUT
+            self.conn.settimeout(self.COMMAND_TIMEOUT)
+            self.conn.sendall((command + "\n").encode())
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("qtest reply deadline expired")
+                self.conn.settimeout(remaining)
+                raw = self.stream.readline(65537)
+                if not raw:
+                    raise EOFError("qtest socket closed before a reply")
+                if len(raw) > 65536 or not raw.endswith(b"\n"):
+                    raise ValueError("qtest reply is oversized or has no terminating newline")
+                reply = raw.decode("utf-8").strip()
+                if reply.startswith("IRQ "):
+                    continue
+                words = reply.split()
+                if not words or words[0] != "OK":
+                    suffix = " [truncated]" if len(reply) > 1024 else ""
+                    raise ValueError(f"qtest protocol reply {reply[:1024]!r}{suffix}")
+                return words[1:]
+        except Exception as exc:
+            raise self.failure(command, exc) from exc
 
     def read(self, address):
-        return int(self.command(f"readl {address:#x}")[0], 0)
+        command = f"readl {address:#x}"
+        words = self.command(command)
+        try:
+            if len(words) != 1:
+                raise ValueError(f"readl expected one value, got {words!r}")
+            return int(words[0], 0)
+        except ValueError as exc:
+            raise self.failure(command, exc) from exc
 
     def write(self, address, value):
         self.command(f"writel {address:#x} {value:#x}")
@@ -185,13 +300,13 @@ def main():
     ap.add_argument("--qemu", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
     args = ap.parse_args()
-    binary = args.qemu.resolve(strict=True)
-    if not os.access(binary, os.X_OK):
-        raise SystemExit("QEMU binary is not executable")
     args.out.mkdir(parents=True, exist_ok=True)
     records = []
+    suite_complete = False
+    suite_error = None
 
     def run(name, fn):
+        print("START:", name, flush=True)
         start = time.monotonic()
         try:
             fn()
@@ -202,13 +317,16 @@ def main():
             records.append({"name": name, "status": "PASS", "seconds": round(time.monotonic() - start, 3)})
             print("PASS:", name, flush=True)
 
-    # Sparse images are temporary and not included in CI artifact uploads.
-    with tempfile.TemporaryDirectory(prefix="pd10-media-") as temp:
-        root = Path(temp)
-        media.create_media(root)
-        suite_complete = False
-        try:
-            with QTest(binary, root) as q:
+    # Sparse images are temporary. Diagnostics are written directly to --out,
+    # so a failure before any named test still leaves logs and an explicit error.
+    try:
+        binary = args.qemu.resolve(strict=True)
+        if not os.access(binary, os.X_OK):
+            raise RuntimeError("QEMU binary is not executable")
+        with tempfile.TemporaryDirectory(prefix="pd10-media-") as temp:
+            root = Path(temp)
+            media.create_media(root)
+            with QTest(binary, root, log_root=args.out) as q:
                 def basic():
                     q.write(0x01601000, 0xa57a1234)
                     require(q.read(0x01601000) == 0xa57a1234, "RAM base mapping")
@@ -277,7 +395,7 @@ def main():
                     require(not q.read(GPT + 4) & 1, "GPT IRQ ACK failed")
                 run("GPT free-running clocksource and compare/ACK", timer)
             for fault in ("cmd-timeout", "read-crc", "short-read", "cmd12-busy", "clock-timeout"):
-                with QTest(binary, root, fault=fault) as q:
+                with QTest(binary, root, fault=fault, log_root=args.out) as q:
                     card = Card(q, SD)
                     def inject(fault=fault):
                         if fault == "clock-timeout":
@@ -306,7 +424,7 @@ def main():
                             card.command(0, response=0)
                             require(not card.r(STS) & 1, "CMD0 did not reset stuck busy")
                     run("injected " + fault, inject)
-            with QTest(binary, root, cards=False) as q:
+            with QTest(binary, root, cards=False, log_root=args.out) as q:
                 card = Card(q, SD)
                 def no_card():
                     card.w(CFG, 1 | 2 | 8 | (123 << 8))
@@ -317,14 +435,18 @@ def main():
                             "absent card reported success")
                 run("no backend means no card", no_card)
             suite_complete = True
-        finally:
-            for log in root.glob("*.log"):
-                (args.out / log.name).write_bytes(log.read_bytes())
-            (args.out / "qtest-results.json").write_text(json.dumps({
-                "scope": "QEMU model contract; not physical hardware validation",
-                "tests": records, "suite_complete": suite_complete,
-                "all_passed": suite_complete and all(t["status"] == "PASS" for t in records)
-            }, indent=2) + "\n")
+    except BaseException as exc:
+        suite_error = f"{type(exc).__name__}: {exc}"
+        print("ERROR:", suite_error, flush=True)
+        raise
+    finally:
+        (args.out / "qtest-results.json").write_text(json.dumps({
+            "scope": "QEMU model contract; not physical hardware validation",
+            "tests": records, "suite_complete": suite_complete,
+            "error": suite_error,
+            "all_passed": suite_complete and suite_error is None and
+                          all(t["status"] == "PASS" for t in records)
+        }, indent=2) + "\n")
     print(f"PASS: {len(records)} compiled-QEMU contract tests")
 
 

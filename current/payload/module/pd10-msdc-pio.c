@@ -17,6 +17,7 @@
 #include <linux/mmc/card.h>
 #include <linux/slab.h>
 #include <linux/regulator/consumer.h>
+#include <linux/smp.h>
 #include "pd10-read-policy.h"
 #define CFG 0x00
 #define IOCON 0x04
@@ -58,6 +59,16 @@
 #define RDDLY1 0xf4
 #define VERSION 0x100
 #define ECO 0x104
+/* First runtime block-I/O failure, captured before W1C or host recovery.
+ * One request worker publishes it once; sysfs never observes a partial copy. */
+struct pd10_sd_failure {
+ const char *phase;
+ unsigned long long uptime_ms;
+ unsigned int opcode,arg,failed_opcode,failed_arg,blocks,blksz,bytes,clock;
+ int error,cmd_error,data_error,stop_error;
+ bool write,internal;
+ u32 cfg,int_status,sts,ps,fifo,response,cmd_response,stop_response;
+};
 struct pd10_host {
  struct mmc_host *mmc;
  void __iomem *base;
@@ -74,6 +85,7 @@ struct pd10_host {
  bool sampled_falling;
  unsigned int io_limit;
  bool read_qualified,read_multi,multi_started;
+ struct pd10_sd_failure first_failure;
  u8 reference[512],probe_buf[512];
  u8 buf[PD10_READ_BLOCKS*512];
 };
@@ -93,6 +105,48 @@ module_param(allow_writes, bool, 0644);
 MODULE_PARM_DESC(allow_writes, "Allow SD single block writes (dedicated log card only)");
 static inline u32 rd(struct pd10_host *h, unsigned int r) { return readl(h->base+r); }
 static inline void wr(struct pd10_host *h, unsigned int r, u32 v) { writel(v,h->base+r); }
+static void pd10_record_failure(struct pd10_host *h,struct mmc_command *c,const char *phase,int error)
+{
+ struct mmc_request *m=h->mrq;
+ struct pd10_sd_failure *f=&h->first_failure;
+ /* CMD8/CMD5 probing may fail normally. Retain the first actual block
+  * request incident, including an internal read-qualification probe. */
+ if(!error||READ_ONCE(f->phase)||!h->mmc->card||!m||!m->data||
+    (m->cmd->opcode!=MMC_READ_SINGLE_BLOCK&&m->cmd->opcode!=MMC_READ_MULTIPLE_BLOCK&&
+     m->cmd->opcode!=MMC_WRITE_BLOCK))return;
+ f->uptime_ms=ktime_to_ms(ktime_get());
+ f->opcode=m->cmd->opcode;f->arg=m->cmd->arg;
+ f->failed_opcode=c->opcode;f->failed_arg=c->arg;f->error=error;
+ f->cmd_error=m->cmd->error;f->data_error=m->data->error;
+ f->stop_error=m->stop?m->stop->error:0;
+ /* exec_cmd() has not returned its command error to the caller yet. */
+ if(c==m->stop)f->stop_error=error;
+ else if(c==m->cmd&&!f->data_error)f->cmd_error=error;
+ /* internal=1: error/failed_cmd describe the qualification probe;
+  * cmd/data/stop errors, dimensions and bytes still belong to original mrq. */
+ f->internal=c!=m->cmd&&c!=m->stop;
+ f->write=!!(m->data->flags&MMC_DATA_WRITE);
+ f->blocks=m->data->blocks;f->blksz=m->data->blksz;
+ f->bytes=m->data->bytes_xfered;f->clock=h->mmc->actual_clock;
+ f->cfg=rd(h,CFG);f->int_status=rd(h,INT);f->sts=rd(h,STS);
+ f->ps=rd(h,PS);f->fifo=rd(h,FIFO);f->response=rd(h,RESP0);
+ f->cmd_response=m->cmd->resp[0];f->stop_response=m->stop?m->stop->resp[0]:0;
+ smp_store_release(&f->phase,phase);
+ dev_warn(mmc_dev(h->mmc),"SD FIRST FAILURE phase=%s err=%d CMD%u arg=%08x failed_CMD%u failed_arg=%08x write=%u internal=%u blocks=%u blksz=%u bytes=%u clock=%u cmd_err=%d data_err=%d stop_err=%d CFG=%08x INT=%08x STS=%08x PS=%08x FIFO=%08x RESP=%08x cmd_resp=%08x stop_resp=%08x\n",
+   phase,error,f->opcode,f->arg,f->failed_opcode,f->failed_arg,f->write,f->internal,
+   f->blocks,f->blksz,f->bytes,f->clock,f->cmd_error,f->data_error,f->stop_error,
+   f->cfg,f->int_status,f->sts,f->ps,f->fifo,f->response,f->cmd_response,f->stop_response);
+}
+static int pd10_failure_status(struct pd10_host *h,char *buf,int offset)
+{
+ const struct pd10_sd_failure *f=&h->first_failure;
+ const char *phase=smp_load_acquire(&f->phase);
+ if(!phase)return sysfs_emit_at(buf,offset,"SD_FIRST_FAILURE=none\n");
+ return sysfs_emit_at(buf,offset,"SD_FIRST_FAILURE phase=%s uptime_ms=%llu err=%d cmd=%u arg=%08x failed_cmd=%u failed_arg=%08x write=%u internal=%u blocks=%u blksz=%u bytes=%u clock=%u cmd_err=%d data_err=%d stop_err=%d CFG=%08x INT=%08x STS=%08x PS=%08x FIFO=%08x RESP=%08x cmd_resp=%08x stop_resp=%08x\n",
+   phase,f->uptime_ms,f->error,f->opcode,f->arg,f->failed_opcode,f->failed_arg,f->write,f->internal,
+   f->blocks,f->blksz,f->bytes,f->clock,f->cmd_error,f->data_error,f->stop_error,
+   f->cfg,f->int_status,f->sts,f->ps,f->fifo,f->response,f->cmd_response,f->stop_response);
+}
 static void change(struct pd10_host *h, unsigned int r, u32 mask, u32 v)
 { wr(h,r,(rd(h,r)&~mask)|(v&mask)); }
 static int fifo_clear(struct pd10_host *h)
@@ -387,6 +441,7 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
  busy=(c->opcode==MMC_STOP_TRANSMISSION || c->opcode==MMC_SEND_STATUS)?BIT(1):GENMASK(1,0);
  rc=readl_poll_timeout(h->base+STS,v,!(v&busy),10,100000);
  if(rc) {
+  pd10_record_failure(h,c,"pre-command-busy",rc);
   dev_warn_ratelimited(mmc_dev(h->mmc),"CMD%u NOT SENT: pre-command busy STS=%08x INT=%08x PS=%08x\n",c->opcode,v,rd(h,INT),rd(h,PS));
   if(recover_host(h)) return rc;
   rc=readl_poll_timeout(h->base+STS,v,!(v&busy),10,100000);if(rc)return rc;
@@ -402,6 +457,7 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
  rc=readl_poll_timeout(h->base+INT,v,v&(CMDOK|CMDTO|CMDCRC),10,500000);
  if(rc || (v&(CMDTO|CMDCRC))) {
   int err=(rc || (v&CMDTO))?-ETIMEDOUT:-EILSEQ;
+  pd10_record_failure(h,c,"command-response",err);
   dev_warn_ratelimited(mmc_dev(h->mmc),"SD CMD%u %s err=%d INT=%08x STS=%08x PS=%08x RESP=%08x\n",c->opcode,rc?"software timeout":"hardware error",err,v,rd(h,STS),rd(h,PS),rd(h,RESP0));
   wr(h,INT,v&(CMDOK|CMDTO|CMDCRC));
   if(c->opcode!=MMC_READ_MULTIPLE_BLOCK)recover_host(h);
@@ -413,20 +469,28 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
  if(trace||write)dev_info_ratelimited(mmc_dev(h->mmc),"SD CMD%u OK INT=%08x RESP=%08x PS=%08x\n",c->opcode,v,rd(h,RESP0),rd(h,PS));
  if(resp==2) { c->resp[0]=rd(h,RESP0+12); c->resp[1]=rd(h,RESP0+8); c->resp[2]=rd(h,RESP0+4); c->resp[3]=rd(h,RESP0); }
  else if(resp) c->resp[0]=rd(h,RESP0);
- wr(h,INT,v&(CMDOK|CMDTO|CMDCRC));
  if(d&&(c->opcode==MMC_READ_SINGLE_BLOCK||c->opcode==MMC_READ_MULTIPLE_BLOCK||c->opcode==MMC_WRITE_BLOCK)&&R1_STATUS(c->resp[0])){
+  pd10_record_failure(h,c,"command-status",-EIO);
   h->multi_started=false;recover_host(h);return -EIO;
  }
+ if(c->opcode==MMC_STOP_TRANSMISSION&&R1_STATUS(c->resp[0]))
+  pd10_record_failure(h,c,"stop-status",-EIO);
+ wr(h,INT,v&(CMDOK|CMDTO|CMDCRC));
  if(d) {
   rc=pio_transfer(h,d);
   if(!rc && !(d->flags&MMC_DATA_WRITE) && sg_copy_from_buffer(d->sg,d->sg_len,h->buf,n)!=n) rc=-EIO;
   d->error=rc; d->bytes_xfered=rc?0:n;
+  if(rc)pd10_record_failure(h,c,"pio-data",rc);
   if(rc) { dev_err_ratelimited(mmc_dev(h->mmc),"CMD%u PIO failed %d arg=%08x blocks=%u blksz=%u INT=%08x STS=%08x FIFO=%08x\n",c->opcode,rc,c->arg,d->blocks,d->blksz,rd(h,INT),rd(h,STS),rd(h,FIFO)); if(c->opcode!=MMC_READ_MULTIPLE_BLOCK)recover_host(h); }
   return 0; /* command itself succeeded; data error reported separately */
  }
  if(resp==7){
   rc=readl_poll_timeout(h->base+STS,v,!(v&BIT(0)),50,1000000);
-  if(!rc)rc=readl_poll_timeout(h->base+PS,v,v&BIT(16),50,1000000);
+  if(rc)pd10_record_failure(h,c,"r1b-controller-busy",rc);
+  if(!rc){
+   rc=readl_poll_timeout(h->base+PS,v,v&BIT(16),50,1000000);
+   if(rc)pd10_record_failure(h,c,"r1b-card-busy",rc);
+  }
   return rc;
  }
  return 0;
@@ -462,15 +526,16 @@ static void pd10_qualify_reads(struct pd10_host *h,struct mmc_command *c,struct 
   step=pd10_read_step(h->io_limit,goal);
   h->io_limit=step;
   rc=clock_set(h,step);
-  if(rc){h->ios_err=rc;pd10_downgrade(h);return;}
+  if(rc){h->ios_err=rc;pd10_record_failure(h,&cmd,"qualification-clock",rc);pd10_downgrade(h);return;}
   probe.sg=&sg;probe.sg_len=1;probe.error=0;probe.bytes_xfered=0;
   rc=exec_cmd(h,&cmd,&probe);
   if(rc||probe.error||probe.bytes_xfered!=512||memcmp(h->reference,h->probe_buf,512)){
+   pd10_record_failure(h,&cmd,"qualification-read",rc?:probe.error?:-EIO);
    pd10_downgrade(h);return;
   }
  }
  h->read_qualified=true;h->read_multi=true;
- dev_info(mmc_dev(h->mmc),"PD10 storage read qualified: clock=%u Hz, %u blocks PIO, writes remain at <=1 MHz\n",h->mmc->actual_clock,PD10_READ_BLOCKS);
+ dev_info(mmc_dev(h->mmc),"PD10 storage CMD17 read verified: clock=%u Hz; enabling CMD18 trials up to %u blocks PIO (not yet verified); writes remain at <=1 MHz\n",h->mmc->actual_clock,PD10_READ_BLOCKS);
 }
 static int pd10_read_quirk(struct mmc_card *card,unsigned int direction,int blocks)
 {
@@ -487,7 +552,7 @@ static int pd10_data_clock(struct pd10_host *h,struct mmc_data *d)
  wanted=(d->flags&MMC_DATA_WRITE)?min(h->mmc->ios.clock,PD10_SAFE_HZ):min(h->mmc->ios.clock,h->io_limit);
  if(!wanted||wanted==h->hz)return 0;
  h->ios_err=clock_set(h,wanted);
- if(h->ios_err)pd10_downgrade(h);
+ if(h->ios_err){pd10_record_failure(h,h->mrq->cmd,"data-clock",h->ios_err);pd10_downgrade(h);}
  return h->ios_err;
 }
 static void pd10_work(struct work_struct *work)
@@ -508,10 +573,20 @@ static void pd10_work(struct work_struct *work)
  m->cmd->error=exec_cmd(h,m->cmd,m->data);
  if(multi&&h->multi_started){
   m->stop->error=exec_cmd(h,m->stop,NULL);
-  if(!m->stop->error&&R1_STATUS(m->stop->resp[0]))m->stop->error=-EIO;
-  if(!m->stop->error)m->stop->error=readl_poll_timeout(h->base+STS,status,!(status&BIT(0)),50,1000000);
+  if(!m->stop->error&&R1_STATUS(m->stop->resp[0])){
+   m->stop->error=-EIO;pd10_record_failure(h,m->stop,"stop-status",m->stop->error);
+  }
+  if(!m->stop->error){
+   m->stop->error=readl_poll_timeout(h->base+STS,status,!(status&BIT(0)),50,1000000);
+   if(m->stop->error)pd10_record_failure(h,m->stop,"stop-controller-busy",m->stop->error);
+  }
  }
  if(m->cmd->error||(m->data&&m->data->error)||(m->stop&&m->stop->error)){
+  int error=m->cmd->error?:(m->data?m->data->error:0)?:(m->stop?m->stop->error:0);
+  pd10_record_failure(h,m->stop&&m->stop->error?m->stop:m->cmd,"request",error);
+  dev_warn_ratelimited(mmc_dev(h->mmc),"SD request failed CMD%u arg=%08x cmd_err=%d data_err=%d stop_err=%d cmd_resp=%08x stop_resp=%08x bytes=%u (before recovery/fallback)\n",
+    m->cmd->opcode,m->cmd->arg,m->cmd->error,m->data?m->data->error:0,m->stop?m->stop->error:0,
+    m->cmd->resp[0],m->stop?m->stop->resp[0]:0,m->data?m->data->bytes_xfered:0);
   if(multi){m->data->bytes_xfered=0;recover_host(h);}
   if(block_read&&(h->read_qualified||multi))pd10_downgrade(h);
  }else if(block_read&&!multi)pd10_qualify_reads(h,m->cmd,m->data);
@@ -540,9 +615,10 @@ static ssize_t sd_status_show(struct device *dev,struct device_attribute *attr,c
  struct mmc_host *mmc=dev_get_drvdata(dev);
  struct pd10_host *h=mmc_priv(mmc);
  u32 ps=rd(h,PS);
- return sysfs_emit(buf,"CD=%u %s CMD=%u DAT=%x PS=%08x CARD=%u FORCE=%u CLOCK=%u WIDTH=%u READ_MULTI=%u\n",
+ int n=sysfs_emit(buf,"CD=%u %s CMD=%u DAT=%x PS=%08x CARD=%u FORCE=%u CLOCK=%u WIDTH=%u READ_MULTI=%u\n",
    !!(ps&BIT(1)),ps&BIT(1)?"ABSENT":"PRESENT",!!(ps&BIT(24)),(ps>>16)&15,
    ps,!!READ_ONCE(mmc->card),READ_ONCE(force_scan),mmc->actual_clock,1U<<mmc->ios.bus_width,READ_ONCE(h->read_multi));
+ return n+pd10_failure_status(h,buf,n);
 }
 static DEVICE_ATTR_RO(sd_status);
 static int pd10_get_ro(struct mmc_host *mmc) { return 0; } /* writes gated in exec_cmd after marker */

@@ -1,6 +1,8 @@
 # PD10 MT6575 — pełny rejestr sprawdzanych sterowników v32.6
 
-Stan projektu: źródła Linux 5.19, własne moduły płyty i odzyskana historia v29–v32.5. Dokument rozdziela implementację, obecność interfejsu i wynik na urządzeniu. Udany `insmod` nie oznacza, że funkcja działa. Kolumna dowodów dotyczy dostarczonych uruchomień do v31.2 i kompilacji do v32.2; nie przenosi automatycznie tych wyników na nowy obraz.
+Aktualizacja po starcie v32.6 i poprawka v32.6-r1: [nowy raport runtime](RUNTIME-REVIEW-v32.6-r1.md). Opis poniżej zachowuje wcześniejsze dowody; nowe wyniki i ich ograniczenia są wyszczególnione w raporcie.
+
+Stan projektu: źródła Linux 5.19, własne moduły płyty i odzyskana historia v29–v32.5. Dokument rozdziela implementację, obecność interfejsu i wynik na urządzeniu. Udany `insmod` nie oznacza, że funkcja działa. Kolumna dowodów dotyczy dostarczonych uruchomień do v31.2 i kompilacji do v32.2; nie przenosi automatycznie tych wyników na nowy obraz. Opis watchdog poniżej skorygowano po nowym logu v32.6 z 2026-12-11.
 
 Ścieżki `module/`, `network/`, `radio/`, `gpu/` oznaczają `current/payload/`. Moduły bazowe są zachowane przez builder v30.11 i jawnie wymienione w `prepare.py`; nie zostały usunięte z nowej paczki.
 
@@ -31,7 +33,7 @@ Stan projektu: źródła Linux 5.19, własne moduły płyty i odzyskana historia
 | BMA250 | Ten sam moduł, adres `0x18`, IIO; opcjonalne wake/read/restore | Stock ma związany BMA250, logi Nano pokazują ID03, XYZ i FRESH111 | Potrzebna zweryfikowana macierz osi i integracja obrotu UI; nie zgadujemy mapy płyty |
 | AUXADC | `pd10-auxadc`, `auxadc@c1006000`, kanały raw IIO | W logu v31.2 jest załadowanie modułu | Nie ma potwierdzonych pomiarów każdego kanału, dzielników i kalibracji. To nie jest fuel gauge |
 | KPD / przyciski | `pd10-keypad`, `keypad@c100e000`; polling/debounce, MSC_SCAN, EVIOCSKEYCODE | Moduł ładowany w v31.2; stock IRQ103 | DT nie ma `yecon,keycodes`: bez mapy nie obiecywać KEY_VOLUME/POWER; wake i PMIC power key osobno |
-| Watchdog RGU | `pd10-watchdog`, węzeł powstaje tylko z `PD10_WDT_ENABLE` | Moduł może się załadować bez jakiegokolwiek aktywnego urządzenia watchdog | To celowo wyłączona funkcja, nie udany reset. Wymaga kontrolowanego testu timeout/ping |
+| Watchdog RGU | Domyślnie odziedziczony `mtk-wdt`, `mediatek,mt6577-wdt` w `watchdog@c0000000`; `PD10_WDT_ENABLE=1` wybiera eksperymentalny `pd10-watchdog` przez zmianę compatible | Nowy `PD10-USB-20261211-070133.log`: `BIND_watchdog=BOUND:mtk-wdt`. Załadowany obok moduł `pd10-watchdog` nie oznacza, że to on obsługuje urządzenie | Binding potwierdza wybór sterownika; reset i timeout nie zostały sprawdzone. Domyślna opcja 0 nie wyłącza odziedziczonego watchdog. Nie usuwać jego restart handlera ani podtrzymania timera bootloadera na podstawie samego bindingu |
 | Rozpoznawanie kamer | `pd10-camera-id`, `camera-probe@c1013000` | OV2659 i OV7675: timeout -110, z wyłączonymi rails/MCLK | Nie potwierdza modelu sensora. Nie ma sensora V4L2 ani gotowej kamery |
 
 ## Osobne brakujące porty
@@ -54,9 +56,13 @@ Fabryczna lista I2C zawiera też KXTJ2, KXTIK, LIS3DH, MMA8452Q, afa750, MC3250 
 
 Zbadano `module/Makefile`, `prepare.py`, `verify.py`, `rebuild.sh`, `unified.dts`, bazowe DTS w `fixture/` oraz obie ścieżki ładowania PID1. Lista `names` zawiera dziewięć modułów bazy; `extra` osiem modułów rozszerzających. Native WLAN zastępuje diagnostyczny HIF, żeby nie uruchamiać obu sterowników na jednej funkcji SDIO. Native audio zastępuje cichy test tylko wtedy, gdy istnieje prawidłowy profil.
 
-`gpu/drivers.json` opisuje 20 nazw sterowników: 13 bieżących modułów Kbuild, pięć dodatkowych modułów bazy, wbudowane G2D oraz vendor WLAN. `gpu/check-driver-manifest.py` sprawdza, czy każdy moduł kompilowany i pakowany ma opis zakresu, braków oraz warunku funkcjonalnego sprawdzenia. Nie deklaruje sprzętowego PASS.
+`gpu/drivers.json` opisuje 21 nazw sterowników: 13 bieżących modułów Kbuild, pięć dodatkowych modułów bazy, wbudowane G2D, vendor WLAN oraz odziedziczony `mtk-wdt`. `gpu/check-driver-manifest.py` sprawdza, czy każdy moduł kompilowany i pakowany ma opis zakresu, braków oraz warunku funkcjonalnego sprawdzenia. Nie deklaruje sprzętowego PASS.
 
 Pasywny `pd10-driver-status.sh` zbiera rzeczywiste dowiązania `/sys`, rozdziela G2D i SGX, pokazuje klasy RTC/IIO/ALSA/HCI oraz braki bibliotek. Ma uzupełniać logi konkretnych etapów, a nie zastępować ich zieloną etykietą po udanym `insmod`.
+
+Poprawka diagnostyki po logu z 2026-12-11 dodaje identyfikator bootu, uptime snapshotu, surową maskę taint, stan `initstate` modułu WLAN oraz żądanie HCI z DT. Dzięki temu późniejszy eksport CDC nie wygląda jak świeży pomiar; `HCI_DEVICES=0` można odróżnić od niewłączonego `PD10_BT_ENABLE`. Maska taint może zawierać wiele przyczyn i nie wskazuje samodzielnie winnego sterownika.
+
+Źródłem korekty watchdog są przypięte [mt6577.dtsi](https://github.com/arzam16/linux-mt6577/blob/9f81a055d2ba4b3d8d99e91f4cf8d2a0ba3c40ce/arch/arm/boot/dts/mt6577.dtsi) oraz [mtk_wdt.c](https://github.com/arzam16/linux-mt6577/blob/9f81a055d2ba4b3d8d99e91f4cf8d2a0ba3c40ce/drivers/watchdog/mtk_wdt.c). Ten fork ma osobny wariant MT6577 z kluczem MODE przesuniętym o 8 bitów; nie należy przypisywać mu ustawień wariantów nowszych SoC.
 
 ## Źródła dowodowe i zakres logów
 

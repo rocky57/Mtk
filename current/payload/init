@@ -10,6 +10,7 @@ fi
 $BB mount -t tmpfs -o size=12m tmpfs /run
 $BB mkdir -p /run/pd10/previous /mnt/logcard
 LOG=/run/pd10
+printf 'RUNTIME_REVISION=v32.6-r1\n' > "$LOG/runtime-revision.txt"
 note() {
  printf 'PD10-v32.6-unified: %s\n' "$*" >> "$LOG/stages.txt"
  printf '<5>PD10-v32.6-unified: %s\n' "$*" > /dev/kmsg
@@ -169,7 +170,7 @@ usb_serial_worker() {
    # First and every third interval: full report. Others: compact live data.
    # Keep retries bounded so an unopened host cannot flood the system.
    mode=brief; [ "$count" -ne 0 ] || mode=full
-   $BB timeout -s KILL 8 $BB sh -c 'exec > /dev/ttyGS0; /bin/busybox stty -F /dev/ttyGS0 raw -echo clocal -hupcl; printf "\nPD10-v32.6-unified CDC ACM %s diagnostics\n" "$1"; for f in /run/pd10/usb-link.txt /run/pd10/power.txt /run/pd10/power-samples.txt /run/pd10/touch-cal.txt /run/pd10/radio-result.txt /run/pd10/wmt-uart.txt /run/pd10/wmt-ready /run/pd10/radio-hif.txt /run/pd10/wlan-status.txt /run/pd10/usb-storage.txt /run/pd10/audio-status.txt /run/pd10/audio-decode.txt /run/pd10/audio-play.txt /run/pd10/emmc-state.txt /run/pd10/driver-status.txt /sys/bus/platform/devices/c1220000.mmc/emmc_layout; do [ ! -r "$f" ] || /bin/busybox cat "$f"; done; if [ "$1" = full ]; then for f in /run/pd10/stages.txt /run/pd10/sd-stage.txt /run/pd10/sd-timing.txt /run/pd10/rtc.txt /run/pd10/rtc-original.txt /run/pd10/rtc-early.txt /run/pd10/rtc-raw.txt /run/pd10/rtc-later.txt /run/pd10/unified.txt /run/pd10/home.txt /run/pd10/usb-gadget-stage.txt /run/pd10/usb-gadget-worker.txt /run/pd10/module-load.txt /run/pd10/usb-storage-worker.txt /sys/bus/platform/devices/c1230000.mmc/sd_status /sys/bus/platform/devices/c0005000.gpio/sd_pins; do [ ! -r "$f" ] || /bin/busybox cat "$f"; done; /bin/busybox dmesg | /bin/busybox tail -n 80; fi' pd10 "$mode" 2>/dev/null || :
+   $BB timeout -s KILL 8 $BB sh -c 'exec > /dev/ttyGS0; /bin/busybox stty -F /dev/ttyGS0 raw -echo clocal -hupcl; printf "\nPD10-v32.6-unified CDC ACM %s diagnostics\n" "$1"; for f in /run/pd10/runtime-revision.txt /run/pd10/usb-link.txt /run/pd10/power.txt /run/pd10/power-samples.txt /run/pd10/touch-cal.txt /run/pd10/radio-result.txt /run/pd10/wmt-uart.txt /run/pd10/wmt-ready /run/pd10/radio-hif.txt /run/pd10/wlan-status.txt /run/pd10/usb-storage.txt /run/pd10/audio-status.txt /run/pd10/audio-decode.txt /run/pd10/audio-play.txt /run/pd10/emmc-state.txt /run/pd10/driver-status.txt /sys/bus/platform/devices/c1220000.mmc/emmc_layout; do [ ! -r "$f" ] || /bin/busybox cat "$f"; done; if [ "$1" = full ]; then for f in /run/pd10/radio-failure.txt /run/pd10/stages.txt /run/pd10/sd-stage.txt /run/pd10/sd-timing.txt /run/pd10/rtc.txt /run/pd10/rtc-original.txt /run/pd10/rtc-early.txt /run/pd10/rtc-raw.txt /run/pd10/rtc-later.txt /run/pd10/unified.txt /run/pd10/home.txt /run/pd10/usb-gadget-stage.txt /run/pd10/usb-gadget-worker.txt /run/pd10/module-load.txt /run/pd10/usb-storage-worker.txt /sys/bus/platform/devices/c1230000.mmc/sd_status /sys/bus/platform/devices/c0005000.gpio/sd_pins; do [ ! -r "$f" ] || /bin/busybox cat "$f"; done; /bin/busybox dmesg | /bin/busybox tail -n 80; fi' pd10 "$mode" 2>/dev/null || :
    count=$(((count+1)%3))
   else count=0; fi
   $BB sleep 10
@@ -241,6 +242,22 @@ driver_status_snapshot() {
  else
   $BB rm -f "$status_tmp"
  fi
+}
+radio_failure_snapshot() {
+ # Preserve the complete fault before detaching a partially probed driver.
+ # A tail/grep of dmesg can discard the Oops header, PC and first error.
+ failure_phase=$1
+ {
+  printf 'RADIO_FAILURE_PHASE=%s\n' "$failure_phase"
+  printf 'CAPTURE_UPTIME='; $BB cat /proc/uptime 2>/dev/null || printf 'UNAVAILABLE\n'
+  printf '=== module loader output ===\n'
+  [ ! -r "$LOG/radio-load.txt" ] || $BB cat "$LOG/radio-load.txt"
+  printf '=== complete kernel snapshot before radio detach ===\n'
+  $BB dmesg 2>&1
+ } > "$LOG/radio-failure.tmp"
+ $BB mv "$LOG/radio-failure.tmp" "$LOG/radio-failure.txt"
+ printf 'WLAN failed at %s; full kernel trace saved in radio-failure.txt\n' "$failure_phase" > "$LOG/radio-hif.txt"
+ driver_status_snapshot radio
 }
 unified_snapshot() {
  driver_status_snapshot unified
@@ -423,11 +440,13 @@ radio_worker() {
     waited=$((waited+1)); $BB sleep 1
    done
    note 'Native MT6620 probe did not register a wireless interface'
+   radio_failure_snapshot no-wireless-interface
    { $BB dmesg | $BB grep -Ei 'PD10 MT6620|PD10 SDIO|PD10 RX port|PD10 TX port|wlan|cfg80211' | $BB tail -n 60; $BB cat "$LOG/radio-load.txt"; } > "$LOG/radio-result.txt"
-   printf 'Native WLAN probe failed; see radio-result.txt\n' > "$LOG/radio-hif.txt"
+   printf 'Native WLAN probe failed; full kernel trace saved in radio-failure.txt\n' > "$LOG/radio-hif.txt"
    radio_quiesce; return 1
   fi
   note 'Native WLAN module failed; no synthetic netdev'
+  radio_failure_snapshot module-load
   radio_quiesce; return 1
  fi
  if [ "$found" = 1 ] && [ -f /lib/pd10/pd10-mt6620-hif.ko ]; then

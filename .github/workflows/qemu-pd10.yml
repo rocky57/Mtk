@@ -48,26 +48,37 @@ jobs:
         run: |
           set -o pipefail
           python3 emulation/qemu/check-source.py 2>&1 | tee "$PD10_LAB_ROOT/logs/preflight.log"
+          python3 emulation/qemu/tests/test-qtest-runner.py 2>&1 | tee "$PD10_LAB_ROOT/logs/qtest-runner-tests.log"
           python3 emulation/qemu/tests/test-gpt-host.py 2>&1 | tee "$PD10_LAB_ROOT/logs/gpt-host.log"
           python3 emulation/qemu/tests/test-msdc-host.py --sanitize 2>&1 | tee "$PD10_LAB_ROOT/logs/msdc-host.log"
           python3 emulation/qemu/guest/test-runner.py 2>&1 | tee "$PD10_LAB_ROOT/logs/runner-tests.log"
       - name: Restore compiler cache
-        uses: actions/cache@v4
+        id: compiler-cache
+        uses: actions/cache/restore@v4
         with:
           path: /home/runner/.cache/pd10-qemu-ccache
-          key: pd10-qemu-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          key: pd10-qemu-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             pd10-qemu-ccache-v1-${{ runner.os }}-${{ runner.arch }}-
       - name: Restore exact QEMU source and build cache
         id: qemu-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             /home/runner/.cache/pd10-qemu-r1/qemu-source
             /home/runner/.cache/pd10-qemu-r1/qemu-build
           key: pd10-qemu-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('emulation/qemu/versions.json', 'emulation/qemu/overlay/**', 'emulation/qemu/install-overlay.py', 'emulation/qemu/build-qemu.sh') }}
       - name: Build pinned QEMU with the PD10 machine
+        id: qemu-build
         run: bash emulation/qemu/build-qemu.sh "$PD10_LAB_ROOT"
+      - name: Save compiled QEMU before device and guest tests
+        if: steps.qemu-build.outcome == 'success' && steps.qemu-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /home/runner/.cache/pd10-qemu-r1/qemu-source
+            /home/runner/.cache/pd10-qemu-r1/qemu-build
+          key: ${{ steps.qemu-cache.outputs.cache-primary-key }}
       - name: Test real device models through qtest
         run: |
           set -o pipefail
@@ -102,3 +113,9 @@ jobs:
           path: /home/runner/.cache/pd10-qemu-r1/logs/
           if-no-files-found: warn
           retention-days: 7
+      - name: Preserve compiler work even when a later test fails
+        if: always() && !cancelled() && steps.compiler-cache.outcome == 'success' && steps.compiler-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/.cache/pd10-qemu-ccache
+          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}

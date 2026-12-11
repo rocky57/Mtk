@@ -2,9 +2,11 @@
 """Execute real host functions with deterministic fake MMIO; no hardware claim.
 
 Regressions: oldcard CMD0/CID/CMD7 reinit, late data CRC, truncated FIFO,
-CMD7 controller response encoding, raw-vs-stock eMMC geometry and write bounds.
+CMD7 controller response encoding, raw-vs-stock eMMC geometry and write bounds,
+and the first SD request failure captured before status clearing or recovery.
 """
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -12,8 +14,11 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def function(source, name):
-    start = source.index('static ', source.index(name + '(') - 25)
-    body = source.index('{', source.index(name + '(', start))
+    match = re.search(r'(?m)^static[^\n;]*\b' + re.escape(name) + r'\s*\(', source)
+    if not match:
+        raise AssertionError(f'function definition missing: {name}')
+    start = match.start()
+    body = source.index('{', match.end())
     depth = 1
     end = body + 1
     while depth:
@@ -207,6 +212,210 @@ static void reselect_test(void) {
 }
 '''
 
+# Compile the real SD command/request path, with deterministic hardware events.
+# In particular, CMD18 data can succeed while the following CMD12 fails. The
+# saved evidence must retain that distinction after recovery clears registers
+# and fallback discards the transferred bytes and lowers the advertised clock.
+SD_REQUEST_COMMON = r'''
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdarg.h>
+#include <errno.h>
+typedef uint32_t u32;
+typedef unsigned char u8;
+#define BIT(n) (1U<<(n))
+#define GENMASK(h,l) (((~0U)<<(l)) & ((~0U)>>(31-(h))))
+#define MMC_SELECT_CARD 7U
+#define MMC_STOP_TRANSMISSION 12U
+#define MMC_SEND_STATUS 13U
+#define MMC_READ_SINGLE_BLOCK 17U
+#define MMC_READ_MULTIPLE_BLOCK 18U
+#define MMC_WRITE_BLOCK 24U
+#define MMC_RSP_PRESENT 1U
+#define MMC_RSP_136 2U
+#define MMC_RSP_CRC 4U
+#define MMC_RSP_BUSY 8U
+#define MMC_RSP_R1 (MMC_RSP_PRESENT|MMC_RSP_CRC)
+#define MMC_RSP_R1B (MMC_RSP_R1|MMC_RSP_BUSY)
+#define MMC_DATA_WRITE 1U
+#define MMC_DATA_READ 2U
+#define R1_STATUS(x) ((x)&0xffffe000U)
+#define PD10_READ_BLOCKS 16U
+#define CFG 0x00
+#define PS 0x08
+#define INT 0x0c
+#define FIFO 0x14
+#define CMD 0x34
+#define ARG 0x38
+#define STS 0x3c
+#define RESP0 0x40
+#define BLKNUM 0x50
+#define CMDOK BIT(8)
+#define CMDTO BIT(9)
+#define CMDCRC BIT(10)
+#define XFER BIT(12)
+#define DATCRC BIT(15)
+#define READ_ONCE(x) (x)
+#define WRITE_ONCE(x,v) ((x)=(v))
+#define smp_store_release(p,v) (*(p)=(v))
+#define smp_load_acquire(p) (*(p))
+#define mmc_dev(x) (x)
+#define container_of(p,t,m) ((t *)((char *)(p)-offsetof(t,m)))
+struct work_struct { int unused; };
+struct scatterlist { void *buf; unsigned len; };
+struct mmc_data { unsigned blocks,blksz,flags,sg_len,bytes_xfered; int error; struct scatterlist *sg; };
+struct mmc_command { unsigned opcode,arg,flags,resp[4]; int error; };
+struct mmc_request { struct mmc_command *cmd,*stop,*sbc; struct mmc_data *data; };
+struct mmc_card { int present; };
+struct mmc_host { struct mmc_card *card; unsigned actual_clock; };
+/* Actual pd10_sd_failure declaration is inserted here. */
+'''
+
+SD_REQUEST_STUBS = r'''
+struct pd10_host {
+ struct mmc_host *mmc;
+ unsigned char *base;
+ struct work_struct work;
+ struct mmc_request *mrq;
+ int ios_err;
+ unsigned hz,init_attempt;
+ unsigned long parent_hz;
+ bool seen_response,multi_started,read_qualified,read_multi,sampled_falling;
+ struct pd10_sd_failure first_failure;
+ unsigned char buf[PD10_READ_BLOCKS*512];
+};
+static u32 regs[128];
+static unsigned scenario,active_opcode,stop_sts_reads,resets,fallbacks,completed,sent,first_logs;
+static bool clear_before_capture;
+static unsigned long long ktime_get(void) { return 123456ULL; }
+#define ktime_to_ms(x) (x)
+static void fake_log(const char *fmt,...) __attribute__((format(printf,1,2)));
+static void fake_log(const char *fmt,...) {
+ if(!strncmp(fmt,"SD FIRST FAILURE",16))first_logs++;
+}
+#define dev_info(dev,...) ((void)(dev),fake_log(__VA_ARGS__))
+#define dev_info_ratelimited(dev,...) ((void)(dev),fake_log(__VA_ARGS__))
+#define dev_warn(dev,...) ((void)(dev),fake_log(__VA_ARGS__))
+#define dev_warn_ratelimited(dev,...) ((void)(dev),fake_log(__VA_ARGS__))
+#define dev_err_ratelimited(dev,...) ((void)(dev),fake_log(__VA_ARGS__))
+static int sysfs_emit_at(char *buf,int offset,const char *fmt,...) __attribute__((format(printf,3,4)));
+static int sysfs_emit_at(char *buf,int offset,const char *fmt,...) {
+ va_list ap;va_start(ap,fmt);int n=vsnprintf(buf+offset,4096U-offset,fmt,ap);va_end(ap);return n;
+}
+static u32 fake_read(uintptr_t reg) {
+ if(reg==STS && active_opcode==12) {
+  stop_sts_reads++;
+  if(scenario==1 || (scenario==12 && stop_sts_reads>=2))return BIT(0);
+ }
+ if(reg==PS && active_opcode==12 && scenario==2)return 0x01000001;
+ return regs[reg/4];
+}
+static u32 rd(struct pd10_host *h,unsigned r) {(void)h;return fake_read(r);}
+static void wr(struct pd10_host *h,unsigned r,u32 v) {
+ if(r==INT) {
+  if((scenario==5 || scenario==8) && (v&CMDCRC) && !h->first_failure.phase)clear_before_capture=true;
+  if((scenario==3 || scenario==6) && (v&CMDOK) && R1_STATUS(regs[RESP0/4]) && !h->first_failure.phase)clear_before_capture=true;
+  regs[INT/4]&=~v;return;
+ }
+ regs[r/4]=v;
+ if(r==CMD) {
+  active_opcode=v&63;sent++;regs[RESP0/4]=0x900;regs[INT/4]=CMDOK;
+  if((scenario==5 && active_opcode==18)||(scenario==8 && active_opcode==17))regs[INT/4]=CMDCRC;
+  if(scenario==11 && active_opcode==18)regs[INT/4]=0;
+  if(scenario==3 && active_opcode==12)regs[RESP0/4]=BIT(22)|0x900;
+  if(scenario==6 && active_opcode==18)regs[RESP0/4]=BIT(31)|0x900;
+ }
+}
+#define readl_poll_timeout(addr,value,condition,delay,timeout) \
+ ({ (void)(delay);(void)(timeout);(value)=fake_read((uintptr_t)(addr));(condition)?0:-ETIMEDOUT; })
+static int recover_host(struct pd10_host *h) {
+ assert(h->first_failure.phase); /* before reset, never after it */
+ resets++;memset(regs,0,sizeof(regs));regs[PS/4]=BIT(16);active_opcode=0;return 0;
+}
+static int fifo_clear(struct pd10_host *h) {(void)h;return 0;}
+static int init_profile(struct pd10_host *h) {(void)h;return 0;}
+static bool write_card_allowed(struct pd10_host *h) {(void)h;return false;}
+static unsigned sg_copy_to_buffer(struct scatterlist *sg,unsigned count,void *buf,unsigned n) {
+ assert(count==1&&sg->len>=n);memcpy(buf,sg->buf,n);return n;
+}
+static unsigned sg_copy_from_buffer(struct scatterlist *sg,unsigned count,void *buf,unsigned n) {
+ assert(count==1&&sg->len>=n);memcpy(sg->buf,buf,n);return n;
+}
+static int pio_transfer(struct pd10_host *h,struct mmc_data *d) {
+ if(scenario==4 || scenario==9){regs[INT/4]=XFER|DATCRC;return -EILSEQ;}
+ memset(h->buf,0x5a,d->blksz*d->blocks);regs[INT/4]=XFER;return 0;
+}
+static int pd10_data_clock(struct pd10_host *h,struct mmc_data *d) {(void)h;(void)d;return 0;}
+static void pd10_downgrade(struct pd10_host *h) {
+ assert(h->first_failure.phase); /* evidence precedes fallback too */
+ fallbacks++;h->read_multi=false;h->mmc->actual_clock=985000;
+}
+static void pd10_qualify_reads(struct pd10_host *h,struct mmc_command *c,struct mmc_data *d) {(void)h;(void)c;(void)d;}
+static void mmc_request_done(struct mmc_host *h,struct mmc_request *m) {(void)h;(void)m;completed++;}
+'''
+
+SD_REQUEST_TEST = r'''
+static void request_test(void) {
+ unsigned char buffer[8192];char text[4096];
+ struct scatterlist sg={.buf=buffer,.len=sizeof(buffer)};
+ struct mmc_card card={.present=1};struct mmc_host mmc={.card=&card};
+ for(scenario=0;scenario<=12;scenario++) {
+  if(scenario==10)continue;
+  bool single=scenario==8||scenario==9;
+  struct mmc_command cmd={.opcode=single?17:18,.arg=1234,.flags=MMC_RSP_R1};
+  struct mmc_command stop={.opcode=12,.flags=MMC_RSP_R1B};
+  struct mmc_data data={.blocks=single?1:16,.blksz=512,.flags=MMC_DATA_READ,.sg=&sg,.sg_len=1};
+  struct mmc_request req={.cmd=&cmd,.stop=single?NULL:&stop,.data=&data};
+  struct pd10_host h={.mmc=&mmc,.hz=12000000,.read_qualified=true,.read_multi=true,.mrq=&req};
+  memset(regs,0,sizeof(regs));regs[CFG/4]=0x59b;regs[PS/4]=0x010f8001;regs[FIFO/4]=0x20;
+  if(scenario==7)regs[STS/4]=3;
+  mmc.actual_clock=9850000;active_opcode=0;stop_sts_reads=0;resets=0;fallbacks=0;completed=0;sent=0;first_logs=0;clear_before_capture=false;
+  pd10_work(&h.work);
+  assert(completed==1 && h.mrq==NULL && !clear_before_capture);
+  if(scenario==0) {
+   assert(!h.first_failure.phase && !resets && !fallbacks && data.bytes_xfered==8192);
+   pd10_failure_status(&h,text,0);assert(!strcmp(text,"SD_FIRST_FAILURE=none\n"));
+   continue;
+  }
+  const struct pd10_sd_failure *f=&h.first_failure;
+  assert(f->phase && first_logs==1 && f->opcode==cmd.opcode && f->arg==1234);
+  assert(f->clock==9850000 && f->cfg==0x59b && f->uptime_ms==123456);
+  assert(!f->write && !f->internal && f->blocks==data.blocks && f->blksz==512);
+  if(scenario==7) {
+   assert(!strcmp(f->phase,"pre-command-busy") && f->sts==3 && f->cmd_error==-ETIMEDOUT);
+   assert(!cmd.error && !data.error && !stop.error && resets==1 && !fallbacks && data.bytes_xfered==8192);
+  }else{
+   assert(resets>=1 && fallbacks==1 && !h.read_multi && data.bytes_xfered==0 && mmc.actual_clock==985000);
+  }
+  if(scenario==1 || scenario==2 || scenario==3 || scenario==12) {
+   assert(!f->cmd_error && !f->data_error && f->stop_error==stop.error && f->failed_opcode==12);
+   assert(f->bytes==8192 && f->failed_arg==0);
+   if(scenario==1)assert(!strcmp(f->phase,"r1b-controller-busy")&&f->sts==1&&stop.error==-ETIMEDOUT);
+   if(scenario==2)assert(!strcmp(f->phase,"r1b-card-busy")&&!(f->ps&BIT(16))&&stop.error==-ETIMEDOUT);
+   if(scenario==3)assert(!strcmp(f->phase,"stop-status")&&f->stop_response==(BIT(22)|0x900)&&f->int_status==CMDOK&&stop.error==-EIO);
+   if(scenario==12)assert(!strcmp(f->phase,"stop-controller-busy")&&f->sts==1&&stop.error==-ETIMEDOUT);
+  }
+  if(scenario==4 || scenario==9)assert(!strcmp(f->phase,"pio-data")&&!f->cmd_error&&f->data_error==-EILSEQ&&f->int_status==(XFER|DATCRC));
+  if(scenario==5 || scenario==8)assert(!strcmp(f->phase,"command-response")&&f->cmd_error==-EILSEQ&&f->int_status==CMDCRC);
+  if(scenario==6)assert(!strcmp(f->phase,"command-status")&&f->cmd_error==-EIO&&f->response==(BIT(31)|0x900)&&f->int_status==CMDOK);
+  if(scenario==11)assert(!strcmp(f->phase,"command-response")&&f->cmd_error==-ETIMEDOUT&&!f->int_status);
+  /* A later different error cannot replace first-failure evidence. */
+  struct pd10_sd_failure saved=*f;h.mrq=&req;
+  pd10_record_failure(&h,&cmd,"later",-ERANGE);
+  assert(!memcmp(&saved,f,sizeof(saved)) && first_logs==1);
+  memset(text,0,sizeof(text));memcpy(text,"prefix\n",7);int n=pd10_failure_status(&h,text,7);
+  assert(n>0 && !strncmp(text,"prefix\nSD_FIRST_FAILURE ",24));
+  assert(strstr(text,"clock=9850000 ") && strstr(text,"cmd_err=") && strstr(text,"data_err=") && strstr(text,"stop_err="));
+ }
+ puts("PASS: real SD exec/request functions: CMD12 busy/status vs data/command failures; first evidence before W1C/reset/fallback; immutable sysfs snapshot; successful request unchanged");
+}
+int main(void) { request_test();return 0; }
+'''
+
 with tempfile.TemporaryDirectory() as td:
     tmp = Path(td)
     for driver in ('pd10-msdc-pio.c', 'pd10-extra-mmc.c'):
@@ -227,5 +436,20 @@ with tempfile.TemporaryDirectory() as td:
                         '-Wno-unused-function', '-Wno-unused-variable', '-Wno-misleading-indentation',
                         '-I', str(ROOT/'module'), str(path), '-o', str(exe)], check=True)
         subprocess.run([str(exe)], check=True)
+
+    source = (ROOT / 'module' / 'pd10-msdc-pio.c').read_text()
+    failure_struct = source[source.index('struct pd10_sd_failure {'):]
+    failure_struct = failure_struct[:failure_struct.index('};')+2]
+    unit = SD_REQUEST_COMMON + failure_struct + SD_REQUEST_STUBS
+    for name in ('pd10_record_failure', 'pd10_failure_status', 'response_type', 'exec_cmd', 'pd10_work'):
+        unit += function(source, name)
+    unit += SD_REQUEST_TEST
+    path = tmp / 'sd-request.c'
+    path.write_text(unit)
+    exe = path.with_suffix('')
+    subprocess.run(['cc', '-std=gnu99', '-O2', '-Wall', '-Wextra', '-Werror',
+                    '-Wno-unused-function', '-Wno-misleading-indentation',
+                    str(path), '-o', str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
 
 print('PASS: host execution only; no claim of ARM build or hardware qualification')

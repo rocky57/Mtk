@@ -46,10 +46,12 @@
       "mode": 420
     }
   ],
-  "source_files": 164,
+  "source_files": 169,
+  "runtime_revision": "v32.6-r1",
   "derived_from": [
     "v32.4.3 (current with Recovery CI)",
-    "v32.5 diagnostics reviewed"
+    "v32.5 diagnostics reviewed",
+    "v32.6-r1: MT6620 TX initialization and first-failure diagnostics, 2026-12-11"
   ],
   "original_script": "Patch-PD10-v32.4.3-unified-Manjaro.sh",
   "snapshot_kind": "derived editable source; original hashes refer to v32.4.3 only"

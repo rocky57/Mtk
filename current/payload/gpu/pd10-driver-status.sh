@@ -11,8 +11,32 @@ bb() {
 }
 present_module() { [ -d "$root/sys/module/$1" ]; }
 present_char() { [ -c "$root$1" ]; }
+read_field() {
+ # All reads honour the fixture root. Never fall back to the host's /proc.
+ [ -r "$root$1" ] || return 0
+ bb awk -v pattern="$2" 'NR==1 {if ($1 ~ pattern) print $1; exit}' "$root$1" 2>/dev/null || :
+}
 printf 'FORMAT=PD10_DRIVER_STATUS_V1\n'
 printf 'SCOPE=PASSIVE_CURRENT_BOOT\n'
+# This report may be replayed by CDC long after the snapshot was taken.
+# Raw taint is a bitmask, not a diagnosis of a single driver or failure.
+boot_id=$(read_field /proc/sys/kernel/random/boot_id '^[0-9a-fA-F-]+$')
+[ "${#boot_id}" = 36 ] || boot_id=''
+uptime=$(read_field /proc/uptime '^[0-9]+([.][0-9]+)?$')
+taint=$(read_field /proc/sys/kernel/tainted '^[0-9]+$')
+printf 'BOOT_ID=%s\nSNAPSHOT_UPTIME_SECONDS=%s\nKERNEL_TAINT_RAW=%s\n' "${boot_id:-UNAVAILABLE}" "${uptime:-UNAVAILABLE}" "${taint:-UNAVAILABLE}"
+wlan_state=ABSENT
+if present_module wlan_mt6620; then
+ wlan_state=$(read_field /sys/module/wlan_mt6620/initstate '^(coming|live|going)$')
+ wlan_state=${wlan_state:-UNAVAILABLE}
+fi
+printf 'WLAN_MODULE_INITSTATE=%s\n' "$wlan_state"
+bt_requested=UNAVAILABLE
+if [ -d "$root/sys/firmware/devicetree/base/chosen" ]; then
+ bt_requested=0
+ [ ! -e "$root/sys/firmware/devicetree/base/chosen/yecon,bt-hci" ] || bt_requested=1
+fi
+printf 'BT_HCI_REQUESTED=%s\n' "$bt_requested"
 if present_char /dev/fb0; then
  printf 'FRAMEBUFFER_2D=CHARACTER_DEVICE_PRESENT\n'
 else

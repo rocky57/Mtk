@@ -4,9 +4,11 @@ Maszyna `mt6575-pd10` jest implementacją w C dla przypiętego QEMU 10.1.0.
 Jej cel to uruchamianie laboratoryjnego wariantu naszego kernela 5.19-rc4
 i sprawdzanie logiki istniejących sterowników PIO SD/eMMC.
 
-**Stan dostawy: kod i testy modeli przygotowane; pełna kompilacja QEMU/ARM
-i start Linuksa wymagają wykonania workflow. Nie zostały potwierdzone
-w środowisku, w którym przygotowano tę poprawkę.** Brak tu pełnej specyfikacji
+**Stan po pierwszym uruchomieniu Actions: QEMU skompilował się, a krok
+qtest zakończył się błędem. Build laboratoryjnego kernela i start Linuksa
+zostały pominięte.** Źródło: [QEMU laboratory #1](https://github.com/rocky57/Mtk/actions/runs/48733418637),
+commit `4e4e90ab27cbff554a0bb32a14c8d54547c9e0a7`.
+Dokładna przyczyna wymaga logów tego workflow. Brak tu pełnej specyfikacji
 krzemu MT6575; implementacja korzysta z konkretnych źródeł i kontraktów
 odczytanych z naszych sterowników. Wynik modelu nie dowodzi działania na PD10.
 
@@ -61,8 +63,21 @@ Logi są publikowane również po błędzie, jako `PD10-QEMU-logs-...`.
 Cache jest włączony: wspólny ccache oraz cache źródeł/builda QEMU dobrany
 do dokładnego hasha nakładki. Nie odtwarzamy starego emulatora jako wyniku
 nowego kodu. Skrypty nadal sprawdzają przypięty commit i obecność maszyny.
+Poprawka CI zapisuje ukończony build QEMU przed qtest, a ccache także po
+błędzie późniejszego testu. Anulowany job nie zapisuje ccache. Klucz ccache
+zawiera identyfikator uruchomienia i próby, aby kolejne próby mogły zachować
+nowszy stan. Zapis cache nie jest potwierdzeniem poprawności modelu ani bootu;
+publikacja binariów nadal wymaga przejścia testów urządzeń i gościa.
 Artefakt emulatora z Actions jest przeznaczony dla hosta Linux x86_64
 (runner Ubuntu 24.04), nie bezpośrednio dla Androida/Termuksa.
+
+Jeżeli qtest zawiedzie, pobierz artefakt `PD10-QEMU-logs-N` z tego samego
+uruchomienia. Zawiera `qtest.log`, logi procesów w `qtest/` oraz
+`qtest/qtest-results.json`. Runner zachowuje polecenie startowe emulatora
+i dopisuje błąd całego zestawu również przy awarii przed pierwszym testem.
+EOF, timeout i odpowiedź błędu obejmują ostatnie polecenie qtest, stan procesu
+i końcówkę jego logu. Testy `test-qtest-runner.py` sprawdzają wyłącznie tę
+obsługę błędów za pomocą procesów testowych; nie zastępują prawdziwego qtest.
 
 ## Uruchomienie na komputerze z Ubuntu 24.04
 
@@ -143,9 +158,16 @@ od ponownej inicjalizacji karty.
   geometria i ochrona przed nadpisaniem mediów — PASS.
 - Testy sterowania runnerem wykorzystują osobne sztuczne procesy;
   ich wyniku nie wolno utożsamiać ze startem Linuksa.
-- Pełny build QEMU, cross-build ARM, qtest i boot — **jeszcze nie wykonane**.
-  Lokalne środowisko nie udostępnia QEMU/kompilatora ARM ani pobrania
-  pełnych drzew źródeł. Workflow zawiera te wymagane sprawdzenia.
+- Pierwszy pełny build QEMU w Actions — **PASS**. Krok prawdziwego qtest —
+  **FAIL**, szczegółowy log nie był dostępny przy przygotowaniu poprawki CI.
+- Cross-build laboratoryjnego kernela ARM i boot — **pominięte po błędzie
+  qtest**. Nie ma jeszcze potwierdzonego startu Linuksa w tej maszynie.
+- Cache i raportowanie błędów poprawiono na podstawie przebiegu Actions #1.
+  Ta zmiana nie jest deklaracją naprawienia nieustalonego błędu modelu.
+- Pięć lokalnych sprawdzeń diagnostyki z procesami/potokami — PASS.
+  Siedem nowych testów runnera z gniazdami Unix — lokalnie **BLOCKED**,
+  ponieważ środowisko odmawia `socket(AF_UNIX)`. Zestaw zwraca kod 2,
+  bez zaliczenia testów; workflow wymaga ich wykonania przed buildem.
 
 Hostowe adaptery testowe zastępują wyłącznie otoczenie QEMU (QOM, timer,
 backend plikowy). Kompilują te same pliki modeli C, lecz nie potwierdzają

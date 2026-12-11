@@ -259,6 +259,48 @@ def port_key_log_redaction(s):
     return s[:a] + t + s[e:]
 
 
+def port_tx_coalescing_buffer(s):
+    # Firmware commands and the nonaggregated TX paths also use this buffer.
+    # nicAllocateAdapterMemory() allocates it before nicTxInitialize(), even
+    # with CFG_SDIO_TX_AGG=0; the vendor guard otherwise leaves this NULL.
+    a, _, e = fn_span(s, 'nicTxInitialize')
+    t = edit(s[a:e],
+             '#if CFG_SDIO_TX_AGG\n'
+             '\tprTxCtrl->pucTxCoalescingBufPtr = prAdapter->pucCoalescingBufCached;\n'
+             '#endif /* CFG_SDIO_TX_AGG */',
+             '\t/* PD10: firmware and nonaggregated TX also need this buffer. */\n'
+             '\tprTxCtrl->pucTxCoalescingBufPtr = prAdapter->pucCoalescingBufCached;')
+    s = s[:a] + t + s[e:]
+
+    a, _, e = fn_span(s, 'nicTxInitCmd')
+    t = s[a:e]
+    t = edit(t, '\tASSERT(prAdapter);\n',
+             '\tif (!prAdapter || !prCmdInfo || ucTC != TC0_INDEX)\n'
+             '\t\treturn WLAN_STATUS_FAILURE;\n\n\tASSERT(prAdapter);\n')
+    t = edit(t, '\tpucOutputBuf = prTxCtrl->pucTxCoalescingBufPtr;\n',
+             '\tpucOutputBuf = prTxCtrl->pucTxCoalescingBufPtr;\n'
+             '\tif (!pucOutputBuf || !prCmdInfo->pucInfoBuffer ||\n'
+             '\t    prCmdInfo->u2InfoBufLen < sizeof(INIT_HIF_TX_HEADER_T) ||\n'
+             '\t    prCmdInfo->u2InfoBufLen > HIF_TX_HDR_TX_BYTE_COUNT_MASK) {\n'
+             '\t\tpr_err("PD10 MT6620: invalid firmware TX buffer\\n");\n'
+             '\t\treturn WLAN_STATUS_FAILURE;\n'
+             '\t}\n')
+    t = edit(t, '\tprInitTxHeader->u2TxByteCount = u2OverallBufferLength;\n',
+             '\t/* Check before modifying the header or copying any bytes. */\n'
+             '\tif (u2OverallBufferLength > prAdapter->u4CoalescingBufCachedSize ||\n'
+             '\t    u2OverallBufferLength > HIF_TX_HDR_TX_BYTE_COUNT_MASK) {\n'
+             '\t\tpr_err("PD10 MT6620: firmware TX length exceeds buffer\\n");\n'
+             '\t\treturn WLAN_STATUS_FAILURE;\n'
+             '\t}\n\n'
+             '\tprInitTxHeader->u2TxByteCount = u2OverallBufferLength;\n')
+    t = edit(t, '\tASSERT(u2OverallBufferLength <= prAdapter->u4CoalescingBufCachedSize);\n',
+             '\t/* Do not transmit stale bytes in the required DWORD padding. */\n'
+             '\tif (u2OverallBufferLength > prCmdInfo->u2InfoBufLen)\n'
+             '\t\tkalMemZero(pucOutputBuf + prCmdInfo->u2InfoBufLen,\n'
+             '\t\t\t   u2OverallBufferLength - prCmdInfo->u2InfoBufLen);\n')
+    return s[:a] + t + s[e:]
+
+
 class Port:
     def __init__(self, path): self.path=path; self.changed=[]
     def read(self, name): return (self.path/name).read_text(encoding='utf-8',errors='surrogateescape')
@@ -617,6 +659,7 @@ void wlanUnregisterNotifier(void) { }
         self.mod('nic/nic_pwr_mgt.c', port_reset_guard)
         self.mod('os/linux/gl_cfg80211.c', port_connect_lifecycle)
         self.mod('common/wlan_oid.c', port_key_log_redaction)
+        self.mod('nic/nic_tx.c', port_tx_coalescing_buffer)
         need('RATETAB_ENT(' not in self.read('os/linux/gl_init.c'), 'legacy P2P rate initializer')
         need('<stddef.h>' not in self.read('common/wlan_oid.c'), 'host stddef header in kernel source')
         need(not any(x in self.read('mgmt/swcr.c') for x in ('__DATE__', '__TIME__')), 'nonreproducible build macros')

@@ -1,3 +1,30 @@
+PD10 v32.6-r1 — poprawka awarii WLAN i diagnostyki pierwszego błędu
+Data: 2026-12-11. Zmiany po logu PD10-USB-20261211-070133.log.
+
+1. MT6620: bezwarunkowa inicjalizacja wskaźnika bufora TX. Wyłączenie
+   agregacji SDIO w porcie pomijało przypisanie, ale download firmware
+   nadal używał tego wskaźnika. To przyczyna kopiowania pod NULL w logu.
+   Dodano walidację wejścia i pojemności przed kopią oraz zerowanie
+   dopełnienia DWORD. Agregacja pozostaje wyłączona.
+2. SD: pierwsza migawka błędu blokowego przed W1C/resetem, w tym
+   milczące wcześniej błędy CMD12/R1b. Pełny stan pozostaje w sd_status.
+   Komunikat rozdziela sprawdzony CMD17 od dopiero dopuszczonych CMD18.
+3. Radio: pełne dmesg i wynik insmod zachowane przed odłączeniem;
+   eksport CDC udostępnia radio-failure.txt zamiast samego końca Oops.
+4. Status: identyfikator bootu, czas snapshotu, taint, initstate WLAN
+   i żądany tryb HCI; skorygowany opis odziedziczonego mtk-wdt.
+5. Testy: odtworzenie NULL w rzeczywistych funkcjach vendora; 4085
+   rozmiarów TX oraz błędne wejścia; awarie CMD18/CMD12 w harnessie MMIO;
+   zachowanie pełnego raportu radia i statusu bez odczytów hosta.
+
+Nie zmieniono zegarów SD/eMMC, rozmiarów buforów ani zezwoleń na zapis.
+Nowa poprawka wymaga kompilacji ARM i sprawdzenia na urządzeniu.
+Nazwa obrazu i workflow nadal v32.6; log wskazuje RUNTIME_REVISION=v32.6-r1.
+Szczegóły: docs/RUNTIME-REVIEW-v32.6-r1.md i
+network/mt6620/CRASH-v32.6-r1.md.
+
+Poniższy opis dotyczy pierwotnego wydania v32.6:
+
 PD10 v32.6 — poprawki protokołu, mapowania i stanu sterowników
 Data: 2026-12-11. Kandydat źródłowy, bez nowego testu sprzętowego.
 
