@@ -1,14 +1,22 @@
-# PD10 / MT6575 — własna maszyna QEMU, prototyp r1
+# PD10 / MT6575 — własna maszyna QEMU, prototyp r2
 
 Maszyna `mt6575-pd10` jest implementacją w C dla przypiętego QEMU 10.1.0.
 Jej cel to uruchamianie laboratoryjnego wariantu naszego kernela 5.19-rc4
 i sprawdzanie logiki istniejących sterowników PIO SD/eMMC.
 
-**Stan po pierwszym uruchomieniu Actions: QEMU skompilował się, a krok
-qtest zakończył się błędem. Build laboratoryjnego kernela i start Linuksa
-zostały pominięte.** Źródło: [QEMU laboratory #1](https://github.com/rocky57/Mtk/actions/runs/48733418637),
-commit `4e4e90ab27cbff554a0bb32a14c8d54547c9e0a7`.
-Dokładna przyczyna wymaga logów tego workflow. Brak tu pełnej specyfikacji
+**r2 usuwa potwierdzony błąd inicjalizacji RAM z pierwszego buildu:**
+w `pd10.c` brakowało deklaracji `get_system_memory()`. Kompilator potraktował
+wskaźnik jako `int`, a poprzedni build dopuścił te ostrzeżenia. Dodano
+właściwy nagłówek `system/address-spaces.h` oraz błędy kompilacji dla
+brakujących deklaracji i niezgodnych konwersji wskaźników. Runner czeka
+również na odpowiedź QMP przed pierwszą operacją qtest.
+
+Pierwszy [QEMU laboratory #1](https://github.com/rocky57/Mtk/actions/runs/48733418637),
+commit `4e4e90ab27cbff554a0bb32a14c8d54547c9e0a7`, zakończył się zerwaniem
+połączenia przy pierwszym zapisie RAM. **Pełny qtest i boot po poprawce r2
+wymagają ponownego wykonania Actions; nie są jeszcze potwierdzone.**
+[Analiza błędu i granice weryfikacji](QEMU-CRASH-r2.md).
+Brak tu pełnej specyfikacji
 krzemu MT6575; implementacja korzysta z konkretnych źródeł i kontraktów
 odczytanych z naszych sterowników. Wynik modelu nie dowodzi działania na PD10.
 
@@ -60,6 +68,11 @@ odrzuca niekompletny zestaw wyników, przedwczesny końcowy PASS, timeout,
 panic i Oops. Pliki binarne publikuje dopiero po przejściu wszystkich etapów.
 Logi są publikowane również po błędzie, jako `PD10-QEMU-logs-...`.
 
+Kompilacja QEMU wymusza `-Werror=implicit-function-declaration`,
+`-Werror=int-conversion` i `-Werror=incompatible-pointer-types`.
+Dotyczą one wszystkich kompilowanych plików C. Pozostałe ostrzeżenia
+korzystają z normalnej polityki release przypiętego QEMU.
+
 Cache jest włączony: wspólny ccache oraz cache źródeł/builda QEMU dobrany
 do dokładnego hasha nakładki. Nie odtwarzamy starego emulatora jako wyniku
 nowego kodu. Skrypty nadal sprawdzają przypięty commit i obecność maszyny.
@@ -79,6 +92,11 @@ EOF, timeout i odpowiedź błędu obejmują ostatnie polecenie qtest, stan proce
 i końcówkę jego logu. Testy `test-qtest-runner.py` sprawdzają wyłącznie tę
 obsługę błędów za pomocą procesów testowych; nie zastępują prawdziwego qtest.
 
+Gotowość maszyny jest ustalana przez osobny kanał QMP: greeting,
+`qmp_capabilities`, następnie odpowiedź `query-status`. Samo przyjęcie
+połączenia qtest nie oznacza zakończenia inicjalizacji płyty. Przed
+zakończeniem tego handshake runner nie wysyła poleceń MMIO.
+
 ## Uruchomienie na komputerze z Ubuntu 24.04
 
 W katalogu repozytorium:
@@ -90,7 +108,7 @@ sudo apt-get install -y build-essential git python3 python3-venv ninja-build pkg
 export CCACHE_DIR="$HOME/.cache/pd10-qemu-ccache"
 export CCACHE_MAXSIZE=2G
 export JOBS=4
-lab_dir="$HOME/.cache/pd10-qemu-r1"
+lab_dir="$HOME/.cache/pd10-qemu-r2"
 
 bash emulation/qemu/build-qemu.sh "$lab_dir"
 python3 emulation/qemu/tests/qtest-pd10.py --qemu "$lab_dir/out/qemu-system-arm" --out "$lab_dir/logs/qtest"
@@ -158,14 +176,18 @@ od ponownej inicjalizacji karty.
   geometria i ochrona przed nadpisaniem mediów — PASS.
 - Testy sterowania runnerem wykorzystują osobne sztuczne procesy;
   ich wyniku nie wolno utożsamiać ze startem Linuksa.
-- Pierwszy pełny build QEMU w Actions — **PASS**. Krok prawdziwego qtest —
-  **FAIL**, szczegółowy log nie był dostępny przy przygotowaniu poprawki CI.
+- Pierwszy build QEMU w Actions — **zlinkowany z błędnymi ostrzeżeniami ABI**.
+  Krok prawdziwego qtest — **FAIL przy pierwszej operacji RAM**.
+  Szczegółowy log ujawnił brak deklaracji `get_system_memory()` w `pd10.c`.
 - Cross-build laboratoryjnego kernela ARM i boot — **pominięte po błędzie
   qtest**. Nie ma jeszcze potwierdzonego startu Linuksa w tej maszynie.
-- Cache i raportowanie błędów poprawiono na podstawie przebiegu Actions #1.
-  Ta zmiana nie jest deklaracją naprawienia nieustalonego błędu modelu.
-- Pięć lokalnych sprawdzeń diagnostyki z procesami/potokami — PASS.
-  Siedem nowych testów runnera z gniazdami Unix — lokalnie **BLOCKED**,
+- r2 poprawia nagłówek, odrzuca ten rodzaj błędu podczas kompilacji i dodaje
+  barierę gotowości QMP. Zachowuje poprawki cache i raportowania błędów.
+- Izolowana reprodukcja ABI na hoście potwierdza błąd bez prototypu,
+  poprawny wynik z prototypem i odrzucenie błędnego wariantu przez nowe
+  flagi. Nie jest to wykonanie całej maszyny QEMU.
+- Lokalne sprawdzenia parsera QMP oraz trzy kontrole negocjacji przez
+  procesy/potoki — PASS. Jedenaście testów runnera z gniazdami Unix — **BLOCKED**,
   ponieważ środowisko odmawia `socket(AF_UNIX)`. Zestaw zwraca kod 2,
   bez zaliczenia testów; workflow wymaga ich wykonania przed buildem.
 

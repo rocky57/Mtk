@@ -2,7 +2,7 @@
 """Qtest runner diagnostics regression tests using explicit process fixtures.
 
 No QEMU binary, MMIO/card model or Linux kernel is executed here. The child
-processes only exit, close a socket, report a protocol error or stop replying.
+processes negotiate QMP, exit, close a socket, report an error or stop replying.
 Their expected failures test diagnostic retention and cleanup, not hardware.
 """
 import importlib.util
@@ -23,7 +23,7 @@ runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
 
 PROCESS_FIXTURE = r'''
-import os, signal, socket, sys, time
+import json, os, select, signal, socket, sys, time
 from pathlib import Path
 mode = Path(__file__).stem
 if mode in ('preconnect', 'summary'):
@@ -35,6 +35,55 @@ if mode == 'ignore-term':
 endpoint = sys.argv[sys.argv.index('-qtest') + 1]
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.connect(endpoint.removeprefix('unix:'))
+qmp_arg = sys.argv[sys.argv.index('-chardev') + 1]
+qmp_path = next(item[5:] for item in qmp_arg.split(',') if item.startswith('path='))
+qmp = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+qmp.connect(qmp_path)
+qmp_stream = qmp.makefile('rb')
+
+def send_qmp(message):
+    qmp.sendall((json.dumps(message) + '\n').encode())
+
+def expect_qmp(command):
+    # Multiplex the two real sockets: any qtest input before the readiness
+    # response is a test failure, even if a QMP request is also pending.
+    readable, _, _ = select.select([s, qmp], [], [], 3)
+    if s in readable:
+        sys.stderr.write('FIXTURE_PREMATURE_QTEST_BEFORE_QMP_READY\n')
+        sys.stderr.flush()
+        sys.exit(26)
+    if qmp not in readable:
+        sys.stderr.write('FIXTURE_QMP_REQUEST_TIMEOUT\n')
+        sys.stderr.flush()
+        sys.exit(27)
+    request = json.loads(qmp_stream.readline())
+    assert request['execute'] == command and isinstance(request['id'], str)
+    return request['id']
+
+send_qmp({'QMP': {'version': {'qemu': {'major': 10, 'minor': 1, 'micro': 0}},
+                  'capabilities': []}})
+ident = expect_qmp('qmp_capabilities')
+if mode in ('qmp-id', 'qmp-error', 'qmp-timeout'):
+    sys.stderr.write('FIXTURE_' + mode.upper().replace('-', '_') + '_STDERR\n')
+    sys.stderr.flush()
+    if mode == 'qmp-id':
+        send_qmp({'return': {}, 'id': 'wrong-response-id'})
+    if mode == 'qmp-error':
+        send_qmp({'error': {'class': 'GenericError', 'desc': 'fixture capability error'}, 'id': ident})
+    while True:
+        time.sleep(1)
+send_qmp({'event': 'RESET', 'data': {}})
+send_qmp({'return': {}, 'id': ident})
+ident = expect_qmp('query-status')
+send_qmp({'event': 'STOP', 'data': {}})
+if mode == 'qmp-ready':
+    # Deliberately hold only this fixture's status reply. Watch the real qtest
+    # socket to catch a runner that mistakes the event/request for readiness.
+    if select.select([s], [], [], 0.15)[0]:
+        sys.stderr.write('FIXTURE_PREMATURE_QTEST_BEFORE_QMP_READY\n')
+        sys.stderr.flush()
+        sys.exit(26)
+send_qmp({'return': {'running': True, 'status': 'running'}, 'id': ident})
 stream = s.makefile('rb')
 command = stream.readline()
 sys.stderr.write('FIXTURE_' + mode.upper().replace('-', '_') + '_STDERR\n')
@@ -43,6 +92,9 @@ if mode == 'eof':
     os._exit(24)
 if mode in ('protocol', 'ignore-term'):
     s.sendall(b'FAIL fixture-protocol-rejected\n')
+if mode == 'qmp-ready':
+    assert command == b'writel 0x1601000 0xa57a1234\n'
+    s.sendall(b'OK\n')
 while True:
     time.sleep(1)
 '''
@@ -75,6 +127,8 @@ def expect_error(call, required):
 def check_cleaned(q):
     require(q.stream is None and q.conn is None and q.server is None,
             "socket or stream remains open")
+    require(q.qmp_conn is None and q.qmp_server is None, "QMP socket remains open")
+    require(not q.ready, "closed runner still reports ready")
     require(q.log is None and q.dir is None, "log or temporary directory remains open")
     if q.path is not None:
         require(not q.path.exists(), "socket directory was not removed")
@@ -82,8 +136,46 @@ def check_cleaned(q):
         require(q.proc.poll() is not None, "child process remains alive")
 
 
+def parser_checks():
+    # These are pure diagnostic-parser checks. They do not open a socket,
+    # run an emulator, or substitute for the mandatory process fixtures.
+    def rejected(call, kind, token):
+        try:
+            call()
+        except kind as exc:
+            require(token in str(exc), f"expected {token!r}, got {exc}")
+            return
+        raise AssertionError(f"expected {kind.__name__}")
+
+    decode = runner.QTest.decode_qmp
+    require(decode(b'{"return": {}, "id": "cap"}\r\n') == {"return": {}, "id": "cap"},
+            "QMP CRLF reply did not decode")
+    rejected(lambda: decode(b''), EOFError, 'closed')
+    rejected(lambda: decode(b'{}'), ValueError, 'newline')
+    rejected(lambda: decode(b' ' * 65536 + b'\n'), ValueError, 'oversized')
+    rejected(lambda: decode(b'[]\n'), ValueError, 'object')
+    rejected(lambda: decode(b'{broken}\n'), ValueError, 'property name')
+    response = runner.QTest.qmp_response
+    require(response({'event': 'RESET', 'data': {}}, 'cap') == (False, None), 'event not skipped')
+    require(response({'return': {}, 'id': 'cap'}, 'cap') == (True, {}), 'matching reply rejected')
+    rejected(lambda: response({'return': {}, 'id': 'other'}, 'cap'), ValueError, 'ID mismatch')
+    rejected(lambda: response({'error': {'desc': 'fixture'}, 'id': 'cap'}, 'cap'), RuntimeError, 'fixture')
+    rejected(lambda: response({'event': 'STOP', 'id': 'cap'}, 'cap'), ValueError, 'event')
+    rejected(lambda: response({'id': 'cap'}, 'cap'), ValueError, 'return value')
+    check = runner.QTest.check_qmp_status
+    for status in ('running', 'paused', 'prelaunch'):
+        check({'status': status, 'running': status == 'running'})
+    for status in ({'status': 'preconfig', 'running': False},
+                   {'status': 'internal-error', 'running': False},
+                   {'status': 'running', 'running': False},
+                   {'status': 'running', 'running': 1}, {}):
+        rejected(lambda: check(status), ValueError, 'ready machine')
+    print('PASS qtest runner diagnostic parser checks (no sockets, QEMU or hardware)', flush=True)
+
+
 def main():
     count = 0
+    parser_checks()
 
     # Keep a denied transport distinct from a passing diagnostic test. Never
     # replace the real Unix socket with a pretend MMIO/protocol responder.
@@ -116,6 +208,34 @@ def main():
         require(json.loads(q.argvpath.read_text())["argv"][0] == str(preconnect), "argv not retained")
         check_cleaned(q)
         passed("early pre-connect exit, bounded tail, full log and argv retention")
+
+        ready = make_process(root, "qmp-ready")
+        with runner.QTest(ready, root, cards=False) as q:
+            require(q.ready, "constructor returned before QMP ready")
+            q.write(0x01601000, 0xa57a1234)
+            require("FIXTURE_PREMATURE_QTEST" not in q.logpath.read_text(), "qtest preceded QMP ready")
+        check_cleaned(q)
+        passed("no qtest before QMP greeting, capabilities and status; asynchronous events handled")
+
+        for mode, token in (("qmp-id", "ID mismatch"), ("qmp-error", "fixture capability error")):
+            fixture = make_process(root, mode)
+            q = runner.QTest.__new__(runner.QTest)
+            expect_error(lambda: q.__init__(fixture, root, cards=False),
+                         ["command='<startup>'", "QMP qmp_capabilities", token,
+                          "FIXTURE_" + mode.upper().replace("-", "_") + "_STDERR"])
+            check_cleaned(q)
+            passed(f"{mode} fails startup and retains QMP stage and stderr")
+
+        fixture = make_process(root, "qmp-timeout")
+        q = runner.QTest.__new__(runner.QTest)
+        q.STARTUP_TIMEOUT = 1.0  # Fixture only; production keeps one 15s deadline.
+        start = time.monotonic()
+        expect_error(lambda: q.__init__(fixture, root, cards=False),
+                     ["command='<startup>'", "QMP qmp_capabilities", "TimeoutError",
+                      "FIXTURE_QMP_TIMEOUT_STDERR"])
+        require(time.monotonic() - start < 5, "QMP startup ignored its deadline")
+        check_cleaned(q)
+        passed("QMP negotiation shares bounded startup deadline and releases both sockets")
 
         eof = make_process(root, "eof")
         with runner.QTest(eof, root, cards=False) as q:

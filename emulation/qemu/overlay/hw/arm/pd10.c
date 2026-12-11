@@ -18,6 +18,7 @@
 #include "hw/qdev-properties.h"
 #include "hw/qdev-properties-system.h"
 #include "hw/sysbus.h"
+#include "system/address-spaces.h"
 #include "system/block-backend.h"
 #include "system/system.h"
 #include "target/arm/cpu-qom.h"

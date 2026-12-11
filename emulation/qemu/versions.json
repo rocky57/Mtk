@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "lab_revision": "pd10-qemu-r1",
+  "lab_revision": "pd10-qemu-r2",
   "qemu_repository": "https://github.com/qemu/qemu.git",
   "qemu_tag": "v10.1.0",
   "qemu_commit": "f8b2f64e2336a28bf0d50b6ef8a7d8c013e9bcf3",

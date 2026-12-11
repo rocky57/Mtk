@@ -42,9 +42,13 @@ class QTest:
         # All resources exist as attributes before the first fallible operation.
         # Logs/argv live outside the disposable socket directory.
         self.dir = self.server = self.conn = self.stream = self.log = self.proc = None
+        self.qmp_server = self.qmp_conn = None
+        self.qmp_buffer = b""
         self.path = None
         self.args = []
         self.cleanup_errors = []
+        self.ready = False
+        self.startup_stage = "prepare resources"
         stem = fault + ("" if cards else "-empty")
         self.logpath = (log_root or root) / (stem + ".log")
         self.argvpath = self.logpath.with_suffix(".argv.json")
@@ -56,6 +60,8 @@ class QTest:
             self.args = [str(binary), "-machine", "mt6575-pd10", "-accel", "qtest",
                          "-display", "none", "-monitor", "none", "-serial", "null", "-nodefaults",
                          "-qtest", f"unix:{self.path / 'qtest.sock'}", "-qtest-log", "/dev/null",
+                         "-chardev", f"socket,path={self.path / 'qmp.sock'},id=pd10-qmp",
+                         "-mon", "chardev=pd10-qmp,mode=control",
                          "-d", "guest_errors,unimp", "-global", "pd10-msdc.fault=" + fault]
             if cards:
                 for ident, name in (("emmc", "emmc-user.raw"), ("sd", "sd.raw")):
@@ -65,28 +71,117 @@ class QTest:
             self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             self.server.bind(str(self.path / "qtest.sock"))
             self.server.listen(1)
+            self.qmp_server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.qmp_server.bind(str(self.path / "qmp.sock"))
+            self.qmp_server.listen(1)
+            self.startup_stage = "launch emulator"
             self.proc = subprocess.Popen(self.args, stdin=subprocess.DEVNULL,
                                          stdout=self.log, stderr=subprocess.STDOUT)
             deadline = time.monotonic() + self.STARTUP_TIMEOUT
-            while True:
-                if self.proc.poll() is not None:
-                    raise RuntimeError("emulator exited before the qtest connection")
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise TimeoutError(f"no qtest connection within {self.STARTUP_TIMEOUT:g}s")
-                self.server.settimeout(min(self.ACCEPT_POLL, remaining))
-                try:
-                    self.conn, _ = self.server.accept()
-                    break
-                except socket.timeout:
-                    continue
+            self.conn = self.accept_connection(self.server, deadline, "qtest connection")
+            self.qmp_conn = self.accept_connection(self.qmp_server, deadline, "QMP connection")
             self.conn.settimeout(self.COMMAND_TIMEOUT)
             self.stream = self.conn.makefile("rwb", buffering=0)
+            self.qmp_ready(deadline)
         except BaseException as exc:
             if isinstance(exc, (KeyboardInterrupt, SystemExit)):
                 self.close()
                 raise
             raise self.failure("<startup>", exc) from exc
+
+    def accept_connection(self, server, deadline, stage):
+        self.startup_stage = stage
+        while True:
+            if self.proc.poll() is not None:
+                raise RuntimeError(f"emulator exited before {stage}")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(f"startup deadline expired waiting for {stage}")
+            server.settimeout(min(self.ACCEPT_POLL, remaining))
+            try:
+                conn, _ = server.accept()
+                return conn
+            except socket.timeout:
+                continue
+
+    @staticmethod
+    def decode_qmp(raw):
+        if not raw:
+            raise EOFError("QMP socket closed before a reply")
+        if len(raw) > 65536 or not raw.endswith(b"\n"):
+            raise ValueError("QMP reply is oversized or has no terminating newline")
+        reply = json.loads(raw.decode("utf-8"))
+        if not isinstance(reply, dict):
+            raise ValueError("QMP reply must be a JSON object")
+        return reply
+
+    def read_qmp(self, deadline):
+        # recv() with an absolute deadline also bounds partial/trickled lines;
+        # a file object's readline timeout only bounds each underlying read.
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("startup deadline expired waiting for QMP")
+            newline = self.qmp_buffer.find(b"\n")
+            if newline >= 0:
+                raw, self.qmp_buffer = self.qmp_buffer[:newline + 1], self.qmp_buffer[newline + 1:]
+                return self.decode_qmp(raw)
+            if len(self.qmp_buffer) > 65536:
+                raise ValueError("QMP reply is oversized or has no terminating newline")
+            self.qmp_conn.settimeout(remaining)
+            chunk = self.qmp_conn.recv(4096)
+            if not chunk:
+                raise EOFError("QMP socket closed before a complete reply")
+            self.qmp_buffer += chunk
+
+    @staticmethod
+    def qmp_response(reply, ident):
+        if "event" in reply:
+            if not isinstance(reply["event"], str) or any(k in reply for k in ("id", "return", "error")):
+                raise ValueError("malformed asynchronous QMP event")
+            return False, None
+        if reply.get("id") != ident:
+            raise ValueError(f"QMP response ID mismatch: expected {ident!r}, got {str(reply.get('id'))[:256]!r}")
+        if "error" in reply:
+            raise RuntimeError(f"QMP {ident}: {json.dumps(reply['error'])[:1024]}")
+        if "return" not in reply:
+            raise ValueError(f"QMP {ident}: response has no return value")
+        return True, reply["return"]
+
+    def qmp_command(self, command, ident, deadline):
+        self.startup_stage = f"QMP {command}"
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"startup deadline expired before {command}")
+        self.qmp_conn.settimeout(remaining)
+        self.qmp_conn.sendall((json.dumps({"execute": command, "id": ident}) + "\n").encode())
+        while True:
+            matched, result = self.qmp_response(self.read_qmp(deadline), ident)
+            if matched:
+                return result
+
+    @staticmethod
+    def check_qmp_status(status):
+        if (not isinstance(status, dict) or type(status.get("running")) is not bool or
+                status.get("status") not in ("running", "paused", "prelaunch") or
+                status["running"] != (status["status"] == "running")):
+            raise ValueError(f"QMP query-status did not report a ready machine: {str(status)[:1024]}")
+
+    def qmp_ready(self, deadline):
+        # QEMU opens qtest before machine initialization. Its official libqtest
+        # negotiates QMP before tests; a connection or greeting alone is not a
+        # readiness barrier. Wait for in-band responses from the main loop.
+        self.startup_stage = "QMP greeting"
+        greeting = self.read_qmp(deadline).get("QMP")
+        if (not isinstance(greeting, dict) or not isinstance(greeting.get("version"), dict) or
+                not isinstance(greeting.get("capabilities"), list)):
+            raise ValueError("missing or malformed QMP greeting")
+        self.qmp_command("qmp_capabilities", "pd10-capabilities", deadline)
+        status = self.qmp_command("query-status", "pd10-status", deadline)
+        self.check_qmp_status(status)
+        self.ready = True
+        self.startup_stage = "ready"
+        print(f"READY: QMP negotiation and query-status complete ({status['status']})", flush=True)
 
     def __enter__(self):
         return self
@@ -117,6 +212,7 @@ class QTest:
         cleanup = f"; cleanup={self.cleanup_errors!r}" if self.cleanup_errors else ""
         return RuntimeError(
             f"qtest command={command!r}: {type(exc).__name__}: {exc}; "
+            f"startup_stage={self.startup_stage!r}; "
             f"process={status}; after_cleanup={self.process_status()}{cleanup}\n"
             f"argv: {json.dumps(self.args)}\n"
             f"argv JSON: {self.argvpath}\n"
@@ -126,7 +222,8 @@ class QTest:
     def close(self):
         # Cleanup is idempotent and each resource is independent: an exception
         # closing one socket cannot skip process termination or log retention.
-        for attr in ("stream", "conn", "server"):
+        self.ready = False
+        for attr in ("stream", "conn", "server", "qmp_conn", "qmp_server"):
             resource = getattr(self, attr)
             if resource is not None:
                 try:
@@ -171,6 +268,8 @@ class QTest:
 
     def command(self, command):
         try:
+            if not self.ready:
+                raise RuntimeError("qtest command attempted before QMP readiness")
             deadline = time.monotonic() + self.COMMAND_TIMEOUT
             self.conn.settimeout(self.COMMAND_TIMEOUT)
             self.conn.sendall((command + "\n").encode())

@@ -29,8 +29,12 @@ cc_args=()
 if command -v ccache >/dev/null; then
  cc_args+=(--cc='ccache cc' --cxx='ccache c++')
 fi
+# A missing prototype in r1 truncated get_system_memory()'s 64-bit pointer.
+# These ABI-breaking warnings must fail even with QEMU release-mode werror off.
+abi_cflags='-Werror=implicit-function-declaration -Werror=int-conversion -Werror=incompatible-pointer-types'
 "$src/configure" --target-list=arm-softmmu --without-default-features \
  --enable-tcg --enable-fdt --disable-docs --disable-werror "${cc_args[@]}" \
+ --extra-cflags="$abi_cflags" \
  2>&1 | tee "$work/logs/qemu-configure.log"
 ninja -j "${JOBS:-4}" qemu-system-arm 2>&1 | tee "$work/logs/qemu-build.log"
 cp qemu-system-arm "$work/out/qemu-system-arm"

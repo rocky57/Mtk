@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      PD10_LAB_ROOT: /home/runner/.cache/pd10-qemu-r1
+      PD10_LAB_ROOT: /home/runner/.cache/pd10-qemu-r2
       CCACHE_DIR: /home/runner/.cache/pd10-qemu-ccache
       CCACHE_MAXSIZE: 2G
       JOBS: '4'
@@ -65,8 +65,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: |
-            /home/runner/.cache/pd10-qemu-r1/qemu-source
-            /home/runner/.cache/pd10-qemu-r1/qemu-build
+            /home/runner/.cache/pd10-qemu-r2/qemu-source
+            /home/runner/.cache/pd10-qemu-r2/qemu-build
           key: pd10-qemu-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('emulation/qemu/versions.json', 'emulation/qemu/overlay/**', 'emulation/qemu/install-overlay.py', 'emulation/qemu/build-qemu.sh') }}
       - name: Build pinned QEMU with the PD10 machine
         id: qemu-build
@@ -76,8 +76,8 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: |
-            /home/runner/.cache/pd10-qemu-r1/qemu-source
-            /home/runner/.cache/pd10-qemu-r1/qemu-build
+            /home/runner/.cache/pd10-qemu-r2/qemu-source
+            /home/runner/.cache/pd10-qemu-r2/qemu-build
           key: ${{ steps.qemu-cache.outputs.cache-primary-key }}
       - name: Test real device models through qtest
         run: |
@@ -100,8 +100,8 @@ jobs:
         with:
           name: PD10-QEMU-lab-${{ github.run_number }}
           path: |
-            /home/runner/.cache/pd10-qemu-r1/out/qemu-system-arm
-            /home/runner/.cache/pd10-qemu-r1/linux/out/
+            /home/runner/.cache/pd10-qemu-r2/out/qemu-system-arm
+            /home/runner/.cache/pd10-qemu-r2/linux/out/
             emulation/qemu/
           if-no-files-found: error
           retention-days: 7
@@ -110,7 +110,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: PD10-QEMU-logs-${{ github.run_number }}
-          path: /home/runner/.cache/pd10-qemu-r1/logs/
+          path: /home/runner/.cache/pd10-qemu-r2/logs/
           if-no-files-found: warn
           retention-days: 7
       - name: Preserve compiler work even when a later test fails

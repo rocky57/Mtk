@@ -2,12 +2,13 @@
 
 ## Zakres i źródła
 
-Przejrzano wszystkie 12 plików z dostarczonego `PD10-logs-4.zip` oraz
-metadane etapów i artefaktów trzech workflow GitHub Actions dla commita
+Przejrzano wszystkie 12 plików z dostarczonego `PD10-logs-4.zip`, następnie
+wszystkie 10 plików `PD10-QEMU-logs-1.zip` oraz metadane etapów i artefaktów
+trzech workflow GitHub Actions dla commita
 `4e4e90ab27cbff554a0bb32a14c8d54547c9e0a7`.
 
-ZIP zawiera logi budowania obrazu eMMC. Nie zawiera logu startu tabletu
-ani logów nieudanego qtest.
+Pierwszy ZIP zawiera logi budowania obrazu eMMC. Drugi zawiera logi
+nieudanego qtest i kompilacji QEMU. Żaden nie jest logiem startu tabletu.
 
 | Workflow | Wynik i zakres potwierdzenia |
 |---|---|
@@ -63,24 +64,31 @@ Zielony build #4 nie zawiera więc wcześniejszej poprawki dostarczonej jako
 nie ma jej jeszcze w sprawdzonych źródłach na GitHub. Po jej zastosowaniu
 nowy log runtime powinien zawierać `RUNTIME_REVISION=v32.6-r1`.
 
-Skrypt `Update-Mtk-v32.6-r1-QEMU-CI-Termux.sh` łączy tę wcześniejszą,
-sprawdzoną poprawkę runtime z opisaną niżej zmianą CI. Jeśli runtime r1
+Najnowszy skrypt `Fix-Mtk-QEMU-r2-Termux.sh` zawiera również tę wcześniejszą,
+sprawdzoną poprawkę runtime i poprzednie zmiany cache. Jeśli runtime r1
 został już zastosowany, identyczne pliki są zachowywane bez ponownej zmiany.
 
-## QEMU: potwierdzone ograniczenie i poprawka CI
+## QEMU: potwierdzony błąd ABI i poprawka r2
 
 W [jobie QEMU #1](https://github.com/rocky57/Mtk/actions/runs/48733418637/job/149807940538)
-budowa emulatora zakończyła się powodzeniem. Następny krok, testy urządzeń
-przez qtest, zakończył się błędem. Sam status kroku i jego czas nie pozwalają
-rozstrzygnąć, czy zawiodła inicjalizacja maszyny, dostęp MMIO czy późniejsza
-asercja. Potrzebny jest artefakt `PD10-QEMU-logs-1` z tego uruchomienia.
+budowa emulatora zakończyła się linkowaniem, lecz z ostrzeżeniami
+`implicit declaration of function get_system_memory` oraz konwersji `int`
+na `MemoryRegion *`. Pełny log ujawnił brak nagłówka
+`system/address-spaces.h` w `pd10.c`. Na 64-bitowym hoście wywołanie bez
+prototypu gubi część wskaźnika przy pierwszym mapowaniu RAM, przed tworzeniem
+CPU i pozostałych urządzeń. Następny krok qtest zgłosił reset połączenia
+przy pierwszej operacji RAM; testy kart i boot nie zostały wykonane.
+
+r2 dodaje właściwy nagłówek i flagi kompilatora traktujące brak deklaracji
+oraz niezgodne konwersje wskaźników jako błędy. Dodaje także barierę QMP
+przed pierwszą komendą qtest. [Pełna analiza błędu](../emulation/qemu/QEMU-CRASH-r2.md).
 
 Potwierdzony problem workflow dotyczy cache: monolityczna akcja
 [`actions/cache@v4`](https://github.com/actions/cache/blob/v4/action.yml)
 ma krok zapisu wykonywany przy `success()`. Błąd qtest spowodował pominięcie
 zapisu poprawnie skompilowanego emulatora i cache kompilatora.
 
-Przygotowana poprawka:
+Zachowane poprawki cache i diagnostyki:
 
 - rozdziela restore i save, zapisując build QEMU przed qtest;
 - zachowuje ccache po błędzie późniejszego testu, jeżeli job nie był anulowany;
@@ -88,8 +96,9 @@ Przygotowana poprawka:
 - uzupełnia diagnostykę wczesnego wyjścia emulatora, EOF i błędów protokołu;
 - nadal publikuje binaria dopiero po przejściu qtest oraz kompletnego bootu.
 
-Nie zmieniono modeli C ani warunków zaliczenia testów urządzeń. Poprawka CI
-nie jest potwierdzeniem usunięcia nieustalonej przyczyny błędu qtest.
+Warunki zaliczenia testów urządzeń pozostają bez zmian. Poprawka nagłówka
+usuwa potwierdzony błąd źródła, lecz pełny build i qtest r2 wymagają
+ponownego wykonania Actions. Nie ma jeszcze potwierdzonego bootu Linuksa.
 
 ## Co nadal wymaga logu z urządzenia
 
@@ -99,5 +108,5 @@ W tym buildzie WLAN jest kompilowany; Bluetooth i natywne audio są wyłączone,
 a końcowy log nadal wymienia brak SGX 3D. Zmiany częstotliwości czy bufora nie
 rozstrzygną tych punktów bez śladu pierwszego błędu z tabletu.
 
-Następne rozstrzygające materiały to log QEMU z właściwego artefaktu oraz log
+Następne rozstrzygające wyniki to qtest i boot po poprawce QEMU r2 oraz log
 USB/UART tabletu z obrazem zawierającym poprawkę runtime v32.6-r1.
