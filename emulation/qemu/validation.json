@@ -1,0 +1,41 @@
+{
+  "revision": "pd10-qemu-r1",
+  "prepared_date": "2026-12-11",
+  "status": "prototype_pending_full_build_and_boot",
+  "executed": {
+    "GPT_SYSIRQ_real_C_host_test": {
+      "result": "PASS",
+      "groups": 9
+    },
+    "MSDC_real_C_host_test": {
+      "result": "PASS",
+      "groups": 9,
+      "sanitizers": [
+        "AddressSanitizer",
+        "UndefinedBehaviorSanitizer"
+      ],
+      "LeakSanitizer": "not run: ptrace environment"
+    },
+    "runner_control_process_fixtures": {
+      "result": "PASS",
+      "cases": 11,
+      "QEMU_executed": false
+    },
+    "source_and_media_preflight": "PASS"
+  },
+  "not_executed": [
+    "complete QEMU compilation",
+    "ARM cross-compilation",
+    "real QEMU qtest",
+    "Linux guest boot",
+    "physical PD10 validation"
+  ],
+  "blocker": "Shell download of full QEMU source forbidden; QEMU/ARM compiler and host development dependencies unavailable. Actual build/qtest/boot gates are in .github/workflows/qemu-pd10.yml.",
+  "model_sha256": {
+    "pd10-gpt.c": "7b20b947d97ec425d3d748417f770f7b1e8565f8f603fbad9e8e90ebad61dcf2",
+    "pd10-msdc.c": "19ce67a1c060824d408978edfc84b97ffc25aebf661de75e7f4111553c5a6ffa",
+    "pd10-sysirq.c": "b504933d6af864f8520d21a515ac5fc86358c4335f68aac72b29e5bd77dfdd1a",
+    "pd10-uart.c": "60e8879147dc0c6332305cb7246455cc614fbb993ae1a900176349cf7ff0d57c",
+    "pd10.c": "4b9d080463972f75eb160aeb17448b56b4ff9a18925b0ccdf1fed12ce3431f02"
+  }
+}

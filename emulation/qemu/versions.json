@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "lab_revision": "pd10-qemu-r1",
+  "qemu_repository": "https://github.com/qemu/qemu.git",
+  "qemu_tag": "v10.1.0",
+  "qemu_commit": "f8b2f64e2336a28bf0d50b6ef8a7d8c013e9bcf3",
+  "kernel_repository": "https://github.com/arzam16/linux-mt6577.git",
+  "kernel_commit": "9f81a055d2ba4b3d8d99e91f4cf8d2a0ba3c40ce",
+  "machine": "mt6575-pd10",
+  "emmc_user_sectors": 7634944,
+  "sector_bytes": 512,
+  "sd_bytes": 67108864
+}
