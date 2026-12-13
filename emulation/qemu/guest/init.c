@@ -154,7 +154,49 @@ static bool find_card(const char *wanted, char *name, size_t capacity)
     return found;
 }
 
-static void check_blocks(const char *name, const char *type)
+struct sd_status {
+    unsigned int clock, read_multi, ignored, last_resp;
+};
+
+static bool parse_sd_status(const char *text, struct sd_status *status)
+{
+    const char *clock = strstr(text, " CLOCK=");
+    const char *failure = strstr(text, "\nSD_FIRST_FAILURE=");
+    const char *ignored = strstr(text, "\nSD_STOP_OOR_IGNORED ");
+    static const char no_failure[] = "\nSD_FIRST_FAILURE=none\n";
+    unsigned int width;
+    int used = 0;
+    if (!clock || !failure || !ignored ||
+        strncmp(failure, no_failure, sizeof(no_failure) - 1) ||
+        sscanf(clock, " CLOCK=%u WIDTH=%u READ_MULTI=%u%n",
+               &status->clock, &width, &status->read_multi, &used) != 3 ||
+        clock[used] != '\n') return false;
+    used = 0;
+    if (sscanf(ignored, "\nSD_STOP_OOR_IGNORED count=%u last_resp=%x%n",
+               &status->ignored, &status->last_resp, &used) != 2) return false;
+    return !ignored[used] || (ignored[used] == '\n' && !ignored[used + 1]);
+}
+
+static struct sd_status read_sd_status(void)
+{
+    char text[2048];
+    struct sd_status status = {0};
+    if (read_text("/sys/bus/platform/devices/c1230000.mmc/sd_status", text, sizeof(text)) ||
+        !parse_sd_status(text, &status))
+        fail("SD STOP-range diagnostic missing, malformed, or records a request failure");
+    return status;
+}
+
+static bool sd_stop_range_preserved(const struct sd_status *before,
+                                    const struct sd_status *after)
+{
+    return before->clock > 1000000 && before->read_multi == 1 &&
+           after->clock == before->clock && after->read_multi == 1 &&
+           after->ignored > 0 && after->ignored >= before->ignored &&
+           after->last_resp == 0x80000b00;
+}
+
+static void check_blocks(const char *name, const char *type, bool sd_stop_range)
 {
     char path[128];
     void *allocation = NULL;
@@ -175,6 +217,11 @@ static void check_blocks(const char *name, const char *type)
     const uint32_t first[] = {0, 7936};
     const size_t lengths[] = {512, 8192};
     for (unsigned int t = 0; t < 2; t++) {
+        struct sd_status before = {0};
+        /* The first single-sector read permits normal driver qualification.
+         * The one-shot STOP may already occur during partition probing; its
+         * success-only counter still proves the production request path ran. */
+        if (sd_stop_range && t == 1) before = read_sd_status();
         memset(buf, 0xcc, 8192);
         ssize_t got = pread(fd, buf, lengths[t], (off_t)first[t] * 512);
         if (got != (ssize_t)lengths[t])
@@ -187,6 +234,17 @@ static void check_blocks(const char *name, const char *type)
                      type, lba, i % 512, expected, buf[i]);
         }
         lab_record("PD10_LAB_READ=%s lba=%u bytes=%zu PASS", type, first[t], lengths[t]);
+        if (sd_stop_range && t == 1) {
+            struct sd_status after = read_sd_status();
+            if (!sd_stop_range_preserved(&before, &after))
+                fail("SD STOP-range not exercised or fallback: before_clock=%u after_clock=%u "
+                     "before_multi=%u after_multi=%u before_count=%u after_count=%u response=%08x",
+                     before.clock, after.clock, before.read_multi, after.read_multi,
+                     before.ignored, after.ignored, after.last_resp);
+            lab_record("PD10_LAB_SD_STOP_RANGE=count=%u last_resp=%08x READ_MULTI=1 "
+                       "clock_before=%u clock_after=%u first_failure=none PASS",
+                       after.ignored, after.last_resp, before.clock, after.clock);
+        }
     }
     free(allocation);
     close(fd);
@@ -270,6 +328,7 @@ int main(int argc, char **argv)
 {
     char emmc[64] = "", sd[64] = "", layout[1024] = "";
     const char *expected_failure = "";
+    bool sd_stop_range = false;
     struct timespec before, after;
     if (getpid() != 1) {
         fputs("This binary is a laboratory initramfs PID 1, not a host tool.\n", stderr);
@@ -289,10 +348,14 @@ int main(int argc, char **argv)
     if (argc > 2) fail("unexpected init arguments");
     if (argc == 2) {
         const char prefix[] = "pd10-wifi-expect=";
-        if (strncmp(argv[1], prefix, sizeof(prefix) - 1)) fail("unknown init argument");
-        expected_failure = argv[1] + sizeof(prefix) - 1;
-        if (strcmp(expected_failure, "ownership-timeout") && strcmp(expected_failure, "fw-no-ready"))
-            fail("unknown expected Wi-Fi failure");
+        if (!strcmp(argv[1], "pd10-sd-stop-range=1")) {
+            sd_stop_range = true;
+        } else {
+            if (strncmp(argv[1], prefix, sizeof(prefix) - 1)) fail("unknown init argument");
+            expected_failure = argv[1] + sizeof(prefix) - 1;
+            if (strcmp(expected_failure, "ownership-timeout") && strcmp(expected_failure, "fw-no-ready"))
+                fail("unknown expected Wi-Fi failure");
+        }
     }
     mount_fs("proc", "/proc");
     mount_fs("sysfs", "/sys");
@@ -322,8 +385,8 @@ int main(int argc, char **argv)
         !strstr(layout, "boot_bytes=1048576 ") || !strstr(layout, "rpmb_bytes=131072 ") ||
         !strstr(layout, "mbr_lba=7936 ") || !strstr(layout, "user_partition=0 "))
         fail("eMMC EXT_CSD profile did not match test fixture");
-    check_blocks(emmc, "MMC");
-    check_blocks(sd, "SD");
+    check_blocks(emmc, "MMC", false);
+    check_blocks(sd, "SD", sd_stop_range);
     check_wifi(expected_failure);
     lab_record("PD10_LAB_COVERAGE=kernel,PID1,GPT,UART,MMC-core,PD10-PIO-read,synthetic-SDIO-HIF");
     if (*expected_failure) {

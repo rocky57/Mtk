@@ -49,6 +49,39 @@ descriptor DMA, boot-area access and RPMB are outside this guest integration
 test. Separate model-level tests cover additional storage paths; those
 results remain distinct from both this actual-kernel test and hardware tests.
 
+### SD STOP status regression
+
+Run the same `run-linux.py` command with `--sd-stop-range` for one additional
+kernel boot. This selects `pd10-msdc.fault=sd-stop-range` and passes
+`pd10-sd-stop-range=1` to PID 1. It is separate from the Wi-Fi negative modes.
+The model returns `0x80000b00` on the first explicit CMD12 following a fully
+drained, valid SD CMD18, after delivering all requested bytes without a data
+error. STOP releases busy normally. Invalid command ranges still fail at
+CMD18; partial reads, failed reads and eMMC do not consume the profile.
+The profile runs once per machine reset. Controller reset and CMD0 do not
+rearm it. Default model runs do not select this status.
+
+This is a deterministic reproduction of the recorded card-status contract.
+It does not model an independently advancing card stream, explain the exact
+physical overshoot timing, or validate a physical clock rate. R1 retains the
+state at command acceptance: TRAN for the read and DATA for its STOP.
+
+The guest requires the production driver's read-only `sd_status` to report
+`SD_STOP_OOR_IGNORED count=N last_resp=80000b00` with `N > 0`,
+`SD_FIRST_FAILURE=none`, `READ_MULTI=1`, and the same qualified clock above
+1 MHz before and after the checked 8192-byte read. The first 512-byte read
+permits ordinary driver qualification. If partition probing already consumed
+the one-shot status, the successful-request counter still proves it ran.
+Every byte must match the synthetic fixture as in the default boot. A
+CMD17-only run, an unused profile, or successful data after fallback cannot
+satisfy these checks.
+
+PID 1 emits a complete `PD10_LAB_SD_STOP_RANGE=` record containing the count,
+raw response, multiblock state, before/after clocks and absence of a first
+failure. The runner validates those fields and requires this record before
+the final PASS. Its JSON identifies `sd-stop-range-integration`. Native
+model, guest-parser and transcript tests remain distinct from this ARM boot.
+
 ## SDIO transport checks
 
 The real Linux SDIO core enumerates function 1 with vendor/device

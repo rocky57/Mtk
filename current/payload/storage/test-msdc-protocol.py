@@ -3,7 +3,8 @@
 
 Regressions: oldcard CMD0/CID/CMD7 reinit, late data CRC, truncated FIFO,
 CMD7 controller response encoding, raw-vs-stock eMMC geometry and write bounds,
-and the first SD request failure captured before status clearing or recovery.
+the first SD request failure captured before status clearing or recovery, and
+the SD open-ended CMD18 STOP OUT_OF_RANGE exception without losing real errors.
 """
 from pathlib import Path
 import re
@@ -213,9 +214,10 @@ static void reselect_test(void) {
 '''
 
 # Compile the real SD command/request path, with deterministic hardware events.
-# In particular, CMD18 data can succeed while the following CMD12 fails. The
-# saved evidence must retain that distinction after recovery clears registers
-# and fallback discards the transferred bytes and lowers the advertised clock.
+# In particular, CMD18 data can succeed while the following CMD12 fails or
+# reports the allowed open-ended-read OUT_OF_RANGE condition. Real errors must
+# retain first-failure evidence, while the allowed status preserves data and
+# qualification without resetting the host or lowering its clock.
 SD_REQUEST_COMMON = r'''
 #include <assert.h>
 #include <stdbool.h>
@@ -243,7 +245,8 @@ typedef unsigned char u8;
 #define MMC_RSP_R1B (MMC_RSP_R1|MMC_RSP_BUSY)
 #define MMC_DATA_WRITE 1U
 #define MMC_DATA_READ 2U
-#define R1_STATUS(x) ((x)&0xffffe000U)
+#define R1_STATUS(x) ((x)&0xFFF9A000U) /* Linux 5.19 include/linux/mmc/mmc.h */
+#define R1_OUT_OF_RANGE BIT(31)
 #define PD10_READ_BLOCKS 16U
 #define CFG 0x00
 #define PS 0x08
@@ -272,6 +275,11 @@ struct mmc_command { unsigned opcode,arg,flags,resp[4]; int error; };
 struct mmc_request { struct mmc_command *cmd,*stop,*sbc; struct mmc_data *data; };
 struct mmc_card { int present; };
 struct mmc_host { struct mmc_card *card; unsigned actual_clock; };
+enum {
+ SC_STOP_OOR=13, SC_STOP_OOR_OTHER, SC_STOP_OOR_DATA_CRC,
+ SC_STOP_OOR_SHORT, SC_STOP_OOR_CMD_CRC, SC_STOP_OOR_CMD_TIMEOUT,
+ SC_STOP_OOR_CARD_BUSY, SC_STOP_OOR_CONTROLLER_BUSY, SC_STOP_OOR_LATE_BUSY
+};
 /* Actual pd10_sd_failure declaration is inserted here. */
 '''
 
@@ -285,12 +293,16 @@ struct pd10_host {
  unsigned hz,init_attempt;
  unsigned long parent_hz;
  bool seen_response,multi_started,read_qualified,read_multi,sampled_falling;
+ u32 stop_oor_ignored,stop_oor_last_resp;
  struct pd10_sd_failure first_failure;
  unsigned char buf[PD10_READ_BLOCKS*512];
 };
 static u32 regs[128];
 static unsigned scenario,active_opcode,stop_sts_reads,resets,fallbacks,completed,sent,first_logs;
 static bool clear_before_capture;
+static bool oor_scenario(void) {
+ return scenario>=SC_STOP_OOR && scenario<=SC_STOP_OOR_LATE_BUSY;
+}
 static unsigned long long ktime_get(void) { return 123456ULL; }
 #define ktime_to_ms(x) (x)
 static void fake_log(const char *fmt,...) __attribute__((format(printf,1,2)));
@@ -309,16 +321,17 @@ static int sysfs_emit_at(char *buf,int offset,const char *fmt,...) {
 static u32 fake_read(uintptr_t reg) {
  if(reg==STS && active_opcode==12) {
   stop_sts_reads++;
-  if(scenario==1 || (scenario==12 && stop_sts_reads>=2))return BIT(0);
+  if(scenario==1 || scenario==SC_STOP_OOR_CONTROLLER_BUSY ||
+     ((scenario==12 || scenario==SC_STOP_OOR_LATE_BUSY) && stop_sts_reads>=2))return BIT(0);
  }
- if(reg==PS && active_opcode==12 && scenario==2)return 0x01000001;
+ if(reg==PS && active_opcode==12 && (scenario==2 || scenario==SC_STOP_OOR_CARD_BUSY))return 0x01000001;
  return regs[reg/4];
 }
 static u32 rd(struct pd10_host *h,unsigned r) {(void)h;return fake_read(r);}
 static void wr(struct pd10_host *h,unsigned r,u32 v) {
  if(r==INT) {
-  if((scenario==5 || scenario==8) && (v&CMDCRC) && !h->first_failure.phase)clear_before_capture=true;
-  if((scenario==3 || scenario==6) && (v&CMDOK) && R1_STATUS(regs[RESP0/4]) && !h->first_failure.phase)clear_before_capture=true;
+  if((scenario==5 || scenario==8 || scenario==SC_STOP_OOR_CMD_CRC) && (v&CMDCRC) && !h->first_failure.phase)clear_before_capture=true;
+  if((scenario==3 || scenario==6 || scenario==SC_STOP_OOR_OTHER) && (v&CMDOK) && R1_STATUS(regs[RESP0/4]) && !h->first_failure.phase)clear_before_capture=true;
   regs[INT/4]&=~v;return;
  }
  regs[r/4]=v;
@@ -328,6 +341,12 @@ static void wr(struct pd10_host *h,unsigned r,u32 v) {
   if(scenario==11 && active_opcode==18)regs[INT/4]=0;
   if(scenario==3 && active_opcode==12)regs[RESP0/4]=BIT(22)|0x900;
   if(scenario==6 && active_opcode==18)regs[RESP0/4]=BIT(31)|0x900;
+  if(oor_scenario() && active_opcode==12) {
+   regs[RESP0/4]=0x80000b00;
+   if(scenario==SC_STOP_OOR_OTHER)regs[RESP0/4]|=BIT(22);
+   if(scenario==SC_STOP_OOR_CMD_CRC)regs[INT/4]=CMDCRC;
+   if(scenario==SC_STOP_OOR_CMD_TIMEOUT)regs[INT/4]=0;
+  }
  }
 }
 #define readl_poll_timeout(addr,value,condition,delay,timeout) \
@@ -346,7 +365,8 @@ static unsigned sg_copy_from_buffer(struct scatterlist *sg,unsigned count,void *
  assert(count==1&&sg->len>=n);memcpy(sg->buf,buf,n);return n;
 }
 static int pio_transfer(struct pd10_host *h,struct mmc_data *d) {
- if(scenario==4 || scenario==9){regs[INT/4]=XFER|DATCRC;return -EILSEQ;}
+ if(scenario==4 || scenario==9 || scenario==SC_STOP_OOR_DATA_CRC){regs[INT/4]=XFER|DATCRC;return -EILSEQ;}
+ if(scenario==SC_STOP_OOR_SHORT){regs[INT/4]=XFER;return -EIO;}
  memset(h->buf,0x5a,d->blksz*d->blocks);regs[INT/4]=XFER;return 0;
 }
 static int pd10_data_clock(struct pd10_host *h,struct mmc_data *d) {(void)h;(void)d;return 0;}
@@ -359,16 +379,59 @@ static void mmc_request_done(struct mmc_host *h,struct mmc_request *m) {(void)h;
 '''
 
 SD_REQUEST_TEST = r'''
+static void stop_status_policy_test(void) {
+ struct mmc_command cmd={.opcode=18},stop={.opcode=12,.resp={0x80000b00}},sbc={.opcode=23};
+ struct mmc_data data={.blocks=8,.blksz=512,.flags=MMC_DATA_READ,.bytes_xfered=4096};
+ struct mmc_request req={.cmd=&cmd,.stop=&stop,.data=&data};
+ struct pd10_host h={.mrq=&req};
+ assert(pd10_stop_error_bits(&h,&stop)==0 && stop.resp[0]==0x80000b00);
+ /* Each disqualifying context must retain the original OUT_OF_RANGE.
+  * Full request tests below also exercise CRC/short-data/timeout paths. */
+ for(unsigned variant=0;variant<18;variant++) {
+  struct mmc_command c=cmd,s=stop,other=stop;
+  struct mmc_data d=data;
+  struct mmc_request r={.cmd=&c,.stop=&s,.data=&d};
+  h.mrq=&r;
+  switch(variant) {
+  case 0:h.mrq=NULL;break;
+  case 1:r.stop=&other;break;
+  case 2:s.opcode=13;break;
+  case 3:s.arg=1;break;
+  case 4:r.cmd=NULL;break;
+  case 5:c.opcode=17;break;
+  case 6:c.opcode=25;break;
+  case 7:r.sbc=&sbc;break;
+  case 8:c.error=-EIO;break;
+  case 9:r.data=NULL;break;
+  case 10:d.error=-EILSEQ;break;
+  case 11:d.flags=MMC_DATA_WRITE;break;
+  case 12:d.flags=MMC_DATA_READ|MMC_DATA_WRITE;break;
+  case 13:d.blksz=256;break;
+  case 14:d.blocks=1;d.bytes_xfered=512;break;
+  case 15:d.blocks=17;d.bytes_xfered=8704;break;
+  case 16:d.bytes_xfered=3584;break;
+  case 17:d.bytes_xfered=4608;break;
+  }
+  assert(pd10_stop_error_bits(&h,&s)==R1_OUT_OF_RANGE);
+  assert(s.resp[0]==0x80000b00);
+ }
+ h.mrq=&req;
+ for(unsigned bit=0;bit<31;bit++) {
+  stop.resp[0]=0x80000b00|BIT(bit);
+  assert(pd10_stop_error_bits(&h,&stop)==R1_STATUS(BIT(bit)));
+ }
+ puts("PASS: STOP exception requires associated CMD18/no CMD23/read/full bytes; all other R1 error bits retained; raw response unchanged");
+}
 static void request_test(void) {
  unsigned char buffer[8192];char text[4096];
  struct scatterlist sg={.buf=buffer,.len=sizeof(buffer)};
  struct mmc_card card={.present=1};struct mmc_host mmc={.card=&card};
- for(scenario=0;scenario<=12;scenario++) {
+ for(scenario=0;scenario<=SC_STOP_OOR_LATE_BUSY;scenario++) {
   if(scenario==10)continue;
   bool single=scenario==8||scenario==9;
-  struct mmc_command cmd={.opcode=single?17:18,.arg=1234,.flags=MMC_RSP_R1};
+  struct mmc_command cmd={.opcode=single?17:18,.arg=scenario==SC_STOP_OOR?0x00e6bff0:1234,.flags=MMC_RSP_R1};
   struct mmc_command stop={.opcode=12,.flags=MMC_RSP_R1B};
-  struct mmc_data data={.blocks=single?1:16,.blksz=512,.flags=MMC_DATA_READ,.sg=&sg,.sg_len=1};
+  struct mmc_data data={.blocks=single?1:oor_scenario()?8:16,.blksz=512,.flags=MMC_DATA_READ,.sg=&sg,.sg_len=1};
   struct mmc_request req={.cmd=&cmd,.stop=single?NULL:&stop,.data=&data};
   struct pd10_host h={.mmc=&mmc,.hz=12000000,.read_qualified=true,.read_multi=true,.mrq=&req};
   memset(regs,0,sizeof(regs));regs[CFG/4]=0x59b;regs[PS/4]=0x010f8001;regs[FIFO/4]=0x20;
@@ -376,11 +439,21 @@ static void request_test(void) {
   mmc.actual_clock=9850000;active_opcode=0;stop_sts_reads=0;resets=0;fallbacks=0;completed=0;sent=0;first_logs=0;clear_before_capture=false;
   pd10_work(&h.work);
   assert(completed==1 && h.mrq==NULL && !clear_before_capture);
-  if(scenario==0) {
-   assert(!h.first_failure.phase && !resets && !fallbacks && data.bytes_xfered==8192);
+  if(scenario==0 || scenario==SC_STOP_OOR) {
+   assert(!h.first_failure.phase && !resets && !fallbacks && data.bytes_xfered==data.blocks*512U);
+   assert(!cmd.error && !data.error && !stop.error && h.read_multi && h.read_qualified && mmc.actual_clock==9850000);
    pd10_failure_status(&h,text,0);assert(!strcmp(text,"SD_FIRST_FAILURE=none\n"));
+   if(scenario==SC_STOP_OOR) {
+    assert(stop.resp[0]==0x80000b00 && h.stop_oor_ignored==1 && h.stop_oor_last_resp==0x80000b00);
+    for(unsigned i=0;i<4096;i++)assert(buffer[i]==0x5a);
+    h.mrq=&req;pd10_work(&h.work);
+    assert(completed==2 && !h.first_failure.phase && !resets && !fallbacks && data.bytes_xfered==4096);
+    assert(h.stop_oor_ignored==2 && h.stop_oor_last_resp==0x80000b00 && stop.resp[0]==0x80000b00);
+    assert(h.read_multi && mmc.actual_clock==9850000);
+   }else assert(!h.stop_oor_ignored && !h.stop_oor_last_resp);
    continue;
   }
+  assert(!h.stop_oor_ignored && !h.stop_oor_last_resp);
   const struct pd10_sd_failure *f=&h.first_failure;
   assert(f->phase && first_logs==1 && f->opcode==cmd.opcode && f->arg==1234);
   assert(f->clock==9850000 && f->cfg==0x59b && f->uptime_ms==123456);
@@ -391,15 +464,23 @@ static void request_test(void) {
   }else{
    assert(resets>=1 && fallbacks==1 && !h.read_multi && data.bytes_xfered==0 && mmc.actual_clock==985000);
   }
-  if(scenario==1 || scenario==2 || scenario==3 || scenario==12) {
+  if(scenario==1 || scenario==2 || scenario==3 || scenario==12 || scenario==SC_STOP_OOR_OTHER ||
+     scenario>=SC_STOP_OOR_CMD_CRC) {
    assert(!f->cmd_error && !f->data_error && f->stop_error==stop.error && f->failed_opcode==12);
-   assert(f->bytes==8192 && f->failed_arg==0);
+   assert(f->bytes==data.blocks*512U && f->failed_arg==0);
    if(scenario==1)assert(!strcmp(f->phase,"r1b-controller-busy")&&f->sts==1&&stop.error==-ETIMEDOUT);
    if(scenario==2)assert(!strcmp(f->phase,"r1b-card-busy")&&!(f->ps&BIT(16))&&stop.error==-ETIMEDOUT);
    if(scenario==3)assert(!strcmp(f->phase,"stop-status")&&f->stop_response==(BIT(22)|0x900)&&f->int_status==CMDOK&&stop.error==-EIO);
    if(scenario==12)assert(!strcmp(f->phase,"stop-controller-busy")&&f->sts==1&&stop.error==-ETIMEDOUT);
+   if(scenario==SC_STOP_OOR_OTHER)assert(!strcmp(f->phase,"stop-status")&&f->stop_response==(0x80000b00|BIT(22))&&f->int_status==CMDOK&&stop.error==-EIO);
+   if(scenario==SC_STOP_OOR_CMD_CRC)assert(!strcmp(f->phase,"command-response")&&f->int_status==CMDCRC&&stop.error==-EILSEQ);
+   if(scenario==SC_STOP_OOR_CMD_TIMEOUT)assert(!strcmp(f->phase,"command-response")&&!f->int_status&&stop.error==-ETIMEDOUT);
+   if(scenario==SC_STOP_OOR_CARD_BUSY)assert(!strcmp(f->phase,"r1b-card-busy")&&f->stop_response==0x80000b00&&!(f->ps&BIT(16))&&stop.error==-ETIMEDOUT);
+   if(scenario==SC_STOP_OOR_CONTROLLER_BUSY)assert(!strcmp(f->phase,"r1b-controller-busy")&&f->stop_response==0x80000b00&&f->sts==1&&stop.error==-ETIMEDOUT);
+   if(scenario==SC_STOP_OOR_LATE_BUSY)assert(!strcmp(f->phase,"stop-controller-busy")&&f->stop_response==0x80000b00&&f->sts==1&&stop.error==-ETIMEDOUT);
   }
-  if(scenario==4 || scenario==9)assert(!strcmp(f->phase,"pio-data")&&!f->cmd_error&&f->data_error==-EILSEQ&&f->int_status==(XFER|DATCRC));
+  if(scenario==4 || scenario==9 || scenario==SC_STOP_OOR_DATA_CRC)assert(!strcmp(f->phase,"pio-data")&&!f->cmd_error&&f->data_error==-EILSEQ&&f->int_status==(XFER|DATCRC));
+  if(scenario==SC_STOP_OOR_SHORT)assert(!strcmp(f->phase,"pio-data")&&!f->cmd_error&&f->data_error==-EIO&&f->int_status==XFER);
   if(scenario==5 || scenario==8)assert(!strcmp(f->phase,"command-response")&&f->cmd_error==-EILSEQ&&f->int_status==CMDCRC);
   if(scenario==6)assert(!strcmp(f->phase,"command-status")&&f->cmd_error==-EIO&&f->response==(BIT(31)|0x900)&&f->int_status==CMDOK);
   if(scenario==11)assert(!strcmp(f->phase,"command-response")&&f->cmd_error==-ETIMEDOUT&&!f->int_status);
@@ -411,9 +492,9 @@ static void request_test(void) {
   assert(n>0 && !strncmp(text,"prefix\nSD_FIRST_FAILURE ",24));
   assert(strstr(text,"clock=9850000 ") && strstr(text,"cmd_err=") && strstr(text,"data_err=") && strstr(text,"stop_err="));
  }
- puts("PASS: real SD exec/request functions: CMD12 busy/status vs data/command failures; first evidence before W1C/reset/fallback; immutable sysfs snapshot; successful request unchanged");
+ puts("PASS: real SD exec/request functions: physical 80000b00 STOP after 4096 bytes preserves data/clock/CMD18 and increments counter; mixed R1/CRC/short/timeout/busy errors still fail before W1C/reset/fallback");
 }
-int main(void) { request_test();return 0; }
+int main(void) { stop_status_policy_test();request_test();return 0; }
 '''
 
 with tempfile.TemporaryDirectory() as td:
@@ -441,7 +522,7 @@ with tempfile.TemporaryDirectory() as td:
     failure_struct = source[source.index('struct pd10_sd_failure {'):]
     failure_struct = failure_struct[:failure_struct.index('};')+2]
     unit = SD_REQUEST_COMMON + failure_struct + SD_REQUEST_STUBS
-    for name in ('pd10_record_failure', 'pd10_failure_status', 'response_type', 'exec_cmd', 'pd10_work'):
+    for name in ('pd10_record_failure', 'pd10_failure_status', 'response_type', 'pd10_stop_error_bits', 'exec_cmd', 'pd10_work'):
         unit += function(source, name)
     unit += SD_REQUEST_TEST
     path = tmp / 'sd-request.c'

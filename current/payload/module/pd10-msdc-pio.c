@@ -85,6 +85,7 @@ struct pd10_host {
  bool sampled_falling;
  unsigned int io_limit;
  bool read_qualified,read_multi,multi_started;
+ u32 stop_oor_ignored,stop_oor_last_resp;
  struct pd10_sd_failure first_failure;
  u8 reference[512],probe_buf[512];
  u8 buf[PD10_READ_BLOCKS*512];
@@ -411,6 +412,24 @@ static bool write_card_allowed(struct pd10_host *h)
  snprintf(cid,sizeof(cid),"%08x%08x%08x%08x",c->raw_cid[0],c->raw_cid[1],c->raw_cid[2],c->raw_cid[3]);
  return !strcmp(cid,write_cid);
 }
+static u32 pd10_stop_error_bits(struct pd10_host *h,struct mmc_command *c)
+{
+ struct mmc_request *m=h->mrq;
+ u32 errors=R1_STATUS(c->resp[0]);
+ /* SD Physical Layer 4.3.3 and Linux 5.19 mmc_blk_stop_err_bits():
+  * an open-ended CMD18 can report OUT_OF_RANGE in CMD12 after the
+  * requested data has arrived. Keep the raw response and every other
+  * error bit; never extend this exception to a failed/short read,
+  * CMD23-bounded request, write, or the initial data command response. */
+ if(m&&c==m->stop&&c->opcode==MMC_STOP_TRANSMISSION&&!c->arg&&
+    m->cmd&&m->cmd->opcode==MMC_READ_MULTIPLE_BLOCK&&!m->sbc&&
+    !m->cmd->error&&m->data&&!m->data->error&&
+    (m->data->flags&MMC_DATA_READ)&&!(m->data->flags&MMC_DATA_WRITE)&&
+    m->data->blksz==512&&m->data->blocks>1&&m->data->blocks<=PD10_READ_BLOCKS&&
+    m->data->bytes_xfered==m->data->blocks*512U)
+  errors&=~R1_OUT_OF_RANGE;
+ return errors;
+}
 static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data *d)
 {
  u32 v,raw,resp=response_type(c),busy;
@@ -473,7 +492,7 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
   pd10_record_failure(h,c,"command-status",-EIO);
   h->multi_started=false;recover_host(h);return -EIO;
  }
- if(c->opcode==MMC_STOP_TRANSMISSION&&R1_STATUS(c->resp[0]))
+ if(c->opcode==MMC_STOP_TRANSMISSION&&pd10_stop_error_bits(h,c))
   pd10_record_failure(h,c,"stop-status",-EIO);
  wr(h,INT,v&(CMDOK|CMDTO|CMDCRC));
  if(d) {
@@ -573,7 +592,7 @@ static void pd10_work(struct work_struct *work)
  m->cmd->error=exec_cmd(h,m->cmd,m->data);
  if(multi&&h->multi_started){
   m->stop->error=exec_cmd(h,m->stop,NULL);
-  if(!m->stop->error&&R1_STATUS(m->stop->resp[0])){
+  if(!m->stop->error&&pd10_stop_error_bits(h,m->stop)){
    m->stop->error=-EIO;pd10_record_failure(h,m->stop,"stop-status",m->stop->error);
   }
   if(!m->stop->error){
@@ -589,6 +608,11 @@ static void pd10_work(struct work_struct *work)
     m->cmd->resp[0],m->stop?m->stop->resp[0]:0,m->data?m->data->bytes_xfered:0);
   if(multi){m->data->bytes_xfered=0;recover_host(h);}
   if(block_read&&(h->read_qualified||multi))pd10_downgrade(h);
+ }else if(multi&&(m->stop->resp[0]&R1_OUT_OF_RANGE)){
+  /* Count only fully successful requests, including all CMD12 busy
+   * waits. This is diagnostic evidence, not a transfer qualification. */
+  WRITE_ONCE(h->stop_oor_last_resp,m->stop->resp[0]);
+  smp_store_release(&h->stop_oor_ignored,READ_ONCE(h->stop_oor_ignored)+1U);
  }else if(block_read&&!multi)pd10_qualify_reads(h,m->cmd,m->data);
  if(m->cmd->error && m->cmd->opcode!=8 && m->cmd->opcode!=5)
   dev_warn_ratelimited(mmc_dev(h->mmc),"CMD%u failed %d INT=%08x STS=%08x\n",m->cmd->opcode,m->cmd->error,rd(h,INT),rd(h,STS));
@@ -614,11 +638,15 @@ static ssize_t sd_status_show(struct device *dev,struct device_attribute *attr,c
 {
  struct mmc_host *mmc=dev_get_drvdata(dev);
  struct pd10_host *h=mmc_priv(mmc);
+ u32 stop_oor_count=smp_load_acquire(&h->stop_oor_ignored);
+ u32 stop_oor_resp=READ_ONCE(h->stop_oor_last_resp);
  u32 ps=rd(h,PS);
  int n=sysfs_emit(buf,"CD=%u %s CMD=%u DAT=%x PS=%08x CARD=%u FORCE=%u CLOCK=%u WIDTH=%u READ_MULTI=%u\n",
    !!(ps&BIT(1)),ps&BIT(1)?"ABSENT":"PRESENT",!!(ps&BIT(24)),(ps>>16)&15,
    ps,!!READ_ONCE(mmc->card),READ_ONCE(force_scan),mmc->actual_clock,1U<<mmc->ios.bus_width,READ_ONCE(h->read_multi));
- return n+pd10_failure_status(h,buf,n);
+ n+=pd10_failure_status(h,buf,n);
+ return n+sysfs_emit_at(buf,n,"SD_STOP_OOR_IGNORED count=%u last_resp=%08x\n",
+   stop_oor_count,stop_oor_resp);
 }
 static DEVICE_ATTR_RO(sd_status);
 static int pd10_get_ro(struct mmc_host *mmc) { return 0; } /* writes gated in exec_cmd after marker */

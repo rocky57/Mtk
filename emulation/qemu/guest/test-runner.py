@@ -37,6 +37,9 @@ WIFI_ASSERTIONS = [
 ]
 ASSERTIONS = STORAGE_ASSERTIONS + WIFI_ASSERTIONS
 FINAL = "PD10_LAB_RESULT=PASS"
+SD_STOP_RANGE = ("PD10_LAB_SD_STOP_RANGE=count=1 last_resp=80000b00 READ_MULTI=1 "
+                 "clock_before=9850000 clock_after=9850000 first_failure=none PASS")
+RUNNER_CASES = 0
 # Literal failed record from the real third Actions log. It must remain
 # invalid: recovering READY as a substring would weaken the protocol.
 INTERLEAVED_READY = (
@@ -60,7 +63,8 @@ os._exit(scenario.get('exit', 0))
 '''
 
 
-def run_case(root, name, scenario, expected, reason=None, expected_failure=None):
+def run_case(root, name, scenario, expected, reason=None, expected_failure=None, sd_stop_range=False):
+    global RUNNER_CASES
     script = root / f"process-fixture-{name}.py"
     script.write_text("#!" + sys.executable + "\n" + FIXTURE_PROGRAM)
     script.chmod(0o755)
@@ -73,6 +77,8 @@ def run_case(root, name, scenario, expected, reason=None, expected_failure=None)
     ]
     if expected_failure:
         command += ["--expect-wifi-failure", expected_failure]
+    if sd_stop_range:
+        command += ["--sd-stop-range"]
     completed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=10)
     report = json.loads(log.with_suffix(".result.json").read_text())
     want_status = "PASS" if expected == 0 else "FAIL"
@@ -84,6 +90,12 @@ def run_case(root, name, scenario, expected, reason=None, expected_failure=None)
         raise AssertionError(f"{name}: fixture process was not reaped")
     if report["expected_wifi_failure"] != expected_failure:
         raise AssertionError(f"{name}: report lost expected failure selection")
+    if report["sd_stop_range"] != sd_stop_range:
+        raise AssertionError(f"{name}: report lost SD STOP-range selection")
+    if sd_stop_range and ("pd10-msdc.fault=sd-stop-range" not in report["command"] or
+                          "pd10-sd-stop-range=1" not in report["command"][report["command"].index("-append") + 1]):
+        raise AssertionError(f"{name}: profile and guest gate were not both selected")
+    RUNNER_CASES += 1
     print(f"PASS host-runner process fixture: {name} (not a QEMU/kernel test)")
     return report
 
@@ -182,6 +194,45 @@ int main(int argc, char **argv)
         print(f"PASS C record-emitter pipe fixture: {mode} (no mounts, reboot, QEMU or kernel)")
 
 
+def sd_status_checks(root):
+    """Compile the actual PID1 status parser and fallback guard, without I/O."""
+    source = root / "sd-status-fixture.c"
+    binary = root / "sd-status-fixture"
+    source.write_text('#define main pd10_unused_pid1_main\n#include ' +
+                      json.dumps(str(RUNNER.parent / "guest/init.c")) + r'''
+#undef main
+#include <assert.h>
+int main(void)
+{
+    const char *good = "CD=0 PRESENT CMD=1 DAT=f PS=010f8001 CARD=1 FORCE=0 CLOCK=9850000 WIDTH=4 READ_MULTI=1\n"
+                       "SD_FIRST_FAILURE=none\nSD_STOP_OOR_IGNORED count=1 last_resp=80000b00";
+    struct sd_status before = {.clock=9850000,.read_multi=1}, after;
+    char text[1024];
+    assert(parse_sd_status(good,&after) && sd_stop_range_preserved(&before,&after));
+    assert(after.ignored==1 && after.last_resp==0x80000b00);
+    snprintf(text,sizeof(text),"%s\n",good);assert(parse_sd_status(text,&after));
+    snprintf(text,sizeof(text),"%s extra",good);assert(!parse_sd_status(text,&after));
+    snprintf(text,sizeof(text),"%s",good);
+    char *failure=strstr(text,"SD_FIRST_FAILURE=none");assert(failure);failure[17]='x';
+    assert(!parse_sd_status(text,&after));
+    assert(!parse_sd_status("CLOCK=9850000 READ_MULTI=1",&after));
+    assert(parse_sd_status(good,&after));after.ignored=0;assert(!sd_stop_range_preserved(&before,&after));
+    assert(parse_sd_status(good,&after));after.last_resp=0x80400b00;assert(!sd_stop_range_preserved(&before,&after));
+    assert(parse_sd_status(good,&after));after.read_multi=0;assert(!sd_stop_range_preserved(&before,&after));
+    assert(parse_sd_status(good,&after));after.clock=985000;assert(!sd_stop_range_preserved(&before,&after));
+    before.clock=985000;assert(!sd_stop_range_preserved(&before,&after));
+    before.clock=9850000;before.ignored=2;assert(parse_sd_status(good,&after));
+    assert(!sd_stop_range_preserved(&before,&after));
+    before.ignored=1;assert(sd_stop_range_preserved(&before,&after)); /* injection during probing */
+    puts("PASS actual guest SD status parser/guard: exercised status, full response, no first failure, no fallback");
+    return 0;
+}
+''')
+    subprocess.run(["cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", str(source), "-o", str(binary)],
+                   check=True)
+    subprocess.run([str(binary)], check=True, timeout=3)
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="pd10-runner-fixtures-") as temp:
         root = Path(temp)
@@ -192,6 +243,7 @@ def main():
             image.truncate(7634944 * 512)
         (root / "sd.raw").write_bytes(bytes(512))
         emitter_checks(root)
+        sd_status_checks(root)
         complete = "\n".join(ASSERTIONS + [FINAL]) + "\n"
         missing_read = [item for item in ASSERTIONS if item != STORAGE_ASSERTIONS[-1]]
         run_case(root, "complete", {"chunks": [complete]}, 0)
@@ -312,7 +364,31 @@ def main():
         run_case(root, "negative-does-not-hide-actual-failure",
                  {"chunks": ["PD10_LAB_ERROR=storage mismatch\n" + negative["ownership-timeout"]]}, 1,
                  "guest failure", expected_failure="ownership-timeout")
-    print("PASS: 42 host-runner and 9 C-emitter control tests. No QEMU or guest kernel was executed.")
+        sd_complete = "\n".join(ASSERTIONS + [SD_STOP_RANGE, FINAL]) + "\n"
+        report = run_case(root, "sd-stop-range", {"chunks": [sd_complete]}, 0,
+                          "SD STOP-only OUT_OF_RANGE exercised", sd_stop_range=True)
+        if report["test_kind"] != "sd-stop-range-integration":
+            raise AssertionError("STOP-range scenario mislabeled as default integration")
+        run_case(root, "sd-stop-range-not-exercised", {"chunks": [complete]}, 1,
+                 "premature final result", sd_stop_range=True)
+        for name, old, new in (
+                ("zero-count", "count=1", "count=0"),
+                ("other-r1-error", "last_resp=80000b00", "last_resp=80400b00"),
+                ("multi-disabled", "READ_MULTI=1", "READ_MULTI=0"),
+                ("clock-downgraded", "clock_after=9850000", "clock_after=985000"),
+                ("failure-recorded", "first_failure=none", "first_failure=stop-status"),
+                ("trailing-text", "first_failure=none PASS", "first_failure=none PASS extra")):
+            run_case(root, "sd-stop-range-" + name,
+                     {"chunks": [sd_complete.replace(old, new)]}, 1,
+                     "premature final result", sd_stop_range=True)
+        run_case(root, "sd-stop-range-already-slow",
+                 {"chunks": [sd_complete.replace("9850000", "985000")]}, 1,
+                 "premature final result", sd_stop_range=True)
+        run_case(root, "sd-stop-range-missing-valid-bytes",
+                 {"chunks": [sd_complete.replace(STORAGE_ASSERTIONS[-1] + "\n", "")]}, 1,
+                 "premature final result", sd_stop_range=True)
+    print(f"PASS: {RUNNER_CASES} host-runner, 9 C-emitter and actual SD status guard tests. "
+          "No QEMU or guest kernel was executed.")
 
 
 if __name__ == "__main__":

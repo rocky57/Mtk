@@ -19,6 +19,9 @@
  * short-read: first CMD17/18 supplies half its payload, then XFER_COMPL.
  * cmd12-busy: first STOP of a multiblock transfer keeps DAT0 low until CMD0.
  * clock-timeout: CKSTB never sets. Controller reset does not rearm faults.
+ * sd-stop-range: first fully drained, valid SD CMD18 reports OUT_OF_RANGE
+ * on CMD12, with normal busy release. This reproduces a recorded protocol
+ * status, not card stream timing or an invalid requested address range.
  */
 #include "qemu/osdep.h"
 #include "hw/sysbus.h"
@@ -82,7 +85,7 @@ typedef enum {
 
 typedef enum {
     FAULT_NONE, FAULT_CMD_TIMEOUT, FAULT_READ_CRC, FAULT_SHORT_READ,
-    FAULT_STOP_BUSY, FAULT_CLOCK,
+    FAULT_STOP_BUSY, FAULT_CLOCK, FAULT_SD_STOP_RANGE,
 } FaultMode;
 
 struct PD10MSDCState {
@@ -118,6 +121,7 @@ struct PD10MSDCState {
     unsigned data_len, data_limit, card_pos, guest_pos;
     uint64_t data_offset;
     bool data_active, data_write, data_multi, data_media, late_crc;
+    bool sd_read_complete; /* Survives FIFO teardown only until the next CMD. */
 };
 
 static void pd10_msdc_raise(PD10MSDCState *s, uint32_t bits)
@@ -155,6 +159,7 @@ static void pd10_msdc_data_error(PD10MSDCState *s, uint32_t interrupt)
     bool active = s->data_active;
     bool multi = active && s->data_multi;
 
+    s->sd_read_complete = false;
     pd10_msdc_drop_data(s);
     if (active) {
         s->data_busy = multi || s->card_busy;
@@ -425,8 +430,9 @@ static void pd10_msdc_begin_data(PD10MSDCState *s, const uint8_t *payload,
     s->data_multi = multi;
     s->data_media = media;
     s->data_active = s->data_busy = true;
-    s->state = write ? CARD_RCV : CARD_DATA;
+    /* R1 describes the state when the command is accepted. */
     pd10_msdc_r1(s, 0, app);
+    s->state = write ? CARD_RCV : CARD_DATA;
     if (width != card_width) {
         pd10_msdc_data_error(s, INT_DATCRC);
         return;
@@ -652,15 +658,18 @@ static void pd10_msdc_sdio_command(PD10MSDCState *s, unsigned cmd,
 static void pd10_msdc_command_done(void *opaque)
 {
     PD10MSDCState *s = opaque;
-    uint32_t arg = s->command_arg;
+    uint32_t arg = s->command_arg, response;
     unsigned cmd = s->command_raw & 63, group;
     bool app = s->app_cmd;
-    bool multi, write;
+    bool multi, write, stop_range;
     uint64_t blocks, bytes;
     uint8_t data[64] = { 0 };
 
     s->command_pending = false;
     s->app_cmd = false;
+    if (cmd != 12) {
+        s->sd_read_complete = false;
+    }
     if (cmd == 0) {
         pd10_msdc_card_reset(s);
         pd10_msdc_raise(s, INT_CMDRDY);
@@ -781,13 +790,25 @@ static void pd10_msdc_command_done(void *opaque)
             break;
         }
         multi = s->data_multi;
+        /* The host count is finite; this profile reproduces a recorded
+         * post-data STOP status from an open-ended SD read. It does not
+         * simulate card progression beyond that count or make an invalid
+         * CMD18 extent legal, and requires every valid data byte. */
+        stop_range = !s->emmc && s->sd_read_complete && !s->fault_used &&
+                     s->fault_mode == FAULT_SD_STOP_RANGE;
+        response = pd10_msdc_status(s, stop_range ? R1_RANGE : 0, false);
+        if (stop_range) {
+            s->fault_used = true;
+        }
+        s->sd_read_complete = false;
         pd10_msdc_drop_data(s);
         write = multi && !s->fault_used && s->fault_mode == FAULT_STOP_BUSY;
         if (write) {
             s->fault_used = true;
         }
         pd10_msdc_busy(s, CARD_TRAN, false, write);
-        pd10_msdc_r1(s, 0, false);
+        /* Preserve the pre-STOP DATA/RCV state in R1 during busy release. */
+        pd10_msdc_reply(s, response);
         break;
     case 13:
         if (arg >> 16 != s->rca || s->state < CARD_STBY) {
@@ -855,6 +876,7 @@ static void pd10_msdc_controller_reset(PD10MSDCState *s)
     timer_del(s->command_timer);
     timer_del(s->fifo_timer);
     s->command_pending = s->fifo_clearing = false;
+    s->sd_read_complete = false;
     pd10_msdc_drop_data(s);
     s->data_busy = s->card_busy;
     s->regs[INT / 4] = s->regs[INTEN / 4] = 0;
@@ -927,7 +949,11 @@ static uint64_t pd10_msdc_read(void *opaque, hwaddr offset, unsigned size)
         if (!s->fifo_count) {
             if (s->guest_pos == s->data_limit) {
                 bool late_crc = s->late_crc;
+                bool complete = !s->sdio && !s->emmc && s->data_media &&
+                                s->data_multi && !s->data_write &&
+                                s->guest_pos == s->data_len && !late_crc;
                 pd10_msdc_drop_data(s);
+                s->sd_read_complete = complete;
                 if (late_crc) {
                     pd10_msdc_raise(s, INT_DATCRC);
                 }
@@ -1103,7 +1129,7 @@ static void pd10_msdc_realize(DeviceState *dev, Error **errp)
     PD10MSDCState *s = PD10_MSDC(dev);
     static const char *const faults[] = {
         "none", "cmd-timeout", "read-crc", "short-read",
-        "cmd12-busy", "clock-timeout",
+        "cmd12-busy", "clock-timeout", "sd-stop-range",
     };
     int64_t length;
     unsigned i;

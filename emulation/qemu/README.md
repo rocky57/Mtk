@@ -1,4 +1,4 @@
-# PD10 / MT6575 — QEMU r4: transport Wi-Fi MT6620
+# PD10 / MT6575 — QEMU r5: regresja SD i transport Wi-Fi MT6620
 
 Maszyna `mt6575-pd10` dla przypiętego QEMU 10.1.0 uruchamia laboratoryjny
 wariant kernela 5.19-rc4. r4 dodaje MSDC3/SDIO i model interfejsu MT6620:
@@ -6,11 +6,18 @@ CCCR/FBR/CIS, CMD52/CMD53, ownership, przesyłanie firmware, ACK, kredyty
 TX, kolejki RX oraz kontrolowane błędy. Model nie wykonuje kodu firmware
 ani nie emuluje radia lub połączenia z routerem.
 
+r5 dodaje scenariusz z fizycznego logu tabletu z 2026-12-13: pełny odczyt
+CMD18, a następnie `OUT_OF_RANGE` wyłącznie w odpowiedzi CMD12. Oddzielny
+boot `--sd-stop-range` sprawdza poprawne bajty, licznik obsłużonego statusu,
+brak pierwszego błędu, zachowanie zegara i `READ_MULTI=1`. Nie wystarczy
+odczytać dane po obniżeniu zegara i przejściu na pojedyncze bloki.
+
+[Diagnoza tabletu, poprawki SD i usługi WLAN oraz wyniki r5](../../docs/RUNTIME-REVIEW-v32.6-r2.md).
 [Zakres, poprawki produkcyjnego sterownika i wyniki r4](QEMU-WIFI-r4.md).
 [Szczegółowy kontrakt modelu MT6620](MT6620-MODEL.md).
 **Lokalne testy wykonują rzeczywisty kod C modelu, klienta laboratoryjnego
 oraz wybrane funkcje sterownika producenta. Pełny build QEMU, boot ARM
-i 13scenariuszy nowego qtest pozostają osobnymi wymaganymi etapami Actions.**
+i scenariusze qtest pozostają osobnymi wymaganymi etapami Actions dla nowej rewizji.**
 
 Zachowano poprawkę raportowania PID1 i zamykania qtest z r3.
 Historia potwierdzonego wcześniejszego uruchomienia kernela/storage:
@@ -58,14 +65,18 @@ Kolejność:
 
 1. Weryfikacja pakietu i testy rzeczywistego kodu C modeli na hoście.
 2. Kompilacja przypiętego QEMU z sześcioma plikami C modeli.
-3. Dotychczasowe 17 testów storage/SoC oraz 13 scenariuszy SDIO/HIF przez qtest.
+3. 18 testów storage/SoC, w tym STOP-only OUT_OF_RANGE, oraz 13 scenariuszy SDIO/HIF przez qtest.
 4. Cross-build przypiętego Linuksa i statycznego PID1 w C.
 5. Start jądra pod TCG. PID1 sprawdza binding sterowników, geometrię eMMC,
    upływ czasu oraz każdy bajt odczytów SD/eMMC przy LBA0 i LBA7936.
    Dodatkowo wymaga 8 znaczników rzeczywistego klienta Linux SDIO, w tym
    przesłania 159280 B, dwóch transferów i callbacku IRQ przez polling.
-6. Dwa dodatkowe starty z oczekiwaną odmową ownership i brakiem READY.
+6. Oddzielny start `--sd-stop-range` z fizycznym wzorcem `0x80000b00`.
+   Wymaga sukcesu całego CMD18/CMD12, licznika `SD_STOP_OOR_IGNORED > 0`,
+   braku `SD_FIRST_FAILURE` oraz zachowanego trybu multi i zegara powyżej 1 MHz.
+7. Dwa dodatkowe starty z oczekiwaną odmową ownership i brakiem READY.
    Zaliczenie wymaga dokładnej diagnozy oraz pełnego testu storage.
+   Razem workflow wykonuje cztery niezależne starty jądra.
 
 Samo wyświetlenie promptu lub jednego napisu PASS nie wystarcza. Runner
 odrzuca niekompletny zestaw wyników, przedwczesny końcowy PASS, timeout,
@@ -103,7 +114,7 @@ zakończeniem tego handshake runner nie wysyła poleceń MMIO.
 
 Przy kończeniu qtest proces jest zatrzymywany i zbierany przed zamknięciem
 socketów. Błędny status procesu lub krytyczny komunikat GLib nie mogą zostać
-zaliczone jako sukces zestawu. W r4 hash nowych modeli i `versions.json` tworzy nowy klucz cache QEMU;
+zaliczone jako sukces zestawu. W r5 hash zmienionego modelu i `versions.json` tworzy nowy klucz cache QEMU;
 cache kompilatora pozostaje wspólny. Stary emulator nie jest zaliczany jako nowy build.
 
 ### Wyniki PID1
@@ -129,7 +140,7 @@ sudo apt-get install -y build-essential git python3 python3-venv ninja-build pkg
 export CCACHE_DIR="$HOME/.cache/pd10-qemu-ccache"
 export CCACHE_MAXSIZE=2G
 export JOBS=4
-lab_dir="$HOME/.cache/pd10-qemu-r4"
+lab_dir="$HOME/.cache/pd10-qemu-r5"
 
 bash emulation/qemu/build-qemu.sh "$lab_dir"
 python3 emulation/qemu/tests/qtest-pd10.py --qemu "$lab_dir/out/qemu-system-arm" --out "$lab_dir/logs/qtest"
@@ -145,8 +156,9 @@ python3 emulation/qemu/run-linux.py \
   --log "$lab_dir/logs/linux-boot.log" --timeout 180
 ```
 
-Produkcja kernela używa niezmienionych `current/payload/module/pd10-extra-mmc.c`
-i `pd10-msdc-pio.c`. Build zapisuje SHA-256 ich wejściowych źródeł. Lab DT
+Laboratoryjny kernel używa tych samych bieżących plików
+`current/payload/module/pd10-extra-mmc.c` i `pd10-msdc-pio.c` co build produkcyjny.
+Poprawka r5 jest w produkcyjnym sterowniku SD, nie w jego testowej kopii. Build zapisuje SHA-256 ich wejściowych źródeł. Lab DT
 dostarcza jawne fixed-clock, fixed-regulator i programowy provider GPIO
 dla sekwencji radia; nie odwzorowuje fizycznych napięć, PLL ani pinów. Produkcyjne źródła i obrazy pozostają osobnym buildem.
 Raw `zImage` nie ma appended DTB: `-dtb` wskazuje laboratoryjny DT.
@@ -183,6 +195,7 @@ Wartość domyślna to `none`.
 | `short-read` | Dostępna jest połowa danych, zgłoszone XFER nie oznacza pełnego bufora |
 | `cmd12-busy` | Po pierwszym CMD12 karta pozostaje busy aż do CMD0 |
 | `clock-timeout` | Nie pojawia się CKSTB |
+| `sd-stop-range` | Jednorazowe SD CMD12 z `0x80000b00` po w pełni odebranym, poprawnym CMD18; zwykłe zwolnienie busy |
 
 Zdarzenia transferu mają testowe opóźnienie 1 µs, a zwykłe busy 50 µs.
 Nie są to zmierzone parametry MT6575. Błędy jednorazowe nie są ponownie
@@ -191,17 +204,26 @@ od ponownej inicjalizacji karty.
 
 ## Stan weryfikacji
 
-Bieżące wyniki i ograniczenia są w `validation.json` i `QEMU-WIFI-r4.md`.
+Bieżące wyniki i ograniczenia są w `validation.json` i raporcie r2. Poprzedni
+[Actions #5](https://github.com/rocky57/Mtk/actions/runs/48753843488), commit
+`3314cc8d8517df719e685d58c64c32f89d1c3a9d`, zakończył build QEMU, 17 testów
+storage/SoC, 13 scenariuszy Wi-Fi, build ARM i trzy starty gościa sukcesem.
+To wynik poprzedniego kodu. Nowy test STOP i czwarty boot wymagają nowego Actions.
+
 Adaptery hostowe kompilują faktyczne źródła modeli, ale nie są pełnym QEMU.
 `test-wifi-scenarios-host.py` wykonuje 13 scenariuszy przez jawny adapter C
 z komunikacją pipe. Nie może zastąpić wymaganego qtest działającego emulatora.
-Dotychczasowe logi Actions #3 są historycznym dowodem działania storage
-przed r4; nie stanowią wyniku nowych modeli Wi-Fi ani nowego boot gate.
 
 Odczyt 8192 B eMMC przez gościa nie potwierdza jednego CMD18: sterownik
 ma limit jednego bloku, a MMC core używa CMD17. CMD18/CMD12 są potwierdzone
-w odrębnym qtest modelu. Również dla SD sam wynik `pread()` nie dokumentuje
-liczby wykonanych komend ani ewentualnego fallbacku.
+w odrębnym qtest modelu. Zwykły wynik `pread()` SD też nie dowodzi braku
+fallbacku; dlatego r5 ma dodatkowy licznik sukcesu i kontrolę parametrów SD.
+
+Powtórz powyższe polecenie `run-linux.py` z flagą `--sd-stop-range` i osobnym
+`--log`, aby uruchomić nowy scenariusz. Flagi tej nie łączymy z
+`--expect-wifi-failure`. Standardowa karta modelu nadal ma 64 MiB:
+scenariusz odtwarza znaczenie odpowiedzi STOP, nie pojemność, timing ani RF
+tabletu.
 
 Hostowe adaptery testowe zastępują wyłącznie otoczenie QEMU (QOM, timer,
 backend plikowy). Kompilują te same pliki modeli C, lecz nie potwierdzają

@@ -42,6 +42,7 @@ EXPECTED_FAILURE = {
     "fw-no-ready": "PD10_LAB_WIFI_EXPECTED_FAILURE=fw-no-ready phase=firmware-ready errno=-110 PASS",
 }
 EXPECTED_TERMINAL = "PD10_LAB_RESULT=EXPECTED_FAIL"
+SD_STOP_RANGE = "PD10_LAB_SD_STOP_RANGE=PASS"
 KNOWN_RECORDS = set(REQUIRED) | set(EXPECTED_FAILURE.values()) | {EXPECTED_TERMINAL}
 FAILURE = re.compile(r"PD10_LAB_RESULT=FAIL|PD10_LAB_ERROR=|Kernel panic - not syncing:|Oops:|Unable to handle kernel|\bBUG:")
 PROTOCOL_LINE = re.compile(
@@ -49,6 +50,10 @@ PROTOCOL_LINE = re.compile(
     r"(?P<payload>PD10_LAB_[^\r\n]*)"
 )
 TIMER_RECORD = re.compile(r"PD10_LAB_TIMER=PASS elapsed=([0-9]+\.[0-9]{6})")
+SD_STOP_RANGE_RECORD = re.compile(
+    r"PD10_LAB_SD_STOP_RANGE=count=([0-9]+) last_resp=80000b00 READ_MULTI=1 "
+    r"clock_before=([0-9]+) clock_after=([0-9]+) first_failure=none PASS"
+)
 CMDLINE = (
     "console=ttyS0,921600n8 earlycon=uart8250,mmio32,0xc100c000 "
     "rdinit=/init maxcpus=1 nosmp nohz=off highres=off "
@@ -58,9 +63,9 @@ CMDLINE = (
 )
 
 
-def required_markers(expected_failure):
+def required_markers(expected_failure, sd_stop_range=False):
     if not expected_failure:
-        return REQUIRED
+        return REQUIRED[:-1] + ((SD_STOP_RANGE,) if sd_stop_range else ()) + REQUIRED[-1:]
     prerequisites = WIFI_BASE
     if expected_failure == "fw-no-ready":
         prerequisites += (WIFI_OWNERSHIP, WIFI_FIRMWARE)
@@ -88,6 +93,10 @@ def protocol_records(text):
         timer = TIMER_RECORD.fullmatch(payload)
         if timer and float(timer[1]) >= 0.4:
             records.append("PD10_LAB_TIMER=PASS")
+        stop_range = SD_STOP_RANGE_RECORD.fullmatch(payload)
+        if (stop_range and int(stop_range[1]) > 0 and
+                int(stop_range[2]) > 1000000 and stop_range[2] == stop_range[3]):
+            records.append(SD_STOP_RANGE)
     return records
 
 
@@ -103,8 +112,11 @@ def main():
     parser.add_argument("--sd", required=True, type=Path)
     parser.add_argument("--log", required=True, type=Path)
     parser.add_argument("--timeout", type=float, default=180)
-    parser.add_argument("--expect-wifi-failure", choices=tuple(EXPECTED_FAILURE),
-                        help="inject this model fault; require its exact guest diagnosis after storage tests")
+    scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument("--expect-wifi-failure", choices=tuple(EXPECTED_FAILURE),
+                          help="inject this model fault; require its exact guest diagnosis after storage tests")
+    scenario.add_argument("--sd-stop-range", action="store_true",
+                          help="exercise SD STOP-only OUT_OF_RANGE; require raw status, full reads and no fallback")
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
@@ -114,11 +126,13 @@ def main():
     if args.emmc.stat().st_size != 7634944 * 512:
         parser.error("eMMC must be the 7634944-sector USER-only synthetic fixture")
     args.log.parent.mkdir(parents=True, exist_ok=True)
-    required = required_markers(args.expect_wifi_failure)
+    required = required_markers(args.expect_wifi_failure, args.sd_stop_range)
     expected_terminal = EXPECTED_TERMINAL if args.expect_wifi_failure else "PD10_LAB_RESULT=PASS"
     cmdline = CMDLINE
     if args.expect_wifi_failure:
         cmdline += " -- pd10-wifi-expect=" + args.expect_wifi_failure
+    elif args.sd_stop_range:
+        cmdline += " -- pd10-sd-stop-range=1"
     # QEMU -drive escapes commas by doubling them; arguments never use a shell.
     def drive(name, path):
         filename = str(path.resolve()).replace(",", ",,")
@@ -130,6 +144,8 @@ def main():
                "-global", "pd10-msdc.wifi-loopback=on",
                "-global", "pd10-msdc.wifi-fault=" + (args.expect_wifi_failure or "none"),
                "-drive", drive("emmc", args.emmc), "-drive", drive("sd", args.sd)]
+    if args.sd_stop_range:
+        command += ["-global", "pd10-msdc.fault=sd-stop-range"]
     start = time.monotonic()
     reason = "unexpected QEMU exit"
     output = bytearray()
@@ -180,6 +196,8 @@ def main():
                         passed = True
                         reason = ("expected Wi-Fi failure verified after storage and SDIO assertions"
                                   if args.expect_wifi_failure else
+                                  "SD STOP-only OUT_OF_RANGE exercised without fallback; all integration assertions completed"
+                                  if args.sd_stop_range else
                                   "all kernel/storage/synthetic-SDIO transport assertions completed")
                     else:
                         reason = "premature final result; guest assertions are missing"
@@ -231,7 +249,9 @@ def main():
         "runner_signals": [signal.Signals(sent).name for sent in runner_signals],
         "missing_assertions": [marker for marker in required if marker not in seen_markers(text)],
         "expected_wifi_failure": args.expect_wifi_failure,
-        "test_kind": "expected-wifi-failure" if args.expect_wifi_failure else "positive-integration",
+        "sd_stop_range": args.sd_stop_range,
+        "test_kind": ("expected-wifi-failure" if args.expect_wifi_failure else
+                      "sd-stop-range-integration" if args.sd_stop_range else "positive-integration"),
         "command": command,
         "scope": "synthetic MMIO/card/SDIO model; unchanged PIO hosts; software GPIO/fixed supplies; no firmware execution or RF",
         "hardware_validation": False,

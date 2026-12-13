@@ -425,12 +425,14 @@ class Card:
 
     def read_blocks(self, start, count):
         self.command(17 if count == 1 else 18, start, blocks=count)
+        require(not self.r(RESP) & 0xffffe000, "read command returned an R1 error")
         result = self.drain(count * 512)
         require(self.r(INT) & XFER, "transfer did not finish")
         require(not self.r(INT) & (DATCRC | DATTO), "unexpected data error")
         if count > 1:
             require(self.r(STS) & 1, "CMD18 must retain busy until explicit CMD12")
             self.command(12, response=7)
+            require(not self.r(RESP) & 0xffffe000, "normal STOP returned an R1 error")
             require(not self.r(STS) & 1 and self.r(PS) & (1 << 16), "CMD12 failed to release card")
         return result
 
@@ -564,6 +566,30 @@ def main():
                             card.command(0, response=0)
                             require(not card.r(STS) & 1, "CMD0 did not reset stuck busy")
                     run("injected " + fault, inject)
+            with QTest(binary, root, fault="sd-stop-range", log_root=args.out) as q:
+                card = Card(q, SD)
+                def stop_range():
+                    card.setup()
+                    # The profile does not make an invalid requested extent legal.
+                    card.command(18, 67108864 // 512 - 1, blocks=2)
+                    require(card.r(RESP) & (1 << 31), "invalid CMD18 extent was accepted")
+                    require(not card.r(INT) & XFER, "invalid extent falsely transferred data")
+                    card.command(18, 7936, blocks=8)
+                    require(card.r(RESP) == 0x900, "CMD18 did not preserve its TRAN response")
+                    data = card.drain(4096)
+                    require(data == b"".join(media.pattern(x) for x in range(7936, 7944)),
+                            "STOP-range profile changed or truncated valid data")
+                    require(card.r(INT) & XFER and not card.r(INT) & (DATCRC | DATTO),
+                            "STOP-range profile introduced a data error")
+                    require(card.r(STS) & 1, "CMD18 did not await explicit STOP")
+                    card.command(12, response=7)
+                    require(card.r(RESP) == 0x80000b00, "recorded STOP-only OUT_OF_RANGE missing")
+                    require(not card.r(STS) & 1 and card.r(PS) & (1 << 16),
+                            "STOP-range profile did not release normal busy")
+                    card.command(13, card.rca)
+                    require(card.r(RESP) == 0x900, "STOP status leaked into subsequent CMD13")
+                    require(card.read_blocks(7936, 8) == data, "STOP-range profile was not one-shot")
+                run("SD valid CMD18 / isolated STOP OUT_OF_RANGE / one-shot status", stop_range)
             with QTest(binary, root, cards=False, log_root=args.out) as q:
                 card = Card(q, SD)
                 def no_card():

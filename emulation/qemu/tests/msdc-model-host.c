@@ -158,8 +158,53 @@ static void writes(void)
     }
     close_model(&s,&b); puts("PASS PIO write, real file bytes, R1b busy and backend write failure");
 }
+static void sd_stop_range(void)
+{
+    PD10MSDCState s; BlockBackend b; uint8_t p[4096],expected[4096];
+    open_model(&s,&b,false,false,"sd-stop-range"); setup(&s);
+    /* A real address error belongs to CMD18 and cannot arm this status. */
+    assert(cmd(&s,18,b.length/512-1,1,2,false)&INT_CMDRDY);
+    assert(rd(&s,RESP0)&R1_RANGE); assert(!(rd(&s,INT)&INT_XFER));
+    assert(!s.fault_used);
+    assert(cmd(&s,17,7936,1,1,false)&INT_CMDRDY);
+    assert(drain(&s,p,512,4)==512); assert(!s.fault_used);
+    /* An early STOP and a backend read error must not consume the profile. */
+    assert(cmd(&s,18,7936,1,8,false)&INT_CMDRDY);
+    assert(drain(&s,p,128,4)==128);
+    assert(cmd(&s,12,0,7,0,false)&INT_CMDRDY);
+    assert(!(rd(&s,RESP0)&R1_RANGE)); assert(!s.fault_used);
+    b.fail_read=true;
+    assert(cmd(&s,18,7936,1,8,false)&INT_DATTO);
+    assert(cmd(&s,12,0,7,0,false)&INT_CMDRDY);
+    assert(rd(&s,RESP0)&R1_ERROR); assert(!(rd(&s,RESP0)&R1_RANGE));
+    assert(!s.fault_used); b.fail_read=false;
+    assert(cmd(&s,18,7936,1,8,false)&INT_CMDRDY);
+    assert(rd(&s,RESP0)==0x900); /* accepted while in TRAN */
+    assert(drain(&s,p,sizeof(p),4)==sizeof(p));
+    pattern(expected,7936,sizeof(p)); assert(!memcmp(p,expected,sizeof(p)));
+    assert(rd(&s,INT)&INT_XFER); assert(!(rd(&s,INT)&(INT_DATCRC|INT_DATTO)));
+    assert(rd(&s,STS)&1);
+    assert(cmd(&s,12,0,7,0,false)&INT_CMDRDY);
+    assert(rd(&s,RESP0)==0x80000b00); /* raw recorded STOP status in DATA */
+    assert(!(rd(&s,STS)&1)); assert(rd(&s,PS)&(1u<<16)); assert(s.fault_used);
+    assert(cmd(&s,13,0x10000,1,0,false)&INT_CMDRDY); assert(rd(&s,RESP0)==0x900);
+    assert(cmd(&s,18,7936,1,8,false)&INT_CMDRDY);
+    assert(drain(&s,p,sizeof(p),4)==sizeof(p));
+    assert(cmd(&s,12,0,7,0,false)&INT_CMDRDY); assert(rd(&s,RESP0)==0xb00);
+    wr(&s,CFG,rd(&s,CFG)|CFG_RST); step(1000); assert(s.fault_used);
+    assert(cmd(&s,0,0,0,0,false)&INT_CMDRDY); assert(s.fault_used);
+    close_model(&s,&b);
+    /* A global fault property must not alter eMMC behavior. */
+    open_model(&s,&b,true,false,"sd-stop-range"); setup(&s);
+    assert(cmd(&s,18,7936,1,8,false)&INT_CMDRDY);
+    assert(drain(&s,p,sizeof(p),4)==sizeof(p));
+    assert(cmd(&s,12,0,7,0,false)&INT_CMDRDY);
+    assert(!(rd(&s,RESP0)&R1_RANGE)); assert(!s.fault_used);
+    close_model(&s,&b);
+    puts("PASS SD completed-read STOP OUT_OF_RANGE: raw status, bytes, busy release, bounds/error guards, one-shot and eMMC isolation");
+}
 int main(void)
 {
-    good_reads(false); good_reads(true); errors_and_irq(); faults(); writes();
+    good_reads(false); good_reads(true); errors_and_irq(); faults(); writes(); sd_stop_range();
     puts("PASS: actual MSDC C model with host plumbing adapter (not QEMU boot)"); return 0;
 }

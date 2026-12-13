@@ -1,236 +1,258 @@
 {
-  "revision": "pd10-qemu-r4-wifi",
-  "prepared_date": "2026-12-11",
-  "baseline_commit": "683e2bcc24c1ace156c6f1d8e37ec3b703525d84",
-  "status": "native_validation_passed_full_QEMU_and_ARM_run_pending",
-  "executed": {
-    "GPT_SYSIRQ_real_C": {
-      "result": "PASS",
-      "groups": 9,
-      "scope": "Unchanged model regression through a native plumbing adapter",
-      "full_QEMU_executed": false,
-      "ARM_kernel_executed": false
+  "schema": 1,
+  "revision": "pd10-qemu-r5-sd-stop",
+  "runtime_revision": "v32.6-r2",
+  "prepared_date": "2026-12-13",
+  "baseline_commit": "3314cc8d8517df719e685d58c64c32f89d1c3a9d",
+  "status": "native_validation_passed_new_full_QEMU_qtest_and_ARM_boot_pending",
+  "physical_input": {
+    "file": "PD10-USB-20261213-215233.log",
+    "sha256": "d8d03b2841d8015f41f45d075ad522b779efe8a8d490d3265c91e9aad4c01c81",
+    "bytes": 448134,
+    "lines": 5589,
+    "distinct_boots": 1,
+    "full_reports": 12,
+    "brief_reports": 22,
+    "new_code_tested_on_physical_tablet": false
+  },
+  "observed_physical_bug": {
+    "phase": "stop-status",
+    "cmd": 18,
+    "blocks": 8,
+    "block_bytes": 512,
+    "transferred_before_stop_error": 4096,
+    "stop_command": 12,
+    "raw_stop_response": "80000b00",
+    "clock_before": 9850000,
+    "clock_after": 985000,
+    "read_multi_after": 0,
+    "raw_response_preserved_by_fix": true
+  },
+  "production_functions_before_after": {
+    "execution": "Host C with fake MMIO; actual captured baseline and current exec_cmd/pd10_work",
+    "baseline": {
+      "stop_err": -5,
+      "bytes_after_completion": 0,
+      "resets": 1,
+      "fallbacks": 1,
+      "clock": 985000,
+      "read_multi": 0,
+      "first_failure": "stop-status"
     },
-    "MSDC_storage_real_C": {
+    "fixed": {
+      "stop_err": 0,
+      "bytes_after_completion": 4096,
+      "resets": 0,
+      "fallbacks": 0,
+      "clock": 9850000,
+      "read_multi": 1,
+      "first_failure": "none",
+      "allowed_stop_count": 1
+    }
+  },
+  "executed_local": {
+    "sd-production": {
       "result": "PASS",
-      "groups": 9,
-      "scope": "Actual controller model, PIO read/write and storage fault regressions",
-      "full_QEMU_executed": false,
-      "ARM_kernel_executed": false,
-      "sanitizers": [
-        "AddressSanitizer",
-        "UndefinedBehaviorSanitizer"
+      "command": [
+        "python3",
+        "current/payload/storage/test-msdc-protocol.py"
       ]
     },
-    "MSDC_SDIO_MT6620_real_C": {
+    "wifi-service": {
       "result": "PASS",
-      "groups": 4,
-      "scope": "MMIO/PIO, CMD52 ABORT/RESET, byte/block, width/count, complete download and IRQ",
-      "full_QEMU_executed": false,
-      "ARM_kernel_executed": false,
-      "sanitizers": [
-        "AddressSanitizer",
-        "UndefinedBehaviorSanitizer"
+      "command": [
+        "python3",
+        "current/payload/network/test-network.py"
       ]
     },
-    "MT6620_protocol_real_C": {
+    "retained-failure": {
       "result": "PASS",
-      "groups": 15,
-      "scope": "Actual card model, independent packet/CRC vectors, FIFO/credits/reset/error semantics",
-      "full_QEMU_executed": false,
-      "ARM_kernel_executed": false,
-      "sanitizers": [
-        "AddressSanitizer",
-        "UndefinedBehaviorSanitizer"
+      "command": [
+        "python3",
+        "current/payload/radio/test-failure-snapshot.py"
       ]
     },
-    "wifi_scenarios_native_adapter": {
+    "live-diagnostics": {
       "result": "PASS",
-      "groups": 13,
-      "scope": "The same scenario functions as qtest-wifi.py, driven against actual controller/card C through explicit process pipes; not actual qtest",
-      "full_QEMU_executed": false,
-      "ARM_kernel_executed": false,
-      "sanitizers": [
-        "AddressSanitizer",
-        "UndefinedBehaviorSanitizer"
+      "command": [
+        "python3",
+        "current/payload/radio/test-live-diagnostics.py"
       ]
     },
-    "vendor_functions_real_C": {
+    "driver-inventory": {
       "result": "PASS",
-      "groups": 16,
-      "scope": "15 pinned vendor functions and 7 HAL macros using the actual card model; original/fixed regression comparisons",
-      "full_QEMU_executed": false,
-      "ARM_kernel_executed": false,
-      "sanitizers": [
-        "AddressSanitizer",
-        "UndefinedBehaviorSanitizer"
-      ],
-      "runtime_command_cases": 54,
-      "original_NULL_TX_reproduced": true,
-      "malformed_ACK_acceptance_reproduced_and_fixed": true,
-      "failed_HIF_receive_false_success_reproduced_and_fixed": true
+      "command": [
+        "python3",
+        "current/payload/gpu/test-driver-status.py"
+      ]
     },
-    "production_Port_run_on_pinned_inputs": {
-      "status": "PASS",
-      "pinned_files": 18,
-      "revision": "ebc1b2bf704c79438b277c673d411fc6258be6a6",
-      "production_port_run": true,
-      "full_vendor_tree": false,
-      "arm_build": false,
-      "checks": [
-        "exact8byteACK",
-        "declaredACKlength",
-        "postreceivebuserror",
-        "zeroLengthOnFailure"
-      ],
-      "source_blob_sha1": {
-        "Makefile": "1dc8a6237179bd9dbdf4415da48bcb1ddab7bf42",
-        "common/wlan_lib.c": "ec2daca3a5f28dd7f08b54e8b52fe7f0dc61ea44",
-        "common/wlan_oid.c": "a31c234734587cde52e30fc59c73069721e87496",
-        "include/config.h": "0b9dff74cdcfb8297735f99af08af5403cfb3295",
-        "mgmt/assoc.c": "b459bc97677fc2731c646d75eb94610238cb98f3",
-        "mgmt/swcr.c": "91c7635a981564cd68e2c23117cd02fb3e0699f8",
-        "nic/nic_pwr_mgt.c": "80a121be1718352f8a565ae139c7a9c2f72b2e6a",
-        "nic/nic_rx.c": "2eb862b298118f93ae35ae557e8c5df356253c74",
-        "nic/nic_tx.c": "75cb21021ef0e172146ad74348f0deb51d1969e3",
-        "os/linux/gl_cfg80211.c": "cff09acd047569b609f8809904d45b9ba2684e00",
-        "os/linux/gl_init.c": "16b991cb6269519c4d7cd8f4431939ba9ed94ab7",
-        "os/linux/gl_kal.c": "f47b542f8938dccf7be2ff5c2cf5fe203b978a0e",
-        "os/linux/gl_wext.c": "b5e150d423df169c386040471eb4b52567e58a53",
-        "os/linux/hif/sdio/sdio.c": "ae34f73fb463a3f99fa0284cc33024eff0be400f",
-        "os/linux/include/gl_cfg80211.h": "f300e1d6c795db186a4e98504c8acec579cca0d8",
-        "os/linux/include/gl_kal.h": "8bbe37cc3a7ff3c7f5c599091693dfa7fa23ab2c",
-        "os/linux/include/gl_os.h": "0b1c8559037617bab31b5e68cc555d25423bdebd",
-        "os/linux/platform.c": "e2eb0f36b8a42d7cacf2c9a3f14bf7d37d88ee86"
-      }
-    },
-    "guest_client_real_C": {
+    "source": {
       "result": "PASS",
-      "groups": 9,
-      "scope": "Actual diagnostic client and card model with an explicit native Linux-API shim; not Linux SDIO core or physical RF",
-      "full_QEMU_executed": false,
-      "ARM_kernel_executed": false
+      "command": [
+        "python3",
+        "emulation/qemu/check-source.py"
+      ]
     },
-    "guest_runner_process_fixtures": {
+    "gpt": {
       "result": "PASS",
-      "groups": 42,
-      "scope": "Actual runner plus host subprocess fixtures, including spontaneous failure after a valid terminal record",
-      "full_QEMU_executed": false,
-      "ARM_kernel_executed": false
+      "command": [
+        "python3",
+        "emulation/qemu/tests/test-gpt-host.py"
+      ]
     },
-    "PID1_emitter_real_C": {
+    "msdc-asan": {
       "result": "PASS",
-      "groups": 9,
-      "scope": "Actual bounded record emitter through pipes",
-      "full_QEMU_executed": false,
-      "ARM_kernel_executed": false
+      "command": [
+        "python3",
+        "emulation/qemu/tests/test-msdc-host.py",
+        "--sanitize"
+      ]
     },
-    "qtest_runner": {
-      "result": "PARTIAL_LOCAL_BLOCK",
-      "script_exit": 2,
-      "non_socket_parser_and_cleanup_checks": "PASS",
-      "AF_UNIX_process_fixtures": "BLOCKED: socket(AF_UNIX) denied EPERM in this executor",
-      "full_QEMU_executed": false,
-      "CI_gate": "Mandatory unchanged; no success fallback"
-    },
-    "production_port_regression": "PASS",
-    "production_TX_buffer_regression": {
+    "sdio-asan": {
       "result": "PASS",
-      "cases": 7
+      "command": [
+        "python3",
+        "emulation/qemu/tests/test-msdc-host.py",
+        "--sdio",
+        "--sanitize"
+      ]
     },
-    "production_CI_and_Recovery_fixtures": "PASS: tools/test-ci.py; fixture image only, not a new production image build",
-    "source_preflight": "PASS: Python parse, Bash syntax, synthetic-media geometry, host PID1 syntax",
-    "workflow": "PASS: YAML structure, all embedded Bash run blocks, model cache and publication gate review",
-    "vendor_logging_regression": {
+    "mt6620-asan": {
       "result": "PASS",
-      "compiler": "GCC 14.2",
-      "old_macro": "compile failure: unused-but-set-variable",
-      "fixed_macro": "compiles, no argument side effects, no output",
-      "sanitizers": [
-        "AddressSanitizer",
-        "UndefinedBehaviorSanitizer"
+      "command": [
+        "python3",
+        "emulation/qemu/tests/test-mt6620-host.py",
+        "--sanitize"
+      ]
+    },
+    "vendor-asan": {
+      "result": "PASS",
+      "command": [
+        "python3",
+        "emulation/qemu/tests/test-wifi-vendor.py",
+        "--sanitize"
+      ]
+    },
+    "wifi-scenarios-asan": {
+      "result": "PASS",
+      "command": [
+        "python3",
+        "emulation/qemu/tests/test-wifi-scenarios-host.py",
+        "--sanitize"
+      ]
+    },
+    "guest-runner": {
+      "result": "PASS",
+      "command": [
+        "python3",
+        "emulation/qemu/guest/test-runner.py"
+      ]
+    },
+    "sdio-client": {
+      "result": "PASS",
+      "command": [
+        "python3",
+        "emulation/qemu/guest/test-sdio-client.py"
+      ]
+    },
+    "ci": {
+      "result": "PASS",
+      "command": [
+        "python3",
+        "tools/test-ci.py"
       ]
     }
   },
+  "host_coverage": {
+    "compiler": "GCC 14.2",
+    "production_SD_request_scenarios": 22,
+    "WLAN_process_tests": 11,
+    "MSDC_model_groups": 10,
+    "SDIO_integration_groups": 4,
+    "MT6620_model_groups": 15,
+    "vendor_function_groups": 16,
+    "WiFi_scenario_groups": 13,
+    "guest_runner_process_fixtures": 52,
+    "actual_C_emitters": 9,
+    "actual_C_SD_diagnostic_guard": "PASS",
+    "SDIO_client_groups": 9,
+    "ASAN_UBSAN": [
+      "MSDC",
+      "SDIO",
+      "MT6620",
+      "vendor functions",
+      "WiFi scenarios"
+    ],
+    "LeakSanitizer": false
+  },
+  "integration_findings": {
+    "WLAN_test_publication_race": "Corrected bounded wait on the status file under test; five full repeats passed afterward",
+    "workflow": "YAML parsed, all shell run blocks checked, four boot commands and successful-boot publication gate verified"
+  },
+  "qtest_runner_local": {
+    "result": "PARTIAL_LOCAL_BLOCK",
+    "exit": 2,
+    "reason": "AF_UNIX socket creation denied EPERM; mandatory CI test remains unchanged",
+    "actual_QEMU_executed": false
+  },
+  "baseline_external_evidence": {
+    "url": "https://github.com/rocky57/Mtk/actions/runs/48753843488",
+    "head_sha": "3314cc8d8517df719e685d58c64c32f89d1c3a9d",
+    "conclusion": "success",
+    "source": "60 supplied archive files reviewed; digest and 43 delivered source files matched remote",
+    "archive_sha256": "22c565e7674e2119006b1fa5e4118cbab20e94ea4f54ce890c56607954f1d867",
+    "QEMU_build": "PASS",
+    "qtest_storage_cases": 17,
+    "qtest_wifi_scenarios": 13,
+    "ARM_build": "PASS",
+    "guest_boots": [
+      "positive",
+      "ownership-timeout",
+      "fw-no-ready"
+    ],
+    "is_new_r5_validation": false
+  },
   "pending_CI": [
-    "Build complete pinned QEMU with the r4 model and headers",
-    "Run 17 existing device cases through real QEMU qtest",
-    "Run 13 SDIO/HIF scenarios through real QEMU qtest",
-    "Build pinned ARM Linux plus both unchanged production MSDC hosts and diagnostic SDIO client",
-    "Boot Linux with all 17 required positive records",
-    "Boot Linux with ownership-timeout and exact expected failure evidence after all storage checks",
-    "Boot Linux with fw-no-ready and exact expected failure evidence after all storage checks",
-    "Run the qtest-runner AF_UNIX process fixtures",
-    "Build the full production vendor WLAN module in the normal production workflow",
-    "Run all16 vendor-function tests with Clang on Ubuntu; this is not Bionic validation"
+    "Full pinned QEMU r5 build",
+    "18 storage/SoC scenarios through actual qtest",
+    "13 WiFi scenarios through actual qtest",
+    "Pinned ARM kernel and initramfs build",
+    "Positive Linux boot",
+    "Additional Linux boot with --sd-stop-range and no fallback",
+    "Expected-failure ownership-timeout Linux boot",
+    "Expected-failure fw-no-ready Linux boot",
+    "qtest-runner AF_UNIX fixtures",
+    "Clang host validation",
+    "Production Recovery and eMMC image builds"
   ],
   "not_covered": [
-    "Executing firmware on the internal MT6620 CPU",
-    "The full vendor STA driver binding and firmware state machine in the ARM guest",
-    "Scan, association, WPA authentication, DHCP or RF traffic against an access point",
-    "WMT/STP, real board PMIC/GPIO/reset, calibration, antenna and Wi-Fi/Bluetooth coexistence",
-    "Physical eMMC/SD/Wi-Fi throughput or percentage probability of success on PD10"
+    "New code running on physical PD10",
+    "Full MT6620 vendor STA stack executing inside ARM guest",
+    "MT6620 firmware CPU execution and RF",
+    "Physical scan, association, WPA or DHCP against an access point",
+    "Physical SD/eMMC throughput and electrical timing",
+    "Bluetooth, SGX 3D, complete PMIC/power and board emulation",
+    "Any percentage probability of success on hardware"
+  ],
+  "local_constraints": [
+    "No complete QEMU tree or ARM cross compiler",
+    "AF_UNIX denied; process pipes available",
+    "LeakSanitizer disabled under tracer; ASan and UBSan passed",
+    "Host process tests do not substitute for ARM BusyBox runtime"
   ],
   "model_sha256": {
     "pd10-gpt.c": "7b20b947d97ec425d3d748417f770f7b1e8565f8f603fbad9e8e90ebad61dcf2",
-    "pd10-msdc.c": "53e4add1dfb0efea575a737d214d1a4abea4b44c52e0134274a17ba0d56b5716",
+    "pd10-msdc.c": "14d0295ed17d8872b9f776ff58d6690a7bf9d0bb514b62bfcced49b87ebeb47f",
     "pd10-mt6620.c": "7662a8dca3f5cd3ac8e71db5776a4251a466a01771456239590ee466df336b19",
     "pd10-mt6620.h": "2a2a7d3608debe04de61c439c3e2a56d6ca7087bef99e18192fc5044ab980c2b",
     "pd10-sysirq.c": "b504933d6af864f8520d21a515ac5fc86358c4335f68aac72b29e5bd77dfdd1a",
     "pd10-uart.c": "60e8879147dc0c6332305cb7246455cc614fbb993ae1a900176349cf7ff0d57c",
     "pd10.c": "e83fb312432a6fe8bf61362b2764c0e1e5713268734a855b32fe91a9c66297db"
   },
-  "production_port_sha256": "0d844413826ee534a625c9e11721e9c04d7ca7fce76029f519e9b79548d0ea83",
-  "firmware_transport_test": {
-    "bytes": 159280,
-    "chunks": 78,
-    "payload": "explicitly synthetic",
-    "execution_of_firmware": false
+  "production_source_sha256": {
+    "current/payload/module/pd10-msdc-pio.c": "6ad50b8cafa44132b07ca3c114f03cf1686bd43a0167d632708034c2ab942431",
+    "current/payload/network/wifi-service.sh": "ccfd4fbbb50d4f8c821d4bf39180c06ac3bbbabe88cb2ef79e3dea4fe52f9f30",
+    "current/payload/init": "d675264c5d08be32a6c0ad3205640dda89b49fac71640a52038a72c4019f6f4e"
   },
-  "local_constraints": [
-    "Complete QEMU tree/toolchain and ARM cross compiler unavailable for this local run",
-    "AF_UNIX sockets denied; native process pipes are available",
-    "LeakSanitizer disabled under ptrace; ASAN and UBSAN executed for the listed tests"
-  ],
-  "historical_evidence_not_a_new_r4_result": {
-    "github_actions_run_3": {
-      "url": "https://github.com/rocky57/Mtk/actions/runs/48740391184",
-      "commit": "80d5660c3c39ee50de91156f03b997b6e829ad24",
-      "workflow_result": "FAIL",
-      "evidence": "All 27 regular files from user-supplied PD10-QEMU-logs-3.zip reviewed",
-      "archive_sha256": "6fdc88f7626235b829df1773f4120100a98bb19995e339fcf05a3581e45ac18e",
-      "complete_QEMU_compilation": "PASS",
-      "compiled_QEMU_contract_tests": {
-        "result": "PASS",
-        "cases": 17,
-        "qtest_process_logs": "GLib timer assertion in all 7 process logs; corrected shutdown pending new actual run"
-      },
-      "qtest_runner_socket_process_fixtures": {
-        "result": "PASS",
-        "cases": 11,
-        "QEMU_executed": false
-      },
-      "linux_runner_process_fixtures": {
-        "result": "PASS",
-        "cases": 11,
-        "QEMU_executed": false
-      },
-      "ARM_kernel_build": "PASS",
-      "Linux_guest_boot": "OBSERVED: Linux, PID1, GPT, both driver bindings and 4 byte-checked O_DIRECT synthetic-media reads",
-      "host_boot_gate": "FAIL",
-      "missing_assertions": [
-        "PD10_LAB_PID1=READY"
-      ],
-      "confirmed_defect": "PID1 marker at linux-boot.log line 138 interleaves with printk before its newline; complete-line parser rejects it",
-      "QEMU_exit": 0,
-      "physical_hardware_validation": false
-    }
-  },
-  "delivery_revision": "pd10-qemu-r4a-termux",
-  "reported_external_result": {
-    "environment": "Termux / Clang, user supplied transcript",
-    "MT6620_protocol_real_C": "15 groups PASS",
-    "vendor_fixture_setup": "FAIL before tests: DBGLOG erased the only read of variable i; r4a corrects the test harness",
-    "commit_and_push": "Not reached by the r4 updater"
-  }
+  "report": "../../docs/RUNTIME-REVIEW-v32.6-r2.md"
 }
