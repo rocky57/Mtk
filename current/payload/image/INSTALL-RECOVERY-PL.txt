@@ -9,3 +9,11 @@ Nie uzywaj starej kolumny EMMC_USER ani nie zgaduj stalego przesuniecia.
 Nie uzywaj Format All ani Firmware Upgrade.
 Przed zapisem zachowaj kopie poprzedniego Recovery. Start w trybie Recovery.
 CI weryfikuje budowe i format; nie potwierdza dzialania sprzetu.
+
+Runtime tej aktualizacji: v32.6-r3 (sprawdz RUNTIME_REVISION w logu USB).
+JPG/JPEG/PNG umiesc bezposrednio w folderze TabletOS-photos na karcie FAT.
+MP3 umiesc w TabletOS-music (albo w dotychczasowym Music/TabletOS-audio).
+Po kopiowaniu wysun dysk na komputerze, by wznowic lokalny odczyt mediow.
+W HOME wybierz MODE: DAY i SHOW, aby sprawdzic zdjecie takze w godzinach nocnych.
+MP3 bez urzadzenia ALSA pozostaje tylko dekodowaniem; tor glosnika wymaga
+zweryfikowanego aktywnego profilu audio. Sam test DMA nie oznacza dzwieku.

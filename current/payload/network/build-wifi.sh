@@ -4,6 +4,10 @@
 set -Eeuo pipefail
 [[ $# == 1 ]] || { echo 'Usage: build-wifi.sh OUTPUT_DIRECTORY' >&2; exit 2; }
 out=$(mkdir -p "$1" && cd "$1" && pwd -P)
+tools=$(cd -- "$(dirname -- "$0")" && pwd -P)
+# Docker keeps these two source files together in a small test-only directory.
+[[ -f "$tools/test-wpa-config.py" ]] || tools=/tmp/pd10-wifi-tests
+[[ -f "$tools/test-wpa-config.py" && -f "$tools/wifi-service.sh" ]] || { echo 'Missing WPA runtime/parser test sources' >&2; exit 1; }
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
 apt-get source wpa
@@ -29,6 +33,9 @@ cat >> .config <<'CONF'
 CFLAGS += -Os -ffunction-sections -fdata-sections
 LDFLAGS += -static -Wl,--gc-sections
 CONF
+# Compile the real parser with the same options before publishing the ARM
+# binaries. A custom host main calls wpa_config_read; no radio/socket is used.
+python3 "$tools/test-wpa-config.py" --source "$PWD" --jobs "${JOBS:-4}"
 make -j"${JOBS:-4}" CC=arm-linux-gnueabihf-gcc wpa_supplicant wpa_cli
 for f in wpa_supplicant wpa_cli; do
  arm-linux-gnueabihf-strip "$f"

@@ -36,7 +36,7 @@ if [[ ${1:-} == --repair-boot ]]; then
  exit 2
 fi
 if [[ ${1:-} == --self-test ]]; then
- python3 "$payload/radio/test-stp-runtime.py"; python3 "$payload/radio/test-failure-snapshot.py"; python3 "$payload/radio/test-live-diagnostics.py"; python3 "$payload/network/mt6620/test-connect.py"; python3 "$payload/network/mt6620/test-tx-buffer.py"; python3 "$payload/storage/test-msdc-protocol.py"; python3 "$payload/gpu/test-driver-status.py"; python3 "$payload/gpu/check-driver-manifest.py"; python3 "$payload/emmc/test-extract-mode.py"; python3 "$payload/cache/test-cache.py"; python3 "$payload/storage/test-storage.py"; python3 "$payload/emmc/test-log-regression.py"; python3 "$payload/emmc/test-emmc.py"; sh -n "$payload/emmc/init"; python3 "$payload/image/test-image.py"; python3 "$payload/image/test-recovery-mode.py"; python3 "$payload/test.py"; python3 "$payload/network/test-wlan-toolchain.py"; python3 "$payload/native/test-resolve-audio.py"; bash -n "$payload/rebuild.sh"; sh -n "$payload/init"; sh -n "$payload/usb-storage.sh"; sh -n "$payload/media-worker.sh"; bash -n "$payload/Capture-PD10-Stock-FullPort.sh"; bash -n "$payload/network/build-wifi.sh"; bash -n "$payload/network/kernel-network.sh"; sh -n "$payload/network/wifi-service.sh"; sh -n "$payload/network/dhcp-event.sh"
+ python3 "$payload/radio/test-stp-runtime.py"; python3 "$payload/radio/test-failure-snapshot.py"; python3 "$payload/radio/test-live-diagnostics.py"; python3 "$payload/network/mt6620/test-connect.py"; python3 "$payload/network/mt6620/test-tx-buffer.py"; python3 "$payload/network/mt6620/test-keys.py"; python3 "$payload/storage/test-msdc-protocol.py"; python3 "$payload/gpu/test-driver-status.py"; python3 "$payload/gpu/check-driver-manifest.py"; python3 "$payload/emmc/test-extract-mode.py"; python3 "$payload/cache/test-cache.py"; python3 "$payload/storage/test-storage.py"; python3 "$payload/emmc/test-log-regression.py"; python3 "$payload/emmc/test-emmc.py"; sh -n "$payload/emmc/init"; python3 "$payload/image/test-image.py"; python3 "$payload/image/test-recovery-mode.py"; python3 "$payload/test.py"; python3 "$payload/network/test-wlan-toolchain.py"; python3 "$payload/native/test-resolve-audio.py"; bash -n "$payload/rebuild.sh"; sh -n "$payload/init"; sh -n "$payload/usb-storage.sh"; sh -n "$payload/media-worker.sh"; bash -n "$payload/Capture-PD10-Stock-FullPort.sh"; bash -n "$payload/network/build-wifi.sh"; bash -n "$payload/network/kernel-network.sh"; sh -n "$payload/network/wifi-service.sh"; sh -n "$payload/network/dhcp-event.sh"
  bash -n "$payload/native/Capture-Active-Audio.sh"; python3 "$payload/network/mt6620/test-port.py"; python3 "$payload/network/test-kconfig.py"
  python3 - "$tmp" <<'PD10_LOCK_TEST'
 import os, pathlib, subprocess, sys
@@ -162,8 +162,16 @@ fi
 printf '[PD10] 3/4: prepare or reuse existing Podman toolchain\n'
 python3 "$p/network/test-wlan-toolchain.py"
 if ! command -v podman >/dev/null; then sudo pacman -S --needed podman; fi
+# Preserve stable image tags and the original v30.11 CI cache identity. An old
+# local tag must still be rebuilt when its actual toolchain features differ.
+pd10_image_has_revision() {
+ local tag=$1 label=$2 expected=$3 actual
+ podman image exists "$tag" || return 1
+ actual=$(podman image inspect --format "{{ index .Config.Labels \"$label\" }}" "$tag") || return 1
+ [[ "$actual" == "$expected" ]]
+}
 image=localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3
-if ! podman image exists "$image"; then
+if ! pd10_image_has_revision "$image" org.tabletos.pd10.media-revision 4; then
  toolchain_log="$work/build-v31.2-unified-toolchain.log"
  if ! podman build -t "$image" -f "$payload/Dockerfile" "$payload" 2>&1 | tee "$toolchain_log"; then
   echo "Toolchain build failed; send $toolchain_log. Prior published images retained." >&2
@@ -173,7 +181,7 @@ fi
 if [[ "$wlan" == 1 ]]; then
  echo 'Mandatory WLAN userspace and native MT6620 source build enabled.' 
  wlan_image=localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3-wlan-v3
- if ! podman image exists "$wlan_image"; then
+ if ! pd10_image_has_revision "$wlan_image" org.tabletos.pd10.wlan-revision 4; then
   if ! podman build --pull=never -t "$wlan_image" -f "$payload/Dockerfile.wlan" "$payload" 2>&1 | tee "$work/build-v31.2-unified-wlan-toolchain.log"; then
    echo 'Required WLAN toolchain failed. No prior image changed.' >&2; exit 1
   fi

@@ -1,6 +1,8 @@
 #!/bin/busybox sh
 # Runs only while storage-owner has mounted SD read-only. No card writes.
 BB=/bin/busybox
+MEDIA=/bin/pd10-media
+PCM=/dev/snd/pcmC0D0p
 LOG=/run/pd10
 SLIDES=$LOG/slides
 ROOT=/mnt/logcard
@@ -36,87 +38,147 @@ stop_audio() {
  fi
 }
 trap 'stop_active; stop_audio; exit 0' TERM INT
-status 'Searching SD media'
-# Bound work per scan; only root, conventional folders and prior photo folder.
-# Shell globs preserve spaces and cannot execute names; no recursive walk.
-scanned=0
-for pattern in "$ROOT" "$ROOT/Music" "$ROOT/TabletOS-audio"; do
- [ -d "$pattern" ] || continue
- for f in "$pattern"/*.[mM][pP]3; do
-  [ ! -e "$stopfile" ] || exit 0
-  [ -f "$f" ] || continue
-  [ "$scanned" -lt 128 ] || break 2
-  scanned=$((scanned+1))
-  printf '%s\n' "$f" >> "$LOG/audio-list.tmp"
+# Status files contain bounded state, never file paths or card contents.
+photo_status() { printf '%s\n' "$*" > "$LOG/photo-status.tmp"; $BB mv -f "$LOG/photo-status.tmp" "$LOG/photo-status.txt"; }
+photo_state() {
+ frame=0; [ ! -f "$SLIDES/current.ppm" ] || frame=1
+ printf 'WORKER=%s SEEN=%s DECODED=%s FAILED=%s FRAME=%s FORMAT=%s LAST_ERROR=%s\n' \
+  "$1" "$photo_seen" "$photo_decoded" "$photo_failed" "$frame" "$photo_format" "$photo_error" > "$LOG/photo-state.tmp"
+ $BB mv -f "$LOG/photo-state.tmp" "$LOG/photo-state.txt"
+}
+audio_state() {
+ printf 'WORKER=%s FILES=%s DECODE=%s PCM=%s\n' "$1" "$audio_files" "$audio_decode" "$audio_pcm" > "$LOG/audio-state.tmp"
+ $BB mv -f "$LOG/audio-state.tmp" "$LOG/audio-state.txt"
+}
+media_name_ok() {
+ [ -f "$1" ] && [ ! -L "$1" ] && [ "${#1}" -lt 1024 ] || return 1
+ # Lists are newline-delimited. Reject a name that cannot be represented.
+ case "$1" in *'
+'*) return 1;; esac
+}
+scan_audio() {
+ audio_files=0; : > "$LOG/audio-list.tmp"
+ for pattern in "$ROOT" "$ROOT/Music" "$ROOT/TabletOS-audio" "$ROOT/TabletOS-music"; do
+  [ -d "$pattern" ] || continue
+  for f in "$pattern"/*.[mM][pP]3; do
+   [ ! -e "$stopfile" ] || return 125
+   media_name_ok "$f" || continue
+   [ "$audio_files" -lt 128 ] || break 2
+   audio_files=$((audio_files+1)); printf '%s\n' "$f" >> "$LOG/audio-list.tmp"
+  done
  done
-done
-# FAT names cannot contain newline; reject non-absolute / overlong names anyway.
-[ -f "$LOG/audio-list.tmp" ] || : > "$LOG/audio-list.tmp"
-$BB head -n 128 "$LOG/audio-list.tmp" > "$LOG/audio-list.txt"
-$BB rm -f "$LOG/audio-list.tmp"
-if [ -s "$LOG/audio-list.txt" ]; then
- status 'Local MP3 ready - tap PLAY'
- first=$($BB head -n1 "$LOG/audio-list.txt")
- if run_media 35 /bin/pd10-media mp3-test "$first" > "$LOG/audio-decode.txt" 2>&1; then
-  status 'MP3 decoded - tap PLAY'
- else status 'MP3 decode failed / timeout'; fi
-else status 'No MP3 files on SD'; fi
-[ ! -e "$stopfile" ] || exit 0
-# Playback sub-worker is a separate process, so slide decoding never blocks it.
+ $BB mv -f "$LOG/audio-list.tmp" "$LOG/audio-list.txt"
+}
+# Run a single real decoder; failed and cancelled files never replace the last
+# complete RAM frame. A corrupt file is skipped so later good files still show.
+try_photo() {
+ src=$1; photo_seen=$((photo_seen+1)); photo_status 'Loading photo from SD'; photo_state DECODING
+ $BB rm -f "$SLIDES/pending.ppm"
+ run_media 90 "$MEDIA" photo "$src" "$SLIDES/pending.ppm" > "$LOG/photo-copy.tmp" 2>&1
+ photo_rc=$?
+ $BB head -c 4096 "$LOG/photo-copy.tmp" > "$LOG/photo-copy.txt"
+ $BB rm -f "$LOG/photo-copy.tmp"
+ if [ -e "$stopfile" ] || [ "$photo_rc" = 125 ]; then
+  $BB rm -f "$SLIDES/pending.ppm"; photo_error=cancelled; photo_state PAUSED; return 125
+ fi
+ if [ "$photo_rc" = 0 ] && [ -f "$SLIDES/pending.ppm" ] && [ "$($BB stat -c %s "$SLIDES/pending.ppm")" = 1843216 ]; then
+  if $BB mv -f "$SLIDES/pending.ppm" "$SLIDES/current.ppm"; then
+   photo_decoded=$((photo_decoded+1)); photo_error=none
+   photo_format=$($BB awk '/^PHOTO FORMAT=(JPEG|PNG|PPM) / {split($2,a,"=");print a[2];exit}' "$LOG/photo-copy.txt")
+   case "$photo_format" in JPEG|PNG|PPM) ;; *) photo_format=unknown;; esac
+   photo_status "Photo ready ($photo_format)"; photo_state READY; return 0
+  fi
+  photo_error=publish
+ else
+  case "$photo_rc" in 124) photo_error=timeout;; *) photo_error=decode;; esac
+ fi
+ $BB rm -f "$SLIDES/pending.ppm"; photo_failed=$((photo_failed+1)); photo_state SKIPPED
+ photo_status "Photo skipped ($photo_error)"; return 1
+}
 audio_loop() {
- idx=1; playing=0; ap='';
- trap 'if [ -n "$ap" ]; then kill -TERM "$ap" 2>/dev/null || :; wait "$ap" 2>/dev/null || :; fi; exit 0' TERM INT
+ idx=1; playing=0; ap=''; active_pid=''; audio_files=0; audio_decode=none; audio_pcm=missing
+ trap 'stop_active; if [ -n "$ap" ]; then kill -TERM "$ap" 2>/dev/null || :; wait "$ap" 2>/dev/null || :; fi; audio_state PAUSED; exit 0' TERM INT
+ status 'Searching SD media'; audio_state SCANNING
+ scan_audio || { audio_state PAUSED; return; }
+ [ ! -c "$PCM" ] || audio_pcm=present
+ if [ "$audio_files" -gt 0 ]; then
+  first=$($BB head -n1 "$LOG/audio-list.txt")
+  status 'Checking MP3 decoder'; audio_state DECODING
+  if run_media 35 "$MEDIA" mp3-test "$first" > "$LOG/audio-decode.txt" 2>&1; then
+   audio_decode=pass
+   if [ "$audio_pcm" = present ]; then status 'MP3 decoded - tap PLAY'; else status 'MP3 ready / no ALSA output'; fi
+  else
+   probe_rc=$?
+   case "$probe_rc" in
+    125|130) audio_decode=cancelled; status 'SD media paused'; audio_state PAUSED; return 0;;
+    124) audio_decode=timeout; status 'MP3 decode timeout';;
+    *) audio_decode=failed; status 'MP3 decode failed';;
+   esac
+  fi
+ else status 'No MP3 files on SD'; fi
+ audio_state READY
  while [ ! -e "$stopfile" ]; do
   if [ -e "$LOG/audio-toggle" ]; then
    $BB rm -f "$LOG/audio-toggle"
-   if [ "$playing" = 1 ]; then playing=0; if [ -n "$ap" ]; then kill -TERM "$ap" 2>/dev/null || :; wait "$ap" 2>/dev/null || :; ap=''; fi; status 'Local audio stopped'
+   if [ "$playing" = 1 ]; then playing=0; if [ -n "$ap" ]; then kill -TERM "$ap" 2>/dev/null || :; wait "$ap" 2>/dev/null || :; ap=''; fi; status 'Local audio stopped'; audio_state STOPPED
    else playing=1; fi
   fi
   if [ -e "$LOG/audio-next" ]; then
-   $BB rm -f "$LOG/audio-next"; idx=$((idx+1));
+   $BB rm -f "$LOG/audio-next"; idx=$((idx+1))
    if [ -n "$ap" ]; then kill -TERM "$ap" 2>/dev/null || :; wait "$ap" 2>/dev/null || :; ap=''; fi
   fi
   if [ -n "$ap" ] && ! kill -0 "$ap" 2>/dev/null; then
    wait "$ap"; rc=$?; ap=''
-   if [ "$rc" = 0 ]; then idx=$((idx+1)); else playing=0; status "Audio unavailable (PCM error $rc)"; fi
+   if [ "$rc" = 0 ]; then idx=$((idx+1)); else playing=0; status "Audio unavailable (PCM error $rc)"; audio_state FAILED; fi
   fi
   if [ "$playing" = 1 ] && [ -z "$ap" ]; then
    f=$($BB sed -n "${idx}p" "$LOG/audio-list.txt")
    if [ -z "$f" ]; then idx=1; f=$($BB sed -n '1p' "$LOG/audio-list.txt"); fi
-   if [ -z "$f" ] || [ ! -f "$f" ]; then status 'No MP3 files on SD'; playing=0
-   elif [ ! -c /dev/snd/pcmC0D0p ]; then status 'MP3 ready / no ALSA output'; playing=0
-   else status "Playing: ${f##*/}"; /bin/pd10-media mp3-play "$f" > "$LOG/audio-play.txt" 2>&1 & ap=$!; fi
+   if [ -z "$f" ] || ! media_name_ok "$f"; then status 'No MP3 files on SD'; playing=0
+   elif [ ! -c "$PCM" ]; then audio_pcm=missing; status 'MP3 ready / no ALSA output'; playing=0; audio_state NO_PCM
+   else audio_pcm=present; status 'Submitting MP3 to ALSA'; audio_state PLAYING; "$MEDIA" mp3-play "$f" > "$LOG/audio-play.txt" 2>&1 & ap=$!; fi
   fi
   $BB sleep 1
  done
  if [ -n "$ap" ]; then kill -TERM "$ap" 2>/dev/null || :; wait "$ap" 2>/dev/null || :; fi
+ audio_state PAUSED
 }
-audio_loop & playpid=$!
-while [ ! -e "$stopfile" ]; do
- shown=0; seen=0
- for dir in "$ROOT" "$ROOT/DCIM" "$ROOT/Pictures" "$ROOT/TabletOS-photos"; do
-  [ -d "$dir" ] || continue
-  for src in "$dir"/*.[jJ][pP][gG] "$dir"/*.[jJ][pP][eE][gG] "$dir"/*.ppm; do
-   [ ! -e "$stopfile" ] || break 2
-   [ -f "$src" ] || continue
-   seen=$((seen+1)); [ "$seen" -le 128 ] || break 2
-   $BB rm -f "$SLIDES/pending.ppm"
-   case "$src" in
-    *.ppm) if [ "$($BB stat -c %s "$src")" = 1843216 ]; then run_media 60 $BB dd if="$src" of="$SLIDES/pending.ppm" bs=4096 count=451 2>> "$LOG/photo-copy.txt"; fi;;
-    *) run_media 90 /bin/pd10-media jpeg "$src" "$SLIDES/pending.ppm" 2>> "$LOG/photo-copy.txt";;
-   esac
-   [ ! -e "$stopfile" ] || break 2
-   if [ -f "$SLIDES/pending.ppm" ] && [ "$($BB stat -c %s "$SLIDES/pending.ppm")" = 1843216 ]; then
-    $BB mv -f "$SLIDES/pending.ppm" "$SLIDES/current.ppm"; shown=1
-    for tick in $($BB seq 1 30); do
-     [ ! -e "$stopfile" ] || break 3
-     if [ -e "$LOG/photo-next" ]; then $BB rm -f "$LOG/photo-next"; break; fi
-     $BB sleep 1
-    done
-   else $BB rm -f "$SLIDES/pending.ppm"; fi
+main() {
+ $BB mkdir -p "$SLIDES"
+ photo_seen=0; photo_decoded=0; photo_failed=0; photo_format=none; photo_error=none
+ photo_status 'Searching SD photos'; photo_state SCANNING
+ # MP3 probing must not delay the first photo by up to 35 seconds.
+ audio_loop & playpid=$!
+ while [ ! -e "$stopfile" ]; do
+  shown=0; photo_seen=0; photo_decoded=0; photo_failed=0; photo_error=none
+  for dir in "$ROOT" "$ROOT/DCIM" "$ROOT/DCIM/Camera" "$ROOT/Pictures" "$ROOT/TabletOS-photos"; do
+   [ -d "$dir" ] || continue
+   for src in "$dir"/*.[jJ][pP][gG] "$dir"/*.[jJ][pP][eE][gG] "$dir"/*.[pP][nN][gG] "$dir"/*.[pP][pP][mM]; do
+    [ ! -e "$stopfile" ] || break 2
+    media_name_ok "$src" || continue
+    [ "$photo_seen" -lt 128 ] || break 2
+    if try_photo "$src"; then
+     shown=1; tick=0
+     while [ "$tick" -lt 30 ]; do
+      [ ! -e "$stopfile" ] || break 3
+      if [ -e "$LOG/photo-next" ]; then $BB rm -f "$LOG/photo-next"; break; fi
+      tick=$((tick+1)); $BB sleep 1
+     done
+    fi
+   done
   done
+  if [ "$shown" = 0 ]; then
+   if [ "$photo_seen" = 0 ]; then photo_status 'No JPG / PNG / PPM files on SD'; photo_state EMPTY
+   else photo_status 'Photos could not be decoded'; photo_state FAILED; fi
+   $BB sleep 3
+  fi
  done
- [ "$shown" = 1 ] || $BB sleep 3
-done
-# No process reading SD may survive the ownership handover.
-wait "$playpid" 2>/dev/null || :; playpid=''
+ photo_state PAUSED; photo_status 'SD media paused; last photo kept in RAM'
+ # No process reading SD may survive the ownership handover.
+ wait "$playpid" 2>/dev/null || :; playpid=''
+}
+case "${1:-}" in
+ --library) ;;
+ '') main;;
+ *) exit 2;;
+esac

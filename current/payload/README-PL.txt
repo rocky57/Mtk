@@ -1,4 +1,21 @@
-TabletOS Nano / PD10 MT6575 — v32.6
+TabletOS Nano / PD10 MT6575 — v32.6-r3
+
+Zmiany runtime r3: zgodna konfiguracja WPA, poprawione operacje kluczy MT6620,
+powrót mediów po wysunięciu karty na PC, JPG z orientacją EXIF, PNG,
+wybór AUTO / DAY / NIGHT i dokładny stan zdjęć oraz odtwarzacza MP3.
+Pełny raport: docs/RUNTIME-REVIEW-v32.6-r3.md w repozytorium Mtk.
+
+Zdjęcia JPG/JPEG/PNG: folder TabletOS-photos w głównym katalogu karty FAT.
+Muzyka MP3: folder TabletOS-music; pozostają też Music i TabletOS-audio.
+Pliki umieść bezpośrednio w tych folderach. Nie trzeba konwertować JPG do PPM.
+Po kopiowaniu przez USB wysuń dysk na PC, aby tablet wznowił lokalny odczyt.
+Marker PD10-LOG.OK ze znaną treścią PD10-LOG-CARD zezwala na eksport RW;
+sam lokalny odczyt zdjęć nie wymaga markera. Nie montuj karty RW równolegle.
+Obraz Recovery ma ustawienia w RAM, więc wybór trybu nie jest trwały po restarcie.
+
+MP3: wykrycie i dekodowanie pliku nie oznacza jeszcze dźwięku z głośnika.
+Bez zweryfikowanego aktywnego profilu audio build używa diagnostycznego DMA,
+nie udostępniając urządzenia ALSA. UI i raport pokazują ten brak jawnie.
 
 Bieżące zmiany: CHANGES-v32.6.txt. Zakres sterowników: PD10-PORT-STATUS.txt.
 To kandydat źródłowy z testami hosta, bez potwierdzenia na PD10.

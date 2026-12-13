@@ -66,6 +66,8 @@ mounted=0
 mounted_dev=''
 card=''
 marked=0
+local_after_eject=0
+attached_confirmed=0
 storage_status() {
  previous_stage=$($BB cat "$LOG/sd-stage.txt" 2>/dev/null) || previous_stage=''
  [ "$previous_stage" != "$*" ] || return 0
@@ -74,6 +76,11 @@ storage_status() {
  $BB tail -n 40 "$LOG/sd-timing.txt" > "$LOG/sd-timing.tmp" && $BB mv "$LOG/sd-timing.tmp" "$LOG/sd-timing.txt"
 }
 audio_status() { printf '%s\n' "$*" > "$LOG/audio-status.tmp"; $BB mv -f "$LOG/audio-status.tmp" "$LOG/audio-status.txt"; }
+photo_status() { printf '%s\n' "$*" > "$LOG/photo-status.tmp"; $BB mv -f "$LOG/photo-status.tmp" "$LOG/photo-status.txt"; }
+# Successful host ejection leaves the gadget configured with an empty LUN.
+# That is a local-media session until physical unplug/replug. An attach failure
+# alone never authorizes local reads while the PC is still requesting storage.
+local_media_allowed() { [ "$1" != configured ] || [ "$2" = 1 ]; }
 lock_writes() { printf '0\n' > "$PARAM" && gate_locked; }
 # Only this process controls mounts and the LUN. No concurrent local FAT
 # mount while host has a writable LUN. Keep the CID gate fail-closed.
@@ -248,25 +255,30 @@ main() {
    case "$link" in *'READY=1 VBUS=0 '*|*'READY=1 VBUS=1 '*|*'READY=1 VBUS=2 '*) [ "$state" = 'not attached' ] && disconnected=1;; esac
    if [ -z "$current" ] || [ "$id" != "$attached" ] || [ "$disconnected" = 1 ]; then
     if ! reclaim; then msg 'eject pending; do not remove card'; $BB sleep 3; continue; fi
-    msg 'SD reclaimed; local media RO'; attached=''
+    local_after_eject=0
+    if [ "$attached_confirmed" = 1 ] && [ -z "$current" ] && [ "$id" = "$attached" ] && [ "$disconnected" = 0 ]; then local_after_eject=1; fi
+    msg 'SD reclaimed; local media RO'; attached=''; attached_confirmed=0
     [ "$disconnected" = 0 ] || tried=''
    else $BB sleep 2; continue; fi
   fi
   if [ "$id" != "$card" ]; then
    stop_local || { $BB sleep 2; continue; }
    lock_writes || return 1
-   card=$id; marked=0; tried=''
+   card=$id; marked=0; tried=''; local_after_eject=0; attached_confirmed=0
    $BB rm -f "$SLIDES/current.ppm" "$SLIDES/pending.ppm"
   fi
-  [ -n "$card" ] || { storage_status 'NO SD CARD'; audio_status 'No SD card'; $BB sleep 2; continue; }
+  [ -n "$card" ] || { storage_status 'NO SD CARD'; audio_status 'No SD card'; photo_status 'No SD card'; $BB sleep 2; continue; }
   if [ "$state" = 'not attached' ]; then
    link=$($BB cat /sys/bus/platform/devices/c1210000.usb/usb_link 2>/dev/null)
-   case "$link" in *'READY=1 VBUS=0 '*|*'READY=1 VBUS=1 '*|*'READY=1 VBUS=2 '*) tried='';; esac
+   case "$link" in *'READY=1 VBUS=0 '*|*'READY=1 VBUS=1 '*|*'READY=1 VBUS=2 '*) tried=''; local_after_eject=0; attached_confirmed=0;; esac
   fi
   # PC ownership has priority. No media scan is started before export.
   # Probe the RW marker briefly only when no previous local mount exists.
   # A non-FAT or slow filesystem can still be exported read-only.
   if [ "$mass" = 1 ] && [ "$state" = configured ] && [ "$tried" != "$card" ]; then
+   # A previous eject session cannot authorize local scans after a later
+   # failed export. Pending cleanup is not a confirmed PC attachment either.
+   local_after_eject=0; attached_confirmed=0
    storage_status 'PC REQUEST / HANDOVER'
    if [ "$mounted" = 0 ]; then marked=0; mount_local "$card" 4 || :; fi
    # For RW, require exact legacy opt-in marker on this dedicated FAT card.
@@ -274,15 +286,16 @@ main() {
    stop_local || { $BB sleep 2; continue; }
    tried=$card
    if attach "$card" "$mode"; then
-    attached=$card; msg "SD $mode exported: /dev/${card%% *} (host mount not verified)"
+    attached=$card; attached_confirmed=1; msg "SD $mode exported: /dev/${card%% *} (host mount not verified)"
     storage_status "PC OWNER / $mode"; audio_status 'Eject SD on PC for local media'
+    photo_status 'Eject SD on PC to load photos; RAM photo retained'
    else
     # An attach failure may have opened a LUN. Do not mount locally until
     # it is definitely empty and the write gate is locked again.
     attached=$card
     if reclaim; then attached=''; msg 'SD export failed; ACM retained'; else msg 'SD export cleanup pending'; fi
    fi
-  elif [ "$mass" = 1 ] && [ "$state" = configured ]; then
+  elif [ "$mass" = 1 ] && ! local_media_allowed "$state" "$local_after_eject"; then
    # Do not restart media scans following a failed export while PC remains connected.
    storage_status 'PC WAIT / NO LOCAL SCAN'
   else

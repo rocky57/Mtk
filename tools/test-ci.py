@@ -32,3 +32,29 @@ with tempfile.TemporaryDirectory() as d:
  with bad.open('wb') as f:f.truncate(6291457)
  assert subprocess.run([sys.executable,str(r/'tools/verify-recovery.py'),str(bad),str(base)],capture_output=True).returncode
 print('PASS: CI routing, public build assets, true MTK header and single-file Recovery artifact fixture; corrupt/oversize image rejected')
+
+# Exercise the exact image-reuse predicate. A tag alone does not establish
+# that a previously cached toolchain includes PNG or the real WPA parser gate.
+wrapper=(r/'current/wrapper.sh.in').read_text()
+start=wrapper.index('pd10_image_has_revision() {\n')
+end=wrapper.index('\n}\n',start)+3
+predicate=wrapper[start:end]
+with tempfile.TemporaryDirectory() as td:
+ t=Path(td); helper=t/'image-policy.sh'
+ helper.write_text('''podman() {
+ case "$1 $2" in
+  'image exists') return "$PD10_IMAGE_EXISTS_STATUS";;
+  'image inspect')
+   [ "$PD10_IMAGE_INSPECT_STATUS" = 0 ] || return "$PD10_IMAGE_INSPECT_STATUS"
+   printf '%s\\n' "$PD10_IMAGE_LABEL";;
+  *) return 99;;
+ esac
+}
+'''+predicate+'\npd10_image_has_revision fixture org.tabletos.pd10.media-revision 4\n')
+ for exists,inspect,label,expected in [(0,0,'4',0),(0,0,'3',1),
+                                       (0,0,'',1),(0,1,'4',1),(1,0,'4',1)]:
+  env=dict(os.environ,PD10_IMAGE_EXISTS_STATUS=str(exists),
+           PD10_IMAGE_INSPECT_STATUS=str(inspect),PD10_IMAGE_LABEL=label)
+  result=subprocess.run(['bash',str(helper)],env=env,capture_output=True,text=True)
+  assert result.returncode==expected,(exists,inspect,label,result)
+print('PASS: actual toolchain reuse predicate rejects absent, outdated, unlabeled or unreadable cached images')

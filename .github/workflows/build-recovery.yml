@@ -37,7 +37,7 @@ jobs:
         run: |
           df -h /
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends podman squashfs-tools e2fsprogs build-essential python3 device-tree-compiler rsync cpio xz-utils file zstd
+          sudo apt-get install -y --no-install-recommends podman squashfs-tools e2fsprogs build-essential pkg-config libjpeg-dev libpng-dev libmpg123-dev python3 device-tree-compiler rsync cpio xz-utils file zstd
           podman info
           mkdir -p "$MTK_CI_ROOT/logs"
       - name: Assemble wrappers and validate source
@@ -70,7 +70,7 @@ jobs:
           path: |
             /home/runner/.cache/mtk-pd10-ci/images/media.*
             /home/runner/.cache/mtk-pd10-ci/images/wlan.*
-          key: mtk-images-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ci-images.sh', 'current/payload/Dockerfile*', 'current/payload/build-*.sh', 'current/payload/enable-debian-sources.sh', 'current/payload/media/**', 'current/payload/network/build-wifi.sh') }}
+          key: mtk-images-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ci-images.sh', 'current/payload/Dockerfile*', 'current/payload/build-*.sh', 'current/payload/enable-debian-sources.sh', 'current/payload/media/**', 'current/payload/network/build-wifi.sh', 'current/payload/network/wifi-service.sh', 'current/payload/network/test-wpa-config.py') }}
       - name: Prepare or load media and WLAN toolchains
         run: bash tools/ci-images.sh current
       - name: Save current toolchains immediately
@@ -103,9 +103,9 @@ jobs:
             /home/runner/.cache/mtk-pd10-ci/base/work/.pd10-recovery-cache-*
             /home/runner/.cache/mtk-pd10-ci/base/work/patch-v31.2-unified
             /home/runner/.cache/mtk-pd10-ci/base/work/.pd10-v32-baseline.config
-          key: mtk-recovery-v2-${{ steps.base-cache.outputs.cache-primary-key }}-${{ hashFiles('current/payload/Dockerfile*', 'current/payload/build-*.sh', 'current/payload/enable-debian-sources.sh', 'current/payload/media/**', 'current/payload/network/build-wifi.sh', 'tools/ci-images.sh') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: mtk-recovery-v2-${{ steps.base-cache.outputs.cache-primary-key }}-${{ hashFiles('current/payload/Dockerfile*', 'current/payload/build-*.sh', 'current/payload/enable-debian-sources.sh', 'current/payload/media/**', 'current/payload/network/build-wifi.sh', 'current/payload/network/wifi-service.sh', 'current/payload/network/test-wpa-config.py', 'tools/ci-images.sh') }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            mtk-recovery-v2-${{ steps.base-cache.outputs.cache-primary-key }}-${{ hashFiles('current/payload/Dockerfile*', 'current/payload/build-*.sh', 'current/payload/enable-debian-sources.sh', 'current/payload/media/**', 'current/payload/network/build-wifi.sh', 'tools/ci-images.sh') }}-
+            mtk-recovery-v2-${{ steps.base-cache.outputs.cache-primary-key }}-${{ hashFiles('current/payload/Dockerfile*', 'current/payload/build-*.sh', 'current/payload/enable-debian-sources.sh', 'current/payload/media/**', 'current/payload/network/build-wifi.sh', 'current/payload/network/wifi-service.sh', 'current/payload/network/test-wpa-config.py', 'tools/ci-images.sh') }}-
       - name: Incremental ARM build and verified single Recovery image
         id: build
         run: bash tools/ci-recovery.sh

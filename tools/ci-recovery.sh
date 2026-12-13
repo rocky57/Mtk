@@ -5,7 +5,7 @@ repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 root=${MTK_CI_ROOT:-$HOME/.cache/mtk-pd10-ci}
 work="$root/base/work"; out="$root/recovery-artifact"
 mkdir -p "$root/logs"; [[ -s "$root/base/READY" ]]
-export JOBS=${JOBS:-$(nproc)} PD10_AUDIO_NATIVE=0 PD10_IMAGE_MODE=recovery
+export JOBS=${JOBS:-$(nproc)} PD10_AUDIO_NATIVE=${PD10_AUDIO_NATIVE:-auto} PD10_IMAGE_MODE=recovery
 case ${PD10_RECOVERY_PROFILE:-current} in
  current)
   bash "$root/scripts/Patch-PD10-v32.6-unified-Manjaro.sh" "$work" 2>&1 | tee "$root/logs/recovery-build.log"

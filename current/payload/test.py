@@ -265,6 +265,8 @@ with tempfile.TemporaryDirectory() as td:
   subprocess.run(['cc','-std=c99','-O2','-Wall','-Wextra','-Werror',*flags,str(p/src),'-o',str(exe)],check=True)
   subprocess.run([str(exe)],check=True)
 subprocess.run(['python3',str(p/'native/test-audio-profile.py')],check=True)
+subprocess.run(['python3',str(p/'media/test-pcm-io.py')],check=True)
+subprocess.run(['python3',str(p/'media/test-media.py')],check=True)
 assert 'speaker_access=1' in i and 'wlan_runtime=1' in i and 'lab_load pd10-audio-native' in i
 assert '0xd1140000' in (p/'module/pd10-audio-native.c').read_text()
 print('PASS: native PCM and runtime SDIO integration wiring; native WLAN build is separately gated')

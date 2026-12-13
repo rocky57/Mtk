@@ -3,6 +3,12 @@
 import os, shlex, shutil, subprocess, tempfile
 from pathlib import Path
 p=Path(__file__).resolve().parents[1]
+bash=shutil.which('bash')
+assert bash, 'bash is required'
+header='#!'+os.path.abspath(bash)+'\n'
+build_source=(p/'network/build-wifi.sh').read_text()
+assert build_source.index('python3 \"$tools/test-wpa-config.py\"') < build_source.index('make -j')
+assert 'COPY network/test-wpa-config.py network/wifi-service.sh /tmp/pd10-wifi-tests/' in (p/'Dockerfile.wlan').read_text()
 run_lines=[s[4:] for s in (p/'Dockerfile.wlan').read_text().splitlines() if s.startswith('RUN ')]
 assert len(run_lines)==1
 run=run_lines[0]
@@ -19,10 +25,10 @@ for bad in (True, False):
   shutil.copyfile(p/'enable-debian-sources.sh',root/'tmp/pd10-enable-debian-sources.sh')
   # The apt and ARM-build commands are replaced by strict offline stubs.
   apt_stub=root/'bin/apt-get'
-  apt_stub.write_text('''#!/bin/bash\nset -euo pipefail\ngrep -qx 'Types: deb deb-src' "$TEST_APT"\ncase "$*" in 'update -qq'|'install -y --no-install-recommends libnl-3-dev:armhf libnl-genl-3-dev:armhf wireless-regdb') ;; *) exit 88;; esac\n''')
+  apt_stub.write_text(header+'''set -euo pipefail\ngrep -qx 'Types: deb deb-src' "$TEST_APT"\ncase "$*" in 'update -qq'|'install -y --no-install-recommends libnl-3-dev:armhf libnl-genl-3-dev:armhf wireless-regdb') ;; *) exit 88;; esac\n''')
   apt_stub.chmod(0o755)
   build=root/'tmp/pd10-build-wifi.sh'
-  build.write_text('''#!/bin/bash\nset -euo pipefail\n[[ $# == 1 && "$1" == "$TEST_OUT" ]]\nmkdir -p "$1"\ncd "$1"\nprintf 'fixture only\\n' > wpa_supplicant\nsha256sum wpa_supplicant > SHA256SUMS-wifi\n''')
+  build.write_text(header+'''set -euo pipefail\n[[ $# == 1 && "$1" == "$TEST_OUT" ]]\nmkdir -p "$1"\ncd "$1"\nprintf 'fixture only\\n' > wpa_supplicant\nsha256sum wpa_supplicant > SHA256SUMS-wifi\n''')
   for name in ('regulatory.db','regulatory.db.p7s'):
    (root/'lib/firmware'/name).write_text('fixture '+name)
   (root/'var/lib/apt/lists/fixture').touch()

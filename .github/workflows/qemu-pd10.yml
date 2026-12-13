@@ -50,7 +50,7 @@ jobs:
       - name: Install host and ARM build dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends build-essential clang git python3 python3-venv ninja-build pkg-config libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev gcc-arm-linux-gnueabihf libc6-dev-armhf-cross bison flex bc libelf-dev libssl-dev device-tree-compiler ccache
+          sudo apt-get install -y --no-install-recommends build-essential libjpeg-dev libpng-dev libmpg123-dev clang git python3 python3-venv ninja-build pkg-config libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev gcc-arm-linux-gnueabihf libc6-dev-armhf-cross bison flex bc libelf-dev libssl-dev device-tree-compiler ccache
           mkdir -p "$PD10_LAB_ROOT/logs" "$PD10_LAB_ROOT/out"
       - name: Source and fixture preflight
         run: |
@@ -58,6 +58,10 @@ jobs:
           python3 emulation/qemu/check-source.py 2>&1 | tee "$PD10_LAB_ROOT/logs/preflight.log"
           python3 current/payload/storage/test-msdc-protocol.py 2>&1 | tee "$PD10_LAB_ROOT/logs/production-msdc-protocol.log"
           python3 current/payload/network/test-network.py 2>&1 | tee "$PD10_LAB_ROOT/logs/production-wifi-service.log"
+          python3 current/payload/network/mt6620/test-keys.py 2>&1 | tee "$PD10_LAB_ROOT/logs/production-wifi-keys.log"
+          python3 current/payload/storage/test-storage.py 2>&1 | tee "$PD10_LAB_ROOT/logs/storage-media-ownership.log"
+          python3 current/payload/media/test-media.py 2>&1 | tee "$PD10_LAB_ROOT/logs/photo-media.log"
+          python3 current/payload/media/test-pcm-io.py 2>&1 | tee "$PD10_LAB_ROOT/logs/pcm-playback.log"
           python3 current/payload/radio/test-live-diagnostics.py 2>&1 | tee "$PD10_LAB_ROOT/logs/runtime-diagnostics.log"
           python3 emulation/qemu/tests/test-qtest-runner.py 2>&1 | tee "$PD10_LAB_ROOT/logs/qtest-runner-tests.log"
           python3 emulation/qemu/tests/test-gpt-host.py 2>&1 | tee "$PD10_LAB_ROOT/logs/gpt-host.log"
@@ -68,11 +72,14 @@ jobs:
           python3 emulation/qemu/tests/test-wifi-scenarios-host.py --sanitize 2>&1 | tee "$PD10_LAB_ROOT/logs/wifi-scenarios-host.log"
           python3 emulation/qemu/guest/test-runner.py 2>&1 | tee "$PD10_LAB_ROOT/logs/runner-tests.log"
           python3 emulation/qemu/guest/test-sdio-client.py 2>&1 | tee "$PD10_LAB_ROOT/logs/sdio-client-tests.log"
-      - name: Test vendor functions with Clang as well as GCC
+      - name: Test vendor functions and media with Clang as well as GCC
         run: |
           set -o pipefail
           clang --version | tee "$PD10_LAB_ROOT/logs/clang-version.log"
           HOSTCC=clang python3 emulation/qemu/tests/test-wifi-vendor.py 2>&1 | tee "$PD10_LAB_ROOT/logs/wifi-vendor-clang.log"
+          HOSTCC=clang python3 current/payload/network/mt6620/test-keys.py 2>&1 | tee "$PD10_LAB_ROOT/logs/wifi-keys-clang.log"
+          CC=clang HOSTCC=clang python3 current/payload/media/test-media.py 2>&1 | tee "$PD10_LAB_ROOT/logs/photo-media-clang.log"
+          CC=clang HOSTCC=clang python3 current/payload/media/test-pcm-io.py 2>&1 | tee "$PD10_LAB_ROOT/logs/pcm-playback-clang.log"
       - name: Restore compiler cache
         id: compiler-cache
         uses: actions/cache/restore@v4

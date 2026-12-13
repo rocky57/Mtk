@@ -17,6 +17,8 @@ with tempfile.TemporaryDirectory() as td:
         rows = dict(row.split('=', 1) for row in result.stdout.splitlines())
         assert rows['GPU_3D_TEST'] == 'NOT_RUN'
         assert 'PASS' not in rows['GPU_3D']
+        assert rows['AUDIO_OUTPUT_TEST'] == 'NOT_RUN'
+        assert 'PASS' not in rows['AUDIO_OUTPUT']
         return rows
 
     def char(path):
@@ -37,6 +39,46 @@ with tempfile.TemporaryDirectory() as td:
                   'BT_HCI_REQUESTED']:
         assert rows[field] == 'UNAVAILABLE', (field, rows[field])
     assert rows['WLAN_MODULE_INITSTATE'] == 'ABSENT'
+    assert rows['AUDIO_NATIVE_MODULE_FILE_PRESENT'] == '0'
+    assert rows['AUDIO_NATIVE_MODULE_INITSTATE'] == 'ABSENT'
+    assert rows['ALSA_PLAYBACK_DEVICES'] == '0'
+    assert rows['AUDIO_PLAYER_PCM_PRESENT'] == '0'
+    assert rows['AUDIO_OUTPUT'] == 'UNAVAILABLE_NATIVE_PLAYBACK_NOT_PACKAGED'
+    # A loaded silent diagnostic is still an image without native PCM playback.
+    write('/lib/pd10/pd10-audio-diag.ko', 'diagnostic fixture')
+    write('/sys/module/pd10_audio_diag/initstate', 'live\n')
+    rows = run()
+    assert rows['AUDIO_DIAG_MODULE_FILE_PRESENT'] == '1'
+    assert rows['AUDIO_DIAG_MODULE_LOADED'] == '1'
+    assert rows['AUDIO_NATIVE_MODULE_FILE_PRESENT'] == '0'
+    assert rows['AUDIO_OUTPUT'] == 'UNAVAILABLE_NATIVE_PLAYBACK_NOT_PACKAGED'
+    write('/lib/pd10/pd10-audio-native.ko', 'native fixture; not a valid ELF')
+    rows = run()
+    assert rows['AUDIO_NATIVE_MODULE_FILE_PRESENT'] == '1'
+    assert rows['AUDIO_NATIVE_MODULE_INITSTATE'] == 'ABSENT'
+    assert rows['AUDIO_OUTPUT'] == 'UNAVAILABLE_NATIVE_MODULE_NOT_LOADED'
+    audio_state = write('/sys/module/pd10_audio_native/initstate', 'coming\n')
+    rows = run()
+    assert rows['AUDIO_NATIVE_MODULE_INITSTATE'] == 'coming'
+    assert rows['AUDIO_OUTPUT'] == 'UNAVAILABLE_NATIVE_MODULE_WITHOUT_PCM_DEVICE'
+    audio_state.write_text('live\n')
+    assert run()['AUDIO_OUTPUT'] == 'UNAVAILABLE_NATIVE_MODULE_WITHOUT_PCM_DEVICE'
+    audio_state.unlink()
+    assert run()['AUDIO_NATIVE_MODULE_INITSTATE'] == 'UNAVAILABLE'
+    # A regular placeholder file does not create an ALSA character device.
+    placeholder = write('/dev/snd/pcmC0D0p', 'not PCM')
+    assert run()['AUDIO_PLAYER_PCM_PRESENT'] == '0'
+    placeholder.unlink()
+    char('/dev/snd/pcmC1D0p')
+    rows = run()
+    assert rows['ALSA_PLAYBACK_DEVICES'] == '1'
+    assert rows['AUDIO_PLAYER_PCM_PRESENT'] == '0'
+    assert rows['AUDIO_OUTPUT'] == 'OTHER_PCM_PRESENT_PLAYER_DEVICE_ABSENT'
+    char('/dev/snd/pcmC0D0p')
+    rows = run()
+    assert rows['ALSA_PLAYBACK_DEVICES'] == '2'
+    assert rows['AUDIO_PLAYER_PCM_PRESENT'] == '1'
+    assert rows['AUDIO_OUTPUT'] == 'PCM_DEVICE_PRESENT_PLAYBACK_UNVERIFIED'
     boot_id = '133c25f8-0c8b-499e-9dcf-925e9771bbbf'
     write('/proc/sys/kernel/random/boot_id', boot_id + '\n')
     write('/proc/uptime', '15.62 12.90\n')
@@ -91,3 +133,4 @@ with tempfile.TemporaryDirectory() as td:
     assert run()['G2D_2D'] == 'DEVICE_ABSENT'
     print('PASS: passive graphics inventory separates G2D, driver presence, ABI and rendering')
     print('PASS: fixture-isolated snapshot time, raw taint, WLAN initialization and requested BT')
+    print('PASS: passive audio inventory separates packaged/loaded modules, diagnostic DMA, PCM device and audible output')

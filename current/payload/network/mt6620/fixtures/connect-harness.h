@@ -73,10 +73,10 @@ static int atomic_cmpxchg(int *p,int expected,int desired){int v=*p;if(v==expect
 static bool is_valid_ether_addr(const UINT_8 *p){static const UINT_8 z[6]={0};return !(p[0]&1)&&memcmp(p,z,6);}
 static int calls,failed_op=-1,last_auth,last_join,complete_now;
 static PARAM_SSID_T last_join_ssid;
-static WLAN_STATUS kalIoctl(P_GLUE_INFO_T g,int op,void *data,size_t size,int a,int b,int c,int d,UINT_32 *len)
+static WLAN_STATUS kalIoctl(P_GLUE_INFO_T g,int op,const void *data,size_t size,int a,int b,int c,int d,UINT_32 *len)
 {
  (void)size;(void)a;(void)b;(void)c;(void)d;(void)len;calls++;
- if(op==wlanoidSetAuthMode)last_auth=*(int *)data;
+ if(op==wlanoidSetAuthMode)last_auth=*(const int *)data;
  if(op==failed_op)return 1;
  if(op==wlanoidSetSsid){assert(size==sizeof last_join_ssid);last_join=op;memcpy(&last_join_ssid,data,size);}
  if(op==wlanoidSetBssid){assert(size==MAC_ADDR_LEN);last_join=op;}

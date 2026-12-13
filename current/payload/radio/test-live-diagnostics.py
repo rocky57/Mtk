@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(prefix='pd10-live-diagnostics-') as directory:
     module_state.parent.mkdir(parents=True)
     module_state.write_text('coming\n')
     for path, data in {
-        'runtime-revision.txt': 'RUNTIME_REVISION=v32.6-r2\n',
+        'runtime-revision.txt': 'RUNTIME_REVISION=v32.6-r3\n',
         'driver-status.txt': 'WLAN_MODULE_INITSTATE=ABSENT\n',
         'wlan-status.txt': 'WLAN failed, attempt=5 exit=19\n',
         'wlan-first-failure.txt': 'first-sanitized-error attempt=1 exit=19\n',
@@ -42,6 +42,11 @@ with tempfile.TemporaryDirectory(prefix='pd10-live-diagnostics-') as directory:
         'wlan-events.txt': 'event=retry-limit failures=5\n',
         'wlan-worker.txt': 'worker-fixture-diagnostic\n',
         'radio-failure.txt': 'retained-radio-failure-fixture\n',
+        'audio-state.txt': 'AUDIO FILES=2 PCM=absent\n',
+        'photo-status.txt': 'Photo ready in RAM\n',
+        'photo-state.txt': 'PHOTO SEEN=2 DECODED=1 FAILED=1\n',
+        'photo-display.txt': 'PHOTO DISPLAY MODE=day VISIBLE=1\n',
+        'photo-copy.txt': 'PHOTO DECODE reason=invalid-header\n',
         'wpa.conf': 'ssid="private-ssid"\npsk="private-password"\n',
         'unrelated-secret.txt': 'must-not-export\n',
     }.items():
@@ -104,17 +109,24 @@ exec "$@"
                .replace('/dev/ttyGS0', str(capture)))
     subprocess.run(['sh', '-c', command, 'pd10', 'full'], env=env, check=True)
     output = capture.read_text()
-    for expected in ('RUNTIME_REVISION=v32.6-r2', early, 'later CMD53 fixture 499',
+    for expected in ('RUNTIME_REVISION=v32.6-r3', early, 'later CMD53 fixture 499',
                      'WLAN_MODULE_INITSTATE=live', 'SNAPSHOT_UPTIME_SECONDS=380.00',
                      'first-sanitized-error', 'last-sanitized-error',
                      'previous-sanitized-error', 'event=retry-limit failures=5',
-                     'worker-fixture-diagnostic', 'retained-radio-failure-fixture'):
+                     'worker-fixture-diagnostic', 'retained-radio-failure-fixture',
+                     'AUDIO FILES=2 PCM=absent', 'Photo ready in RAM',
+                     'PHOTO SEEN=2 DECODED=1 FAILED=1',
+                     'PHOTO DISPLAY MODE=day VISIBLE=1',
+                     'PHOTO DECODE reason=invalid-header'):
         assert expected in output, expected
     for forbidden in ('private-ssid', 'private-password', 'must-not-export'):
         assert forbidden not in output
     subprocess.run(['sh', '-c', command, 'pd10', 'brief'], env=env, check=True)
     brief = capture.read_text()
     assert 'WLAN failed, attempt=5 exit=19' in brief
+    assert 'PHOTO DISPLAY MODE=day VISIBLE=1' in brief
+    assert 'AUDIO FILES=2 PCM=absent' in brief
+    assert 'PHOTO DECODE reason=invalid-header' not in brief
     assert 'first-sanitized-error' not in brief
     assert early not in brief
 

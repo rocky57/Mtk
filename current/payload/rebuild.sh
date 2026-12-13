@@ -60,7 +60,7 @@ if [[ -s /work/out-v30.23-unified/SHA256SUMS ]]; then (cd /work/out-v30.23-unifi
 if [[ -s /work/out-v30.24-unified/SHA256SUMS ]]; then (cd /work/out-v30.24-unified; sha256sum -c SHA256SUMS >/dev/null); fi
 # Hotfix: verify and link media before modifying the kernel config/rootfs.
 source "$p/cache/common.sh"
-pd10_cached_binary "$p/pd10-media" "$PD10_CACHE_KEY|$PD10_AUDIO_NATIVE|$PD10_AUDIO_RATE" "$p/build-media.sh" "$p/media/pd10-media.c" "$p/media/pd10-pcm-resample.h" -- bash "$p/build-media.sh" "$p/media/pd10-media.c" "$p/pd10-media"
+pd10_cached_binary "$p/pd10-media" "$PD10_CACHE_KEY|$PD10_AUDIO_NATIVE|$PD10_AUDIO_RATE" "$p/build-media.sh" "$p/media/pd10-media.c" "$p/media/"*.h -- bash "$p/build-media.sh" "$p/media/pd10-media.c" "$p/pd10-media"
 stage=$(mktemp -d /work/.unified-out-XXXXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
 # This path is fixed within the container; cached Kbuild command files remain valid.
@@ -224,7 +224,7 @@ python3 "$p/image/verify-zimage.py" /work/linux "$bootstrap"
 }
 source "$p/image/recovery.sh"
 report="$p/image-size-report.txt"
-: > "$report"
+printf 'RUNTIME_REVISION=v32.6-r3\nIMAGE_MODE=%s\nAUDIO_NATIVE=%s\n' "$image_mode" "$PD10_AUDIO_NATIVE" > "$report"
 output="$stage/boot-pd10-nano-v32.6-EXPERIMENTAL.img"
 if [[ "$image_mode" == recovery ]]; then output="$stage/recovery-pd10-nano-v32.6-home-EXPERIMENTAL.img"; fi
 # Kbuild tracks commands, but not the XZ environment hidden in xz_wrap.sh.
@@ -350,7 +350,7 @@ if [[ -s /work/out-v30.22-unified/SHA256SUMS ]]; then (cd /work/out-v30.22-unifi
 if [[ -s /work/out-v30.23-unified/SHA256SUMS ]]; then (cd /work/out-v30.23-unified; sha256sum -c SHA256SUMS >/dev/null); fi
 if [[ -s /work/out-v30.24-unified/SHA256SUMS ]]; then (cd /work/out-v30.24-unified; sha256sum -c SHA256SUMS >/dev/null); fi
 {
- echo 'PD10 v32.6-unified; source candidate, not hardware-certified'
+ echo 'PD10 v32.6-r3; source candidate, not hardware-certified'
  echo 'ARM modules compiled; full runtime and minimal embedded initramfs verified.'
  echo "BOOTIMG compression: raw bootstrap initramfs + outer ARM XZ; optimization=$optimization"
  echo 'Candidate prepared. Host packaging assembles SYSTEM SquashFS and journaled ext4 state; its SHA256SUMS and report certify that separate step.'

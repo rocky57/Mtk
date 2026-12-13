@@ -220,6 +220,18 @@ def port_connect_lifecycle(s):
         (sme->auth_type != NL80211_AUTHTYPE_OPEN_SYSTEM &&
          sme->auth_type != NL80211_AUTHTYPE_SHARED_KEY &&
          sme->auth_type != NL80211_AUTHTYPE_AUTOMATIC)) return -EOPNOTSUPP;
+    /* This station port has PTK/GTK commands, but no default WEP key or
+     * management-key operation. Reject these before touching a live key
+     * table, matching the cipher capabilities advertised by the wiphy. */
+    if (sme->auth_type == NL80211_AUTHTYPE_SHARED_KEY || sme->key || sme->key_len ||
+        (sme->crypto.n_ciphers_pairwise &&
+         sme->crypto.ciphers_pairwise[0] != WLAN_CIPHER_SUITE_TKIP &&
+         sme->crypto.ciphers_pairwise[0] != WLAN_CIPHER_SUITE_CCMP) ||
+        (sme->crypto.cipher_group &&
+         sme->crypto.cipher_group != WLAN_CIPHER_SUITE_TKIP &&
+         sme->crypto.cipher_group != WLAN_CIPHER_SUITE_CCMP) ||
+        (sme->crypto.wpa_versions && !sme->crypto.n_ciphers_pairwise) ||
+        (!sme->crypto.wpa_versions && sme->privacy)) return -EOPNOTSUPP;
     if (atomic_cmpxchg(&prGlueInfo->pd10_link_state, PD10_IDLE, PD10_CONNECTING) != PD10_IDLE)
         return -EBUSY;
     prGlueInfo->pd10_local_disconnect = false;
@@ -246,6 +258,82 @@ def port_connect_lifecycle(s):
     return ret;
 }'''
     return s[:a] + t + s[e:]
+
+
+def port_key_callbacks(s):
+    """Keep the cfg80211 key contract and the actual STA firmware semantics.
+
+    The vendor inferred pairwise keys from MAC addresses when adding them,
+    but forgot BIT(30) when deleting them. Select PTK/GTK from cfg80211's
+    explicit pairwise argument. WEP/default keys and MFP are not supported.
+    """
+    a, _, e = fn_span(s, 'mtk_cfg80211_add_key')
+    t = s[a:e]
+    t = edit(t, '\tkalMemZero(&rKey, sizeof(PARAM_KEY_T));', '''
+    if (!params || !params->key || key_index > 3)
+        return -EINVAL;
+    if (params->cipher != WLAN_CIPHER_SUITE_TKIP &&
+        params->cipher != WLAN_CIPHER_SUITE_CCMP)
+        return -EOPNOTSUPP;
+    if (params->key_len != (params->cipher == WLAN_CIPHER_SUITE_TKIP ? 32 : 16))
+        return -EINVAL;
+    if (pairwise && (key_index != 0 || !mac_addr || !is_valid_ether_addr(mac_addr)))
+        return -EINVAL;
+    if (!pairwise && mac_addr && !is_broadcast_ether_addr(mac_addr))
+        return -EOPNOTSUPP; /* per-peer IBSS GTK is not a STA operation */
+    kalMemZero(&rKey, sizeof(PARAM_KEY_T));''')
+    start = t.index('\trKey.u4KeyIndex = key_index;')
+    end = t.index('\n\tif (params->key) {', start)
+    t = t[:start] + '''    rKey.u4KeyIndex = key_index;
+    if (pairwise) {
+        rKey.u4KeyIndex |= BIT(30) | BIT(31);
+        COPY_MAC_ADDR(rKey.arBSSID, mac_addr);
+    } else {
+        eth_broadcast_addr(rKey.arBSSID);
+    }
+''' + t[end:]
+    t = edit(t, '((UINT_32) & (((P_P2P_PARAM_KEY_T) 0)->aucKeyMaterial))',
+             'offsetof(PARAM_KEY_T, aucKeyMaterial)')
+    t = edit(t, 'INT_32 i4Rslt = -EINVAL;', 'INT_32 i4Rslt = -EIO;')
+    s = s[:a] + t + s[e:]
+    a, _, e = fn_span(s, 'mtk_cfg80211_del_key')
+    t = s[a:e]
+    t = edit(t, '\tkalMemZero(&rRemoveKey, sizeof(PARAM_REMOVE_KEY_T));', '''
+    if (key_index > 3 ||
+        (pairwise && (key_index != 0 || !mac_addr || !is_valid_ether_addr(mac_addr))))
+        return -EINVAL;
+    if (!pairwise && mac_addr && !is_broadcast_ether_addr(mac_addr))
+        return -EOPNOTSUPP;
+    kalMemZero(&rRemoveKey, sizeof(PARAM_REMOVE_KEY_T));''')
+    t = edit(t, '''\tif (mac_addr)
+\t\tCOPY_MAC_ADDR(rRemoveKey.arBSSID, mac_addr);
+\trRemoveKey.u4KeyIndex = key_index;''', '''    if (pairwise)
+        COPY_MAC_ADDR(rRemoveKey.arBSSID, mac_addr);
+    else
+        eth_broadcast_addr(rRemoveKey.arBSSID);
+    /* Firmware removes a PTK only when IS_UNICAST_KEY (bit 30) is set. */
+    rRemoveKey.u4KeyIndex = key_index | (pairwise ? BIT(30) : 0);''')
+    t = edit(t, 'INT_32 i4Rslt = -EINVAL;', 'INT_32 i4Rslt = -EIO;')
+    s = s[:a] + t + s[e:]
+    return body(s, 'mtk_cfg80211_set_default_key', '''
+    /* Required with add_key/del_key by cfg80211. The station port does not
+     * advertise WEP/default-key operation; never acknowledge an operation
+     * that was not submitted to firmware. PTK/GTK use add_key/del_key. */
+    return -EOPNOTSUPP;''')
+
+
+def port_key_capabilities(s):
+    # Linux 5.19 checks this combination before allocating the wiphy. Fail
+    # source preparation if a later operation-filter edit removes a callback.
+    for name in ('add_key', 'del_key', 'set_default_key'):
+        need(re.search(r'\.' + name + r'\s*=\s*mtk_cfg80211_' + name + r'\b', s),
+             'required cfg80211 key callback missing: ' + name)
+    return sub(s, r'static const UINT_32 mtk_cipher_suites\[\] = \{.*?\n\};',
+               '''static const UINT_32 mtk_cipher_suites[] = {
+    /* STA PTK/GTK only: WEP default keys and MFP are not implemented. */
+    WLAN_CIPHER_SUITE_TKIP,
+    WLAN_CIPHER_SUITE_CCMP,
+};''', flags=re.S)
 
 
 def port_key_log_redaction(s):
@@ -550,8 +638,6 @@ VOID kalFirmwareImageUnmapping(IN P_GLUE_INFO_T g, IN PVOID handle, IN PVOID buf
                 s=edit(s,'sinfo->rx_packets = prGlueInfo->rNetDevStats.rx_packets;','sinfo->rx_packets = prGlueInfo->rNetDevStats.rx_packets;\n\tsinfo->filled |= BIT_ULL(NL80211_STA_INFO_RX_PACKETS);')
                 s=s.replace('params->channel','params->chandef.chan')
                 s=edit(s,'sizeof(MAC_ADDR_LEN),','MAC_ADDR_LEN,')
-                s=edit(s,'\tif (params->key) {','\tif (!params->key || params->key_len <= 0 || params->key_len > sizeof(rKey.aucKeyMaterial) || key_index > 3) return -EINVAL;\n\tif (params->key) {')
-                s=edit(s,'((UINT_32) & (((P_P2P_PARAM_KEY_T) 0)->aucKeyMaterial))','offsetof(PARAM_KEY_T, aucKeyMaterial)')
                 s=edit(s,'kalMemSet(prWepKey, 0, sizeof(prWepKey));','kalMemSet(prWepKey, 0, sizeof(wepBuf));')
                 # Set scan request BEFORE submission: immediate completion
                 # must not race publication. Use the same spinlock as RX.
@@ -588,7 +674,7 @@ VOID kalFirmwareImageUnmapping(IN P_GLUE_INFO_T g, IN PVOID handle, IN PVOID buf
         s=edit(s,'BIT(NL80211_IFTYPE_STATION) | BIT(NL80211_IFTYPE_ADHOC);','BIT(NL80211_IFTYPE_STATION);')
         s=edit(s,'\tprWdev->wiphy->bands[IEEE80211_BAND_5GHZ] = &mtk_band_5ghz;','\tprWdev->wiphy->bands[IEEE80211_BAND_5GHZ] = NULL;')
         s=sub(s,r'#if LINUX_VERSION_CODE >= KERNEL_VERSION\(3, 2, 0\)\s*prWdev->wiphy->flags = WIPHY_FLAG_CUSTOM_REGULATORY \|\s*WIPHY_FLAG_SUPPORTS_FW_ROAM;\s*#else\s*prWdev->wiphy->flags = WIPHY_FLAG_CUSTOM_REGULATORY;\s*#endif','\tprWdev->wiphy->flags = WIPHY_FLAG_SUPPORTS_FW_ROAM;\n\t/* Regulatory core stays enabled; no custom-regulatory bypass. */')
-        s=sub(s,r'(?m)^\s*\.(?:join_ibss|leave_ibss|remain_on_channel|cancel_remain_on_channel|mgmt_tx|mgmt_tx_cancel_wait|get_key|set_default_key|set_pmksa|del_pmksa|flush_pmksa)\s*=\s*mtk_cfg80211_\w+,\n','\n',11)
+        s=sub(s,r'(?m)^\s*\.(?:join_ibss|leave_ibss|remain_on_channel|cancel_remain_on_channel|mgmt_tx|mgmt_tx_cancel_wait|get_key|set_pmksa|del_pmksa|flush_pmksa)\s*=\s*mtk_cfg80211_\w+,\n','\n',10)
         s=edit(s,'\t.ndo_do_ioctl = wlanDoIOCTL,\n','\t/* Android private IOCTL access is not exposed. */\n')
         # Do not expose the vendor private WEXT commands, but retain wireless
         # events used by the original MAC glue. nl80211 is the STA API.
@@ -700,6 +786,8 @@ void wlanUnregisterNotifier(void) { }
         self.mod('mgmt/swcr.c', port_reproducible_build)
         self.mod('nic/nic_pwr_mgt.c', port_reset_guard)
         self.mod('os/linux/gl_cfg80211.c', port_connect_lifecycle)
+        self.mod('os/linux/gl_cfg80211.c', port_key_callbacks)
+        self.mod('os/linux/gl_init.c', port_key_capabilities)
         self.mod('common/wlan_oid.c', port_key_log_redaction)
         self.mod('nic/nic_tx.c', port_tx_coalescing_buffer)
         self.mod('common/wlan_lib.c', port_fw_download_status)

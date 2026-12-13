@@ -123,4 +123,32 @@ for f in "$root"/sys/bus/iio/devices/iio:device*; do [ ! -e "$f" ] || iio=$((iio
 for f in "$root"/dev/snd/pcmC*D*p; do [ ! -c "$f" ] || pcm=$((pcm+1)); done
 for f in "$root"/sys/class/bluetooth/hci*; do [ ! -e "$f" ] || hci=$((hci+1)); done
 printf 'RTC_CLASS_DEVICES=%s\nIIO_DEVICES=%s\nALSA_PLAYBACK_DEVICES=%s\nHCI_DEVICES=%s\n' "$rtc" "$iio" "$pcm" "$hci"
+# Audio has three independent stages: a playback-capable image, a probed
+# native module, and a PCM character device. The diagnostic module intentionally
+# registers no ALSA card; its silent DMA test must never imply speaker output.
+audio_native_file=0; audio_diag_file=0; audio_diag_loaded=0; audio_player_pcm=0
+[ ! -s "$root/lib/pd10/pd10-audio-native.ko" ] || audio_native_file=1
+[ ! -s "$root/lib/pd10/pd10-audio-diag.ko" ] || audio_diag_file=1
+present_module pd10_audio_diag && audio_diag_loaded=1
+present_char /dev/snd/pcmC0D0p && audio_player_pcm=1
+audio_native_state=ABSENT
+if present_module pd10_audio_native; then
+ audio_native_state=$(read_field /sys/module/pd10_audio_native/initstate '^(coming|live|going)$')
+ audio_native_state=${audio_native_state:-UNAVAILABLE}
+fi
+printf 'AUDIO_NATIVE_MODULE_FILE_PRESENT=%s\nAUDIO_NATIVE_MODULE_INITSTATE=%s\n' "$audio_native_file" "$audio_native_state"
+printf 'AUDIO_DIAG_MODULE_FILE_PRESENT=%s\nAUDIO_DIAG_MODULE_LOADED=%s\nAUDIO_PLAYER_PCM_PRESENT=%s\n' "$audio_diag_file" "$audio_diag_loaded" "$audio_player_pcm"
+if [ "$audio_player_pcm" = 1 ]; then
+ audio_output=PCM_DEVICE_PRESENT_PLAYBACK_UNVERIFIED
+elif [ "$pcm" != 0 ]; then
+ audio_output=OTHER_PCM_PRESENT_PLAYER_DEVICE_ABSENT
+elif [ "$audio_native_state" != ABSENT ]; then
+ audio_output=UNAVAILABLE_NATIVE_MODULE_WITHOUT_PCM_DEVICE
+elif [ "$audio_native_file" = 1 ]; then
+ audio_output=UNAVAILABLE_NATIVE_MODULE_NOT_LOADED
+else
+ audio_output=UNAVAILABLE_NATIVE_PLAYBACK_NOT_PACKAGED
+fi
+printf 'AUDIO_OUTPUT=%s\nAUDIO_OUTPUT_TEST=NOT_RUN\n' "$audio_output"
+printf 'AUDIO_NOTE=Silent_DMA_progress_and_MP3_decode_do_not_prove_speaker_output\n'
 printf 'FUNCTIONAL_STATUS=See_stage_specific_tests_not_binding_counts\n'

@@ -31,9 +31,9 @@ int main(void){
     subprocess.run([str(t/'test')],check=True)
     media=(p/'media-worker.sh').read_text()
     prefix=media.split("trap 'stop_active; stop_audio; exit 0' TERM INT",1)[0]
-    assert 'run_media 35 /bin/pd10-media mp3-test' in media
-    assert 'run_media 90 /bin/pd10-media jpeg' in media
-    assert 'run_media 60 $BB dd' in media
+    assert 'run_media 35 "$MEDIA" mp3-test' in media
+    assert 'run_media 90 "$MEDIA" photo' in media
+    assert 'photo_rc' in media and 'photo_state' in media
     # Exercise exactly the target shell functions, not a rewrite in Python.
     helper=t/'helper.sh'; helper.write_text(prefix+'\nBB=command; stopfile=$1; shift; run_media "$@"\n')
     assert subprocess.run(['sh',str(helper),str(t/'stop'),'5','true'],timeout=5).returncode==0
@@ -80,3 +80,86 @@ assert u.index("storage_status 'PC REQUEST / HANDOVER'")<u.index('mount_local "$
 assert 'mode=RO; [ "$marked" = 0 ] || mode=RW' in u and 'stop_local ||' in u
 assert 'umount -l' not in u and 'umount -f' not in u and 'sd-timing.txt' in u
 print('PASS: source wiring for read qualification, CMD12, protected writes, USB DT policy, PC-first ownership and isolated MUSB source')
+
+# Drive the actual ownership main loop with fake hardware operations. The
+# decisions, ordering and `local_after_eject` state are production shell code.
+with tempfile.TemporaryDirectory(prefix='pd10-eject-') as td:
+    t=Path(td)
+    helper=t/'ownership.sh'
+    helper.write_text(r'''script=$1; testroot=$2; scenario=$3
+set -- --library
+. "$script"
+LOG=$testroot; SLIDES=$LOG/slides; MP=$LOG/mount; events=$LOG/events; count=0; exported=0; reclaimed=0; attaches=0; phase=0; media_started=0
+mkdir -p "$SLIDES" "$MP"
+printf 'mock-udc 1\n' > "$LOG/usb-gadget-ready"
+BB=mock_bb
+mock_bb() {
+ if [ "$1" = cat ]; then
+  case "$2" in
+   /sys/class/udc/mock-udc/state)
+    if { [ "$scenario" = unplug ] && [ "$exported" = 1 ]; } || { [ "$scenario" = replug-attach-failed ] && [ "$phase" = 1 ]; }; then echo 'not attached'
+    elif [ "$scenario" = suspended ] && [ "$exported" = 1 ]; then echo suspended
+    else echo configured; fi; return 0;;
+   /sys/bus/platform/devices/c1210000.usb/usb_link)
+    if [ "$scenario" = unplug ] || { [ "$scenario" = replug-attach-failed ] && [ "$phase" = 1 ]; }; then echo 'READY=1 VBUS=0 LINK=0'; else echo 'READY=1 VBUS=3 LINK=1'; fi; return 0;;
+  esac
+ fi
+ if [ "$1" = sleep ]; then
+  count=$((count+1)); [ "$count" -le 8 ] || { echo TOO_MANY_LOOPS >> "$events"; exit 3; }
+  if { [ "$scenario" = attach-failed ] || [ "$scenario" = replug-attach-failed ] || [ "$scenario" = cleanup-pending ]; } && [ "$(cat "$LOG/sd-stage.txt")" = 'PC WAIT / NO LOCAL SCAN' ]; then echo EXPECTED_WAIT >> "$events"; exit 0; fi
+  if [ "$scenario" = reclaim-failed ] && [ "$reclaimed" = 1 ]; then echo EXPECTED_RECLAIM_WAIT >> "$events"; exit 0; fi
+  if [ "$scenario" = suspended ] && [ "$count" -ge 2 ]; then echo EXPECTED_SUSPEND_WAIT >> "$events"; exit 0; fi
+  return 0
+ fi
+ command "$@"
+}
+find_sd() { echo 'mmcblk1 00112233445566778899aabbccddeeff'; }
+find_udc() { echo mock-udc; }
+lock_writes() { echo LOCK >> "$events"; }
+mount_local() { echo MOUNT_RO >> "$events"; mounted=1; marked=1; }
+stop_local() { echo STOP_AND_UNMOUNT >> "$events"; mounted=0; }
+attach() {
+ echo ATTACH >> "$events"; attaches=$((attaches+1))
+ [ "$scenario" != attach-failed ] && [ "$scenario" != cleanup-pending ] || return 1
+ if [ "$scenario" = replug-attach-failed ] && [ "$attaches" = 2 ]; then return 1; fi
+ exported=1
+}
+lun_path() { [ "$scenario" != suspended ] || echo /dev/mmcblk1; }
+reclaim() {
+ echo RECLAIM >> "$events"; reclaimed=$((reclaimed+1))
+ [ "$scenario" != reclaim-failed ] || return 1
+ if [ "$scenario" = cleanup-pending ] && [ "$reclaimed" = 1 ]; then return 1; fi
+ return 0
+}
+start_local() {
+ if [ "$scenario" = replug-attach-failed ]; then
+  if [ "$media_started" = 1 ]; then
+   printf 'UNPLUG_SESSION=%s\n' "$local_after_eject" >> "$events"; phase=2; return 0
+  fi
+  echo START_MEDIA >> "$events"; printf 'EJECT_SESSION=%s\n' "$local_after_eject" >> "$events"; media_started=1; phase=1; return 0
+ fi
+ echo START_MEDIA >> "$events"; printf 'EJECT_SESSION=%s\n' "$local_after_eject" >> "$events"; exit 0
+}
+main
+''')
+    for scenario in ('eject','unplug','attach-failed','reclaim-failed','suspended','replug-attach-failed','cleanup-pending'):
+        d=t/scenario;d.mkdir()
+        result=subprocess.run(['sh',str(helper),str(p/'usb-storage.sh'),str(d),scenario],text=True,capture_output=True,timeout=5)
+        assert result.returncode==0,(scenario,result.stdout,result.stderr,(d/'events').read_text() if (d/'events').exists() else '')
+        events=(d/'events').read_text().splitlines()
+        if scenario in ('eject','unplug'):
+            assert events.count('ATTACH')==1,events
+            assert events.index('RECLAIM')<len(events)-1,events
+            assert events[-3:]==['MOUNT_RO','START_MEDIA','EJECT_SESSION='+('1' if scenario=='eject' else '0')],events
+            assert events.index('STOP_AND_UNMOUNT')<events.index('ATTACH')<events.index('RECLAIM'),events
+        elif scenario=='replug-attach-failed':
+            assert events.count('ATTACH')==2 and events.count('RECLAIM')==2,events
+            assert events.count('START_MEDIA')==1 and events.count('MOUNT_RO')==2,events
+            assert 'EJECT_SESSION=1' in events and 'UNPLUG_SESSION=0' in events,events
+            assert events[-1]=='EXPECTED_WAIT',events
+        else:
+            assert 'START_MEDIA' not in events,events
+            assert events.count('MOUNT_RO')==1,events
+            if scenario=='suspended': assert 'RECLAIM' not in events,events
+            if scenario=='cleanup-pending': assert events.count('RECLAIM')==2 and events[-1]=='EXPECTED_WAIT',events
+        print('PASS: actual storage owner loop:',scenario,'(mock hardware; exclusive mount/LUN decisions)')

@@ -31,6 +31,9 @@ static uint16_t photo[W*H];
 static ino_t photo_ino;
 static struct timespec photo_mtime;
 static int have_photo=0, photo_mode=0, force_day=0, touch_fd=-1;
+enum photo_display_mode { PHOTO_AUTO, PHOTO_DAY, PHOTO_NIGHT };
+static enum photo_display_mode photo_display_mode=PHOTO_AUTO;
+static char photo_label[48]="Waiting for SD photos";
 static unsigned touch_count;static int last_x=-1,last_y=-1;
 static char sd_label[40]="SD STATUS UNAVAILABLE";
 static int refresh_sd(void){
@@ -52,6 +55,7 @@ static int refresh_sd(void){
 }
 static char audio_label[48]="Waiting for SD media";
 static int refresh_audio(void){char next[48]="Waiting for SD media";FILE *f=fopen("/run/pd10/audio-status.txt","r");if(f){if(fgets(next,sizeof(next),f))next[strcspn(next,"\r\n")]=0;fclose(f);}if(!strcmp(next,audio_label))return 0;strcpy(audio_label,next);return 1;}
+static int refresh_photo_status(void){char next[48]="Waiting for SD photos";FILE *f=fopen("/run/pd10/photo-status.txt","r");if(f){if(fgets(next,sizeof(next),f))next[strcspn(next,"\r\n")]=0;fclose(f);}if(!strcmp(next,photo_label))return 0;strcpy(photo_label,next);return 1;}
 static void audio_request(const char *p){int fd=open(p,O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(fd>=0)close(fd);}
 static char usb_label[32]="USB: DIAG WAIT";
 static int refresh_usb_path(const char *path){
@@ -128,6 +132,24 @@ static void panel(int x,int y,int w,int h,uint16_t color,unsigned alpha){
 #include "wifi-ui.h"
 #include "touch-filter.h"
 #include "clock-touch-ui.h"
+static const char *photo_mode_name(void){return photo_display_mode==PHOTO_DAY?"DAY":photo_display_mode==PHOTO_NIGHT?"NIGHT":"AUTO";}
+static int photo_night(time_t now){
+ struct tm t;
+ if(photo_display_mode==PHOTO_NIGHT)return 1;
+ if(photo_display_mode==PHOTO_DAY||force_day||clock_estimated||!clock_valid(now))return 0;
+ return localtime_r(&now,&t)&&(t.tm_hour>=22||t.tm_hour<6);
+}
+static void photo_choose_mode(void){photo_display_mode=(enum photo_display_mode)((photo_display_mode+1)%3);}
+static void photo_show(void){photo_mode=have_photo;photo_display_mode=PHOTO_DAY;}
+static void photo_mode_button(int x,int y,int w,int h){char s[24];snprintf(s,sizeof(s),"MODE: %s",photo_mode_name());wifi_button(x,y,w,h,s,0,1);}
+static void photo_display_state(const char *path,time_t now){
+ int night=photo_night(now),other=cal_screen||clock_screen||wifi_screen;
+ char tmp[PATH_MAX];if(strlen(path)>sizeof(tmp)-5)return;snprintf(tmp,sizeof(tmp),"%s.tmp",path);
+ FILE *f=fopen(tmp,"w");if(!f)return;
+ fprintf(f,"MODE=%s NIGHT=%d FRAME=%d FULLSCREEN=%d VISIBLE=%d REASON=%s\n",photo_mode_name(),night,have_photo,photo_mode,
+  have_photo&&!night&&!other,other?"other-screen":!have_photo?"no-frame":night?"night":photo_mode?"fullscreen":"background");
+ if(fclose(f)||rename(tmp,path))unlink(tmp);
+}
 static int read_photo(const char *path){
  int fd=open(path,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK); if(fd<0)return 0;
  struct stat st; const char hdr[]="P6\n1024 600\n255\n";
@@ -150,8 +172,8 @@ static int refresh_photo(void){
   return 0;
  }
  if(st.st_ino==photo_ino && st.st_mtim.tv_sec==photo_mtime.tv_sec && st.st_mtim.tv_nsec==photo_mtime.tv_nsec)return 0;
- photo_ino=st.st_ino;photo_mtime=st.st_mtim;
  if(!read_photo(PHOTO_PATH))return 0;
+ photo_ino=st.st_ino;photo_mtime=st.st_mtim;
  have_photo=1;return 1;
 }
 static void request_next_photo(void){
@@ -194,25 +216,22 @@ static void render(time_t now,int preview){
  if(clock_screen){clock_render();return;}
  if(wifi_screen){wifi_render(preview);return;}
  struct tm t; char stamp[64],date[64];localtime_r(&now,&t);
- int valid=clock_valid(now),night=!force_day&&valid&&!clock_estimated&&(t.tm_hour>=22||t.tm_hour<6);
+ int valid=clock_valid(now),night=photo_night(now);
  uint16_t white=rgb(240,246,250),muted=rgb(161,187,203),mint=rgb(118,228,190),amber=rgb(231,169,112);
  background(night);
  if(!valid){strcpy(stamp,"--:--");strcpy(date,"Tap clock to set time");}else{strftime(stamp,sizeof(stamp),"%H:%M",&t);strftime(date,sizeof(date),"%a, %d %b %Y",&t);if(clock_estimated)snprintf(date,sizeof(date),"ESTIMATE - SET CLOCK");}
- if(photo_mode&&!night&&have_photo){panel(22,20,190,52,rgb(9,24,36),200);text(40,29,stamp,2,white);battery_badge(0);text(250,35,usb_label,1,muted);wifi_button(500,18,222,46,"WI-FI",0,1);return;}
- if(night){text(42,32,"NANO HOME / NIGHT",2,muted);text(260,188,stamp,10,amber);text(330,360,date,2,muted);wifi_button(340,493,344,48,"TIME / TOUCH SETTINGS",0,1);battery_badge(1);text(42,568,usb_label,1,muted);wifi_button(500,18,222,46,"WI-FI",0,1);return;}
+ if(photo_mode&&!night&&have_photo){panel(22,20,190,52,rgb(9,24,36),200);text(40,29,stamp,2,white);battery_badge(0);text(250,35,usb_label,1,muted);wifi_button(500,18,222,46,"WI-FI",0,1);wifi_button(42,532,220,48,"HOME",0,1);wifi_button(288,532,270,48,"NEXT PHOTO",0,1);photo_mode_button(600,532,350,48);return;}
+ if(night){text(42,32,"NANO HOME / NIGHT",2,muted);text(260,188,stamp,10,amber);text(330,360,date,2,muted);wifi_button(42,493,240,48,"SHOW PHOTO",0,1);wifi_button(310,493,360,48,"TIME / TOUCH SETTINGS",0,1);photo_mode_button(714,493,264,48);battery_badge(1);text(42,568,usb_label,1,muted);text(420,568,have_photo?"PHOTO IN RAM / TAP SHOW PHOTO":"NO PHOTO IN RAM",1,muted);wifi_button(500,18,222,46,"WI-FI",0,1);return;}
  if(have_photo){panel(20,15,480,88,rgb(9,24,36),200);panel(20,103,552,203,rgb(9,24,36),155);}
  text(42,24,"TABLETOS",2,white);text(246,24,"NANO HOME",2,mint);wifi_button(500,18,222,46,wifi_data.state==W_IP?"WI-FI CONNECTED":"WI-FI / SETTINGS",wifi_data.state==W_IP,1);text(42,66,"PD10 / NATIVE FRAMEBUFFER",1,muted);text(335,66,usb_label,1,(!strcmp(usb_label,"USB: CONNECTED")||!strcmp(usb_label,"USB: SD RO + DEBUG")||!strcmp(usb_label,"USB: SD RW + DEBUG"))?mint:muted);text(630,66,sd_label,1,muted);battery_badge(0);
  text(40,108,stamp,9,white);text(46,275,date,2,white);
  panel(588,108,390,182,rgb(13,28,44),212);rect(610,130,4,36,mint);text(628,128,"Calendar",2,white);text(610,190,"Google Calendar",2,muted);text(610,238,"Not connected",1,muted);
  panel(42,331,448,180,rgb(11,26,40),220);rect(64,352,4,36,amber);text(82,350,"Local audio",2,white);{char display_audio[42];snprintf(display_audio,sizeof(display_audio),"%.40s",audio_label);text(64,397,display_audio,1,muted);}wifi_button(64,445,180,48,"PLAY / STOP",0,1);wifi_button(260,445,180,48,"NEXT MP3",0,1);
- panel(510,331,468,180,rgb(11,26,40),220);rect(532,352,4,36,mint);text(550,350,"Chromecast",2,white);text(532,411,"Network devices",2,muted);text(532,464,"Not connected",1,muted);
+ panel(510,331,468,180,rgb(11,26,40),220);rect(532,352,4,36,mint);text(550,350,"Photos",2,white);{char s[42];snprintf(s,sizeof(s),"%.40s",photo_label);text(532,397,s,1,muted);}wifi_button(532,445,196,48,"SHOW PHOTO",0,1);wifi_button(746,445,210,48,"NEXT PHOTO",0,1);
  rect(0,552,W,48,rgb(9,24,36));
  text(40,568,preview?"HOST PREVIEW / CPU":(caps&PD10_G2D_BLEND)?"G2D BLEND VERIFIED":(caps&PD10_G2D_COPY)?"G2D COPY VERIFIED / CPU UI":"CPU RENDERER",1,mint);
  wifi_button(354,558,212,36,"TOUCH CAL",0,1);
- if(touch_fd<0)text(600,568,"TOUCH NOT AVAILABLE",1,muted);
- else if(!touch_count)text(600,568,"TOUCH READY - TAP TEST",1,muted);
- else {char status[64];snprintf(status,sizeof(status),"TOUCH %u X=%d Y=%d",touch_count,last_x,last_y);text(600,568,status,1,mint);
-  if(last_x>=0&&last_x<W&&last_y>=0&&last_y<H){rect(last_x-10,last_y-1,21,3,mint);rect(last_x-1,last_y-10,3,21,mint);}}
+ photo_mode_button(600,558,350,36);
 
 }
 static unsigned int getcaps(void){
@@ -232,6 +251,26 @@ int main(int argc,char **argv){
  #ifdef NANO_HOST_TEST
  if(argc==2&&!strcmp(argv[1],"--touch-filter-test"))return tf_test();
  if(argc==2&&!strcmp(argv[1],"--clock-cal-test"))return clock_cal_test();
+ if(argc==2&&!strcmp(argv[1],"--photo-mode-test")){
+  time_t night,day;if(!parse_rtc("2026-12-13 23:00:00",&night)||!parse_rtc("2026-12-13 12:00:00",&day))return 1;
+  setenv("TZ","UTC0",1);tzset();clock_estimated=0;force_day=0;
+  if(!photo_night(night)||photo_night(day))return 2;
+  clock_estimated=1;if(photo_night(night))return 3;clock_estimated=0;
+  force_day=1;if(photo_night(night))return 4;force_day=0;
+  photo_choose_mode();if(photo_display_mode!=PHOTO_DAY||photo_night(night))return 5;
+  photo_choose_mode();if(photo_display_mode!=PHOTO_NIGHT||!photo_night(day))return 6;
+  have_photo=1;photo_show();if(!photo_mode||photo_night(night)||photo_display_mode!=PHOTO_DAY)return 7;
+  photo_choose_mode();photo_choose_mode();if(photo_display_mode!=PHOTO_AUTO||!photo_night(night))return 8;
+  puts("PASS: AUTO / DAY / NIGHT, estimated clock, touch wake and explicit photo preview");return 0;
+ }
+ if(argc==4&&!strcmp(argv[1],"--photo-display-test")){
+  have_photo=1;photo_display_mode=PHOTO_NIGHT;clock_estimated=0;force_day=0;
+  if(!strcmp(argv[3],"show"))photo_show();
+  else if(!strcmp(argv[3],"empty"))have_photo=0;
+  else if(!strcmp(argv[3],"settings"))wifi_screen=1;
+  else if(strcmp(argv[3],"night"))return 2;
+  photo_display_state(argv[2],1797202800);return 0;
+ }
  #endif
  if(argc==2&&!strcmp(argv[1],"--keyboard-test"))return wifi_keyboard_selftest();
  if(argc==3&&!strcmp(argv[1],"--preview-wifi")){wifi_screen=1;return preview(argv[2]);}
@@ -266,12 +305,12 @@ int main(int argc,char **argv){
  int ready=0;
  struct timespec mono;time_t last=(time_t)-1,reopen=0,day_until=0,sd_next=0,wifi_next=0;int dirty=1;
  while(!stop){time_t now=time(NULL);clock_gettime(CLOCK_MONOTONIC,&mono);
-  if(mono.tv_sec>=sd_next){sd_next=mono.tv_sec+1;if(refresh_sd())dirty=1;if(refresh_audio())dirty=1;if(refresh_usb())dirty=1;if(refresh_battery())dirty=1;if(refresh_photo())dirty=1;}
+  if(mono.tv_sec>=sd_next){sd_next=mono.tv_sec+1;if(refresh_sd())dirty=1;if(refresh_audio())dirty=1;if(refresh_usb())dirty=1;if(refresh_battery())dirty=1;if(refresh_photo())dirty=1;if(refresh_photo_status())dirty=1;}
   if(touch_fd<0&&mono.tv_sec>=reopen){reopen=mono.tv_sec+5;touch_fd=open_touch();if(touch_fd>=0){dirty=1;if(!cal_started){cal_open();cal_started=1;}}}
   if(cal_screen&&mono.tv_sec>=cal_deadline){cal_screen=0;dirty=1;}
   if(wifi_poll()){if(wifi_page*5>=wifi_data.count)wifi_page=0;dirty=1;}
   if(mono.tv_sec>=wifi_next&&wifi_pid<0){wifi_next=mono.tv_sec+(wifi_screen?5:30);wifi_start(W_STATUS,NULL);}
-  struct tm visible_tm;int night_visible=!force_day&&!clock_estimated&&clock_valid(now)&&localtime_r(&now,&visible_tm)&&(visible_tm.tm_hour>=22||visible_tm.tm_hour<6);
+  int night_visible=photo_night(now);
   int photo_visible=photo_mode&&have_photo&&!night_visible;
   int action=touch_action();if(action){
    if(cal_screen)cal_touch(last_x,last_y,action);
@@ -282,10 +321,14 @@ int main(int argc,char **argv){
      if(clock_screen)clock_touch(last_x,last_y);
      else if(wifi_screen)wifi_touch(last_x,last_y);
      else if(hit(last_x,last_y,500,18,222,46)){wifi_screen=1;wifi_page=0;wifi_hint[0]=0;wifi_start(W_SCAN,NULL);}
+     else if((night_visible&&hit(last_x,last_y,714,493,264,48))||(photo_visible&&hit(last_x,last_y,600,532,350,48))||(!night_visible&&!photo_visible&&hit(last_x,last_y,600,558,350,36)))photo_choose_mode();
+     else if((night_visible&&hit(last_x,last_y,42,493,240,48))||(!night_visible&&!photo_visible&&hit(last_x,last_y,532,445,196,48)))photo_show();
+     else if(photo_visible&&hit(last_x,last_y,42,532,220,48))photo_mode=0;
+     else if((photo_visible&&hit(last_x,last_y,288,532,270,48))||(!photo_visible&&!night_visible&&hit(last_x,last_y,746,445,210,48)))request_next_photo();
      else if(hit(last_x,last_y,354,558,212,36)&&!photo_visible&&!night_visible)cal_open();
      else if((photo_visible&&hit(last_x,last_y,22,20,190,52))||
       (!photo_visible&&!night_visible&&hit(last_x,last_y,20,100,552,210))||
-      (night_visible&&(hit(last_x,last_y,240,178,560,245)||hit(last_x,last_y,340,493,344,48))))clock_open(now);
+      (night_visible&&(hit(last_x,last_y,240,178,560,245)||hit(last_x,last_y,310,493,360,48))))clock_open(now);
      else if(!photo_visible&&!night_visible&&hit(last_x,last_y,64,445,180,48))audio_request("/run/pd10/audio-toggle");
      else if(!photo_visible&&!night_visible&&hit(last_x,last_y,260,445,180,48))audio_request("/run/pd10/audio-next");
      else if(last_x<W/2)photo_mode=!photo_mode;
@@ -295,7 +338,7 @@ int main(int argc,char **argv){
    force_day=1;day_until=mono.tv_sec+300;dirty=1;
   }
   if(force_day&&mono.tv_sec>=day_until){force_day=0;dirty=1;}
-  now=time(NULL);if(dirty||now/60!=last){last=now/60;dirty=0;render(now,0);for(int y=0;y<H;y++)memcpy((char*)fb+y*f.line_length,pixels+y*W,W*2);if(!ready){int r=open("/run/pd10/home-ready",O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(r>=0){close(r);ready=1;}}}
+  now=time(NULL);if(dirty||now/60!=last){last=now/60;dirty=0;render(now,0);photo_display_state("/run/pd10/photo-display.txt",now);for(int y=0;y<H;y++)memcpy((char*)fb+y*f.line_length,pixels+y*W,W*2);if(!ready){int r=open("/run/pd10/home-ready",O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(r>=0){close(r);ready=1;}}}
   struct pollfd waits[2];nfds_t nw=0;
   if(touch_fd>=0)waits[nw++]=(struct pollfd){.fd=touch_fd,.events=POLLIN};
   if(wifi_pipe>=0)waits[nw++]=(struct pollfd){.fd=wifi_pipe,.events=POLLIN};

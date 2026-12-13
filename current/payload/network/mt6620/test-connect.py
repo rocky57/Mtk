@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Compile the real pinned connect callback against an OID boundary model."""
 from pathlib import Path
+import os
 import resource
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -43,7 +45,23 @@ int main(int argc,char **argv){
   assert(calls==i+1);failed_op=-1;assert(connect_call()==0);assert(glue.pd10_link_state==PD10_CONNECTING);
  }
  reset_test();sme.crypto.ciphers_pairwise[0]=0xdeadbeef;
- assert(connect_call()==-EINVAL);assert(glue.pd10_link_state==PD10_IDLE);
+ assert(connect_call()==-EOPNOTSUPP);assert(calls==0);assert(glue.pd10_link_state==PD10_IDLE);
+ for(int i=0;i<3;i++){
+  static const unsigned int unsupported[]={WLAN_CIPHER_SUITE_WEP40,WLAN_CIPHER_SUITE_WEP104,WLAN_CIPHER_SUITE_AES_CMAC};
+  reset_test();sme.crypto.ciphers_pairwise[0]=unsupported[i];
+  assert(connect_call()==-EOPNOTSUPP);assert(calls==0);assert(glue.pd10_link_state==PD10_IDLE);
+  reset_test();sme.crypto.cipher_group=unsupported[i];
+  assert(connect_call()==-EOPNOTSUPP);assert(calls==0);
+ }
+ reset_test();sme.auth_type=NL80211_AUTHTYPE_SHARED_KEY;
+ assert(connect_call()==-EOPNOTSUPP);assert(calls==0);
+ reset_test();sme.key=ssid;sme.key_len=5;
+ assert(connect_call()==-EOPNOTSUPP);assert(calls==0);
+ reset_test();sme.crypto.n_ciphers_pairwise=0;
+ assert(connect_call()==-EOPNOTSUPP);assert(calls==0);
+ reset_test();sme.crypto.wpa_versions=0;sme.crypto.n_ciphers_pairwise=0;
+ sme.crypto.cipher_group=0;sme.crypto.n_akm_suites=0;sme.privacy=false;
+ assert(connect_call()==0);assert(calls==4);assert(last_auth==AUTH_MODE_OPEN);
  reset_test();sme.crypto.wpa_versions=NL80211_WPA_VERSION_1|NL80211_WPA_VERSION_2;
  assert(connect_call()==0);assert(last_auth==AUTH_MODE_WPA2_PSK);
  reset_test();sme.mfp=NL80211_MFP_REQUIRED;
@@ -68,15 +86,16 @@ int main(int argc,char **argv){
 with tempfile.TemporaryDirectory() as td:
     src=Path(td)/'connect.c';exe=Path(td)/'connect'
     src.write_text(support+port_connect_lifecycle(fixture)+tests)
-    subprocess.run(['cc','-std=c11','-O2','-Wall','-Wextra','-Werror','-Wno-unused-parameter',
-                    '-Wno-unused-variable','-Wno-discarded-qualifiers',str(src),'-o',str(exe)],check=True)
+    compiler=shlex.split(os.environ.get('HOSTCC',os.environ.get('CC','cc')))
+    subprocess.run(compiler+['-std=c11','-O2','-Wall','-Wextra','-Werror','-Wno-unused-parameter',
+                    '-Wno-unused-variable',str(src),'-o',str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
     # Reproduce the delivered pre-fix ordering against the SAME test boundary:
     # it clears firmware key/auth state before returning EBUSY.
     old=fixture.replace('\tif (sme->ssid_len > 0) {',
          '\tif (atomic_cmpxchg(&prGlueInfo->pd10_link_state,PD10_IDLE,PD10_CONNECTING)!=PD10_IDLE)return -EBUSY;\n\tif (sme->ssid_len > 0) {')
     src.write_text(support+old+tests)
-    subprocess.run(['cc','-std=c11','-O2','-Wno-discarded-qualifiers',str(src),'-o',str(exe)],check=True)
+    subprocess.run(compiler+['-std=c11','-O2',str(src),'-o',str(exe)],check=True)
     baseline=subprocess.run([str(exe)],capture_output=True,text=True,
                             preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE,(0,0)))
     assert baseline.returncode!=0 and 'calls==0' in baseline.stderr,baseline

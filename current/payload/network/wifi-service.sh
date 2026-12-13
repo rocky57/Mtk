@@ -11,6 +11,12 @@ WPA=${PD10_WPA:-/bin/wpa_supplicant}
 CLI=${PD10_CLI:-/bin/wpa_cli}
 DHCP=${PD10_DHCP:-/bin/pd10-dhcp-event.sh}
 BACKENDS=${PD10_BACKENDS:-/etc/pd10-wpa-backends}
+config_content() {
+    # CONFIG_NO_CONFIG_WRITE=y removes the update_config parser field itself.
+    # Even update_config=0 prevents this build from starting. Credentials are
+    # added through the private control socket and remain in RAM only.
+    printf 'ctrl_interface=%s\nap_scan=1\n' "$CTRL"
+}
 log() { printf '%s\n' "$*" > "$RUN/wlan-status.worker.$$.tmp"; "$BB" mv -f "$RUN/wlan-status.worker.$$.tmp" "$RUN/wlan-status.txt"; }
 uptime_seconds() {
     read -r up rest < /proc/uptime || up=0
@@ -169,7 +175,7 @@ main() {
     for app in ip ifconfig udhcpc timeout awk mkfifo tail; do
         "$BB" --list | "$BB" grep -qx "$app" || { log "WLAN missing BusyBox applet: $app"; exit 1; }
     done
-    printf 'ctrl_interface=%s\nupdate_config=0\nap_scan=1\n' "$CTRL" > "$RUN/wpa.conf" || exit 1
+    config_content > "$RUN/wpa.conf" || exit 1
     attempt=0; failures=0; retry_delay=5; previous_iface=''
     while :; do
         iface=$(find_wlan) || { log 'WLAN driver not present; waiting'; "$BB" sleep 5; continue; }
@@ -189,4 +195,9 @@ main() {
         retry_delay=$((retry_delay*2)); [ "$retry_delay" -le 40 ] || retry_delay=40
     done
 }
-[ "${1:-}" = --library ] || main
+case "${1:-}" in
+    --library) ;;
+    --print-config) config_content ;;
+    '') main ;;
+    *) printf 'Usage: %s [--library|--print-config]\n' "$0" >&2; exit 2 ;;
+esac
