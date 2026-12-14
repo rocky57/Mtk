@@ -127,16 +127,19 @@ enum glyph_mark { GLYPH_MARK_NONE,GLYPH_MARK_ACUTE,GLYPH_MARK_DOT,GLYPH_MARK_OGO
 static unsigned char glyph_base(unsigned cp,int*mark){
  *mark=GLYPH_MARK_NONE;
  switch(cp){
-  case 0x0105:case 0x0104:*mark=GLYPH_MARK_OGONEK;return 'a';
-  case 0x0107:case 0x0106:*mark=GLYPH_MARK_ACUTE;return 'c';
-  case 0x0119:case 0x0118:*mark=GLYPH_MARK_OGONEK;return 'e';
-  case 0x0142:case 0x0141:*mark=GLYPH_MARK_STROKE;return 'l';
-  case 0x0144:case 0x0143:*mark=GLYPH_MARK_ACUTE;return 'n';
-  case 0x00f3:case 0x00d3:*mark=GLYPH_MARK_ACUTE;return 'o';
-  case 0x015b:case 0x015a:*mark=GLYPH_MARK_ACUTE;return 's';
-  case 0x017a:case 0x0179:*mark=GLYPH_MARK_ACUTE;return 'z';
-  case 0x017c:case 0x017b:*mark=GLYPH_MARK_DOT;return 'z';
+  case 0x0105:case 0x0104:*mark=GLYPH_MARK_OGONEK;return cp==0x0104?'A':'a';
+  case 0x0107:case 0x0106:*mark=GLYPH_MARK_ACUTE;return cp==0x0106?'C':'c';
+  case 0x0119:case 0x0118:*mark=GLYPH_MARK_OGONEK;return cp==0x0118?'E':'e';
+  case 0x0142:case 0x0141:*mark=GLYPH_MARK_STROKE;return cp==0x0141?'L':'l';
+  case 0x0144:case 0x0143:*mark=GLYPH_MARK_ACUTE;return cp==0x0143?'N':'n';
+  case 0x00f3:case 0x00d3:*mark=GLYPH_MARK_ACUTE;return cp==0x00d3?'O':'o';
+  case 0x015b:case 0x015a:*mark=GLYPH_MARK_ACUTE;return cp==0x015a?'S':'s';
+  case 0x017a:case 0x0179:*mark=GLYPH_MARK_ACUTE;return cp==0x0179?'Z':'z';
+  case 0x017c:case 0x017b:*mark=GLYPH_MARK_DOT;return cp==0x017b?'Z':'z';
   case 0x00b0:*mark=GLYPH_MARK_DEGREE;return ' ';
+  case 0x2013:case 0x2014:return '-';
+  case 0x2018:case 0x2019:return '\'';
+  case 0x201c:case 0x201d:return '"';
   default:return cp>=32&&cp<=126?(unsigned char)cp:'?';
  }
 }
@@ -161,25 +164,30 @@ static void text_clip(int x,int y,const char*s,int scale,uint16_t c,int left,int
 }
 static void text(int x,int y,const char*s,int scale,uint16_t c){text_clip(x,y,s,scale,c,0,0,W,H);}
 static int text_wrap_clip(int x,int y,const char*s,int scale,uint16_t c,int columns,int max_lines,int clip_left,int clip_top,int clip_right,int clip_bottom){
+ if(columns<1||max_lines<1||scale<1)return 0;
  int lines=0,line_height=17*scale;const char*cursor=s;
  while(*cursor&&lines<max_lines){
   while(*cursor==' ')cursor++;
   if(!*cursor)break;
-  char line[512];size_t len=0;int cols=0;const char*start=cursor,*p=cursor,*space_start=NULL,*space_after=NULL;
-  while(*p&&cols<columns){
+  char line[512]={0};size_t len=0;int cols=0,space_cols=0;const char*start=cursor,*p=cursor,*space_start=NULL,*space_after=NULL;
+  while(*p&&*p!='\n'&&*p!='\r'&&cols<columns){
    const char*next=p;unsigned cp=utf8_next(&next);
-   if(cp==' '){space_start=p;space_after=next;}
+   if(cp==' '){space_start=p;space_after=next;space_cols=cols;}
    size_t bytes=(size_t)(next-p);if(len+bytes>=sizeof line)break;
    memcpy(line+len,p,bytes);len+=bytes;p=next;cols++;
   }
   const char*next_cursor=p;
-  if(*p&&space_start&&space_start>start){len=(size_t)(space_start-start);next_cursor=space_after;while(len&&line[len-1]==' ')len--;}
-  int truncated=lines==max_lines-1&&*next_cursor;
+  if(*p=='\n'||*p=='\r'){next_cursor=p+1;if(*p=='\r'&&*next_cursor=='\n')next_cursor++;}
+  else if(*p&&space_start&&space_start>start){len=(size_t)(space_start-start);cols=space_cols;next_cursor=space_after;while(len&&line[len-1]==' '){len--;cols--;}}
+  line[len]=0;
+  const char*remaining=next_cursor;while(*remaining==' '||*remaining=='\r'||*remaining=='\n')remaining++;
+  int truncated=lines==max_lines-1&&*remaining;
   if(truncated){
    int keep=columns>3?columns-3:0;
    if(keep>cols)keep=cols;
-   const char*q=line;for(int i=0;i<keep&&*q;i++)utf8_next(&q);
-   len=(size_t)(q-line);memcpy(line+len,"...",3);len+=3;
+   size_t dots=columns<3?(size_t)columns:3U;const char*q=line;
+   for(int i=0;i<keep&&*q;i++){const char*next=q;utf8_next(&next);if((size_t)(next-line)+dots>=sizeof line)break;q=next;}
+   len=(size_t)(q-line);memcpy(line+len,"...",dots);len+=dots;
    next_cursor+=strlen(next_cursor);
   }
   line[len]=0;text_clip(x,y+lines*line_height,line,scale,c,clip_left,clip_top,clip_right,clip_bottom);
@@ -209,6 +217,7 @@ static int weather_code=-1,calendar_lines=0;
 #include "wifi-ui.h"
 #include "touch-filter.h"
 #include "clock-touch-ui.h"
+#include "music-ui.h"
 static const char *photo_mode_name(void){return photo_display_mode==PHOTO_DAY?"DAY":photo_display_mode==PHOTO_NIGHT?"NIGHT":"AUTO";}
 static int photo_night(time_t now){
  struct tm t;
@@ -222,7 +231,7 @@ static const char*photo_next_path=NEXT_PATH;
 static int request_next_photo(void){int fd=open(photo_next_path,O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0600);if(fd<0)return 0;return close(fd)==0;}
 static char photo_hint[80];
 static void photo_display_state(const char *path,time_t now){
- int night=photo_night(now),other=cal_screen||clock_screen||wifi_screen||photo_settings_screen||audio_settings_screen;
+ int night=photo_night(now),other=cal_screen||clock_screen||wifi_screen||photo_settings_screen||audio_settings_screen||music_screen;
  char tmp[PATH_MAX];if(strlen(path)>sizeof(tmp)-5)return;snprintf(tmp,sizeof(tmp),"%s.tmp",path);
  FILE *f=fopen(tmp,"w");if(!f)return;
  fprintf(f,"MODE=%s NIGHT=%d FRAME=%d FULLSCREEN=%d VISIBLE=%d REASON=%s\n",photo_mode_name(),night,have_photo,photo_mode,
@@ -289,7 +298,7 @@ static const char *weather_condition(int code){
  }
 }
 static int refresh_weather_file(const char*path){
- char line[192],state[20],next[96];double temp;int code=-1;long long updated=0;weather_code=-1;
+ char line[192],state[20],next[96];double temp;int code=-1;long long updated=0;int previous_code=weather_code;weather_code=-1;
  FILE*f=fopen(path,"r");
  if(!f){snprintf(next,sizeof next,"Weather offline");}
  else if(!fgets(line,sizeof line,f)){fclose(f);snprintf(next,sizeof next,"Weather offline");}
@@ -305,7 +314,7 @@ static int refresh_weather_file(const char*path){
   }else if(!strncmp(line,"STATE=OFFLINE",13))snprintf(next,sizeof next,"Weather offline");
   else snprintf(next,sizeof next,"Weather data unavailable");
  }
- int changed=strcmp(weather_view,next)!=0;snprintf(weather_view,sizeof weather_view,"%s",next);return changed;
+ int changed=strcmp(weather_view,next)!=0||previous_code!=weather_code;snprintf(weather_view,sizeof weather_view,"%s",next);return changed;
 }
 static int refresh_weather(void){return refresh_weather_file("/run/pd10/net-weather.txt");}
 static void icon_line(int x,int y,int x2,int y2,uint16_t c){
@@ -385,32 +394,37 @@ static int net_label(const char *file,char *one,size_t n,char *two,size_t m){
  char a[512]="",b[80]="";FILE*f=fopen(file,"r");if(f){if(fgets(a,sizeof a,f))a[strcspn(a,"\r\n")]=0;if(two&&fgets(b,sizeof b,f))b[strcspn(b,"\r\n")]=0;fclose(f);}
  if(!*a)return 0;int changed=strncmp(one,a,n-1)!=0;snprintf(one,n,"%.*s",(int)n-1,a);if(two){changed|=strncmp(two,b,m-1)!=0;snprintf(two,m,"%.*s",(int)m-1,b);}return changed;
 }
-static int refresh_net(void){int c=net_label("/run/pd10/net-display.txt",net_url,sizeof net_url,net_pin,sizeof net_pin);c|=net_label("/run/pd10/net-calendar.txt",net_agenda,sizeof net_agenda,NULL,0);c|=refresh_weather();c|=refresh_runtime_revision();c|=net_label("/run/pd10/alarm-status.txt",net_alarm,sizeof net_alarm,NULL,0);c|=net_label("/run/pd10/audio-test-status.txt",audio_test_status,sizeof audio_test_status,NULL,0);int old=clock_estimated;refresh_clock_source();return c||old!=clock_estimated;}
+static int refresh_net(void){int c=net_label("/run/pd10/net-display.txt",net_url,sizeof net_url,net_pin,sizeof net_pin);c|=net_label("/run/pd10/net-calendar.txt",net_agenda,sizeof net_agenda,NULL,0);c|=refresh_weather();c|=refresh_runtime_revision();c|=net_label("/run/pd10/alarm-status.txt",net_alarm,sizeof net_alarm,NULL,0);c|=net_label("/run/pd10/audio-test-status.txt",audio_test_status,sizeof audio_test_status,NULL,0);c|=refresh_music();int old=clock_estimated;refresh_clock_source();return c||old!=clock_estimated;}
 static void render_alarm(void){if(!strncmp(net_alarm,"ALARM RINGING",13)){panel(220,5,584,58,rgb(130,53,30),250);wifi_button(232,12,270,44,"SNOOZE 5 MIN",0,1);wifi_button(516,12,276,44,"STOP ALARM",1,1);}}
 static void render(time_t now,int preview){
  if(cal_screen){cal_render();return;}
  if(clock_screen){clock_render();return;}
  if(audio_settings_screen){audio_settings_render();return;}
  if(photo_settings_screen){photo_settings_render();return;}
+ if(music_screen){music_render();return;}
  if(wifi_screen){wifi_render(preview);return;}
  struct tm t; char stamp[64],date[64];localtime_r(&now,&t);
  int valid=clock_valid(now),night=photo_night(now);
  uint16_t white=rgb(240,246,250),muted=rgb(161,187,203),mint=rgb(118,228,190),amber=rgb(231,169,112);
  background(night);
  if(!valid){strcpy(stamp,"--:--");strcpy(date,"Tap clock to set time");}else{strftime(stamp,sizeof(stamp),"%H:%M",&t);strftime(date,sizeof(date),"%a, %d %b %Y",&t);if(clock_estimated)snprintf(date,sizeof(date),"ESTIMATE - SET CLOCK");}
- if(night){text(42,32,"NANO HOME / NIGHT",2,muted);text(260,188,stamp,10,amber);text(330,360,date,2,muted);wifi_button(310,493,360,48,"PHOTO / TIME SETTINGS",0,1);battery_badge(1);text(42,568,usb_label,1,muted);wifi_button(500,18,222,46,"WI-FI",0,1);return;}
+ if(night){text(42,32,"NANO HOME / NIGHT",2,muted);text(260,188,stamp,10,amber);text(330,360,date,2,muted);wifi_button(110,493,480,48,"PHOTO / TIME SETTINGS",0,1);wifi_button(630,493,284,48,"MUSIC",0,1);battery_badge(1);text(42,568,usb_label,1,muted);wifi_button(500,18,222,46,"WI-FI",0,1);return;}
  if(photo_mode&&have_photo)return;
  if(have_photo){panel(20,15,480,88,rgb(9,24,36),200);panel(20,103,552,203,rgb(9,24,36),155);}
  text(42,24,"TABLETOS",2,white);text(246,24,"NANO HOME",2,mint);text(426,35,runtime_revision,1,muted);wifi_button(500,18,222,46,wifi_data.state==W_IP?"WI-FI CONNECTED":"WI-FI / SETTINGS",wifi_data.state==W_IP,1);text(42,66,"PD10 / NATIVE FRAMEBUFFER",1,muted);text(335,66,usb_label,1,(!strcmp(usb_label,"USB: CONNECTED")||!strcmp(usb_label,"USB: SD RO + DEBUG")||!strcmp(usb_label,"USB: SD RW + DEBUG"))?mint:muted);text(630,66,sd_label,1,muted);battery_badge(0);
  text(40,108,stamp,9,white);text(46,275,date,2,white);
- panel(588,108,390,182,rgb(13,28,44),212);rect(610,130,4,36,mint);text(628,128,"Calendar",2,white);
- calendar_lines=text_wrap_clip(610,166,net_agenda,1,muted,34,4,610,108,958,240);
- if(weather_code>=0)weather_icon(weather_code,610,253);
- text_wrap_clip(weather_code>=0?638:610,253,weather_view,1,white,weather_code>=0?31:34,1,610,108,958,288);
- panel(42,331,936,180,rgb(11,26,40),220);rect(64,352,4,36,amber);text(82,350,"Local audio",2,white);{char display_audio[42];snprintf(display_audio,sizeof(display_audio),"%.40s",audio_label);text(64,397,display_audio,1,muted);}wifi_button(64,445,180,48,"PLAY / STOP",0,1);wifi_button(260,445,180,48,"NEXT MP3",0,1);wifi_button(456,445,220,48,"AUDIO SETTINGS",0,1);
- rect(0,552,W,48,rgb(9,24,36));
+ panel(588,108,390,182,rgb(13,28,44),212);rect(610,130,4,36,mint);text(628,128,"Weather",2,white);
+ const char *description=weather_view,*space=strchr(weather_view,' ');
+ if(weather_code>=0&&space&&(size_t)(space-weather_view)<32){
+  char temperature[32];size_t n=(size_t)(space-weather_view);memcpy(temperature,weather_view,n);temperature[n]=0;
+  weather_icon(weather_code,610,180);text(650,174,temperature,2,white);description=space+1;
+  text_wrap_clip(610,226,description,1,muted,34,3,610,218,958,288);
+ }else text_wrap_clip(610,184,description,1,white,34,4,610,174,958,288);
+ panel(42,310,936,214,rgb(11,26,40),220);rect(64,332,4,34,amber);text(82,330,"Calendar / Next event",2,white);
+ calendar_lines=text_wrap_clip(64,382,net_agenda,2,white,44,3,64,374,958,512);
+ rect(0,538,W,62,rgb(9,24,36));
  text(40,568,preview?"HOST PREVIEW / CPU":(caps&PD10_G2D_BLEND)?"G2D BLEND VERIFIED":(caps&PD10_G2D_COPY)?"G2D COPY VERIFIED / CPU UI":"CPU RENDERER",1,mint);
- wifi_button(354,558,212,36,"PHOTO SETTINGS",0,1);
+ wifi_button(354,544,244,48,"PHOTO / SETTINGS",0,1);wifi_button(614,544,180,48,"MUSIC",0,1);
 
 }
 static unsigned int getcaps(void){
@@ -450,6 +464,7 @@ int main(int argc,char **argv){
   else if(!strcmp(argv[3],"fullscreen")){force_day=1;photo_mode=1;}
   else if(!strcmp(argv[3],"empty"))have_photo=0;
   else if(!strcmp(argv[3],"settings"))photo_settings_screen=1;
+  else if(!strcmp(argv[3],"music"))music_screen=1;
   else if(!strcmp(argv[3],"wifi"))wifi_screen=1;
   else if(strcmp(argv[3],"night"))return 2;
   photo_display_state(argv[2],1797202800);return 0;
@@ -551,14 +566,13 @@ int main(int argc,char **argv){
      else if(clock_screen)clock_touch(last_x,last_y);
      else if(wifi_screen)wifi_touch(last_x,last_y);
      else if(photo_settings_screen){photo_settings_action=1;photo_settings_touch(last_x,last_y,mono.tv_sec,now);}
+     else if(music_screen)music_touch(last_x,last_y);
      else if(photo_mode&&have_photo&&!night_visible)photo_settings_screen=1;
      else if(hit(last_x,last_y,500,18,222,46)){wifi_screen=1;wifi_page=0;wifi_hint[0]=0;wifi_start(W_SCAN,NULL);}
-     else if((hit(last_x,last_y,354,558,212,36)&&!night_visible)||(night_visible&&hit(last_x,last_y,310,493,360,48)))photo_settings_screen=1;
+     else if((hit(last_x,last_y,354,544,244,48)&&!night_visible)||(night_visible&&hit(last_x,last_y,110,493,480,48)))photo_settings_screen=1;
+     else if((hit(last_x,last_y,614,544,180,48)&&!night_visible)||(night_visible&&hit(last_x,last_y,630,493,284,48)))music_open();
      else if((!night_visible&&hit(last_x,last_y,20,100,552,210))||
       (night_visible&&hit(last_x,last_y,240,178,560,245)))clock_open(now);
-     else if(!night_visible&&hit(last_x,last_y,64,445,180,48))audio_request("/run/pd10/audio-toggle");
-     else if(!night_visible&&hit(last_x,last_y,260,445,180,48))audio_request("/run/pd10/audio-next");
-     else if(!night_visible&&hit(last_x,last_y,456,445,220,48))audio_settings_screen=1;
     }
    }
    touch_wake_policy(photo_settings_action,mono.tv_sec);dirty=1;

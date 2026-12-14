@@ -312,15 +312,20 @@ esac
     def test_calendar_render_wraps_utf8_inside_panel(self):
         result=run([self.ui,'--preview-calendar-test',self.out])
         self.assertEqual(result.returncode,0,result.stderr)
-        self.assertIn('CALENDAR_RENDER_LINES=4',result.stdout)
+        # The full-width calendar replaces the old Local Audio card. Three
+        # larger 2x lines keep the event readable and bounded by the card.
+        self.assertIn('CALENDAR_RENDER_LINES=3',result.stdout)
         data=self.out.read_bytes()
         self.assertTrue(data.startswith(HEADER))
-        for line in range(4):
-            ink=False
-            for y in range(166+line*17,183+line*17):
-                bg=pixel(data,960,y)
-                ink|=any(pixel(data,x,y)!=bg for x in range(610,958))
+        for line in range(3):
+            ink=any(sum(pixel(data,x,y))>600
+                    for y in range(382+line*34,416+line*34)
+                    for x in range(64,958))
             self.assertTrue(ink,f'calendar line {line+1} was not rendered')
+        self.assertFalse(any(sum(pixel(data,x,y))>550
+                             for y in range(382,484)
+                             for x in (*range(42,64),*range(958,978))),
+                         'calendar text escaped its horizontal bounds')
 
     def test_wifi_pagination_and_network_address_refresh(self):
         result=run([self.ui,'--preview-wifi',self.out])
@@ -346,9 +351,11 @@ esac
         result=run([self.ui,'--preview-weather-test',state,self.out])
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertIn('WEATHER_LABEL=12.3°C Burza',result.stdout)
-        data=self.out.read_bytes();background=pixel(data,640,280)
-        self.assertTrue(any(pixel(data,x,y)!=background for y in range(253,279) for x in range(610,638)),
+        data=self.out.read_bytes()
+        self.assertTrue(any(sum(pixel(data,x,y))>450 for y in range(180,206) for x in range(610,638)),
                         'weather icon was not rendered')
+        self.assertTrue(any(sum(pixel(data,x,y))>600 for y in range(174,208) for x in range(650,900)),
+                        'large temperature was not rendered')
         state.write_text('STATE=NO_LOCATION\n')
         result=run([self.ui,'--preview-weather-test',state,self.out])
         self.assertEqual(result.returncode,0,result.stderr)
@@ -372,6 +379,7 @@ esac
             ('fullscreen','MODE=AUTO NIGHT=0 FRAME=1 FULLSCREEN=1 VISIBLE=1 REASON=fullscreen'),
             ('empty','MODE=AUTO NIGHT=1 FRAME=0 FULLSCREEN=0 VISIBLE=0 REASON=no-frame'),
             ('settings','MODE=AUTO NIGHT=1 FRAME=1 FULLSCREEN=0 VISIBLE=0 REASON=other-screen'),
+            ('music','MODE=AUTO NIGHT=1 FRAME=1 FULLSCREEN=0 VISIBLE=0 REASON=other-screen'),
         ):
             result=run([self.ui,'--photo-display-test',state,mode]);self.assertEqual(result.returncode,0,result.stderr)
             self.assertEqual(state.read_text().strip(),expected)
