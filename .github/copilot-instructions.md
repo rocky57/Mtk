@@ -97,3 +97,5 @@ Obowiązuje również przy review cudzego PR. Nie traktuj jej jako opcjonalnej.
 - Gdy zadanie obejmuje wydanie aktualizacji, dostarcz jeden samodzielny skrypt
   dla wskazanego hosta i wykorzystaj istniejący mechanizm budowy/pakowania.
   Podawaj dokładny commit i uczciwy zakres walidacji.
+
+Read AGENTS.md and .github/skills/code-review/SKILL.md; run python3 tools/pd10-quality.py before publishing code.
