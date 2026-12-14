@@ -1,6 +1,7 @@
 #!/bin/busybox sh
 # PD10 native WLAN runtime. Starts only for a real wireless network interface.
-# No credentials on disk, no firmware probing or power changes in this worker.
+# Credentials are persistent only on a verified writable eMMC overlay.
+# No firmware probing or power changes in this worker.
 set -u
 umask 077
 BB=${PD10_BB:-/bin/busybox}
@@ -12,10 +13,51 @@ CLI=${PD10_CLI:-/bin/wpa_cli}
 DHCP=${PD10_DHCP:-/bin/pd10-dhcp-event.sh}
 BACKENDS=${PD10_BACKENDS:-/etc/pd10-wpa-backends}
 config_content() {
-    # CONFIG_NO_CONFIG_WRITE=y removes the update_config parser field itself.
-    # Even update_config=0 prevents this build from starting. Credentials are
-    # added through the private control socket and remain in RAM only.
-    printf 'ctrl_interface=%s\nap_scan=1\n' "$CTRL"
+    if [ "${1:-${PD10_EMMC_STATE:-ram}}" = rw ]; then
+        update=1
+    else
+        update=0
+    fi
+    printf 'ctrl_interface=%s\nap_scan=1\nupdate_config=%s\n' "$CTRL" "$update"
+}
+# Keep a broken persistent profile intact for recovery; never overwrite it
+# silently and never prevent a fresh connection using a RAM-only profile.
+profile_mode() {
+    printf '%s\n' "$1" > "$RUN/.wlan-profile-mode.$$" &&
+        "$BB" mv -f "$RUN/.wlan-profile-mode.$$" "$RUN/wlan-profile-mode.txt"
+}
+prepare_ram_config() {
+    WPA_CONFIG=$RUN/wpa.conf
+    tmp="$WPA_CONFIG.$$"
+    (umask 077; set -C; config_content ram > "$tmp") || return 1
+    if ! "$BB" chmod 600 "$tmp" || ! "$BB" mv -f "$tmp" "$WPA_CONFIG"; then
+        "$BB" rm -f "$tmp"; return 1
+    fi
+    profile_mode ram
+}
+prepare_persistent_config() {
+    WPA_CONFIG=${PD10_WPA_CONFIG:-/etc/pd10-wpa.conf}
+    if [ -e "$WPA_CONFIG" ] || [ -L "$WPA_CONFIG" ]; then
+        [ -f "$WPA_CONFIG" ] && [ ! -L "$WPA_CONFIG" ] || return 1
+        "$BB" chmod 600 "$WPA_CONFIG" || return 1
+        "$BB" grep -Fxq "ctrl_interface=$CTRL" "$WPA_CONFIG" &&
+            "$BB" grep -Fxq 'update_config=1' "$WPA_CONFIG" || return 1
+    else
+        tmp="$WPA_CONFIG.$$"
+        (umask 077; set -C; config_content rw > "$tmp") || return 1
+        if ! "$BB" chmod 600 "$tmp" || ! "$BB" mv -f "$tmp" "$WPA_CONFIG"; then
+            "$BB" rm -f "$tmp"; return 1
+        fi
+    fi
+    profile_mode persistent
+}
+prepare_config() {
+    if [ "${PD10_EMMC_STATE:-ram}" = rw ]; then
+        if prepare_persistent_config; then return 0; fi
+        log 'WLAN persistent profile unavailable; using RAM-only configuration'
+        record 'event=persistent-config-fallback reason=invalid-or-unwritable'
+    fi
+    prepare_ram_config
 }
 log() { printf '%s\n' "$*" > "$RUN/wlan-status.worker.$$.tmp"; "$BB" mv -f "$RUN/wlan-status.worker.$$.tmp" "$RUN/wlan-status.txt"; }
 uptime_seconds() {
@@ -90,7 +132,7 @@ stop_child() {
 clear_lease() { interface="$iface" "$BB" sh "$DHCP" deconfig >/dev/null 2>&1 || :; }
 run_iface() {
     iface=$1; wpid=''; dpid=''; lpid=''; connected=0; ready=0; last_state=''
-    run_was_stable=0; reason=exited; wpa_exit=unknown
+    run_was_stable=0; run_config_ready=0; reason=exited; wpa_exit=unknown
     fifo="$RUN/wlan-supplicant.$$.pipe"
     driver=$(backend "$iface") || { log "WLAN $iface: nl80211 backend missing; rebuild WLAN toolchain"; record "iface=$iface attempt=$attempt event=backend-missing"; remember_failure "iface=$iface attempt=$attempt event=backend-missing"; return 1; }
     cleanup() {
@@ -117,7 +159,7 @@ run_iface() {
     fi
     sanitize_wpa "$iface" < "$fifo" >> "$RUN/wlan-supplicant.txt" & lpid=$!
     # Foreground process with a private control socket. Never use -K/-dd.
-    "$WPA" -i "$iface" -D "$driver" -c "$RUN/wpa.conf" > "$fifo" 2>&1 & wpid=$!
+    "$WPA" -i "$iface" -D "$driver" -c "$WPA_CONFIG" > "$fifo" 2>&1 & wpid=$!
     started=$(uptime_seconds); ready_at=0
     record "iface=$iface attempt=$attempt event=start backend=$driver pid=$wpid"
     log "WLAN $iface: service starting (attempt $attempt)"
@@ -130,7 +172,7 @@ run_iface() {
         now=$(uptime_seconds)
         if [ -n "$state" ]; then
             if [ "$ready" = 0 ]; then
-                ready=1; ready_at=$now
+                ready=1; ready_at=$now; run_config_ready=1
                 record "iface=$iface attempt=$attempt event=control-ready"
             fi
             if [ "$state" != "$last_state" ]; then
@@ -175,7 +217,7 @@ main() {
     for app in ip ifconfig udhcpc timeout awk mkfifo tail; do
         "$BB" --list | "$BB" grep -qx "$app" || { log "WLAN missing BusyBox applet: $app"; exit 1; }
     done
-    config_content > "$RUN/wpa.conf" || exit 1
+    prepare_config || { log 'WLAN config unavailable or not writable'; exit 1; }
     attempt=0; failures=0; retry_delay=5; previous_iface=''
     while :; do
         iface=$(find_wlan) || { log 'WLAN driver not present; waiting'; "$BB" sleep 5; continue; }
@@ -183,6 +225,13 @@ main() {
         attempt=$((attempt+1))
         run_iface "$iface"; result=$?
         if [ "$result" = 2 ]; then previous_iface=''; continue; fi
+        if [ "$WPA_CONFIG" != "$RUN/wpa.conf" ] && [ "$run_config_ready" = 0 ] &&
+            { [ "$reason" = exited ] || [ "$reason" = control-timeout ]; }; then
+            log 'WLAN persistent configuration failed to start; using RAM-only configuration'
+            record 'event=persistent-config-fallback reason=supplicant-startup'
+            prepare_ram_config || { log 'WLAN RAM configuration unavailable'; return 1; }
+            failures=0; retry_delay=5; continue
+        fi
         if [ "$run_was_stable" = 1 ]; then failures=0; retry_delay=5; fi
         failures=$((failures+1))
         if [ "$failures" -ge 5 ]; then

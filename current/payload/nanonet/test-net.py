@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
-"""Exercise actual native HTTP service and Cast V2 TLS against a synthetic receiver.
-The TLS key/certificate are generated temporarily for the synthetic receiver.
-"""
-import base64, http.client, json, os, re, shlex, socket, ssl, struct, subprocess, tempfile, threading, time, unittest, urllib.parse
+"""Exercise native HTTP, Cast V2 TLS, and mocked Spotify Connect without credentials/network."""
+import base64, html, http.client, json, os, re, shlex, shutil, socket, ssl, struct, subprocess, tempfile, threading, time, unittest, urllib.parse
 from pathlib import Path
 P=Path(__file__).resolve().parent
 
@@ -57,7 +55,7 @@ class Network(unittest.TestCase):
         cc=shlex.split(os.environ.get('HOSTCC',os.environ.get('CC','cc')))
         tls=['-DNANO_MBEDTLS','-lmbedtls','-lmbedx509','-lmbedcrypto'] if os.getenv('NANO_TEST_TLS')=='mbedtls' else ['-lssl','-lcrypto']
         subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-keyout',str(cls.root/'test-key.pem'),'-out',str(cls.root/'test-cert.pem'),'-days','2','-subj','/CN=PD10-test-only'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30)
-        subprocess.run(cc+['-std=gnu11','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-DNANO_HOST_TEST',str(P/'nano-net.c'),'-o',str(cls.bin)]+tls,check=True,timeout=60)
+        subprocess.run(cc+['-std=gnu11','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-Wno-deprecated-declarations','-DNANO_HOST_TEST',str(P/'nano-net.c'),'-o',str(cls.bin)]+tls,check=True,timeout=60)
     @classmethod
     def tearDownClass(cls):cls.tmp.cleanup()
     def setUp(self):
@@ -84,9 +82,13 @@ class Network(unittest.TestCase):
         try:
             c.request(method,path,body=body,headers=h);r=c.getresponse();return r.status,r.read()
         finally:c.close()
-    def post(self,action,csrf=None,**fields):
+    def post(self,action,csrf=None,wait_spotify=True,**fields):
         b=urllib.parse.urlencode(dict(action=action,csrf=self.csrf if csrf is None else csrf,**fields))
-        return self.http('POST','/action',b,True,{'Content-Type':'application/x-www-form-urlencoded'})[0]
+        code=self.http('POST','/action',b,True,{'Content-Type':'application/x-www-form-urlencoded'})[0]
+        if wait_spotify and code==303 and action.startswith('spotify_') and action not in ('spotify_auth','spotify_disconnect'):
+            wait_for(lambda:(self.d/'spotify-worker.txt').read_text() in ('DONE\n','FAILED\n'),timeout=12)
+            self.assertEqual((self.d/'spotify-worker.txt').read_text(),'DONE\n')
+        return code
     def test_auth_csrf_settings_calendar(self):
         self.assertEqual(self.http('GET','/')[0],401)
         self.assertEqual(self.http('GET','/',auth=True,headers={'Host':'evil.example'})[0],400)
@@ -212,6 +214,139 @@ class Network(unittest.TestCase):
         self.assertEqual(self.post('sync'),303)
         wait_for(lambda:(self.d/'net-weather.txt').read_text()=='STATE=OFFLINE\n')
 
+    def test_spotify_pkce_connect_and_secret_handling(self):
+        redirect='http://127.0.0.1:8888/callback'
+        self.assertEqual(self.post('save',spotify_client='test-client-id',spotify_redirect=redirect),303)
+        code,page=self.http('GET','/',auth=True);self.assertEqual(code,200)
+        self.assertIn(b'Spotify Connect',page)
+        self.assertIn('Nie przesyła Spotify bezpośrednio do PD10'.encode(),page)
+        self.assertIn('Google Cast i Spotify Connect to osobne systemy'.encode(),page)
+        self.assertEqual(self.post('spotify_auth'),303)
+        page=self.http('GET','/?saved=1',auth=True)[1]
+        link=html.unescape(re.search(rb'<a rel=noreferrer href="([^"]+)">Spotify authorization',page)[1].decode())
+        self.assertEqual(urllib.parse.urlsplit(link).netloc,'accounts.spotify.com')
+        query=urllib.parse.parse_qs(urllib.parse.urlsplit(link).query)
+        self.assertEqual(query['client_id'],['test-client-id'])
+        self.assertEqual(query['redirect_uri'],[redirect])
+        self.assertEqual(query['code_challenge_method'],['S256'])
+        self.assertEqual(len(query['code_challenge'][0]),43)
+        self.assertEqual(query['response_type'],['code'])
+        self.assertIn('user-library-read',query['scope'][0])
+        self.assertIn('playlist-read-private',query['scope'][0])
+        self.assertIn('user-read-playback-state',query['scope'][0])
+        self.assertIn('user-modify-playback-state',query['scope'][0])
+        self.assertNotIn('client_secret',link)
+        wrong=f'{redirect}?code=mock-code&state=wrong-state'
+        self.assertEqual(self.post('spotify_callback',spotify_callback=wrong),303)
+        self.assertIn('callback rejected',(self.d/'spotify-status.txt').read_text())
+        self.assertFalse((self.d/'spotify-token').exists())
+
+        self.assertEqual(self.post('spotify_auth'),303)
+        page=self.http('GET','/?saved=1',auth=True)[1]
+        link=html.unescape(re.search(rb'<a rel=noreferrer href="([^"]+)">Spotify authorization',page)[1].decode())
+        state=urllib.parse.parse_qs(urllib.parse.urlsplit(link).query)['state'][0]
+        (self.d/'spotify-token-response.json').write_text(
+            '{"access_token":"synthetic-access-secret","refresh_token":"synthetic-refresh-secret","expires_in":3600,"token_type":"Bearer"}')
+        callback=f'{redirect}?code=synthetic-code&state={state}'
+        self.assertEqual(self.post('spotify_callback',spotify_callback=callback),303)
+        token=self.d/'spotify-token'
+        self.assertTrue(token.is_file())
+        self.assertEqual(token.stat().st_mode & 0o777,0o600)
+        self.assertIn(b'synthetic-access-secret',token.read_bytes())
+        self.assertIn(b'synthetic-refresh-secret',token.read_bytes())
+        self.assertEqual(self.post('spotify_callback',spotify_callback=callback),303)
+        self.assertIn('callback rejected',(self.d/'spotify-status.txt').read_text())
+
+        token.chmod(0o644)
+        self.assertEqual(self.post('spotify_devices'),303)
+        self.assertNotIn('GET /v1/me/player/devices',
+                         (self.d/'spotify-mock-requests.txt').read_text())
+        self.assertIn('authorization required',(self.d/'spotify-status.txt').read_text())
+        token.chmod(0o600)
+        self.assertEqual(self.post('spotify_devices'),303)
+        self.assertIn('Mock speaker',(self.d/'spotify-devices.txt').read_text())
+        self.assertIn('device-1',(self.d/'spotify-devices.txt').read_text())
+        self.assertNotIn('Mock speaker',(self.d/'cast-devices.txt').read_text()
+                         if (self.d/'cast-devices.txt').exists() else '')
+        self.assertEqual(self.post('spotify_playlists'),303)
+        self.assertIn('Mock playlist',(self.d/'spotify-playlists.txt').read_text())
+        self.assertEqual(self.post('spotify_saved'),303)
+        self.assertIn('Mock track',(self.d/'spotify-saved.txt').read_text())
+        self.assertEqual(self.post('spotify_search',spotify_query='pd10 test'),303)
+        self.assertIn('Mock track',(self.d/'spotify-search.txt').read_text())
+        self.assertIn('Mock playlist',(self.d/'spotify-search.txt').read_text())
+        (self.d/'spotify-api-response.json').write_text(
+            '{"items":[{"name":"<script>alert(1)</script>&","uri":"spotify:playlist:safe"}]}')
+        self.assertEqual(self.post('spotify_playlists'),303)
+        rendered=(self.d/'spotify-playlists.txt').read_text()
+        self.assertIn('<script>alert(1)</script>&',rendered)
+        page=self.http('GET','/',auth=True)[1]
+        self.assertIn(b'&lt;script&gt;alert(1)&lt;/script&gt;&amp;',page)
+        self.assertNotIn(b'<script>alert(1)</script>',page)
+        (self.d/'spotify-api-response.json').unlink()
+        self.assertEqual(self.post('spotify_state'),303)
+        playback=(self.d/'spotify-playback.txt').read_text()
+        self.assertIn('Source: Spotify Connect',playback)
+        self.assertIn('Mock artist',playback)
+        self.assertIn('37%',playback)
+
+        self.assertEqual(self.post('spotify_select',spotify_device='device-1'),303)
+        self.assertEqual(self.post('spotify_transfer'),303)
+        self.assertEqual(self.post('spotify_play',spotify_uri='spotify:playlist:item-1'),303)
+        self.assertEqual(self.post('spotify_play',spotify_uri='spotify:track:track-1'),303)
+        self.assertEqual(self.post('spotify_pause'),303)
+        self.assertEqual(self.post('spotify_next'),303)
+        self.assertEqual(self.post('spotify_previous'),303)
+        requests=(self.d/'spotify-mock-requests.txt').read_text()
+        for expected in ('PUT /v1/me/player\n','PUT /v1/me/player/play\n',
+                         'PUT /v1/me/player/pause\n','POST /v1/me/player/next\n',
+                         'POST /v1/me/player/previous\n'):
+            self.assertIn(expected,requests)
+        self.assertNotIn('synthetic-access-secret',requests)
+        self.assertNotIn('synthetic-refresh-secret',requests)
+
+        (self.d/'spotify-api-status').write_text('429\n')
+        previous=requests.count('GET /v1/me/player/devices\n')
+        self.assertEqual(self.post('spotify_devices'),303)
+        requests=(self.d/'spotify-mock-requests.txt').read_text()
+        self.assertEqual(requests.count('GET /v1/me/player/devices\n'),previous+1)
+        self.assertIn('rate limit',(self.d/'spotify-status.txt').read_text())
+        (self.d/'spotify-api-status').unlink()
+
+        (self.d/'spotify-api-status').write_text('403\n')
+        self.assertEqual(self.post('spotify_pause'),303)
+        self.assertIn('command failed',(self.d/'spotify-status.txt').read_text())
+        self.assertNotIn('acknowledged',(self.d/'spotify-status.txt').read_text())
+        (self.d/'spotify-api-status').unlink()
+
+        saved=re.sub(r'(?m)^expires=\d+$','expires=1',token.read_text())
+        token.write_text(saved);token.chmod(0o600)
+        self.assertEqual(self.post('spotify_devices'),303)
+        requests=(self.d/'spotify-mock-requests.txt').read_text()
+        self.assertIn('POST /api/token\n',requests)
+        config=self.http('GET','/config',auth=True)[1]
+        for secret in (b'synthetic-access-secret',b'synthetic-refresh-secret',
+                       b'synthetic-code',b'code_verifier'):
+            self.assertNotIn(secret,config)
+            self.assertNotIn(secret,(self.d/'spotify-status.txt').read_bytes())
+            self.assertNotIn(secret,requests.encode())
+        for path in self.d.iterdir():
+            if path.name not in ('spotify-token','spotify-token-response.json'):
+                data=path.read_bytes() if path.is_file() else b''
+                for secret in (b'synthetic-access-secret',b'synthetic-refresh-secret',
+                               b'synthetic-code',b'code_verifier'):
+                    self.assertNotIn(secret,data,path.name)
+        self.assertEqual(self.post('spotify_disconnect'),303)
+        self.assertFalse(token.exists())
+
+    def test_spotify_validation_and_csrf(self):
+        self.assertEqual(self.post('save',spotify_client='id with space'),422)
+        self.assertEqual(self.post('save',spotify_redirect='https://127.0.0.1/callback'),422)
+        self.assertEqual(self.post('save',spotify_redirect='http://127.0.0.1:80/callback'),422)
+        self.assertEqual(self.post('save',spotify_uri='spotify:track:bad"uri'),422)
+        self.assertEqual(self.post('spotify_auth',csrf='bad'),403)
+        self.assertFalse((self.d/'spotify-token').exists())
+
     def test_benchmark_queues_and_rejects_regular_file(self):
         self.assertEqual(self.post('bench'),303)
         self.assertTrue((self.d/'sd-benchmark-request').exists())
@@ -219,19 +354,71 @@ class Network(unittest.TestCase):
         result=subprocess.run([str(self.bin),'--bench',str(self.d/'music.mp3'),'SD'],capture_output=True,timeout=5)
         self.assertNotEqual(result.returncode,0)
         self.assertEqual((self.d/'music.mp3').read_bytes(),self.data)
+    def test_spotify_worker_does_not_block_local_alarm(self):
+        self.assertEqual(self.post('save',spotify_client='lab-client',spotify_redirect='http://127.0.0.1:8888/callback'),303)
+        token=self.d/'spotify-token'
+        token.write_text('access=mock-access\nrefresh=mock-refresh\nclient=lab-client\nexpires='+str(int(time.time())+3600)+'\n')
+        token.chmod(0o600)
+        (self.d/'spotify-mock-delay').write_text('10\n')
+        tone=self.d/'pd10-media-mock'
+        tone.write_text('#!'+shutil.which('sh')+'\nprintf "%s\\n" "$1"\nexit 4\n')
+        tone.chmod(0o755)
+        old=os.environ.get('TZ');os.environ['TZ']='CET-1CEST,M3.5.0,M10.5.0/3';time.tzset()
+        now=time.localtime()
+        if now.tm_sec>=50:
+            time.sleep(61-now.tm_sec);now=time.localtime()
+        if old is None:os.environ.pop('TZ',None)
+        else:os.environ['TZ']=old
+        time.tzset()
+        started=time.monotonic()
+        self.assertEqual(self.post('spotify_devices',wait_spotify=False),303)
+        self.assertLess(time.monotonic()-started,3)
+        self.assertEqual((self.d/'spotify-worker.txt').read_text(),'RUNNING\n')
+        self.assertEqual(self.post('spotify_disconnect',wait_spotify=False),422)
+        self.assertEqual(self.http('GET','/',auth=True)[0],200)
+        (self.d/'rtc.txt').write_text('MANUAL / trusted\n')
+        self.assertEqual(self.post('save',alarm=1,hour=now.tm_hour,minute=now.tm_min,days=127,source=2),303)
+        wait_for(lambda:'RINGING' in (self.d/'alarm-status.txt').read_text(),timeout=4)
+        wait_for(lambda:(self.d/'alarm-audio.txt').read_text()=='alarm-tone\n',timeout=4)
+        self.assertTrue((self.d/'alarm-pcm-priority').is_file())
+        self.assertEqual((self.d/'spotify-worker.txt').read_text(),'RUNNING\n')
+        (self.d/'alarm-snooze').touch()
+        wait_for(lambda:'SNOOZED' in (self.d/'alarm-status.txt').read_text())
+        self.assertFalse((self.d/'alarm-pcm-priority').exists())
+        (self.d/'alarm-dismiss').touch()
+        wait_for(lambda:'STOPPED' in (self.d/'alarm-status.txt').read_text())
+        self.assertFalse((self.d/'alarm-pcm-priority').exists())
+        wait_for(lambda:(self.d/'spotify-worker.txt').read_text()=='DONE\n',timeout=12)
+        self.assertIn('Mock speaker',(self.d/'spotify-devices.txt').read_text())
     def test_alarm_visual_and_dismiss(self):
         old=os.environ.get('TZ');os.environ['TZ']='CET-1CEST,M3.5.0,M10.5.0/3';time.tzset()
         now=time.localtime()
         if now.tm_sec>=55:
             time.sleep(61-now.tm_sec);now=time.localtime()
+        tone=self.d/'pd10-media-mock'
+        tone.write_text('#!'+shutil.which('sh')+'\nprintf "%s\\n" "$1"\nexit 4\n')
+        tone.chmod(0o755)
         if old is None:os.environ.pop('TZ',None)
         else:os.environ['TZ']=old
         time.tzset()
         (self.d/'rtc.txt').write_text('NTP OK\n')
         self.assertEqual(self.post('save',alarm=1,hour=now.tm_hour,minute=now.tm_min,days=127),303)
         wait_for(lambda:'RINGING' in (self.d/'alarm-status.txt').read_text())
+        try:
+            wait_for(lambda:'Built-in alarm unavailable' in (self.d/'alarm-audio-status.txt').read_text(),timeout=15)
+        except AssertionError as error:
+            state=(self.d/'alarm-audio-status.txt').read_text(errors='replace')
+            log=(self.d/'alarm-audio.txt').read_text(errors='replace')
+            raise AssertionError(f'{error}; alarm audio status={state!r}; log={log!r}') from error
+        alarm_audio=(self.d/'alarm-audio-status.txt').read_text()
+        self.assertIn('Built-in alarm unavailable',alarm_audio,
+                      f'{alarm_audio!r}; files={[(p.name,p.read_text(errors="replace")[:200] if p.is_file() else "") for p in self.d.iterdir()]}')
+        self.assertEqual((self.d/'alarm-audio.txt').read_text(),'alarm-tone\n')
         (self.d/'alarm-dismiss').touch()
         wait_for(lambda:'STOPPED' in (self.d/'alarm-status.txt').read_text())
+        (self.d/'audio-test-request').touch()
+        wait_for(lambda:'Sound test unavailable' in (self.d/'audio-test-status.txt').read_text())
+        self.assertIn('test-tone',(self.d/'audio-test.txt').read_text())
         self.assertEqual(self.http('GET','/',auth=True)[0],200)
 
     def test_cast_tls_load_range_and_failure(self):

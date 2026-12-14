@@ -3,6 +3,7 @@ import subprocess,tempfile
 from pathlib import Path
 from prepare import prepare,names,extra,replace,old,target
 p=Path(__file__).parent
+subprocess.run(['python3',str(p/'home/test-wifi-persist.py')],check=True)
 with tempfile.TemporaryDirectory() as td:
  w=Path(td)
  for f in (p/'fixture').iterdir():
@@ -34,6 +35,7 @@ with tempfile.TemporaryDirectory() as td:
  subprocess.run(['cc','-DNANO_HOST_TEST','-DNANO_BUILD_EPOCH=1796860000','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation',str(p/'home/nano-home.c'),'-o',str(exe)],check=True)
  for arg in ('--touch-filter-test','--clock-cal-test','--keyboard-test'):
   subprocess.run([str(exe),arg],check=True);print('PASS: '+arg)
+ subprocess.run([str(exe),'--audio-settings-test',str(w/'audio-test-request')],check=True)
  subprocess.run(['cc','-Wall','-Wextra','-Werror','-std=c99',str(p/'test-policy.c'),'-o',str(w/'policy')],check=True)
  subprocess.run([str(w/'policy')],check=True)
  subprocess.run(['cc','-Wall','-Wextra','-Werror','-std=c99',str(p/'test-aux-policy.c'),'-o',str(w/'aux-policy')],check=True)

@@ -12,7 +12,21 @@ runtime_revision=$(<"$p/runtime-version")
 [[ "$runtime_revision" =~ ^v[0-9]+\.[0-9]+$ ]] || { echo 'Invalid runtime-version source' >&2; exit 2; }
 jobs=${JOBS:-4}; [[ $jobs =~ ^[1-9][0-9]*$ ]]
 export PD10_WLAN_STACK=1
-export PD10_AUDIO_NATIVE=${PD10_AUDIO_NATIVE:-0}
+audio_mode=${PD10_AUDIO_NATIVE:-auto}
+case "$audio_mode" in
+ auto)
+  if python3 "$p/native/resolve-audio.py" /work "$p"; then
+   export PD10_AUDIO_NATIVE=1
+  else
+   export PD10_AUDIO_NATIVE=0
+  fi
+  ;;
+ 0|1) export PD10_AUDIO_NATIVE=$audio_mode ;;
+ *) echo 'PD10_AUDIO_NATIVE must be auto, 0, or 1' >&2; exit 2;;
+esac
+if [[ "$PD10_AUDIO_NATIVE" == 0 ]]; then
+ echo 'WARNING: native audio is disabled (no verified active stock profile or explicit opt-out); offline audible alarm is NOT guaranteed.' >&2
+fi
 export PD10_WLAN_NATIVE=1
 export PD10_AUDIO_RATE=48000
 if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then

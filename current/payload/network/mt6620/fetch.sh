@@ -7,19 +7,23 @@ p=$(realpath "$1"); tools="$p/network/mt6620"
 rev=ebc1b2bf704c79438b277c673d411fc6258be6a6
 mkdir -p "$p/native"
 cache="$p/native/upstream.git"
+repo_git() {
+ if [[ -d "$cache/.git" || -f "$cache/.git" ]]; then git -C "$cache" "$@"
+ else git --git-dir="$cache" "$@"; fi
+}
 if [[ -n ${PD10_MT6620_SOURCE:-} ]]; then
  cache=$(realpath "$PD10_MT6620_SOURCE")
- git -C "$cache" cat-file -e "$rev^{commit}" || { echo 'Source is not the expected pinned MT6620 commit' >&2; exit 1; }
+ repo_git cat-file -e "$rev^{commit}" || { echo 'Source is not the expected pinned MT6620 commit' >&2; exit 1; }
 else
  if [[ ! -d "$cache" ]]; then git init --bare "$cache" >/dev/null; fi
- if ! git -C "$cache" cat-file -e "$rev^{commit}" 2>/dev/null; then
-  git -C "$cache" -c protocol.file.allow=never fetch --depth=1 https://github.com/MediaTek-Connectivity/mt6620.git "$rev"
+ if ! repo_git cat-file -e "$rev^{commit}" 2>/dev/null; then
+  repo_git -c protocol.file.allow=never fetch --depth=1 https://github.com/MediaTek-Connectivity/mt6620.git "$rev"
  fi
 fi
-[[ $(git -C "$cache" rev-parse "$rev^{commit}") == "$rev" ]]
+[[ $(repo_git rev-parse "$rev^{commit}") == "$rev" ]]
 tmp=$(mktemp -d "$p/native/.mt6620-XXXXXXXX"); trap 'rm -rf -- "$tmp"' EXIT
 mkdir "$tmp/source"
-git -C "$cache" archive --format=tar "$rev" LICENSE.txt kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan | tar -xf - -C "$tmp/source"
+repo_git archive --format=tar "$rev" LICENSE.txt kernel/drivers/staging/mtk_wcn_combo/drv_wlan/mt6620/wlan | tar -xf - -C "$tmp/source"
 python3 "$tools/port.py" "$tmp/source" "$tmp/wlan-src"
 cp "$tmp/source/LICENSE.txt" "$tmp/wlan-src/LICENSE.txt"
 # Cache Kbuild objects only for an exact match of the transformed inputs.

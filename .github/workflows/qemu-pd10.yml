@@ -65,32 +65,47 @@ jobs:
       - name: Source and fixture preflight
         run: |
           set -o pipefail
-          python3 emulation/qemu/check-source.py 2>&1 | tee "$PD10_LAB_ROOT/logs/preflight.log"
-          python3 current/payload/storage/test-msdc-protocol.py 2>&1 | tee "$PD10_LAB_ROOT/logs/production-msdc-protocol.log"
-          python3 current/payload/network/test-network.py 2>&1 | tee "$PD10_LAB_ROOT/logs/production-wifi-service.log"
-          python3 current/payload/network/mt6620/test-keys.py 2>&1 | tee "$PD10_LAB_ROOT/logs/production-wifi-keys.log"
-          python3 current/payload/storage/test-storage.py 2>&1 | tee "$PD10_LAB_ROOT/logs/storage-media-ownership.log"
-          python3 current/payload/media/test-media.py 2>&1 | tee "$PD10_LAB_ROOT/logs/photo-media.log"
-          NANO_TEST_TLS=mbedtls python3 current/payload/nanonet/test-net.py 2>&1 | tee "$PD10_LAB_ROOT/logs/nanonet.log"
-          python3 current/payload/media/test-pcm-io.py 2>&1 | tee "$PD10_LAB_ROOT/logs/pcm-playback.log"
-          python3 current/payload/radio/test-live-diagnostics.py 2>&1 | tee "$PD10_LAB_ROOT/logs/runtime-diagnostics.log"
-          python3 emulation/qemu/tests/test-qtest-runner.py 2>&1 | tee "$PD10_LAB_ROOT/logs/qtest-runner-tests.log"
-          python3 emulation/qemu/tests/test-gpt-host.py 2>&1 | tee "$PD10_LAB_ROOT/logs/gpt-host.log"
-          python3 emulation/qemu/tests/test-msdc-host.py --sanitize 2>&1 | tee "$PD10_LAB_ROOT/logs/msdc-host.log"
-          python3 emulation/qemu/tests/test-msdc-host.py --sdio --sanitize 2>&1 | tee "$PD10_LAB_ROOT/logs/sdio-host.log"
-          python3 emulation/qemu/tests/test-mt6620-host.py --sanitize 2>&1 | tee "$PD10_LAB_ROOT/logs/mt6620-host.log"
-          python3 emulation/qemu/tests/test-wifi-vendor.py --sanitize 2>&1 | tee "$PD10_LAB_ROOT/logs/wifi-vendor.log"
-          python3 emulation/qemu/tests/test-wifi-scenarios-host.py --sanitize 2>&1 | tee "$PD10_LAB_ROOT/logs/wifi-scenarios-host.log"
-          python3 emulation/qemu/guest/test-runner.py 2>&1 | tee "$PD10_LAB_ROOT/logs/runner-tests.log"
-          python3 emulation/qemu/guest/test-sdio-client.py 2>&1 | tee "$PD10_LAB_ROOT/logs/sdio-client-tests.log"
+          failures=0
+          run_preflight() {
+            local logfile=$1; shift
+            if "$@" 2>&1 | tee "$PD10_LAB_ROOT/logs/$logfile"; then
+              echo "PASS $logfile"
+            else
+              echo "::error::Preflight failed: $logfile"
+              failures=1
+            fi
+          }
+          run_preflight preflight.log python3 emulation/qemu/check-source.py
+          run_preflight production-msdc-protocol.log python3 current/payload/storage/test-msdc-protocol.py
+          run_preflight production-wifi-service.log python3 current/payload/network/test-network.py
+          run_preflight wifi-persistence.log python3 current/payload/home/test-wifi-persist.py
+          run_preflight production-wifi-keys.log python3 current/payload/network/mt6620/test-keys.py
+          run_preflight storage-media-ownership.log python3 current/payload/storage/test-storage.py
+          run_preflight photo-media.log python3 current/payload/media/test-media.py
+          run_preflight nanonet.log env NANO_TEST_TLS=mbedtls python3 current/payload/nanonet/test-net.py
+          run_preflight pcm-owner.log python3 current/payload/media/test-pcm-owner.py
+          run_preflight pcm-playback.log python3 current/payload/media/test-pcm-io.py
+          run_preflight runtime-diagnostics.log python3 current/payload/radio/test-live-diagnostics.py
+          run_preflight qtest-runner-tests.log python3 emulation/qemu/tests/test-qtest-runner.py
+          run_preflight gpt-host.log python3 emulation/qemu/tests/test-gpt-host.py
+          run_preflight msdc-host.log python3 emulation/qemu/tests/test-msdc-host.py --sanitize
+          run_preflight sdio-host.log python3 emulation/qemu/tests/test-msdc-host.py --sdio --sanitize
+          run_preflight mt6620-host.log python3 emulation/qemu/tests/test-mt6620-host.py --sanitize
+          run_preflight wifi-vendor.log python3 emulation/qemu/tests/test-wifi-vendor.py --sanitize
+          run_preflight wifi-scenarios-host.log python3 emulation/qemu/tests/test-wifi-scenarios-host.py --sanitize
+          run_preflight runner-tests.log python3 emulation/qemu/guest/test-runner.py
+          run_preflight sdio-client-tests.log python3 emulation/qemu/guest/test-sdio-client.py
+          exit "$failures"
       - name: Test vendor functions and media with Clang as well as GCC
         run: |
           set -o pipefail
           clang --version | tee "$PD10_LAB_ROOT/logs/clang-version.log"
+          HOSTCC=clang python3 current/payload/home/test-wifi-persist.py 2>&1 | tee "$PD10_LAB_ROOT/logs/wifi-persistence-clang.log"
           HOSTCC=clang python3 emulation/qemu/tests/test-wifi-vendor.py 2>&1 | tee "$PD10_LAB_ROOT/logs/wifi-vendor-clang.log"
           HOSTCC=clang python3 current/payload/network/mt6620/test-keys.py 2>&1 | tee "$PD10_LAB_ROOT/logs/wifi-keys-clang.log"
           CC=clang HOSTCC=clang python3 current/payload/media/test-media.py 2>&1 | tee "$PD10_LAB_ROOT/logs/photo-media-clang.log"
           CC=clang NANO_TEST_TLS=mbedtls python3 current/payload/nanonet/test-net.py 2>&1 | tee "$PD10_LAB_ROOT/logs/nanonet-clang.log"
+          CC=clang HOSTCC=clang python3 current/payload/media/test-pcm-owner.py 2>&1 | tee "$PD10_LAB_ROOT/logs/pcm-owner-clang.log"
           CC=clang HOSTCC=clang python3 current/payload/media/test-pcm-io.py 2>&1 | tee "$PD10_LAB_ROOT/logs/pcm-playback-clang.log"
       - name: Restore compiler cache
         id: compiler-cache

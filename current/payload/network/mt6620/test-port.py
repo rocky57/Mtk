@@ -12,7 +12,7 @@ for f,args in [(edit,('a a','a','x')),(sub,('abc','zz','x')),(fn_span,('int fn(v
  except SystemExit: pass
  else: raise AssertionError('unsafe transform accepted')
 fetch=(p/'network/mt6620/fetch.sh').read_text(); build=(p/'network/mt6620/build.sh').read_text(); rebuild=(p/'rebuild.sh').read_text()
-assert REV in fetch and 'git -C "$cache" archive' in fetch
+assert REV in fetch and 'repo_git archive' in fetch and 'git --git-dir="$cache"' in fetch
 assert 'KBUILD_MODPOST_WARN= modules' in build and 'Module.symvers' in build
 assert rebuild.index('vmlinux modules') < rebuild.index('bash "$p/network/mt6620/build.sh"') < rebuild.index('python3 "$p/prepare.py"') < rebuild.index('python3 "$p/verify.py"')
 assert 'PD10_WLAN_NATIVE=1' in rebuild

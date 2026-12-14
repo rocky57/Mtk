@@ -156,6 +156,14 @@ audio_loop() {
  else status 'No MP3 files on SD'; fi
  audio_state READY
  while [ ! -e "$stopfile" ]; do
+  # Stop a normal player before any SD caching work when the alarm rings.
+  if [ -e "$LOG/alarm-pcm-priority" ]; then
+   if [ -n "$ap" ]; then kill -TERM "$ap" 2>/dev/null || :; wait "$ap" 2>/dev/null || :; ap=''; fi
+   if [ "$playing" = 1 ]; then playing=0; status 'Local audio paused for alarm'; audio_state STOPPED; fi
+   # Do not start a second PCM client while an alarm owns it.
+   $BB rm -f "$LOG/audio-toggle" "$LOG/audio-next"
+   $BB sleep 1; continue
+  fi
   net_stage_track
   if [ -e "$LOG/sd-benchmark-request" ] && [ -n "${PD10_SD_BENCH_DEV:-}" ] && [ -b "$PD10_SD_BENCH_DEV" ]; then
    $BB rm -f "$LOG/sd-benchmark-request"
@@ -175,7 +183,7 @@ audio_loop() {
   fi
   if [ -n "$ap" ] && ! kill -0 "$ap" 2>/dev/null; then
    wait "$ap"; rc=$?; ap=''
-   if [ "$rc" = 0 ]; then idx=$((idx+1)); else playing=0; status "Audio unavailable (PCM error $rc)"; audio_state FAILED; fi
+   if [ "$rc" = 0 ]; then idx=$((idx+1)); elif [ "$rc" = 75 ] || { [ "$rc" = 130 ] && [ -e "$LOG/alarm-pcm-priority" ]; }; then playing=0; status 'Local audio paused: PCM busy/alarm priority'; audio_state STOPPED; else playing=0; status "Audio unavailable (PCM error $rc)"; audio_state FAILED; fi
   fi
   if [ "$playing" = 1 ] && [ -z "$ap" ]; then
    f=$($BB sed -n "${idx}p" "$LOG/audio-list.txt")
