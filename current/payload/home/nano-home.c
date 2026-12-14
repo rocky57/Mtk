@@ -386,7 +386,7 @@ static int net_label(const char *file,char *one,size_t n,char *two,size_t m){
  if(!*a)return 0;int changed=strncmp(one,a,n-1)!=0;snprintf(one,n,"%.*s",(int)n-1,a);if(two){changed|=strncmp(two,b,m-1)!=0;snprintf(two,m,"%.*s",(int)m-1,b);}return changed;
 }
 static int refresh_net(void){int c=net_label("/run/pd10/net-display.txt",net_url,sizeof net_url,net_pin,sizeof net_pin);c|=net_label("/run/pd10/net-calendar.txt",net_agenda,sizeof net_agenda,NULL,0);c|=refresh_weather();c|=refresh_runtime_revision();c|=net_label("/run/pd10/alarm-status.txt",net_alarm,sizeof net_alarm,NULL,0);c|=net_label("/run/pd10/audio-test-status.txt",audio_test_status,sizeof audio_test_status,NULL,0);int old=clock_estimated;refresh_clock_source();return c||old!=clock_estimated;}
-static void render_alarm(void){if(!strncmp(net_alarm,"ALARM RINGING",13)){panel(220,5,584,58,rgb(130,53,30),250);text(240,22,"ALARM - TAP TO DISMISS",2,rgb(255,255,255));}}
+static void render_alarm(void){if(!strncmp(net_alarm,"ALARM RINGING",13)){panel(220,5,584,58,rgb(130,53,30),250);wifi_button(232,12,270,44,"SNOOZE 5 MIN",0,1);wifi_button(516,12,276,44,"STOP ALARM",1,1);}}
 static void render(time_t now,int preview){
  if(cal_screen){cal_render();return;}
  if(clock_screen){clock_render();return;}
@@ -544,7 +544,7 @@ int main(int argc,char **argv){
    if(cal_screen)cal_touch(last_x,last_y,action);
    else {
     cal_map(&last_x,&last_y);
-    if(!strncmp(net_alarm,"ALARM RINGING",13)&&action==1&&last_y<70){audio_request("/run/pd10/alarm-dismiss");dirty=1;}
+    if(!strncmp(net_alarm,"ALARM RINGING",13)&&action==1&&hit(last_x,last_y,220,5,584,58)){if(hit(last_x,last_y,232,12,270,44))audio_request("/run/pd10/alarm-snooze");else if(hit(last_x,last_y,516,12,276,44))audio_request("/run/pd10/alarm-dismiss");dirty=1;}
     else if(action==2&&!wifi_screen){cal_open();}
     else if(action==1){
      if(audio_settings_screen)audio_settings_touch(last_x,last_y);

@@ -12,6 +12,7 @@
 #include <unistd.h>
 #include <signal.h>
 #include <sys/ioctl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sound/asound.h>
 #include "pd10-pcm-resample.h"
@@ -37,6 +38,16 @@ static volatile sig_atomic_t stopped;
 static void stop(int s){(void)s;stopped=1;}
 static int regular(const char *p,off_t max){struct stat s;return !stat(p,&s)&&S_ISREG(s.st_mode)&&s.st_size>0&&s.st_size<=max;}
 #include "pd10-photo.h"
+/* Internal PCM owner: never block on a busy sound device, never follow a link. */
+static int pcm_owner_acquire(const char*lockpath,const char*prioritypath,int alarm_cmd){
+ if(!alarm_cmd&&access(prioritypath,F_OK)==0)return -1;
+ int fd=open(lockpath,O_RDWR|O_CREAT|O_CLOEXEC|O_NOFOLLOW,0600);
+ if(fd<0)return -1;
+ struct stat st;
+ if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_uid!=geteuid()||(st.st_mode&077)||flock(fd,LOCK_EX|LOCK_NB)){close(fd);return -1;}
+ if(!alarm_cmd&&access(prioritypath,F_OK)==0){close(fd);return -1;}
+ return fd;
+}
 static struct snd_interval *ival(struct snd_pcm_hw_params *p,unsigned n){return &p->intervals[n-SNDRV_PCM_HW_PARAM_FIRST_INTERVAL];}
 static void exact(struct snd_pcm_hw_params *p,unsigned n,unsigned v){struct snd_interval *i=ival(p,n);i->min=i->max=v;i->integer=1;}
 static void mask(struct snd_pcm_hw_params *p,unsigned n,unsigned v){struct snd_mask *m=&p->masks[n-SNDRV_PCM_HW_PARAM_FIRST_MASK];memset(m,0,sizeof(*m));m->bits[v/32]=1U<<(v%32);}
@@ -55,10 +66,13 @@ static int pcm(long rate,int channels){
  return f;
 fail: {int save=errno;close(f);errno=save;return -1;}
 }
+/* The command entry point enables this only for regular playback/test tone. */
+static int pcm_preemptible;
 struct pcm_sink { int fd; unsigned channels; uint64_t frames; };
 static int pcm_write(struct pcm_sink *sink,const void *data,size_t frames){
  const unsigned char *p=data;unsigned retries=0;
  while(frames&&!stopped){
+  if(pcm_preemptible&&access("/run/pd10/alarm-pcm-priority",F_OK)==0){stopped=1;errno=EINTR;return -1;}
   struct snd_xferi a={.buf=(void*)p,.frames=frames};
   int result=ioctl(sink->fd,SNDRV_PCM_IOCTL_WRITEI_FRAMES,&a);
   int error=result<0?errno:a.result<0?(int)-a.result:0;
@@ -159,8 +173,17 @@ int main(int argc,char **argv){struct sigaction sa={.sa_handler=stop};sigemptyse
  if(argc==4&&!strcmp(argv[1],"jpeg"))return jpg(argv[2],argv[3]);
  if(argc==4&&!strcmp(argv[1],"photo"))return photo_decode(argv[2],argv[3]);
  if(argc==3&&!strcmp(argv[1],"mp3-test"))return play(argv[2],1);
- if(argc==3&&!strcmp(argv[1],"mp3-play"))return play(argv[2],0);
- if(argc==2&&!strcmp(argv[1],"test-tone"))return tone(3,0);
- if(argc==2&&!strcmp(argv[1],"alarm-tone"))return tone(0,1);
+ /* All real PCM clients share the same kernel-released advisory lock.
+  * Image decoding and MP3 decode-only tests never take this lock. */
+ int alarm_cmd=argc==2&&!strcmp(argv[1],"alarm-tone");
+ int test_cmd=argc==2&&!strcmp(argv[1],"test-tone");
+ int play_cmd=argc==3&&!strcmp(argv[1],"mp3-play");
+ if(alarm_cmd||test_cmd||play_cmd){
+  pcm_preemptible=!alarm_cmd;
+  int lockfd=pcm_owner_acquire("/run/pd10/pcm-owner.lock","/run/pd10/alarm-pcm-priority",alarm_cmd);
+  if(lockfd<0)return 75;
+  int rc=alarm_cmd?tone(0,1):test_cmd?tone(3,0):play(argv[2],0);
+  close(lockfd);return rc;
+ }
  return 2;
 }

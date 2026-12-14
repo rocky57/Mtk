@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Exercise native HTTP, Cast V2 TLS, and mocked Spotify Connect without credentials/network."""
-import base64, html, http.client, json, os, re, shlex, socket, ssl, struct, subprocess, tempfile, threading, time, unittest, urllib.parse
+import base64, html, http.client, json, os, re, shlex, shutil, socket, ssl, struct, subprocess, tempfile, threading, time, unittest, urllib.parse
 from pathlib import Path
 P=Path(__file__).resolve().parent
 
@@ -82,9 +82,13 @@ class Network(unittest.TestCase):
         try:
             c.request(method,path,body=body,headers=h);r=c.getresponse();return r.status,r.read()
         finally:c.close()
-    def post(self,action,csrf=None,**fields):
+    def post(self,action,csrf=None,wait_spotify=True,**fields):
         b=urllib.parse.urlencode(dict(action=action,csrf=self.csrf if csrf is None else csrf,**fields))
-        return self.http('POST','/action',b,True,{'Content-Type':'application/x-www-form-urlencoded'})[0]
+        code=self.http('POST','/action',b,True,{'Content-Type':'application/x-www-form-urlencoded'})[0]
+        if wait_spotify and code==303 and action.startswith('spotify_') and action not in ('spotify_auth','spotify_disconnect'):
+            wait_for(lambda:(self.d/'spotify-worker.txt').read_text() in ('DONE\n','FAILED\n'),timeout=12)
+            self.assertEqual((self.d/'spotify-worker.txt').read_text(),'DONE\n')
+        return code
     def test_auth_csrf_settings_calendar(self):
         self.assertEqual(self.http('GET','/')[0],401)
         self.assertEqual(self.http('GET','/',auth=True,headers={'Host':'evil.example'})[0],400)
@@ -350,13 +354,49 @@ class Network(unittest.TestCase):
         result=subprocess.run([str(self.bin),'--bench',str(self.d/'music.mp3'),'SD'],capture_output=True,timeout=5)
         self.assertNotEqual(result.returncode,0)
         self.assertEqual((self.d/'music.mp3').read_bytes(),self.data)
+    def test_spotify_worker_does_not_block_local_alarm(self):
+        self.assertEqual(self.post('save',spotify_client='lab-client',spotify_redirect='http://127.0.0.1:8888/callback'),303)
+        token=self.d/'spotify-token'
+        token.write_text('access=mock-access\nrefresh=mock-refresh\nclient=lab-client\nexpires='+str(int(time.time())+3600)+'\n')
+        token.chmod(0o600)
+        (self.d/'spotify-mock-delay').write_text('10\n')
+        tone=self.d/'pd10-media-mock'
+        tone.write_text('#!'+shutil.which('sh')+'\nprintf "%s\\n" "$1"\nexit 4\n')
+        tone.chmod(0o755)
+        old=os.environ.get('TZ');os.environ['TZ']='CET-1CEST,M3.5.0,M10.5.0/3';time.tzset()
+        now=time.localtime()
+        if now.tm_sec>=50:
+            time.sleep(61-now.tm_sec);now=time.localtime()
+        if old is None:os.environ.pop('TZ',None)
+        else:os.environ['TZ']=old
+        time.tzset()
+        started=time.monotonic()
+        self.assertEqual(self.post('spotify_devices',wait_spotify=False),303)
+        self.assertLess(time.monotonic()-started,3)
+        self.assertEqual((self.d/'spotify-worker.txt').read_text(),'RUNNING\n')
+        self.assertEqual(self.post('spotify_disconnect',wait_spotify=False),422)
+        self.assertEqual(self.http('GET','/',auth=True)[0],200)
+        (self.d/'rtc.txt').write_text('MANUAL / trusted\n')
+        self.assertEqual(self.post('save',alarm=1,hour=now.tm_hour,minute=now.tm_min,days=127,source=2),303)
+        wait_for(lambda:'RINGING' in (self.d/'alarm-status.txt').read_text(),timeout=4)
+        wait_for(lambda:(self.d/'alarm-audio.txt').read_text()=='alarm-tone\n',timeout=4)
+        self.assertTrue((self.d/'alarm-pcm-priority').is_file())
+        self.assertEqual((self.d/'spotify-worker.txt').read_text(),'RUNNING\n')
+        (self.d/'alarm-snooze').touch()
+        wait_for(lambda:'SNOOZED' in (self.d/'alarm-status.txt').read_text())
+        self.assertFalse((self.d/'alarm-pcm-priority').exists())
+        (self.d/'alarm-dismiss').touch()
+        wait_for(lambda:'STOPPED' in (self.d/'alarm-status.txt').read_text())
+        self.assertFalse((self.d/'alarm-pcm-priority').exists())
+        wait_for(lambda:(self.d/'spotify-worker.txt').read_text()=='DONE\n',timeout=12)
+        self.assertIn('Mock speaker',(self.d/'spotify-devices.txt').read_text())
     def test_alarm_visual_and_dismiss(self):
         old=os.environ.get('TZ');os.environ['TZ']='CET-1CEST,M3.5.0,M10.5.0/3';time.tzset()
         now=time.localtime()
         if now.tm_sec>=55:
             time.sleep(61-now.tm_sec);now=time.localtime()
         tone=self.d/'pd10-media-mock'
-        tone.write_text('#!/bin/sh\nprintf "%s\\n" "$1"\nexit 4\n')
+        tone.write_text('#!'+shutil.which('sh')+'\nprintf "%s\\n" "$1"\nexit 4\n')
         tone.chmod(0o755)
         if old is None:os.environ.pop('TZ',None)
         else:os.environ['TZ']=old

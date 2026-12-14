@@ -184,6 +184,39 @@ exec "$PD10_TEST_SLEEP" 30
                              f'ctrl_interface={self.ctrl}\nap_scan=1\nupdate_config=1\n')
             self.assertEqual(config.stat().st_mode&0o777,0o600)
         finally: self.stop_service(proc)
+    def test_corrupt_persistent_profile_falls_back_without_overwrite(self):
+        self.install_service('exec "$PD10_TEST_SLEEP" 30\n','wpa_state=INACTIVE\n')
+        config=self.root/'persistent-wpa.conf'
+        original='broken persistent configuration\n'
+        config.write_text(original)
+        self.env|={'PD10_EMMC_STATE':'rw','PD10_WPA_CONFIG':str(config)}
+        proc=self.service()
+        try:
+            self.await_event(proc,'event=control-ready')
+            self.assertEqual(config.read_text(),original)
+            self.assertEqual((self.run/'wlan-profile-mode.txt').read_text(),'ram\n')
+            self.assertIn('update_config=0\n',(self.run/'wpa.conf').read_text())
+            self.assertIn('persistent-config-fallback',(self.run/'wlan-events.txt').read_text())
+        finally: self.stop_service(proc)
+    def test_invalid_network_block_retries_with_clean_ram_config(self):
+        self.install_service('case "$*" in *persistent-wpa.conf*) exit 19;; esac\nexec "$PD10_TEST_SLEEP" 30\n')
+        self.cli.write_text(PYTHON_HEADER+'''
+import os,pathlib
+mode=pathlib.Path(os.environ['PD10_RUN'])/'wlan-profile-mode.txt'
+if mode.read_text().strip()=='ram': print('wpa_state=INACTIVE')
+''')
+        self.cli.chmod(0o755)
+        config=self.root/'persistent-wpa.conf'
+        original=f'ctrl_interface={self.ctrl}\nap_scan=1\nupdate_config=1\nnetwork={{INVALID}}\n'
+        config.write_text(original)
+        self.env|={'PD10_EMMC_STATE':'rw','PD10_WPA_CONFIG':str(config)}
+        proc=self.service()
+        try:
+            self.await_event(proc,'event=persistent-config-fallback reason=supplicant-startup')
+            self.await_event(proc,'event=control-ready')
+            self.assertEqual(config.read_text(),original)
+            self.assertEqual((self.run/'wlan-profile-mode.txt').read_text(),'ram\n')
+        finally: self.stop_service(proc)
     def test_supplicant_alive_without_control_has_bounded_startup(self):
         self.install_service("printf 'nl80211: waiting for initialization\\n'\nexec \"$PD10_TEST_SLEEP\" 30\n")
         clock=self.root/'clock';clock.write_text('100\n')

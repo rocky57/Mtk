@@ -24,6 +24,9 @@ case "$audio_mode" in
  0|1) export PD10_AUDIO_NATIVE=$audio_mode ;;
  *) echo 'PD10_AUDIO_NATIVE must be auto, 0, or 1' >&2; exit 2;;
 esac
+if [[ "$PD10_AUDIO_NATIVE" == 0 ]]; then
+ echo 'WARNING: native audio is disabled (no verified active stock profile or explicit opt-out); offline audible alarm is NOT guaranteed.' >&2
+fi
 export PD10_WLAN_NATIVE=1
 export PD10_AUDIO_RATE=48000
 if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then

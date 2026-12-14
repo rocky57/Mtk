@@ -2,6 +2,13 @@ name: PD10 eMMC (BOOTIMG + SYSTEM)
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'current/**'
+      - 'tools/**'
+      - 'build-assets/**'
+      - '.github/workflows/build-*.yml'
   workflow_dispatch:
     inputs:
       bluetooth:
@@ -11,7 +18,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: mtk-pd10-build-main
+  group: mtk-pd10-build-${{ github.ref_name }}
   cancel-in-progress: false
 jobs:
   build:

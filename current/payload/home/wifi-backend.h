@@ -27,7 +27,7 @@ static void wifi_clear(void *ptr,size_t n){volatile unsigned char *p=ptr;while(n
 static void wifi_msg(struct wifi_result *r,const char *s){snprintf(r->message,sizeof(r->message),"%s",s);}
 static int wifi_hex_digit(unsigned char c){if(c>='0'&&c<='9')return c-'0';if(c>='a'&&c<='f')return c-'a'+10;if(c>='A'&&c<='F')return c-'A'+10;return -1;}
 static int wifi_psk_valid(const char *s){size_t n=strlen(s);if(n==64){for(size_t i=0;i<n;i++)if(wifi_hex_digit((unsigned char)s[i])<0)return 0;return 1;}if(n<8||n>63)return 0;for(size_t i=0;i<n;i++)if((unsigned char)s[i]<32||(unsigned char)s[i]>126)return 0;return 1;}
-static int wifi_persistent_storage(void){const char *state=getenv("PD10_EMMC_STATE");return state&&!strcmp(state,"rw");}
+static int wifi_persistent_storage(void){const char *state=getenv("PD10_EMMC_STATE");if(!state||strcmp(state,"rw"))return 0;const char *mode=getenv("PD10_WIFI_PROFILE_MODE_FILE");FILE *f=fopen(mode?mode:"/run/pd10/wlan-profile-mode.txt","r");char b[32];if(!f)return 0;int ok=fgets(b,sizeof b,f)&&!strcmp(b,"persistent\n");fclose(f);return ok;}
 static int wifi_sync_profile_at(const char *path){
  char parent[PATH_MAX];const char *slash=strrchr(path,'/');if(!slash||slash==path||strlen(path)>=sizeof(parent))return 0;
  memcpy(parent,path,(size_t)(slash-path));parent[slash-path]=0;
