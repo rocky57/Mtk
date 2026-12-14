@@ -48,3 +48,18 @@ przepakowanie wcześniejszego kandydata nie naprawią tej translacji.
 Istniejące źródła, Podman i cache kompilacji są nadal wykorzystywane.
 Gotowy build nie jest dowodem działania na sprzęcie; wyniki i ograniczenia
 opisano w docs/STORAGE-AUDIT-v32.6.md i docs/DRIVER-STATUS-v32.6.md.
+
+
+v32.8 PERFORMANCE
+Normal BOOT stage0 requests a qualified legacy eMMC read clock up to 8 MHz.
+Writes remain at 1 MHz; existing physical range/UUID/readback policy is unchanged.
+Optional RAM cache copies only used SquashFS bytes (max 48 MiB, reserve 96 MiB),
+with a 60-second cooperative copy deadline, otherwise the original RO loop.
+Persistent ext4 state is still on eMMC; no state formatting or partition changes.
+Diagnostic cmdline: pd10.emmc=slow (1 MHz), pd10.cache=off (disk-backed root).
+Authenticated Nano Home /boot-log and USB diagnostics expose stage0 uptime.
+SD boot logging is opt-in: root PD10-LOG.OK contains PD10-LOG-CARD and
+PD10-BOOT-LOG.OK contains PD10-BOOT-LOG. Local owner exports PD10-boot.log
+then restores read-only. Without both markers download the log from the panel.
+For a boot failure before main init, stage0 trace is on console/kernel log only.
+Hardware clock qualification and boot speed require a real PD10 test.

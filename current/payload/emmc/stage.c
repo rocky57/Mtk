@@ -14,6 +14,7 @@
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <unistd.h>
+#include <time.h>
 #include "layout.h"
 #define SECTOR UINT64_C(512)
 #define SYSTEM_LIMIT (SECTOR*PD10_SYSTEM_SECTORS)
@@ -142,6 +143,49 @@ static int configure_loop(int fd,uint64_t offset,uint64_t limit,int readonly) {
  puts(path);rc=0;
  done: if(loop>=0)close(loop);close(ctl);return rc;
 }
+
+#define CACHE_LIMIT (48U*1024U*1024U)
+#define CACHE_RESERVE (96U*1024U)
+static uint64_t cache_size(const unsigned char *sb, uint64_t available_kib) {
+ uint64_t n=le64(sb+40);
+ if(memcmp(sb,"hsqs",4)||sb[28]!=4||sb[29]||sb[30]||sb[31]||n<96||n>CACHE_LIMIT)return 0;
+ n=(n+511)&~UINT64_C(511);
+ return available_kib>=CACHE_RESERVE+n/1024+1?n:0;
+}
+static uint64_t available_memory(void) {
+ FILE *f=fopen("/proc/meminfo","r");char line[256];unsigned long long n=0;
+ if(!f)return 0;
+ while(fgets(line,sizeof line,f))if(sscanf(line,"MemAvailable: %llu kB",&n)==1)break;
+ fclose(f);return n;
+}
+static int cache_system(const char *dev) {
+ int in=-1,out=-1,ro=0,rc=1;uint64_t total=0,n=0,done=0;
+ unsigned char sb[96],*buf=NULL;struct stat st;struct loop_info64 info={0};
+ struct timespec begin,now;char tmp[]="/pd10-cache/system-XXXXXX";
+ if(strncmp(dev,"/dev/loop",9)||!dev[9]||strspn(dev+9,"0123456789")!=strlen(dev+9))return 1;
+ in=open(dev,O_RDONLY|O_CLOEXEC|O_NOFOLLOW);if(in<0)return fail("open SYSTEM cache source");
+ if(fstat(in,&st)||!S_ISBLK(st.st_mode)||major(st.st_rdev)!=7||
+    ioctl(in,BLKROGET,&ro)||ro!=1||ioctl(in,LOOP_GET_STATUS64,&info)||
+    !(info.lo_flags&LO_FLAGS_READ_ONLY)||ioctl(in,BLKGETSIZE64,&total)||total!=SQUASH_LIMIT||
+    exact_read(in,sb,sizeof sb,0))goto done;
+ n=cache_size(sb,available_memory());if(!n){fprintf(stderr,"SYSTEM RAM cache skipped: size or memory budget\n");goto done;}
+ buf=malloc(65536);if(!buf||clock_gettime(CLOCK_MONOTONIC,&begin))goto done;
+ out=mkstemp(tmp);if(out<0)goto done;
+ while(done<n){
+  size_t chunk=(size_t)((n-done)>65536?65536:(n-done));
+  if(clock_gettime(CLOCK_MONOTONIC,&now)||now.tv_sec-begin.tv_sec>=60||exact_read(in,buf,chunk,(off_t)done))goto done;
+  size_t off=0;while(off<chunk){ssize_t z=write(out,buf+off,chunk-off);if(z<0&&errno==EINTR)continue;if(z<=0)goto done;off+=(size_t)z;}
+  done+=chunk;
+ }
+ /* Reopen strictly read-only; the loop holds the unlinked tmpfs file. */
+ close(out);out=open(tmp,O_RDONLY|O_CLOEXEC|O_NOFOLLOW);if(out<0)goto done;
+ rc=configure_loop(out,0,n,1);
+ if(!rc)fprintf(stderr,"SYSTEM RAM cache ready bytes=%" PRIu64 "\n",n);
+ done: if(out>=0)close(out);unlink(tmp);free(buf);close(in);
+ if(rc)fprintf(stderr,"SYSTEM RAM cache unavailable, using verified eMMC loop\n");
+ return rc;
+}
+
 static int attach(const char *dev,int state) {
  int fd=-1,rw=-1,rc=1,ro=0,activated=0;uint64_t total=0,system_offset=0;
  struct pd10_user_layout layout;
@@ -192,11 +236,15 @@ int main(int argc,char **argv){
   int rc=disk_identity(fd,&total)||read_layout(total,&layout)||verify_partition_layout(fd,&layout)||read_system(fd,total,&layout);
   close(fd);return !!rc;
  }
+ if(argc==3&&!strcmp(argv[1],"cache-system"))return cache_system(argv[2]);
  if(argc==3&&!strcmp(argv[1],"attach"))return attach(argv[2],0);
  if(argc==3&&!strcmp(argv[1],"attach-state"))return attach(argv[2],1);
  if(argc==2&&!strcmp(argv[1],"switch")){int rc=enter_root();if(getpid()==1){fprintf(stderr,"PD10 v32.3 root switch failed; reboot to Recovery\n");for(;;)sleep(30);}return rc;}
  if(argc==2&&!strcmp(argv[1],"self-test")){
   unsigned char sb[1024]={0},uuid[16]={0};memcpy(sb,"hsqs",4);sb[28]=4;sb[40]=96;
+  if(cache_size(sb,0)||cache_size(sb,CACHE_RESERVE)||cache_size(sb,CACHE_RESERVE+2)!=512)return 1;
+  sb[40]=0;sb[43]=4;if(cache_size(sb,200000))return 1;
+  sb[43]=0;sb[40]=96;
   if(!valid_super(sb,UINT64_C(0x032e4000)+SYSTEM_LIMIT,UINT64_C(0x032e4000))||valid_super(sb,UINT64_C(0x032e4000)+SYSTEM_LIMIT-1,UINT64_C(0x032e4000)))return 1;
   sb[28]=3;if(valid_super(sb,UINT64_MAX,UINT64_C(0x032e4000)))return 1;sb[28]=4;sb[40]=0;if(valid_super(sb,UINT64_MAX,UINT64_C(0x032e4000)))return 1;
   sb[43]=8;sb[40]=0;if(!valid_super(sb,UINT64_MAX,UINT64_C(0x032e4000)))return 1;sb[40]=1;if(valid_super(sb,UINT64_MAX,UINT64_C(0x032e4000)))return 1;
@@ -206,7 +254,11 @@ int main(int argc,char **argv){
   sb[104]=1;if(valid_state(sb,uuid))return 1;sb[104]=0;
   put32(sb+96,0xc2);if(valid_state(sb,uuid))return 1;put32(sb+96,0x42);
   put32(sb+4,STATE_LIMIT/4096+1);if(valid_state(sb,uuid))return 1;
-  char path[]="/tmp/pd10-state-test-XXXXXX";int fd=mkstemp(path);if(fd<0)return 1;unlink(path);
+  const char *tmpdir=getenv("TMPDIR");
+  if(!tmpdir||!*tmpdir)tmpdir="/tmp";
+  char path[4096];int len=snprintf(path,sizeof path,"%s/pd10-state-test-XXXXXX",tmpdir);
+  if(len<0||(size_t)len>=sizeof path){fprintf(stderr,"self-test TMPDIR too long\n");return 1;}
+  int fd=mkstemp(path);if(fd<0)return fail("self-test mkstemp");unlink(path);
   unsigned char before[8192],after[8192];memset(before,0x6e,sizeof before);
   int ok=!exact_write(fd,before,sizeof before,0)&&!probe_region(fd,0)&&!exact_read(fd,after,sizeof after,0)&&!memcmp(before,after,sizeof before);
   close(fd);if(!ok)return 1;

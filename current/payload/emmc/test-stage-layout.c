@@ -6,8 +6,12 @@
 #include <assert.h>
 int main(void)
 {
- char name[]="/tmp/pd10-raw-layout-XXXXXX";
- int fd=mkstemp(name);assert(fd>=0);unlink(name);
+ const char *tmpdir=getenv("TMPDIR");
+ if(!tmpdir||!*tmpdir)tmpdir="/tmp";
+ char name[4096];
+ int len=snprintf(name,sizeof name,"%s/pd10-raw-layout-XXXXXX",tmpdir);
+ if(len<0||(size_t)len>=sizeof name){fprintf(stderr,"stage-layout TMPDIR too long\n");return 1;}
+ int fd=mkstemp(name);if(fd<0){perror("stage-layout mkstemp");return 1;}unlink(name);
  struct pd10_user_layout l={.raw_sectors=7634944,.boot_bytes=1048576,
   .rpmb_bytes=131072,.mbr_lba=7936,.generation=1};
  unsigned char mbr[512]={0},ebr[512]={0},sb[96]={0};

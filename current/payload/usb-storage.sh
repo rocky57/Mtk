@@ -66,6 +66,7 @@ mounted=0
 mounted_dev=''
 card=''
 marked=0
+boot_log_attempted=0
 local_after_eject=0
 attached_confirmed=0
 storage_status() {
@@ -103,6 +104,46 @@ mount_local() {
  done
  return 1
 }
+
+export_boot_log() {
+ [ "$boot_log_attempted" = 0 ] && [ "$mounted" = 1 ] && [ "$marked" = 1 ] && [ -z "$media_pid" ] && [ -r "$LOG/boot-timing.txt" ] || return 0
+ [ -f "$MP/PD10-BOOT-LOG.OK" ] && [ "$($BB timeout -s KILL 5 $BB head -c 64 "$MP/PD10-BOOT-LOG.OK")" = PD10-BOOT-LOG ] || return 0
+ boot_log_attempted=1
+ local identity disk cid candidate dev ok backing
+ identity=$card; disk=${identity%% *}; cid=${identity#* }; candidate=$mounted_dev; dev=/dev/$disk; ok=0
+ [ -b "$dev" ] && [ -b "$candidate" ] && [ "$(find_sd /sys)" = "$identity" ] && gate_locked || return 0
+ # Only called in local-owner branch; additionally require the LUN empty.
+ if [ -e "$LUN/file" ]; then backing=$(lun_path) || return 0; [ -z "$backing" ] || return 0; fi
+ stop_local || return 1
+ if [ "$(find_sd /sys)" = "$identity" ] && not_mounted "$disk" &&
+    [ -w "$CIDPARAM" ] && [ -w "$PARAM" ] &&
+    printf '%s' "$cid" > "$CIDPARAM" && [ "$($BB cat "$CIDPARAM")" = "$cid" ] &&
+    [ "$(find_sd /sys)" = "$identity" ] &&
+    $BB blockdev --setrw "$dev" && $BB blockdev --setrw "$candidate" &&
+    printf '1\n' > "$PARAM" && [ "$(find_sd /sys)" = "$identity" ] &&
+    { case "$($BB cat "$PARAM")" in Y|1) true;; *) false;; esac; }; then
+  if $BB timeout -s KILL 15 $BB mount -t vfat -o rw,nosuid,nodev,noexec "$candidate" "$MP"; then
+   mounted=1; mounted_dev=$candidate
+   # Recheck both opt-ins on the actual RW mount. Copy only boot timing,
+   # never config, calendar credentials, or unrestricted diagnostics.
+   if [ "$(find_sd /sys)" = "$identity" ] &&
+      [ "$($BB timeout -s KILL 5 $BB head -c 64 "$MP/PD10-LOG.OK")" = PD10-LOG-CARD ] &&
+      [ "$($BB timeout -s KILL 5 $BB head -c 64 "$MP/PD10-BOOT-LOG.OK")" = PD10-BOOT-LOG ] &&
+      $BB timeout -s KILL 15 $BB sh -c '/bin/busybox head -c 65536 "$1" > "$2/PD10-boot.log.tmp" && /bin/busybox mv -f "$2/PD10-boot.log.tmp" "$2/PD10-boot.log"' pd10 "$LOG/boot-timing.txt" "$MP"; then ok=1; fi
+   # Do not expose a card to USB if the temporary RW mount cannot close.
+   if ! stop_local; then lock_writes || :; storage_status 'BOOT LOG UNMOUNT FAILED / USB NOT EXPORTED'; return 1; fi
+  elif ! not_mounted "$disk"; then
+   lock_writes || :; storage_status 'BOOT LOG MOUNT STATE UNCERTAIN / USB NOT EXPORTED'; return 1
+  fi
+ fi
+ if [ "$(find_sd /sys)" = "$identity" ]; then
+  $BB timeout -s KILL 15 $BB blockdev --flushbufs "$dev" || ok=0
+  lock_writes && $BB blockdev --setro "$candidate" && $BB blockdev --setro "$dev" || return 1
+ else lock_writes || return 1; return 0; fi
+ if [ "$ok" = 1 ]; then msg 'BOOT LOG: PD10-boot.log saved to opted-in SD'; else msg 'BOOT LOG: SD write failed; RAM log retained'; fi
+ mount_local "$identity" || return 1
+}
+
 start_local() {
  [ "$mounted" = 1 ] && [ -z "$media_pid" ] || return 0
  $BB rm -f "$LOG/media-stop" "$LOG/audio-list.tmp" "$LOG/audio-toggle" "$LOG/audio-next"
@@ -264,7 +305,7 @@ main() {
   if [ "$id" != "$card" ]; then
    stop_local || { $BB sleep 2; continue; }
    lock_writes || return 1
-   card=$id; marked=0; tried=''; local_after_eject=0; attached_confirmed=0
+   card=$id; marked=0; boot_log_attempted=0; tried=''; local_after_eject=0; attached_confirmed=0
    $BB rm -f "$SLIDES/current.ppm" "$SLIDES/pending.ppm"
   fi
   [ -n "$card" ] || { storage_status 'NO SD CARD'; audio_status 'No SD card'; photo_status 'No SD card'; $BB sleep 2; continue; }
@@ -307,6 +348,7 @@ main() {
     if ! mount_local "$card"; then storage_status 'FAT MOUNT FAILED'; $BB sleep 5; continue; fi
    fi
    if [ -n "$media_pid" ] && ! kill -0 "$media_pid" 2>/dev/null; then wait "$media_pid" 2>/dev/null || :; media_pid=''; fi
+   export_boot_log || { storage_status 'BOOT LOG CLEANUP FAILED / USB NOT EXPORTED'; return 1; }
    start_local
   fi
   $BB sleep 1

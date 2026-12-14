@@ -2,7 +2,16 @@
 # Minimal PD10 stage0: immutable SYSTEM, bounded verified persistent state.
 export PATH=/bin:/sbin
 BB=/bin/busybox
-log(){ printf 'PD10 v32.6 stage0: %s\n' "$*" >&2; [ ! -c /dev/kmsg ] || printf '<5>PD10 v32.6 stage0: %s\n' "$*" >/dev/kmsg; }
+PD10_STAGE0_LOG=''
+log(){
+ local up rest row
+ up=unknown; [ ! -r /proc/uptime ] || read -r up rest </proc/uptime
+ row="[$up] PD10 stage0: $*"
+ printf '%s\n' "$row" >&2
+ [ ! -c /dev/kmsg ] || printf '<5>%s\n' "$row" >/dev/kmsg
+ PD10_STAGE0_LOG="${PD10_STAGE0_LOG}${row}
+"
+}
 loaded(){ [ -d "/sys/module/$($BB echo "$1" | $BB tr - _)" ]; }
 load(){ loaded "$1" && return 0; mod=$1;shift; $BB timeout -s KILL 30 $BB insmod "/lib/pd10/$mod.ko" "$@"; }
 stop(){
@@ -14,9 +23,18 @@ stop(){
 $BB mount -t proc proc /proc || stop 'proc mount'
 $BB mount -t sysfs sysfs /sys || stop 'sysfs mount'
 $BB mount -t devtmpfs devtmpfs /dev || stop 'devtmpfs mount'
+# Keep every kernel message in dmesg but avoid a flood of INFO on framebuffer.
+$BB dmesg -n 4 2>/dev/null || :
+log 'BEGIN clock and GPIO providers'
+
 load clk-mt6575-pd10 || stop 'clock provider'
 load gpio-mt6575-pd10 || stop 'GPIO provider'
-load pd10-extra-mmc wlan_runtime=1 emmc_state_rw=1 || stop 'eMMC host driver'
+emmc_cap=8000000
+case " $($BB cat /proc/cmdline) " in *' pd10.emmc=slow '*) emmc_cap=1000000;; esac
+log "BEGIN eMMC host; read cap=$emmc_cap write cap=1000000"
+load pd10-extra-mmc wlan_runtime=1 emmc_state_rw=1 emmc_max_hz="$emmc_cap" || stop 'eMMC host driver'
+log 'END eMMC module load; enumerate verified device'
+
 # Do not assume mmcblk0: the SD card can be enumerated first or second.
 find_emmc(){
  found=''
@@ -47,9 +65,38 @@ log "eMMC detected: $disk; verifying read of SYSTEM before writes"
 $BB blockdev --setro "$disk" || stop 'cannot set block device read-only'
 loop=$(/bin/pd10-stage attach "$disk" 2>/pd10-attach.err) ||
  stop "SYSTEM attach failed: $($BB cat /pd10-attach.err)"
-$BB cat /pd10-attach.err >&2
-$BB mount -t squashfs -o ro "$loop" /pd10-lower 2>/pd10-mount.err ||
- stop "SYSTEM mount failed: $($BB cat /pd10-mount.err)"
+log "END SYSTEM attach: $($BB cat /pd10-attach.err)"
+PD10_SYSTEM_CACHE=emmc
+cache_loop=''
+case " $($BB cat /proc/cmdline) " in
+ *' pd10.cache=off '*) log 'RAM cache disabled by cmdline';;
+ *)
+  log 'BEGIN optional bounded SYSTEM RAM cache'
+  if $BB mkdir -p /pd10-cache && $BB mount -t tmpfs -o size=48m,nosuid,nodev,noexec tmpfs /pd10-cache; then
+   cache_loop=$(/bin/pd10-stage cache-system "$loop" 2>/pd10-cache.err) || cache_loop=''
+   log "END RAM cache: $($BB cat /pd10-cache.err)"
+   if [ -n "$cache_loop" ]; then
+    if $BB mount -t squashfs -o ro "$cache_loop" /pd10-lower 2>/pd10-mount.err; then
+     if [ -r /pd10-lower/etc/pd10-system-id ] && $BB cmp /pd10-lower/etc/pd10-system-id /pd10-system-id; then
+      PD10_SYSTEM_CACHE=ram
+      $BB losetup -d "$loop" || log 'original RO loop retained'
+     else
+      $BB umount /pd10-lower || stop 'cannot unmount invalid RAM cache'
+     fi
+    fi
+    if [ "$PD10_SYSTEM_CACHE" != ram ]; then $BB losetup -d "$cache_loop" || :; fi
+   fi
+   # Backing file is held by the configured loop even after tmpfs unmount.
+   $BB umount /pd10-cache || :
+  fi;;
+esac
+log "BEGIN SYSTEM mount source=$PD10_SYSTEM_CACHE"
+if [ "$PD10_SYSTEM_CACHE" != ram ]; then
+ $BB mount -t squashfs -o ro "$loop" /pd10-lower 2>/pd10-mount.err ||
+  stop "SYSTEM mount failed: $($BB cat /pd10-mount.err)"
+fi
+log 'END SYSTEM mount'
+
 [ -r /pd10-lower/etc/pd10-system-id ] && $BB cmp /pd10-lower/etc/pd10-system-id /pd10-system-id || stop 'BOOT and SYSTEM are from different builds'
 [ -x /pd10-lower/init ] && [ -x /pd10-lower/bin/busybox ] || stop 'SYSTEM missing init/busybox'
 # Root image identity verified before enabling any physical write.
@@ -59,13 +106,17 @@ PD10_EMMC_STATE=ram
 case " $($BB cat /proc/cmdline) " in
  *' pd10.state=ram '*) log 'RAM state explicitly requested';;
  *)
-  state_loop=$(/bin/pd10-stage attach-state "$disk") || state_loop=''
+  log 'BEGIN bounded state write/readback and attach'
+  state_loop=$(/bin/pd10-stage attach-state "$disk" 2>/pd10-state.err) || state_loop=''
+  log "END state attach: $($BB cat /pd10-state.err)"
   if [ -n "$state_loop" ]; then
+   log 'BEGIN ext4 and persistent overlay mount'
    if $BB mount -t ext4 -o rw,noatime,nodiscard,errors=remount-ro "$state_loop" /pd10-state &&
       $BB awk '$2=="/pd10-state" && $3=="ext4" && $4 ~ /^rw(,|$)/ {ok=1} END{exit !ok}' /proc/mounts &&
       $BB mkdir -p /pd10-state/upper /pd10-state/work &&
       $BB mount -t overlay -o lowerdir=/pd10-lower,upperdir=/pd10-state/upper,workdir=/pd10-state/work,index=off overlay /pd10-root; then
     PD10_EMMC_STATE=rw
+    log 'END persistent overlay mount'
    else
     log 'Persistent overlay failed; retaining state for later recovery'
     # Never format/reinitialize an existing state filesystem on the device.
@@ -83,6 +134,6 @@ if [ "$PD10_EMMC_STATE" != rw ]; then
  $BB mount -t overlay -o lowerdir=/pd10-lower,upperdir=/pd10-state/upper,workdir=/pd10-state/work,index=off overlay /pd10-root || stop 'overlay mount'
 fi
 for d in dev proc sys; do [ -d "/pd10-root/$d" ] || stop "SYSTEM missing $d"; done
-export PD10_EMMC_STATE
-log "SYSTEM mounted from $disk, state=$PD10_EMMC_STATE (rw=persistent; ram=volatile)"
+log "SYSTEM mounted from $disk, state=$PD10_EMMC_STATE cache=$PD10_SYSTEM_CACHE (rw=persistent; ram=volatile)"
+export PD10_EMMC_STATE PD10_SYSTEM_CACHE PD10_STAGE0_LOG
 exec /bin/pd10-stage switch

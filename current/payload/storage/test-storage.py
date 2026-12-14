@@ -68,7 +68,11 @@ sd=(p/'module/pd10-msdc-pio.c').read_text()
 assert 'c->opcode!=MMC_WRITE_BLOCK' in sd and 'write_card_allowed(h)' in sd
 em=(p/'module/pd10-extra-mmc.c').read_text()
 assert 'pd10_emmc_write_ok' in em and 'if(h->sdio||h->dma_buf)return blocks;' in em
-assert 'h->sdio||h->dma_buf||h->emmc_wide||h->read_qualified' in em
+assert 'h->sdio||h->dma_poisoned||h->read_qualified' in em
+assert 'c->opcode!=MMC_READ_MULTIPLE_BLOCK' in em and 'probe.blocks=1' in em
+assert 'pd10_read_cap(emmc_max_hz,8000000U)' in em and 'h->dma_buf||h->emmc_wide?PD10_SAFE_HZ' not in em
+assert 'if(h->dma_poisoned)return; /* quarantined DMA must not be reset */' in em
+assert 'if(h->sdio||!d)return 0;' in em
 musb=(p/'storage/pd10-musb.c').read_text()
 assert '.maximum_speed=USB_SPEED_FULL' in musb and '.maximum_speed=USB_SPEED_HIGH' in musb
 assert 'of_property_read_string(dev->of_node,"maximum-speed",&speed)' in musb and 'pdata.config=&cfg_high' in musb
@@ -163,3 +167,65 @@ main
             if scenario=='suspended': assert 'RECLAIM' not in events,events
             if scenario=='cleanup-pending': assert events.count('RECLAIM')==2 and events[-1]=='EXPECTED_WAIT',events
         print('PASS: actual storage owner loop:',scenario,'(mock hardware; exclusive mount/LUN decisions)')
+
+# Execute the actual eMMC qualification and data-clock functions with mock MMIO.
+# This is a host logic test, not a physical read at 8 MHz.
+def emmc_function(source,name):
+    m=re.search(r'^static [^\n]*\b'+re.escape(name)+r'\([^\n]*\)\n\{',source,re.M)
+    assert m,name
+    start=m.start();end=source.index('\n}',m.end())+2
+    return source[start:end]+'\n'
+with tempfile.TemporaryDirectory() as td:
+    t=Path(td);c=t/'emmc-clock.c';exe=t/'emmc-clock'
+    common=r"""
+#include <assert.h>
+#include <stdbool.h>
+#include <string.h>
+#include <stdio.h>
+#include <errno.h>
+#include "pd10-read-policy.h"
+#define MMC_READ_SINGLE_BLOCK 17
+#define MMC_READ_MULTIPLE_BLOCK 18
+#define MMC_DATA_WRITE 1
+#define MMC_DATA_READ 2
+#define min(a,b) ((a)<(b)?(a):(b))
+#define dev_info(...) ((void)0)
+#define dev_warn_ratelimited(...) ((void)0)
+struct mmc_host { struct { unsigned clock; } ios; unsigned f_max,actual_clock,max_blk_count; void *card; };
+struct scatterlist { unsigned char *buf; };
+struct mmc_command { unsigned opcode,arg,flags; int error; };
+struct mmc_data { unsigned blksz,blocks,flags,bytes_xfered,sg_len; int error; struct scatterlist *sg; };
+struct pd10_host { struct mmc_host *mmc; bool sdio,emmc_wide,dma_poisoned,read_qualified,read_multi; void *dma_buf; unsigned io_limit,hz; int ios_err; unsigned char reference[512],probe_buf[512],buf[16384]; };
+static unsigned fail_at,steps,clock_calls,reset_calls,poison_at;
+static void sg_init_one(struct scatterlist *s,void *b,unsigned n){assert(n==512);s->buf=b;}
+static int clock_set(struct pd10_host*h,unsigned hz){clock_calls++;h->hz=hz;h->mmc->actual_clock=hz;return 0;}
+static int recover_host(struct pd10_host*h){(void)h;reset_calls++;return 0;}
+static int exec_cmd(struct pd10_host*h,struct mmc_command*c,struct mmc_data*d){
+ assert(c->opcode==17&&d->blocks==1&&d->blksz==512&&d->sg_len==1);
+ steps++;memset(d->sg->buf,0x5a,512);d->bytes_xfered=512;
+ if(h->hz==poison_at){h->dma_poisoned=true;h->ios_err=-EIO;return -EIO;}
+ if(h->hz==fail_at)d->sg->buf[0]=0;
+ return 0;
+}
+"""
+    main=r"""
+int main(void){
+ for(int dma=0;dma<2;dma++)for(int wide=0;wide<2;wide++)for(int multi=0;multi<2;multi++){
+  struct mmc_host mmc={.ios={8000000},.f_max=8000000,.card=&mmc,.max_blk_count=32};
+  struct pd10_host h={.mmc=&mmc,.dma_buf=dma?&mmc:0,.emmc_wide=wide,.hz=1000000,.io_limit=1000000};
+  struct mmc_command cmd={.opcode=multi?18:17};struct mmc_data d={.blksz=512,.blocks=multi?8:1,.flags=MMC_DATA_READ};d.bytes_xfered=d.blocks*512;
+  memset(h.buf,0x5a,sizeof h.buf);steps=0;fail_at=0;poison_at=0;
+  pd10_qualify_reads(&h,&cmd,&d);assert(steps==3&&h.hz==8000000&&h.read_qualified&&h.read_multi);
+  d.flags=MMC_DATA_WRITE;assert(!pd10_data_clock(&h,&d)&&h.hz==1000000);
+  d.flags=MMC_DATA_READ;assert(!pd10_data_clock(&h,&d)&&h.hz==8000000);
+  h.hz=h.io_limit=1000000;h.read_qualified=h.read_multi=false;fail_at=4000000;steps=0;
+  pd10_qualify_reads(&h,&cmd,&d);assert(steps==2&&h.hz==1000000&&h.read_qualified&&!h.read_multi);
+  h.hz=h.io_limit=1000000;h.read_qualified=h.read_multi=false;fail_at=0;poison_at=2000000;reset_calls=0;clock_calls=0;
+  pd10_qualify_reads(&h,&cmd,&d);assert(h.dma_poisoned&&!reset_calls&&clock_calls==1&&!h.read_multi);
+ }
+ puts("PASS: actual eMMC read qualification (PIO/DMA, narrow/wide, CMD17/CMD18), mismatch fallback, 1MHz writes and poisoned DMA quarantine");return 0;
+}
+"""
+    c.write_text(common+emmc_function(em,'pd10_downgrade')+emmc_function(em,'pd10_qualify_reads')+emmc_function(em,'pd10_data_clock')+main)
+    subprocess.run(['cc','-std=gnu99','-Wall','-Wextra','-Werror','-I',str(p/'module'),str(c),'-o',str(exe)],check=True)
+    subprocess.run([str(exe)],check=True)

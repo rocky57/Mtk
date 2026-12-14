@@ -24,7 +24,7 @@
 #include "pd10-read-policy.h"
 static unsigned int emmc_max_hz=PD10_SAFE_HZ;
 module_param(emmc_max_hz,uint,0400);
-MODULE_PARM_DESC(emmc_max_hz,"Legacy eMMC PIO read cap, 1..8 MHz; faster/batched reads opt-in");
+MODULE_PARM_DESC(emmc_max_hz,"Legacy eMMC read cap, 1..8 MHz; qualified reads only");
 static bool emmc_state_rw;
 module_param(emmc_state_rw,bool,0400);
 MODULE_PARM_DESC(emmc_state_rw,"Allow only PD10 ANDROID state/scratch writes on verified eMMC");
@@ -353,7 +353,7 @@ static int dma_transfer(struct pd10_host *h,struct mmc_data *d,unsigned int n)
  /* For CMD18/CMD25 the card remains in DATA/RCV until CMD12. */
  if(!rc&&(h->sdio||d->blocks==1))rc=readl_poll_timeout(h->base+STS,v,!(v&BIT(0)),50,1000000);
  if(!rc&&!write){dma_rmb();memcpy(h->buf,h->dma_buf,n);}
- if(!rc)dev_info_ratelimited(mmc_dev(h->mmc),"MSDC basic DMA transfer complete bytes=%u write=%u\n",n,write);
+ if(!rc)dev_dbg(mmc_dev(h->mmc),"MSDC basic DMA transfer complete bytes=%u write=%u\n",n,write);
  return rc;
 }
 static void dma_release(struct pd10_host *h)
@@ -544,19 +544,21 @@ static int pd10_reselect_ext_csd(struct pd10_host *h,struct mmc_command *select)
 static void pd10_downgrade(struct pd10_host *h)
 {
  h->io_limit=PD10_SAFE_HZ;h->read_qualified=true;h->read_multi=false;
+ if(h->dma_poisoned)return; /* quarantined DMA must not be reset */
  if(h->hz>PD10_SAFE_HZ||h->ios_err){
   if(h->ios_err)h->ios_err=recover_host(h);
   if(!h->ios_err)h->ios_err=clock_set(h,PD10_SAFE_HZ);
   if(h->ios_err)h->ios_err=recover_host(h);
  }
- dev_warn_ratelimited(mmc_dev(h->mmc),"PD10 storage fallback: 1 MHz single-sector PIO\n");
+ dev_warn_ratelimited(mmc_dev(h->mmc),"PD10 storage fallback: 1 MHz (existing transport retained)\n");
 }
 static void pd10_qualify_reads(struct pd10_host *h,struct mmc_command *c,struct mmc_data *d)
 {
  unsigned int goal,step;
  struct scatterlist sg;
- if(h->sdio||h->dma_buf||h->emmc_wide||h->read_qualified||!h->mmc->card||!d||c->opcode!=MMC_READ_SINGLE_BLOCK||
-    d->blksz!=512||d->blocks!=1||d->error||c->error||d->bytes_xfered!=512)return;
+ if(h->sdio||h->dma_poisoned||h->read_qualified||!h->mmc->card||!d||
+    (c->opcode!=MMC_READ_SINGLE_BLOCK&&c->opcode!=MMC_READ_MULTIPLE_BLOCK)||
+    d->blksz!=512||!d->blocks||d->error||c->error||d->bytes_xfered!=d->blocks*512U)return;
  goal=min(h->mmc->ios.clock,h->mmc->f_max);
  if(goal<=PD10_SAFE_HZ)return;
  memcpy(h->reference,h->buf,512);
@@ -569,14 +571,14 @@ static void pd10_qualify_reads(struct pd10_host *h,struct mmc_command *c,struct 
   h->io_limit=step;
   rc=clock_set(h,step);
   if(rc){h->ios_err=rc;pd10_downgrade(h);return;}
-  probe.sg=&sg;probe.sg_len=1;probe.error=0;probe.bytes_xfered=0;
+  probe.sg=&sg;probe.sg_len=1;probe.blocks=1;probe.error=0;probe.bytes_xfered=0;
   rc=exec_cmd(h,&cmd,&probe);
   if(rc||probe.error||probe.bytes_xfered!=512||memcmp(h->reference,h->probe_buf,512)){
    pd10_downgrade(h);return;
   }
  }
  h->read_qualified=true;h->read_multi=true;
- dev_info(mmc_dev(h->mmc),"PD10 storage read qualified: clock=%u Hz, %u blocks PIO, writes remain at <=1 MHz\n",h->mmc->actual_clock,PD10_READ_BLOCKS);
+ dev_info(mmc_dev(h->mmc),"PD10 storage read qualified: clock=%u Hz, max_blocks=%u DMA=%u wide=%u; writes remain at <=1 MHz\n",h->mmc->actual_clock,h->mmc->max_blk_count,!!h->dma_buf,h->emmc_wide);
 }
 static int pd10_read_quirk(struct mmc_card *card,unsigned int direction,int blocks)
 {
@@ -589,13 +591,13 @@ static int pd10_read_quirk(struct mmc_card *card,unsigned int direction,int bloc
 static int pd10_data_clock(struct pd10_host *h,struct mmc_data *d)
 {
  unsigned int wanted;
- if(h->sdio||h->dma_buf||h->emmc_wide||!d)return 0;
+ if(h->sdio||!d)return 0;
  if(h->ios_err)return h->ios_err;
  wanted=(d->flags&MMC_DATA_WRITE)?min(h->mmc->ios.clock,PD10_SAFE_HZ):min(h->mmc->ios.clock,h->io_limit);
  if(!wanted||wanted==h->hz)return 0;
  h->ios_err=clock_set(h,wanted);
- if(h->ios_err)pd10_downgrade(h);
- return h->ios_err;
+ if(h->ios_err){int err=h->ios_err;pd10_downgrade(h);return err;}
+ return 0;
 }
 /* MT6575 PS[16] is DAT0. Require both line release and card TRAN/READY
  * (CMD13), not just XFER_COMPL, before reporting a durable write. */
@@ -661,10 +663,10 @@ static void pd10_work(struct work_struct *work)
   if(m->data)m->data->bytes_xfered=0;
   recover_host(h);
  }
- if(block_read&&!h->dma_buf&&!h->emmc_wide){
+ if(block_read&&!h->dma_poisoned){
   if(m->cmd->error||m->data->error||(m->stop&&m->stop->error)){
    if(h->read_qualified||multi)pd10_downgrade(h);
-  }else if(!multi)pd10_qualify_reads(h,m->cmd,m->data);
+  }else pd10_qualify_reads(h,m->cmd,m->data);
  }
  if(m->cmd->error && m->cmd->opcode!=8 && m->cmd->opcode!=5)
   dev_warn_ratelimited(mmc_dev(h->mmc),"CMD%u failed %d INT=%08x STS=%08x\n",m->cmd->opcode,m->cmd->error,rd(h,INT),rd(h,STS));
@@ -797,7 +799,7 @@ static int pd10_probe(struct platform_device *pdev)
  rc=pd10_hw_init(h);
  if(rc){dev_err(&pdev->dev,"MSDC-lab init failed %d\n",rc);goto free;}
  dev_info(&pdev->dev,"PD10 %s legacy PIO lab\n",h->sdio?(wlan_runtime?"SDIO3 native runtime transport":"SDIO3 powered, restricted firmware boot"):(emmc_state_rw?"eMMC0 bounded state RW":"eMMC0 read-only"));
- mmc->ops=&ops; mmc->f_min=200000; mmc->f_max=h->sdio?clamp(sdio_max_hz,1000000U,25000000U):(h->dma_buf||h->emmc_wide?PD10_SAFE_HZ:pd10_read_cap(emmc_max_hz,8000000U));
+ mmc->ops=&ops; mmc->f_min=200000; mmc->f_max=h->sdio?clamp(sdio_max_hz,1000000U,25000000U):pd10_read_cap(emmc_max_hz,8000000U);
  mmc->caps=MMC_CAP_NONREMOVABLE|((h->sdio||h->emmc_wide)?MMC_CAP_4_BIT_DATA:0);
  if(h->emmc_wide)mmc->caps|=MMC_CAP_8_BIT_DATA;
  mmc->ocr_avail=MMC_VDD_32_33|MMC_VDD_33_34;
