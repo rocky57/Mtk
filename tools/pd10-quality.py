@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+import os, subprocess, sys
+from pathlib import Path
+root=Path(__file__).resolve().parents[1]
+os.chdir(root)
+checks=[('git diff', ['git','diff','--check']),('staged diff',['git','diff','--cached','--check'])]
+for compiler in ('gcc','clang'):
+ for test in ('nanonet/test-net.py','media/test-pcm-owner.py','media/test-pcm-io.py','home/test-wifi-persist.py'):
+  checks.append((compiler+' '+test,['env','CC='+compiler,'HOSTCC='+compiler,sys.executable,'current/payload/'+test]))
+for test in ('network/test-network.py','storage/test-storage.py','media/test-media.py'):
+ checks.append((test,[sys.executable,'current/payload/'+test]))
+failed=[]
+for name,cmd in checks:
+ print('RUN',name,flush=True)
+ try: rc=subprocess.run(cmd,timeout=300).returncode
+ except (OSError,subprocess.TimeoutExpired) as e: print(e);rc=1
+ print('PASS' if rc==0 else 'FAIL',name,flush=True)
+ if rc: failed.append(name)
+print('Failed:',failed,flush=True)
+sys.exit(bool(failed))
