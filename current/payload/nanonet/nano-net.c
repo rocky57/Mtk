@@ -41,6 +41,28 @@ static int test_mode=0;
 static volatile sig_atomic_t dying;
 static void stop(int s){(void)s;dying=1;}
 static int path(char*out,size_t n,const char*dir,const char*name){int r=snprintf(out,n,"%s/%s",dir,name);return r>=0&&(size_t)r<n;}
+static int read_bounded(const char*dir,const char*name,char*out,size_t cap){
+ char p[PATH_MAX];if(cap<2||!path(p,sizeof p,dir,name))return -1;int fd=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);if(fd<0)return -1;
+ struct stat st;if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size<0||(uintmax_t)st.st_size>=cap){close(fd);return -1;}
+ size_t want=(size_t)st.st_size,used=0;while(used<want){ssize_t n=read(fd,out+used,want-used);if(n<=0){close(fd);return -1;}used+=(size_t)n;}
+ char extra;ssize_t n=read(fd,&extra,1);close(fd);if(n!=0)return -1;out[used]=0;return (int)used;
+}
+static int clear_google_cache(void){
+ DIR*d=opendir(cache_dir);if(!d)return errno==ENOENT?0:-1;int dirfd_value=dirfd(d),rc=0;struct dirent*e;
+ while((e=readdir(d))){if(strcmp(e->d_name,"google.ics")&&strncmp(e->d_name,"google.ics.",11))continue;struct stat st;
+  if(fstatat(dirfd_value,e->d_name,&st,AT_SYMLINK_NOFOLLOW)){if(errno!=ENOENT)rc=-1;continue;}
+  if(S_ISREG(st.st_mode)&&unlinkat(dirfd_value,e->d_name,0)&&errno!=ENOENT)rc=-1;
+ }
+ closedir(d);return rc;
+}
+static char runtime_version[32]="unknown";
+static void load_runtime_version(void){
+ char p[PATH_MAX],linebuf[64];const char*file="/etc/pd10-runtime-version";
+ if(test_mode&&path(p,sizeof p,run_dir,"runtime-version"))file=p;
+ FILE*f=fopen(file,"r");if(!f)return;if(!fgets(linebuf,sizeof linebuf,f)){fclose(f);return;}fclose(f);linebuf[strcspn(linebuf,"\r\n")]=0;
+ size_t n=strlen(linebuf);int valid=linebuf[0]=='v'&&n<sizeof runtime_version;for(size_t i=1;valid&&linebuf[i];i++)if(!isdigit((unsigned char)linebuf[i])&&linebuf[i]!='.')valid=0;
+ if(valid)memcpy(runtime_version,linebuf,n+1);
+}
 static int atomic(const char*dir,const char*name,const char*data){char p[PATH_MAX],tmp[PATH_MAX];if(!path(p,sizeof p,dir,name)||snprintf(tmp,sizeof tmp,"%s.XXXXXX",p)>=(int)sizeof tmp)return -1;int f=mkstemp(tmp);if(f<0)return -1;FILE*w=fdopen(f,"w");if(!w){close(f);unlink(tmp);return -1;}int ok=fputs(data,w)>=0;if(fclose(w))ok=0;if(!ok||rename(tmp,p)){unlink(tmp);return -1;}return 0;}
 static int line(const char*dir,const char*name,char*b,size_t n){char p[PATH_MAX];if(!path(p,sizeof p,dir,name))return 0;int fd=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);if(fd<0)return 0;struct stat st;if(fstat(fd,&st)||!S_ISREG(st.st_mode)){close(fd);return 0;}FILE*f=fdopen(fd,"r");if(!f){close(fd);return 0;}int ok=fgets(b,(int)n,f)!=NULL;fclose(f);if(ok)b[strcspn(b,"\r\n")]=0;return ok;}
 static void status(const char*s){(void)atomic(run_dir,"net-status.txt",s);}
@@ -118,22 +140,62 @@ static int ntp_sync(void){struct addrinfo h={.ai_family=AF_INET,.ai_socktype=SOC
 static int http_decode(char*b,size_t n,char*out,size_t cap){char*head=strstr(b,"\r\n\r\n");if(!head||strncmp(b,"HTTP/1.",7)||strlen(b)<12||strncmp(b+9,"200",3))return -1;size_t hdr=(size_t)(head-b)+4,remain=n-hdr;*head=0;char*p=head+4;size_t used=0;char*te=strcasestr(b,"\r\nTransfer-Encoding:");char*cl=strcasestr(b,"\r\nContent-Length:");char*ce=strcasestr(b,"\r\nContent-Encoding:");if(ce){ce+=strlen("\r\nContent-Encoding:");while(*ce==' ')ce++;if(strncasecmp(ce,"identity",8))return -1;}
  if(te){te+=strlen("\r\nTransfer-Encoding:");while(*te==' ')te++;if(strncasecmp(te,"chunked",7))return -1;while(remain){char*e=memmem(p,remain,"\r\n",2);if(!e||e-p>12)return -1;char len[16];memcpy(len,p,(size_t)(e-p));len[e-p]=0;char*end;errno=0;unsigned long k=strtoul(len,&end,16);if(errno||end==len||(*end&&*end!=';'))return -1;size_t skip=(size_t)(e-p)+2;p+=skip;remain-=skip;if(!k){out[used]=0;return (int)used;}if(k>remain||remain-k<2||p[k]!='\r'||p[k+1]!='\n'||k>=cap-used)return -1;memcpy(out+used,p,k);used+=k;p+=k+2;remain-=k+2;}return -1;}
  if(cl){cl+=strlen("\r\nContent-Length:");while(*cl==' ')cl++;char*e;errno=0;unsigned long z=strtoul(cl,&e,10);if(errno||e==cl||z!=remain)return -1;}if(remain>=cap)return -1;memcpy(out,p,remain);out[remain]=0;return (int)remain;}
-static int https_get(const char*host,const char*uri,char*out,size_t cap){if(!uri||*uri!='/'||strlen(uri)>1500)return -1;int fd=connect_host(host,"443");if(fd<0)return -1;TLS t;if(tls_start(&t,fd,host,1)){close(fd);return -1;}char req[2048];int n=snprintf(req,sizeof req,"GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: NanoHome-PD10/32.7\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n",uri,host);int ret=-1;size_t max=cap+65536,used=0;char*b=malloc(max+1);if(!b||n<0||(size_t)n>=sizeof req||tls_all(&t,req,(size_t)n,1))goto done;while(used<max){int r=tls_read(&t,b+used,max-used);if(r==0)break;if(r<0){if(!used)goto done;b[used]=0;char*h=strstr(b,"\r\n\r\n");if(!h)goto done;char c=*h;*h=0;int framed=strcasestr(b,"\r\nContent-Length:")||strcasestr(b,"\r\nTransfer-Encoding:");*h=c;if(!framed)goto done;break;}used+=(size_t)r;}if(used==max)goto done;b[used]=0;ret=http_decode(b,used,out,cap);done:free(b);tls_end(&t);close(fd);return ret;}
-static int calendar_sync(void){if(!google_url(cfg.ics))return 0;char*b=malloc(MAXICS+1);if(!b)return 0;const char*uri=cfg.ics+strlen("https://calendar.google.com");int n=https_get("calendar.google.com",uri,b,MAXICS+1);int ok=n>0&&!memchr(b,0,(size_t)n)&&!strncmp(b,"BEGIN:VCALENDAR",15)&&strstr(b,"END:VCALENDAR");if(ok)ok=!atomic(cache_dir,"google.ics",b);free(b);return ok;}
-static void weather_sync(void){if(!coord(cfg.lat,-90,90)||!coord(cfg.lon,-180,180))return;char uri[256],b[8192],out[80];snprintf(uri,sizeof uri,"/v1/forecast?latitude=%s&longitude=%s&current=temperature_2m,weather_code",cfg.lat,cfg.lon);if(https_get("api.open-meteo.com",uri,b,sizeof b)<0)return;const char*cur=json_key(b,"current");const char*p=cur?json_key(cur,"temperature_2m"):NULL;char*e;double x=p?strtod(p,&e):0;int code;if(!p||e==p||!(x>=-90&&x<=65)||!json_int(cur,"weather_code",&code)||code<0||code>99)return;snprintf(out,sizeof out,"Weather %.1f C / code %d\n",x,code);atomic(run_dir,"net-weather.txt",out);}
+static int https_get(const char*host,const char*uri,char*out,size_t cap){if(!uri||*uri!='/'||strlen(uri)>1500)return -1;int fd=connect_host(host,"443");if(fd<0)return -1;TLS t;if(tls_start(&t,fd,host,1)){close(fd);return -1;}char req[2048];int n=snprintf(req,sizeof req,"GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: NanoHome-PD10/%s\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n",uri,host,runtime_version);int ret=-1;size_t max=cap+65536,used=0;char*b=malloc(max+1);if(!b||n<0||(size_t)n>=sizeof req||tls_all(&t,req,(size_t)n,1))goto done;while(used<max){int r=tls_read(&t,b+used,max-used);if(r==0)break;if(r<0){if(!used)goto done;b[used]=0;char*h=strstr(b,"\r\n\r\n");if(!h)goto done;char c=*h;*h=0;int framed=strcasestr(b,"\r\nContent-Length:")||strcasestr(b,"\r\nTransfer-Encoding:");*h=c;if(!framed)goto done;break;}used+=(size_t)r;}if(used==max)goto done;b[used]=0;ret=http_decode(b,used,out,cap);done:free(b);tls_end(&t);close(fd);return ret;}
+static int calendar_sync(void){
+ if(!google_url(cfg.ics))return 0;char*b=malloc(MAXICS+1);if(!b)return 0;
+ const char*uri=cfg.ics+strlen("https://calendar.google.com");int n=test_mode?read_bounded(run_dir,"google-response.ics",b,MAXICS+1):https_get("calendar.google.com",uri,b,MAXICS+1);
+ int ok=n>0&&!memchr(b,0,(size_t)n)&&!strncmp(b,"BEGIN:VCALENDAR",15)&&strstr(b,"END:VCALENDAR");if(ok)ok=!atomic(cache_dir,"google.ics",b);free(b);return ok;
+}
+static const char*weather_sync(void){
+ char out[256],b[8192];
+ if(!coord(cfg.lat,-90,90)||!coord(cfg.lon,-180,180)){
+  if(atomic(run_dir,"net-weather.txt","STATE=NO_LOCATION\n"))return "write failed";
+  return "not configured";
+ }
+ char uri[256];snprintf(uri,sizeof uri,"/v1/forecast?latitude=%s&longitude=%s&current=temperature_2m,weather_code&temperature_unit=celsius",cfg.lat,cfg.lon);
+ int n=test_mode?read_bounded(run_dir,"weather-response.json",b,sizeof b):https_get("api.open-meteo.com",uri,b,sizeof b);
+ const char*cur=n>0&&!memchr(b,0,(size_t)n)?json_key(b,"current"):NULL;const char*p=cur?json_key(cur,"temperature_2m"):NULL;char*e=NULL;errno=0;double x=p?strtod(p,&e):0;int code=-1;
+ int good=p&&e!=p&&!errno&&(!*e||*e==','||*e=='}'||isspace((unsigned char)*e))&&x>=-90&&x<=65&&json_int(cur,"weather_code",&code)&&code>=0&&code<=99;
+ if(good){snprintf(out,sizeof out,"STATE=OK TEMP=%.1f CODE=%d UPDATED=%lld LAT=%s LON=%s\n",x,code,(long long)time(NULL),cfg.lat,cfg.lon);return atomic(run_dir,"net-weather.txt",out)?"write failed":"OK";}
+ char old[256],state[20],lat[16],lon[16];double old_temp;int old_code;long long updated;
+ if(read_bounded(run_dir,"net-weather.txt",old,sizeof old)>0&&
+    sscanf(old,"STATE=%19s TEMP=%lf CODE=%d UPDATED=%lld LAT=%15s LON=%15s",state,&old_temp,&old_code,&updated,lat,lon)==6&&
+    old_temp>=-90&&old_temp<=65&&old_code>=0&&old_code<=99&&updated>0&&!strcmp(lat,cfg.lat)&&!strcmp(lon,cfg.lon))
+  snprintf(out,sizeof out,"STATE=STALE TEMP=%.1f CODE=%d UPDATED=%lld LAT=%s LON=%s\n",old_temp,old_code,updated,lat,lon);
+ else snprintf(out,sizeof out,"STATE=OFFLINE\n");
+ return atomic(run_dir,"net-weather.txt",out)?"write failed":"offline";
+}
+static int reset_weather_state(void){
+ const char*state=coord(cfg.lat,-90,90)&&coord(cfg.lon,-180,180)?"STATE=OFFLINE\n":"STATE=NO_LOCATION\n";
+ return atomic(run_dir,"net-weather.txt",state);
+}
 /* Parse unfolded RFC5545 lines. Supported recurrence subset is explicitly
  * daily/weekly with INTERVAL/COUNT/UNTIL/BYDAY; unsupported rules or overrides
  * are counted and skipped, never presented as a fabricated occurrence. */
 static int digits(const char*s,unsigned n){for(unsigned i=0;i<n;i++)if(!isdigit((unsigned char)s[i]))return 0;return 1;}
 static int ical_date(const char*v,int utc,time_t*out){size_t n=strlen(v);if(n!=8&&n!=15&&n!=16)return 0;if(!digits(v,8)||(n>8&&(v[8]!='T'||!digits(v+9,6)))||(n==16&&v[15]!='Z'))return 0;struct tm t={0};char x[5]={0};memcpy(x,v,4);t.tm_year=atoi(x)-1900;char y[3]={0};memcpy(y,v+4,2);t.tm_mon=atoi(y)-1;memcpy(y,v+6,2);t.tm_mday=atoi(y);if(n>8){memcpy(y,v+9,2);t.tm_hour=atoi(y);memcpy(y,v+11,2);t.tm_min=atoi(y);memcpy(y,v+13,2);t.tm_sec=atoi(y);}if(t.tm_year<100||t.tm_year>195)return 0;struct tm old=t;t.tm_isdst=-1;*out=(utc||n==16)?timegm(&t):mktime(&t);return *out!=(time_t)-1&&t.tm_year==old.tm_year&&t.tm_mon==old.tm_mon&&t.tm_mday==old.tm_mday&&t.tm_hour==old.tm_hour&&t.tm_min==old.tm_min&&t.tm_sec==old.tm_sec;}
 struct event{time_t start;int have,utc,skip,all_day;char summary[192],rrule[256];};struct agenda{time_t now,when;char text[192];int all_day,events,skipped;};
-static void clean_summary(char*out,size_t cap,const char*s){size_t n=0;while(*s&&n+1<cap){unsigned char c=(unsigned char)*s++;if(c=='\\'&&*s){c=(unsigned char)*s++;if(c=='n'||c=='N')c=' ';}if(c>=32&&c!=127)out[n++]=(char)c;}out[n]=0;}
+static size_t utf8_span(const unsigned char*s){
+ unsigned c=s[0],n;uint32_t value,min;if(c<0x80)return c?1:0;
+ if((c&0xe0)==0xc0){n=2;value=c&0x1f;min=0x80;}else if((c&0xf0)==0xe0){n=3;value=c&0x0f;min=0x800;}else if((c&0xf8)==0xf0){n=4;value=c&7;min=0x10000;}else return 0;
+ for(unsigned i=1;i<n;i++){if(!s[i]||(s[i]&0xc0)!=0x80)return 0;value=(value<<6)|(s[i]&0x3f);}
+ return value>=min&&value<=0x10ffff&&!(value>=0xd800&&value<=0xdfff)?n:0;
+}
+static void clean_summary(char*out,size_t cap,const char*s){
+ size_t n=0;while(*s&&n+1<cap){unsigned char c=(unsigned char)*s;
+  if(c=='\\'&&s[1]){s++;c=(unsigned char)*s++;if(c=='n'||c=='N')c=' ';}
+  else if(c>=0x80){size_t span=utf8_span((const unsigned char*)s);if(!span){out[n++]='?';s++;continue;}if(n+span>=cap)break;memcpy(out+n,s,span);n+=span;s+=span;continue;}
+  else{s++;}
+  if(c>=32&&c!=127)out[n++]=(char)c;
+ }
+ out[n]=0;
+}
 static int daybit(const char*s){static const char*d[]={"SU","MO","TU","WE","TH","FR","SA"};for(int i=0;i<7;i++)if(!strcmp(d[i],s))return 1<<i;return 0;}
 static int recurrence(struct event*e,time_t now,time_t*next){if(!e->rrule[0]){*next=e->start;return 1;}char b[256];snprintf(b,sizeof b,"%s",e->rrule);int freq=0,interval=1,days=0,count=0,seen=0;time_t until=0;char*save;for(char*t=strtok_r(b,";",&save);t;t=strtok_r(NULL,";",&save)){char*v=strchr(t,'=');if(!v)return 0;*v++=0;if(!strcmp(t,"FREQ")){if(!strcmp(v,"DAILY"))freq=1;else if(!strcmp(v,"WEEKLY"))freq=2;else return 0;}else if(!strcmp(t,"INTERVAL")){if(!number(v,1,365,&interval))return 0;}else if(!strcmp(t,"COUNT")){if(!number(v,1,100000,&count))return 0;}else if(!strcmp(t,"UNTIL")){if(!ical_date(v,e->utc,&until))return 0;}else if(!strcmp(t,"BYDAY")){char*s2;for(char*d=strtok_r(v,",",&s2);d;d=strtok_r(NULL,",",&s2)){int x=daybit(d);if(!x)return 0;days|=x;}}else if(!strcmp(t,"WKST")&&!strcmp(v,"MO")){}else return 0;}if(!freq||(until&&count))return 0;struct tm first;if(e->utc)gmtime_r(&e->start,&first);else localtime_r(&e->start,&first);if(!days&&freq==2)days=1<<first.tm_wday;int offset=(first.tm_wday+6)%7;for(int d=0;d<15000;d++){struct tm t=first;t.tm_mday+=d;t.tm_isdst=-1;time_t dt=e->utc?timegm(&t):mktime(&t);if(dt==(time_t)-1||dt>now+86400*32LL||(until&&dt>until))break;if((freq==1&&d%interval)||(freq==2&&((d+offset)/7)%interval)||(days&&!(days&(1<<t.tm_wday))))continue;if(count&&++seen>count)break;if(dt>=now){*next=dt;return 1;}}*next=0;return 1;}
 static void event_finish(struct event*e,struct agenda*a){if(!e->have||e->skip){a->skipped++;return;}time_t when=0;if(!recurrence(e,a->now,&when)){a->skipped++;return;}a->events++;if(when>=a->now&&(!a->when||when<a->when)){a->when=when;a->all_day=e->all_day;snprintf(a->text,sizeof a->text,"%s",e->summary[0]?e->summary:"Event");}}
 static void ical_line(char*b,struct event*e,int*inside,struct agenda*a){if(!strcmp(b,"BEGIN:VEVENT")){memset(e,0,sizeof *e);*inside=1;return;}if(!strcmp(b,"END:VEVENT")){if(*inside)event_finish(e,a);*inside=0;return;}if(!*inside)return;char*v=strchr(b,':');if(!v)return;*v++=0;if(!strncmp(b,"DTSTART",7)&&(b[7]==0||b[7]==';')){if(strstr(b,"TZID=")&&!strstr(b,"TZID=Europe/Warsaw")&&!strstr(b,"TZID=UTC")){e->skip=1;return;}e->utc=ends(v,"Z")||strstr(b,"TZID=UTC")!=NULL;e->all_day=strlen(v)==8;e->have=ical_date(v,e->utc,&e->start);}else if(!strncmp(b,"SUMMARY",7)&&(b[7]==0||b[7]==';'))clean_summary(e->summary,sizeof e->summary,v);else if(!strcmp(b,"RRULE")){if(strlen(v)>=sizeof e->rrule)e->skip=1;else strcpy(e->rrule,v);}else if(!strncmp(b,"EXDATE",6)||!strncmp(b,"RDATE",5)||!strncmp(b,"RECURRENCE-ID",13)||(!strcmp(b,"STATUS")&&!strcmp(v,"CANCELLED")))e->skip=1;}
 static void calendar_file(const char*name,struct agenda*a){char p[PATH_MAX];if(!path(p,sizeof p,cache_dir,name))return;int fd=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);if(fd<0)return;struct stat st;if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size>MAXICS){close(fd);return;}FILE*f=fdopen(fd,"r");if(!f){close(fd);return;}char raw[2048],logical[4096]="";int inside=0;struct event e={0};while(fgets(raw,sizeof raw,f)){size_t len=strlen(raw);if(!len||(!strchr(raw,'\n')&&!feof(f))){inside=0;break;}raw[strcspn(raw,"\r\n")]=0;if(raw[0]==' '||raw[0]=='\t'){size_t at=strlen(logical);if(strlen(raw+1)>=sizeof logical-at){inside=0;break;}strcat(logical,raw+1);}else{ical_line(logical,&e,&inside,a);snprintf(logical,sizeof logical,"%s",raw);}}ical_line(logical,&e,&inside,a);fclose(f);}
-static void agenda_refresh(void){struct agenda a={.now=time(NULL)-60};calendar_file("calendar.ics",&a);calendar_file("google.ics",&a);char b[320];if(a.when){struct tm t;localtime_r(&a.when,&t);char when[32];strftime(when,sizeof when,a.all_day?"%d.%m ALL DAY":"%d.%m %H:%M",&t);snprintf(b,sizeof b,"%s %.180s\nEvents=%d unsupported=%d\n",when,a.text,a.events,a.skipped);}else snprintf(b,sizeof b,"No upcoming supported events\nEvents=%d unsupported=%d\n",a.events,a.skipped);atomic(run_dir,"net-calendar.txt",b);}
+static void agenda_refresh(void){struct agenda a={.now=time(NULL)-60};calendar_file("calendar.ics",&a);calendar_file("google.ics",&a);char b[320];if(a.when){struct tm t;localtime_r(&a.when,&t);char when[32];strftime(when,sizeof when,a.all_day?"%d.%m ALL DAY":"%d.%m %H:%M",&t);snprintf(b,sizeof b,"%s %s\nEvents=%d unsupported=%d\n",when,a.text,a.events,a.skipped);}else snprintf(b,sizeof b,"No upcoming supported events\nEvents=%d unsupported=%d\n",a.events,a.skipped);atomic(run_dir,"net-calendar.txt",b);}
 static char media_token[33];static int served_track=0;
 static void hex(char*out,const unsigned char*p,size_t n){static const char*d="0123456789abcdef";for(size_t i=0;i<n;i++){out[2*i]=d[p[i]>>4];out[2*i+1]=d[p[i]&15];}out[2*n]=0;}
 static void b64(char*out,const unsigned char*p,size_t n){static const char*d="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";size_t a=0;for(size_t i=0;i<n;i+=3){uint32_t x=(uint32_t)p[i]<<16;if(i+1<n)x|=(uint32_t)p[i+1]<<8;if(i+2<n)x|=p[i+2];out[a++]=d[x>>18];out[a++]=d[(x>>12)&63];out[a++]=i+1<n?d[(x>>6)&63]:'=';out[a++]=i+2<n?d[x&63]:'=';}out[a]=0;}
@@ -145,10 +207,36 @@ static int hdr(const char*b,const char*k,char*out,size_t cap){size_t len=strlen(
 static int url_decode(char*s){char*w=s;for(char*p=s;*p;p++){unsigned char c=(unsigned char)*p;if(c=='+')c=' ';else if(c=='%'){if(!isxdigit((unsigned char)p[1])||!p[2]||!isxdigit((unsigned char)p[2]))return 0;char x[3]={p[1],p[2],0};c=(unsigned char)strtol(x,NULL,16);p+=2;}if(c<32||c==127)return 0;*w++=(char)c;}*w=0;return 1;}
 static void escape_html(FILE*f,const char*s){for(;*s;s++){switch(*s){case '&':fputs("&amp;",f);break;case '<':fputs("&lt;",f);break;case '>':fputs("&gt;",f);break;case '"':fputs("&quot;",f);break;case '\'':fputs("&#39;",f);break;default:if((unsigned char)*s>=32||*s=='\n')fputc(*s,f);}}}
 static void show_file(FILE*f,const char*dir,const char*name,int max){char p[PATH_MAX];if(!path(p,sizeof p,dir,name))return;int fd=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);if(fd<0)return;struct stat st;if(fstat(fd,&st)||!S_ISREG(st.st_mode)){close(fd);return;}char b[4097];if(max>4096)max=4096;ssize_t n=read(fd,b,(size_t)max);close(fd);if(n>0){b[n]=0;escape_html(f,b);}}
-static void input(FILE*f,const char*label,const char*name,const char*val,int max){fputs("<label>",f);escape_html(f,label);fprintf(f,"<input name=\"%s\" maxlength=\"%d\" value=\"",name,max);escape_html(f,val);fputs("\"></label>",f);}
+static void input(FILE*f,const char*label,const char*name,const char*val,int max){
+ if(!strcmp(name,"ics"))label=cfg.ics[0]?"Prywatny Google ICS (zapisany; puste pole zachowuje adres)":"Prywatny Google ICS (opcjonalny)";
+ fputs("<label>",f);escape_html(f,label);
+ fprintf(f,"<input name=\"%s\" maxlength=\"%d\" value=\"",name,max);escape_html(f,val);fputs("\"></label>",f);
+ if(!strcmp(name,"ics")){
+  fputs("<p>W Google Calendar wybierz Integruj kalendarz &gt; Tajny adres w formacie iCal. Zwykły link do strony kalendarza nie zadziała; adres zaczyna się od https://calendar.google.com/calendar/ical/. Po błędzie walidacji wklej go ponownie; ze względów prywatności pole nie odtwarza wpisanego adresu.</p>",f);
+  if(cfg.ics[0])fputs("<p>Adres jest zapisany i ukryty. Puste pole go zachowuje; przycisk Usuń adres ICS go kasuje.</p>",f);
+ }else if(!strcmp(name,"lat")){
+  fputs("<p>Stopnie dziesiętne. Kraków: szerokość 50.06143, długość 19.93658. Wielkie Drogi: 49.96017, 19.72063.</p>",f);
+ }else if(!strcmp(name,"lon")){
+  fputs("<p>Przeglądarka udostępnia bieżącą lokalizację tylko przez HTTPS lub localhost; panel działa po HTTP. Pogoda jest widoczna w Statusie i na karcie Kalendarz ekranu głównego.</p>",f);
+ }
+}
 static void input_num(FILE*f,const char*label,const char*name,int v,int lo,int hi){fprintf(f,"<label>%s<input type=number name=\"%s\" value=\"%d\" min=\"%d\" max=\"%d\"></label>",label,name,v,lo,hi);}
 static void button(FILE*f,const char*name,const char*title){fprintf(f,"<button name=action value=\"%s\">%s</button>",name,title);}
-static void panel_view(int fd,int code,const char*notice,const struct config*view){int x=dup(fd);if(x<0)return;FILE*f=fdopen(x,"w");if(!f){close(x);return;}fprintf(f,"HTTP/1.1 %d %s\r\n",code,code==200?"OK":code==403?"Forbidden":code==422?"Unprocessable Content":"Internal Server Error");fputs("Connection: close\r\nCache-Control: no-store\r\nContent-Type: text/html; charset=utf-8\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'\r\nX-Content-Type-Options: nosniff\r\n\r\n<!doctype html><html lang=pl><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Nano Home PD10</title><style>body{background:#102436;color:#edf6fb;font:16px system-ui;max-width:680px;margin:auto;padding:16px}section{background:#1b3447;padding:15px;margin:12px 0;border-radius:12px}label{display:block;margin:10px 0}input{display:block;box-sizing:border-box;width:100%;padding:8px;font-size:16px}button{padding:10px;margin:4px;background:#67d3b1;border:0;border-radius:6px;color:#102436;font-weight:bold}pre{white-space:pre-wrap;overflow-wrap:anywhere}a{color:#67d3b1}</style><h1>Nano Home v32.8</h1><p>Panel HTTP tylko w zaufanej sieci lokalnej. PIN zmienia się po restarcie. Bez dostępu z Internetu.</p><section><h2>Status</h2><pre>",f);if(notice){fputs("</pre><p role=status>",f);escape_html(f,notice);fputs("</p><pre>",f);}show_file(f,run_dir,"net-status.txt",512);show_file(f,run_dir,"rtc.txt",128);show_file(f,run_dir,"net-calendar.txt",1024);show_file(f,run_dir,"net-weather.txt",128);show_file(f,run_dir,"cast-status.txt",256);show_file(f,run_dir,"alarm-status.txt",256);show_file(f,run_dir,"cast-cache.txt",256);show_file(f,run_dir,"sd-benchmark.txt",128);show_file(f,run_dir,"emmc-benchmark.txt",128);show_file(f,run_dir,"boot-timing.txt",8192);fputs("</pre></section><form method=post action=/action><input type=hidden name=csrf value=\"",f);fputs(secret,f);fputs("\"><section><h2>Chromecast i muzyka</h2><p>Wykryte odbiorniki:</p><pre>",f);show_file(f,run_dir,"cast-devices.txt",4096);fputs("</pre>",f);input(f,"IP głośnika lub grupy (z listy)","cast",view->cast,15);input_num(f,"Numer MP3 z karty (1-128)","track",view->track,1,128);input_num(f,"Głośność % (maks. 70)","volume",view->volume,1,70);input(f,"Radio MP3, URL http/https","radio",view->radio,767);button(f,"discover","Szukaj Cast");button(f,"mp3","Odtwórz MP3");button(f,"radio","Radio");button(f,"pause","Pauza");button(f,"play","Wznów");button(f,"stop","Stop");button(f,"volume","Ustaw głośność");fputs("<p>MP3 jest kopiowany do RAM przez właściciela SD (maks. 16 MiB/utwór). Zmianę numeru zapisz i poczekaj na gotowość. Spotify: sesję uruchom w aplikacji Spotify; ten build nie uruchamia Spotify Cast.</p></section><section><h2>Kalendarz i pogoda</h2><p>Plik calendar.ics w głównym katalogu SD lub TabletOS-calendar/calendar.ics. Opcjonalny prywatny URL Google iCal. Nie wpisuj go w niezaufanej sieci HTTP.</p>",f);input(f,view->ics[0]?"Prywatny Google ICS (ustawiony; puste = zachowaj)":"Prywatny Google ICS (opcjonalny)","ics","",1023);button(f,"clearics","Usuń adres ICS");input(f,"Szerokość geograficzna (opcjonalnie)","lat",view->lat,15);input(f,"Długość geograficzna (opcjonalnie)","lon",view->lon,15);button(f,"sync","Synchronizuj teraz");fputs("</section><section><h2>Budzik</h2>",f);input_num(f,"Aktywny 0/1","alarm",view->alarm,0,1);input_num(f,"Godzina","hour",view->hour,0,23);input_num(f,"Minuta","minute",view->minute,0,59);input_num(f,"Maska dni: niedz=1, pon=2, wt=4, śr=8, czw=16, pt=32, sob=64; robocze=62, wszystkie=127","days",view->days,1,127);input_num(f,"Źródło: MP3=0, radio=1","source",view->source,0,1);button(f,"snooze","Drzemka 5 min");button(f,"stop","Wyłącz alarm / dźwięk");fputs("<p>Budzenie wymaga sprawnego Wi-Fi i wybranego głośnika. Brak połączenia oznacza alarm wizualny; głośnik tabletu nie jest jeszcze obsługiwany.</p></section>",f);button(f,"save","Zapisz ustawienia");button(f,"bench","Benchmark SD/eMMC (odczyt)");fputs("</form><p><a href=/boot-log>Pobierz log startu</a> | <a href=/config>Eksport ustawień (zawiera prywatny URL ICS!)</a>. Recovery: zapisz jako nano-home.conf na SD, aby zachować po restarcie. eMMC: ustawienia w trwałym overlay, jeżeli jest aktywny.</p></html>",f);fclose(f);}
+static void panel_view(int fd,int code,const char*notice,const struct config*view){
+ int x=dup(fd);if(x<0)return;FILE*f=fdopen(x,"w");if(!f){close(x);return;}
+ fprintf(f,"HTTP/1.1 %d %s\r\n",code,code==200?"OK":code==403?"Forbidden":code==422?"Unprocessable Content":"Internal Server Error");
+ fputs("Connection: close\r\nCache-Control: no-store\r\nContent-Type: text/html; charset=utf-8\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'\r\nX-Content-Type-Options: nosniff\r\n\r\n<!doctype html><html lang=pl><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Nano Home PD10</title><style>body{background:#102436;color:#edf6fb;font:16px system-ui;max-width:680px;margin:auto;padding:16px}section{background:#1b3447;padding:15px;margin:12px 0;border-radius:12px}label{display:block;margin:10px 0}input{display:block;box-sizing:border-box;width:100%;padding:8px;font-size:16px}button{padding:10px;margin:4px;background:#67d3b1;border:0;border-radius:6px;color:#102436;font-weight:bold}pre{white-space:pre-wrap;overflow-wrap:anywhere}a{color:#67d3b1}</style><h1>Nano Home ",f);
+ escape_html(f,runtime_version);
+ fputs("</h1><p>Panel HTTP tylko w zaufanej sieci lokalnej. PIN zmienia się po restarcie. Bez dostępu z Internetu.</p><section><h2>Status</h2><pre>",f);
+ if(notice){fputs("</pre><p role=status>",f);escape_html(f,notice);fputs("</p><pre>",f);}
+ show_file(f,run_dir,"net-status.txt",512);show_file(f,run_dir,"rtc.txt",128);show_file(f,run_dir,"net-calendar.txt",1024);show_file(f,run_dir,"net-weather.txt",128);show_file(f,run_dir,"cast-status.txt",256);show_file(f,run_dir,"alarm-status.txt",256);show_file(f,run_dir,"cast-cache.txt",256);show_file(f,run_dir,"sd-benchmark.txt",128);show_file(f,run_dir,"emmc-benchmark.txt",128);show_file(f,run_dir,"boot-timing.txt",8192);
+ fputs("</pre></section><form method=post action=/action><input type=hidden name=csrf value=\"",f);fputs(secret,f);fputs("\"><section><h2>Chromecast i muzyka</h2><p>Wykryte odbiorniki:</p><pre>",f);show_file(f,run_dir,"cast-devices.txt",4096);fputs("</pre>",f);
+ input(f,"IP głośnika lub grupy (z listy)","cast",view->cast,15);input_num(f,"Numer MP3 z karty (1-128)","track",view->track,1,128);input_num(f,"Głośność % (maks. 70)","volume",view->volume,1,70);input(f,"Radio MP3, URL http/https","radio",view->radio,767);button(f,"discover","Szukaj Cast");button(f,"mp3","Odtwórz MP3");button(f,"radio","Radio");button(f,"pause","Pauza");button(f,"play","Wznów");button(f,"stop","Stop");button(f,"volume","Ustaw głośność");
+ fputs("<p>MP3 jest kopiowany do RAM przez właściciela SD (maks. 16 MiB/utwór). Zmianę numeru zapisz i poczekaj na gotowość. Spotify: sesję uruchom w aplikacji Spotify; ten build nie uruchamia Spotify Cast.</p></section><section><h2>Kalendarz i pogoda</h2><p>Plik calendar.ics w głównym katalogu SD lub TabletOS-calendar/calendar.ics. Opcjonalny prywatny URL Google iCal. Nie wpisuj go w niezaufanej sieci HTTP.</p>",f);
+ input(f,view->ics[0]?"Prywatny Google ICS (ustawiony; puste = zachowaj)":"Prywatny Google ICS (opcjonalny)","ics","",1023);button(f,"clearics","Usuń adres ICS");input(f,"Szerokość geograficzna (opcjonalnie)","lat",view->lat,15);input(f,"Długość geograficzna (opcjonalnie)","lon",view->lon,15);button(f,"sync","Synchronizuj teraz");fputs("</section><section><h2>Budzik</h2>",f);
+ input_num(f,"Aktywny 0/1","alarm",view->alarm,0,1);input_num(f,"Godzina","hour",view->hour,0,23);input_num(f,"Minuta","minute",view->minute,0,59);input_num(f,"Maska dni: niedz=1, pon=2, wt=4, śr=8, czw=16, pt=32, sob=64; robocze=62, wszystkie=127","days",view->days,1,127);input_num(f,"Źródło: MP3=0, radio=1","source",view->source,0,1);button(f,"snooze","Drzemka 5 min");button(f,"stop","Wyłącz alarm / dźwięk");
+ fputs("<p>Budzenie wymaga sprawnego Wi-Fi i wybranego głośnika. Brak połączenia oznacza alarm wizualny; głośnik tabletu nie jest jeszcze obsługiwany.</p></section>",f);button(f,"save","Zapisz ustawienia");button(f,"bench","Benchmark SD/eMMC (odczyt)");fputs("</form><p><a href=/boot-log>Pobierz log startu</a> | <a href=/config>Eksport ustawień (zawiera prywatny URL ICS!)</a>. Recovery: zapisz jako nano-home.conf na SD, aby zachować po restarcie. eMMC: ustawienia w trwałym overlay, jeżeli jest aktywny.</p></html>",f);fclose(f);
+}
 static void panel(int fd){panel_view(fd,200,NULL,&cfg);}
 static int current_track(void){char b[32];int n;return line(cache_dir,"track",b,sizeof b)&&number(b,1,128,&n)?n:0;}
 static int media_url(char*b,size_t n,int radio){if(radio){if(!url_ok(cfg.radio))return 0;snprintf(b,n,"%s",cfg.radio);return 1;}if(current_track()!=cfg.track)return 0;char p[PATH_MAX];struct stat st;if(!path(p,sizeof p,cache_dir,"music.mp3")||lstat(p,&st)||!S_ISREG(st.st_mode)||st.st_size<=0||st.st_size>MAXMP3)return 0;int x=snprintf(b,n,"http://%s:%u/media/%s",myip,webport,media_token);return x>0&&(size_t)x<n;}
@@ -159,7 +247,18 @@ static void reap(void){int st;pid_t p;while((p=waitpid(-1,&st,WNOHANG))>0){if(p=
 static void cancel_cast(void){if(cast_job>0){kill(cast_job,SIGKILL);while(waitpid(cast_job,NULL,0)<0&&errno==EINTR){}cast_job=0;}}
 static void start_cast(int listener,const char*action,int radio,int ramp){cancel_cast();char url[1024]="";if(!strcmp(action,"load")&&!radio){unsigned char r[16];if(random_bytes(r,sizeof r)){atomic(run_dir,"cast-status.txt","CAST random failure\n");return;}hex(media_token,r,sizeof r);served_track=cfg.track;}if(!local_ip(cfg.cast)||!cfg.cast[0]){atomic(run_dir,"cast-status.txt","CAST select local speaker IP\n");return;}if(!strcmp(action,"load")&&!media_url(url,sizeof url,radio)){atomic(run_dir,"cast-status.txt","CAST source not ready / cache track or radio URL\n");return;}cast_job=fork();if(!cast_job){if(listener>=0)close(listener);if(active_client>=0)close(active_client);alarm(100);int rc=cast_cmd(action,url,cfg.volume,ramp,radio);atomic(run_dir,"cast-status.txt",rc?"CAST command failed\n":"CAST command acknowledged\n");_exit(rc?1:0);}if(cast_job<0){cast_job=0;atomic(run_dir,"cast-status.txt","CAST process error\n");}else atomic(run_dir,"cast-status.txt","CAST connecting\n");}
 static void import_sd(void){struct stat st;if(lstat(settings,&st)==0)return;char p[PATH_MAX];if(!path(p,sizeof p,cache_dir,"nano-home.conf")||lstat(p,&st)||!S_ISREG(st.st_mode))return;char prev[PATH_MAX];snprintf(prev,sizeof prev,"%s",settings);snprintf(settings,sizeof settings,"%s",p);config_load();snprintf(settings,sizeof settings,"%s",prev);config_save();}
-static void schedule_sync(int listener,int discover_only){if(sync_job>0)return;sync_job=fork();if(!sync_job){if(listener>=0)close(listener);if(active_client>=0)close(active_client);alarm(55);if(!discover_only){int ntp=ntp_sync();int cal=calendar_sync();weather_sync();agenda_refresh();char st[128];snprintf(st,sizeof st,"NTP=%s Calendar HTTPS=%s\n",ntp?"OK":"retry",cfg.ics[0]?(cal?"OK":"failed, last copy retained"):"not configured");status(st);}discover();_exit(0);}if(sync_job<0)sync_job=0;}
+static void schedule_sync(int listener,int discover_only){
+ if(sync_job>0)return;sync_job=fork();
+ if(!sync_job){
+  if(listener>=0)close(listener);if(active_client>=0)close(active_client);alarm(55);
+  if(!discover_only){
+   int ntp=test_mode?0:ntp_sync();int cal=calendar_sync();const char*weather=weather_sync();agenda_refresh();char st[192];
+   snprintf(st,sizeof st,"Panel ready / LAN; NTP=%s Calendar HTTPS=%s Weather=%s Runtime=%s\n",test_mode?"skipped":ntp?"OK":"retry",cfg.ics[0]?(cal?"OK":"failed, last copy retained"):"not configured",weather,runtime_version);status(st);
+  }
+  if(!test_mode)discover();_exit(0);
+ }
+ if(sync_job<0)sync_job=0;
+}
 static int clock_trusted(void){char b[128];return line(run_dir,"rtc.txt",b,sizeof b)&&(!strncmp(b,"RTC OK",6)||!strncmp(b,"NTP OK",6)||!strncmp(b,"MANUAL",6));}
 static void alarm_tick(int listener){time_t now=time(NULL);if(snooze_at&&mono_time()>=snooze_at){snooze_at=0;alarm_active=1;atomic(run_dir,"alarm-status.txt","ALARM RINGING / snooze expired\n");start_cast(listener,"load",cfg.source,1);return;}if(!cfg.alarm||!clock_trusted())return;struct tm t;if(!localtime_r(&now,&t))return;int key=t.tm_year*366+t.tm_yday;if(t.tm_hour==cfg.hour&&t.tm_min==cfg.minute&&(cfg.days&(1<<t.tm_wday))&&key!=alarm_key){alarm_key=key;alarm_active=1;atomic(run_dir,"alarm-status.txt","ALARM RINGING\n");start_cast(listener,"load",cfg.source,1);}}
 static void export_config(int fd){int x=dup(fd);if(x<0)return;FILE*f=fdopen(x,"w");if(!f){close(x);return;}fputs("HTTP/1.1 200 OK\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=nano-home.conf\r\n\r\n",f);fprintf(f,"cast=%s\nics=%s\nradio=%s\nlat=%s\nlon=%s\nhour=%d\nminute=%d\ndays=%d\nvolume=%d\nalarm=%d\nsource=%d\ntrack=%d\n",cfg.cast,cfg.ics,cfg.radio,cfg.lat,cfg.lon,cfg.hour,cfg.minute,cfg.days,cfg.volume,cfg.alarm,cfg.source,cfg.track);fclose(f);}
@@ -209,13 +308,18 @@ static int apply_form(char*body,char*action,size_t n,struct config*draft,const c
  if(invalid){*message=invalid;return 422;}
  if(!strcmp(action,"clearics"))next.ics[0]=0;
  struct config previous=cfg;cfg=next;
+ int ics_changed=strcmp(previous.ics,next.ics)!=0||!strcmp(action,"clearics");
+ int location_changed=strcmp(previous.lat,next.lat)!=0||strcmp(previous.lon,next.lon)!=0;
+ if(ics_changed){
+  if(sync_job>0){kill(sync_job,SIGKILL);while(waitpid(sync_job,NULL,0)<0&&errno==EINTR){}sync_job=0;}
+  if(agenda_job>0){kill(agenda_job,SIGKILL);while(waitpid(agenda_job,NULL,0)<0&&errno==EINTR){}agenda_job=0;}
+  if(clear_google_cache()){cfg=previous;*message="ICS changed, but cached calendar data could not be removed.";return 500;}
+  want_sync=1;agenda_refresh();
+ }
+ if(location_changed){if(reset_weather_state()){cfg=previous;*message="Location changed, but weather status could not be updated.";return 500;}want_sync=1;}
  int write_result=0;
  if(!strcmp(action,"save")||strcmp(previous.cast,next.cast)||strcmp(previous.ics,next.ics)||strcmp(previous.radio,next.radio)||strcmp(previous.lat,next.lat)||strcmp(previous.lon,next.lon)||previous.hour!=next.hour||previous.minute!=next.minute||previous.days!=next.days||previous.volume!=next.volume||previous.alarm!=next.alarm||previous.source!=next.source||previous.track!=next.track)write_result=config_save();
- if(write_result==-1){cfg=previous;*message="Settings not saved: storage write failed (check overlay/state).";return 500;}
- if(strcmp(previous.ics,next.ics)){
-  if(sync_job>0){kill(sync_job,SIGKILL);while(waitpid(sync_job,NULL,0)<0&&errno==EINTR){}sync_job=0;}
-  char p[PATH_MAX];if(path(p,sizeof p,cache_dir,"google.ics"))unlink(p);want_sync=1;
- }
+ if(write_result==-1){cfg=previous;if(ics_changed)want_sync=1;*message="Settings not saved: storage write failed (check overlay/state).";return 500;}
  if(previous.track!=next.track)served_track=0;
  if(write_result==-2){char track[16];snprintf(track,sizeof track,"%d\n",cfg.track);(void)atomic(run_dir,"cast-track",track);*message="Settings written but storage sync failed; durability is uncertain.";return 500;}
  return 0;
@@ -233,7 +337,23 @@ static int network_address(char*out,size_t n){if(test_mode){snprintf(out,n,"127.
 static int listen_on(void){int fd=socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0);if(fd<0)return -1;int yes=1;setsockopt(fd,SOL_SOCKET,SO_REUSEADDR,&yes,sizeof yes);struct sockaddr_in a={.sin_family=AF_INET,.sin_port=htons(webport)};inet_pton(AF_INET,myip,&a.sin_addr);if(bind(fd,(void*)&a,sizeof a)||listen(fd,8)){close(fd);return -1;}return fd;}
 static void screen_info(void){char b[96];if(*myip)snprintf(b,sizeof b,"http://%s:%u\nPIN %s (login nano)\n",myip,webport,pin);else snprintf(b,sizeof b,"Network settings: waiting for Wi-Fi\n");atomic(run_dir,"net-display.txt",b);}
 static void offline_actions(int fd){char p[PATH_MAX];if(path(p,sizeof p,run_dir,"alarm-dismiss")&&unlink(p)==0){snooze_at=0;alarm_active=0;atomic(run_dir,"alarm-status.txt","ALARM STOPPED\n");start_cast(fd,"stop",0,0);}}
-static int daemon_run(void){if(!create_auth())return 1;config_load();char track[16];snprintf(track,sizeof track,"%d\n",cfg.track);atomic(run_dir,"cast-track",track);screen_info();int fd=-1;time_t next_sync=0,next_agenda=0;while(!dying){reap();import_sd();time_t now=mono_time();char ip[16]="";int have=network_address(ip,sizeof ip);if(strcmp(myip,have?ip:"")){if(fd>=0)close(fd);fd=-1;snprintf(myip,sizeof myip,"%s",have?ip:"");screen_info();want_sync=1;cancel_cast();}if(*myip&&fd<0){fd=listen_on();if(fd<0)status("Panel bind failed\n");else status("Panel ready / LAN\n");}if(fd>=0&&!test_mode&&!sync_job&&(want_sync||now>=next_sync)){want_sync=0;next_sync=now+(clock_trusted()?900:60);schedule_sync(fd,0);}if(now>=next_agenda&&!agenda_job){next_agenda=now+30;agenda_job=fork();if(!agenda_job){if(fd>=0)close(fd);alarm(8);agenda_refresh();_exit(0);}if(agenda_job<0)agenda_job=0;}alarm_tick(fd);offline_actions(fd);if(fd<0){sleep(1);continue;}struct pollfd p={fd,POLLIN,0};if(poll(&p,1,1000)>0&&(p.revents&POLLIN)){struct sockaddr_in a;socklen_t z=sizeof a;int c=accept4(fd,(void*)&a,&z,SOCK_CLOEXEC);if(c>=0){char peer[16]="";inet_ntop(AF_INET,&a.sin_addr,peer,sizeof peer);active_client=c;handle(c,fd,peer);active_client=-1;close(c);}}}if(fd>=0)close(fd);cancel_cast();if(sync_job>0)kill(sync_job,SIGKILL);if(agenda_job>0)kill(agenda_job,SIGKILL);return 0;}
+static int daemon_run(void){
+ if(!create_auth())return 1;config_load();load_runtime_version();
+ char weather[256];if(read_bounded(run_dir,"net-weather.txt",weather,sizeof weather)<0&&reset_weather_state())status("Weather status initialization failed\n");
+ if(!cfg.ics[0]&&clear_google_cache())status("Google calendar cache cleanup failed\n");
+ agenda_refresh();char track[16];snprintf(track,sizeof track,"%d\n",cfg.track);atomic(run_dir,"cast-track",track);screen_info();
+ int fd=-1;time_t next_sync=0,next_agenda=0;
+ while(!dying){
+  reap();import_sd();time_t now=mono_time();char ip[16]="";int have=network_address(ip,sizeof ip);
+  if(strcmp(myip,have?ip:"")){if(fd>=0)close(fd);fd=-1;snprintf(myip,sizeof myip,"%s",have?ip:"");screen_info();want_sync=1;cancel_cast();}
+  if(*myip&&fd<0){fd=listen_on();if(fd<0)status("Panel bind failed\n");else status("Panel ready / LAN\n");}
+  if(fd>=0&&!sync_job&&(want_sync||(!test_mode&&now>=next_sync))){want_sync=0;next_sync=now+(clock_trusted()?900:60);schedule_sync(fd,0);}
+  if(now>=next_agenda&&!agenda_job){next_agenda=now+30;agenda_job=fork();if(!agenda_job){if(fd>=0)close(fd);alarm(8);agenda_refresh();_exit(0);}if(agenda_job<0)agenda_job=0;}
+  alarm_tick(fd);offline_actions(fd);if(fd<0){sleep(1);continue;}
+  struct pollfd p={fd,POLLIN,0};if(poll(&p,1,1000)>0&&(p.revents&POLLIN)){struct sockaddr_in a;socklen_t z=sizeof a;int c=accept4(fd,(void*)&a,&z,SOCK_CLOEXEC);if(c>=0){char peer[16]="";inet_ntop(AF_INET,&a.sin_addr,peer,sizeof peer);active_client=c;handle(c,fd,peer);active_client=-1;close(c);}}
+ }
+ if(fd>=0)close(fd);cancel_cast();if(sync_job>0)kill(sync_job,SIGKILL);if(agenda_job>0)kill(agenda_job,SIGKILL);return 0;
+}
 #ifndef NANO_LIBRARY
 int main(int argc,char**argv){umask(077);setenv("TZ",TZ_WARSAW,1);tzset();signal(SIGPIPE,SIG_IGN);signal(SIGTERM,stop);signal(SIGINT,stop);if(argc==4&&!strcmp(argv[1],"--bench")&&(!strcmp(argv[3],"SD")||!strcmp(argv[3],"eMMC")))return bench_read(argv[2],argv[3]);if(argc!=1){
 #ifdef NANO_HOST_TEST

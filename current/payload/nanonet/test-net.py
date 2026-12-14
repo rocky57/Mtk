@@ -62,6 +62,7 @@ class Network(unittest.TestCase):
     def tearDownClass(cls):cls.tmp.cleanup()
     def setUp(self):
         self.d=Path(tempfile.mkdtemp(dir=self.root));self.data=bytes(range(256))*16
+        (self.d/'runtime-version').write_text('v32.9\n')
         (self.d/'music.mp3').write_bytes(self.data);(self.d/'track').write_text('1\n')
         (self.d/'calendar.ics').write_text('BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20300101T090000\nSUMMARY:Lab event\nEND:VEVENT\nEND:VCALENDAR\n')
         with socket.socket() as s:s.bind(('127.0.0.1',0));self.port=s.getsockname()[1]
@@ -123,6 +124,93 @@ class Network(unittest.TestCase):
         code,b=submit([('csrf',self.csrf),('volume','22')]);self.assertEqual(code,500)
         self.assertIn(b'storage write failed',b)
         code,b=self.http('GET','/config',auth=True);self.assertIn(b'volume=29',b)
+
+    def test_google_ics_is_saved_hidden_preserved_and_clearable(self):
+        url='https://calendar.google.com/calendar/ical/example%40group.calendar.google.com/private-token/basic.ics'
+        pairs=[('csrf',self.csrf),('action','save'),('ics',url)]
+        code,_=self.http('POST','/action',urllib.parse.urlencode(pairs),True,{'Content-Type':'application/x-www-form-urlencoded'})
+        self.assertEqual(code,303)
+        settings=(self.d/'settings').read_bytes()
+        self.assertIn(('ics='+url).encode(),settings)
+        code,page=self.http('GET','/?saved=1',auth=True)
+        self.assertEqual(code,200)
+        self.assertIn(b'Google ICS (zapisany',page)
+        self.assertNotIn(url.encode(),page)
+
+        pairs=[('csrf',self.csrf),('action','save'),('ics',''),('volume','35')]
+        code,_=self.http('POST','/action',urllib.parse.urlencode(pairs),True,{'Content-Type':'application/x-www-form-urlencoded'})
+        self.assertEqual(code,303)
+        self.assertIn(('ics='+url).encode(),(self.d/'settings').read_bytes())
+
+        self.assertEqual(self.post('clearics'),303)
+        code,config=self.http('GET','/config',auth=True)
+        self.assertEqual(code,200)
+        self.assertNotIn(url.encode(),config)
+
+    def test_google_calendar_sync_restart_failure_and_cache_removal(self):
+        url='https://calendar.google.com/calendar/ical/example%40group.calendar.google.com/private-token/basic.ics'
+        summary='Długa nazwa wydarzenia Zażółć gęślą jaźń – spotkanie Kraków'
+        fixture=('BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20901231T090000\nSUMMARY:'+summary+
+                 '\nEND:VEVENT\nEND:VCALENDAR\n')
+        (self.d/'calendar.ics').unlink()
+        (self.d/'google-response.ics').write_text(fixture,encoding='utf-8')
+        self.assertEqual(self.post('save',ics=url),303)
+        wait_for(lambda:'Calendar HTTPS=OK' in (self.d/'net-status.txt').read_text())
+        try:wait_for(lambda:summary in (self.d/'net-calendar.txt').read_text(encoding='utf-8'))
+        except AssertionError:self.fail(f"calendar text missing; status={(self.d/'net-status.txt').read_text()!r}; agenda={(self.d/'net-calendar.txt').read_text(encoding='utf-8')!r}")
+        self.assertEqual((self.d/'google.ics').read_text(encoding='utf-8'),fixture)
+
+        self.shutdown()
+        (self.d/'net-status.txt').unlink(missing_ok=True)
+        (self.d/'net-display.txt').unlink(missing_ok=True)
+        self.proc=subprocess.Popen([str(self.bin),'--test-server',str(self.d),str(self.port)],
+                                   stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        display=wait_for(lambda:(self.d/'net-display.txt').read_text()
+                         if 'PIN ' in (self.d/'net-display.txt').read_text() else '')
+        self.auth='Basic '+base64.b64encode(('nano:'+re.search(r'PIN (\d{8})',display)[1]).encode()).decode()
+        def panel_ready():
+            try:return self.http('GET','/',auth=True)[0]==200
+            except OSError:return False
+        wait_for(panel_ready)
+        wait_for(lambda:'Calendar HTTPS=OK' in (self.d/'net-status.txt').read_text())
+        wait_for(lambda:summary in (self.d/'net-calendar.txt').read_text(encoding='utf-8'))
+        page=self.http('GET','/',auth=True)[1]
+        self.csrf=re.search(rb'name=csrf value="([0-9a-f]{32})"',page)[1].decode()
+        self.assertIn(b'Nano Home v32.9',page)
+        self.assertNotIn(url.encode(),page)
+        self.assertIn(url.encode(),self.http('GET','/config',auth=True)[1])
+
+        (self.d/'google-response.ics').write_text('not a calendar\n')
+        self.assertEqual(self.post('sync'),303)
+        wait_for(lambda:'Calendar HTTPS=failed' in (self.d/'net-status.txt').read_text())
+        self.assertTrue((self.d/'google.ics').exists())
+        self.assertIn(summary,(self.d/'net-calendar.txt').read_text(encoding='utf-8'))
+
+        self.assertEqual(self.post('clearics'),303)
+        self.assertFalse((self.d/'google.ics').exists())
+        self.assertNotIn(summary,(self.d/'net-calendar.txt').read_text(encoding='utf-8'))
+        self.assertNotIn(b'ics='+url.encode(),(self.d/'settings').read_bytes())
+
+    def test_weather_configuration_cache_and_offline_states(self):
+        (self.d/'weather-response.json').write_text(
+            '{"current":{"temperature_2m":12.3,"weather_code":3}}\n')
+        self.assertEqual(self.post('save',lat='50.06143',lon='19.93658'),303)
+        self.assertEqual(self.post('sync'),303)
+        wait_for(lambda:'STATE=OK TEMP=12.3 CODE=3' in (self.d/'net-weather.txt').read_text())
+        self.assertIn('LAT=50.06143 LON=19.93658',(self.d/'net-weather.txt').read_text())
+
+        (self.d/'weather-response.json').unlink()
+        self.assertEqual(self.post('sync'),303)
+        wait_for(lambda:(self.d/'net-weather.txt').read_text().startswith('STATE=STALE '))
+        self.assertIn('TEMP=12.3 CODE=3',(self.d/'net-weather.txt').read_text())
+
+        self.assertEqual(self.post('save',lat='',lon=''),303)
+        self.assertEqual(self.post('sync'),303)
+        wait_for(lambda:(self.d/'net-weather.txt').read_text()=='STATE=NO_LOCATION\n')
+
+        self.assertEqual(self.post('save',lat='50.06143',lon='19.93658'),303)
+        self.assertEqual(self.post('sync'),303)
+        wait_for(lambda:(self.d/'net-weather.txt').read_text()=='STATE=OFFLINE\n')
 
     def test_benchmark_queues_and_rejects_regular_file(self):
         self.assertEqual(self.post('bench'),303)

@@ -57,13 +57,14 @@ static void wifi_render(int preview){
   if(!wifi_data.count){rect(32,202,960,250,dark);text(66,242,wifi_data.state==W_NO_DEVICE?"Wi-Fi driver not available":wifi_data.state==W_NO_SERVICE?"Wi-Fi service not running":"No scan results yet",2,white);
    text(66,300,"You can test the keyboard with ADD NETWORK.",1,muted);text(66,331,"Network names appear only after a real scan.",1,muted);
    text(66,362,"Connection requires a wireless interface and service.",1,muted);
-  }else for(int i=0;i<5;i++){int index=wifi_page*5+i;if(index>=wifi_data.count)break;const struct wifi_network *n=&wifi_data.list[index];int y=190+i*62;
-   rect(32,y,960,55,field);text(50,y+10,n->ssid,2,white);text(720,y+8,wifi_sec_text(n->security),1,n->security==W_UNSUPPORTED?warn:muted);
-   char d[20];snprintf(d,sizeof(d),"%d dBm",n->signal);text(720,y+30,d,1,muted);
-   for(int b=0;b<4;b++)rect(916+b*13,y+40-(b+1)*7,8,(b+1)*7,n->signal>=-90+b*12?mint:rgb(58,75,90));
+  }else for(int i=0;i<5;i++){int index=wifi_page*5+i;if(index>=wifi_data.count)break;const struct wifi_network *n=&wifi_data.list[index];int y=180+i*60;
+   rect(32,y,960,52,field);text(50,y+17,n->ssid,1,white);text(720,y+6,wifi_sec_text(n->security),1,n->security==W_UNSUPPORTED?warn:muted);
+   char d[20];snprintf(d,sizeof(d),"%d dBm",n->signal);text(720,y+27,d,1,muted);
+   for(int b=0;b<4;b++)rect(916+b*13,y+39-(b+1)*7,8,(b+1)*7,n->signal>=-90+b*12?mint:rgb(58,75,90));
   }
-  if(wifi_data.count>5){wifi_button(32,508,132,42,"PREV",0,1);wifi_button(176,508,132,42,"NEXT",0,1);char s[40];snprintf(s,sizeof(s),"Page %d / %d",wifi_page+1,(wifi_data.count+4)/5);text(332,521,s,1,muted);}
-  text(32,573,"Profiles are temporary. SD remains read-only.",1,muted);return;
+  if(wifi_data.count>5){wifi_button(32,478,132,42,"PREV",0,1);wifi_button(176,478,132,42,"NEXT",0,1);char s[40];snprintf(s,sizeof(s),"Page %d / %d",wifi_page+1,(wifi_data.count+4)/5);text(332,491,s,1,muted);}
+  text(32,527,net_url,1,white);text(32,547,net_pin,1,mint);
+  text(32,570,"Wi-Fi profiles are temporary; passwords are not saved.",1,muted);return;
  }
  text(32,92,"Network name (SSID)",1,muted);rect(32,114,960,44,wifi_field==0?rgb(39,77,83):field);text(47,126,wifi_form.ssid[0]?wifi_form.ssid:"Enter network name",1,wifi_form.ssid[0]?white:muted);
  text(32,166,"Password",1,muted);rect(32,188,730,44,wifi_field==1?rgb(39,77,83):field);
@@ -82,9 +83,9 @@ static void wifi_touch(int x,int y){
   if(hit(x,y,32,94,180,48)){wifi_page=0;wifi_hint[0]=0;if(!wifi_start(W_SCAN,NULL))snprintf(wifi_hint,sizeof(wifi_hint),"Busy - try again");return;}
   if(hit(x,y,224,94,238,48)){wifi_open_form(NULL);return;}
   if(hit(x,y,474,94,190,48)){if(!wifi_start(W_DISCONNECT,NULL))snprintf(wifi_hint,sizeof(wifi_hint),"Busy - try again");return;}
-  if(hit(x,y,32,508,132,42)&&wifi_page>0){wifi_page--;return;}
-  if(hit(x,y,176,508,132,42)&&(wifi_page+1)*5<wifi_data.count){wifi_page++;return;}
-  if(x>=32&&x<992&&y>=190&&y<500){int index=wifi_page*5+(y-190)/62;if((y-190)%62<55&&index<wifi_data.count){if(wifi_data.list[index].security==W_UNSUPPORTED)snprintf(wifi_hint,sizeof(wifi_hint),"Security not supported in this build");else wifi_open_form(&wifi_data.list[index]);}}return;
+  if(hit(x,y,32,478,132,42)&&wifi_page>0){wifi_page--;return;}
+  if(hit(x,y,176,478,132,42)&&(wifi_page+1)*5<wifi_data.count){wifi_page++;return;}
+  if(x>=32&&x<992&&y>=180&&y<480){int index=wifi_page*5+(y-180)/60;if((y-180)%60<52&&index<wifi_data.count){if(wifi_data.list[index].security==W_UNSUPPORTED)snprintf(wifi_hint,sizeof(wifi_hint),"Security not supported in this build");else wifi_open_form(&wifi_data.list[index]);}}return;
  }
  if(hit(x,y,32,114,960,44)){wifi_field=0;return;}
  if(hit(x,y,32,188,730,44)){wifi_field=1;return;}

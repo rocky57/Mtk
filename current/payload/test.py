@@ -11,6 +11,7 @@ with tempfile.TemporaryDirectory() as td:
  original=f'file /init {old}/init 0755 0 0\nfile /bin/nano-home {old}/ramdisk/nano-home 0755 0 0\n'+''.join(f'file /lib/pd10/{n}.ko {old}/ramdisk/{n}.ko 0644 0 0\n' for n in names)
  root=w/'rootfs.list';root.write_text(original)
  new=prepare(w);assert new==prepare(w) and root.read_text()==original
+ assert f'file /etc/pd10-runtime-version {p}/runtime-version 0444 0 0' in new
  assert new.count('file /lib/pd10/')==17
  for n in names+extra:
   assert (f'{target}/module/{n}.ko' if n in replace or n in extra else f'{old}/ramdisk/{n}.ko') in new
@@ -46,6 +47,7 @@ with tempfile.TemporaryDirectory() as td:
  state.write_text('NCP1851 read timeout/error\n');assert subprocess.check_output([str(exe),'--charger-test',str(state)],text=True).strip()=='-1 EXT / CHG ?'
  print('PASS: cached charger state/unknown/fault labels')
 i=(p/'init').read_text();d=(p/'unified.dts').read_text();a=(p/'module/pd10-audio-diag.c').read_text();b=(p/'rebuild.sh').read_text()
+assert 'runtime_revision=$(<"$p/runtime-version")' in b and '/etc/pd10-runtime-version' in i
 assert 'sd_worker >>' not in i and 'remount,rw' not in i
 assert 'home-ready' in i and 'unified_worker >>' in i and i.index('insmod /lib/pd10/pd10-extra-mmc.ko')<i.index('lab_load pd10-camera-id')<i.index('lab_load pd10-audio-diag')
 assert '/c1220000.mmc/' in i and 'blockdev --setro' in i

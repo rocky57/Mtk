@@ -14,7 +14,14 @@ if [ "${PD10_EMMC_BOOT:-0}" = 1 ]; then
  printf '%s' "${PD10_STAGE0_LOG:-}" > "$LOG/boot-timing.txt"
  printf 'SYSTEM_CACHE=%s\n' "${PD10_SYSTEM_CACHE:-emmc}" >> "$LOG/boot-timing.txt"
 fi
-printf 'RUNTIME_REVISION=v32.8\n' > "$LOG/runtime-revision.txt"
+RUNTIME_REVISION=unknown
+if [ -r /etc/pd10-runtime-version ]; then
+ IFS= read -r candidate < /etc/pd10-runtime-version
+ if printf '%s\n' "$candidate" | $BB grep -Eq '^v[0-9]+\.[0-9]+$'; then
+  RUNTIME_REVISION=$candidate
+ fi
+fi
+printf 'RUNTIME_REVISION=%s\n' "$RUNTIME_REVISION" > "$LOG/runtime-revision.txt"
 note() {
  if [ "${PD10_EMMC_BOOT:-0}" = 1 ]; then
   local up rest

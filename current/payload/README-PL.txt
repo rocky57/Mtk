@@ -1,9 +1,25 @@
 TabletOS Nano / PD10 MT6575 — v32.6-r3
 
+Nano Home runtime reports v32.9 from the single source `runtime-version`;
+the build report, home screen, network panel and boot diagnostics use it.
+Image filenames retain the v32.6 base naming.
+
 Zmiany runtime r3: zgodna konfiguracja WPA, poprawione operacje kluczy MT6620,
 powrót mediów po wysunięciu karty na PC, JPG z orientacją EXIF, PNG,
 wybór AUTO / DAY / NIGHT i dokładny stan zdjęć oraz odtwarzacza MP3.
 Pełny raport: docs/RUNTIME-REVIEW-v32.6-r3.md w repozytorium Mtk.
+
+Ustawienia ramki zdjęć są dostępne z przycisku PHOTO SETTINGS; w trybie
+pełnoekranowym otwiera je dotknięcie zdjęcia. Ekran zachowuje NEXT PHOTO,
+AUTO / DAY / NIGHT, pełny ekran, ręczne wybudzenie trybu dziennego na 5 minut
+i diagnostykę dostępności zdjęć. W Wi-Fi adres panelu i PIN są widoczne pod
+paginacją; profile Wi-Fi są tymczasowe i hasła nie są zapisywane.
+
+Panel sieciowy przyjmuje prywatny adres Google Calendar tylko przez HTTPS.
+Ukrywa go na stronie statusu, zachowuje przy pustym polu i usuwa razem z cache
+przyciskiem „Usuń adres ICS”. Pogoda wymaga współrzędnych dziesiętnych;
+wyświetla temperaturę w °C, opisy i lekkie ikony, a brak lokalizacji, brak
+połączenia oraz nieaktualne dane pokazuje jawnie.
 
 Zdjęcia JPG/JPEG/PNG: folder TabletOS-photos w głównym katalogu karty FAT.
 Muzyka MP3: folder TabletOS-music; pozostają też Music i TabletOS-audio.
