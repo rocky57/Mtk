@@ -339,6 +339,33 @@ class Network(unittest.TestCase):
         self.assertEqual(self.post('spotify_disconnect'),303)
         self.assertFalse(token.exists())
 
+    def test_spotify_mock_journal_io_failure(self):
+        # The real mock request path must report journal failures instead of
+        # claiming a successful response, and it must never follow a symlink.
+        self.assertEqual(self.post('save',spotify_client='lab-client',spotify_redirect='http://127.0.0.1:8888/callback'),303)
+        token=self.d/'spotify-token'
+        token.write_text('access=mock-access\nrefresh=mock-refresh\nclient=lab-client\nexpires='+str(int(time.time())+3600)+'\n')
+        token.chmod(0o600)
+        protected=self.d/'protected-journal-target'
+        protected.write_text('preserve\n')
+        journal=self.d/'spotify-mock-requests.txt'
+        journal.symlink_to(protected)
+        self.assertEqual(self.post('spotify_devices'),303)
+        self.assertIn('Spotify request failed',(self.d/'spotify-status.txt').read_text())
+        self.assertEqual(protected.read_text(),'preserve\n')
+        self.assertFalse((self.d/'spotify-devices.txt').exists())
+        self.assertFalse((self.d/'spotify-mock-last.txt').exists())
+        journal.unlink()
+        journal.mkdir()
+        self.assertEqual(self.post('spotify_devices'),303)
+        self.assertIn('Spotify request failed',(self.d/'spotify-status.txt').read_text())
+        self.assertFalse((self.d/'spotify-devices.txt').exists())
+        journal.rmdir()
+        self.assertEqual(self.post('spotify_devices'),303)
+        self.assertIn('Mock speaker',(self.d/'spotify-devices.txt').read_text())
+        self.assertEqual(journal.read_text(),'GET /v1/me/player/devices\n')
+        self.assertEqual((self.d/'spotify-mock-last.txt').read_text(),journal.read_text())
+
     def test_spotify_validation_and_csrf(self):
         self.assertEqual(self.post('save',spotify_client='id with space'),422)
         self.assertEqual(self.post('save',spotify_redirect='https://127.0.0.1/callback'),422)

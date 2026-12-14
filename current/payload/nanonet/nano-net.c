@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #define _GNU_SOURCE
 #define _FILE_OFFSET_BITS 64
+/* Reproduce the CI libc checks in host tests, without overriding stronger
+ * fortification already selected by the compiler or build environment. */
+#if defined(NANO_HOST_TEST) && !defined(_FORTIFY_SOURCE)
+#define _FORTIFY_SOURCE 2
+#endif
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <dirent.h>
@@ -203,7 +208,22 @@ static int spotify_begin(void){
  snprintf(spotify_state,sizeof spotify_state,"%s",state);snprintf(spotify_verifier,sizeof spotify_verifier,"%s",verifier);spotify_pending_until=time(NULL)+600;snprintf(spotify_auth_url,sizeof spotify_auth_url,"%s",url);memset(random,0,sizeof random);memset(digest,0,sizeof digest);memset(verifier,0,sizeof verifier);memset(url,0,sizeof url);return 0;
 }
 static int spotify_mock_request(const char*host,const char*method,const char*uri,char*out,size_t cap,int*code){
- char route[256];size_t route_len=strcspn(uri,"?");if(route_len>=sizeof route)return -1;memcpy(route,uri,route_len);route[route_len]=0;char seen[320],file[PATH_MAX];snprintf(seen,sizeof seen,"%s %s\n",method,route);(void)atomic(run_dir,"spotify-mock-last.txt",seen);if(path(file,sizeof file,run_dir,"spotify-mock-requests.txt")){int fd=open(file,O_WRONLY|O_CREAT|O_APPEND|O_NOFOLLOW|O_CLOEXEC,0600);if(fd>=0){(void)write(fd,seen,strlen(seen));close(fd);}}
+ /* Record only the method and query-free route, never credentials. The
+  * host fixture must fail if its request journal cannot be written. */
+ char route[256],seen[320],file[PATH_MAX];
+ size_t route_len=strcspn(uri,"?");
+ if(route_len>=sizeof route)return -1;
+ memcpy(route,uri,route_len);route[route_len]=0;
+ int len=snprintf(seen,sizeof seen,"%s %s\n",method,route);
+ if(len<0||(size_t)len>=sizeof seen||!path(file,sizeof file,run_dir,"spotify-mock-requests.txt"))return -1;
+ int fd=open(file,O_WRONLY|O_CREAT|O_APPEND|O_NOFOLLOW|O_CLOEXEC,0600);
+ if(fd<0)return -1;
+ ssize_t written;
+ do {written=write(fd,seen,(size_t)len);} while(written<0&&errno==EINTR);
+ int closed=close(fd);
+ /* One complete O_APPEND record or an explicit failure; no silent truncation. */
+ if(written!=(ssize_t)len||closed)return -1;
+ if(atomic(run_dir,"spotify-mock-last.txt",seen))return -1;
  if(!strcmp(host,"accounts.spotify.com")){int n=read_bounded(run_dir,"spotify-token-response.json",out,cap);if(n<0)return -1;*code=200;return n;}
  char status_text[16];int mock_status;if(line(run_dir,"spotify-api-status",status_text,sizeof status_text)&&number(status_text,400,599,&mock_status)){*code=mock_status;snprintf(out,cap,"{\"error\":{\"status\":%d}}",mock_status);return (int)strlen(out);}
  int fixture=read_bounded(run_dir,"spotify-api-response.json",out,cap);if(fixture>=0){*code=200;return fixture;}
