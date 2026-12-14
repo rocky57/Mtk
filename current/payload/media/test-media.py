@@ -288,11 +288,88 @@ esac
         self.out.write_bytes(b'bad')
         self.assertNotEqual(run([self.ui,'--preview-photo',self.out,preview]).returncode,0)
 
+    def test_photo_settings_render_retained_controls_and_diagnostics(self):
+        result=run([self.ui,'--preview-photo-settings',self.out])
+        self.assertEqual(result.returncode,0,result.stderr)
+        data=self.out.read_bytes()
+        background=pixel(data,1000,100)
+        for x,y,w,h in ((32,92,300,52),(354,92,300,52),(32,158,300,52),
+                        (354,158,300,52),(676,92,316,52),(676,158,316,52)):
+            self.assertTrue(any(pixel(data,px,py)!=background
+                                for py in range(y,y+h) for px in range(x,x+w)),
+                            f'photo settings control at {(x,y)} was not rendered')
+        for top,bottom in ((302,319),(319,336)):
+            self.assertTrue(any(pixel(data,x,y)!=background for y in range(top,bottom) for x in range(32,992)),
+                            f'photo diagnostics line at y={top} was not rendered')
+
+    def test_ui_displays_runtime_version_from_diagnostic_file(self):
+        source=self.case/'runtime-revision.txt'
+        source.write_text('RUNTIME_REVISION=v32.9\n')
+        result=run([self.ui,'--preview-version-test',source,self.out])
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('RUNTIME_UI_VERSION=v32.9',result.stdout)
+
+    def test_calendar_render_wraps_utf8_inside_panel(self):
+        result=run([self.ui,'--preview-calendar-test',self.out])
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('CALENDAR_RENDER_LINES=4',result.stdout)
+        data=self.out.read_bytes()
+        self.assertTrue(data.startswith(HEADER))
+        for line in range(4):
+            ink=False
+            for y in range(166+line*17,183+line*17):
+                bg=pixel(data,960,y)
+                ink|=any(pixel(data,x,y)!=bg for x in range(610,958))
+            self.assertTrue(ink,f'calendar line {line+1} was not rendered')
+
+    def test_wifi_pagination_and_network_address_refresh(self):
+        result=run([self.ui,'--preview-wifi',self.out])
+        self.assertEqual(result.returncode,0,result.stderr)
+        data=self.out.read_bytes()
+        background=pixel(data,1000,523)
+        for y in range(521,527):
+            self.assertTrue(all(pixel(data,x,y)==background for x in range(32,600)),
+                            f'pagination overlaps footer at y={y}')
+        for top,bottom,label in ((527,544,'panel URL'),(547,564,'PIN'),(570,588,'temporary profile notice')):
+            self.assertTrue(any(pixel(data,x,y)!=background for y in range(top,bottom) for x in range(32,600)),
+                            f'{label} was not rendered')
+        connected=self.case/'net-connected.txt';disconnected=self.case/'net-disconnected.txt'
+        connected.write_text('http://192.168.1.23:8080\nPIN 12345678 (login nano)\n')
+        disconnected.write_text('Network settings: waiting for Wi-Fi\n')
+        result=run([self.ui,'--wifi-address-test',connected,disconnected])
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(result.stdout,'Network settings: waiting for Wi-Fi\n\n')
+
+    def test_weather_labels_icons_and_states(self):
+        state=self.case/'weather.txt'
+        state.write_text(f'STATE=OK TEMP=12.3 CODE=95 UPDATED={int(time.time())}\n')
+        result=run([self.ui,'--preview-weather-test',state,self.out])
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('WEATHER_LABEL=12.3°C Burza',result.stdout)
+        data=self.out.read_bytes();background=pixel(data,640,280)
+        self.assertTrue(any(pixel(data,x,y)!=background for y in range(253,279) for x in range(610,638)),
+                        'weather icon was not rendered')
+        state.write_text('STATE=NO_LOCATION\n')
+        result=run([self.ui,'--preview-weather-test',state,self.out])
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('WEATHER_LABEL=Set location for weather',result.stdout)
+        state.write_text('STATE=OFFLINE\n')
+        result=run([self.ui,'--preview-weather-test',state,self.out])
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('WEATHER_LABEL=Weather offline',result.stdout)
+        state.write_text(f'STATE=STALE TEMP=12.3 CODE=3 UPDATED={int(time.time())}\n')
+        result=run([self.ui,'--preview-weather-test',state,self.out])
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('WEATHER_LABEL=12.3°C STALE',result.stdout)
+        result=run([self.ui,'--weather-codes-test'])
+        self.assertEqual(result.returncode,0,result.stderr)
+
     def test_real_ui_reports_frame_visibility_and_reason(self):
         state=self.case/'photo-display.txt'
         for mode,expected in (
             ('night','MODE=AUTO NIGHT=1 FRAME=1 FULLSCREEN=0 VISIBLE=0 REASON=night'),
             ('day','MODE=AUTO NIGHT=0 FRAME=1 FULLSCREEN=0 VISIBLE=1 REASON=background'),
+            ('fullscreen','MODE=AUTO NIGHT=0 FRAME=1 FULLSCREEN=1 VISIBLE=1 REASON=fullscreen'),
             ('empty','MODE=AUTO NIGHT=1 FRAME=0 FULLSCREEN=0 VISIBLE=0 REASON=no-frame'),
             ('settings','MODE=AUTO NIGHT=1 FRAME=1 FULLSCREEN=0 VISIBLE=0 REASON=other-screen'),
         ):

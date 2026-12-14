@@ -26,8 +26,9 @@ def prepare(w,network=False,native_audio=False,native_wlan=False):
  result=orig.rstrip('\n')+'\n'+f'file /bin/pd10-usb-storage.sh {target}/usb-storage.sh 0755 0 0\nfile /bin/pd10-media-worker.sh {target}/media-worker.sh 0755 0 0\nfile /bin/pd10-media {target}/pd10-media 0755 0 0\n'+''.join(f'file /lib/pd10/{n}.ko {target}/module/{n}.ko 0644 0 0\n' for n in extra)
  for d in ('/etc','/etc/ssl','/etc/ssl/certs'):
   if not any(x.startswith('dir '+d+' ') for x in result.splitlines()):result+=f'dir {d} 0755 0 0\n'
- require(not any(len(x.split())>1 and x.split()[1] in ('/bin/nano-net','/etc/ssl/certs/ca-certificates.crt') for x in result.splitlines()),'Duplicate Nano network rootfs entry')
+ require(not any(len(x.split())>1 and x.split()[1] in ('/bin/nano-net','/etc/ssl/certs/ca-certificates.crt','/etc/pd10-runtime-version') for x in result.splitlines()),'Duplicate Nano runtime rootfs entry')
  result+=f'file /bin/nano-net {target}/nano-net 0755 0 0\nfile /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt 0644 0 0\n'
+ result+=f'file /etc/pd10-runtime-version {p}/runtime-version 0444 0 0\n'
  result+=f'file /bin/pd10-driver-status.sh {target}/gpu/pd10-driver-status.sh 0755 0 0\n'
  if native_audio:
   result+=f'file /lib/pd10/pd10-audio-native.ko {target}/module/pd10-audio-native.ko 0644 0 0\n'

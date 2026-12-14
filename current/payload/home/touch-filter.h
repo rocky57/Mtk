@@ -59,7 +59,7 @@ static int touch_action(void){
   n=read(touch_fd,&e,sizeof(e));
   if(n!=(ssize_t)sizeof(e)){if(n==0||(n<0&&errno!=EAGAIN&&errno!=EINTR)){close(touch_fd);touch_fd=-1;}return 0;}
   if(touch_state.dropped&&e.type==EV_SYN&&e.code==SYN_REPORT){tf_resync(&touch_state,touch_fd);continue;}
-  int r=tf_event(&touch_state,&e,&last_x,&last_y);if(r){touch_count++;return r;}
+  int r=tf_event(&touch_state,&e,&last_x,&last_y);if(r)return r;
  }
  return 0;
 }

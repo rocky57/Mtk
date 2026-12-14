@@ -8,6 +8,8 @@ case "$image_mode" in emmc|recovery) ;; *) echo 'Invalid image mode' >&2; exit 2
 cd /work
 p=/work/patch-v31.2-unified
 base=/work/out-v30.11
+runtime_revision=$(<"$p/runtime-version")
+[[ "$runtime_revision" =~ ^v[0-9]+\.[0-9]+$ ]] || { echo 'Invalid runtime-version source' >&2; exit 2; }
 jobs=${JOBS:-4}; [[ $jobs =~ ^[1-9][0-9]*$ ]]
 export PD10_WLAN_STACK=1
 export PD10_AUDIO_NATIVE=${PD10_AUDIO_NATIVE:-0}
@@ -225,7 +227,7 @@ python3 "$p/image/verify-zimage.py" /work/linux "$bootstrap"
 }
 source "$p/image/recovery.sh"
 report="$p/image-size-report.txt"
-printf 'RUNTIME_REVISION=v32.7\nIMAGE_MODE=%s\nAUDIO_NATIVE=%s\n' "$image_mode" "$PD10_AUDIO_NATIVE" > "$report"
+printf 'RUNTIME_REVISION=%s\nIMAGE_MODE=%s\nAUDIO_NATIVE=%s\n' "$runtime_revision" "$image_mode" "$PD10_AUDIO_NATIVE" > "$report"
 printf 'NANO_NET_ELF_BYTES=%s\nNANO_NET_XZ_ESTIMATE=%s\nCA_BUNDLE_BYTES=%s\n' "$(stat -c %s "$p/nano-net")" "$(xz -1c "$p/nano-net" | wc -c)" "$(stat -c %s /etc/ssl/certs/ca-certificates.crt)" | tee -a "$report"
 output="$stage/boot-pd10-nano-v32.6-EXPERIMENTAL.img"
 if [[ "$image_mode" == recovery ]]; then output="$stage/recovery-pd10-nano-v32.6-home-EXPERIMENTAL.img"; fi
