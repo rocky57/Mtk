@@ -61,6 +61,10 @@ class MediaTests(unittest.TestCase):
         result = run([*compiler, *flags, '-DNANO_HOST_TEST', P/'home/nano-home.c', '-o', cls.ui])
         if result.returncode:
             raise RuntimeError('Production UI compilation failed:\n' + result.stdout + result.stderr)
+        cls.large_jpeg=cls.t/'large-jpeg'
+        result=run([*compiler,*flags,*cflags,P/'media/test-large-jpeg.c',*libs,'-o',cls.large_jpeg])
+        if result.returncode:
+            raise RuntimeError('Large JPEG generator compilation failed:\n'+result.stderr)
         for name, data in FIXTURES.items():
             (cls.t / name).write_bytes(base64.b64decode(data))
         cls.helper = cls.t / 'worker.sh'
@@ -107,6 +111,16 @@ esac
             with self.subTest(name=name):
                 d=self.decode((self.t/name).read_bytes())
                 self.near(pixel(d,272,150),(255,0,0)); self.near(pixel(d,752,450),(255,255,0))
+                self.assertEqual(pixel(d,0,300),(0,0,0))
+
+    def test_large_4640x3472_baseline_and_progressive(self):
+        for progressive in (0,1):
+            with self.subTest(progressive=progressive):
+                source=self.case/'large.jpg'
+                result=run([self.large_jpeg,source,str(progressive)])
+                self.assertEqual(result.returncode,0,result.stderr)
+                d=self.decode(source.read_bytes(),name='large-input.jpg')
+                self.near(pixel(d,512,300),(203,80,35))
                 self.assertEqual(pixel(d,0,300),(0,0,0))
 
     def test_all_exif_orientations(self):

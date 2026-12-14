@@ -2,12 +2,34 @@
 #ifndef PD10_PHOTO_H
 #define PD10_PHOTO_H
 #include <png.h>
+#include <sys/resource.h>
+
+/* v32.7-r1: RLIMIT_AS is not a physical RAM budget on Android/Scudo. */
+#include <sys/resource.h>
+static inline int pd10_photo_as_limit_header(const struct rlimit *requested){
+#if defined(__ANDROID__)
+ (void)requested;
+ return 0;
+#else
+ struct rlimit next=*requested, inherited;
+ const rlim_t budget=(rlim_t)(192UL*1024UL*1024UL);
+ if(getrlimit(RLIMIT_AS,&inherited))return -1;
+ if(next.rlim_cur!=RLIM_INFINITY && next.rlim_cur<budget)next.rlim_cur=budget;
+ if(next.rlim_max!=RLIM_INFINITY && next.rlim_max<next.rlim_cur)next.rlim_max=next.rlim_cur;
+ if(inherited.rlim_max!=RLIM_INFINITY){
+  if(next.rlim_max==RLIM_INFINITY || next.rlim_max>inherited.rlim_max)next.rlim_max=inherited.rlim_max;
+  if(next.rlim_cur==RLIM_INFINITY || next.rlim_cur>next.rlim_max)next.rlim_cur=next.rlim_max;
+ }
+ return setrlimit(RLIMIT_AS,&next);
+#endif
+}
 
 /* Decode only in the SD worker. The UI sees one verified, atomically replaced
  * 1024x600 RGB frame in tmpfs and never waits on the removable filesystem. */
 #define PHOTO_INPUT_MAX (32U * 1024U * 1024U)
 #define PHOTO_PNG_PIXELS 16000000ULL
-#define PHOTO_JPEG_PIXELS 32000000ULL
+#define PHOTO_JPEG_PIXELS 64000000ULL
+#define PHOTO_JPEG_MEMORY (96L * 1024L * 1024L)
 static const char photo_header[]="P6\n1024 600\n255\n";
 static FILE *photo_open(const char *path){
  int fd=open(path,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);struct stat st;
@@ -73,20 +95,21 @@ static unsigned photo_orientation(jpeg_saved_marker_ptr marker){
  }
  return 1;
 }
-struct jpg_error {struct jpeg_error_mgr mgr;jmp_buf jump;int warned;};
+struct jpg_error {struct jpeg_error_mgr mgr;jmp_buf jump;int warned;char detail[JMSG_LENGTH_MAX];};
 struct photo_jpg {struct jpeg_decompress_struct c;struct jpg_error error;unsigned char *dst;FILE *file;int created;};
-static void jpg_fail(j_common_ptr c){struct jpg_error *e=(struct jpg_error*)c->err;longjmp(e->jump,1);}
-static void jpg_message(j_common_ptr c,int level){if(level<0)((struct jpg_error*)c->err)->warned=1;}
+static void jpg_fail(j_common_ptr c){struct jpg_error *e=(struct jpg_error*)c->err;(*c->err->format_message)(c,e->detail);longjmp(e->jump,1);}
+static void jpg_message(j_common_ptr c,int level){if(level<0){struct jpg_error*e=(struct jpg_error*)c->err;e->warned=1;(*c->err->format_message)(c,e->detail);}}
 static int jpg(const char *in,const char *out){
  struct photo_jpg *s=calloc(1,sizeof(*s));volatile int ok=0;
  if(!s)return 3;
- s->file=photo_open(in);s->dst=calloc((size_t)W*H,3);if(!s->file||!s->dst)goto finish;
+ s->file=photo_open(in);s->dst=calloc((size_t)W*H,3);if(!s->file||!s->dst){snprintf(s->error.detail,sizeof s->error.detail,"open/input-size/RAM: %s",strerror(errno));goto finish;}
  s->c.err=jpeg_std_error(&s->error.mgr);s->error.mgr.error_exit=jpg_fail;s->error.mgr.emit_message=jpg_message;
  if(setjmp(s->error.jump))goto finish;
- jpeg_create_decompress(&s->c);s->created=1;s->c.mem->max_memory_to_use=16L*1024L*1024L;
+ struct rlimit lim;if(getrlimit(RLIMIT_AS,&lim)==0&&(lim.rlim_cur==RLIM_INFINITY||lim.rlim_cur>120U*1024U*1024U)){lim.rlim_cur=120U*1024U*1024U;if(pd10_photo_as_limit_header(&lim)){snprintf(s->error.detail,sizeof s->error.detail,"cannot bound JPEG address space");goto finish;}}
+ jpeg_create_decompress(&s->c);s->created=1;s->c.mem->max_memory_to_use=128L*1024L*1024L;
  jpeg_stdio_src(&s->c,s->file);jpeg_save_markers(&s->c,JPEG_APP0+1,65535);
  if(jpeg_read_header(&s->c,TRUE)!=JPEG_HEADER_OK)goto finish;
- if(!s->c.image_width||!s->c.image_height||s->c.image_width>8192||s->c.image_height>8192||(uint64_t)s->c.image_width*s->c.image_height>PHOTO_JPEG_PIXELS)goto finish;
+ if(!s->c.image_width||!s->c.image_height||s->c.image_width>12000||s->c.image_height>12000||(uint64_t)s->c.image_width*s->c.image_height>PHOTO_JPEG_PIXELS){snprintf(s->error.detail,sizeof s->error.detail,"dimensions %ux%u exceed bounds",s->c.image_width,s->c.image_height);goto finish;}
  unsigned orientation=photo_orientation(s->c.marker_list);
  s->c.out_color_space=JCS_RGB;s->c.scale_num=1;s->c.scale_denom=1;
  unsigned ow=orientation>=5?s->c.image_height:s->c.image_width,oh=orientation>=5?s->c.image_width:s->c.image_height;
@@ -99,8 +122,8 @@ static int jpg(const char *in,const char *out){
  ok=photo_write(out,s->dst);
  if(ok)printf("PHOTO FORMAT=JPEG WIDTH=%u HEIGHT=%u ORIENTATION=%u OUTPUT=1024x600\n",s->c.image_width,s->c.image_height,orientation);
 finish:
+ if(!ok)fprintf(stderr,"PHOTO JPEG failed: %s\n",s->error.detail[0]?s->error.detail:stopped?"cancelled":"incomplete frame or output failure");
  if(s->created)jpeg_destroy_decompress(&s->c);if(s->file)fclose(s->file);free(s->dst);free(s);
- if(!ok)fprintf(stderr,"PHOTO JPEG failed: unreadable, corrupt, cancelled or above limits\n");
  return ok?0:3;
 }
 struct photo_png {png_structp png;png_infop info;FILE *file;unsigned char *data,*rgb,*dst;png_bytep *rows;};

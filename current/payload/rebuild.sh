@@ -61,6 +61,7 @@ if [[ -s /work/out-v30.24-unified/SHA256SUMS ]]; then (cd /work/out-v30.24-unifi
 # Hotfix: verify and link media before modifying the kernel config/rootfs.
 source "$p/cache/common.sh"
 pd10_cached_binary "$p/pd10-media" "$PD10_CACHE_KEY|$PD10_AUDIO_NATIVE|$PD10_AUDIO_RATE" "$p/build-media.sh" "$p/media/pd10-media.c" "$p/media/"*.h -- bash "$p/build-media.sh" "$p/media/pd10-media.c" "$p/pd10-media"
+pd10_cached_binary "$p/nano-net" "$PD10_CACHE_KEY" "$p/build-nanonet.sh" "$p/nanonet/nano-net.c" "$p/nanonet/tls.h" -- bash "$p/build-nanonet.sh" "$p/nano-net"
 stage=$(mktemp -d /work/.unified-out-XXXXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
 # This path is fixed within the container; cached Kbuild command files remain valid.
@@ -224,7 +225,8 @@ python3 "$p/image/verify-zimage.py" /work/linux "$bootstrap"
 }
 source "$p/image/recovery.sh"
 report="$p/image-size-report.txt"
-printf 'RUNTIME_REVISION=v32.6-r3\nIMAGE_MODE=%s\nAUDIO_NATIVE=%s\n' "$image_mode" "$PD10_AUDIO_NATIVE" > "$report"
+printf 'RUNTIME_REVISION=v32.7\nIMAGE_MODE=%s\nAUDIO_NATIVE=%s\n' "$image_mode" "$PD10_AUDIO_NATIVE" > "$report"
+printf 'NANO_NET_ELF_BYTES=%s\nNANO_NET_XZ_ESTIMATE=%s\nCA_BUNDLE_BYTES=%s\n' "$(stat -c %s "$p/nano-net")" "$(xz -1c "$p/nano-net" | wc -c)" "$(stat -c %s /etc/ssl/certs/ca-certificates.crt)" | tee -a "$report"
 output="$stage/boot-pd10-nano-v32.6-EXPERIMENTAL.img"
 if [[ "$image_mode" == recovery ]]; then output="$stage/recovery-pd10-nano-v32.6-home-EXPERIMENTAL.img"; fi
 # Kbuild tracks commands, but not the XZ environment hidden in xz_wrap.sh.
@@ -317,7 +319,7 @@ cp "$p/emmc/INSTALL-PL.txt" "$stage/"
 cp "$p/CHANGES-v32.0.txt" "$p/CHANGES-v32.1.txt" "$p/CHANGES-v32.2.txt" "$p/CHANGES-v32.3.txt" "$p/CHANGES-v32.6.txt" "$stage/"
 cp "$p/README-PL.txt" "$p/STOCK-EVIDENCE.txt" "$p/PD10-USB-capture.sh" "$p/Prepare-PD10-photos.py" "$p/"Capture-PD10-Stock-*.sh "$stage/"
 cp "$p/module/"*.ko "$stage/"
-cp "$p/nano-home" "$p/pd10-media" "$p/pd10-wmt" "$stage/"
+cp "$p/nano-home" "$p/pd10-media" "$p/pd10-wmt" "$p/nano-net" "$stage/"
 if [[ "$PD10_WLAN_STACK" == 1 ]]; then
  mkdir "$stage/network"
  cp /opt/pd10-wlan-armhf/{wpa_supplicant,wpa_cli,wpa-backends,wpa-build.config,regulatory.db,regulatory.db.p7s,SHA256SUMS-wifi} "$stage/network/"
@@ -367,7 +369,7 @@ if [[ -s /work/out-v30.24-unified/SHA256SUMS ]]; then (cd /work/out-v30.24-unifi
  fi
  arm-linux-gnueabihf-gcc --version | head -n1
 } > "$stage/build-report.txt"
-(cd "$stage"; sha256sum *.img *.dtb *.dts *.ko zImage kernel.config README-PL.txt STOCK-EVIDENCE.txt *.sh Prepare-PD10-photos.py nano-home pd10-media pd10-wmt build-report.txt CHANGES-v30.22.txt CHANGES-v30.23.txt CHANGES-v31.2.3.txt CHANGES-v31.2.4.txt CHANGES-v31.2.5.txt CHANGES-v31.2.6.txt CHANGES-v31.2.7.txt CHANGES-v32.0.txt CHANGES-v32.1.txt CHANGES-v32.2.txt CHANGES-v32.3.txt CHANGES-v32.6.txt INSTALL-PL.txt system-rootfs.cpio system-id.txt image-size-report.txt PD10-PORT-STATUS.txt MT6620-SOURCE-REVISION PD10-PORT-CHANGES.txt pd10-symbols.txt firmware-mt6620/* > SHA256SUMS; if [[ -d network ]]; then sha256sum network/* >> SHA256SUMS; fi; if [[ -f pd10-audio-profile.h ]]; then sha256sum pd10-audio-profile*.h >> SHA256SUMS; fi; sha256sum -c SHA256SUMS)
+(cd "$stage"; sha256sum *.img *.dtb *.dts *.ko zImage kernel.config README-PL.txt STOCK-EVIDENCE.txt *.sh Prepare-PD10-photos.py nano-home pd10-media pd10-wmt nano-net build-report.txt CHANGES-v30.22.txt CHANGES-v30.23.txt CHANGES-v31.2.3.txt CHANGES-v31.2.4.txt CHANGES-v31.2.5.txt CHANGES-v31.2.6.txt CHANGES-v31.2.7.txt CHANGES-v32.0.txt CHANGES-v32.1.txt CHANGES-v32.2.txt CHANGES-v32.3.txt CHANGES-v32.6.txt INSTALL-PL.txt system-rootfs.cpio system-id.txt image-size-report.txt PD10-PORT-STATUS.txt MT6620-SOURCE-REVISION PD10-PORT-CHANGES.txt pd10-symbols.txt firmware-mt6620/* > SHA256SUMS; if [[ -d network ]]; then sha256sum network/* >> SHA256SUMS; fi; if [[ -f pd10-audio-profile.h ]]; then sha256sum pd10-audio-profile*.h >> SHA256SUMS; fi; sha256sum -c SHA256SUMS)
 dest=/work/out-v32.6-candidate
 if [[ -e "$dest" ]]; then mv "$dest" "$(mktemp -d /work/.unified-previous-XXXXXXXX)/out-v32.6-candidate"; fi
 mv "$stage" "$dest"

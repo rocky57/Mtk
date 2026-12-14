@@ -171,7 +171,7 @@ pd10_image_has_revision() {
  [[ "$actual" == "$expected" ]]
 }
 image=localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3
-if ! pd10_image_has_revision "$image" org.tabletos.pd10.media-revision 4; then
+if ! pd10_image_has_revision "$image" org.tabletos.pd10.media-revision 5; then
  toolchain_log="$work/build-v31.2-unified-toolchain.log"
  if ! podman build -t "$image" -f "$payload/Dockerfile" "$payload" 2>&1 | tee "$toolchain_log"; then
   echo "Toolchain build failed; send $toolchain_log. Prior published images retained." >&2
@@ -181,7 +181,7 @@ fi
 if [[ "$wlan" == 1 ]]; then
  echo 'Mandatory WLAN userspace and native MT6620 source build enabled.' 
  wlan_image=localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3-wlan-v3
- if ! pd10_image_has_revision "$wlan_image" org.tabletos.pd10.wlan-revision 4; then
+ if ! pd10_image_has_revision "$wlan_image" org.tabletos.pd10.wlan-revision 5; then
   if ! podman build --pull=never -t "$wlan_image" -f "$payload/Dockerfile.wlan" "$payload" 2>&1 | tee "$work/build-v31.2-unified-wlan-toolchain.log"; then
    echo 'Required WLAN toolchain failed. No prior image changed.' >&2; exit 1
   fi

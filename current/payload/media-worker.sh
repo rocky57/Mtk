@@ -95,11 +95,49 @@ try_photo() {
  $BB rm -f "$SLIDES/pending.ppm"; photo_failed=$((photo_failed+1)); photo_state SKIPPED
  photo_status "Photo skipped ($photo_error)"; return 1
 }
+# The network process never opens the SD mount. Copy bounded files into RAM
+# only inside the current SD owner, with run_media cancellation and reaping.
+NET_CACHE=${PD10_NET_CACHE:-/run/pd10-net}
+net_copy() {
+ [ -f "$NET_CACHE/.active" ] && media_name_ok "$1" || return 1
+ ncs=$($BB stat -c %s "$1") || return 1
+ case "$ncs" in ''|*[!0-9]*) return 1;; esac
+ [ "$ncs" -gt 0 ] && [ "$ncs" -le "$3" ] || return 1
+ $BB rm -f "$NET_CACHE/$2.pending"
+ if run_media 120 "$BB" cp "$1" "$NET_CACHE/$2.pending" && [ ! -e "$stopfile" ] && [ "$($BB stat -c %s "$NET_CACHE/$2.pending")" = "$ncs" ]; then
+  $BB chmod 0600 "$NET_CACHE/$2.pending" && $BB mv -f "$NET_CACHE/$2.pending" "$NET_CACHE/$2" && return 0
+ fi
+ $BB rm -f "$NET_CACHE/$2.pending"; return 1
+}
+net_stage_calendar() {
+ [ -f "$NET_CACHE/.active" ] || return 0
+ for nc in "$ROOT/TabletOS-calendar/calendar.ics" "$ROOT/calendar.ics"; do
+  if net_copy "$nc" calendar.ics 524288; then break; fi
+ done
+ [ -f "$NET_CACHE/nano-home.conf" ] || net_copy "$ROOT/nano-home.conf" nano-home.conf 8192 || :
+}
+net_stage_track() {
+ [ -f "$NET_CACHE/.active" ] || return 0
+ nt=$($BB cat "$LOG/cast-track" 2>/dev/null) || nt=1
+ case "$nt" in ''|*[!0-9]*) return 0;; esac
+ [ "$nt" -ge 1 ] && [ "$nt" -le 128 ] || return 0
+ [ "$nt" != "$net_last" ] || return 0
+ net_last=$nt; nf=$($BB sed -n "${nt}p" "$LOG/audio-list.txt")
+ printf 'CAST CACHE loading track %s\n' "$nt" > "$LOG/cast-cache.txt"
+ $BB rm -f "$NET_CACHE/track"
+ if [ -n "$nf" ] && net_copy "$nf" music.mp3 16777216; then
+  printf '%s\n' "$nt" > "$NET_CACHE/track.tmp"; $BB mv -f "$NET_CACHE/track.tmp" "$NET_CACHE/track"
+  printf 'CAST CACHE ready track %s\n' "$nt" > "$LOG/cast-cache.txt"
+ else
+  printf 'CAST CACHE unavailable track %s (missing, too large or cancelled)\n' "$nt" > "$LOG/cast-cache.txt"
+ fi
+}
 audio_loop() {
  idx=1; playing=0; ap=''; active_pid=''; audio_files=0; audio_decode=none; audio_pcm=missing
  trap 'stop_active; if [ -n "$ap" ]; then kill -TERM "$ap" 2>/dev/null || :; wait "$ap" 2>/dev/null || :; fi; audio_state PAUSED; exit 0' TERM INT
  status 'Searching SD media'; audio_state SCANNING
  scan_audio || { audio_state PAUSED; return; }
+ net_last=0; net_stage_calendar; net_stage_track
  [ ! -c "$PCM" ] || audio_pcm=present
  if [ "$audio_files" -gt 0 ]; then
   first=$($BB head -n1 "$LOG/audio-list.txt")
@@ -118,6 +156,14 @@ audio_loop() {
  else status 'No MP3 files on SD'; fi
  audio_state READY
  while [ ! -e "$stopfile" ]; do
+  net_stage_track
+  if [ -e "$LOG/sd-benchmark-request" ] && [ -n "${PD10_SD_BENCH_DEV:-}" ] && [ -b "$PD10_SD_BENCH_DEV" ]; then
+   $BB rm -f "$LOG/sd-benchmark-request"
+   if run_media 45 /bin/nano-net --bench "$PD10_SD_BENCH_DEV" SD > "$LOG/sd-benchmark.tmp" 2>&1; then :; else
+    printf 'SD benchmark failed or cancelled\n' >> "$LOG/sd-benchmark.tmp"
+   fi
+   $BB mv -f "$LOG/sd-benchmark.tmp" "$LOG/sd-benchmark.txt"
+  fi
   if [ -e "$LOG/audio-toggle" ]; then
    $BB rm -f "$LOG/audio-toggle"
    if [ "$playing" = 1 ]; then playing=0; if [ -n "$ap" ]; then kill -TERM "$ap" 2>/dev/null || :; wait "$ap" 2>/dev/null || :; ap=''; fi; status 'Local audio stopped'; audio_state STOPPED

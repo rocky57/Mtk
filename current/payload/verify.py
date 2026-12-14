@@ -37,6 +37,8 @@ for f in ([Path(sys.argv[2])] if len(sys.argv)>2 else (w/'linux/usr').glob('init
  assert a['bin/pd10-usb-storage.sh']==(p/'usb-storage.sh').read_bytes()
  assert a['bin/pd10-media-worker.sh']==(p/'media-worker.sh').read_bytes()
  assert a['bin/pd10-media']==(p/'pd10-media').read_bytes()
+ assert a['bin/nano-net']==(p/'nano-net').read_bytes()
+ assert a['etc/ssl/certs/ca-certificates.crt']==Path('/etc/ssl/certs/ca-certificates.crt').read_bytes()
  assert a['bin/pd10-driver-status.sh']==(p/'gpu/pd10-driver-status.sh').read_bytes()
  if os.environ.get('PD10_WLAN_STACK')=='1':
   for name in ('wpa_supplicant','wpa_cli'):

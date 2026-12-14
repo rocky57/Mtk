@@ -106,7 +106,7 @@ mount_local() {
 start_local() {
  [ "$mounted" = 1 ] && [ -z "$media_pid" ] || return 0
  $BB rm -f "$LOG/media-stop" "$LOG/audio-list.tmp" "$LOG/audio-toggle" "$LOG/audio-next"
- $BB sh /bin/pd10-media-worker.sh >> "$LOG/media-worker.txt" 2>&1 & media_pid=$!
+ PD10_SD_BENCH_DEV="$mounted_dev" $BB sh /bin/pd10-media-worker.sh >> "$LOG/media-worker.txt" 2>&1 & media_pid=$!
 }
 stop_local() {
  # Signal the media worker and wait for every child to finish. Never use

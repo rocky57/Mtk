@@ -50,9 +50,9 @@ with tempfile.TemporaryDirectory() as td:
   *) return 99;;
  esac
 }
-'''+predicate+'\npd10_image_has_revision fixture org.tabletos.pd10.media-revision 4\n')
- for exists,inspect,label,expected in [(0,0,'4',0),(0,0,'3',1),
-                                       (0,0,'',1),(0,1,'4',1),(1,0,'4',1)]:
+'''+predicate+'\npd10_image_has_revision fixture org.tabletos.pd10.media-revision 5\n')
+ for exists,inspect,label,expected in [(0,0,'5',0),(0,0,'4',1),
+                                       (0,0,'',1),(0,1,'5',1),(1,0,'5',1)]:
   env=dict(os.environ,PD10_IMAGE_EXISTS_STATUS=str(exists),
            PD10_IMAGE_INSPECT_STATUS=str(inspect),PD10_IMAGE_LABEL=label)
   result=subprocess.run(['bash',str(helper)],env=env,capture_output=True,text=True)

@@ -50,7 +50,7 @@ jobs:
       - name: Install host and ARM build dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends build-essential libjpeg-dev libpng-dev libmpg123-dev clang git python3 python3-venv ninja-build pkg-config libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev gcc-arm-linux-gnueabihf libc6-dev-armhf-cross bison flex bc libelf-dev libssl-dev device-tree-compiler ccache
+          sudo apt-get install -y --no-install-recommends build-essential libjpeg-dev libpng-dev libmpg123-dev libmbedtls-dev clang git python3 python3-venv ninja-build pkg-config libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev gcc-arm-linux-gnueabihf libc6-dev-armhf-cross bison flex bc libelf-dev libssl-dev device-tree-compiler ccache
           mkdir -p "$PD10_LAB_ROOT/logs" "$PD10_LAB_ROOT/out"
       - name: Source and fixture preflight
         run: |
@@ -61,6 +61,7 @@ jobs:
           python3 current/payload/network/mt6620/test-keys.py 2>&1 | tee "$PD10_LAB_ROOT/logs/production-wifi-keys.log"
           python3 current/payload/storage/test-storage.py 2>&1 | tee "$PD10_LAB_ROOT/logs/storage-media-ownership.log"
           python3 current/payload/media/test-media.py 2>&1 | tee "$PD10_LAB_ROOT/logs/photo-media.log"
+          NANO_TEST_TLS=mbedtls python3 current/payload/nanonet/test-net.py 2>&1 | tee "$PD10_LAB_ROOT/logs/nanonet.log"
           python3 current/payload/media/test-pcm-io.py 2>&1 | tee "$PD10_LAB_ROOT/logs/pcm-playback.log"
           python3 current/payload/radio/test-live-diagnostics.py 2>&1 | tee "$PD10_LAB_ROOT/logs/runtime-diagnostics.log"
           python3 emulation/qemu/tests/test-qtest-runner.py 2>&1 | tee "$PD10_LAB_ROOT/logs/qtest-runner-tests.log"
@@ -79,6 +80,7 @@ jobs:
           HOSTCC=clang python3 emulation/qemu/tests/test-wifi-vendor.py 2>&1 | tee "$PD10_LAB_ROOT/logs/wifi-vendor-clang.log"
           HOSTCC=clang python3 current/payload/network/mt6620/test-keys.py 2>&1 | tee "$PD10_LAB_ROOT/logs/wifi-keys-clang.log"
           CC=clang HOSTCC=clang python3 current/payload/media/test-media.py 2>&1 | tee "$PD10_LAB_ROOT/logs/photo-media-clang.log"
+          CC=clang NANO_TEST_TLS=mbedtls python3 current/payload/nanonet/test-net.py 2>&1 | tee "$PD10_LAB_ROOT/logs/nanonet-clang.log"
           CC=clang HOSTCC=clang python3 current/payload/media/test-pcm-io.py 2>&1 | tee "$PD10_LAB_ROOT/logs/pcm-playback-clang.log"
       - name: Restore compiler cache
         id: compiler-cache

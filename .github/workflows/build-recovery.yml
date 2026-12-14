@@ -37,12 +37,13 @@ jobs:
         run: |
           df -h /
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends podman squashfs-tools e2fsprogs build-essential pkg-config libjpeg-dev libpng-dev libmpg123-dev python3 device-tree-compiler rsync cpio xz-utils file zstd
+          sudo apt-get install -y --no-install-recommends podman squashfs-tools e2fsprogs build-essential pkg-config libjpeg-dev libpng-dev libmpg123-dev libmbedtls-dev python3 device-tree-compiler rsync cpio xz-utils file zstd
           podman info
           mkdir -p "$MTK_CI_ROOT/logs"
       - name: Assemble wrappers and validate source
         run: |
           python3 tools/test-ci.py
+          NANO_TEST_TLS=mbedtls python3 current/payload/nanonet/test-net.py
           bash tools/ci-prepare.sh
       - name: Tests and real filesystem-tool preflight
         run: |

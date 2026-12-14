@@ -1,9 +1,9 @@
 FROM docker.io/library/debian:bookworm-slim
-LABEL org.tabletos.pd10.media-revision="4"
+LABEL org.tabletos.pd10.media-revision="5"
 ENV DEBIAN_FRONTEND=noninteractive LC_ALL=C
 RUN apt-get update -qq && apt-get install -y --no-install-recommends ca-certificates git gcc g++ make bc bison flex libssl-dev libelf-dev python3 xz-utils gzip cpio rsync file binutils gcc-arm-linux-gnueabihf libc6-dev-armhf-cross dpkg-dev && rm -rf /var/lib/apt/lists/*
 
-RUN dpkg --add-architecture armhf && apt-get update -qq && apt-get install -y --no-install-recommends libjpeg62-turbo-dev:armhf libpng-dev:armhf zlib1g-dev:armhf libmpg123-dev:armhf && rm -rf /var/lib/apt/lists/*
+RUN dpkg --add-architecture armhf && apt-get update -qq && apt-get install -y --no-install-recommends libjpeg62-turbo-dev:armhf libpng-dev:armhf zlib1g-dev:armhf libmpg123-dev:armhf libmbedtls-dev:armhf && rm -rf /var/lib/apt/lists/*
 
 # Bookworm libmpg123-dev:armhf ships only the shared library, not .a.
 COPY build-mpg123-static.sh /tmp/pd10-build-mpg123-static.sh

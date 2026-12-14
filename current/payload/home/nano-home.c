@@ -211,6 +211,13 @@ static void background(int night){
  unsigned b=night?17:48+(unsigned)(x*40/W)+(unsigned)(y*32/H);
  pixels[y*W+x]=rgb(r,g,b);
 }}
+static char net_url[80]="Network settings: waiting",net_pin[80]="",net_agenda[192]="Calendar not configured",net_weather[80]="",net_alarm[80]="";
+static int net_label(const char *file,char *one,size_t n,char *two,size_t m){
+ char a[192]="",b[80]="";FILE*f=fopen(file,"r");if(f){if(fgets(a,sizeof a,f))a[strcspn(a,"\r\n")]=0;if(two&&fgets(b,sizeof b,f))b[strcspn(b,"\r\n")]=0;fclose(f);}
+ if(!*a)return 0;int changed=strncmp(one,a,n-1)!=0;snprintf(one,n,"%.*s",(int)n-1,a);if(two){changed|=strncmp(two,b,m-1)!=0;snprintf(two,m,"%.*s",(int)m-1,b);}return changed;
+}
+static int refresh_net(void){int c=net_label("/run/pd10/net-display.txt",net_url,sizeof net_url,net_pin,sizeof net_pin);c|=net_label("/run/pd10/net-calendar.txt",net_agenda,sizeof net_agenda,NULL,0);c|=net_label("/run/pd10/net-weather.txt",net_weather,sizeof net_weather,NULL,0);c|=net_label("/run/pd10/alarm-status.txt",net_alarm,sizeof net_alarm,NULL,0);int old=clock_estimated;refresh_clock_source();return c||old!=clock_estimated;}
+static void render_alarm(void){if(!strncmp(net_alarm,"ALARM RINGING",13)){panel(220,5,584,58,rgb(130,53,30),250);text(240,22,"ALARM - TAP TO DISMISS",2,rgb(255,255,255));}}
 static void render(time_t now,int preview){
  if(cal_screen){cal_render();return;}
  if(clock_screen){clock_render();return;}
@@ -225,7 +232,7 @@ static void render(time_t now,int preview){
  if(have_photo){panel(20,15,480,88,rgb(9,24,36),200);panel(20,103,552,203,rgb(9,24,36),155);}
  text(42,24,"TABLETOS",2,white);text(246,24,"NANO HOME",2,mint);wifi_button(500,18,222,46,wifi_data.state==W_IP?"WI-FI CONNECTED":"WI-FI / SETTINGS",wifi_data.state==W_IP,1);text(42,66,"PD10 / NATIVE FRAMEBUFFER",1,muted);text(335,66,usb_label,1,(!strcmp(usb_label,"USB: CONNECTED")||!strcmp(usb_label,"USB: SD RO + DEBUG")||!strcmp(usb_label,"USB: SD RW + DEBUG"))?mint:muted);text(630,66,sd_label,1,muted);battery_badge(0);
  text(40,108,stamp,9,white);text(46,275,date,2,white);
- panel(588,108,390,182,rgb(13,28,44),212);rect(610,130,4,36,mint);text(628,128,"Calendar",2,white);text(610,190,"Google Calendar",2,muted);text(610,238,"Not connected",1,muted);
+ panel(588,108,390,182,rgb(13,28,44),212);rect(610,130,4,36,mint);text(628,128,"Calendar",2,white);{char label[55];snprintf(label,sizeof label,"%.54s",net_url);text(610,176,label,1,white);snprintf(label,sizeof label,"%.54s",net_pin);text(610,199,label,1,mint);snprintf(label,sizeof label,"%.54s",net_agenda);text(610,228,label,1,muted);snprintf(label,sizeof label,"%.54s",net_weather);text(610,254,label,1,muted);}
  panel(42,331,448,180,rgb(11,26,40),220);rect(64,352,4,36,amber);text(82,350,"Local audio",2,white);{char display_audio[42];snprintf(display_audio,sizeof(display_audio),"%.40s",audio_label);text(64,397,display_audio,1,muted);}wifi_button(64,445,180,48,"PLAY / STOP",0,1);wifi_button(260,445,180,48,"NEXT MP3",0,1);
  panel(510,331,468,180,rgb(11,26,40),220);rect(532,352,4,36,mint);text(550,350,"Photos",2,white);{char s[42];snprintf(s,sizeof(s),"%.40s",photo_label);text(532,397,s,1,muted);}wifi_button(532,445,196,48,"SHOW PHOTO",0,1);wifi_button(746,445,210,48,"NEXT PHOTO",0,1);
  rect(0,552,W,48,rgb(9,24,36));
@@ -305,7 +312,7 @@ int main(int argc,char **argv){
  int ready=0;
  struct timespec mono;time_t last=(time_t)-1,reopen=0,day_until=0,sd_next=0,wifi_next=0;int dirty=1;
  while(!stop){time_t now=time(NULL);clock_gettime(CLOCK_MONOTONIC,&mono);
-  if(mono.tv_sec>=sd_next){sd_next=mono.tv_sec+1;if(refresh_sd())dirty=1;if(refresh_audio())dirty=1;if(refresh_usb())dirty=1;if(refresh_battery())dirty=1;if(refresh_photo())dirty=1;if(refresh_photo_status())dirty=1;}
+  if(mono.tv_sec>=sd_next){sd_next=mono.tv_sec+1;if(refresh_sd())dirty=1;if(refresh_audio())dirty=1;if(refresh_usb())dirty=1;if(refresh_battery())dirty=1;if(refresh_photo())dirty=1;if(refresh_photo_status())dirty=1;if(refresh_net())dirty=1;}
   if(touch_fd<0&&mono.tv_sec>=reopen){reopen=mono.tv_sec+5;touch_fd=open_touch();if(touch_fd>=0){dirty=1;if(!cal_started){cal_open();cal_started=1;}}}
   if(cal_screen&&mono.tv_sec>=cal_deadline){cal_screen=0;dirty=1;}
   if(wifi_poll()){if(wifi_page*5>=wifi_data.count)wifi_page=0;dirty=1;}
@@ -316,7 +323,8 @@ int main(int argc,char **argv){
    if(cal_screen)cal_touch(last_x,last_y,action);
    else {
     cal_map(&last_x,&last_y);
-    if(action==2&&!wifi_screen){cal_open();}
+    if(!strncmp(net_alarm,"ALARM RINGING",13)&&action==1&&last_y<70){audio_request("/run/pd10/alarm-dismiss");dirty=1;}
+    else if(action==2&&!wifi_screen){cal_open();}
     else if(action==1){
      if(clock_screen)clock_touch(last_x,last_y);
      else if(wifi_screen)wifi_touch(last_x,last_y);
@@ -338,7 +346,7 @@ int main(int argc,char **argv){
    force_day=1;day_until=mono.tv_sec+300;dirty=1;
   }
   if(force_day&&mono.tv_sec>=day_until){force_day=0;dirty=1;}
-  now=time(NULL);if(dirty||now/60!=last){last=now/60;dirty=0;render(now,0);photo_display_state("/run/pd10/photo-display.txt",now);for(int y=0;y<H;y++)memcpy((char*)fb+y*f.line_length,pixels+y*W,W*2);if(!ready){int r=open("/run/pd10/home-ready",O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(r>=0){close(r);ready=1;}}}
+  now=time(NULL);if(dirty||now/60!=last){last=now/60;dirty=0;render(now,0);render_alarm();photo_display_state("/run/pd10/photo-display.txt",now);for(int y=0;y<H;y++)memcpy((char*)fb+y*f.line_length,pixels+y*W,W*2);if(!ready){int r=open("/run/pd10/home-ready",O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(r>=0){close(r);ready=1;}}}
   struct pollfd waits[2];nfds_t nw=0;
   if(touch_fd>=0)waits[nw++]=(struct pollfd){.fd=touch_fd,.events=POLLIN};
   if(wifi_pipe>=0)waits[nw++]=(struct pollfd){.fd=wifi_pipe,.events=POLLIN};
