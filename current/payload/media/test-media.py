@@ -291,10 +291,10 @@ esac
     def test_real_ui_reports_frame_visibility_and_reason(self):
         state=self.case/'photo-display.txt'
         for mode,expected in (
-            ('night','MODE=NIGHT NIGHT=1 FRAME=1 FULLSCREEN=0 VISIBLE=0 REASON=night'),
-            ('show','MODE=DAY NIGHT=0 FRAME=1 FULLSCREEN=1 VISIBLE=1 REASON=fullscreen'),
-            ('empty','MODE=NIGHT NIGHT=1 FRAME=0 FULLSCREEN=0 VISIBLE=0 REASON=no-frame'),
-            ('settings','MODE=NIGHT NIGHT=1 FRAME=1 FULLSCREEN=0 VISIBLE=0 REASON=other-screen'),
+            ('night','MODE=AUTO NIGHT=1 FRAME=1 FULLSCREEN=0 VISIBLE=0 REASON=night'),
+            ('day','MODE=AUTO NIGHT=0 FRAME=1 FULLSCREEN=0 VISIBLE=1 REASON=background'),
+            ('empty','MODE=AUTO NIGHT=1 FRAME=0 FULLSCREEN=0 VISIBLE=0 REASON=no-frame'),
+            ('settings','MODE=AUTO NIGHT=1 FRAME=1 FULLSCREEN=0 VISIBLE=0 REASON=other-screen'),
         ):
             result=run([self.ui,'--photo-display-test',state,mode]);self.assertEqual(result.returncode,0,result.stderr)
             self.assertEqual(state.read_text().strip(),expected)

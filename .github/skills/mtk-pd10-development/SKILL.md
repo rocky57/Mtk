@@ -33,6 +33,15 @@ historyczne notatki traktuj jako stan z opisanej daty.
    Używaj `rg` i ograniczaj wyszukiwanie do odpowiednich katalogów.
    Czytaj dostępne logi; nie zakładaj dostępu do poprzednich rozmów ani sprzętu.
    O brakujące dane pytaj dopiero, gdy stanowią konkretną przeszkodę.
+5. Jeśli podczas pracy pojawi się nowy commit, pull lub ponowne zastosowanie
+   stash/patcha, porównaj cały przychodzący commit z lokalnymi zmianami:
+   `git show`, `git diff`, `git diff --cached` i — przy konflikcie —
+   `git ls-files -u`. Prześledź też wywołujące go ustawienia, testy i dokumentację;
+   nie oceniaj zgodności tylko po wskazanym pliku. Nie nakładaj ponownie starego
+   patcha przed sprawdzeniem, czy upstream już rozwiązał problem pełniej.
+   Zachowaj wszystkie zatwierdzone zmiany upstream. Konflikty rozwiązuj
+   punktowo, nie zostawiaj markerów. Nie nadpisuj niepowiązanych zmian lokalnych;
+   gdy decyzja o ich scaleniu jest niejasna, zapytaj użytkownika.
 
 Podaj krótko ustaloną rewizję, źródło problemu lub hipotezę oraz zakres zmiany.
 Przy dłuższej pracy informuj o istotnych ustaleniach.
@@ -63,6 +72,9 @@ Przy dłuższej pracy informuj o istotnych ustaleniach.
 - Porównaj oryginalny kod MT6575 3.0.13, dostępne źródła MediaTek,
   ostatnią działającą implementację, logi PD10 i API docelowego kernela 5.19.
   Zweryfikuj przypięte rewizje w aktualnych skryptach.
+- Prześledź efektywną konfigurację runtime od stage0/init i cmdline przez
+  parametry modułu, Device Tree i politykę kernela. Wartość domyślna w module
+  może zostać nadpisana przez wywołujący ją skrypt.
 - Prześledź integrację: Kconfig/Makefile, DTS, clocks/reset/IRQ,
   DMA/cache/synchronizację, probe/remove, firmware, init i pakowanie modułu.
   Implementuj cały przepływ potrzebny do funkcji objętej zadaniem.
@@ -74,6 +86,10 @@ Przy dłuższej pracy informuj o istotnych ustaleniach.
 - Rozdziel funkcję zaimplementowaną od faktycznie potwierdzonej:
   rejestracja modułu, widoczne urządzenie, G2D, model QEMU czy stub
   nie dowodzą działania całego podsystemu na tablecie.
+- Przy zmianach wydajności odczytu używaj istniejącego benchmarku urządzenia
+  i logów czasu etapów startu. Oddziel zimny start/kopiowanie do cache od
+  późniejszych odczytów; sama wyższa częstotliwość nie dowodzi przyspieszenia.
+  Nie deklaruj poprawy sprzętowej bez porównywalnego pomiaru na PD10.
 
 ### Nano Home, multimedia lub panel LAN
 

@@ -124,6 +124,28 @@ class Network(unittest.TestCase):
         self.assertIn(b'storage write failed',b)
         code,b=self.http('GET','/config',auth=True);self.assertIn(b'volume=29',b)
 
+    def test_google_ics_is_saved_hidden_preserved_and_clearable(self):
+        url='https://calendar.google.com/calendar/ical/example%40group.calendar.google.com/private-token/basic.ics'
+        pairs=[('csrf',self.csrf),('action','save'),('ics',url)]
+        code,_=self.http('POST','/action',urllib.parse.urlencode(pairs),True,{'Content-Type':'application/x-www-form-urlencoded'})
+        self.assertEqual(code,303)
+        settings=(self.d/'settings').read_bytes()
+        self.assertIn(('ics='+url).encode(),settings)
+        code,page=self.http('GET','/?saved=1',auth=True)
+        self.assertEqual(code,200)
+        self.assertIn(b'Google ICS (zapisany',page)
+        self.assertNotIn(url.encode(),page)
+
+        pairs=[('csrf',self.csrf),('action','save'),('ics',''),('volume','35')]
+        code,_=self.http('POST','/action',urllib.parse.urlencode(pairs),True,{'Content-Type':'application/x-www-form-urlencoded'})
+        self.assertEqual(code,303)
+        self.assertIn(('ics='+url).encode(),(self.d/'settings').read_bytes())
+
+        self.assertEqual(self.post('clearics'),303)
+        code,config=self.http('GET','/config',auth=True)
+        self.assertEqual(code,200)
+        self.assertNotIn(url.encode(),config)
+
     def test_benchmark_queues_and_rejects_regular_file(self):
         self.assertEqual(self.post('bench'),303)
         self.assertTrue((self.d/'sd-benchmark-request').exists())

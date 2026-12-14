@@ -63,7 +63,7 @@ static void wifi_render(int preview){
    for(int b=0;b<4;b++)rect(916+b*13,y+40-(b+1)*7,8,(b+1)*7,n->signal>=-90+b*12?mint:rgb(58,75,90));
   }
   if(wifi_data.count>5){wifi_button(32,508,132,42,"PREV",0,1);wifi_button(176,508,132,42,"NEXT",0,1);char s[40];snprintf(s,sizeof(s),"Page %d / %d",wifi_page+1,(wifi_data.count+4)/5);text(332,521,s,1,muted);}
-  text(32,573,"Profiles are temporary. SD remains read-only.",1,muted);return;
+  text(32,548,net_url,1,white);text(32,568,net_pin,1,mint);return;
  }
  text(32,92,"Network name (SSID)",1,muted);rect(32,114,960,44,wifi_field==0?rgb(39,77,83):field);text(47,126,wifi_form.ssid[0]?wifi_form.ssid:"Enter network name",1,wifi_form.ssid[0]?white:muted);
  text(32,166,"Password",1,muted);rect(32,188,730,44,wifi_field==1?rgb(39,77,83):field);
