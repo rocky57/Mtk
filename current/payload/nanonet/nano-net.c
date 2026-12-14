@@ -407,6 +407,7 @@ static void panel_view(int fd,int code,const char*notice,const struct config*vie
  fputs("<p>MP3 jest kopiowany do RAM przez właściciela SD (maks. 16 MiB/utwór). Google Cast i Spotify Connect to osobne systemy.</p></section><section><h2>Spotify Connect</h2><p>Steruje wyłącznie istniejącymi sesjami Spotify Connect. Nie przesyła Spotify bezpośrednio do PD10 ani nie uruchamia dowolnych odbiorników Google Cast. Wymaga konta Premium do sterowania odtwarzaniem. Podaj Client ID z Spotify Developer Dashboard oraz dokładny loopback redirect URI, np. http://127.0.0.1:8888/callback. Autoryzacja: otwórz link w zewnętrznej przeglądarce, zatwierdź i wklej pełny adres przekierowania (loopback telefonu/tabletu jest lokalny dla niego). Token jest osobnym plikiem 0600 w /etc na trwałym overlay eMMC; nie jest eksportowany. W Recovery zapis jest nietrwały.</p>",f);
  input(f,"Spotify Client ID","spotify_client",view->spotify_client,128);input(f,"Loopback redirect URI","spotify_redirect",view->spotify_redirect,191);button(f,"spotify_auth","Utwórz link autoryzacji");
  if(spotify_auth_url[0]){fputs("<p>Otwórz: <a rel=noreferrer href=\"",f);escape_html(f,spotify_auth_url);fputs("\">Spotify authorization</a></p>",f);}
+ fputs("<p><b>Status autoryzacji:</b> ",f);struct spotify_tokens saved_token={0};int linked=spotify_token_load(&saved_token)&&!strcmp(saved_token.client,view->spotify_client);memset(&saved_token,0,sizeof saved_token);fputs(linked?"Token zapisany (konto skonfigurowane).":"Brak tokenu - wymagana autoryzacja.",f);fputs("</p><pre>",f);show_file(f,run_dir,"spotify-status.txt",512);show_file(f,run_dir,"spotify-worker.txt",64);fputs("</pre><p><a href=/>Odśwież wynik autoryzacji</a>. Po wklejeniu adresu wybierz Zapisz autoryzację.</p>",f);
  input(f,"Wklej pełny URL callback","spotify_callback","",1900);button(f,"spotify_callback","Zapisz autoryzację");button(f,"spotify_disconnect","Usuń token");
  fputs("<p><b>Urządzenia Spotify Connect</b></p><pre>",f);show_file(f,run_dir,"spotify-devices.txt",4096);fputs("</pre><p><b>Playlists</b></p><pre>",f);show_file(f,run_dir,"spotify-playlists.txt",4096);fputs("</pre><p><b>Saved tracks</b></p><pre>",f);show_file(f,run_dir,"spotify-saved.txt",4096);fputs("</pre><p><b>Search</b></p>",f);input(f,"Search Spotify tracks/playlists","spotify_query",view->spotify_query,255);button(f,"spotify_search","Search");
  fputs("<pre>",f);show_file(f,run_dir,"spotify-search.txt",4096);fputs("</pre>",f);input(f,"Spotify Connect device ID (from device list)","spotify_device",view->spotify_device,128);button(f,"spotify_devices","List devices");button(f,"spotify_select","Select device");button(f,"spotify_transfer","Transfer playback");button(f,"spotify_playlists","List playlists");button(f,"spotify_saved","List saved tracks");input(f,"Spotify playlist or track URI","spotify_uri",view->spotify_uri,255);button(f,"spotify_play","Play selected URI");button(f,"spotify_pause","Pause");button(f,"spotify_next","Next");button(f,"spotify_previous","Previous");button(f,"spotify_state","Refresh playback");
@@ -449,7 +450,7 @@ static int spotify_start_worker(int listener,const char*action,const char*callba
   signal(SIGALRM,SIG_DFL);alarm(40);
   if(!strcmp(action,"spotify_callback")){
    int rc=spotify_exchange_callback(callback?callback:"");
-   spotify_message(rc?"Spotify callback rejected or token exchange failed. Start authorization again; callback details are not retained.":"Spotify authorization completed.");
+   spotify_message(rc?"Spotify callback rejected or token exchange failed. Check redirect URI, use a fresh authorization link (valid 10 minutes), and retry. Callback details are not retained.":"Spotify authorization completed. Token saved. Refresh the panel and list devices.");
   }else (void)spotify_action(action);
   _exit(0);
  }
@@ -527,7 +528,8 @@ static int apply_form(char*body,char*action,size_t n,struct config*draft,const c
  /* Pressing Enter can submit without the clicked button. Default to SAVE,
   * never to a network/media action. */
  if(!(seen&2U)){if(n<5)return 403;strcpy(action,"save");}
- if(!strcmp(action,"spotify_callback")&&!(seen&(1U<<19)))invalid="Paste the full Spotify redirect callback URL.";
+ if(!strcmp(action,"save")&&*callback&&**callback)strcpy(action,"spotify_callback");
+ if(!strcmp(action,"spotify_callback")&&(!*callback||!**callback))invalid="Paste the full Spotify redirect callback URL.";
  const char*valid[]={"save","sync","discover","mp3","radio","pause","play","stop","volume","snooze","clearics","bench","spotify_auth","spotify_callback","spotify_disconnect","spotify_devices","spotify_playlists","spotify_saved","spotify_search","spotify_select","spotify_transfer","spotify_play","spotify_pause","spotify_next","spotify_previous","spotify_state"};
  int ok=0;for(size_t i=0;i<sizeof valid/sizeof *valid;i++)if(!strcmp(action,valid[i]))ok=1;
  if(!ok&&!invalid)invalid="Invalid action";
