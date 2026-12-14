@@ -22,7 +22,6 @@ CONFIG_TLS=internal
 CONFIG_CRYPTO=internal
 CONFIG_INTERNAL_LIBTOMMATH=y
 CONFIG_NO_EAP=y
-CONFIG_NO_CONFIG_WRITE=y
 CONF
 # The native MT6620 port exposes cfg80211 only. A WEXT-only build cannot
 # control it; fail while building instead of publishing an unusable image.

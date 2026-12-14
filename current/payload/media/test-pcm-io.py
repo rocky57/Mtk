@@ -49,6 +49,8 @@ struct reply { int rc, error; snd_pcm_sframes_t frames; int cancel; };
 static struct reply replies[16];
 static unsigned replies_count, replies_at, prepares, drains, drops, closes, opens;
 static int prepare_error, drain_error, cancel_drain, cancel_decode, decode_error;
+static int capture_tone, tone_max;
+static unsigned long tone_nonzero;
 static long decode_rate;
 static int decode_channels;
 static const unsigned char *expected_data;
@@ -61,6 +63,7 @@ static void reset(void)
  memset(replies, 0, sizeof(replies)); replies_count=replies_at=0;
  prepares=drains=drops=closes=opens=0;
  prepare_error=drain_error=cancel_drain=cancel_decode=decode_error=0;
+ capture_tone=0;tone_max=0;tone_nonzero=0;
  stopped=0; errno=0; decode_rate=48000; decode_channels=2;
  expected_data=NULL; expected_frames=bytes_consumed=0; expected_channels=2;
 }
@@ -99,6 +102,13 @@ static int fake_ioctl(int fd, unsigned long request, ...)
  }
  struct reply r={.rc=0,.frames=(snd_pcm_sframes_t)a->frames};
  if(replies_at<replies_count)r=replies[replies_at++];
+ if(capture_tone&&r.rc==0&&r.frames>0){
+  const int16_t *samples=a->buf;
+  for(snd_pcm_sframes_t i=0;i<r.frames*2;i++){
+   int value=samples[i]<0?-samples[i]:samples[i];
+   if(value){tone_nonzero++;if(value>tone_max)tone_max=value;}
+  }
+ }
  a->result=r.frames;
  if(r.cancel)stopped=1;
  if(r.rc<0)errno=r.error;
@@ -217,6 +227,15 @@ int main(int argc,char **argv)
  reset();decode_error=1;
  assert(play(argv[1],0)==3&&drops==1&&closes==1&&!drains);
  pass("real decoder error remains a nonzero decoder failure");
+
+ reset();capture_tone=1;
+ assert(tone(1,0)==0&&opens==1&&prepares==1&&drains==1&&!drops&&closes==1);
+ assert(tone_nonzero>0&&tone_max>0&&tone_max<=7000);
+ pass("one-second test tone is bounded and uses the production PCM sink");
+
+ reset();capture_tone=1;reply(0,0,PD10_PCM_PERIOD,1);
+ assert(tone(0,1)==130&&opens==1&&drops==1&&closes==1&&!drains);
+ pass("offline alarm tone stops cleanly on cancellation");
 
  printf("PASS: %u production PCM/MP3 control-flow groups; no hardware audio assertion.\n",groups);
  return 0;

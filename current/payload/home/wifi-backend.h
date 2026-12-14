@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/* Native, local-only wpa_supplicant control client. No shell, no config writes. */
+/* Native, local-only wpa_supplicant control client. No shell or secret logging. */
 #include <ctype.h>
 #include <limits.h>
 #include <sys/socket.h>
@@ -27,6 +27,18 @@ static void wifi_clear(void *ptr,size_t n){volatile unsigned char *p=ptr;while(n
 static void wifi_msg(struct wifi_result *r,const char *s){snprintf(r->message,sizeof(r->message),"%s",s);}
 static int wifi_hex_digit(unsigned char c){if(c>='0'&&c<='9')return c-'0';if(c>='a'&&c<='f')return c-'a'+10;if(c>='A'&&c<='F')return c-'A'+10;return -1;}
 static int wifi_psk_valid(const char *s){size_t n=strlen(s);if(n==64){for(size_t i=0;i<n;i++)if(wifi_hex_digit((unsigned char)s[i])<0)return 0;return 1;}if(n<8||n>63)return 0;for(size_t i=0;i<n;i++)if((unsigned char)s[i]<32||(unsigned char)s[i]>126)return 0;return 1;}
+static int wifi_persistent_storage(void){const char *state=getenv("PD10_EMMC_STATE");return state&&!strcmp(state,"rw");}
+static int wifi_sync_profile_at(const char *path){
+ char parent[PATH_MAX];const char *slash=strrchr(path,'/');if(!slash||slash==path||strlen(path)>=sizeof(parent))return 0;
+ memcpy(parent,path,(size_t)(slash-path));parent[slash-path]=0;
+ int fd=open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);if(fd<0)return 0;
+ struct stat st;int ok=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_uid==geteuid()&&!(st.st_mode&077)&&!fsync(fd);
+ if(close(fd))ok=0;
+ if(!ok)return 0;
+ int dir=open(parent,O_RDONLY|O_DIRECTORY|O_CLOEXEC);if(dir<0)return 0;
+ ok=!fsync(dir);if(close(dir))ok=0;return ok;
+}
+static int wifi_sync_profile(void){return wifi_sync_profile_at("/etc/pd10-wpa.conf");}
 static int wifi_decode_ssid(const char *in,char out[33]){
  size_t n=0;while(*in){unsigned char c=(unsigned char)*in++;
   if(c=='\\'){c=(unsigned char)*in++;if(!c)return 0;
@@ -118,7 +130,13 @@ static int wifi_connect(struct wifi_ctrl *c,const struct wifi_credentials *cred,
   int ok=wifi_ok(c,cmd);wifi_clear(cmd,sizeof(cmd));if(!ok)goto fail;
  }
  snprintf(cmd,sizeof(cmd),"SELECT_NETWORK %ld",id);if(!wifi_ok(c,cmd))goto fail;
- result=1;wifi_msg(r,"Connection requested; checking status");goto done;
+ result=1;
+ if(wifi_persistent_storage()){
+  if(!wifi_ok(c,"SAVE_CONFIG"))wifi_msg(r,"Connection requested, but profile was not saved");
+  else if(wifi_sync_profile())wifi_msg(r,"Connection requested; profile saved root-only on eMMC");
+  else wifi_msg(r,"Profile written, but eMMC sync failed; durability is uncertain");
+ }else wifi_msg(r,"Connection requested; profile is RAM-only and will be lost on restart");
+ goto done;
 fail:snprintf(cmd,sizeof(cmd),"REMOVE_NETWORK %ld",id);(void)wifi_ok(c,cmd);wifi_msg(r,"Connection request rejected");
 done:wifi_clear(cmd,sizeof(cmd));return result;
 }

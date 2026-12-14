@@ -27,11 +27,14 @@
 static uint16_t pixels[W*H], overlay[W*H], area[W*H];
 #define PHOTO_PATH "/run/pd10/slides/current.ppm"
 #define NEXT_PATH "/run/pd10/photo-next"
+#define AUDIO_TEST_PATH "/run/pd10/audio-test-request"
 static uint16_t photo[W*H];
 static ino_t photo_ino;
 static struct timespec photo_mtime;
 static int have_photo=0, photo_mode=0, force_day=0, touch_fd=-1;
-static int photo_settings_screen=0;
+static int photo_settings_screen=0,audio_settings_screen=0;
+static const char *audio_test_request_path=AUDIO_TEST_PATH;
+static char audio_test_status[96]="No sound test yet";
 static time_t day_until=0;
 enum photo_display_mode { PHOTO_AUTO, PHOTO_DAY, PHOTO_NIGHT };
 static enum photo_display_mode photo_display_mode=PHOTO_AUTO;
@@ -64,7 +67,7 @@ static int refresh_photo_diagnostics(void){
  int changed=strcmp(status,photo_label)||strcmp(detail,photo_detail);
  snprintf(photo_label,sizeof photo_label,"%s",status);snprintf(photo_detail,sizeof photo_detail,"%s",detail);return changed;
 }
-static void audio_request(const char *p){int fd=open(p,O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(fd>=0)close(fd);}
+static int audio_request(const char *p){int fd=open(p,O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(fd<0)return 0;return close(fd)==0;}
 static char usb_label[32]="USB: DIAG WAIT";
 static int refresh_usb_path(const char *path){
  static const char *allowed[]={"CONNECTED","SD RO + DEBUG","SD RW + DEBUG","SUSPENDED","ENUMERATING","NO UDC","ROLE ERROR","WAIT HOST","NO VALID VBUS","DIAG WAIT","GADGET ERROR","GADGET SETUP"};
@@ -219,7 +222,7 @@ static const char*photo_next_path=NEXT_PATH;
 static int request_next_photo(void){int fd=open(photo_next_path,O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0600);if(fd<0)return 0;return close(fd)==0;}
 static char photo_hint[80];
 static void photo_display_state(const char *path,time_t now){
- int night=photo_night(now),other=cal_screen||clock_screen||wifi_screen||photo_settings_screen;
+ int night=photo_night(now),other=cal_screen||clock_screen||wifi_screen||photo_settings_screen||audio_settings_screen;
  char tmp[PATH_MAX];if(strlen(path)>sizeof(tmp)-5)return;snprintf(tmp,sizeof(tmp),"%s.tmp",path);
  FILE *f=fopen(tmp,"w");if(!f)return;
  fprintf(f,"MODE=%s NIGHT=%d FRAME=%d FULLSCREEN=%d VISIBLE=%d REASON=%s\n",photo_mode_name(),night,have_photo,photo_mode,
@@ -235,10 +238,11 @@ static void photo_settings_render(void){
  wifi_button(354,158,300,52,"WAKE DAY 5 MIN",0,1);
  wifi_button(676,92,316,52,"DATE / TIME",0,1);
  wifi_button(676,158,316,52,"TOUCH CALIBRATION",0,1);
- text(32,238,"Photo availability",1,mint);
- text_wrap_clip(32,262,photo_label,1,white,92,2,32,250,992,296);
- text_wrap_clip(32,302,photo_detail,1,muted,92,2,32,298,992,344);
- text(32,362,photo_hint[0]?photo_hint:"Photo frame is staged in RAM; SD remains read-only.",1,photo_hint[0]?warn:muted);
+ wifi_button(32,224,300,52,"AUDIO SETTINGS",0,1);
+ text(32,292,"Photo availability",1,mint);
+ text_wrap_clip(32,316,photo_label,1,white,92,2,32,310,992,348);
+ text_wrap_clip(32,354,photo_detail,1,muted,92,2,32,350,992,404);
+ text(32,414,photo_hint[0]?photo_hint:"Photo frame is staged in RAM; SD remains read-only.",1,photo_hint[0]?warn:muted);
 }
 static void photo_settings_touch(int x,int y,time_t monotonic_now,time_t now){
  if(hit(x,y,850,18,142,48)){photo_settings_screen=0;photo_hint[0]=0;return;}
@@ -248,6 +252,20 @@ static void photo_settings_touch(int x,int y,time_t monotonic_now,time_t now){
  if(hit(x,y,354,158,300,52)){force_day=1;day_until=monotonic_now+300;snprintf(photo_hint,sizeof photo_hint,"Day mode awake for 5 minutes");return;}
  if(hit(x,y,676,92,316,52)){photo_settings_screen=0;clock_open(now);return;}
  if(hit(x,y,676,158,316,52)){photo_settings_screen=0;cal_open();return;}
+ if(hit(x,y,32,224,300,52)){photo_settings_screen=0;audio_settings_screen=1;return;}
+}
+static void audio_settings_render(void){
+ uint16_t white=rgb(235,246,251),muted=rgb(157,181,198),mint=rgb(120,226,188);
+ rect(0,0,W,H,rgb(13,25,38));text(32,20,"Audio settings",2,white);wifi_button(850,18,142,48,"BACK",0,2);
+ panel(32,92,960,250,rgb(23,43,59),235);text(58,116,"Native speaker test",2,mint);
+ wifi_button(58,174,300,56,"TEST SOUND",0,1);
+ text_wrap_clip(58,246,audio_test_status,1,white,86,2,58,238,966,292);
+ text_wrap_clip(58,304,"The test submits PCM only; audible output is not verified.",1,muted,86,2,58,298,966,336);
+ text_wrap_clip(58,372,"Offline alarm fallback requires a registered ALSA PCM device.",1,muted,86,2,58,366,966,416);
+}
+static void audio_settings_touch(int x,int y){
+ if(hit(x,y,850,18,142,48)){audio_settings_screen=0;return;}
+ if(hit(x,y,58,174,300,56)&&!audio_request(audio_test_request_path))snprintf(audio_test_status,sizeof audio_test_status,"Could not request sound test");
 }
 static void touch_wake_policy(int photo_settings_action,time_t monotonic_now){
  if(photo_settings_action)return;
@@ -367,11 +385,12 @@ static int net_label(const char *file,char *one,size_t n,char *two,size_t m){
  char a[512]="",b[80]="";FILE*f=fopen(file,"r");if(f){if(fgets(a,sizeof a,f))a[strcspn(a,"\r\n")]=0;if(two&&fgets(b,sizeof b,f))b[strcspn(b,"\r\n")]=0;fclose(f);}
  if(!*a)return 0;int changed=strncmp(one,a,n-1)!=0;snprintf(one,n,"%.*s",(int)n-1,a);if(two){changed|=strncmp(two,b,m-1)!=0;snprintf(two,m,"%.*s",(int)m-1,b);}return changed;
 }
-static int refresh_net(void){int c=net_label("/run/pd10/net-display.txt",net_url,sizeof net_url,net_pin,sizeof net_pin);c|=net_label("/run/pd10/net-calendar.txt",net_agenda,sizeof net_agenda,NULL,0);c|=refresh_weather();c|=refresh_runtime_revision();c|=net_label("/run/pd10/alarm-status.txt",net_alarm,sizeof net_alarm,NULL,0);int old=clock_estimated;refresh_clock_source();return c||old!=clock_estimated;}
+static int refresh_net(void){int c=net_label("/run/pd10/net-display.txt",net_url,sizeof net_url,net_pin,sizeof net_pin);c|=net_label("/run/pd10/net-calendar.txt",net_agenda,sizeof net_agenda,NULL,0);c|=refresh_weather();c|=refresh_runtime_revision();c|=net_label("/run/pd10/alarm-status.txt",net_alarm,sizeof net_alarm,NULL,0);c|=net_label("/run/pd10/audio-test-status.txt",audio_test_status,sizeof audio_test_status,NULL,0);int old=clock_estimated;refresh_clock_source();return c||old!=clock_estimated;}
 static void render_alarm(void){if(!strncmp(net_alarm,"ALARM RINGING",13)){panel(220,5,584,58,rgb(130,53,30),250);text(240,22,"ALARM - TAP TO DISMISS",2,rgb(255,255,255));}}
 static void render(time_t now,int preview){
  if(cal_screen){cal_render();return;}
  if(clock_screen){clock_render();return;}
+ if(audio_settings_screen){audio_settings_render();return;}
  if(photo_settings_screen){photo_settings_render();return;}
  if(wifi_screen){wifi_render(preview);return;}
  struct tm t; char stamp[64],date[64];localtime_r(&now,&t);
@@ -388,7 +407,7 @@ static void render(time_t now,int preview){
  calendar_lines=text_wrap_clip(610,166,net_agenda,1,muted,34,4,610,108,958,240);
  if(weather_code>=0)weather_icon(weather_code,610,253);
  text_wrap_clip(weather_code>=0?638:610,253,weather_view,1,white,weather_code>=0?31:34,1,610,108,958,288);
- panel(42,331,936,180,rgb(11,26,40),220);rect(64,352,4,36,amber);text(82,350,"Local audio",2,white);{char display_audio[42];snprintf(display_audio,sizeof(display_audio),"%.40s",audio_label);text(64,397,display_audio,1,muted);}wifi_button(64,445,180,48,"PLAY / STOP",0,1);wifi_button(260,445,180,48,"NEXT MP3",0,1);
+ panel(42,331,936,180,rgb(11,26,40),220);rect(64,352,4,36,amber);text(82,350,"Local audio",2,white);{char display_audio[42];snprintf(display_audio,sizeof(display_audio),"%.40s",audio_label);text(64,397,display_audio,1,muted);}wifi_button(64,445,180,48,"PLAY / STOP",0,1);wifi_button(260,445,180,48,"NEXT MP3",0,1);wifi_button(456,445,220,48,"AUDIO SETTINGS",0,1);
  rect(0,552,W,48,rgb(9,24,36));
  text(40,568,preview?"HOST PREVIEW / CPU":(caps&PD10_G2D_BLEND)?"G2D BLEND VERIFIED":(caps&PD10_G2D_COPY)?"G2D COPY VERIFIED / CPU UI":"CPU RENDERER",1,mint);
  wifi_button(354,558,212,36,"PHOTO SETTINGS",0,1);
@@ -445,6 +464,12 @@ int main(int argc,char **argv){
   photo_settings_touch(400,175,100,night);touch_wake_policy(1,200);if(!force_day||photo_night(night)||day_until!=400)return 6;
   photo_mode=0;photo_settings_touch(400,110,100,day);if(!photo_mode)return 7;
   puts("PASS: NEXT PHOTO, AUTO / DAY / NIGHT, fullscreen and manual day wake");return 0;
+ }
+ if(argc==3&&!strcmp(argv[1],"--audio-settings-test")){
+  audio_test_request_path=argv[2];photo_settings_screen=1;photo_settings_touch(80,240,100,time(NULL));
+  if(!audio_settings_screen)return 2;audio_settings_touch(80,190);
+  if(access(argv[2],F_OK))return 3;
+  puts("PASS: tablet audio settings request a native sound test");return 0;
  }
  if(argc==3&&!strcmp(argv[1],"--preview-photo-settings")){
   photo_settings_screen=1;force_day=1;strcpy(photo_label,"Photo ready (JPEG)");strcpy(photo_detail,"WORKER=READY SEEN=27 DECODED=14 FAILED=2 FRAME=1 FORMAT=JPEG LAST_ERROR=none REASON=decoded image was copied to the RAM frame and is ready for display");return preview(argv[2]);
@@ -522,7 +547,8 @@ int main(int argc,char **argv){
     if(!strncmp(net_alarm,"ALARM RINGING",13)&&action==1&&last_y<70){audio_request("/run/pd10/alarm-dismiss");dirty=1;}
     else if(action==2&&!wifi_screen){cal_open();}
     else if(action==1){
-     if(clock_screen)clock_touch(last_x,last_y);
+     if(audio_settings_screen)audio_settings_touch(last_x,last_y);
+     else if(clock_screen)clock_touch(last_x,last_y);
      else if(wifi_screen)wifi_touch(last_x,last_y);
      else if(photo_settings_screen){photo_settings_action=1;photo_settings_touch(last_x,last_y,mono.tv_sec,now);}
      else if(photo_mode&&have_photo&&!night_visible)photo_settings_screen=1;
@@ -532,6 +558,7 @@ int main(int argc,char **argv){
       (night_visible&&hit(last_x,last_y,240,178,560,245)))clock_open(now);
      else if(!night_visible&&hit(last_x,last_y,64,445,180,48))audio_request("/run/pd10/audio-toggle");
      else if(!night_visible&&hit(last_x,last_y,260,445,180,48))audio_request("/run/pd10/audio-next");
+     else if(!night_visible&&hit(last_x,last_y,456,445,220,48))audio_settings_screen=1;
     }
    }
    touch_wake_policy(photo_settings_action,mono.tv_sec);dirty=1;

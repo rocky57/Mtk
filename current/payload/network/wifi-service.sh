@@ -1,6 +1,7 @@
 #!/bin/busybox sh
 # PD10 native WLAN runtime. Starts only for a real wireless network interface.
-# No credentials on disk, no firmware probing or power changes in this worker.
+# Credentials are persistent only on a verified writable eMMC overlay.
+# No firmware probing or power changes in this worker.
 set -u
 umask 077
 BB=${PD10_BB:-/bin/busybox}
@@ -12,10 +13,35 @@ CLI=${PD10_CLI:-/bin/wpa_cli}
 DHCP=${PD10_DHCP:-/bin/pd10-dhcp-event.sh}
 BACKENDS=${PD10_BACKENDS:-/etc/pd10-wpa-backends}
 config_content() {
-    # CONFIG_NO_CONFIG_WRITE=y removes the update_config parser field itself.
-    # Even update_config=0 prevents this build from starting. Credentials are
-    # added through the private control socket and remain in RAM only.
-    printf 'ctrl_interface=%s\nap_scan=1\n' "$CTRL"
+    if [ "${PD10_EMMC_STATE:-ram}" = rw ]; then
+        update=1
+    else
+        update=0
+    fi
+    printf 'ctrl_interface=%s\nap_scan=1\nupdate_config=%s\n' "$CTRL" "$update"
+}
+prepare_config() {
+    if [ "${PD10_EMMC_STATE:-ram}" = rw ]; then
+        WPA_CONFIG=${PD10_WPA_CONFIG:-/etc/pd10-wpa.conf}
+        if [ -e "$WPA_CONFIG" ] || [ -L "$WPA_CONFIG" ]; then
+            [ -f "$WPA_CONFIG" ] && [ ! -L "$WPA_CONFIG" ] || return 1
+            "$BB" chmod 600 "$WPA_CONFIG" || return 1
+            "$BB" grep -qx "ctrl_interface=$CTRL" "$WPA_CONFIG" &&
+                "$BB" grep -qx 'update_config=1' "$WPA_CONFIG" || return 1
+        else
+            tmp="$WPA_CONFIG.$$"
+            (umask 077; config_content > "$tmp") &&
+                "$BB" chmod 600 "$tmp" &&
+                "$BB" mv "$tmp" "$WPA_CONFIG" || {
+                    "$BB" rm -f "$tmp"
+                    return 1
+                }
+        fi
+    else
+        WPA_CONFIG=$RUN/wpa.conf
+        config_content > "$WPA_CONFIG" || return 1
+        "$BB" chmod 600 "$WPA_CONFIG" || return 1
+    fi
 }
 log() { printf '%s\n' "$*" > "$RUN/wlan-status.worker.$$.tmp"; "$BB" mv -f "$RUN/wlan-status.worker.$$.tmp" "$RUN/wlan-status.txt"; }
 uptime_seconds() {
@@ -117,7 +143,7 @@ run_iface() {
     fi
     sanitize_wpa "$iface" < "$fifo" >> "$RUN/wlan-supplicant.txt" & lpid=$!
     # Foreground process with a private control socket. Never use -K/-dd.
-    "$WPA" -i "$iface" -D "$driver" -c "$RUN/wpa.conf" > "$fifo" 2>&1 & wpid=$!
+    "$WPA" -i "$iface" -D "$driver" -c "$WPA_CONFIG" > "$fifo" 2>&1 & wpid=$!
     started=$(uptime_seconds); ready_at=0
     record "iface=$iface attempt=$attempt event=start backend=$driver pid=$wpid"
     log "WLAN $iface: service starting (attempt $attempt)"
@@ -175,7 +201,7 @@ main() {
     for app in ip ifconfig udhcpc timeout awk mkfifo tail; do
         "$BB" --list | "$BB" grep -qx "$app" || { log "WLAN missing BusyBox applet: $app"; exit 1; }
     done
-    config_content > "$RUN/wpa.conf" || exit 1
+    prepare_config || { log 'WLAN config unavailable or not writable'; exit 1; }
     attempt=0; failures=0; retry_delay=5; previous_iface=''
     while :; do
         iface=$(find_wlan) || { log 'WLAN driver not present; waiting'; "$BB" sleep 5; continue; }

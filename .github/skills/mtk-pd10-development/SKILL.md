@@ -4,9 +4,10 @@ description: >-
   Rozwijaj, diagnozuj i weryfikuj repozytorium rocky57/Mtk dla tabletu
   PD10 MT6575 z Linux 5.19 i Nano Home. Używaj przy naprawach błędów
   Termux/Manjaro, sterownikach eMMC/SD/USB/MT6620/audio/GPU, aplikacjach
-  HOME i LAN, portowaniu kodu MediaTek, buildach ARM, QEMU, GitHub Actions
-  oraz samodzielnych skryptach aktualizacji. Zachowuj istniejącą
-  architekturę, dane urządzenia i ciągłość pracy.
+  HOME i LAN, portowaniu kodu MediaTek, analizie stock ROM/firmware,
+  buildach ARM, QEMU, GitHub Actions oraz samodzielnych skryptach
+  aktualizacji. Zachowuj istniejącą architekturę, dane urządzenia
+  i ciągłość pracy.
 ---
 
 # Rozwój Mtk / PD10
@@ -72,9 +73,52 @@ Przy dłuższej pracy informuj o istotnych ustaleniach.
 - Porównaj oryginalny kod MT6575 3.0.13, dostępne źródła MediaTek,
   ostatnią działającą implementację, logi PD10 i API docelowego kernela 5.19.
   Zweryfikuj przypięte rewizje w aktualnych skryptach.
+- Gdy użytkownik dostarcza stock ROM, najpierw sprawdź jego spis (`7z l`)
+  i rozróżnij pełne drzewo źródeł od skompilowanego firmware. ROM może nadal
+  zawierać użyteczny kernel, ramdisk i system Android: zweryfikuj model,
+  board, SoC, wersję kernela i build.prop, a następnie hashe każdego badanego
+  wariantu. Nie wymagaj uruchamiania starego Androida, jeśli wystarczy analiza
+  statyczna. Wypakowuj tylko potrzebne elementy; nie flashuj ani nie wykonuj
+  binariów. Nie kopiuj zamkniętego firmware ani jego zdeasemblowanego kodu do
+  repozytorium. Publiczna kopia na GitHubie nie oznacza licencji: sprawdź
+  nagłówki i LICENSE. Gdy źródło jest oznaczone jako proprietary/confidential,
+  nie portuj ani nie odtwarzaj jego kodu; ogranicz notatki do technicznych
+  faktów i implementuj wyłącznie na podstawie niezależnie licencjonowanych
+  źródeł lub publicznej specyfikacji.
+- Dla Android sparse `system.img` użyj `simg2img` przed inspekcją ext4.
+  Odczytuj pliki selektywnie przez `debugfs`; dla audio szukaj HAL-a
+  (`libaudio.primary.*.so`), audio policy, ustawień/kodeka i sterownika
+  kernela. `readelf`, `llvm-nm` i `llvm-objdump` pomagają ustalić symbole,
+  granice i wywołania. Zgodność modelu nie wystarcza: jeśli hash kernela
+  różni się od wcześniejszego stock evidence, traktuj go jako osobny wariant
+  i porównaj funkcje/rejestry przed użyciem.
+- Dla audio użyj binariów stock jako źródła do odtworzenia sekwencji routingu,
+  zegarów i PMIC, gdy brakuje aktywnego zrzutu z urządzenia. Nie fabrykuj
+  przechwyceń PCM ani nie osłabiaj walidatora profilu, by zaakceptował
+  statycznie odgadnięte wartości. Osobno śledź ścieżkę analogowego głośnika,
+  PCM/DL1, gain i wyłączenie wzmacniacza. Disassembly i test hostowy nie
+  potwierdzają dźwięku: każda nowa ścieżka wymaga krótkiego, ograniczonego
+  głośnością testu na fizycznym PD10 oraz weryfikacji zatrzymania/wyciszenia
+  po błędzie.
+- Prześledź flagi budowania od wrappera CI przez `rebuild.sh`, resolver
+  profilu, `prepare.py` i kompilator aż do raportu oraz zawartości initramfs.
+  Tryb `auto` ma jawnie rozwiązywać wyłącznie zweryfikowany profil; przy jego
+  braku pozostać w trybie diagnostycznym. Nie uznawaj samej wartości zmiennej
+  środowiskowej za dowód, że wariant faktycznie został zbudowany.
 - Prześledź efektywną konfigurację runtime od stage0/init i cmdline przez
   parametry modułu, Device Tree i politykę kernela. Wartość domyślna w module
   może zostać nadpisana przez wywołujący ją skrypt.
+- Przy Wi‑Fi prześledź cały tor: start `radio_worker` i WMT/STP, enumerację
+  SDIO, `wlan_mt6620`, pojawienie się netdev, start `wifi-service.sh`,
+  konfigurację backendu WPA, połączenie z HOME przez lokalny socket kontrolny
+  i DHCP. Jeśli użytkownik potwierdzi działanie na urządzeniu, zapisz to jako
+  obserwację sprzętową użytkownika, nie jako wynik logu ani dowód dla każdego
+  obrazu; ustal wersję i czy sprawdzono zimny start/restart. Oddziel
+  działanie po ręcznym połączeniu od automatycznego odtworzenia sieci.
+  Sprawdź, gdzie trzymane są poświadczenia: przy `PD10_EMMC_STATE=rw` HOME
+  zapisuje profil WPA root-only (0600) przez `SAVE_CONFIG` i synchronizuje
+  plik; Recovery/RAM pozostaje tymczasowy. Plik nie jest szyfrowany. Nigdy
+  nie zapisuj SSID/hasła do raportów, logów ani eksportu konfiguracji.
 - Prześledź integrację: Kconfig/Makefile, DTS, clocks/reset/IRQ,
   DMA/cache/synchronizację, probe/remove, firmware, init i pakowanie modułu.
   Implementuj cały przepływ potrzebny do funkcji objętej zadaniem.

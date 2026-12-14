@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile and run the actual upstream WPA configuration parser used by the build.
+"""Compile and run the actual upstream WPA configuration parser and writer.
 
 No radio, network interface, control socket or root privilege is required. The
 upstream Makefile supplies the parser/crypto options from the production .config;
@@ -21,6 +21,7 @@ MAIN = r'''
 #include "utils/wpa_debug.h"
 #include "config.h"
 #include "config_ssid.h"
+#include <sys/stat.h>
 
 int main(int argc, char **argv)
 {
@@ -40,11 +41,11 @@ int main(int argc, char **argv)
         ret = 3;
     for (ssid = config->ssid; ssid; ssid = ssid->next)
         networks++;
-    /* A read-only build must also reject the real writer entry point. */
-    if (wpa_config_write(argv[3], config) != -1)
+    umask(077);
+    if (wpa_config_write(argv[3], config) != 0)
         ret = 4;
     if (!ret)
-        printf("PD10_CONFIG_OK networks=%u ap_scan=1 write=disabled\n", networks);
+        printf("PD10_CONFIG_OK networks=%u ap_scan=1 write=enabled\n", networks);
     wpa_config_free(config);
     return ret;
 }
@@ -53,8 +54,8 @@ int main(int argc, char **argv)
 
 def native_config(production):
     lines = production.splitlines()
-    if 'CONFIG_NO_CONFIG_WRITE=y' not in lines:
-        raise ValueError('Production WPA build must keep CONFIG_NO_CONFIG_WRITE=y')
+    if 'CONFIG_NO_CONFIG_WRITE=y' in lines:
+        raise ValueError('Production WPA build must support persistent profiles')
     # These are transport/architecture settings, not configuration parser
     # feature switches. Everything else remains exactly as in the ARM build.
     lines = [line for line in lines if not (
@@ -115,27 +116,33 @@ def main():
         fixture_network = ('network={\nssid="pd10-parser-fixture"\n'
                            'psk=' + '12'*32 + '\nproto=RSN\n'
                            'key_mgmt=WPA-PSK\npairwise=CCMP\ngroup=CCMP\n}\n')
+        persistent = generated.replace('update_config=0', 'update_config=1') + fixture_network
         cases = [
             ('runtime', generated, 0, 'networks=0'),
-            ('wpa2', generated+fixture_network, 0, 'networks=1'),
-            ('old-r2', generated.replace('\n', '\nupdate_config=0\n', 1),
-             2, 'unknown global field'),
+            ('persistent-wpa2', persistent, 0, 'networks=1'),
             ('invalid', generated+'pd10_unknown_field=1\n',
              2, 'unknown global field'),
         ]
         for label, content, status, message in cases:
             config = root/(label+'.conf')
             config.write_text(content)
-            forbidden = root/(label+'-must-not-be-written.conf')
+            written = root/(label+'-written.conf')
             result = subprocess.run([str(binary), str(config), control,
-                                     str(forbidden)], env=env,
+                                     str(written)], env=env,
                                     capture_output=True, text=True, timeout=5)
             output = result.stdout + result.stderr
-            if result.returncode != status or message not in output or forbidden.exists():
+            if result.returncode != status or message not in output:
                 raise SystemExit('Actual WPA parser case failed: '+label+'\n'+output)
+            if (status == 0) != written.exists():
+                raise SystemExit('Actual WPA config writer case failed: '+label)
+            if label == 'persistent-wpa2':
+                if 'ssid="pd10-parser-fixture"' not in written.read_text():
+                    raise SystemExit('Persistent WPA profile was not serialized')
+                if written.stat().st_mode & 0o777 != 0o600:
+                    raise SystemExit('Persistent WPA profile mode is not 0600')
             print('PASS: actual upstream WPA parser '+label)
-    print('PASS: runtime config and WPA2 fixture parse; old update_config field is '
-          'rejected; writes disabled. Parser only, no RF/association claim.')
+    print('PASS: runtime and persistent WPA configs parse and serialize with '
+          'root-only permissions; parser only, no RF/association claim.')
 
 
 if __name__ == '__main__':

@@ -68,6 +68,7 @@ jobs:
           python3 emulation/qemu/check-source.py 2>&1 | tee "$PD10_LAB_ROOT/logs/preflight.log"
           python3 current/payload/storage/test-msdc-protocol.py 2>&1 | tee "$PD10_LAB_ROOT/logs/production-msdc-protocol.log"
           python3 current/payload/network/test-network.py 2>&1 | tee "$PD10_LAB_ROOT/logs/production-wifi-service.log"
+          python3 current/payload/home/test-wifi-persist.py 2>&1 | tee "$PD10_LAB_ROOT/logs/wifi-persistence.log"
           python3 current/payload/network/mt6620/test-keys.py 2>&1 | tee "$PD10_LAB_ROOT/logs/production-wifi-keys.log"
           python3 current/payload/storage/test-storage.py 2>&1 | tee "$PD10_LAB_ROOT/logs/storage-media-ownership.log"
           python3 current/payload/media/test-media.py 2>&1 | tee "$PD10_LAB_ROOT/logs/photo-media.log"
@@ -87,6 +88,7 @@ jobs:
         run: |
           set -o pipefail
           clang --version | tee "$PD10_LAB_ROOT/logs/clang-version.log"
+          HOSTCC=clang python3 current/payload/home/test-wifi-persist.py 2>&1 | tee "$PD10_LAB_ROOT/logs/wifi-persistence-clang.log"
           HOSTCC=clang python3 emulation/qemu/tests/test-wifi-vendor.py 2>&1 | tee "$PD10_LAB_ROOT/logs/wifi-vendor-clang.log"
           HOSTCC=clang python3 current/payload/network/mt6620/test-keys.py 2>&1 | tee "$PD10_LAB_ROOT/logs/wifi-keys-clang.log"
           CC=clang HOSTCC=clang python3 current/payload/media/test-media.py 2>&1 | tee "$PD10_LAB_ROOT/logs/photo-media-clang.log"

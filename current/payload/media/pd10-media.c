@@ -127,10 +127,40 @@ done:
  if(rc==5)fprintf(stderr,"MP3 PCM transfer failed: %s\n",strerror(errno));
  if(fd>=0){if(rc)ioctl(fd,SNDRV_PCM_IOCTL_DROP);close(fd);}free(buf);if(m)mpg123_delete(m);mpg123_exit();return rc;
 }
+static int tone(unsigned seconds,int ramp){
+ int fd=pcm(PD10_PCM_RATE,2);if(fd<0){fprintf(stderr,"Tone PCM unavailable: %s\n",strerror(errno));return 4;}
+ struct pcm_sink sink={.fd=fd,.channels=2};int16_t samples[PD10_PCM_PERIOD*2];
+ const uint64_t limit=seconds?(uint64_t)seconds*PD10_PCM_RATE:UINT64_MAX;
+ const uint32_t step=(880U*32768U)/PD10_PCM_RATE;uint32_t phase=0;uint64_t frame=0;int rc=0;
+ while(!stopped&&frame<limit){
+  size_t count=PD10_PCM_PERIOD;if(limit-frame<count)count=(size_t)(limit-frame);
+  for(size_t i=0;i<count;i++){
+   uint64_t at=frame+i,within=at%PD10_PCM_RATE;int32_t wave;
+   if(phase<16384)wave=(int32_t)phase*4-32768;
+   else wave=98304-(int32_t)phase*4;
+   unsigned level=ramp?5U+(unsigned)((at/PD10_PCM_RATE<60?at/PD10_PCM_RATE:60)*20/60):20U;
+   uint64_t end=PD10_PCM_RATE*30/100,fade=PD10_PCM_RATE/100;
+   unsigned envelope=within>=end?0:within<fade?(unsigned)(within*100/fade):
+                     within>end-fade?(unsigned)((end-within)*100/fade):100U;
+   int16_t sample=(int16_t)(wave*(int)level*(int)envelope/10000);
+   samples[2*i]=sample;samples[2*i+1]=sample;phase=(phase+step)&32767U;
+  }
+  if(pcm_write(&sink,samples,count)){rc=5;break;}
+  frame+=count;
+ }
+ if(stopped)rc=130;
+ if(!rc&&ioctl(fd,SNDRV_PCM_IOCTL_DRAIN)<0)rc=stopped?130:5;
+ if(stopped)rc=130;
+ if(rc==5)fprintf(stderr,"Tone PCM transfer failed: %s\n",strerror(errno));
+ if(rc){ioctl(fd,SNDRV_PCM_IOCTL_DROP);}else printf("Tone submitted frames=%llu (not audible-output verification)\n",(unsigned long long)sink.frames);
+ close(fd);return rc;
+}
 int main(int argc,char **argv){struct sigaction sa={.sa_handler=stop};sigemptyset(&sa.sa_mask);sigaction(SIGTERM,&sa,NULL);sigaction(SIGINT,&sa,NULL);
  if(argc==4&&!strcmp(argv[1],"jpeg"))return jpg(argv[2],argv[3]);
  if(argc==4&&!strcmp(argv[1],"photo"))return photo_decode(argv[2],argv[3]);
  if(argc==3&&!strcmp(argv[1],"mp3-test"))return play(argv[2],1);
  if(argc==3&&!strcmp(argv[1],"mp3-play"))return play(argv[2],0);
+ if(argc==2&&!strcmp(argv[1],"test-tone"))return tone(3,0);
+ if(argc==2&&!strcmp(argv[1],"alarm-tone"))return tone(0,1);
  return 2;
 }

@@ -121,7 +121,7 @@ while IFS= read -r -d '' f; do name=${f#"$payload/"}; mkdir -p "$(dirname "$p/$n
 if [[ -z ${PD10_MT6620_SOURCE:-} ]]; then
  for previous in "$work"/patch-v*; do
   candidate="$previous/native/upstream.git"
-  if [[ -d "$candidate" ]] && git -C "$candidate" cat-file -e 'ebc1b2bf704c79438b277c673d411fc6258be6a6^{commit}' 2>/dev/null; then
+  if [[ -d "$candidate" ]] && git --git-dir="$candidate" cat-file -e 'ebc1b2bf704c79438b277c673d411fc6258be6a6^{commit}' 2>/dev/null; then
    export PD10_MT6620_SOURCE="$candidate"; break
   fi
  done

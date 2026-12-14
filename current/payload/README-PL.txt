@@ -13,7 +13,10 @@ Ustawienia ramki zdjęć są dostępne z przycisku PHOTO SETTINGS; w trybie
 pełnoekranowym otwiera je dotknięcie zdjęcia. Ekran zachowuje NEXT PHOTO,
 AUTO / DAY / NIGHT, pełny ekran, ręczne wybudzenie trybu dziennego na 5 minut
 i diagnostykę dostępności zdjęć. W Wi-Fi adres panelu i PIN są widoczne pod
-paginacją; profile Wi-Fi są tymczasowe i hasła nie są zapisywane.
+paginacją. Przy normalnym starcie z potwierdzonym trwałym overlay eMMC
+połączenie zapisuje profil w `/etc/pd10-wpa.conf` z prawami root-only 0600;
+plik nie jest szyfrowany. Usługa używa go przy następnym starcie. W Recovery
+i przy stanie RAM profil pozostaje tymczasowy i ekran to sygnalizuje.
 
 Panel sieciowy przyjmuje prywatny adres Google Calendar tylko przez HTTPS.
 Ukrywa go na stronie statusu, zachowuje przy pustym polu i usuwa razem z cache
@@ -32,6 +35,22 @@ Obraz Recovery ma ustawienia w RAM, więc wybór trybu nie jest trwały po resta
 MP3: wykrycie i dekodowanie pliku nie oznacza jeszcze dźwięku z głośnika.
 Bez zweryfikowanego aktywnego profilu audio build używa diagnostycznego DMA,
 nie udostępniając urządzenia ALSA. UI i raport pokazują ten brak jawnie.
+
+Spotify Connect jest dostępne w panelu ustawień sieciowych jako sterowanie
+istniejącą sesją: OAuth PKCE, wybór urządzenia, playlisty, zapisane utwory,
+wyszukiwanie i podstawowe sterowanie. Nie jest to odbiornik Spotify na PD10
+ani Google Cast. Sterowanie wymaga Spotify Premium. Token jest przechowywany
+niezaszyfrowany, w pliku root-only 0600; trwałość wymaga zapisywalnego overlay
+eMMC, a Recovery przechowuje token tylko tymczasowo. Logowanie odbywa się w
+zewnętrznej przeglądarce przez ręczne wklejenie adresu callback.
+
+Budzik ma alarm wizualny i po niepowodzeniu Google Cast próbuje uruchomić
+wbudowany ton PCM. Przycisk TEST SOUND w ustawieniach korzysta z tej samej
+ścieżki. Aktywny profil audio pozostaje jednak wyłączony, bo dostępne capture
+nie potwierdzają routingu DL1 ani dźwięku z głośnika. Dlatego nie ma gwarancji
+alarmu offline ani słyszalnego dźwięku; testy hosta sprawdzają fallback i
+diagnostykę, nie fizyczną słyszalność. Spotify Connect nie jest jeszcze
+źródłem alarmu ani zakładką wspólnego odtwarzacza.
 
 Bieżące zmiany: CHANGES-v32.6.txt. Zakres sterowników: PD10-PORT-STATUS.txt.
 To kandydat źródłowy z testami hosta, bez potwierdzenia na PD10.

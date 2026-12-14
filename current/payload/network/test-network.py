@@ -153,10 +153,9 @@ exit 19
             self.assertIn('service ready, state=INACTIVE',(self.run/'wlan-status.txt').read_text())
             self.assertNotIn('udhcpc ',self.log.read_text())
         finally: self.stop_service(proc)
-    def test_runtime_config_matches_read_only_supplicant_build(self):
-        # Exercise the real writer in the running worker, not a second copy of
-        # its template. The complete upstream parser is separately compiled
-        # and executed by test-wpa-config.py in the WLAN toolchain build.
+    def test_runtime_config_matches_supplicant_build(self):
+        # Exercise the real config in the running worker, not a second copy
+        # of its template. The upstream parser/writer runs in test-wpa-config.py.
         self.install_service('exec "$PD10_TEST_SLEEP" 30\n','wpa_state=INACTIVE\n')
         proc=self.service()
         try:
@@ -165,9 +164,25 @@ exit 19
             printed=subprocess.check_output([SH,str(P/'wifi-service.sh'),'--print-config'],
                                             env=self.env,text=True)
             self.assertEqual(config.read_text(),printed)
-            self.assertEqual(printed,f'ctrl_interface={self.ctrl}\nap_scan=1\n')
+            self.assertEqual(printed,f'ctrl_interface={self.ctrl}\nap_scan=1\nupdate_config=0\n')
             self.assertEqual(config.stat().st_mode&0o777,0o600)
-            self.assertIn('CONFIG_NO_CONFIG_WRITE=y',(P/'build-wifi.sh').read_text())
+            self.assertNotIn('CONFIG_NO_CONFIG_WRITE=y',(P/'build-wifi.sh').read_text())
+        finally: self.stop_service(proc)
+    def test_persistent_supplicant_config_is_root_only_and_writable(self):
+        self.install_service('exec "$PD10_TEST_SLEEP" 30\n','wpa_state=INACTIVE\n')
+        self.wpa.write_text(SHELL_HEADER+'''
+printf 'wpa %s\\n' "$*" >> "$PD10_CALLS"
+exec "$PD10_TEST_SLEEP" 30
+''');self.wpa.chmod(0o755)
+        config=self.root/'persistent-wpa.conf'
+        self.env|={'PD10_EMMC_STATE':'rw','PD10_WPA_CONFIG':str(config)}
+        proc=self.service()
+        try:
+            self.await_event(proc,'event=control-ready')
+            self.assertIn(f'-c {config}',self.log.read_text())
+            self.assertEqual(config.read_text(),
+                             f'ctrl_interface={self.ctrl}\nap_scan=1\nupdate_config=1\n')
+            self.assertEqual(config.stat().st_mode&0o777,0o600)
         finally: self.stop_service(proc)
     def test_supplicant_alive_without_control_has_bounded_startup(self):
         self.install_service("printf 'nl80211: waiting for initialization\\n'\nexec \"$PD10_TEST_SLEEP\" 30\n")

@@ -64,7 +64,7 @@ static void wifi_render(int preview){
   }
   if(wifi_data.count>5){wifi_button(32,478,132,42,"PREV",0,1);wifi_button(176,478,132,42,"NEXT",0,1);char s[40];snprintf(s,sizeof(s),"Page %d / %d",wifi_page+1,(wifi_data.count+4)/5);text(332,491,s,1,muted);}
   text(32,527,net_url,1,white);text(32,547,net_pin,1,mint);
-  text(32,570,"Wi-Fi profiles are temporary; passwords are not saved.",1,muted);return;
+  text(32,570,wifi_persistent_storage()?"Profiles saved root-only on eMMC; not encrypted.":"RAM-only boot; profile is lost after restart.",1,muted);return;
  }
  text(32,92,"Network name (SSID)",1,muted);rect(32,114,960,44,wifi_field==0?rgb(39,77,83):field);text(47,126,wifi_form.ssid[0]?wifi_form.ssid:"Enter network name",1,wifi_form.ssid[0]?white:muted);
  text(32,166,"Password",1,muted);rect(32,188,730,44,wifi_field==1?rgb(39,77,83):field);
