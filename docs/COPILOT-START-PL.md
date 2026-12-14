@@ -12,6 +12,7 @@ repozytorium i możliwością wykonywania zmian.
 | `.github/skills/mtk-pd10-development/SKILL.md` | Procedura implementacji, diagnostyki i przygotowania wyniku |
 | `references/repository-map.md` w katalogu skilla | Mapa źródeł i kontraktów sprzętowych |
 | `references/validation.md` w katalogu skilla | Właściwe testy, zależności i granice dowodów |
+| `docs/COPILOT-QUALITY-GATE-PL.md` | Obowiązkowa bramka jakości, regresje i samodzielny CR |
 | Ten plik | Prompt do wklejenia oraz konkretne zadanie na start |
 
 GitHub Copilot obsługuje skille projektu w `.github/skills/`.
@@ -26,7 +27,10 @@ Nie opieramy konfiguracji na starszych plikach `.prompt.md`:
 bieżąca dokumentacja VS Code opisuje je jako funkcję sesji Local
 i zaleca skille dla nowych wielokrotnie używanych procedur.
 
+<!-- mtk-quality-gate-pr3-v1 -->
 ## Prompt do codziennej pracy
+
+<!-- /mtk-quality-gate-pr3-v1 -->
 
 Skopiuj cały blok i uzupełnij zadanie. Możesz dołączyć log lub wskazać
 jego ścieżkę. Nie wklejaj haseł, PIN-ów ani prywatnych URL kalendarza.
@@ -39,6 +43,24 @@ Przeczytaj obowiązujące AGENTS.md, .github/copilot-instructions.md,
 .github/skills/mtk-pd10-development/SKILL.md i wskazane w nim
 referencje potrzebne do zadania. Uwzględnij instrukcje projektu
 z docs/Mtk-PD10-instrukcje-projektu(1).txt.
+
+OBOWIĄZKOWA BRAMKA JAKOŚCI:
+Przeczytaj docs/COPILOT-QUALITY-GATE-PL.md i stosuj ją w całości.
+Zanim edytujesz, porównaj cały diff i aktualny base PR; ustal kontrakty
+oraz regresje, których nie wolno wprowadzić. Po implementacji wykonaj
+samodzielny CR całego diffu, również ścieżek wywołujących i testów.
+Nie zamykaj zadania na podstawie atrap, mocków lub samej kompilacji.
+Budzik musi działać offline i nie może czekać na Spotify/DNS/TLS/Cast.
+Alarm ma priorytet dostępu do PCM; ACK Cast nie dowodzi dźwięku.
+Uszkodzona konfiguracja Wi-Fi nie może uniemożliwić połączenia w RAM.
+Nie zgaduj rejestrów audio; brak profilu lub sprzętu raportuj jako blokadę.
+Nie utożsamiaj Spotify Connect z dowolnym wykrytym Chromecastem.
+Sprawdź współbieżność, awarie, trwałość po restarcie i ochronę sekretów.
+Sprawdź CI dla dokładnego SHA: brak/skipped/red wymaganej bramki to NOT READY.
+Wykonaj niezależne testy, nie osłabiaj asercji. Dla zmian runtime zweryfikuj
+GCC/Clang, wymagane QEMU, ARM eMMC/Recovery i limit 6 291 456 B.
+Dla dokumentacji wykonaj tylko adekwatną walidację, bez builda firmware.
+Nie merguj automatycznie. Raportuj konkretne wyniki i ograniczenia.
 
 ZADANIE:
 [Opisz konkretny błąd lub funkcję i oczekiwany wynik.]

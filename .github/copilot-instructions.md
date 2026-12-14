@@ -10,6 +10,39 @@ oraz instrukcje projektu w `docs/Mtk-PD10-instrukcje-projektu(1).txt`.
 Stosuj obowiązujące `AGENTS.md`, jeżeli istnieją. Bieżące polecenie użytkownika
 może określać nowszy zakres niż historyczne dokumenty.
 
+<!-- mtk-quality-gate-pr3-v1 -->
+## Obowiązkowa bramka jakości i samodzielny code review
+
+Przed zmianą oraz przed zatwierdzeniem przeczytaj
+[bramkę jakości Mtk/PD10](../docs/COPILOT-QUALITY-GATE-PL.md).
+Obowiązuje również przy review cudzego PR. Nie traktuj jej jako opcjonalnej.
+
+- Porównaj cały diff z aktualnym base PR i poprzednim działającym kodem.
+  Zachowaj istniejące funkcje, ustawienia, bezpieczeństwo i kontrakty I/O.
+  Prześledź wywołania, flagi, init, pakowanie, testy i dokumentację.
+- Budzik offline ma najwyższy priorytet. Spotify, Cast, DNS, TLS i HTTP
+  nie mogą blokować harmonogramu, drzemki ani STOP. Prace sieciowe mają
+  ograniczony czas, liczbę procesów, izolację i sprzątanie po błędzie.
+- Audio: jeden właściciel PCM; alarm ma pierwszeństwo, obsłuż EBUSY,
+  preempcję, retry i anulowanie. ACK Cast, test-tone, ALSA i kompilacja
+  nie dowodzą słyszalnego dźwięku. Nie zgaduj rejestrów MT6575/MT6329.
+- Wi-Fi: uszkodzony profil eMMC nie może zatrzymać usługi. Bezpieczny
+  fallback RAM bez niszczenia profilu; zapis tylko w rzeczywistym trybie rw.
+  Nie ujawniaj haseł, PIN-ów, OAuth, prywatnego ICS ani tokenów w logach.
+- Oddziel Spotify Connect od wykrywania Google Cast. Nie deklaruj startu
+  nieaktywnego odbiornika, prawdziwego logowania ani działania sprzętu
+  na podstawie mocka. Utrzymuj jeden autorytatywny numer runtime.
+- Sprawdź scenariusze awarii i współbieżności, nie tylko happy path.
+  Zachowaj asercje i negatywne testy. Sprawdź filtry CI dla zmienionych
+  ścieżek, wszystkie niezależne wyniki i dokładny SHA. Brak/skipped/red
+  wymaganej bramki oznacza NOT READY. Nie merguj z czerwonym CI.
+- Dla zmian runtime wykonaj wymagane testy hosta GCC/Clang, QEMU/qtest,
+  build ARM eMMC i Recovery oraz limit 6 291 456 B; zakres uzasadnij.
+  Dla samych dokumentów wystarcza walidacja instrukcji. Podawaj dowody,
+  nie deklaracje, i nie nazywaj funkcji gotową przy braku sprzętowego testu.
+
+<!-- /mtk-quality-gate-pr3-v1 -->
+
 ## Źródła i ciągłość
 
 - Rozwijaj `current/payload/`, a builder i CI w `tools/`,
