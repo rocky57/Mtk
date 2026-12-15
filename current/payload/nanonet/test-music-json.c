@@ -11,7 +11,7 @@ int main(void){
  CHECK(mj_document(json,strlen(json),&root));
  CHECK(mj_get_text(root,"id",out,129)==2); /* truncation must not become true=1 */
  CHECK(strlen(out)==128);CHECK(mj_get_text(root,"name",out,sizeof out)==1&&!strcmp(out,"short"));
- const char *names[]={"{\"name\":\"a\\u0085b\"}","{\"name\":\"a\xc2\x85" "b\"}","{\"name\":\"a\\u0000b\"}"};
+ const char *names[]={"{\"name\":\"a\\u0085b\"}",("{\"name\":\"a\xc2\x85" "b\"}"),"{\"name\":\"a\\u0000b\"}"};
  for(size_t i=0;i<sizeof names/sizeof *names;i++){
   CHECK(mj_document(names[i],strlen(names[i]),&root));
   CHECK(mj_get_text(root,"name",out,sizeof out)==1&&!strcmp(out,"a b"));
