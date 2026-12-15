@@ -42,10 +42,15 @@ static int music_read(const char *name,char *out,size_t cap,struct stat *state){
  done:close(fd);if(!ok)out[0]=0;return ok;
 }
 static int music_set(char *dest,size_t cap,const char *name,const char *fallback){
- char next[4097];if(cap>sizeof next)return 0;
- if(!music_read(name,next,cap,NULL)||!next[0])snprintf(next,cap,"%s",fallback);
- size_t n=strlen(next);while(n&&next[n-1]=='\n')next[--n]=0;
- int changed=strcmp(dest,next)!=0;snprintf(dest,cap,"%s",next);return changed;
+ char next[4097];if(!cap||cap>sizeof next)return 0;
+ if(!music_read(name,next,cap,NULL)||!next[0]){
+  size_t len=strnlen(fallback,cap-1);memcpy(next,fallback,len);next[len]=0;
+ }
+ /* music_read and the fallback both produce a bounded, terminated string.
+  * Keep the explicit bound visible to ARM GCC at -Os, then copy exact bytes. */
+ size_t n=strnlen(next,cap);if(n==cap)return 0;
+ while(n&&next[n-1]=='\n')next[--n]=0;
+ int changed=strcmp(dest,next)!=0;memcpy(dest,next,n+1);return changed;
 }
 static int music_token(const char *s,size_t cap){size_t n=strlen(s);if(!n||n>=cap)return 0;for(size_t i=0;i<n;i++)if(!((s[i]>='a'&&s[i]<='z')||(s[i]>='A'&&s[i]<='Z')||(s[i]>='0'&&s[i]<='9')||s[i]=='_'||s[i]=='-'))return 0;return 1;}
 static int music_num(const char *s,int min,int max,int *value){char *end;errno=0;long n=strtol(s,&end,10);if(!*s||*end||errno||n<min||n>max)return 0;*value=(int)n;return 1;}

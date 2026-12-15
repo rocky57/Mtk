@@ -116,6 +116,24 @@ int main(int argc,char **argv){
  catalog_fixture(music_request_id,"devices",30,-1,34,4,"device");acknowledge("DONE");snprintf(generation,sizeof generation,"%s",music_catalog.generation);music_page_change(-1);snprintf(arg,sizeof arg,"%s:0",generation);request_is("music_page",arg);acknowledge("FAILED");
  music_refresh_list();request_is("music_page",arg);acknowledge("FAILED");music_refresh_list();request_is("music_page",arg);acknowledge("FAILED");music_touch(900,40);music_touch(900,40);
 
+ /* Regression: exact-capacity text, oversized input/fallback and zero capacity.
+  * The canary must survive even when the source is longer than music_playback. */
+ struct { char text[2049]; unsigned char guard; } bounded={.guard=0xa5};
+ char large[4097];memset(large,'x',sizeof large-1);large[sizeof large-1]=0;
+ assert(music_set(bounded.text,sizeof bounded.text,"missing-bounds",large));
+ assert(strlen(bounded.text)==2048&&bounded.guard==0xa5);
+ assert(!music_set(bounded.text,sizeof bounded.text,"missing-bounds",large));
+ assert(!music_set(bounded.text,0,"missing-bounds","zero")&&bounded.guard==0xa5);
+ large[2048]=0;fixture("music-bounds.txt",large);
+ assert(!music_set(bounded.text,sizeof bounded.text,"music-bounds.txt","bad"));
+ assert(strlen(bounded.text)==2048&&bounded.guard==0xa5);
+ large[2048]='y';large[2049]=0;fixture("music-bounds.txt",large);
+ assert(music_set(bounded.text,sizeof bounded.text,"music-bounds.txt","fallback\n"));
+ assert(!strcmp(bounded.text,"fallback")&&bounded.guard==0xa5);
+ fixture("music-bounds.txt","short\n\n");
+ assert(music_set(bounded.text,sizeof bounded.text,"music-bounds.txt","bad"));
+ assert(!strcmp(bounded.text,"short")&&bounded.guard==0xa5);
+ remove_fixture("music-bounds.txt");
  char file[PATH_MAX],body[192],long_text[193];assert(music_path(file,sizeof file,"bad-status"));assert(!mkfifo(file,0600));assert(!music_read("bad-status",body,sizeof body,NULL));assert(!unlink(file));
  fixture("private-fixture","PRIVATE\n");assert(!symlink("private-fixture",file));assert(!music_read("bad-status",body,sizeof body,NULL)&&!body[0]);assert(!unlink(file));
  memset(long_text,'x',sizeof long_text-1);long_text[sizeof long_text-1]=0;fixture("bad-status",long_text);assert(!music_read("bad-status",body,sizeof body,NULL));remove_fixture("bad-status");
