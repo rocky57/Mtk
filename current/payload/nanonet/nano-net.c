@@ -484,7 +484,7 @@ static int spotify_start_worker(int listener,const char*action,const char*callba
   }else rc=spotify_action(action);
   _exit(rc?1:0);
  }
- if(child<0){spotify_message("Spotify worker could not start.");atomic(run_dir,"spotify-worker.txt","FAILED\n");return -1;}
+ if(child<0){spotify_message("Spotify worker could not start.");music_message("Spotify request could not start.\n");atomic(run_dir,"spotify-worker.txt","FAILED\n");return -1;}
  spotify_job=child;music_message("Spotify request running; controls remain available.\n");
  /* The child inherited the verifier; the parent must reject replays now. */
  if(!strcmp(action,"spotify_callback"))spotify_clear_pending();
@@ -495,9 +495,11 @@ static void reap(void){int st;pid_t p;while((p=waitpid(-1,&st,WNOHANG))>0){
  else if(p==alarm_tone_job){alarm_tone_job=0;if(alarm_active){alarm_retry_at=mono_time()+5;if(WIFEXITED(st)&&WEXITSTATUS(st)==4){atomic(run_dir,"alarm-audio-status.txt","Built-in alarm unavailable: ALSA PCM device missing\n");atomic(run_dir,"alarm-status.txt","ALARM RINGING / native PCM unavailable\n");}else if(WIFEXITED(st)&&WEXITSTATUS(st)==75){atomic(run_dir,"alarm-audio-status.txt","Built-in alarm waiting for exclusive PCM access\n");}else{atomic(run_dir,"alarm-audio-status.txt","Built-in alarm tone stopped; retrying\n");}}}
  else if(p==spotify_job){
   spotify_job=0;
-  if(!WIFEXITED(st)){spotify_message("Spotify worker timed out or stopped; retry after checking the connection.");atomic(run_dir,"spotify-worker.txt","FAILED\n");music_message("Spotify request stopped; see result below.\n");}
-  else if(WEXITSTATUS(st)){atomic(run_dir,"spotify-worker.txt","FAILED\n");music_message("Spotify request failed; see result below.\n");}
-  else {atomic(run_dir,"spotify-worker.txt","DONE\n");music_message("Spotify request completed.\n");}
+  /* Each file has its own atomic rename. Publish the visible result before
+   * the terminal worker marker so observers cannot see DONE with old text. */
+  if(!WIFEXITED(st)){spotify_message("Spotify worker timed out or stopped; retry after checking the connection.");music_message("Spotify request stopped; see result below.\n");atomic(run_dir,"spotify-worker.txt","FAILED\n");}
+  else if(WEXITSTATUS(st)){music_message("Spotify request failed; see result below.\n");atomic(run_dir,"spotify-worker.txt","FAILED\n");}
+  else {music_message("Spotify request completed.\n");atomic(run_dir,"spotify-worker.txt","DONE\n");}
  }
  else if(p==test_tone_job){
   test_tone_job=0;
