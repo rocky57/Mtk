@@ -1,5 +1,5 @@
 FROM localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3
-LABEL org.tabletos.pd10.wlan-revision="5"
+LABEL org.tabletos.pd10.wlan-revision="6"
 COPY enable-debian-sources.sh /tmp/pd10-enable-debian-sources.sh
 COPY network/build-wifi.sh /tmp/pd10-build-wifi.sh
 COPY network/test-wpa-config.py network/wifi-service.sh /tmp/pd10-wifi-tests/
