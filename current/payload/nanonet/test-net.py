@@ -426,6 +426,41 @@ class Network(unittest.TestCase):
         self.assertEqual(self.post('sync'),303)
         wait_for(lambda:(self.d/'net-weather.txt').read_text()=='STATE=OFFLINE\n')
 
+    def test_spotify_oauth_diagnostics_and_extensions(self):
+        redirect='http://127.0.0.1:8888/callback'
+        self.assertEqual(self.post('save',spotify_client='test-client-id',spotify_redirect=redirect),303)
+        status=self.d/'spotify-status.txt'; authlog=self.d/'spotify-auth.log'; token=self.d/'spotify-token'
+        page=self.http('GET','/',auth=True)[1]
+        self.assertIn(b'<button type=button disabled>',page)
+        def begin():
+            self.assertEqual(self.post('spotify_auth'),303)
+            page=self.http('GET','/',auth=True)[1]
+            link=html.unescape(re.search(rb'<a rel=noreferrer href="([^"]+)">Spotify authorization',page)[1].decode())
+            return urllib.parse.parse_qs(urllib.parse.urlsplit(link).query)['state'][0]
+        def reject(cb,expected):
+            self.assertEqual(self.post('spotify_callback',spotify_callback=cb,spotify_success=False),303)
+            self.assertIn(expected,status.read_text());self.assertEqual(authlog.read_text(),status.read_text())
+            self.assertFalse(token.exists());self.assertNotIn('private-test-code',authlog.read_text())
+        state=begin();reject(redirect+'?code=private-test-code&state=wrong','callback rejected: state mismatch')
+        state=begin();reject(redirect+'?code=&state='+state,'callback rejected: code missing')
+        state=begin();reject(redirect+'-wrong?code=private-test-code&state='+state,'callback rejected: malformed URL')
+        state=begin();reject(redirect+'?code=private-test-code&state='+state+'&state='+state,'callback rejected: malformed URL')
+        state=begin();reject(redirect+'?error=access_denied&state='+state,'callback rejected: authorization denied')
+        state=begin();cb=redirect+'?code=private-test-code&state='+state
+        (self.d/'spotify-mock-token-status').write_text('400\n');reject(cb,'token endpoint HTTP 400')
+        (self.d/'spotify-mock-token-status').unlink();reject(cb,'callback rejected: authorization session missing')
+        state=begin();reject(redirect+'?code=private-test-code&state='+state,'token transport failed')
+        (self.d/'spotify-token-response.json').write_text('{}')
+        state=begin();reject(redirect+'?code=private-test-code&state='+state,'token response invalid')
+        (self.d/'spotify-token-response.json').write_text('{"access_token":"synthetic-access-secret","refresh_token":"synthetic-refresh-secret","expires_in":3600}')
+        state=begin();cb=redirect+'?code=private-test-code&state='+state+'&extra=value'
+        self.assertEqual(self.post('spotify_callback',spotify_callback=cb),303)
+        self.assertTrue(token.exists());self.assertIn('authorization completed',authlog.read_text())
+        for secret in ('private-test-code',state,'synthetic-access-secret','synthetic-refresh-secret'):
+            self.assertNotIn(secret,authlog.read_text())
+        self.assertEqual(self.post('spotify_disconnect'),303);self.assertFalse(token.exists())
+        self.assertIn('token removed',authlog.read_text())
+
     def test_spotify_pkce_connect_and_secret_handling(self):
         redirect='http://127.0.0.1:8888/callback'
         self.assertEqual(self.post('save',spotify_client='test-client-id',spotify_redirect=redirect),303)

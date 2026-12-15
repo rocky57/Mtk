@@ -145,64 +145,117 @@ export_boot_log() {
 }
 
 
+# Local-only diagnostics. The SD owner is the only process allowed to enable
+# the CID gate or mount FAT RW. All source files below are fixed, RAM-only,
+# and must contain no tokens, callbacks or private configuration.
 audio_saved_signature=''
+audio_next_attempt=0
+audio_export_status() {
+ [ "$($BB cat "$LOG/sd-audio-export.txt" 2>/dev/null)" = "SD AUDIO LOG V2 $*" ] && return 0
+ printf 'SD AUDIO LOG V2 %s\n' "$*" > "$LOG/sd-audio-export.tmp" && $BB mv -f "$LOG/sd-audio-export.tmp" "$LOG/sd-audio-export.txt"
+}
 audio_disconnected() {
  [ -n "$udc" ] && [ -z "$attached" ] || return 1
  [ "$($BB cat "/sys/class/udc/$udc/state" 2>/dev/null)" = 'not attached' ] || return 1
+ # Match the existing physical-disconnect rule. VBUS=3 is valid host power.
+ # UDC suspend/reset/enumeration or unreadable link state never allow writes.
  case "$($BB cat /sys/bus/platform/devices/c1210000.usb/usb_link 2>/dev/null)" in
-  *'READY=1 VBUS=0 '*) return 0;; *) return 1;;
+  *'READY=1 VBUS=0 '*|*'READY=1 VBUS=1 '*|*'READY=1 VBUS=2 '*) return 0;; *) return 1;;
  esac
 }
+audio_lun_empty() {
+ [ ! -e "$LUN/file" ] || { local backing; backing=$(lun_path) && [ -z "$backing" ]; }
+}
+audio_devices_valid() { [ -b "$1" ] && [ -b "$2" ]; }
+# The production clock is monotonic. The host test injects a deterministic
+# clock, so Android SELinux/procfs restrictions and host uptime are irrelevant.
+audio_uptime_seconds() {
+ local up rest
+ IFS=' ' read -r up rest 2>/dev/null < /proc/uptime || return 1
+ up=${up%%.*}
+ case "$up" in ''|*[!0-9]*) return 1;; esac
+ printf '%s\n' "$up"
+}
 audio_log_signature() {
- for name in audio-test.txt audio-hardware-test.txt audio-test-status.txt alarm-audio.txt alarm-audio-status.txt; do
-  [ ! -f "$LOG/$name" ] || $BB cksum "$LOG/$name" || return 1
+ local name
+ for name in audio-test.txt audio-hardware-test.txt audio-test-status.txt alarm-audio.txt alarm-audio-status.txt spotify-auth.log; do
+  [ ! -f "$LOG/$name" ] || { [ ! -L "$LOG/$name" ] && $BB cksum "$LOG/$name"; } || return 1
  done
 }
+audio_copy_logs() {
+ local name count=0 dest="$MP/PD10-Logs"
+ audio_disconnected && audio_lun_empty && $BB timeout -s KILL 5 $BB mkdir -p "$dest" || return 1
+ for name in audio-test.txt audio-hardware-test.txt audio-test-status.txt alarm-audio.txt alarm-audio-status.txt spotify-auth.log; do
+  [ -f "$LOG/$name" ] && [ ! -L "$LOG/$name" ] || continue
+  audio_disconnected && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] || return 1
+  # BusyBox on the target: bounded copy plus atomic rename. Never read arbitrary paths.
+  $BB timeout -s KILL 15 $BB sh -c '/bin/busybox head -c 65536 "$1" > "$2.tmp" && /bin/busybox mv -f "$2.tmp" "$2"' pd10 "$LOG/$name" "$dest/$name" || return 1
+  count=$((count+1))
+ done
+ [ "$count" -gt 0 ]
+}
 export_audio_logs() {
- [ "$mounted" = 1 ] && [ "$marked" = 1 ] || return 0
- audio_disconnected || return 0
- local signature
- signature=$(audio_log_signature) || return 0
- [ -n "$signature" ] && [ "$signature" != "$audio_saved_signature" ] || return 0
- local identity disk cid candidate dev ok backing
- identity=$card; disk=${identity%% *}; cid=${identity#* }; candidate=$mounted_dev; dev=/dev/$disk; ok=0
- [ -b "$dev" ] && [ -b "$candidate" ] && [ "$(find_sd /sys)" = "$identity" ] && gate_locked && audio_disconnected || return 0
- # Only called in local-owner branch; additionally require the LUN empty.
- if [ -e "$LUN/file" ]; then backing=$(lun_path) || return 0; [ -z "$backing" ] || return 0; fi
- stop_local || return 1
- if audio_disconnected && [ "$(find_sd /sys)" = "$identity" ] && not_mounted "$disk" &&
+ local signature identity disk cid candidate dev ok=0 reason='write preparation' now
+ [ "$mounted" = 1 ] || { audio_export_status 'WAIT SD NOT MOUNTED'; return 0; }
+ [ "$marked" = 1 ] || { audio_export_status 'WAIT MARKER PD10-LOG.OK / PD10-LOG-CARD'; return 0; }
+ signature=$(audio_log_signature) || { audio_export_status 'WAIT LOG READ FAILED'; return 0; }
+ [ -n "$signature" ] || { audio_export_status 'WAIT NO TEST LOGS IN RAM'; return 0; }
+ [ "$signature" != "$audio_saved_signature" ] || return 0
+ if ! audio_disconnected || ! audio_lun_empty; then
+  audio_export_status 'WAIT USB NOT DISCONNECTED OR LUN NOT EMPTY'; return 0
+ fi
+ # Avoid repeatedly stopping media or retrying failed FAT writes every second.
+ if ! now=$(audio_uptime_seconds); then
+  audio_export_status 'WAIT UPTIME UNAVAILABLE / RAM LOG RETAINED'; return 0
+ fi
+ case "$now" in ''|*[!0-9]*) audio_export_status 'WAIT INVALID UPTIME / RAM LOG RETAINED'; return 0;; esac
+ # Keep the last real failure/status visible during backoff.
+ [ "$now" -ge "$audio_next_attempt" ] || { [ -f "$LOG/sd-audio-export.txt" ] || audio_export_status 'WAIT RETRY BACKOFF'; return 0; }
+ audio_next_attempt=$((now+15))
+ identity=$card; disk=${identity%% *}; cid=${identity#* }; candidate=$mounted_dev; dev=/dev/$disk
+ if ! { audio_devices_valid "$dev" "$candidate" && [ "$(find_sd /sys)" = "$identity" ] && gate_locked; }; then
+  audio_export_status 'WAIT CARD ID OR WRITE GATE'; return 0
+ fi
+ audio_export_status 'SAVING / TEMPORARY EXCLUSIVE RW'
+ # A busy media worker is not authorization to write. Leave the safe RO
+ # mount in place and retry; never force/lazy unmount it for the host.
+ if ! stop_local; then audio_export_status 'WAIT MEDIA STOP OR RO UNMOUNT'; return 0; fi
+ if audio_disconnected && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] && not_mounted "$disk" &&
     [ -w "$CIDPARAM" ] && [ -w "$PARAM" ] &&
     printf '%s' "$cid" > "$CIDPARAM" && [ "$($BB cat "$CIDPARAM")" = "$cid" ] &&
     [ "$(find_sd /sys)" = "$identity" ] &&
     $BB blockdev --setrw "$dev" && $BB blockdev --setrw "$candidate" &&
+    audio_disconnected && audio_lun_empty &&
     printf '1\n' > "$PARAM" && [ "$(find_sd /sys)" = "$identity" ] &&
     { case "$($BB cat "$PARAM")" in Y|1) true;; *) false;; esac; }; then
-  if $BB timeout -s KILL 15 $BB mount -t vfat -o rw,nosuid,nodev,noexec "$candidate" "$MP"; then
+  reason='FAT RW mount failed'
+  if audio_disconnected && audio_lun_empty && $BB timeout -s KILL 15 $BB mount -t vfat -o rw,nosuid,nodev,noexec "$candidate" "$MP"; then
    mounted=1; mounted_dev=$candidate
-   if audio_disconnected && [ "$(find_sd /sys)" = "$identity" ] &&
-      [ "$($BB timeout -s KILL 5 $BB head -c 64 "$MP/PD10-LOG.OK")" = PD10-LOG-CARD ]; then
-    if $BB mkdir -p "$MP/PD10-Logs"; then
-     ok=1
-     for name in audio-test.txt audio-hardware-test.txt audio-test-status.txt alarm-audio.txt alarm-audio-status.txt; do
-      [ -f "$LOG/$name" ] || continue
-      if ! audio_disconnected; then ok=0; break; fi
-      if ! $BB timeout -s KILL 15 $BB sh -c '/bin/busybox head -c 65536 "$1" > "$2.tmp" && /bin/busybox mv -f "$2.tmp" "$2"' pd10 "$LOG/$name" "$MP/PD10-Logs/$name"; then ok=0; break; fi
-     done
-     $BB sync || ok=0
-    fi
-   fi
-   # Do not expose a card to USB if the temporary RW mount cannot close.
-   if ! stop_local; then lock_writes || :; storage_status 'AUDIO LOG UNMOUNT FAILED / USB NOT EXPORTED'; return 1; fi
+   reason='card marker changed, USB reconnected or file copy failed'
+   if audio_disconnected && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] &&
+      [ "$( $BB timeout -s KILL 5 $BB head -c 64 "$MP/PD10-LOG.OK")" = PD10-LOG-CARD ] && audio_copy_logs; then ok=1; fi
+   # Always finish and sync an in-progress transaction, even if a cable was
+   # plugged in. main() cannot attach a LUN until this function has returned.
+   $BB timeout -s KILL 15 $BB sync || { ok=0; reason='sync failed'; }
+   if ! stop_local; then lock_writes || :; audio_export_status 'ERROR RW UNMOUNT / USB NOT EXPORTED'; return 1; fi
   elif ! not_mounted "$disk"; then
-   lock_writes || :; storage_status 'AUDIO LOG MOUNT STATE UNCERTAIN / USB NOT EXPORTED'; return 1
+   lock_writes || :; audio_export_status 'ERROR MOUNT STATE UNCERTAIN / USB NOT EXPORTED'; return 1
   fi
  fi
+ # Close the write gate on every path after it could have been enabled.
  if [ "$(find_sd /sys)" = "$identity" ]; then
-  $BB timeout -s KILL 15 $BB blockdev --flushbufs "$dev" || ok=0
-  lock_writes && $BB blockdev --setro "$candidate" && $BB blockdev --setro "$dev" || return 1
- else lock_writes || return 1; return 0; fi
- if [ "$ok" = 1 ]; then audio_saved_signature=$signature; msg 'AUDIO LOG: saved to SD/PD10-Logs'; else msg 'AUDIO LOG: SD write failed; RAM log retained'; fi
- mount_local "$identity" || return 1
+  $BB timeout -s KILL 15 $BB blockdev --flushbufs "$dev" || { ok=0; reason='flush failed'; }
+  if ! { lock_writes && $BB blockdev --setro "$candidate" && $BB blockdev --setro "$dev"; }; then
+   audio_export_status 'ERROR WRITE GATE OR RO RESTORE / USB NOT EXPORTED'; return 1
+  fi
+ else lock_writes || return 1; audio_export_status 'CARD CHANGED / RAM LOG RETAINED'; return 0; fi
+ if [ "$ok" = 1 ]; then audio_saved_signature=$signature; audio_export_status 'SAVED SD/PD10-Logs'; else audio_export_status "RETRY $reason / RAM LOG RETAINED"; fi
+ # A reconnected PC takes priority on the next iteration. Do not remount
+ # local media in that case, and never attach while the RW mount is open.
+ if audio_disconnected; then
+  mount_local "$identity" || { audio_export_status 'RETRY RO REMOUNT FAILED'; return 0; }
+ fi
+ return 0
 }
 
 start_local() {
@@ -330,6 +383,7 @@ main() {
  # This worker alone controls the SD LUN backing file and local mounts.
  # Lack of SD must never prevent CDC ACM from being registered.
  storage_status 'WAITING FOR SD'
+ audio_export_status 'READY / waiting for disconnected SD and test logs'
  while ! lock_writes; do
   storage_status 'SD GATE WAIT / NO EXPORT'
   $BB sleep 3
@@ -366,7 +420,7 @@ main() {
   if [ "$id" != "$card" ]; then
    stop_local || { $BB sleep 2; continue; }
    lock_writes || return 1
-   card=$id; marked=0; boot_log_attempted=0; audio_saved_signature=''; tried=''; local_after_eject=0; attached_confirmed=0
+   card=$id; marked=0; boot_log_attempted=0; audio_saved_signature=''; audio_next_attempt=0; tried=''; local_after_eject=0; attached_confirmed=0
    $BB rm -f "$SLIDES/current.ppm" "$SLIDES/pending.ppm"
   fi
   [ -n "$card" ] || { storage_status 'NO SD CARD'; audio_status 'No SD card'; photo_status 'No SD card'; $BB sleep 2; continue; }
