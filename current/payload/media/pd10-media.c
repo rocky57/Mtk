@@ -169,20 +169,34 @@ static int tone(unsigned seconds,int ramp){
  if(rc){ioctl(fd,SNDRV_PCM_IOCTL_DROP);}else printf("Tone submitted frames=%llu (not audible-output verification)\n",(unsigned long long)sink.frames);
  close(fd);return rc;
 }
+/* Keep the alarm's PCM ownership across repeated tracks. A missing or corrupt
+ * cached file falls back to the built-in tone, while STOP never starts a tone.
+ * A missing PCM cannot be repaired by reopening it through the tone path. */
+static int alarm_mp3(const char *path){
+ while(!stopped){
+  int rc=play(path,0);
+  if(stopped||rc==130)return 130;
+  if(rc==0)continue;
+  if(rc==4)return rc;
+  return tone(0,1);
+ }
+ return 130;
+}
 int main(int argc,char **argv){struct sigaction sa={.sa_handler=stop};sigemptyset(&sa.sa_mask);sigaction(SIGTERM,&sa,NULL);sigaction(SIGINT,&sa,NULL);
  if(argc==4&&!strcmp(argv[1],"jpeg"))return jpg(argv[2],argv[3]);
  if(argc==4&&!strcmp(argv[1],"photo"))return photo_decode(argv[2],argv[3]);
  if(argc==3&&!strcmp(argv[1],"mp3-test"))return play(argv[2],1);
  /* All real PCM clients share the same kernel-released advisory lock.
   * Image decoding and MP3 decode-only tests never take this lock. */
- int alarm_cmd=argc==2&&!strcmp(argv[1],"alarm-tone");
+ int alarm_mp3_cmd=argc==3&&!strcmp(argv[1],"alarm-mp3");
+ int alarm_cmd=(argc==2&&!strcmp(argv[1],"alarm-tone"))||alarm_mp3_cmd;
  int test_cmd=argc==2&&!strcmp(argv[1],"test-tone");
  int play_cmd=argc==3&&!strcmp(argv[1],"mp3-play");
  if(alarm_cmd||test_cmd||play_cmd){
   pcm_preemptible=!alarm_cmd;
   int lockfd=pcm_owner_acquire("/run/pd10/pcm-owner.lock","/run/pd10/alarm-pcm-priority",alarm_cmd);
   if(lockfd<0)return 75;
-  int rc=alarm_cmd?tone(0,1):test_cmd?tone(3,0):play(argv[2],0);
+  int rc=alarm_mp3_cmd?alarm_mp3(argv[2]):alarm_cmd?tone(0,1):test_cmd?tone(3,0):play(argv[2],0);
   close(lockfd);return rc;
  }
  return 2;

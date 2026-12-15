@@ -32,6 +32,9 @@ jobs:
     env:
       MTK_CI_ROOT: /home/runner/.cache/mtk-pd10-ci
       JOBS: '4'
+      # Same source driver and conditional PCM ELF checks as the eMMC build;
+      # audible hardware playback remains unverified.
+      PD10_AUDIO_NATIVE: source
       PD10_BT_ENABLE: ${{ inputs.bluetooth && '1' || '0' }}
       PD10_IMAGE_MODE: recovery
       PD10_RECOVERY_PROFILE: ${{ inputs.profile || 'current' }}
@@ -151,6 +154,7 @@ jobs:
             /home/runner/.cache/mtk-pd10-ci/recovery-artifact/SHA256SUMS
             /home/runner/.cache/mtk-pd10-ci/recovery-artifact/INSTALL-PL.txt
             /home/runner/.cache/mtk-pd10-ci/recovery-artifact/image-size-report.txt
+            /home/runner/.cache/mtk-pd10-ci/recovery-artifact/audio-arm-build.txt
           if-no-files-found: error
           retention-days: 7
       - name: Upload build logs even on failure

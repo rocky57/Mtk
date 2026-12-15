@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 root=${MTK_CI_ROOT:-$HOME/.cache/mtk-pd10-ci}
 work="$root/base/work"; mkdir -p "$root/logs"
-export JOBS=${JOBS:-$(nproc)} PD10_AUDIO_NATIVE=${PD10_AUDIO_NATIVE:-auto}
+export JOBS=${JOBS:-$(nproc)} PD10_AUDIO_NATIVE=${PD10_AUDIO_NATIVE:-source}
 [[ -s "$root/base/READY" ]]
 # Standard wrapper: same in-container /work paths and isolated Kbuild cache.
 bash "$root/scripts/Patch-PD10-v32.6-unified-Manjaro.sh" "$work" 2>&1 | tee "$root/logs/v32.6-build.log"

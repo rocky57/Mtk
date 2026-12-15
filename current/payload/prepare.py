@@ -32,6 +32,12 @@ def prepare(w,network=False,native_audio=False,native_wlan=False):
  result+=f'file /bin/pd10-driver-status.sh {target}/gpu/pd10-driver-status.sh 0755 0 0\n'
  if native_audio:
   result+=f'file /lib/pd10/pd10-audio-native.ko {target}/module/pd10-audio-native.ko 0644 0 0\n'
+  for d in ('/usr','/usr/bin'):
+   existing=[line.split() for line in result.splitlines() if len(line.split())>1 and line.split()[1]==d]
+   require(not existing or len(existing)==1 and existing[0][0]=='dir','Unexpected audio control parent '+d)
+   if not existing:result+=f'dir {d} 0755 0 0\n'
+  require(not any(len(line.split())>1 and line.split()[1]=='/usr/bin/pd10-audio-control' for line in result.splitlines()),'Duplicate audio control client')
+  result+=f'file /usr/bin/pd10-audio-control {target}/pd10-audio-control 0755 0 0\n'
  if native_wlan:
   result+=f'file /bin/pd10-wmt {target}/pd10-wmt 0755 0 0\n'
   require(network,'Native WLAN requires userspace stack')

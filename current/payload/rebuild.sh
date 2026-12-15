@@ -12,20 +12,27 @@ runtime_revision=$(<"$p/runtime-version")
 [[ "$runtime_revision" =~ ^v[0-9]+\.[0-9]+$ ]] || { echo 'Invalid runtime-version source' >&2; exit 2; }
 jobs=${JOBS:-4}; [[ $jobs =~ ^[1-9][0-9]*$ ]]
 export PD10_WLAN_STACK=1
-audio_mode=${PD10_AUDIO_NATIVE:-auto}
+audio_mode=${PD10_AUDIO_NATIVE:-source}
 case "$audio_mode" in
- auto)
-  if python3 "$p/native/resolve-audio.py" /work "$p"; then
-   export PD10_AUDIO_NATIVE=1
-  else
-   export PD10_AUDIO_NATIVE=0
-  fi
+ auto|source|live|0)
+  audio_args=(--select "$audio_mode")
+  [[ -z ${PD10_STOCK_AUDIO:-} ]] || audio_args+=(--capture "$PD10_STOCK_AUDIO")
+  PD10_AUDIO_NATIVE=$(python3 "$p/native/resolve-audio.py" /work "$p" "${audio_args[@]}")
+  export PD10_AUDIO_NATIVE
   ;;
- 0|1) export PD10_AUDIO_NATIVE=$audio_mode ;;
- *) echo 'PD10_AUDIO_NATIVE must be auto, 0, or 1' >&2; exit 2;;
+ 1)
+  PD10_AUDIO_NATIVE=1
+  if [[ -n ${PD10_STOCK_AUDIO:-} ]]; then PD10_AUDIO_NATIVE=$(python3 "$p/native/resolve-audio.py" /work "$p" --select live --capture "$PD10_STOCK_AUDIO"); fi
+  export PD10_AUDIO_NATIVE ;;
+ *) echo 'PD10_AUDIO_NATIVE must be source, auto, live, 0, or 1' >&2; exit 2;;
 esac
+audio_profile_kind=$(python3 "$p/native/resolve-audio.py" /work "$p" --describe)
+audio_pcm_ready=$(python3 "$p/native/resolve-audio.py" /work "$p" --pcm-ready)
 if [[ "$PD10_AUDIO_NATIVE" == 0 ]]; then
- echo 'WARNING: native audio is disabled (no verified active stock profile or explicit opt-out); offline audible alarm is NOT guaranteed.' >&2
+ [[ "$audio_profile_kind" == DIAGNOSTIC_ONLY ]]
+ echo 'WARNING: native audio is disabled; offline audible alarm is NOT guaranteed.' >&2
+else
+ [[ "$audio_profile_kind" == SOURCE_DERIVED_UNVERIFIED || "$audio_profile_kind" == LIVE_CAPTURE_VALIDATED_OUTPUT_UNVERIFIED ]]
 fi
 export PD10_WLAN_NATIVE=1
 export PD10_AUDIO_RATE=48000
@@ -77,7 +84,7 @@ if [[ -s /work/out-v30.24-unified/SHA256SUMS ]]; then (cd /work/out-v30.24-unifi
 # Hotfix: verify and link media before modifying the kernel config/rootfs.
 source "$p/cache/common.sh"
 pd10_cached_binary "$p/pd10-media" "$PD10_CACHE_KEY|$PD10_AUDIO_NATIVE|$PD10_AUDIO_RATE" "$p/build-media.sh" "$p/media/pd10-media.c" "$p/media/"*.h -- bash "$p/build-media.sh" "$p/media/pd10-media.c" "$p/pd10-media"
-pd10_cached_binary "$p/nano-net" "$PD10_CACHE_KEY" "$p/build-nanonet.sh" "$p/nanonet/nano-net.c" "$p/nanonet/tls.h" -- bash "$p/build-nanonet.sh" "$p/nano-net"
+pd10_cached_binary "$p/nano-net" "$PD10_CACHE_KEY" "$p/build-nanonet.sh" "$p/nanonet/nano-net.c" "$p/nanonet/"*.h -- bash "$p/build-nanonet.sh" "$p/nano-net"
 stage=$(mktemp -d /work/.unified-out-XXXXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
 # This path is fixed within the container; cached Kbuild command files remain valid.
@@ -177,7 +184,48 @@ pd10_cached_binary "$p/nano-home" "$PD10_CACHE_KEY" "$p/home/"*.c "$p/home/"*.h 
 arm-linux-gnueabihf-readelf -h "$p/nano-home" | grep -Eq 'Machine:.*ARM'
 if arm-linux-gnueabihf-readelf -l "$p/nano-home" | grep -q INTERP; then echo 'Renderer not static' >&2; exit 1; fi
 python3 "$p/gen-fw.py"
+if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then
+ pd10_cached_binary "$p/pd10-audio-control" "$PD10_CACHE_KEY" "$p/native/pd10-audio-control.c" -- arm-linux-gnueabihf-gcc -static -Os -s -std=c11 -Wall -Wextra -Werror "$p/native/pd10-audio-control.c" -o "$p/pd10-audio-control"
+ arm-linux-gnueabihf-readelf -h "$p/pd10-audio-control" | grep -Eq 'Machine:.*ARM'
+ if arm-linux-gnueabihf-readelf -l "$p/pd10-audio-control" | grep -q INTERP; then echo 'Audio control client not static' >&2; exit 1; fi
+fi
 make -C linux -j"$jobs" M="$p/module" modules
+audio_build_report="$p/native/audio-arm-build.txt"
+{
+ printf 'AUDIO_PROFILE_KIND=%s\nAUDIO_NATIVE=%s\nAUDIO_PCM_ROUTE_READY=%s\nAUDIO_HARDWARE_OUTPUT=UNVERIFIED\n' "$audio_profile_kind" "$PD10_AUDIO_NATIVE" "$audio_pcm_ready"
+ kernel_release=$(make -s -C linux kernelrelease)
+ [[ "$kernel_release" =~ ^5\.19([.-]|$) ]]
+ printf 'KERNEL_RELEASE=%s\n' "$kernel_release"
+} > "$audio_build_report"
+if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then
+ # READY=0 compiles only the stub and cannot satisfy this gate. Inspect the
+ # actual ARM ELF built for the kernel, not just a header or host mock.
+ arm-linux-gnueabihf-readelf -h "$p/module/pd10-audio-native.ko" | grep -Eq 'Machine:.*ARM'
+ audio_symbols=$(arm-linux-gnueabihf-nm -u "$p/module/pd10-audio-native.ko")
+ for symbol in snd_devm_card_new snd_card_register snd_ctl_new1 snd_ctl_add; do
+  grep -Eq "[[:space:]]U[[:space:]]+$symbol$" <<< "$audio_symbols" || { echo "Missing active ALSA branch: $symbol" >&2; exit 1; }
+ done
+ printf 'ARM_ACTIVE_CONTROL_BRANCH=PASS\n' >> "$audio_build_report"
+ if [[ "$audio_pcm_ready" == 1 ]]; then
+  for symbol in snd_pcm_new snd_pcm_set_ops snd_pcm_period_elapsed; do
+   grep -Eq "[[:space:]]U[[:space:]]+$symbol$" <<< "$audio_symbols" || { echo "Missing active PCM branch: $symbol" >&2; exit 1; }
+  done
+  printf 'ARM_ACTIVE_PCM_BRANCH=PASS\nARM_GATE_SCOPE=ALSA_CONTROL_AND_PCM\n' >> "$audio_build_report"
+ else
+  printf 'ARM_ACTIVE_PCM_BRANCH=NOT_IMPLEMENTED\nARM_GATE_SCOPE=ALSA_CONTROL_AND_TONE_ONLY\n' >> "$audio_build_report"
+  echo 'SOURCE_PCM_READY=0: this artifact has no active PCM endpoint; the ARM gate validates compilation of controls and the test path, not normal PCM playback.' >> "$audio_build_report"
+ fi
+ (cd "$p/module"; sha256sum pd10-audio-native.c pd10-audio-native.ko pd10-audio-profile.h) >> "$audio_build_report"
+ (cd "$p"; sha256sum native/pd10-audio-control.c pd10-audio-control) >> "$audio_build_report"
+ if [[ "$audio_profile_kind" == SOURCE_DERIVED_UNVERIFIED ]]; then
+  arm-linux-gnueabihf-readelf -p .modinfo "$p/module/pd10-audio-native.ko" | grep -Fq 'audio_profile=SOURCE_DERIVED_UNVERIFIED'
+  (cd "$p/module"; sha256sum pd10-audio-source-profile.h) >> "$audio_build_report"
+ else
+  (cd "$p/module"; sha256sum pd10-audio-profile-regs.h) >> "$audio_build_report"
+ fi
+else
+ printf 'ARM_ACTIVE_CONTROL_BRANCH=NOT_SELECTED\nARM_ACTIVE_PCM_BRANCH=NOT_SELECTED\nARM_GATE_SCOPE=DIAGNOSTIC_STUB_ONLY\n' >> "$audio_build_report"
+fi
 python3 - "$p" <<'PY_CHECK'
 import sys
 from pathlib import Path
@@ -242,6 +290,7 @@ python3 "$p/image/verify-zimage.py" /work/linux "$bootstrap"
 source "$p/image/recovery.sh"
 report="$p/image-size-report.txt"
 printf 'RUNTIME_REVISION=%s\nIMAGE_MODE=%s\nAUDIO_NATIVE=%s\n' "$runtime_revision" "$image_mode" "$PD10_AUDIO_NATIVE" > "$report"
+printf 'AUDIO_PROFILE_KIND=%s\nAUDIO_PCM_ROUTE_READY=%s\nAUDIO_HARDWARE_OUTPUT=UNVERIFIED\n' "$audio_profile_kind" "$audio_pcm_ready" >> "$report"
 printf 'NANO_NET_ELF_BYTES=%s\nNANO_NET_XZ_ESTIMATE=%s\nCA_BUNDLE_BYTES=%s\n' "$(stat -c %s "$p/nano-net")" "$(xz -1c "$p/nano-net" | wc -c)" "$(stat -c %s /etc/ssl/certs/ca-certificates.crt)" | tee -a "$report"
 output="$stage/boot-pd10-nano-v32.6-EXPERIMENTAL.img"
 if [[ "$image_mode" == recovery ]]; then output="$stage/recovery-pd10-nano-v32.6-home-EXPERIMENTAL.img"; fi
@@ -316,9 +365,10 @@ if [[ "$image_mode" == recovery ]]; then
  mkdir "$stage/recovery-release"
  mv "$output" "$stage/recovery-release/"
  cp "$report" "$stage/recovery-release/image-size-report.txt"
+ cp "$audio_build_report" "$stage/recovery-release/"
  cp linux/.config "$stage/recovery-release/kernel.config"
  cp "$p/image/INSTALL-RECOVERY-PL.txt" "$stage/recovery-release/INSTALL-PL.txt"
- (cd "$stage/recovery-release"; sha256sum *.img image-size-report.txt kernel.config INSTALL-PL.txt > SHA256SUMS; sha256sum -c SHA256SUMS)
+ (cd "$stage/recovery-release"; sha256sum *.img image-size-report.txt audio-arm-build.txt kernel.config INSTALL-PL.txt > SHA256SUMS; sha256sum -c SHA256SUMS)
  dest=/work/out-v32.6-recovery
  cmp /work/.pd10-v32-baseline.config "$base/kernel.config"
  (cd "$base"; sha256sum -c SHA256SUMS >/dev/null)
@@ -344,7 +394,12 @@ fi
 cp "$p/CHANGES-v30.22.txt" "$p/CHANGES-v30.23.txt" "$p/CHANGES-v31.2.3.txt" "$p/CHANGES-v31.2.4.txt" "$p/CHANGES-v31.2.5.txt" "$p/CHANGES-v31.2.6.txt" "$p/CHANGES-v31.2.7.txt" "$p/PD10-PORT-STATUS.txt" "$stage/"
 cp "$p/native/MT6620-SOURCE-REVISION" "$p/native/wlan-src/PD10-PORT-CHANGES.txt" "$p/native/wlan-src/pd10-symbols.txt" "$stage/"
 if [[ "$PD10_WLAN_NATIVE" == 1 ]]; then cp "$p/native/wlan_mt6620.ko" "$stage/"; fi
-if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then cp "$p/module/"pd10-audio-profile*.h "$stage/"; fi
+cp "$audio_build_report" "$stage/"
+if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then
+ cp "$p/pd10-audio-control" "$stage/"
+ cp "$p/module/"pd10-audio-profile*.h "$stage/"
+ if [[ "$audio_profile_kind" == SOURCE_DERIVED_UNVERIFIED ]]; then cp "$p/module/pd10-audio-source-profile.h" "$stage/"; fi
+fi
 # Preserve original extracted firmware alongside the module containing WIFI_RAM_CODE.
 # No legacy kernel modules are loaded.
 (cd "$p/stock-firmware"; sha256sum -c SHA256SUMS)
@@ -376,16 +431,21 @@ if [[ -s /work/out-v30.24-unified/SHA256SUMS ]]; then (cd /work/out-v30.24-unifi
  printf 'WMT UART=%s; eMMC SDR 4/8 bit=%s; continuous BT HCI=%s; legacy one-shot BT=%s\n' "${PD10_WMT_UART:-0}" "${PD10_EMMC_WIDE:-0}" "${PD10_BT_ENABLE:-0}" "${PD10_WMT_BT_TEST:-0}"
  printf 'SDIO basic DMA=%s; eMMC basic DMA=%s; BMA250 active sampling=%s\n' "${PD10_MSDC_DMA:-0}" "${PD10_EMMC_DMA:-0}" "${PD10_BMA_ACTIVE:-0}"
  printf 'USB speed=%s; native audio=%s (%s Hz); WLAN stack=%s; built native driver=%s\n' "$usb_speed" "$PD10_AUDIO_NATIVE" "$PD10_AUDIO_RATE" "$PD10_WLAN_STACK" "$PD10_WLAN_NATIVE"
+ printf 'AUDIO_PROFILE_KIND=%s\nAUDIO_PCM_ROUTE_READY=%s\nAUDIO_HARDWARE_OUTPUT=UNVERIFIED\n' "$audio_profile_kind" "$audio_pcm_ready"
  echo 'Native MT6620 STA is built against this kernel. Continuous WMT/STP and optional HCI transport require hardware verification; no Wi-Fi association or Bluetooth pairing is claimed.'
  echo 'G2D is 2D only. SGX531 kernel/userspace 3D port remains incomplete.'
- if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then
+ if [[ "$audio_profile_kind" == SOURCE_DERIVED_UNVERIFIED ]]; then
+  echo 'Source-derived analog sequence and explicit speaker test compiled into native ALSA driver; no live capture used. Audible output remains unverified.'
+  if [[ "$audio_pcm_ready" == 1 ]]; then echo 'Source-derived DL1 PCM route compiled and enabled as an unverified hardware candidate; ARM compilation does not confirm audible playback.'; fi
+  if [[ "$audio_pcm_ready" == 0 ]]; then echo 'Normal DL1 PCM route is not implemented by this source profile; music/alarm playback is not enabled by the internal test generator.'; fi
+ elif [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then
   echo 'Native audio profile reused or validated from active stock PCM; hardware output unverified.'
  else
   echo 'Native PCM playback unavailable: no verified active stock profile; diagnostic audio driver only.'
  fi
  arm-linux-gnueabihf-gcc --version | head -n1
 } > "$stage/build-report.txt"
-(cd "$stage"; sha256sum *.img *.dtb *.dts *.ko zImage kernel.config README-PL.txt STOCK-EVIDENCE.txt *.sh Prepare-PD10-photos.py nano-home pd10-media pd10-wmt nano-net build-report.txt CHANGES-v30.22.txt CHANGES-v30.23.txt CHANGES-v31.2.3.txt CHANGES-v31.2.4.txt CHANGES-v31.2.5.txt CHANGES-v31.2.6.txt CHANGES-v31.2.7.txt CHANGES-v32.0.txt CHANGES-v32.1.txt CHANGES-v32.2.txt CHANGES-v32.3.txt CHANGES-v32.6.txt INSTALL-PL.txt system-rootfs.cpio system-id.txt image-size-report.txt PD10-PORT-STATUS.txt MT6620-SOURCE-REVISION PD10-PORT-CHANGES.txt pd10-symbols.txt firmware-mt6620/* > SHA256SUMS; if [[ -d network ]]; then sha256sum network/* >> SHA256SUMS; fi; if [[ -f pd10-audio-profile.h ]]; then sha256sum pd10-audio-profile*.h >> SHA256SUMS; fi; sha256sum -c SHA256SUMS)
+(cd "$stage"; sha256sum *.img *.dtb *.dts *.ko zImage kernel.config README-PL.txt STOCK-EVIDENCE.txt *.sh Prepare-PD10-photos.py nano-home pd10-media pd10-wmt nano-net build-report.txt audio-arm-build.txt CHANGES-v30.22.txt CHANGES-v30.23.txt CHANGES-v31.2.3.txt CHANGES-v31.2.4.txt CHANGES-v31.2.5.txt CHANGES-v31.2.6.txt CHANGES-v31.2.7.txt CHANGES-v32.0.txt CHANGES-v32.1.txt CHANGES-v32.2.txt CHANGES-v32.3.txt CHANGES-v32.6.txt INSTALL-PL.txt system-rootfs.cpio system-id.txt image-size-report.txt PD10-PORT-STATUS.txt MT6620-SOURCE-REVISION PD10-PORT-CHANGES.txt pd10-symbols.txt firmware-mt6620/* > SHA256SUMS; if [[ -d network ]]; then sha256sum network/* >> SHA256SUMS; fi; if [[ -f pd10-audio-profile.h ]]; then sha256sum pd10-audio-profile*.h >> SHA256SUMS; fi; if [[ -f pd10-audio-source-profile.h ]]; then sha256sum pd10-audio-source-profile.h >> SHA256SUMS; fi; if [[ -f pd10-audio-control ]]; then sha256sum pd10-audio-control >> SHA256SUMS; fi; sha256sum -c SHA256SUMS)
 dest=/work/out-v32.6-candidate
 if [[ -e "$dest" ]]; then mv "$dest" "$(mktemp -d /work/.unified-previous-XXXXXXXX)/out-v32.6-candidate"; fi
 mv "$stage" "$dest"

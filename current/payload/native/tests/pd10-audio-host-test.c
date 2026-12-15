@@ -1,0 +1,453 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* Include the production translation unit: every tested audio operation below
+ * executes the implementation shipped in the kernel, with only external APIs
+ * replaced by deterministic test doubles. */
+#include "pd10-audio-native.c"
+#include "pd10-spk-policy.h"
+
+static struct platform_device test_device;
+static struct snd_pcm_runtime test_runtime;
+static struct snd_pcm_substream test_stream;
+
+static void reset_host(void)
+{
+ assert(!host_spin_depth && !host_mutex_depth);
+ host_release_managed();
+ memset(host_afe,0,sizeof(host_afe));memset(host_abb,0,sizeof(host_abb));
+ memset(host_pmic,0,sizeof(host_pmic));memset(host_dma,0xa5,sizeof(host_dma));
+ memset(&test_device,0,sizeof(test_device));memset(&test_runtime,0,sizeof(test_runtime));
+ memset(&test_stream,0,sizeof(test_stream));memset(&host_pcm,0,sizeof(host_pcm));
+ host_pll=host_larb=0;host_bad_mmio=NULL;host_bad_mmio_mask=0;host_bad_mmio_at=0;host_move_on_sleep=false;
+ host_mmio_count=host_pmic_count=0;host_i2c_calls=0;host_i2c_fail_at=host_i2c_short_at=0;
+ host_i2c_fail_reg=host_i2c_bad_read_reg=-1;host_i2c_bad_read_after=0;
+ host_clocks_enabled=host_dma_allocated=host_dma_frees=0;host_dma_addr=0x1800000;
+ host_constraint_fail=0;host_fail_stage=HOST_FAIL_NONE;host_control_count=0;
+ host_require_pcm_before_amp=host_afe_enable_seen=host_afe_enable_readback=false;
+ host_afe_enable_ns=0;host_expected_dma_base=host_expected_dma_end=0;
+ host_elapsed=host_xruns=0;host_ns=0;jiffies=0;
+ test_device.dev.of_node=&host_node;
+ test_runtime.channels=2;test_runtime.rate=PD10_AUDIO_RATE;
+ test_runtime.period_size=512;test_runtime.buffer_size=2048;
+ test_stream.runtime=&test_runtime;
+}
+static struct audio *fixture(void)
+{
+ reset_host();assert(probe(&test_device)==0);assert(host_card && host_dma_allocated==1);
+ struct audio *a=host_card->private_data;
+ test_stream.private_data=a;return a;
+}
+static int prepare_pcm_checked(void)
+{
+ struct audio *a=test_stream.private_data;
+ host_require_pcm_before_amp=true;host_expected_dma_base=(u32)a->dma;
+ host_expected_dma_end=(u32)a->dma+test_runtime.dma_bytes-1;
+ int rc=pcm_prepare(&test_stream);
+ host_require_pcm_before_amp=false;return rc;
+}
+static struct audio *prepared(void)
+{
+ struct audio *a=fixture();struct snd_pcm_hw_params p={.bytes=8192};
+ assert(pcm_open(&test_stream)==0);assert(pcm_hw_params(&test_stream,&p)==0);
+ assert(prepare_pcm_checked()==0);return a;
+}
+static void test_close_path(struct audio *a)
+{
+ mutex_lock(&a->path_lock);close_path(a);mutex_unlock(&a->path_lock);
+}
+static void assert_speaker_masks(void)
+{
+ for(size_t i=0;i<host_pmic_count;i++)
+  assert(pd10_spk_update_ok(host_pmic_log[i].reg,host_pmic_log[i].old,host_pmic_log[i].value));
+}
+static void test_pmic(void)
+{
+ struct audio *a=fixture();host_pmic[0x46]=0xa4;
+ assert(pmic_update(a,0x46,1,1)==0 && host_pmic[0x46]==0xa5);
+ assert_speaker_masks();
+ host_i2c_short_at=host_i2c_calls+1;
+ assert(pmic_update(a,0x46,1,0)==-EIO && host_pmic[0x46]==0xa5);
+ host_i2c_fail_at=host_i2c_calls+1;
+ assert(pmic_update(a,0x46,1,0)==-EREMOTEIO);
+ host_i2c_bad_read_reg=0x46;host_i2c_bad_read_after=host_i2c_calls+3;
+ assert(pmic_update(a,0x46,1,0)==-EIO);
+ puts("PASS: production PMIC masked RMW, short transfer/error propagation and readback failure");
+}
+static void test_amp(void)
+{
+ struct audio *a=fixture();host_pmic[0x46]=0xa9;host_pmic[0x4c]=0xa9;
+ assert(amp_off(a)==0);
+ assert((host_pmic[0x46]&1)==0 && (host_pmic[0x4c]&1)==0 && (host_pmic[0x15]&2));
+ size_t l=SIZE_MAX,r=SIZE_MAX,g=SIZE_MAX;
+ for(size_t i=0;i<host_pmic_count;i++){
+  if(host_pmic_log[i].reg==0x46)l=i;
+  if(host_pmic_log[i].reg==0x4c)r=i;
+  if(host_pmic_log[i].reg==0x15)g=i;
+ }
+ assert(l<g && r<g);assert_speaker_masks();
+ a=fixture();host_pmic[0x46]=host_pmic[0x4c]=1;host_i2c_fail_reg=0x46;
+ assert(amp_off(a)<0 && a->fault && !(host_pmic[0x15]&2));
+ assert(!(host_pmic[0x4c]&1)); /* Best effort still disables the other channel. */
+ a=fixture();assert(amp_on(a)==0);assert(a->amp_on);
+ int n=host_i2c_calls;assert_speaker_masks();assert(amp_off(a)==0 && !a->amp_on);
+ for(int fail=1;fail<=n;fail++){
+  a=fixture();host_i2c_fail_at=fail;
+  assert(amp_on(a)<0);
+  assert(!(host_pmic[0x46]&1) && !(host_pmic[0x4c]&1));
+  assert_speaker_masks();
+ }
+ puts("PASS: production amplifier order, register allowlist and every I2C failure point during enable");
+}
+static void test_pcm_parameters(void)
+{
+ struct audio *a=fixture();struct snd_pcm_hw_params p;
+ host_afe[DAC0/4]=4;assert(pcm_open(&test_stream)==-EBUSY);
+ host_afe[DAC0/4]=0;host_afe[IRQ_CON/4]=1;assert(pcm_open(&test_stream)==-EBUSY);
+ host_afe[IRQ_CON/4]=0;host_constraint_fail=-EINVAL;
+ assert(pcm_open(&test_stream)==-EINVAL && !a->stream);
+ host_constraint_fail=0;assert(pcm_open(&test_stream)==0);
+ for(size_t i=0;i<3;i++){
+  const size_t bad[]={0,MAX_BYTES+32,4097};p.bytes=bad[i];
+  assert(pcm_hw_params(&test_stream,&p)<0 && !test_runtime.dma_area);
+ }
+ p.bytes=8192;assert(pcm_hw_params(&test_stream,&p)==0);
+ assert(test_runtime.dma_area==host_dma && test_runtime.dma_bytes==8192);
+ assert(pcm_hw_free(&test_stream)==0 && !test_runtime.dma_area);
+ assert(pcm_close(&test_stream)==0 && !a->stream);
+ puts("PASS: production PCM ownership checks, constraint errors and coherent runtime buffer attachment");
+}
+static void test_prepare(void)
+{
+ struct audio *a=prepared();
+ assert(a->saved && a->profile_on && a->amp_on && !a->running);
+ assert(host_afe[DL1_BASE/4]==(u32)a->dma && host_afe[DL1_END/4]==(u32)a->dma+8191);
+ for(size_t i=0;i<8192;i++)assert(host_dma[i]==0);
+ assert_speaker_masks();
+ test_close_path(a);assert(!a->running && !a->amp_on && !a->saved && !a->profile_on);
+ assert(host_afe[DL1_BASE/4]==0 && host_afe[DL1_END/4]==0);
+
+ a=fixture();struct snd_pcm_hw_params p={.bytes=8192};
+ assert(pcm_open(&test_stream)==0 && pcm_hw_params(&test_stream,&p)==0);
+ host_bad_mmio=&host_afe[DL1_BASE/4];host_bad_mmio_mask=~0U;
+ assert(prepare_pcm_checked()<0);
+ assert(!a->amp_on && !a->running && !(host_pmic[0x46]&1) && !(host_pmic[0x4c]&1));
+ assert(!a->saved && !a->profile_on);
+ a=fixture();assert(pcm_open(&test_stream)==0 && pcm_hw_params(&test_stream,&p)==0);
+ host_bad_mmio=&host_afe[DAC0/4];host_bad_mmio_mask=BIT(0);
+ assert(prepare_pcm_checked()==-EIO);
+ assert(!a->amp_on && !a->running && !a->saved && !a->profile_on);
+ assert(!(host_pmic[0x46]&1) && !(host_pmic[0x4c]&1));
+ puts("PASS: production prepare/rollback, DMA and AFE readback before amp enable, 150us settling with DL1 still off");
+}
+static void test_start_stop(void)
+{
+ struct audio *a=prepared();int calls=host_i2c_calls;
+ assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0 && a->running);
+ assert(host_i2c_calls==calls && a->poll.work.pending);
+ host_afe[DAC0/4]|=BIT(9);
+ assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_STOP)==0 && !a->running);
+ assert(host_afe[DAC0/4]==BIT(9) && host_i2c_calls==calls);
+ assert(a->amp_stop_work.pending);
+ assert(ops.sync_stop);assert(ops.sync_stop(&test_stream)==0);
+ assert(!a->poll.work.pending && !a->amp_stop_work.pending && !a->amp_on);
+ host_afe[DAC0/4]=0;
+ assert(prepare_pcm_checked()==0 && a->amp_on);
+ assert(!a->amp_stop_work.pending);
+
+ a=prepared();host_bad_mmio=&host_afe[DAC0/4];host_bad_mmio_mask=DL1_ENABLE;
+ assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)<0 && !a->running);
+ assert(!a->poll.work.pending);
+ puts("PASS: production atomic trigger, deferred amplifier stop, sync_stop/reprepare and failed START");
+}
+static void tick_cursor(struct audio *a,u32 pos,unsigned long us)
+{
+ host_advance_us(us);host_afe[DL1_CUR/4]=(u32)a->dma+pos;
+ host_run_work(&a->poll.work);
+}
+static void test_periods(void)
+{
+ struct audio *a=prepared();assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
+ tick_cursor(a,2048,12000);assert(host_elapsed==1 && !host_xruns);
+ tick_cursor(a,6144,21000);assert(host_elapsed==2 && !host_xruns);
+ /* Two periods in one poll result in one ALSA notification, as documented
+  * in Linux v5.19 snd_pcm_period_elapsed_under_stream_lock(). */
+ tick_cursor(a,1024,16000);assert(host_elapsed==3 && !host_xruns);
+ assert(pcm_pointer(&test_stream)==256);
+ for(int n=0;n<16 && a->running;n++)tick_cursor(a,1024,10000);
+ assert(!a->running && host_xruns==1 && a->amp_stop_work.pending);
+ host_run_work(&a->amp_stop_work);assert(!a->amp_on);
+ puts("PASS: production DMA cursor wrap, one notification for multiple periods, stalled-DMA XRUN and mute");
+
+ a=prepared();assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
+ tick_cursor(a,2048,50000); /* More than one full 8192-byte ring at either supported rate. */
+ assert(!a->running && host_xruns==1 && !host_elapsed && !a->fault);
+ assert(ops.sync_stop(&test_stream)==0 && !a->amp_on);
+ assert(prepare_pcm_checked()==0 && !a->fault && a->amp_on);
+ puts("PASS: production late-poll XRUN refuses ambiguous full-ring progress and permits a fresh prepare");
+}
+static void test_unconfirmed_stop(void)
+{
+ struct audio *a=prepared();assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
+ u32 base=host_afe[DL1_BASE/4],end=host_afe[DL1_END/4];
+ host_move_on_sleep=true;test_close_path(a);host_move_on_sleep=false;
+ assert(a->fault && !a->running && a->saved && a->profile_on);
+ assert(host_afe[DL1_BASE/4]==base && host_afe[DL1_END/4]==end);
+ assert(host_dma_allocated==1 && !host_dma_frees && !a->amp_on);
+ puts("PASS: production unconfirmed STOP quarantines DMA and mappings while disabling amplifier");
+}
+static void test_probe_errors(void)
+{
+ const enum host_fail failures[]={HOST_FAIL_DMA,HOST_FAIL_PCM,HOST_FAIL_REGISTER};
+ for(size_t i=0;i<ARRAY_SIZE(failures);i++){
+  reset_host();host_fail_stage=failures[i];assert(probe(&test_device)<0);
+  assert(!test_device.drvdata);host_release_managed();
+  assert(!host_clocks_enabled && !host_dma_allocated);
+  assert(host_dma_frees==(failures[i]==HOST_FAIL_DMA?0:1));
+ }
+ reset_host();host_larb=BIT(2);assert(probe(&test_device)<0);
+ host_release_managed();assert(!host_clocks_enabled && !host_dma_allocated);
+ reset_host();host_dma_addr=0x1000;assert(probe(&test_device)<0);
+ host_release_managed();assert(!host_clocks_enabled && !host_dma_allocated && host_dma_frees==1);
+ puts("PASS: production probe cleanup on blocked DMA, allocation, address, PCM and card-register errors");
+}
+
+static const struct snd_kcontrol_new *control_named(const char *name)
+{
+ const struct snd_kcontrol_new *match=NULL;
+ for(size_t n=0;n<host_control_count;n++)if(!strcmp(host_controls[n]->name,name)){
+  assert(!match);match=host_controls[n];
+ }
+ assert(match);return match;
+}
+static void test_gain(void)
+{
+ struct audio *a=fixture();
+ const struct snd_kcontrol_new *c=control_named("Speaker Playback Volume");
+ struct snd_kcontrol k={.private_data=a,.private_value=c->private_value};
+ struct snd_ctl_elem_info info={0};struct snd_ctl_elem_value value={0};
+ assert(c->info(&k,&info)==0);
+ assert(info.type==SNDRV_CTL_ELEM_TYPE_INTEGER && info.count==1);
+ assert(info.value.integer.min==0 && info.value.integer.max==4);
+ int calls=host_i2c_calls;size_t writes=host_mmio_count;
+ value.value.integer.value[0]=-1;assert(c->put(&k,&value)==-EINVAL);
+ value.value.integer.value[0]=5;assert(c->put(&k,&value)==-EINVAL);
+ assert(calls==host_i2c_calls && writes==host_mmio_count);
+ for(long v=0;v<=4;v++){
+  value.value.integer.value[0]=v;int rc=c->put(&k,&value);assert(rc==0 || rc==1);
+  value.value.integer.value[0]=-1;assert(c->get(&k,&value)==0 && value.value.integer.value[0]==v);
+  assert(c->put(&k,&value)==0);
+ }
+ assert_speaker_masks();
+ puts("PASS: actual ALSA gain callback validates range, preserves state on invalid input and reads back selected gain");
+
+ a=fixture();c=control_named("Speaker Playback Volume");
+ k.private_data=a;k.private_value=c->private_value;
+ assert(amp_on(a)==0);calls=host_i2c_calls;
+ value.value.integer.value[0]=1;assert(c->put(&k,&value)==1);
+ int n=host_i2c_calls-calls;assert(n>0);
+ assert((host_pmic[0x47]&7)==1 && (host_pmic[0x4d]&7)==1);
+ for(int fail=1;fail<=n;fail++){
+  a=fixture();c=control_named("Speaker Playback Volume");
+  k.private_data=a;k.private_value=c->private_value;
+  assert(amp_on(a)==0);host_i2c_fail_at=host_i2c_calls+fail;
+  value.value.integer.value[0]=1;assert(c->put(&k,&value)<0);
+  assert(a->fault && !a->amp_on && !(host_pmic[0x46]&1) && !(host_pmic[0x4c]&1));
+  value.value.integer.value[0]=-1;
+  assert(c->get(&k,&value)==0 && value.value.integer.value[0]==MAX_SPEAKER_GAIN);
+  assert_speaker_masks();
+ }
+ puts("PASS: actual active-gain I2C failures disable both channels, latch fault and retain the prior selected gain");
+}
+
+static void test_step_executor(void)
+{
+ struct audio *a=fixture();const u32 original=0xaabbcccd;
+ host_abb[0x324/4]=original;
+ const struct pd10_audio_step stages[]={
+  {.offset=0x324,.bank=PD10_AUDIO_BANK_ABB,.mask=0xffff,.value=0x52},
+  {.offset=0x324,.bank=PD10_AUDIO_BANK_ABB,.mask=0xffff,.value=0x57},
+ };
+ host_bad_mmio=&host_abb[0x324/4];host_bad_mmio_mask=1;host_bad_mmio_at=2;
+ assert(apply_steps(a,stages,ARRAY_SIZE(stages))==-EIO);
+ assert(a->undo_count==2 && (host_abb[0x324/4]&0xffff)==0x56);
+ restore_profile(a);
+ assert(a->undo_count==0 && !a->fault && host_abb[0x324/4]==original);
+ const struct pd10_audio_step invalid[]={
+  {.offset=0x324,.bank=255,.mask=1,.value=1},
+  {.offset=0x325,.bank=PD10_AUDIO_BANK_ABB,.mask=1,.value=1},
+  {.offset=0x1000,.bank=PD10_AUDIO_BANK_ABB,.mask=1,.value=1},
+  {.offset=0x324,.bank=PD10_AUDIO_BANK_ABB,.mask=0,.value=0},
+  {.offset=0x324,.bank=PD10_AUDIO_BANK_ABB,.mask=1,.value=2},
+  {.offset=0x324,.bank=PD10_AUDIO_BANK_ABB,.mask=1,.value=1,.delay_us=50001},
+ };
+ size_t writes=host_mmio_count;
+ for(size_t i=0;i<ARRAY_SIZE(invalid);i++)assert(apply_step(a,&invalid[i],true)==-EINVAL);
+ assert(!a->undo_count && writes==host_mmio_count);
+ host_bad_mmio=NULL;
+ for(unsigned int i=0;i<MAX_PROFILE_STEPS;i++)assert(apply_step(a,&stages[i%2],true)==0);
+ writes=host_mmio_count;assert(apply_step(a,&stages[0],true)==-E2BIG);
+ assert(a->undo_count==MAX_PROFILE_STEPS && writes==host_mmio_count);
+ restore_profile(a);assert(host_abb[0x324/4]==original && !a->fault);
+ puts("PASS: actual step journal restores partially failed repeated writes and rejects invalid fields/overflow before MMIO");
+
+ a=fixture();host_afe[0x118/4]=original;host_afe[0x100/4]=original;
+ const struct pd10_audio_step one_bit={
+  .offset=0x118,.bank=PD10_AUDIO_BANK_AFE,.mask=1,.value=0,
+ };
+ assert(apply_step(a,&one_bit,true)==0);a->source_path=true;a->profile_on=true;
+ test_close_path(a);
+ assert(host_afe[0x118/4]==original && host_afe[0x100/4]==original && !a->fault);
+ puts("PASS: actual poweroff intersects masks with the journal and preserves unsaved fields/registers");
+}
+
+#if PD10_AUDIO_PROFILE_SOURCE
+#if PD10_AUDIO_SOURCE_PCM_READY
+static void assert_source_pcm_route(void)
+{
+ assert((host_afe[DAC1/4]&0x0018000f)==0x0008000a); /* master, 48k, stereo */
+ assert(host_afe[0x024/4]&BIT(27));
+ assert(host_afe[0x028/4]&BIT(17));
+ assert((host_afe[0x108/4]&0xf300063b)==0x83000603); /* distinct SRC rate, upsample, gain, unmute */
+ assert(host_afe[0x100/4]&1);
+ assert(!(host_afe[TOP_CONTROL/4]&TONE_ENABLE));
+ assert((host_afe[0x168/4]&0xffff00ff)==0x10);
+}
+static size_t first_mmio_value(void *addr,u32 mask,u32 value)
+{
+ for(size_t i=0;i<host_mmio_count;i++)
+  if(host_mmio_log[i].addr==addr && (host_mmio_log[i].value&mask)==value)return i;
+ return SIZE_MAX;
+}
+static void test_source_pcm(void)
+{
+ struct audio *a=fixture();
+ const struct snd_kcontrol_new *tone=control_named("Speaker Test Tone");
+ struct snd_kcontrol kt={.private_data=a,.private_value=tone->private_value};
+ struct snd_ctl_elem_value value={0};value.value.integer.value[0]=1;
+ struct snd_pcm_hw_params p={.bytes=8192};
+ const u32 ul_original=0xc5214567,src1_original=0x5a5a1235;
+ host_afe[0x118/4]=ul_original;host_afe[0x100/4]=src1_original;
+ host_afe[DAC1/4]=0xcdd4ffff;host_afe[0x108/4]=0x10000038;
+ host_afe[TOP_CONTROL/4]=TONE_ENABLE; /* Must be disabled for PCM. */
+ assert(pcm_open(&test_stream)==0 && pcm_hw_params(&test_stream,&p)==0);
+ assert(tone->put(&kt,&value)==-EBUSY);
+ assert(prepare_pcm_checked()==0);assert_source_pcm_route();
+ assert(host_afe[0x118/4]==ul_original && host_afe[DAC0/4]==BIT(0));
+ size_t stage1=first_mmio_value(&host_abb[0x324/4],0xffff,0x52);
+ size_t stage2=first_mmio_value(&host_abb[0x324/4],0xffff,0x57);
+ size_t power=first_mmio_value(&host_abb[0x400/4],0xffff,0x102b);
+ size_t conn1=first_mmio_value(&host_afe[0x024/4],BIT(27),BIT(27));
+ size_t conn2=first_mmio_value(&host_afe[0x028/4],BIT(17),BIT(17));
+ size_t dac=first_mmio_value(&host_afe[DAC1/4],0x0018000f,0x0008000a);
+ size_t src=first_mmio_value(&host_afe[0x108/4],0xf300063b,0x83000603);
+ size_t dma=first_mmio_value(&host_afe[DL1_BASE/4],~0U,(u32)a->dma);
+ assert(stage1<stage2 && stage2<power && power<conn1 && conn1<conn2 &&
+        conn2<dac && dac<src && src<dma && dma<SIZE_MAX);
+ for(size_t i=0;i<host_mmio_count;i++){
+  if(host_mmio_log[i].addr==&host_afe[TOP_CONTROL/4])assert(!(host_mmio_log[i].value&TONE_ENABLE));
+  if(host_mmio_log[i].addr==&host_afe[DAC0/4])assert(!(host_mmio_log[i].value&BIT(1)));
+  assert(host_mmio_log[i].addr!=&host_afe[0x118/4]);
+ }
+ assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);assert_source_pcm_route();
+ assert(tone->put(&kt,&value)==-EBUSY && a->running);
+ assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_STOP)==0 && pcm_sync_stop(&test_stream)==0);
+ assert(tone->put(&kt,&value)==-EBUSY); /* Open PCM still owns the path after STOP. */
+ assert(pcm_hw_free(&test_stream)==0 && pcm_close(&test_stream)==0);
+ assert(host_afe[0x118/4]==ul_original && host_afe[0x100/4]==src1_original);
+ assert(tone->put(&kt,&value)==1);
+ assert(!a->stream && !a->amp_on && !a->running && !a->fault);
+ assert(host_afe[0x118/4]==ul_original && host_afe[0x100/4]==src1_original);
+ assert(pcm_open(&test_stream)==0 && pcm_hw_params(&test_stream,&p)==0);
+ assert(prepare_pcm_checked()==0);assert_source_pcm_route();
+ assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);assert_source_pcm_route();
+ assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_STOP)==0 && pcm_sync_stop(&test_stream)==0);
+ assert(pcm_hw_free(&test_stream)==0 && pcm_close(&test_stream)==0);
+ assert(host_afe[0x118/4]==ul_original && host_afe[0x100/4]==src1_original);
+ puts("PASS: actual source PCM routing/master/stereo/SRC/unmute order, tone-off playback and PCM->STOP/close->tone->PCM ownership");
+
+ a=fixture();host_afe[0x118/4]=ul_original;
+ assert(pcm_open(&test_stream)==0 && pcm_hw_params(&test_stream,&p)==0);
+ host_bad_mmio=&host_afe[0x028/4];host_bad_mmio_mask=BIT(17);
+ assert(prepare_pcm_checked()==-EIO);
+ assert(!a->amp_on && !a->running && !a->saved && !a->undo_count);
+ assert(!host_afe[0x024/4] && !host_afe[0x028/4] && !host_afe[DAC0/4]);
+ assert(host_afe[0x118/4]==ul_original && !(host_pmic[0x46]&1) && !(host_pmic[0x4c]&1));
+ puts("PASS: actual source PCM route readback failure rolls back before amplifier/DMA activation without touching tone-only register");
+}
+#endif
+static void test_source_tone(void)
+{
+ struct audio *a=fixture();
+ const struct snd_kcontrol_new *tone=control_named("Speaker Test Tone");
+ const struct snd_kcontrol_new *ready=control_named("PCM Playback Ready");
+ struct snd_kcontrol kt={.private_data=a,.private_value=tone->private_value};
+ struct snd_kcontrol kr={.private_data=a,.private_value=ready->private_value};
+ struct snd_ctl_elem_value value={0};struct snd_ctl_elem_info info={0};
+ assert(ready->get(&kr,&value)==0 && value.value.integer.value[0]==PD10_AUDIO_SOURCE_PCM_READY);
+ assert(!ready->put);assert(tone->info(&kt,&info)==0 && info.type==SNDRV_CTL_ELEM_TYPE_BOOLEAN);
+ assert(tone->get(&kt,&value)==0 && value.value.integer.value[0]==0);
+ value.value.integer.value[0]=2;assert(tone->put(&kt,&value)==-EINVAL);
+ value.value.integer.value[0]=1;a->stream=&test_stream;
+ assert(tone->put(&kt,&value)==-EBUSY);a->stream=NULL;
+ a->running=true;assert(tone->put(&kt,&value)==-EBUSY);a->running=false;
+ a->saved=true;assert(tone->put(&kt,&value)==-EBUSY);a->saved=false;
+ assert(!a->amp_on && !host_pmic_count);
+ /* Each register starts with distinct content, including nonzero upper
+  * halfwords, so a rollback to an intermediate CON9 value cannot pass. */
+ for(size_t i=0;i<ARRAY_SIZE(host_abb);i++)host_abb[i]=0xa53c0000U|(u32)i;
+ for(size_t i=0;i<ARRAY_SIZE(host_afe);i++)host_afe[i]=0x20800000U|(u32)i;
+ host_afe[DAC0/4]=host_afe[IRQ_CON/4]=host_afe[DL1_CUR/4]=0;
+ host_afe[0x100/4]|=1; /* The tone profile does not own SRC1. */
+ u32 old_abb[ARRAY_SIZE(host_abb)],old_afe[ARRAY_SIZE(host_afe)];
+ memcpy(old_abb,host_abb,sizeof(old_abb));memcpy(old_afe,host_afe,sizeof(old_afe));
+ u64 before=host_ns;assert(tone->put(&kt,&value)>=0);
+ assert(host_ns-before>=500*NSEC_PER_MSEC);
+ assert(!a->running && !a->amp_on && !a->saved && !a->profile_on);
+ assert(!(host_afe[DAC0/4]&DL1_ENABLE) && !(host_afe[0x200/4]&BIT(30)));
+ for(size_t i=0;i<ARRAY_SIZE(pd10_source_analog);i++){
+  const struct pd10_audio_step *s=&pd10_source_analog[i];
+  assert((host_abb[s->offset/4]&s->mask)==(old_abb[s->offset/4]&s->mask));
+ }
+ for(size_t i=0;i<ARRAY_SIZE(pd10_source_tone);i++){
+  const struct pd10_audio_step *s=&pd10_source_tone[i];
+  u32 *now=s->bank==PD10_AUDIO_BANK_AFE?host_afe:host_abb;
+  u32 *old=s->bank==PD10_AUDIO_BANK_AFE?old_afe:old_abb;
+  assert((now[s->offset/4]&s->mask)==(old[s->offset/4]&s->mask));
+ }
+ size_t first=SIZE_MAX,second=SIZE_MAX;
+ for(size_t i=0;i<host_mmio_count;i++)if(host_mmio_log[i].addr==&host_abb[0x324/4]){
+  if((host_mmio_log[i].value&0xffff)==0x52 && first==SIZE_MAX)first=i;
+  if((host_mmio_log[i].value&0xffff)==0x57 && second==SIZE_MAX)second=i;
+ }
+ assert(first<second && second<SIZE_MAX);
+ assert(host_abb[0x324/4]==old_abb[0x324/4]);assert_speaker_masks();
+ assert(host_afe[0x100/4]==old_afe[0x100/4]);
+#if !PD10_AUDIO_SOURCE_PCM_READY
+ assert(pcm_open(&test_stream)<0 && !a->stream);
+#endif
+ puts("PASS: source tone executes actual ordered steps for bounded interval, restores repeated register and preserves unsaved SRC1");
+
+ a=fixture();tone=control_named("Speaker Test Tone");kt.private_data=a;kt.private_value=tone->private_value;
+ value.value.integer.value[0]=1;host_bad_mmio=&host_abb[0x304/4];host_bad_mmio_mask=0xffff;
+ assert(tone->put(&kt,&value)<0);
+ assert(!a->amp_on && !a->running && !(host_pmic[0x46]&1) && !(host_pmic[0x4c]&1));
+ puts("PASS: source tone readback fault prevents amplifier enable and unwinds the actual sequence");
+}
+#endif
+int main(void)
+{
+ setvbuf(stdout,NULL,_IONBF,0);
+ test_pmic();test_amp();test_gain();test_step_executor();
+#if PD10_AUDIO_PROFILE_SOURCE
+ test_source_tone();
+#if PD10_AUDIO_SOURCE_PCM_READY
+ test_source_pcm();
+#endif
+#endif
+#if !PD10_AUDIO_PROFILE_SOURCE || PD10_AUDIO_SOURCE_PCM_READY
+ test_pcm_parameters();test_prepare();test_start_stop();
+ test_periods();test_unconfirmed_stop();test_probe_errors();
+#endif
+ reset_host();
+ puts("PASS: actual production audio-driver C executed on host doubles; hardware sound remains unmeasured");
+ return 0;
+}

@@ -22,8 +22,8 @@ export PD10_BT_ENABLE=${PD10_BT_ENABLE:-0}
 [[ "$PD10_BT_ENABLE" == 0 || "$bt" == 0 ]] || { echo 'Choose continuous BT HCI or legacy one-shot BT test, not both' >&2; exit 2; }
 for opt in wmt wide bt emmc_dma; do [[ "${!opt}" == 0 || "${!opt}" == 1 ]] || { echo "$opt must be 0 or 1" >&2; exit 2; }; done
 [[ "$bt" == 0 || "$wmt" == 1 ]] || { echo 'BT HCI test requires PD10_WMT_UART=1' >&2; exit 2; }
-audio_native=${PD10_AUDIO_NATIVE:-auto}; wlan_native=1
-[[ "$audio_native" == 0 || "$audio_native" == 1 || "$audio_native" == auto ]] || { echo 'PD10_AUDIO_NATIVE must be auto, 0 or 1' >&2; exit 2; }
+audio_native=${PD10_AUDIO_NATIVE:-source}; wlan_native=1
+[[ "$audio_native" == 0 || "$audio_native" == 1 || "$audio_native" == auto || "$audio_native" == source || "$audio_native" == live ]] || { echo 'PD10_AUDIO_NATIVE must be source, auto, live, 0 or 1' >&2; exit 2; }
 tmp=$(mktemp -d); trap 'rm -rf -- "$tmp"' EXIT
 base64 -d >"$tmp/payload.tar.gz" <<'PD10_UNIFIED_PAYLOAD'
 __MTK_PAYLOAD_BASE64__
@@ -36,7 +36,7 @@ if [[ ${1:-} == --repair-boot ]]; then
  exit 2
 fi
 if [[ ${1:-} == --self-test ]]; then
- python3 "$payload/radio/test-stp-runtime.py"; python3 "$payload/radio/test-failure-snapshot.py"; python3 "$payload/radio/test-live-diagnostics.py"; python3 "$payload/network/mt6620/test-connect.py"; python3 "$payload/network/mt6620/test-tx-buffer.py"; python3 "$payload/network/mt6620/test-keys.py"; python3 "$payload/storage/test-msdc-protocol.py"; python3 "$payload/gpu/test-driver-status.py"; python3 "$payload/gpu/check-driver-manifest.py"; python3 "$payload/emmc/test-extract-mode.py"; python3 "$payload/cache/test-cache.py"; python3 "$payload/storage/test-storage.py"; python3 "$payload/emmc/test-log-regression.py"; python3 "$payload/emmc/test-emmc.py"; sh -n "$payload/emmc/init"; python3 "$payload/image/test-image.py"; python3 "$payload/image/test-recovery-mode.py"; python3 "$payload/test.py"; python3 "$payload/network/test-wlan-toolchain.py"; python3 "$payload/native/test-resolve-audio.py"; bash -n "$payload/rebuild.sh"; sh -n "$payload/init"; sh -n "$payload/usb-storage.sh"; sh -n "$payload/media-worker.sh"; bash -n "$payload/Capture-PD10-Stock-FullPort.sh"; bash -n "$payload/network/build-wifi.sh"; bash -n "$payload/network/kernel-network.sh"; sh -n "$payload/network/wifi-service.sh"; sh -n "$payload/network/dhcp-event.sh"
+ python3 "$payload/radio/test-stp-runtime.py"; python3 "$payload/radio/test-failure-snapshot.py"; python3 "$payload/radio/test-live-diagnostics.py"; python3 "$payload/network/mt6620/test-connect.py"; python3 "$payload/network/mt6620/test-tx-buffer.py"; python3 "$payload/network/mt6620/test-keys.py"; python3 "$payload/storage/test-msdc-protocol.py"; python3 "$payload/gpu/test-driver-status.py"; python3 "$payload/gpu/check-driver-manifest.py"; python3 "$payload/emmc/test-extract-mode.py"; python3 "$payload/cache/test-cache.py"; python3 "$payload/storage/test-storage.py"; python3 "$payload/emmc/test-log-regression.py"; python3 "$payload/emmc/test-emmc.py"; sh -n "$payload/emmc/init"; python3 "$payload/image/test-image.py"; python3 "$payload/image/test-recovery-mode.py"; python3 "$payload/test.py"; python3 "$payload/network/test-wlan-toolchain.py"; python3 "$payload/native/test-resolve-audio.py"; python3 "$payload/native/test-audio-control.py"; python3 "$payload/native/test-audio-source-profile.py"; python3 "$payload/native/test-audio-driver.py"; bash -n "$payload/rebuild.sh"; sh -n "$payload/init"; sh -n "$payload/usb-storage.sh"; sh -n "$payload/media-worker.sh"; bash -n "$payload/Capture-PD10-Stock-FullPort.sh"; bash -n "$payload/network/build-wifi.sh"; bash -n "$payload/network/kernel-network.sh"; sh -n "$payload/network/wifi-service.sh"; sh -n "$payload/network/dhcp-event.sh"
  bash -n "$payload/native/Capture-Active-Audio.sh"; python3 "$payload/network/mt6620/test-port.py"; python3 "$payload/network/test-kconfig.py"
  python3 - "$tmp" <<'PD10_LOCK_TEST'
 import os, pathlib, subprocess, sys
@@ -135,25 +135,13 @@ if [[ -z ${PD10_WIFI_NVRAM:-} && ! -s "$p/native/pd10-wifi-nvram.bin" ]]; then
  done
 fi
 python3 "$p/cache/preflight.py" "$work"
-printf '[PD10] 1/4: resolve existing audio profile (no Android connection needed)\n'
-requested_audio=$audio_native
-if [[ "$requested_audio" == 0 ]]; then
- audio_native=0
-elif [[ -n ${PD10_STOCK_AUDIO:-} ]]; then
- if python3 "$p/native/resolve-audio.py" "$work" "$p" --capture "$PD10_STOCK_AUDIO"; then audio_native=1
- else echo 'ERROR: explicitly supplied PD10_STOCK_AUDIO is not a valid active profile.' >&2; exit 1; fi
-elif python3 "$p/native/resolve-audio.py" "$work" "$p"; then
- audio_native=1
-elif [[ "$requested_audio" == 1 ]]; then
- echo 'ERROR: PD10_AUDIO_NATIVE=1 requested but no valid cached active PCM profile exists. Use default auto to build without native audio.' >&2; exit 1
-else
- audio_native=0
- echo 'WARNING: no verified active stock audio profile; continuing build with diagnostic audio only. No ADB required.' >&2
-fi
-if [[ "$audio_native" == 0 ]]; then
- rm -f "$p/module/pd10-audio-profile-regs.h"
- cmp -s "$payload/module/pd10-audio-profile.h" "$p/module/pd10-audio-profile.h" || cp "$payload/module/pd10-audio-profile.h" "$p/module/pd10-audio-profile.h"
-fi
+printf '[PD10] 1/4: select audio profile (source candidate or validated live data; no Android connection needed)\n'
+audio_args=(--select "$audio_native")
+[[ -z ${PD10_STOCK_AUDIO:-} ]] || audio_args+=(--capture "$PD10_STOCK_AUDIO")
+audio_native=$(python3 "$p/native/resolve-audio.py" "$work" "$p" "${audio_args[@]}")
+[[ "$audio_native" == 0 || "$audio_native" == 1 ]]
+audio_profile_kind=$(python3 "$p/native/resolve-audio.py" "$work" "$p" --describe)
+printf '[PD10] audio profile: %s\n' "$audio_profile_kind"
 printf '[PD10] 2/4: prepare pinned MT6620 WLAN source\n'
 if ! bash "$p/network/mt6620/fetch.sh" "$p" 2>&1 | tee "$work/build-v31.2-unified-wlan-source.log"; then
  echo "MT6620 source preparation failed; see $work/build-v31.2-unified-wlan-source.log. Prior images retained." >&2

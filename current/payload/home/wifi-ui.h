@@ -16,7 +16,8 @@ static void wifi_open_form(const struct wifi_network *n){
 static void wifi_close_screen(void){wifi_forget_form();wifi_edit=0;wifi_screen=0;wifi_hint[0]=0;}
 static void wifi_button(int x,int y,int w,int h,const char *label,int active,int scale){
  uint16_t color=active?rgb(30,107,99):rgb(31,53,71),ink=active?rgb(232,255,247):rgb(211,226,236);
- rect(x,y,w,h,color);int tw=(int)strlen(label)*10*scale; text(x+(w-tw)/2,y+(h-17*scale)/2,label,scale,ink);
+ rect(x,y,w,h,color);const char *p=label;int glyphs=0;while(*p){utf8_next(&p);glyphs++;}
+ int tw=glyphs*10*scale;text_clip(x+(w-tw)/2,y+(h-17*scale)/2,label,scale,ink,x,y,x+w,y+h);
 }
 static void wifi_keyboard(void){
  uint16_t white=rgb(231,241,247),bg=rgb(37,60,78);

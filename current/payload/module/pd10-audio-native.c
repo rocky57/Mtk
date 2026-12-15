@@ -1,22 +1,32 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* PD10 native ALSA playback. Register profile taken from verified stock
- * playback, not from idle /proc/audio. MT6329 amp operations are derived
- * from exact PD10 stock kernel. No capture, modem or arbitrary MMIO access. */
+/* PD10 ALSA playback and bounded hardware-tone test. The source profile is
+ * derived from the GPL MT6575 kernel; a validated live profile is a separate
+ * option. Neither profile is proof of audible output on this board.
+ * Speaker writes use the MT6329 field allowlist. No capture/modem access. */
 #include <linux/clk.h>
 #include <linux/delay.h>
 #include <linux/dma-mapping.h>
 #include <linux/i2c.h>
 #include <linux/io.h>
+#include <linux/ktime.h>
+#include <linux/math64.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/workqueue.h>
 #include <linux/spinlock.h>
+#include <sound/control.h>
 #include <sound/core.h>
 #include <sound/pcm.h>
 #include <sound/pcm_params.h>
 #include "pd10-audio-profile.h"
+#include "pd10-spk-policy.h"
+#ifndef PD10_AUDIO_PROFILE_SOURCE
+#define PD10_AUDIO_PROFILE_SOURCE 0
+#endif
 #if PD10_AUDIO_PROFILE_READY
+#include "pd10-audio-source-profile.h"
 #define TOP 0x000
 #define DAC0 0x010
 #define DAC1 0x014
@@ -24,238 +34,751 @@
 #define DL1_CUR 0x044
 #define DL1_END 0x048
 #define IRQ_CON 0x3a0
-#define DL1_ENABLE (BIT(0)|BIT(1))
+#define TOP_CONTROL 0x200
+#define TONE_ENABLE BIT(30)
+#define DL1_ENABLE (BIT(0) | BIT(1))
 #define MAX_BYTES 12288U
 #define DMA_BYTES 16384U
-/* We poll CUR rather than relying on unvalidated legacy IRQ routing. The
- * original clockevent workaround disallows hrtimer; use delayed work. */
-struct pd10_reg { u16 offset; u32 mask,value; };
+#define MAX_PROFILE_STEPS 96U
+#define TEST_TONE_MS 500U
+#define MAX_SPEAKER_GAIN 4U
+/* We poll CUR: legacy IRQ routing and hrtimers are not validated on PD10. */
+struct pd10_reg { u16 offset; u32 mask, value; };
+#if !PD10_AUDIO_PROFILE_SOURCE
 #include "pd10-audio-profile-regs.h"
+#endif
 struct audio {
- struct device *dev; void __iomem *afe,*abb,*larb,*pll;
- struct i2c_adapter *i2c; struct clk_bulk_data *clks; int nclk;
- struct snd_pcm_substream *stream; struct delayed_work poll; struct work_struct amp_stop_work;
- spinlock_t lock; bool running,fault,profile_on,amp_on;
- u32 afe_saved[ARRAY_SIZE(pd10_afe_profile)],abb_saved[ARRAY_SIZE(pd10_abb_profile)];
- u32 saved_top,saved_pll,saved_base,saved_end,saved_dac1;
- void *dma_area; dma_addr_t dma; struct snd_dma_buffer dmabuf; size_t bytes; unsigned int last,carry;
- unsigned int stagnant; bool saved;
+ struct device *dev;
+ void __iomem *afe, *abb, *larb, *pll;
+ struct i2c_adapter *i2c;
+ struct clk_bulk_data *clks;
+ int nclk;
+ struct snd_pcm_substream *stream;
+ struct delayed_work poll;
+ struct work_struct amp_stop_work;
+ spinlock_t lock;
+ /* path_lock serializes sleeping configuration and ownership. amp_lock is
+  * separate so close_path can flush amp_stop_work without a lock cycle. */
+ struct mutex path_lock, amp_lock;
+ bool running, fault, profile_on, amp_on, tone_on, source_path;
+ struct pd10_audio_step undo[MAX_PROFILE_STEPS];
+ unsigned int undo_count, speaker_gain;
+ u32 saved_top, saved_pll, saved_base, saved_end, saved_dac1;
+ void *dma_area;
+ dma_addr_t dma;
+ struct snd_dma_buffer dmabuf;
+ size_t bytes;
+ unsigned int last, carry, stagnant;
+ u64 last_poll_ns, last_move_ns;
+ bool saved;
 };
-static const struct snd_pcm_hardware hw={
- .info=SNDRV_PCM_INFO_INTERLEAVED|SNDRV_PCM_INFO_BLOCK_TRANSFER,
- .formats=SNDRV_PCM_FMTBIT_S16_LE,
- .rates=PD10_AUDIO_RATE==44100?SNDRV_PCM_RATE_44100:SNDRV_PCM_RATE_48000,
- .rate_min=PD10_AUDIO_RATE,.rate_max=PD10_AUDIO_RATE,.channels_min=2,.channels_max=2,
- .buffer_bytes_max=MAX_BYTES,.period_bytes_min=2048,.period_bytes_max=6144,
- .periods_min=2,.periods_max=6,
+static const struct snd_pcm_hardware hw = {
+ .info = SNDRV_PCM_INFO_INTERLEAVED | SNDRV_PCM_INFO_BLOCK_TRANSFER,
+ .formats = SNDRV_PCM_FMTBIT_S16_LE,
+ .rates = PD10_AUDIO_RATE == 44100 ? SNDRV_PCM_RATE_44100 : SNDRV_PCM_RATE_48000,
+ .rate_min = PD10_AUDIO_RATE, .rate_max = PD10_AUDIO_RATE,
+ .channels_min = 2, .channels_max = 2,
+ .buffer_bytes_max = MAX_BYTES, .period_bytes_min = 2048,
+ .period_bytes_max = 6144, .periods_min = 2, .periods_max = 6,
 };
-static int pmic_read(struct audio *a,u8 reg,u8 *val)
+static bool pcm_route_ready(void)
 {
- struct i2c_msg m[2]={{.addr=0x61,.len=1,.buf=&reg},{.addr=0x61,.flags=I2C_M_RD,.len=1,.buf=val}};
- int rc=i2c_transfer(a->i2c,m,2);return rc==2?0:rc<0?rc:-EIO;
+ return !PD10_AUDIO_PROFILE_SOURCE || PD10_AUDIO_SOURCE_PCM_READY;
 }
-static int pmic_update(struct audio *a,u8 reg,u8 mask,u8 value)
+static int pmic_read(struct audio *a, u8 reg, u8 *val)
 {
- u8 old,new,buf[2],check;int rc;struct i2c_msg m={.addr=0x61,.len=2,.buf=buf};
- rc=pmic_read(a,reg,&old);if(rc)return rc;new=(old&~mask)|(value&mask);
- if(new==old)return 0;
- buf[0]=reg;buf[1]=new;rc=i2c_transfer(a->i2c,&m,1);
- if(rc!=1)return rc<0?rc:-EIO;
- rc=pmic_read(a,reg,&check);return rc?rc:(check&mask)==(new&mask)?0:-EIO;
+ struct i2c_msg m[2] = {
+  { .addr = 0x61, .len = 1, .buf = &reg },
+  { .addr = 0x61, .flags = I2C_M_RD, .len = 1, .buf = val },
+ };
+ int rc = i2c_transfer(a->i2c, m, 2);
+ return rc == 2 ? 0 : rc < 0 ? rc : -EIO;
+}
+static int pmic_update(struct audio *a, u8 reg, u8 mask, u8 value)
+{
+ u8 old, next, buf[2], check;
+ int rc;
+ struct i2c_msg m = { .addr = 0x61, .len = 2, .buf = buf };
+ if (!mask || (mask & ~pd10_spk_mask(reg)) || (value & ~mask))
+  return -EINVAL;
+ rc = pmic_read(a, reg, &old);
+ if (rc) return rc;
+ next = (old & ~mask) | value;
+ if (next == old) return 0;
+ buf[0] = reg; buf[1] = next;
+ rc = i2c_transfer(a->i2c, &m, 1);
+ if (rc != 1) return rc < 0 ? rc : -EIO;
+ rc = pmic_read(a, reg, &check);
+ return rc ? rc : (check & mask) == (next & mask) ? 0 : -EIO;
+}
+/* Caller holds amp_lock. Even if one channel fails, disable the other. */
+static int amp_off_locked(struct audio *a)
+{
+ int l = pmic_update(a, 0x46, 1, 0);
+ int r = pmic_update(a, 0x4c, 1, 0);
+ int rc;
+ if (l || r) {
+  WRITE_ONCE(a->fault, true);
+  dev_err(a->dev, "speaker shutdown unconfirmed (%d,%d)\n", l, r);
+  return -EIO;
+ }
+ WRITE_ONCE(a->amp_on, false);
+ /* Gate the speaker clock only after both enable bits read back as zero. */
+ rc = pmic_update(a, 0x15, 2, 2);
+ if (rc) WRITE_ONCE(a->fault, true);
+ return rc;
 }
 static int amp_off(struct audio *a)
 {
- int l=pmic_update(a,0x46,1,0),r=pmic_update(a,0x4c,1,0),g;
- /* Do not gate clock before both channels have been disabled. */
- if(l||r){a->fault=true;dev_err(a->dev,"speaker shutdown unconfirmed (%d,%d)\n",l,r);return -EIO;}
- g=pmic_update(a,0x15,2,2);if(g){a->fault=true;return g;}a->amp_on=false;return 0;
+ int rc;
+ mutex_lock(&a->amp_lock);
+ rc = amp_off_locked(a);
+ mutex_unlock(&a->amp_lock);
+ return rc;
 }
 static void amp_stop_work(struct work_struct *work)
 {
- struct audio *a=container_of(work,struct audio,amp_stop_work);
+ struct audio *a = container_of(work, struct audio, amp_stop_work);
  amp_off(a);
+}
+static int amp_on_level(struct audio *a, unsigned int gain)
+{
+ int rc;
+ if (gain > MAX_SPEAKER_GAIN) return -EINVAL;
+ mutex_lock(&a->amp_lock);
+ rc = amp_off_locked(a);
+ if (rc) goto out;
+ /* GPL Speaker_Init / hwSPKClassDInit: class D, trim disabled, voice
+  * bypass=1, receiver path=0. Gain4 is the original stock ceiling. */
+ if ((rc = pmic_update(a, 0x46, 0x14, 0)) ||
+     (rc = pmic_update(a, 0x4c, 0x14, 0)) ||
+     (rc = pmic_update(a, 0x47, 7, gain)) ||
+     (rc = pmic_update(a, 0x4d, 7, gain)) ||
+     (rc = pmic_update(a, 0x55, 0x0c, 4)) ||
+     (rc = pmic_update(a, 0x4b, 0x40, 0)) ||
+     (rc = pmic_update(a, 0x51, 0x40, 0)) ||
+     (rc = pmic_update(a, 0x15, 2, 0)) ||
+     (rc = pmic_update(a, 0x46, 1, 1)) ||
+     (rc = pmic_update(a, 0x4c, 1, 1))) {
+  amp_off_locked(a);
+  goto out;
+ }
+ WRITE_ONCE(a->amp_on, true);
+ msleep(55);
+out:
+ mutex_unlock(&a->amp_lock);
+ return rc;
 }
 static int amp_on(struct audio *a)
 {
- int rc;
- /* Original Speaker_Init: mode=0 (class D), trim disable, vol=4,
-  * bypass=1. Match the stock gain code; userland initially attenuates PCM. */
- if((rc=amp_off(a)))return rc;
- if((rc=pmic_update(a,0x46,0x14,0))||(rc=pmic_update(a,0x4c,0x14,0))||
-    (rc=pmic_update(a,0x47,7,4))||(rc=pmic_update(a,0x4d,7,4))||
-    (rc=pmic_update(a,0x55,0x0c,4))||(rc=pmic_update(a,0x4b,0x40,0))||
-    (rc=pmic_update(a,0x51,0x40,0))||(rc=pmic_update(a,0x15,2,0))||
-    (rc=pmic_update(a,0x46,1,1))||(rc=pmic_update(a,0x4c,1,1))){amp_off(a);return rc;}
- a->amp_on=true;msleep(55);return 0;
+ return amp_on_level(a, a->speaker_gain);
 }
-static int apply(void __iomem *base,const struct pd10_reg *regs,u32 *saved,size_t n)
+static void __iomem *step_address(struct audio *a,
+                                 const struct pd10_audio_step *step)
 {
- size_t i;u32 v;
- for(i=0;i<n;i++)saved[i]=readl(base+regs[i].offset);
- for(i=0;i<n;i++){
-  v=(readl(base+regs[i].offset)&~regs[i].mask)|(regs[i].value&regs[i].mask);
-  writel(v,base+regs[i].offset);
-  if((readl(base+regs[i].offset)&regs[i].mask)!=(v&regs[i].mask))return -EIO;
+ if ((step->offset & 3) || step->offset >= 0x1000 || !step->mask ||
+     (step->value & ~step->mask)) return NULL;
+ switch (step->bank) {
+ case PD10_AUDIO_BANK_AFE: return a->afe + step->offset;
+ case PD10_AUDIO_BANK_ABB: return a->abb + step->offset;
+ default: return NULL;
+ }
+}
+/* Save BEFORE every write, including a failed readback. Repeated writes to
+ * AUDIO_CON9 remain distinct; reversing the journal recovers its initial
+ * value rather than the intermediate power-up stage. */
+static int apply_step(struct audio *a, const struct pd10_audio_step *step,
+                      bool save)
+{
+ void __iomem *addr = step_address(a, step);
+ u32 old, next;
+ if (!addr || step->delay_us > 50000) return -EINVAL;
+ if (save && a->undo_count == MAX_PROFILE_STEPS) return -E2BIG;
+ old = readl(addr);
+ if (save) {
+  a->undo[a->undo_count] = *step;
+  a->undo[a->undo_count].value = old & step->mask;
+  a->undo[a->undo_count++].delay_us = 0;
+ }
+ next = (old & ~step->mask) | step->value;
+ writel(next, addr);
+ if ((readl(addr) & step->mask) != step->value) return -EIO;
+ if (step->delay_us > 10)
+  usleep_range(step->delay_us, step->delay_us + 100);
+ else if (step->delay_us)
+  udelay(step->delay_us);
+ return 0;
+}
+static int apply_steps(struct audio *a, const struct pd10_audio_step *steps,
+                       size_t count)
+{
+ size_t i;
+ int rc;
+ for (i = 0; i < count; i++) {
+  rc = apply_step(a, &steps[i], true);
+  if (rc) return rc;
  }
  return 0;
 }
-static void restore(void __iomem *base,const struct pd10_reg *regs,u32 *saved,size_t n)
+#if !PD10_AUDIO_PROFILE_SOURCE
+static int apply_capture(struct audio *a, const struct pd10_reg *regs,
+                         size_t count, enum pd10_audio_bank bank)
 {
- while(n--){u32 cur=readl(base+regs[n].offset);writel((cur&~regs[n].mask)|(saved[n]&regs[n].mask),base+regs[n].offset);}
+ size_t i;
+ int rc;
+ for (i = 0; i < count; i++) {
+  struct pd10_audio_step step = {
+   .offset = regs[i].offset, .bank = bank,
+   .mask = regs[i].mask, .value = regs[i].value,
+  };
+  rc = apply_step(a, &step, true);
+  if (rc) return rc;
+ }
+ return 0;
+}
+#endif
+static void restore_profile(struct audio *a)
+{
+ while (a->undo_count) {
+  const struct pd10_audio_step *step = &a->undo[--a->undo_count];
+  if (apply_step(a, step, false)) WRITE_ONCE(a->fault, true);
+ }
+ a->profile_on = false;
 }
 static void stop_locked(struct audio *a)
-{ writel(readl(a->afe+DAC0)&~DL1_ENABLE,a->afe+DAC0);readl(a->afe+DAC0);a->running=false; }
+{
+ writel(readl(a->afe + DAC0) & ~DL1_ENABLE, a->afe + DAC0);
+ readl(a->afe + DAC0);
+ a->running = false;
+}
 static int verify_stop(struct audio *a)
 {
- u32 cur=readl(a->afe+DL1_CUR);msleep(25);
- if((readl(a->afe+DAC0)&DL1_ENABLE)||cur!=readl(a->afe+DL1_CUR)){
-  a->fault=true;dev_err(a->dev,"DL1 stop not confirmed: DMA quarantined\n");return -EIO;
- }return 0;
+ u32 cur = readl(a->afe + DL1_CUR);
+ msleep(25);
+ if ((readl(a->afe + DAC0) & DL1_ENABLE) ||
+     cur != readl(a->afe + DL1_CUR)) {
+  WRITE_ONCE(a->fault, true);
+  dev_err(a->dev, "DL1 stop not confirmed: DMA quarantined\n");
+  return -EIO;
+ }
+ return 0;
 }
+/* Called with path_lock held. The stop worker takes only amp_lock. */
 static void close_path(struct audio *a)
 {
  unsigned long flags;
- spin_lock_irqsave(&a->lock,flags);stop_locked(a);spin_unlock_irqrestore(&a->lock,flags);
+ size_t i, j;
+ spin_lock_irqsave(&a->lock, flags);
+ stop_locked(a);
+ spin_unlock_irqrestore(&a->lock, flags);
  cancel_delayed_work_sync(&a->poll);
  cancel_work_sync(&a->amp_stop_work);
- if(amp_off(a))a->fault=true;
- if(verify_stop(a))return; /* Keep coherent DMA and mappings for this boot. */
- if(a->profile_on){restore(a->afe,pd10_afe_profile,a->afe_saved,ARRAY_SIZE(pd10_afe_profile));restore(a->abb,pd10_abb_profile,a->abb_saved,ARRAY_SIZE(pd10_abb_profile));a->profile_on=false;}
- if(a->saved){writel(a->saved_base,a->afe+DL1_BASE);writel(a->saved_end,a->afe+DL1_END);writel(a->saved_dac1,a->afe+DAC1);a->saved=false;}
- /* Shared ABB source remains enabled rather than gating modem/RTC users. */
+ if (amp_off(a)) WRITE_ONCE(a->fault, true);
+ if (a->tone_on) {
+  writel(readl(a->afe + TOP_CONTROL) & ~TONE_ENABLE,
+         a->afe + TOP_CONTROL);
+  readl(a->afe + TOP_CONTROL);
+  a->tone_on = false;
+ }
+ if (verify_stop(a)) return; /* Keep buffer, addresses and mappings. */
+ if (a->source_path && a->profile_on) {
+  /* PCM and the internal tone own different subsets of the source
+   * registers. Quiesce only fields saved by this particular operation;
+   * the reverse journal below can then restore every changed field. */
+  for (i = 0; i < ARRAY_SIZE(pd10_source_poweroff); i++) {
+   struct pd10_audio_step off = pd10_source_poweroff[i];
+   u32 saved_mask = 0;
+   for (j = 0; j < a->undo_count; j++)
+    if (a->undo[j].bank == off.bank && a->undo[j].offset == off.offset)
+     saved_mask |= a->undo[j].mask;
+   off.mask &= saved_mask;
+   off.value &= off.mask;
+   if (off.mask && apply_step(a, &off, false))
+    WRITE_ONCE(a->fault, true);
+  }
+ }
+ restore_profile(a);
+ if (a->saved) {
+  writel(a->saved_base, a->afe + DL1_BASE);
+  writel(a->saved_end, a->afe + DL1_END);
+  writel(a->saved_dac1, a->afe + DAC1);
+  readl(a->afe + DAC1);
+  a->saved = false;
+ }
+ a->source_path = false;
+ /* Keep the shared ABB source enabled: modem/RTC may share this clock. */
+}
+static int begin_path(struct audio *a)
+{
+ u32 v;
+ int rc;
+ if (READ_ONCE(a->fault)) return -EIO;
+ if (readl(a->larb) & BIT(2)) return -EIO;
+ if (readl(a->afe + DAC0) || (readl(a->afe + IRQ_CON) & 0xf))
+  return -EBUSY;
+ rc = amp_off(a);
+ if (rc) return rc;
+ a->saved_top = readl(a->afe + TOP);
+ a->saved_pll = readl(a->pll);
+ a->saved_base = readl(a->afe + DL1_BASE);
+ a->saved_end = readl(a->afe + DL1_END);
+ a->saved_dac1 = readl(a->afe + DAC1);
+ a->saved = true;
+ /* Existing PD10 analog_clock_enable(1): only bit25 of AP_PLL_CON0.
+  * Do not change PLL frequency, modem clocks or regulator voltage. */
+ v = a->saved_pll | BIT(25);
+ writel(v, a->pll);
+ readl(a->pll);
+ usleep_range(1000, 2000);
+ writel(a->saved_top & ~(BIT(2) | BIT(16)), a->afe + TOP);
+ readl(a->afe + TOP);
+ if ((readl(a->afe + TOP) & (BIT(2) | BIT(16))) ||
+     !(readl(a->pll) & BIT(25))) return -EIO;
+ return 0;
 }
 static void poll_pcm(struct work_struct *work)
 {
- struct audio *a=container_of(to_delayed_work(work),struct audio,poll);
- struct snd_pcm_substream *s;unsigned long flags;u32 cur,pos,delta,period;bool elapsed=false,xrun=false;
- spin_lock_irqsave(&a->lock,flags);s=a->stream;
- if(!s||!a->running)goto out;
- cur=readl(a->afe+DL1_CUR);
- if(cur<a->dma||cur-a->dma>=a->bytes){if(++a->stagnant>=8)xrun=true;goto next;}
- pos=(cur-a->dma)&~3U;delta=(pos+a->bytes-a->last)%a->bytes;a->last=pos;
- if(delta)a->stagnant=0;else if(++a->stagnant>=8)xrun=true;
- a->carry+=delta;period=frames_to_bytes(s->runtime,s->runtime->period_size);
- if(a->carry>=period){a->carry%=period;elapsed=true;}
+ struct audio *a = container_of(to_delayed_work(work), struct audio, poll);
+ struct snd_pcm_substream *s;
+ unsigned long flags;
+ u32 cur, pos, delta, period;
+ u64 now, ring_ns;
+ bool elapsed = false, xrun = false;
+ spin_lock_irqsave(&a->lock, flags);
+ s = a->stream;
+ if (!s || !a->running) goto out;
+ now = ktime_get_ns();
+ ring_ns = div_u64((u64)a->bytes * NSEC_PER_SEC, PD10_AUDIO_RATE * 4U);
+ /* CUR is modulo the ring. Once a full ring could have elapsed, the
+  * number of wraps is unknowable: report XRUN instead of invented time. */
+ if (!ring_ns || now - a->last_poll_ns >= ring_ns) {
+  xrun = true;
+  goto next;
+ }
+ a->last_poll_ns = now;
+ cur = readl(a->afe + DL1_CUR);
+ if (cur < a->dma || cur - a->dma >= a->bytes) {
+  a->stagnant++;
+  if (now - a->last_move_ns >= ring_ns) xrun = true;
+  goto next;
+ }
+ pos = (cur - a->dma) & ~3U;
+ delta = (pos + a->bytes - a->last) % a->bytes;
+ a->last = pos;
+ if (delta) {
+  a->stagnant = 0;
+  a->last_move_ns = now;
+ } else {
+  a->stagnant++;
+  if (now - a->last_move_ns >= ring_ns) xrun = true;
+ }
+ a->carry += delta;
+ period = frames_to_bytes(s->runtime, s->runtime->period_size);
+ if (!period) { xrun = true; goto next; }
+ if (a->carry >= period) { a->carry %= period; elapsed = true; }
 next:
- if(xrun){stop_locked(a);a->fault=true;}
- else schedule_delayed_work(&a->poll,1);
+ if (xrun) stop_locked(a);
+ else schedule_delayed_work(&a->poll, 1);
 out:
- spin_unlock_irqrestore(&a->lock,flags);
- if(xrun){snd_pcm_stop_xrun(s);schedule_work(&a->amp_stop_work);dev_err(a->dev,"DL1 cursor did not advance; stopped\n");}
- else if(elapsed)snd_pcm_period_elapsed(s);
+ spin_unlock_irqrestore(&a->lock, flags);
+ /* ALSA stream locks must never be acquired while a->lock is held. */
+ if (xrun) {
+  snd_pcm_stop_xrun(s);
+  schedule_work(&a->amp_stop_work);
+  dev_err(a->dev, "DL1 cursor stalled, invalid or polled too late; stopped\n");
+ } else if (elapsed) {
+  /* ALSA v5.19 explicitly requests one notification even for >1 period. */
+  snd_pcm_period_elapsed(s);
+ }
 }
 static int pcm_open(struct snd_pcm_substream *s)
 {
- struct audio *a=snd_pcm_substream_chip(s);int rc;
- if(a->fault)return -EIO;
- if(readl(a->larb)&BIT(2))return -EIO;
- if(readl(a->afe+DAC0)||(readl(a->afe+IRQ_CON)&0xf))return -EBUSY;
- s->runtime->hw=hw;
- rc=snd_pcm_hw_constraint_step(s->runtime,0,SNDRV_PCM_HW_PARAM_BUFFER_BYTES,32);if(rc)return rc;
- rc=snd_pcm_hw_constraint_step(s->runtime,0,SNDRV_PCM_HW_PARAM_PERIOD_BYTES,32);if(rc)return rc;
- rc=snd_pcm_hw_constraint_integer(s->runtime,SNDRV_PCM_HW_PARAM_PERIODS);if(rc)return rc;
- a->stream=s;return 0;
+ struct audio *a = snd_pcm_substream_chip(s);
+ int rc = 0;
+ mutex_lock(&a->path_lock);
+ if (!pcm_route_ready()) { rc = -EOPNOTSUPP; goto out; }
+ if (READ_ONCE(a->fault) || (readl(a->larb) & BIT(2))) {
+  rc = -EIO; goto out;
+ }
+ if (a->stream || a->tone_on || readl(a->afe + DAC0) ||
+     (readl(a->afe + IRQ_CON) & 0xf)) { rc = -EBUSY; goto out; }
+ s->runtime->hw = hw;
+ rc = snd_pcm_hw_constraint_step(s->runtime, 0,
+                                 SNDRV_PCM_HW_PARAM_BUFFER_BYTES, 32);
+ if (rc) goto out;
+ rc = snd_pcm_hw_constraint_step(s->runtime, 0,
+                                 SNDRV_PCM_HW_PARAM_PERIOD_BYTES, 32);
+ if (rc) goto out;
+ rc = snd_pcm_hw_constraint_integer(s->runtime, SNDRV_PCM_HW_PARAM_PERIODS);
+ if (!rc) a->stream = s;
+out:
+ mutex_unlock(&a->path_lock);
+ return rc;
 }
-static int pcm_hw_params(struct snd_pcm_substream *s,struct snd_pcm_hw_params *p)
+static int pcm_hw_params(struct snd_pcm_substream *s, struct snd_pcm_hw_params *p)
 {
- struct audio *a=snd_pcm_substream_chip(s);size_t n=params_buffer_bytes(p);
- if(a->fault||!n||n>MAX_BYTES||n&31)return -EINVAL;
- snd_pcm_set_runtime_buffer(s,&a->dmabuf);s->runtime->dma_bytes=n;
+ struct audio *a = snd_pcm_substream_chip(s);
+ size_t n = params_buffer_bytes(p);
+ if (READ_ONCE(a->fault) || !n || n > MAX_BYTES || (n & 31))
+  return -EINVAL;
+ snd_pcm_set_runtime_buffer(s, &a->dmabuf);
+ s->runtime->dma_bytes = n;
  return 0;
 }
+static int pcm_sync_stop(struct snd_pcm_substream *s)
+{
+ struct audio *a = snd_pcm_substream_chip(s);
+ /* ALSA invokes this outside the stream spinlock before prepare/hw_free. */
+ cancel_delayed_work_sync(&a->poll);
+ cancel_work_sync(&a->amp_stop_work);
+ return amp_off(a);
+}
 static int pcm_hw_free(struct snd_pcm_substream *s)
-{struct audio *a=snd_pcm_substream_chip(s);if(a->saved||a->profile_on)close_path(a);snd_pcm_set_runtime_buffer(s,NULL);return a->fault?-EIO:0;}
+{
+ struct audio *a = snd_pcm_substream_chip(s);
+ mutex_lock(&a->path_lock);
+ if (a->saved || a->undo_count) close_path(a);
+ snd_pcm_set_runtime_buffer(s, NULL);
+ mutex_unlock(&a->path_lock);
+ return READ_ONCE(a->fault) ? -EIO : 0;
+}
 static int pcm_close(struct snd_pcm_substream *s)
-{struct audio *a=snd_pcm_substream_chip(s);if(a->saved||a->profile_on)close_path(a);a->stream=NULL;return 0;}
+{
+ struct audio *a = snd_pcm_substream_chip(s);
+ mutex_lock(&a->path_lock);
+ if (a->saved || a->undo_count) close_path(a);
+ a->stream = NULL;
+ mutex_unlock(&a->path_lock);
+ return 0;
+}
 static int pcm_prepare(struct snd_pcm_substream *s)
 {
- struct audio *a=snd_pcm_substream_chip(s);int rc;u32 v;
- if(a->saved||a->profile_on)close_path(a);
- if(a->fault||!s->runtime->dma_bytes||s->runtime->dma_bytes>MAX_BYTES)return -EIO;
- if(readl(a->afe+DAC0)||(readl(a->afe+IRQ_CON)&0xf))return -EBUSY;
- a->saved_top=readl(a->afe+TOP);a->saved_pll=readl(a->pll);
- a->saved_base=readl(a->afe+DL1_BASE);a->saved_end=readl(a->afe+DL1_END);a->saved_dac1=readl(a->afe+DAC1);a->saved=true;
- /* Exact stock AudDrv_ANA_Clk_On -> analog_clock_enable(1), bit25
-  * at VA f0006300 = PA c0006300. Do not write other PLL fields. */
- v=a->saved_pll|BIT(25);writel(v,a->pll);readl(a->pll);usleep_range(1000,2000);
- writel(a->saved_top&~(BIT(2)|BIT(16)),a->afe+TOP);readl(a->afe+TOP);
- if((readl(a->afe+TOP)&(BIT(2)|BIT(16)))||!(readl(a->pll)&BIT(25))){rc=-EIO;goto fail;}
- rc=apply(a->abb,pd10_abb_profile,a->abb_saved,ARRAY_SIZE(pd10_abb_profile));
- if(rc){restore(a->abb,pd10_abb_profile,a->abb_saved,ARRAY_SIZE(pd10_abb_profile));goto fail;}
- rc=apply(a->afe,pd10_afe_profile,a->afe_saved,ARRAY_SIZE(pd10_afe_profile));
- if(rc){restore(a->afe,pd10_afe_profile,a->afe_saved,ARRAY_SIZE(pd10_afe_profile));restore(a->abb,pd10_abb_profile,a->abb_saved,ARRAY_SIZE(pd10_abb_profile));goto fail;}
- a->profile_on=true;a->bytes=s->runtime->dma_bytes;a->last=a->carry=a->stagnant=0;
- memset(a->dma_area,0,a->bytes);dma_wmb();
- writel(lower_32_bits(a->dma),a->afe+DL1_BASE);writel(lower_32_bits(a->dma)+a->bytes-1,a->afe+DL1_END);
- if(readl(a->afe+DL1_BASE)!=lower_32_bits(a->dma)||readl(a->afe+DL1_END)!=lower_32_bits(a->dma)+a->bytes-1){rc=-EIO;goto fail;}
- /* Amp remains muted until profile and DMA pointers have passed readback. */
- rc=amp_on(a);if(rc)goto fail;return 0;
-fail:close_path(a);return rc;
+ struct audio *a = snd_pcm_substream_chip(s);
+ int rc;
+ mutex_lock(&a->path_lock);
+ if (a->saved || a->undo_count) close_path(a);
+ if (!pcm_route_ready()) { rc = -EOPNOTSUPP; goto out; }
+ if (READ_ONCE(a->fault) || !s->runtime->dma_bytes ||
+     s->runtime->dma_bytes > MAX_BYTES) { rc = -EIO; goto out; }
+ rc = begin_path(a);
+ if (rc) goto fail;
+#if PD10_AUDIO_PROFILE_SOURCE
+#if PD10_AUDIO_SOURCE_PCM_READY
+ a->source_path = true;
+ rc = apply_steps(a, pd10_source_analog, ARRAY_SIZE(pd10_source_analog));
+ if (!rc) rc = apply_steps(a, pd10_source_pcm, ARRAY_SIZE(pd10_source_pcm));
+#else
+ rc = -EOPNOTSUPP;
+#endif
+#else
+ rc = apply_capture(a, pd10_abb_profile, ARRAY_SIZE(pd10_abb_profile),
+                    PD10_AUDIO_BANK_ABB);
+ if (!rc) rc = apply_capture(a, pd10_afe_profile,
+                            ARRAY_SIZE(pd10_afe_profile), PD10_AUDIO_BANK_AFE);
+#endif
+ if (rc) goto fail;
+ a->profile_on = true;
+ a->bytes = s->runtime->dma_bytes;
+ a->last = a->carry = a->stagnant = 0;
+ memset(a->dma_area, 0, a->bytes);
+ dma_wmb();
+ writel(lower_32_bits(a->dma), a->afe + DL1_BASE);
+ writel(lower_32_bits(a->dma) + a->bytes - 1, a->afe + DL1_END);
+ if (readl(a->afe + DL1_BASE) != lower_32_bits(a->dma) ||
+     readl(a->afe + DL1_END) != lower_32_bits(a->dma) + a->bytes - 1) {
+  rc = -EIO; goto fail;
+ }
+ /* Stabilize the AFE with DL1 still disabled and the amplifier muted.
+  * GPL LouderSPKSound establishes AFE-only startup with a 150 us settle.
+  * This ALSA adaptation leaves all DMA start ownership in trigger(). */
+ writel(BIT(0), a->afe + DAC0);
+ if (readl(a->afe + DAC0) != BIT(0)) { rc = -EIO; goto fail; }
+ udelay(150);
+ rc = amp_on(a);
+ if (rc) goto fail;
+ goto out;
+fail:
+ if (a->saved || a->undo_count) close_path(a);
+out:
+ mutex_unlock(&a->path_lock);
+ return rc;
 }
-static int pcm_trigger(struct snd_pcm_substream *s,int cmd)
+static int pcm_trigger(struct snd_pcm_substream *s, int cmd)
 {
- struct audio *a=snd_pcm_substream_chip(s);unsigned long flags;int rc=0;
- spin_lock_irqsave(&a->lock,flags);
- switch(cmd){case SNDRV_PCM_TRIGGER_START:
-  if(a->fault||!a->profile_on||!a->amp_on){rc=-EIO;break;}
-  a->last=a->carry=a->stagnant=0;dma_wmb();writel(DL1_ENABLE,a->afe+DAC0);readl(a->afe+DAC0);
-  if((readl(a->afe+DAC0)&DL1_ENABLE)!=DL1_ENABLE){rc=-EIO;stop_locked(a);break;}
-  a->running=true;schedule_delayed_work(&a->poll,1);break;
- case SNDRV_PCM_TRIGGER_STOP:stop_locked(a);schedule_work(&a->amp_stop_work);break;
- default:rc=-EINVAL;}
- spin_unlock_irqrestore(&a->lock,flags);return rc;
+ struct audio *a = snd_pcm_substream_chip(s);
+ unsigned long flags;
+ int rc = 0;
+ spin_lock_irqsave(&a->lock, flags);
+ switch (cmd) {
+ case SNDRV_PCM_TRIGGER_START:
+  if (READ_ONCE(a->fault) || !a->profile_on || !READ_ONCE(a->amp_on)) {
+   rc = -EIO; break;
+  }
+  a->last = a->carry = a->stagnant = 0;
+  dma_wmb();
+  writel(DL1_ENABLE, a->afe + DAC0);
+  readl(a->afe + DAC0);
+  if ((readl(a->afe + DAC0) & DL1_ENABLE) != DL1_ENABLE) {
+   rc = -EIO;
+   stop_locked(a);
+   schedule_work(&a->amp_stop_work);
+   break;
+  }
+  a->last_poll_ns = a->last_move_ns = ktime_get_ns();
+  a->running = true;
+  schedule_delayed_work(&a->poll, 1);
+  break;
+ case SNDRV_PCM_TRIGGER_STOP:
+ case SNDRV_PCM_TRIGGER_SUSPEND:
+  stop_locked(a);
+  schedule_work(&a->amp_stop_work);
+  break;
+ default: rc = -EINVAL;
+ }
+ spin_unlock_irqrestore(&a->lock, flags);
+ return rc;
 }
 static snd_pcm_uframes_t pcm_pointer(struct snd_pcm_substream *s)
 {
- struct audio *a=snd_pcm_substream_chip(s);u32 cur=readl(a->afe+DL1_CUR);
- if(cur<a->dma||cur-a->dma>=a->bytes)return 0;
- return bytes_to_frames(s->runtime,(cur-a->dma)&~3U);
+ struct audio *a = snd_pcm_substream_chip(s);
+ u32 cur = readl(a->afe + DL1_CUR);
+ if (READ_ONCE(a->fault)) return SNDRV_PCM_POS_XRUN;
+ if (cur < a->dma || cur - a->dma >= a->bytes) return 0;
+ return bytes_to_frames(s->runtime, (cur - a->dma) & ~3U);
 }
-static const struct snd_pcm_ops ops={.open=pcm_open,.close=pcm_close,.hw_params=pcm_hw_params,.hw_free=pcm_hw_free,.prepare=pcm_prepare,.trigger=pcm_trigger,.pointer=pcm_pointer};
-static void release_i2c(void *p){i2c_put_adapter(p);}
+static const struct snd_pcm_ops ops = {
+ .open = pcm_open, .close = pcm_close, .hw_params = pcm_hw_params,
+ .hw_free = pcm_hw_free, .prepare = pcm_prepare, .trigger = pcm_trigger,
+ .sync_stop = pcm_sync_stop, .pointer = pcm_pointer,
+};
+static int volume_info(struct snd_kcontrol *k, struct snd_ctl_elem_info *i)
+{
+ i->type = SNDRV_CTL_ELEM_TYPE_INTEGER;
+ i->count = 1; i->value.integer.min = 0;
+ i->value.integer.max = MAX_SPEAKER_GAIN;
+ return 0;
+}
+static int volume_get(struct snd_kcontrol *k, struct snd_ctl_elem_value *v)
+{
+ struct audio *a = snd_kcontrol_chip(k);
+ mutex_lock(&a->path_lock);
+ v->value.integer.value[0] = a->speaker_gain;
+ mutex_unlock(&a->path_lock);
+ return 0;
+}
+static int volume_put(struct snd_kcontrol *k, struct snd_ctl_elem_value *v)
+{
+ struct audio *a = snd_kcontrol_chip(k);
+ long gain = v->value.integer.value[0];
+ int rc = 0;
+ if (gain < 0 || gain > MAX_SPEAKER_GAIN) return -EINVAL;
+ mutex_lock(&a->path_lock);
+ if (READ_ONCE(a->fault)) { rc = -EIO; goto out; }
+ if (gain == a->speaker_gain) goto out;
+ mutex_lock(&a->amp_lock);
+ if (a->amp_on) {
+  rc = pmic_update(a, 0x47, 7, gain);
+  if (!rc) rc = pmic_update(a, 0x4d, 7, gain);
+  if (rc) {
+   /* Do not leave mismatched channel gains playing after an I2C error. */
+   amp_off_locked(a);
+   WRITE_ONCE(a->fault, true);
+  }
+ }
+ if (!rc) { a->speaker_gain = gain; rc = 1; }
+ mutex_unlock(&a->amp_lock);
+out:
+ mutex_unlock(&a->path_lock);
+ return rc;
+}
+static int boolean_info(struct snd_kcontrol *k, struct snd_ctl_elem_info *i)
+{
+ i->type = SNDRV_CTL_ELEM_TYPE_BOOLEAN;
+ i->count = 1; i->value.integer.min = 0; i->value.integer.max = 1;
+ return 0;
+}
+static int ready_get(struct snd_kcontrol *k, struct snd_ctl_elem_value *v)
+{
+ v->value.integer.value[0] = pcm_route_ready();
+ return 0;
+}
+static int tone_get(struct snd_kcontrol *k, struct snd_ctl_elem_value *v)
+{
+ /* One-shot command, never a persistent switch restored by alsactl. */
+ v->value.integer.value[0] = 0;
+ return 0;
+}
+static int tone_put(struct snd_kcontrol *k, struct snd_ctl_elem_value *v)
+{
+ struct audio *a = snd_kcontrol_chip(k);
+ /* The documented SDM default is -6 dB (0x10); the generator's loud
+  * value0x1e is never used with the amplifier enabled. Gain0 is the
+  * lowest MT6329 code, not a mute. Duration is fixed, not user supplied. */
+ const struct pd10_audio_step attenuate = {
+  .offset = 0x168, .bank = PD10_AUDIO_BANK_AFE,
+  .mask = 0x3f, .value = 0x10,
+ };
+ const struct pd10_audio_step enable_tone = {
+  .offset = TOP_CONTROL, .bank = PD10_AUDIO_BANK_AFE,
+  .mask = TONE_ENABLE, .value = TONE_ENABLE,
+ };
+ long request = v->value.integer.value[0];
+ int rc;
+ if (request < 0 || request > 1) return -EINVAL;
+ if (!request) return 0;
+ mutex_lock(&a->path_lock);
+ if (a->stream || a->saved || a->running || a->tone_on) {
+  rc = -EBUSY; goto out;
+ }
+ rc = begin_path(a);
+ if (rc) goto done;
+ a->source_path = true;
+ rc = apply_steps(a, pd10_source_analog, ARRAY_SIZE(pd10_source_analog));
+ if (!rc) rc = apply_steps(a, pd10_source_tone, ARRAY_SIZE(pd10_source_tone));
+ if (!rc) rc = apply_step(a, &attenuate, true);
+ if (rc) goto done;
+ a->profile_on = true;
+ /* AFE only: DL1 DMA remains OFF during the internal generator test. */
+ writel(BIT(0), a->afe + DAC0);
+ if (readl(a->afe + DAC0) != BIT(0)) { rc = -EIO; goto done; }
+ udelay(150);
+ rc = apply_step(a, &enable_tone, true);
+ if (rc) goto done;
+ a->tone_on = true;
+ rc = amp_on_level(a, 0);
+ if (rc) goto done;
+ msleep(TEST_TONE_MS);
+done:
+ if (a->saved || a->undo_count) close_path(a);
+ if (!rc && READ_ONCE(a->fault)) rc = -EIO;
+ if (!rc) rc = 1;
+out:
+ mutex_unlock(&a->path_lock);
+ return rc;
+}
+static const struct snd_kcontrol_new controls[] = {
+ { .iface = SNDRV_CTL_ELEM_IFACE_MIXER, .name = "Speaker Playback Volume",
+   .info = volume_info, .get = volume_get, .put = volume_put },
+ { .iface = SNDRV_CTL_ELEM_IFACE_MIXER, .name = "Speaker Test Tone",
+   .info = boolean_info, .get = tone_get, .put = tone_put },
+ { .iface = SNDRV_CTL_ELEM_IFACE_MIXER, .name = "PCM Playback Ready",
+   .access = SNDRV_CTL_ELEM_ACCESS_READ, .info = boolean_info, .get = ready_get },
+};
+static void release_i2c(void *p) { i2c_put_adapter(p); }
+static int probe_inner(struct platform_device *pdev)
+{
+ struct device *d = &pdev->dev;
+ struct snd_card *card;
+ struct snd_pcm *pcm;
+ struct audio *a;
+ struct device_node *np;
+ unsigned int i;
+ int rc;
+ if (!of_machine_is_compatible("yecon,pd10")) return -ENODEV;
+ rc = dma_set_mask_and_coherent(d, DMA_BIT_MASK(32));
+ if (rc) return rc;
+ rc = snd_devm_card_new(d, -1, "PD10", THIS_MODULE, sizeof(*a), &card);
+ if (rc) return rc;
+ a = card->private_data; a->dev = d; a->speaker_gain = MAX_SPEAKER_GAIN;
+ spin_lock_init(&a->lock);
+ mutex_init(&a->path_lock); mutex_init(&a->amp_lock);
+ INIT_DELAYED_WORK(&a->poll, poll_pcm);
+ INIT_WORK(&a->amp_stop_work, amp_stop_work);
+ a->afe = devm_platform_ioremap_resource(pdev, 0);
+ if (IS_ERR(a->afe)) return PTR_ERR(a->afe);
+ a->abb = devm_ioremap(d, 0xd1140000, 0x1000);
+ if (!a->abb) return -ENOMEM;
+ a->pll = devm_ioremap(d, 0xc0006300, 4);
+ if (!a->pll) return -ENOMEM;
+ a->larb = devm_ioremap(d, 0xc20c1200, 4);
+ if (!a->larb) return -ENOMEM;
+ np = of_parse_phandle(d->of_node, "speaker-i2c", 0);
+ if (!np) return -ENODEV;
+ a->i2c = of_find_i2c_adapter_by_node(np);
+ of_node_put(np);
+ if (!a->i2c) return -EPROBE_DEFER;
+ rc = devm_add_action_or_reset(d, release_i2c, a->i2c);
+ if (rc) return rc;
+ a->nclk = devm_clk_bulk_get_all(d, &a->clks);
+ if (a->nclk != 3) return a->nclk < 0 ? a->nclk : -EINVAL;
+ rc = clk_bulk_prepare_enable(a->nclk, a->clks);
+ if (rc) return rc;
+ if (readl(a->larb) & BIT(2)) { rc = -EIO; goto disable_clocks; }
+ /* Lifetime-owned coherent buffer. PD10 disables module unloading and
+  * sysfs unbind. A failed hardware STOP must never free/reuse DMA. */
+ a->dma_area = dma_alloc_coherent(d, DMA_BYTES, &a->dma, GFP_KERNEL);
+ if (!a->dma_area) { rc = -ENOMEM; goto disable_clocks; }
+ if ((a->dma & 31) || (u64)a->dma < 0x01600000ULL ||
+     (u64)a->dma + DMA_BYTES > 0x1f500000ULL) {
+  rc = -EINVAL; goto free_dma;
+ }
+ a->dmabuf.dev.type = SNDRV_DMA_TYPE_DEV; a->dmabuf.dev.dev = d;
+ a->dmabuf.area = a->dma_area; a->dmabuf.addr = a->dma;
+ a->dmabuf.bytes = DMA_BYTES;
+ if (pcm_route_ready()) {
+  rc = snd_pcm_new(card, "DL1 speaker", 0, 1, 0, &pcm);
+  if (rc) goto free_dma;
+  pcm->private_data = a;
+  snd_pcm_set_ops(pcm, SNDRV_PCM_STREAM_PLAYBACK, &ops);
+ }
+ for (i = 0; i < ARRAY_SIZE(controls); i++) {
+  rc = snd_ctl_add(card, snd_ctl_new1(&controls[i], a));
+  if (rc) goto free_dma;
+ }
+ strscpy(card->driver, "PD10-native", sizeof(card->driver));
+ strscpy(card->shortname, "PD10 speaker", sizeof(card->shortname));
+ strscpy(card->longname, "MT6575 DL1 / MT6329 Class D", sizeof(card->longname));
+ rc = snd_card_register(card);
+ if (rc) goto free_dma;
+ platform_set_drvdata(pdev, card);
+ dev_info(d, "audio profile=%s PCM_ROUTE_READY=%u at %d Hz; output unverified\n",
+          PD10_AUDIO_PROFILE_SOURCE ? "SOURCE_DERIVED_UNVERIFIED" :
+          "LIVE_CAPTURE_VALIDATED_OUTPUT_UNVERIFIED", pcm_route_ready(), PD10_AUDIO_RATE);
+ return 0;
+free_dma:
+ dma_free_coherent(d, DMA_BYTES, a->dma_area, a->dma);
+disable_clocks:
+ clk_bulk_disable_unprepare(a->nclk, a->clks);
+ return rc;
+}
 static int probe(struct platform_device *pdev)
 {
- struct device *d=&pdev->dev;struct snd_card *card;struct snd_pcm *pcm;struct audio *a;struct device_node *np;int rc;
- if(!of_machine_is_compatible("yecon,pd10"))return -ENODEV;
- rc=dma_set_mask_and_coherent(d,DMA_BIT_MASK(32));if(rc)return rc;
- rc=snd_devm_card_new(d,-1,"PD10",THIS_MODULE,sizeof(*a),&card);if(rc)return rc;
- a=card->private_data;a->dev=d;spin_lock_init(&a->lock);INIT_DELAYED_WORK(&a->poll,poll_pcm);INIT_WORK(&a->amp_stop_work,amp_stop_work);
- a->afe=devm_platform_ioremap_resource(pdev,0);if(IS_ERR(a->afe))return PTR_ERR(a->afe);
- a->abb=devm_ioremap(d,0xd1140000,0x1000);if(!a->abb)return -ENOMEM;
- a->pll=devm_ioremap(d,0xc0006300,4);if(!a->pll)return -ENOMEM;
- a->larb=devm_ioremap(d,0xc20c1200,4);if(!a->larb)return -ENOMEM;
- np=of_parse_phandle(d->of_node,"speaker-i2c",0);if(!np)return -ENODEV;
- a->i2c=of_find_i2c_adapter_by_node(np);of_node_put(np);if(!a->i2c)return -EPROBE_DEFER;
- rc=devm_add_action_or_reset(d,release_i2c,a->i2c);if(rc)return rc;
- a->nclk=devm_clk_bulk_get_all(d,&a->clks);if(a->nclk!=3)return a->nclk<0?a->nclk:-EINVAL;
- rc=clk_bulk_prepare_enable(a->nclk,a->clks);if(rc)return rc;
- if(readl(a->larb)&BIT(2))return -EIO;
- /* Lifetime-owned coherent buffer. No unbind or module unload in PD10
-  * config; no freeing/reuse if a hardware STOP cannot be confirmed. */
- a->dma_area=dma_alloc_coherent(d,DMA_BYTES,&a->dma,GFP_KERNEL);if(!a->dma_area)return -ENOMEM;
- if((a->dma&31)||(u64)a->dma<0x01600000ULL||(u64)a->dma+DMA_BYTES>0x1f500000ULL){rc=-EINVAL;goto free_dma;}
- a->dmabuf.dev.type=SNDRV_DMA_TYPE_DEV;a->dmabuf.dev.dev=d;a->dmabuf.area=a->dma_area;a->dmabuf.addr=a->dma;a->dmabuf.bytes=DMA_BYTES;
- rc=snd_pcm_new(card,"DL1 speaker",0,1,0,&pcm);if(rc)goto free_dma;
- pcm->private_data=a;snd_pcm_set_ops(pcm,SNDRV_PCM_STREAM_PLAYBACK,&ops);
- strscpy(card->driver,"PD10-native",sizeof(card->driver));strscpy(card->shortname,"PD10 speaker",sizeof(card->shortname));
- strscpy(card->longname,"MT6575 DL1 / MT6329 Class D",sizeof(card->longname));
- platform_set_drvdata(pdev,card);rc=snd_card_register(card);if(rc)goto free_dma;
- dev_info(d,"Native PCM registered at %d Hz; audible output requires hardware verification\n",PD10_AUDIO_RATE);return 0;
-free_dma:dma_free_coherent(d,DMA_BYTES,a->dma_area,a->dma);return rc;
+ /* ALSA v5.19 requires card cleanup before later MMIO/I2C devres on a
+  * probe error; snd_devm_card_new alone does not provide this ordering. */
+ return snd_card_free_on_error(&pdev->dev, probe_inner(pdev));
 }
+#if PD10_AUDIO_PROFILE_SOURCE
+MODULE_INFO(audio_profile, "SOURCE_DERIVED_UNVERIFIED");
+#else
+MODULE_INFO(audio_profile, "LIVE_CAPTURE_VALIDATED_OUTPUT_UNVERIFIED");
+#endif
 #else
 static int probe(struct platform_device *pdev)
-{return dev_err_probe(&pdev->dev,-EINVAL,"Native audio requires an active stock PCM profile\n");}
+{
+ return dev_err_probe(&pdev->dev, -EINVAL,
+                      "Select a reviewed source profile or validated live PCM profile\n");
+}
 #endif
 static void shutdown(struct platform_device *pdev)
 {
 #if PD10_AUDIO_PROFILE_READY
- struct snd_card *card=platform_get_drvdata(pdev);
- if(card){struct audio *a=card->private_data;if(a->saved||a->profile_on||a->amp_on)close_path(a);}
+ struct snd_card *card = platform_get_drvdata(pdev);
+ if (card) {
+  struct audio *a = card->private_data;
+  mutex_lock(&a->path_lock);
+  if (a->saved || a->undo_count || a->amp_on) close_path(a);
+  mutex_unlock(&a->path_lock);
+ }
 #endif
 }
-static const struct of_device_id ids[]={{.compatible="yecon,pd10-audio-diag"},{}};
-MODULE_DEVICE_TABLE(of,ids);
-static struct platform_driver drv={.probe=probe,.shutdown=shutdown,.driver={.name="pd10-audio-native",.of_match_table=ids,.suppress_bind_attrs=true}};
+static const struct of_device_id ids[] = {
+ { .compatible = "yecon,pd10-audio-diag" }, {},
+};
+MODULE_DEVICE_TABLE(of, ids);
+static struct platform_driver drv = {
+ .probe = probe, .shutdown = shutdown,
+ .driver = { .name = "pd10-audio-native", .of_match_table = ids,
+             .suppress_bind_attrs = true },
+};
 module_platform_driver(drv);
 MODULE_LICENSE("GPL");
