@@ -144,6 +144,67 @@ export_boot_log() {
  mount_local "$identity" || return 1
 }
 
+
+audio_saved_signature=''
+audio_disconnected() {
+ [ -n "$udc" ] && [ -z "$attached" ] || return 1
+ [ "$($BB cat "/sys/class/udc/$udc/state" 2>/dev/null)" = 'not attached' ] || return 1
+ case "$($BB cat /sys/bus/platform/devices/c1210000.usb/usb_link 2>/dev/null)" in
+  *'READY=1 VBUS=0 '*) return 0;; *) return 1;;
+ esac
+}
+audio_log_signature() {
+ for name in audio-test.txt audio-hardware-test.txt audio-test-status.txt alarm-audio.txt alarm-audio-status.txt; do
+  [ ! -f "$LOG/$name" ] || $BB cksum "$LOG/$name" || return 1
+ done
+}
+export_audio_logs() {
+ [ "$mounted" = 1 ] && [ "$marked" = 1 ] || return 0
+ audio_disconnected || return 0
+ local signature
+ signature=$(audio_log_signature) || return 0
+ [ -n "$signature" ] && [ "$signature" != "$audio_saved_signature" ] || return 0
+ local identity disk cid candidate dev ok backing
+ identity=$card; disk=${identity%% *}; cid=${identity#* }; candidate=$mounted_dev; dev=/dev/$disk; ok=0
+ [ -b "$dev" ] && [ -b "$candidate" ] && [ "$(find_sd /sys)" = "$identity" ] && gate_locked && audio_disconnected || return 0
+ # Only called in local-owner branch; additionally require the LUN empty.
+ if [ -e "$LUN/file" ]; then backing=$(lun_path) || return 0; [ -z "$backing" ] || return 0; fi
+ stop_local || return 1
+ if audio_disconnected && [ "$(find_sd /sys)" = "$identity" ] && not_mounted "$disk" &&
+    [ -w "$CIDPARAM" ] && [ -w "$PARAM" ] &&
+    printf '%s' "$cid" > "$CIDPARAM" && [ "$($BB cat "$CIDPARAM")" = "$cid" ] &&
+    [ "$(find_sd /sys)" = "$identity" ] &&
+    $BB blockdev --setrw "$dev" && $BB blockdev --setrw "$candidate" &&
+    printf '1\n' > "$PARAM" && [ "$(find_sd /sys)" = "$identity" ] &&
+    { case "$($BB cat "$PARAM")" in Y|1) true;; *) false;; esac; }; then
+  if $BB timeout -s KILL 15 $BB mount -t vfat -o rw,nosuid,nodev,noexec "$candidate" "$MP"; then
+   mounted=1; mounted_dev=$candidate
+   if audio_disconnected && [ "$(find_sd /sys)" = "$identity" ] &&
+      [ "$($BB timeout -s KILL 5 $BB head -c 64 "$MP/PD10-LOG.OK")" = PD10-LOG-CARD ]; then
+    if $BB mkdir -p "$MP/PD10-Logs"; then
+     ok=1
+     for name in audio-test.txt audio-hardware-test.txt audio-test-status.txt alarm-audio.txt alarm-audio-status.txt; do
+      [ -f "$LOG/$name" ] || continue
+      if ! audio_disconnected; then ok=0; break; fi
+      if ! $BB timeout -s KILL 15 $BB sh -c '/bin/busybox head -c 65536 "$1" > "$2.tmp" && /bin/busybox mv -f "$2.tmp" "$2"' pd10 "$LOG/$name" "$MP/PD10-Logs/$name"; then ok=0; break; fi
+     done
+     $BB sync || ok=0
+    fi
+   fi
+   # Do not expose a card to USB if the temporary RW mount cannot close.
+   if ! stop_local; then lock_writes || :; storage_status 'AUDIO LOG UNMOUNT FAILED / USB NOT EXPORTED'; return 1; fi
+  elif ! not_mounted "$disk"; then
+   lock_writes || :; storage_status 'AUDIO LOG MOUNT STATE UNCERTAIN / USB NOT EXPORTED'; return 1
+  fi
+ fi
+ if [ "$(find_sd /sys)" = "$identity" ]; then
+  $BB timeout -s KILL 15 $BB blockdev --flushbufs "$dev" || ok=0
+  lock_writes && $BB blockdev --setro "$candidate" && $BB blockdev --setro "$dev" || return 1
+ else lock_writes || return 1; return 0; fi
+ if [ "$ok" = 1 ]; then audio_saved_signature=$signature; msg 'AUDIO LOG: saved to SD/PD10-Logs'; else msg 'AUDIO LOG: SD write failed; RAM log retained'; fi
+ mount_local "$identity" || return 1
+}
+
 start_local() {
  [ "$mounted" = 1 ] && [ -z "$media_pid" ] || return 0
  $BB rm -f "$LOG/media-stop" "$LOG/audio-list.tmp" "$LOG/audio-toggle" "$LOG/audio-next"
@@ -305,7 +366,7 @@ main() {
   if [ "$id" != "$card" ]; then
    stop_local || { $BB sleep 2; continue; }
    lock_writes || return 1
-   card=$id; marked=0; boot_log_attempted=0; tried=''; local_after_eject=0; attached_confirmed=0
+   card=$id; marked=0; boot_log_attempted=0; audio_saved_signature=''; tried=''; local_after_eject=0; attached_confirmed=0
    $BB rm -f "$SLIDES/current.ppm" "$SLIDES/pending.ppm"
   fi
   [ -n "$card" ] || { storage_status 'NO SD CARD'; audio_status 'No SD card'; photo_status 'No SD card'; $BB sleep 2; continue; }
@@ -349,6 +410,7 @@ main() {
    fi
    if [ -n "$media_pid" ] && ! kill -0 "$media_pid" 2>/dev/null; then wait "$media_pid" 2>/dev/null || :; media_pid=''; fi
    export_boot_log || { storage_status 'BOOT LOG CLEANUP FAILED / USB NOT EXPORTED'; return 1; }
+   export_audio_logs || { storage_status 'AUDIO LOG CLEANUP FAILED / USB NOT EXPORTED'; return 1; }
    start_local
   fi
   $BB sleep 1
