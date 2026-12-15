@@ -38,6 +38,8 @@ static const char *audio_test_request_path=AUDIO_TEST_PATH;
 static const char *audio_hardware_test_request_path=AUDIO_HARDWARE_TEST_PATH;
 static const char *audio_left_test_request_path="/run/pd10/audio-test-left-request";
 static const char *audio_right_test_request_path="/run/pd10/audio-test-right-request";
+static const char *audio_late_test_request_path="/run/pd10/audio-test-src2-late-request";
+static const char *audio_settled_test_request_path="/run/pd10/audio-test-src2-settled-request";
 static const char *audio_stop_test_request_path="/run/pd10/audio-test-stop-request";
 static char audio_test_status[192]="No sound test yet",audio_sd_status[192]="Logi SD: oczekiwanie na kartę";
 static int audio_selected_test,audio_feedback_ready,audio_result_seen,audio_test_waiting;
@@ -272,13 +274,13 @@ static void photo_settings_touch(int x,int y,time_t monotonic_now,time_t now){
  if(hit(x,y,676,158,316,52)){photo_settings_screen=0;cal_open();return;}
  if(hit(x,y,32,224,300,52)){photo_settings_screen=0;audio_settings_screen=1;return;}
 }
-static const char *audio_test_name(void){static const char *names[]={"none","pcm","amplifier","pcm-left","pcm-right"};return names[audio_selected_test];}
+static const char *audio_test_name(void){static const char *names[]={"none","pcm","amplifier","pcm-left","pcm-right","pcm-src2-late","pcm-src2-settled"};return names[audio_selected_test];}
 static void audio_settings_start(const char *request,int kind){
  if(audio_test_waiting){snprintf(audio_observation_hint,sizeof audio_observation_hint,"Poczekaj na wynik albo naciśnij STOP TESTU");return;}
  char previous[128];audio_result_seen=music_read("audio-test-result.txt",previous,sizeof previous,&audio_result_before);
  if(!audio_request(request)){snprintf(audio_test_status,sizeof audio_test_status,"Could not request sound test");return;}
  audio_selected_test=kind;audio_feedback_ready=0;audio_test_waiting=1;audio_test_deadline=music_now()+20;audio_observation_hint[0]=0;audio_completed_state[0]=0;
- snprintf(audio_test_status,sizeof audio_test_status,"%s",kind==2?"Amplifier test requested: 500 ms, not PCM":kind==3?"PCM left test requested":kind==4?"PCM right test requested":"PCM sound test requested");
+ snprintf(audio_test_status,sizeof audio_test_status,"%s",kind==2?"Amplifier test requested: 500 ms, not PCM":kind==3?"PCM left test requested":kind==4?"PCM right test requested":kind==5?"PCM C: SRC2 after AFE":kind==6?"PCM D: SRC2 after AFE + 200us":"PCM sound test requested");
 }
 static int audio_feedback_poll(void){
  if(!audio_test_waiting)return 0;
@@ -303,10 +305,12 @@ static void audio_settings_render(void){
  uint16_t white=rgb(235,246,251),muted=rgb(157,181,198),mint=rgb(120,226,188);
  rect(0,0,W,H,rgb(13,25,38));text(32,20,"Testy dźwięku",2,white);wifi_button(850,18,142,48,"WRÓĆ",0,2);
  panel(32,92,960,326,rgb(23,43,59),235);text(58,112,"Krótkie próby na tablecie",2,mint);
- wifi_button(58,174,300,56,"PCM STEREO / 3 s",audio_selected_test==1,1);
- wifi_button(390,174,300,56,"TON SPRZĘTOWY / 0.5 s",audio_selected_test==2,1);wifi_button(722,174,244,56,"STOP TESTU",0,1);
+ wifi_button(58,174,300,56,"B: PCM STEREO / 3 s",audio_selected_test==1,1);
+ wifi_button(390,174,300,56,"A: TON / 0.5 s",audio_selected_test==2,1);wifi_button(722,174,244,56,"STOP TESTU",0,1);
  wifi_button(58,246,300,56,"PCM LEWY / 3 s",audio_selected_test==3,1);wifi_button(390,246,300,56,"PCM PRAWY / 3 s",audio_selected_test==4,1);
- text_wrap_clip(58,326,audio_test_status,1,white,90,4,58,318,966,406);
+ wifi_button(722,246,244,56,"C: SRC2 PO AFE",audio_selected_test==5,1);
+ wifi_button(722,310,244,56,"D: SRC2 + 200us",audio_selected_test==6,1);
+ text_wrap_clip(58,326,audio_test_status,1,white,65,4,58,318,690,406);
  wifi_button(58,440,300,56,"SŁYCHAĆ",audio_feedback_ready,1);wifi_button(390,440,300,56,"CISZA",audio_feedback_ready,1);
  text_wrap_clip(58,514,audio_observation_hint[0]?audio_observation_hint:"Po próbie zaznacz, czy było słychać dźwięk. Wynik trafi do logu.",1,mint,90,2,58,508,966,552);
  text_wrap_clip(32,574,audio_sd_status,1,muted,96,1,32,566,992,596);
@@ -318,6 +322,8 @@ static void audio_settings_touch(int x,int y){
  else if(hit(x,y,390,174,300,56))audio_settings_start(audio_hardware_test_request_path,2);
  else if(hit(x,y,58,246,300,56))audio_settings_start(audio_left_test_request_path,3);
  else if(hit(x,y,390,246,300,56))audio_settings_start(audio_right_test_request_path,4);
+ else if(hit(x,y,722,246,244,56))audio_settings_start(audio_late_test_request_path,5);
+ else if(hit(x,y,722,310,244,56))audio_settings_start(audio_settled_test_request_path,6);
  else if(hit(x,y,722,174,244,56)){snprintf(audio_observation_hint,sizeof audio_observation_hint,"%s",audio_request(audio_stop_test_request_path)?"Wysłano STOP testu":"Nie udało się wysłać STOP");}
  else if(hit(x,y,58,440,300,56))audio_observe(1);
  else if(hit(x,y,390,440,300,56))audio_observe(0);

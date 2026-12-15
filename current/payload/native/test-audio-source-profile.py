@@ -40,6 +40,7 @@ int main(void)
            PD10_AUDIO_SOURCE_PROFILE_RATE, PD10_AUDIO_SOURCE_PCM_READY);
     DUMP(pd10_source_analog);
     DUMP(pd10_source_pcm);
+    DUMP(pd10_source_pcm_src2);
     DUMP(pd10_source_tone);
     DUMP(pd10_source_poweroff);
     return 0;
@@ -70,8 +71,8 @@ int main(void)
 
     def test_no_dma_irq_or_engine_enable_in_tables(self):
         # DMA base/current/end, AFE_DAC_CON0 and IRQ remain driver-owned.
-        allowed = {0x100, 0x108, 0x10c, 0x110, 0x118, 0x168, 0x200}
-        for name in ("analog", "pcm", "tone", "poweroff"):
+        allowed = {0x108, 0x10c, 0x110, 0x118, 0x168, 0x200}
+        for name in ("analog", "pcm", "pcm_src2", "tone", "poweroff"):
             for offset, bank, mask, value, delay in self.table(name):
                 if bank == 0:
                     self.assertIn(offset, allowed | ({0x14, 0x24, 0x28}
@@ -81,7 +82,7 @@ int main(void)
 
     def test_pcm_route_and_distinct_rate_encodings(self):
         digital = {offset: (mask, value) for offset, bank, mask, value, delay
-                   in self.table("pcm") if bank == 0}
+                   in self.table("pcm") + self.table("pcm_src2") if bank == 0}
         # Independent binary evidence: normal MODE_DAC and Set_Stereo.
         self.assertEqual(digital[0x24], (1 << 27, 1 << 27))
         self.assertEqual(digital[0x28], (1 << 17, 1 << 17))
@@ -94,25 +95,27 @@ int main(void)
         self.assertEqual(src_mask, 0xf300063b)
         self.assertEqual(src >> 28, 8)  # 48 kHz SRC encoding
         self.assertEqual(src & 0x0300063b, 0x03000603)
-        self.assertEqual(digital[0x100], (1, 1))
+        self.assertNotIn(0x100, digital)
         self.assertEqual(digital[0x110], (0xffffffff, 0x08800000))
         self.assertEqual(digital[0x168], (0xffff00ff, 0x10))
 
     def test_pcm_and_tone_own_only_their_distinct_source_fields(self):
-        pcm = {offset for offset, bank, *_ in self.table("pcm") if bank == 0}
+        pcm = {offset for offset, bank, *_ in self.table("pcm") + self.table("pcm_src2") if bank == 0}
         tone = {offset for offset, bank, *_ in self.table("tone") if bank == 0}
         self.assertNotIn(0x118, pcm)  # no internal tone source programmed
-        self.assertNotIn(0x100, tone)  # no memory SRC1 changed by GPL tone
+        self.assertNotIn(0x100, tone)  # reserved on MT6575
+        self.assertNotIn(0x100, pcm)
         shutdown = {offset: value for offset, bank, mask, value, delay
                     in self.table("poweroff") if bank == 0}
-        self.assertEqual(shutdown[0x100], 0)
+        self.assertNotIn(0x100, shutdown)
+        self.assertEqual({off for off, bank, *_ in self.table("pcm_src2") if bank == 0}, {0x108, 0x10c})
         self.assertEqual(shutdown[0x108], 0)
         self.assertEqual(shutdown[0x118], 0)
 
     def test_only_documented_abb_playback_registers(self):
         allowed = {0x100, *range(0x300, 0x32c, 4), 0x338, 0x344,
                    0x400, 0x404, 0x440, 0x444, 0x448, 0x480, 0x484, 0x4c4}
-        for name in ("analog", "pcm", "tone", "poweroff"):
+        for name in ("analog", "pcm", "pcm_src2", "tone", "poweroff"):
             for offset, bank, mask, value, delay in self.table(name):
                 if bank == 1:
                     self.assertIn(offset, allowed)
@@ -145,7 +148,7 @@ int main(void)
         self.assertEqual(final[0x448], (0xffff, 0))
 
     def test_steps_are_aligned_bounded_and_do_not_escape_masks(self):
-        for name in ("analog", "pcm", "tone", "poweroff"):
+        for name in ("analog", "pcm", "pcm_src2", "tone", "poweroff"):
             for offset, bank, mask, value, delay in self.table(name):
                 self.assertEqual(offset % 4, 0)
                 self.assertIn(bank, (0, 1))

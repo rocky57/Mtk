@@ -41,6 +41,7 @@ PD10_TEST_BUSYBOX_EOF
 chmod 700 "$root/busybox"
 events=$root/events; : > "$events"
 case "$scenario" in
+ variants) for variant in src2-late src2-settled left right; do printf "profile=%s\n" "$variant" > "$LOG/audio-test-$variant.txt"; done;;
  vbus1) link='READY=1 VBUS=1 DEVICE=1';;
  vbus2) link='READY=1 VBUS=2 DEVICE=1';;
  host) state=configured; link='READY=1 VBUS=3 DEVICE=1';;
@@ -150,12 +151,12 @@ def run(source=SOURCE):
         bb=shutil.which('busybox')
         # Optional explicit host shell for portability regression runs.
         shell=[os.environ['PD10_TEST_SHELL']] if os.environ.get('PD10_TEST_SHELL') else ([bb,'sh'] if bb else ['sh'])
-        successful={'vbus0','vbus1','vbus2','repeat','newlog','same-size','newline','bounded','tail-change','source-changed','source-aba'}
+        successful={'variants','vbus0','vbus1','vbus2','repeat','newlog','same-size','newline','bounded','tail-change','source-changed','source-aba'}
         double_write={'newlog','same-size','newline','source-changed'}
         unsafe_sources={'symlink','brokenlink','fifo','source-dir'}
         unsafe_destinations={'destination-link','destination-file','file-link','temporary-link','file-dir'}
         missing_tools={'missing-head','missing-timeout','missing-blockdev','applet-list-fail'}
-        scenarios=('vbus0','vbus1','vbus2','host','vbus3','suspended','unknown','enum','lun','attached','marker','empty','busy','mountfail','copyfail','syncfail','flushfail','unmountfail','replug','repeat','newlog','clockfail','clockinvalid','unmounted','retry','same-size','newline','bounded','tail-change','source-changed','source-aba','readfail','snapshot-link','snapshot-file-link',*sorted(unsafe_sources),*sorted(unsafe_destinations),*sorted(missing_tools))
+        scenarios=('variants','vbus0','vbus1','vbus2','host','vbus3','suspended','unknown','enum','lun','attached','marker','empty','busy','mountfail','copyfail','syncfail','flushfail','unmountfail','replug','repeat','newlog','clockfail','clockinvalid','unmounted','retry','same-size','newline','bounded','tail-change','source-changed','source-aba','readfail','snapshot-link','snapshot-file-link',*sorted(unsafe_sources),*sorted(unsafe_destinations),*sorted(missing_tools))
         for scenario in scenarios:
             d=t/scenario;d.mkdir()
             r=subprocess.run(shell+[str(helper),str(source),str(d),scenario],text=True,capture_output=True,timeout=10)
@@ -180,7 +181,12 @@ def run(source=SOURCE):
                 assert (dest/'audio-test-result.txt').read_text()=='TEST=pcm\nSTATE=done\n'
                 assert (dest/'audio-observation.txt').read_text()=='TEST=pcm\nRESULT=SILENT\n'
                 assert (dest/'spotify-auth.log').read_text()=='Spotify token endpoint HTTP 400.\n'
-                assert {x.name for x in dest.iterdir()}=={'audio-test.txt','audio-hardware-test.txt','audio-test-result.txt','audio-observation.txt','spotify-auth.log'}
+                expected_names={'audio-test.txt','audio-hardware-test.txt','audio-test-result.txt','audio-observation.txt','spotify-auth.log'}
+                if scenario=='variants':
+                    for variant in ('src2-late','src2-settled','left','right'):
+                        name='audio-test-'+variant+'.txt';expected_names.add(name)
+                        assert (dest/name).read_text()=='profile='+variant+'\n'
+                assert {x.name for x in dest.iterdir()}==expected_names
                 snapshot=d/'run/.sd-audio-snapshot'
                 assert snapshot.stat().st_mode & 0o777==0o700
                 assert all(x.stat().st_mode & 0o777==0o600 for x in snapshot.iterdir())

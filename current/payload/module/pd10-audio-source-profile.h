@@ -85,10 +85,14 @@ static const struct pd10_audio_step pd10_source_pcm[] = {
 	{ 0x024, PD10_AUDIO_BANK_AFE, 0x08000000, 0x08000000, 0 },
 	{ 0x028, PD10_AUDIO_BANK_AFE, 0x00020000, 0x00020000, 0 },
 	{ 0x014, PD10_AUDIO_BANK_AFE, 0x0018000f, 0x0008000a, 0 },
-	{ 0x100, PD10_AUDIO_BANK_AFE, 0x00000001, 0x00000001, 0 },
+	/* AFE+0x100 is reserved in the MT6575 GPL map. PD10 readback stays zero. */
 	{ 0x110, PD10_AUDIO_BANK_AFE, 0xffffffff, 0x08800000, 0 },
 	{ 0x168, PD10_AUDIO_BANK_AFE, 0xffff00ff, 0x00000010, 0 },
 	{ 0x100, PD10_AUDIO_BANK_ABB, 0x00008020, 0x00008020, 0 },
+};
+/* Separate SRC2 from the route so bounded test devices can move its
+ * programming after AFE enable, without touching DMA or analog rails. */
+static const struct pd10_audio_step pd10_source_pcm_src2[] = {
 	{ 0x10c, PD10_AUDIO_BANK_AFE, 0xffff0000, 0xf0000000, 0 },
 	{ 0x108, PD10_AUDIO_BANK_AFE, 0xf300063b, 0x83000603, 0 },
 };
@@ -118,14 +122,13 @@ static const struct pd10_audio_step pd10_source_tone[] = {
  * AudDrv_probe(). The source explicitly leaves AUDIO_GLB0 enabled.
  * Caller has already disabled the amplifier and stopped AFE/DL1.
  * Intersect every mask with the actual undo journal: PCM does not own
- * AFE+0x118, and the internal tone does not own AFE+0x100 (SRC1).
+ * AFE+0x118. Neither path owns reserved AFE+0x100.
  */
 static const struct pd10_audio_step pd10_source_poweroff[] = {
 	{ 0x10c, PD10_AUDIO_BANK_AFE, 0xffff0000, 0x00000000, 0 },
 	{ 0x200, PD10_AUDIO_BANK_AFE, 0x40000000, 0x00000000, 0 },
 	{ 0x118, PD10_AUDIO_BANK_AFE, 0xffffffff, 0x00000000, 0 },
 	{ 0x108, PD10_AUDIO_BANK_AFE, 0x00000001, 0x00000000, 0 },
-	{ 0x100, PD10_AUDIO_BANK_AFE, 0x00000001, 0x00000000, 0 },
 	{ 0x30c, PD10_AUDIO_BANK_ABB, 0x0000ffff, 0x00000002, 0 },
 	{ 0x324, PD10_AUDIO_BANK_ABB, 0x00000002, 0x00000000, 0 },
 	{ 0x338, PD10_AUDIO_BANK_ABB, 0x000000f0, 0x00000000, 0 },

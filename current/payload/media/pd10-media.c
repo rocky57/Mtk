@@ -66,9 +66,11 @@ static void pcm_transfer_failed(const char *source){
          source,pcm_io_stage,error,strerror(error));
  pd10_audio_dump_diagnostics(stderr);errno=error;
 }
+static unsigned pcm_test_variant; /* process-local; normal MP3 and alarm use D0 */
 static int pcm(long rate,int channels){
  pcm_setup_stage="OPEN";
- int f=open("/dev/snd/pcmC0D0p",O_RDWR|O_CLOEXEC|O_NOFOLLOW);if(f<0)return -1;
+ const char *device=pcm_test_variant==1?"/dev/snd/pcmC0D1p":pcm_test_variant==2?"/dev/snd/pcmC0D2p":"/dev/snd/pcmC0D0p";
+ int f=open(device,O_RDWR|O_CLOEXEC|O_NOFOLLOW);if(f<0)return -1;
  struct snd_pcm_hw_params p={0};
  for(size_t n=0;n<sizeof(p.masks)/sizeof(p.masks[0]);n++)memset(&p.masks[n],255,sizeof(p.masks[n]));
  for(size_t n=0;n<sizeof(p.intervals)/sizeof(p.intervals[0]);n++)p.intervals[n].max=UINT_MAX;
@@ -221,12 +223,16 @@ int main(int argc,char **argv){struct sigaction sa={.sa_handler=stop};sigemptyse
  int alarm_cmd=(argc==2&&!strcmp(argv[1],"alarm-tone"))||alarm_mp3_cmd;
  int left_cmd=argc==2&&!strcmp(argv[1],"test-tone-left");
  int right_cmd=argc==2&&!strcmp(argv[1],"test-tone-right");
- int test_cmd=argc==2&&(!strcmp(argv[1],"test-tone")||left_cmd||right_cmd);
+ int late_cmd=argc==2&&!strcmp(argv[1],"test-tone-src2-late");
+ int settled_cmd=argc==2&&!strcmp(argv[1],"test-tone-src2-settled");
+ int test_cmd=argc==2&&(!strcmp(argv[1],"test-tone")||left_cmd||right_cmd||late_cmd||settled_cmd);
  int play_cmd=argc==3&&!strcmp(argv[1],"mp3-play");
  if(alarm_cmd||test_cmd||play_cmd){
   pcm_preemptible=!alarm_cmd;
   int lockfd=pcm_owner_acquire("/run/pd10/pcm-owner.lock","/run/pd10/alarm-pcm-priority",alarm_cmd);
   if(lockfd<0)return 75;
+  pcm_test_variant=late_cmd?1U:settled_cmd?2U:0U;
+  if(test_cmd)fprintf(stderr,"PCM_TEST_VARIANT=%u\n",pcm_test_variant);
   int rc=alarm_mp3_cmd?alarm_mp3(argv[2]):alarm_cmd?tone(0,1):
    test_cmd?tone_channels(3,0,left_cmd?1U:right_cmd?2U:3U):play(argv[2],0);
   close(lockfd);return rc;

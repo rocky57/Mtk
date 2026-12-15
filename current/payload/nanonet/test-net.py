@@ -412,10 +412,13 @@ class Network(unittest.TestCase):
     def test_audio_channel_tests_stop_and_error_classification(self):
         self._audio_mocks()
         for request,command,label in (('audio-test-left-request','test-tone-left','pcm-left'),
-                                      ('audio-test-right-request','test-tone-right','pcm-right')):
+                                      ('audio-test-right-request','test-tone-right','pcm-right'),
+                                      ('audio-test-src2-late-request','test-tone-src2-late','pcm-src2-late'),
+                                      ('audio-test-src2-settled-request','test-tone-src2-settled','pcm-src2-settled')):
             (self.d/request).touch()
             wait_for(lambda:(self.d/'audio-test-result.txt').read_text()==f'TEST={label} STATE=DONE\n')
             self.assertIn('media:'+command,self._audio_calls())
+            self.assertIn('media:'+command,(self.d/('audio-test-'+label.removeprefix('pcm-')+'.txt')).read_text())
         for code,expected in ((6,'initialization/route'),(5,'transfer/drain'),(75,'exclusive PCM'),(4,'device missing')):
             (self.d/'media-exit').write_text(str(code));(self.d/'audio-test-request').touch()
             wait_for(lambda:not (self.d/'audio-test-request').exists() and expected in (self.d/'audio-test-status.txt').read_text()

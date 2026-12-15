@@ -77,9 +77,10 @@ static void reply(int rc, int error, snd_pcm_sframes_t frames, int cancel)
  assert(replies_count<sizeof(replies)/sizeof(replies[0]));
  replies[replies_count++]=(struct reply){rc,error,frames,cancel};
 }
+static const char *expected_pcm_path="/dev/snd/pcmC0D0p";
 static int fake_open(const char *path, int flags, ...)
 {
- assert(!strcmp(path,"/dev/snd/pcmC0D0p"));
+ assert(!strcmp(path,expected_pcm_path));
  assert((flags&O_RDWR)==O_RDWR); opens++;
  if(pcm_open_error){errno=pcm_open_error;return -1;}
  return 77;
@@ -252,6 +253,14 @@ int main(int argc,char **argv)
  reset();assert(tone_channels(3,0,0)==2 && !opens);
  assert(tone_channels(3,0,4)==2 && !opens);
  pass("left/right tests last three seconds, silence the other channel and reject invalid masks before PCM");
+ for(unsigned variant=1;variant<=2;variant++){
+  reset();capture_tone=1;pcm_test_variant=variant;
+  expected_pcm_path=variant==1?"/dev/snd/pcmC0D1p":"/dev/snd/pcmC0D2p";
+  assert(tone_channels(3,0,3)==0 && tone_frames==3*PD10_PCM_RATE);
+  assert(tone_left_nonzero>0 && tone_right_nonzero>0 && tone_max<=7000);
+ }
+ pcm_test_variant=0;expected_pcm_path="/dev/snd/pcmC0D0p";
+ pass("alternate PCM test streams select separate device nodes at bounded stereo level; default restored");
 
  for(unsigned n=0;n<3;n++){
   const int errors[]={ENOENT,ENODEV,ENXIO};
