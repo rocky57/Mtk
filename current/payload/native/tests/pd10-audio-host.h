@@ -12,6 +12,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <limits.h>
+#include <stdarg.h>
+#include <sys/types.h>
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -86,7 +88,19 @@ typedef unsigned long ktime_t;
 #define module_platform_driver(n)
 
 struct device_node { int dummy; };
-struct device { struct device_node *of_node; };
+struct device { struct device_node *of_node; void *drvdata; };
+struct attribute { int dummy; };
+struct device_attribute { struct attribute attr; };
+struct attribute_group { struct attribute **attrs; };
+#define DEVICE_ATTR_RO(name) struct device_attribute dev_attr_##name
+static int __attribute__((format(printf,2,3))) sysfs_emit(char *buf, const char *format, ...)
+{
+ va_list ap;va_start(ap,format);int n=vsnprintf(buf,4096,format,ap);va_end(ap);
+ assert(n>=0 && n<4096);return n;
+}
+static void *dev_get_drvdata(struct device *d) { return d->drvdata; }
+static int devm_device_add_group(struct device *d,const struct attribute_group *g)
+{ assert(d->drvdata && g && g->attrs);return 0; }
 struct platform_device { struct device dev; void *drvdata; };
 struct clk_bulk_data { int dummy; };
 struct i2c_adapter { int dummy; };
@@ -221,12 +235,19 @@ static void *host_bad_mmio;
 static u32 host_bad_mmio_mask;
 static unsigned long host_bad_mmio_at;
 static bool host_move_on_sleep;
+static bool host_tone_stop_stuck;
+static void *host_delayed_mmio;
+static u32 host_delayed_value;
+static u64 host_delayed_until_ns;
 static bool host_require_pcm_before_amp,host_afe_enable_seen,host_afe_enable_readback;
 static u32 host_expected_dma_base,host_expected_dma_end;
 static u64 host_afe_enable_ns;
 static struct { void *addr; u32 old,value; } host_mmio_log[4096];
 static size_t host_mmio_count;
 static u32 readl(const void *p) {
+ if(p==host_delayed_mmio && host_delayed_until_ns && host_ns>=host_delayed_until_ns) {
+  *(u32 *)host_delayed_mmio=host_delayed_value;host_delayed_until_ns=0;
+ }
  u32 value=*(const u32 *)p;
  if(p==&host_afe[0x010/4] && host_afe_enable_seen && value==BIT(0))host_afe_enable_readback=true;
  return value;
@@ -239,6 +260,10 @@ static void writel(u32 v,void *p) {
  host_mmio_log[host_mmio_count++].value=v;
  if(p==host_bad_mmio && (!host_bad_mmio_at || host_mmio_count==host_bad_mmio_at))
   v=(v&~host_bad_mmio_mask)|(*(u32 *)p&host_bad_mmio_mask);
+ if(host_tone_stop_stuck && p==&host_afe[0x200/4] && (old&BIT(30)) && !(v&BIT(30)))v|=BIT(30);
+ if(p==host_delayed_mmio) {
+  host_delayed_value=v;host_delayed_until_ns=host_ns+100*NSEC_PER_USEC;v=old;
+ }
  *(u32 *)p=v;
  if(p==&host_afe[0x010/4] && !(old&BIT(0)) && v==BIT(0)){
   host_afe_enable_seen=true;host_afe_enable_readback=false;host_afe_enable_ns=host_ns;
@@ -385,7 +410,7 @@ static int snd_pcm_new(struct snd_card *c,const char *name,int no,int play,int c
 }
 static void snd_pcm_set_ops(struct snd_pcm *p,int s,const struct snd_pcm_ops *ops) { p->ops=ops; }
 static int snd_card_register(struct snd_card *c) { return host_fail_stage==HOST_FAIL_REGISTER?-EIO:0; }
-static void platform_set_drvdata(struct platform_device *p,void *v) { p->drvdata=v; }
+static void platform_set_drvdata(struct platform_device *p,void *v) { p->drvdata=p->dev.drvdata=v; }
 static void *platform_get_drvdata(struct platform_device *p) { return p->drvdata; }
 static size_t strscpy(char *to,const char *from,size_t n) {
  size_t len=strlen(from);if(n){size_t z=min(n-1,len);memcpy(to,from,z);to[z]=0;}return len;

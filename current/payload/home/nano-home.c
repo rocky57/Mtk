@@ -36,7 +36,14 @@ static int have_photo=0, photo_mode=0, force_day=0, touch_fd=-1;
 static int photo_settings_screen=0,audio_settings_screen=0;
 static const char *audio_test_request_path=AUDIO_TEST_PATH;
 static const char *audio_hardware_test_request_path=AUDIO_HARDWARE_TEST_PATH;
-static char audio_test_status[96]="No sound test yet";
+static const char *audio_left_test_request_path="/run/pd10/audio-test-left-request";
+static const char *audio_right_test_request_path="/run/pd10/audio-test-right-request";
+static const char *audio_stop_test_request_path="/run/pd10/audio-test-stop-request";
+static char audio_test_status[192]="No sound test yet",audio_sd_status[192]="Logi SD: oczekiwanie na kartę";
+static int audio_selected_test,audio_feedback_ready,audio_result_seen,audio_test_waiting;
+static time_t audio_test_deadline;
+static struct stat audio_result_before;
+static char audio_observation_hint[128],audio_completed_state[16];
 static time_t day_until=0;
 enum photo_display_mode { PHOTO_AUTO, PHOTO_DAY, PHOTO_NIGHT };
 static enum photo_display_mode photo_display_mode=PHOTO_AUTO;
@@ -265,21 +272,55 @@ static void photo_settings_touch(int x,int y,time_t monotonic_now,time_t now){
  if(hit(x,y,676,158,316,52)){photo_settings_screen=0;cal_open();return;}
  if(hit(x,y,32,224,300,52)){photo_settings_screen=0;audio_settings_screen=1;return;}
 }
+static const char *audio_test_name(void){static const char *names[]={"none","pcm","amplifier","pcm-left","pcm-right"};return names[audio_selected_test];}
+static void audio_settings_start(const char *request,int kind){
+ if(audio_test_waiting){snprintf(audio_observation_hint,sizeof audio_observation_hint,"Poczekaj na wynik albo naciśnij STOP TESTU");return;}
+ char previous[128];audio_result_seen=music_read("audio-test-result.txt",previous,sizeof previous,&audio_result_before);
+ if(!audio_request(request)){snprintf(audio_test_status,sizeof audio_test_status,"Could not request sound test");return;}
+ audio_selected_test=kind;audio_feedback_ready=0;audio_test_waiting=1;audio_test_deadline=music_now()+20;audio_observation_hint[0]=0;audio_completed_state[0]=0;
+ snprintf(audio_test_status,sizeof audio_test_status,"%s",kind==2?"Amplifier test requested: 500 ms, not PCM":kind==3?"PCM left test requested":kind==4?"PCM right test requested":"PCM sound test requested");
+}
+static int audio_feedback_poll(void){
+ if(!audio_test_waiting)return 0;
+ if(music_now()>=audio_test_deadline){audio_test_waiting=0;audio_feedback_ready=0;snprintf(audio_observation_hint,sizeof audio_observation_hint,"Brak wyniku usługi. Sprawdź log testu dźwięku.");return 1;}
+ char body[128],test[24],state[16];struct stat st;int end=0;
+ if(!music_read("audio-test-result.txt",body,sizeof body,&st)||sscanf(body,"TEST=%23s STATE=%15s%n",test,state,&end)!=2||strspn(body+end,"\n ")!=strlen(body+end)||strcmp(test,audio_test_name()))return 0;
+ if(audio_result_seen&&st.st_ino==audio_result_before.st_ino&&st.st_mtim.tv_sec==audio_result_before.st_mtim.tv_sec&&st.st_mtim.tv_nsec==audio_result_before.st_mtim.tv_nsec)return 0;
+ if(strcmp(state,"DONE")&&strcmp(state,"FAILED")&&strcmp(state,"STOPPED"))return 0;
+ audio_test_waiting=0;audio_feedback_ready=1;snprintf(audio_completed_state,sizeof audio_completed_state,"%s",state);return 1;
+}
+static void audio_observe(int heard){
+ audio_feedback_poll();if(!audio_feedback_ready){snprintf(audio_observation_hint,sizeof audio_observation_hint,"Najpierw uruchom próbę i poczekaj na jej zakończenie");return;}
+ char target[PATH_MAX],tmp[PATH_MAX],body[2049],previous[2049];if(!music_path(target,sizeof target,"audio-observation.txt")||!music_path(tmp,sizeof tmp,".audio-observation.XXXXXX"))return;
+ if(!music_read("audio-observation.txt",previous,sizeof previous,NULL))previous[0]=0;
+ const char *keep=previous;size_t length=strlen(previous);if(length>1400){keep=previous+length-1400;while(*keep&&*keep!='\n')keep++;if(*keep)keep++;}
+ int n=snprintf(body,sizeof body,"%sTEST=%s RESULT=%s SERVICE_STATE=%s MONOTONIC=%lld\n",keep,audio_test_name(),heard?"HEARD":"SILENT",audio_completed_state,(long long)music_now());
+ int fd=mkstemp(tmp),ok=fd>=0;if(ok){ok=!fchmod(fd,0600);size_t off=0;while(ok&&off<(size_t)n){ssize_t z=write(fd,body+off,(size_t)n-off);if(z<0&&errno==EINTR)continue;if(z<=0)ok=0;else off+=(size_t)z;}if(close(fd))ok=0;}
+ if(ok&&rename(tmp,target))ok=0;if(!ok)unlink(tmp);
+ snprintf(audio_observation_hint,sizeof audio_observation_hint,"%s",ok?(heard?"Zapisano Twoją obserwację: SŁYCHAĆ":"Zapisano Twoją obserwację: CISZA"):"Nie udało się zapisać obserwacji");
+}
 static void audio_settings_render(void){
  uint16_t white=rgb(235,246,251),muted=rgb(157,181,198),mint=rgb(120,226,188);
- rect(0,0,W,H,rgb(13,25,38));text(32,20,"Audio settings",2,white);wifi_button(850,18,142,48,"BACK",0,2);
- panel(32,92,960,250,rgb(23,43,59),235);text(58,116,"Native speaker test",2,mint);
- wifi_button(58,174,300,56,"TEST SOUND",0,1);
- wifi_button(390,174,300,56,"TEST AMPLIFIER",0,1);
- text_wrap_clip(58,246,audio_test_status,1,white,86,2,58,238,966,292);
- text_wrap_clip(58,304,"TEST SOUND: PCM. TEST AMPLIFIER: 500 ms analog path, not a PCM test.",1,muted,86,2,58,298,966,336);
- text_wrap_clip(58,344,"Test completion does not confirm audible output.",1,muted,86,2,58,338,966,372);
- text_wrap_clip(58,372,"Offline alarm fallback requires a registered ALSA PCM device.",1,muted,86,2,58,366,966,416);
+ rect(0,0,W,H,rgb(13,25,38));text(32,20,"Testy dźwięku",2,white);wifi_button(850,18,142,48,"WRÓĆ",0,2);
+ panel(32,92,960,326,rgb(23,43,59),235);text(58,112,"Krótkie próby na tablecie",2,mint);
+ wifi_button(58,174,300,56,"PCM STEREO / 3 s",audio_selected_test==1,1);
+ wifi_button(390,174,300,56,"TON SPRZĘTOWY / 0.5 s",audio_selected_test==2,1);wifi_button(722,174,244,56,"STOP TESTU",0,1);
+ wifi_button(58,246,300,56,"PCM LEWY / 3 s",audio_selected_test==3,1);wifi_button(390,246,300,56,"PCM PRAWY / 3 s",audio_selected_test==4,1);
+ text_wrap_clip(58,326,audio_test_status,1,white,90,4,58,318,966,406);
+ wifi_button(58,440,300,56,"SŁYCHAĆ",audio_feedback_ready,1);wifi_button(390,440,300,56,"CISZA",audio_feedback_ready,1);
+ text_wrap_clip(58,514,audio_observation_hint[0]?audio_observation_hint:"Po próbie zaznacz, czy było słychać dźwięk. Wynik trafi do logu.",1,mint,90,2,58,508,966,552);
+ text_wrap_clip(32,574,audio_sd_status,1,muted,96,1,32,566,992,596);
 }
 static void audio_settings_touch(int x,int y){
  if(hit(x,y,850,18,142,48)){audio_settings_screen=0;return;}
- if(hit(x,y,58,174,300,56)){snprintf(audio_test_status,sizeof audio_test_status,"%s",audio_request(audio_test_request_path)?"PCM sound test requested":"Could not request sound test");return;}
- if(hit(x,y,390,174,300,56))snprintf(audio_test_status,sizeof audio_test_status,"%s",audio_request(audio_hardware_test_request_path)?"Amplifier test requested: 500 ms, not PCM":"Could not request amplifier test");
+ audio_feedback_poll();
+ if(hit(x,y,58,174,300,56))audio_settings_start(audio_test_request_path,1);
+ else if(hit(x,y,390,174,300,56))audio_settings_start(audio_hardware_test_request_path,2);
+ else if(hit(x,y,58,246,300,56))audio_settings_start(audio_left_test_request_path,3);
+ else if(hit(x,y,390,246,300,56))audio_settings_start(audio_right_test_request_path,4);
+ else if(hit(x,y,722,174,244,56)){snprintf(audio_observation_hint,sizeof audio_observation_hint,"%s",audio_request(audio_stop_test_request_path)?"Wysłano STOP testu":"Nie udało się wysłać STOP");}
+ else if(hit(x,y,58,440,300,56))audio_observe(1);
+ else if(hit(x,y,390,440,300,56))audio_observe(0);
 }
 static void touch_wake_policy(int photo_settings_action,time_t monotonic_now){
  if(photo_settings_action)return;
@@ -399,7 +440,7 @@ static int net_label(const char *file,char *one,size_t n,char *two,size_t m){
  char a[512]="",b[80]="";FILE*f=fopen(file,"r");if(f){if(fgets(a,sizeof a,f))a[strcspn(a,"\r\n")]=0;if(two&&fgets(b,sizeof b,f))b[strcspn(b,"\r\n")]=0;fclose(f);}
  if(!*a)return 0;int changed=strncmp(one,a,n-1)!=0;snprintf(one,n,"%.*s",(int)n-1,a);if(two){changed|=strncmp(two,b,m-1)!=0;snprintf(two,m,"%.*s",(int)m-1,b);}return changed;
 }
-static int refresh_net(void){int c=net_label("/run/pd10/net-display.txt",net_url,sizeof net_url,net_pin,sizeof net_pin);c|=net_label("/run/pd10/net-calendar.txt",net_agenda,sizeof net_agenda,NULL,0);c|=refresh_weather();c|=refresh_runtime_revision();c|=net_label("/run/pd10/alarm-status.txt",net_alarm,sizeof net_alarm,NULL,0);c|=net_label("/run/pd10/audio-test-status.txt",audio_test_status,sizeof audio_test_status,NULL,0);c|=refresh_music();int old=clock_estimated;refresh_clock_source();return c||old!=clock_estimated;}
+static int refresh_net(void){int c=net_label("/run/pd10/net-display.txt",net_url,sizeof net_url,net_pin,sizeof net_pin);c|=net_label("/run/pd10/net-calendar.txt",net_agenda,sizeof net_agenda,NULL,0);c|=refresh_weather();c|=refresh_runtime_revision();c|=net_label("/run/pd10/alarm-status.txt",net_alarm,sizeof net_alarm,NULL,0);c|=net_label("/run/pd10/audio-test-status.txt",audio_test_status,sizeof audio_test_status,NULL,0);c|=refresh_music();c|=audio_feedback_poll();c|=net_label("/run/pd10/sd-audio-export.txt",audio_sd_status,sizeof audio_sd_status,NULL,0);int old=clock_estimated;refresh_clock_source();return c||old!=clock_estimated;}
 static void render_alarm(void){if(!strncmp(net_alarm,"ALARM RINGING",13)){panel(220,5,584,58,rgb(130,53,30),250);wifi_button(232,12,270,44,"SNOOZE 5 MIN",0,1);wifi_button(516,12,276,44,"STOP ALARM",1,1);}}
 static void render(time_t now,int preview){
  if(cal_screen){cal_render();return;}
@@ -490,7 +531,7 @@ int main(int argc,char **argv){
   audio_test_request_path=argv[2];audio_hardware_test_request_path=hardware;unlink(argv[2]);unlink(hardware);photo_settings_screen=1;photo_settings_touch(80,240,100,time(NULL));
   if(!audio_settings_screen)return 2;audio_settings_touch(80,190);
   if(access(argv[2],F_OK)||!access(hardware,F_OK))return 3;
-  unlink(argv[2]);audio_settings_touch(410,190);
+  unlink(argv[2]);audio_test_waiting=0;audio_settings_touch(410,190);
   if(access(hardware,F_OK)||!access(argv[2],F_OK)||!strstr(audio_test_status,"500 ms, not PCM"))return 4;
   audio_settings_touch(900,40);if(audio_settings_screen)return 5;
   puts("PASS: audio settings route separate PCM and amplifier touches, without triggering both tests");return 0;

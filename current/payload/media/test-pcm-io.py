@@ -37,6 +37,7 @@ prefix = r'''
 #include <unistd.h>
 #include <sound/asound.h>
 #include "pd10-pcm-resample.h"
+#include "pd10-audio-diagnostics.h"
 
 static volatile sig_atomic_t stopped;
 typedef struct mpg123_handle_struct { int unused; } mpg123_handle;
@@ -48,11 +49,12 @@ typedef struct mpg123_handle_struct { int unused; } mpg123_handle;
 struct reply { int rc, error; snd_pcm_sframes_t frames; int cancel; };
 static struct reply replies[16];
 static unsigned replies_count, replies_at, prepares, drains, drops, closes, opens;
-static int prepare_error, drain_error, cancel_drain, cancel_decode, decode_error;
+static int prepare_error, hw_params_error, sw_params_error, drain_error, cancel_drain, cancel_decode, decode_error;
 static int pcm_open_error, cancel_after_decodes;
 static unsigned decode_calls;
 static int capture_tone, tone_max;
 static unsigned long tone_nonzero;
+static unsigned long tone_left_nonzero,tone_right_nonzero,tone_frames;
 static long decode_rate;
 static int decode_channels;
 static const unsigned char *expected_data;
@@ -64,9 +66,9 @@ static void reset(void)
 {
  memset(replies, 0, sizeof(replies)); replies_count=replies_at=0;
  prepares=drains=drops=closes=opens=0;
- prepare_error=drain_error=cancel_drain=cancel_decode=decode_error=0;
+ prepare_error=hw_params_error=sw_params_error=drain_error=cancel_drain=cancel_decode=decode_error=0;
  pcm_open_error=cancel_after_decodes=0;decode_calls=0;
- capture_tone=0;tone_max=0;tone_nonzero=0;
+ capture_tone=0;tone_max=0;tone_nonzero=tone_left_nonzero=tone_right_nonzero=tone_frames=0;
  stopped=0; errno=0; decode_rate=48000; decode_channels=2;
  expected_data=NULL; expected_frames=bytes_consumed=0; expected_channels=2;
 }
@@ -98,7 +100,8 @@ static int fake_ioctl(int fd, unsigned long request, ...)
   return 0;
  }
  if(request==SNDRV_PCM_IOCTL_DROP){drops++;return 0;}
- if(request==SNDRV_PCM_IOCTL_HW_PARAMS||request==SNDRV_PCM_IOCTL_SW_PARAMS)return 0;
+ if(request==SNDRV_PCM_IOCTL_HW_PARAMS){if(hw_params_error){errno=hw_params_error;return -1;}return 0;}
+ if(request==SNDRV_PCM_IOCTL_SW_PARAMS){if(sw_params_error){errno=sw_params_error;return -1;}return 0;}
  assert(request==SNDRV_PCM_IOCTL_WRITEI_FRAMES);
  va_list ap;va_start(ap,request);struct snd_xferi *a=va_arg(ap,struct snd_xferi *);va_end(ap);
  if(expected_data){
@@ -109,9 +112,10 @@ static int fake_ioctl(int fd, unsigned long request, ...)
  if(replies_at<replies_count)r=replies[replies_at++];
  if(capture_tone&&r.rc==0&&r.frames>0){
   const int16_t *samples=a->buf;
+  tone_frames+=(unsigned long)r.frames;
   for(snd_pcm_sframes_t i=0;i<r.frames*2;i++){
    int value=samples[i]<0?-samples[i]:samples[i];
-   if(value){tone_nonzero++;if(value>tone_max)tone_max=value;}
+   if(value){tone_nonzero++;if(i&1)tone_right_nonzero++;else tone_left_nonzero++;if(value>tone_max)tone_max=value;}
   }
  }
  a->result=r.frames;
@@ -238,6 +242,41 @@ int main(int argc,char **argv)
  assert(tone(1,0)==0&&opens==1&&prepares==1&&drains==1&&!drops&&closes==1);
  assert(tone_nonzero>0&&tone_max>0&&tone_max<=7000);
  pass("one-second test tone is bounded and uses the production PCM sink");
+
+ reset();capture_tone=1;
+ assert(tone_channels(3,0,1)==0 && tone_frames==3*PD10_PCM_RATE);
+ assert(tone_left_nonzero>0 && !tone_right_nonzero && tone_max>0 && tone_max<=7000);
+ reset();capture_tone=1;
+ assert(tone_channels(3,0,2)==0 && tone_frames==3*PD10_PCM_RATE);
+ assert(tone_right_nonzero>0 && !tone_left_nonzero && tone_max>0 && tone_max<=7000);
+ reset();assert(tone_channels(3,0,0)==2 && !opens);
+ assert(tone_channels(3,0,4)==2 && !opens);
+ pass("left/right tests last three seconds, silence the other channel and reject invalid masks before PCM");
+
+ for(unsigned n=0;n<3;n++){
+  const int errors[]={ENOENT,ENODEV,ENXIO};
+  reset();pcm_open_error=errors[n];assert(tone(1,0)==4 && opens==1 && !closes);
+ }
+ reset();pcm_open_error=EIO;
+ assert(tone(1,0)==6 && opens==1 && !closes && !strcmp(pcm_setup_stage,"OPEN"));
+ reset();hw_params_error=EIO;
+ assert(tone(1,0)==6 && opens==1 && closes==1 && !prepares && !strcmp(pcm_setup_stage,"HW_PARAMS"));
+ reset();sw_params_error=EIO;
+ assert(tone(1,0)==6 && opens==1 && closes==1 && !prepares && !strcmp(pcm_setup_stage,"SW_PARAMS"));
+ reset();prepare_error=EIO;
+ assert(tone(1,0)==6 && opens==1 && closes==1 && prepares==1 && !strcmp(pcm_setup_stage,"PREPARE"));
+ assert(errno==EIO); /* Missing diagnostics must not replace the operation's errno. */
+ reset();prepare_error=EIO;
+ assert(alarm_mp3(argv[1])==6 && opens==1 && closes==1 && prepares==1 && !decode_calls);
+ pass("only absent PCM returns4; EIO returns6 with exact setup stage and alarm does not retry the same broken route as a tone");
+
+ reset();pcm_open_error=EBUSY;
+ assert(tone(1,0)==75 && opens==1 && !closes);
+ reset();pcm_open_error=EBUSY;
+ assert(alarm_mp3(argv[1])==75 && opens==1 && !closes && !decode_calls);
+ reset();stopped=1;pcm_open_error=EINTR;
+ assert(tone(1,0)==130 && opens==1 && !closes);
+ pass("hardware PCM contention retains busy75 and cancellation stays130 instead of missing-device status");
 
  reset();capture_tone=1;reply(0,0,PD10_PCM_PERIOD,1);
  assert(tone(0,1)==130&&opens==1&&drops==1&&closes==1&&!drains);

@@ -16,6 +16,7 @@
 #include <linux/platform_device.h>
 #include <linux/workqueue.h>
 #include <linux/spinlock.h>
+#include <linux/sysfs.h>
 #include <sound/control.h>
 #include <sound/core.h>
 #include <sound/pcm.h>
@@ -42,6 +43,19 @@
 #define MAX_PROFILE_STEPS 96U
 #define TEST_TONE_MS 500U
 #define MAX_SPEAKER_GAIN 4U
+#define SC_CLKREQ2MD BIT(25)
+#define BANK_AFE 0U
+#define BANK_ABB 1U
+#define BANK_PMIC 2U
+#define BANK_SC 3U
+#define BANK_LARB 4U
+/* Capture the first failing operation before rollback can change registers.
+ * No user-controlled address, register write or fault-reset interface. */
+struct audio_failure {
+ const char *phase, *operation;
+ int error;
+ u32 attempt, bank, reg, mask, expected, observed;
+};
 /* We poll CUR: legacy IRQ routing and hrtimers are not validated on PD10. */
 struct pd10_reg { u16 offset; u32 mask, value; };
 #if !PD10_AUDIO_PROFILE_SOURCE
@@ -49,7 +63,7 @@ struct pd10_reg { u16 offset; u32 mask, value; };
 #endif
 struct audio {
  struct device *dev;
- void __iomem *afe, *abb, *larb, *pll;
+ void __iomem *afe, *abb, *larb, *sc_clk;
  struct i2c_adapter *i2c;
  struct clk_bulk_data *clks;
  int nclk;
@@ -57,13 +71,17 @@ struct audio {
  struct delayed_work poll;
  struct work_struct amp_stop_work;
  spinlock_t lock;
+ spinlock_t diag_lock;
+ const char *phase;
+ struct audio_failure failure, last_failure, previous_failure;
+ u32 attempt;
  /* path_lock serializes sleeping configuration and ownership. amp_lock is
   * separate so close_path can flush amp_stop_work without a lock cycle. */
  struct mutex path_lock, amp_lock;
  bool running, fault, profile_on, amp_on, tone_on, source_path;
  struct pd10_audio_step undo[MAX_PROFILE_STEPS];
  unsigned int undo_count, speaker_gain;
- u32 saved_top, saved_pll, saved_base, saved_end, saved_dac1;
+ u32 saved_top, saved_sc_clk, saved_base, saved_end, saved_dac1;
  void *dma_area;
  dma_addr_t dma;
  struct snd_dma_buffer dmabuf;
@@ -85,6 +103,100 @@ static bool pcm_route_ready(void)
 {
  return !PD10_AUDIO_PROFILE_SOURCE || PD10_AUDIO_SOURCE_PCM_READY;
 }
+static void audio_phase(struct audio *a, const char *phase)
+{
+ unsigned long flags;
+ spin_lock_irqsave(&a->diag_lock, flags);
+ a->phase = phase;
+ spin_unlock_irqrestore(&a->diag_lock, flags);
+}
+static void audio_attempt(struct audio *a, const char *phase)
+{
+ unsigned long flags;
+ spin_lock_irqsave(&a->diag_lock, flags);
+ a->attempt++;
+ a->phase = phase;
+ /* A latched safety fault must retain the original cause across retries. */
+ if (!READ_ONCE(a->fault)) {
+  if (a->failure.error) a->previous_failure = a->failure;
+  memset(&a->failure, 0, sizeof(a->failure));
+  memset(&a->last_failure, 0, sizeof(a->last_failure));
+ }
+ spin_unlock_irqrestore(&a->diag_lock, flags);
+}
+static int audio_error(struct audio *a, const char *operation, int error,
+                       u32 bank, u32 reg, u32 mask, u32 expected, u32 observed)
+{
+ struct audio_failure failure;
+ unsigned long flags;
+ bool first;
+ spin_lock_irqsave(&a->diag_lock, flags);
+ failure = (struct audio_failure) {
+  .phase = a->phase ? a->phase : "probe", .operation = operation,
+  .error = error, .attempt = a->attempt, .bank = bank, .reg = reg,
+  .mask = mask, .expected = expected, .observed = observed,
+ };
+ first = !a->failure.error;
+ if (first) a->failure = failure;
+ a->last_failure = failure;
+ spin_unlock_irqrestore(&a->diag_lock, flags);
+ /* Only the first error per attempt is printed. The full record remains
+  * available after a busy kernel log wraps, and cleanup cannot replace it. */
+ if (first)
+  dev_err(a->dev, "AUDIO_FAIL attempt=%u phase=%s operation=%s errno=%d bank=%u reg=%03x mask=%08x expected=%08x observed=%08x\n",
+          failure.attempt, failure.phase, failure.operation, -error,
+          bank, reg, mask, expected, observed);
+ return error;
+}
+static const char *audio_bank_name(u32 bank)
+{
+ switch (bank) {
+ case BANK_AFE: return "AFE";
+ case BANK_ABB: return "ABB";
+ case BANK_PMIC: return "MT6329_BANK1";
+ case BANK_SC: return "SC_CLK_CON";
+ case BANK_LARB: return "LARB3";
+ default: return "NONE";
+ }
+}
+static ssize_t audio_diagnostics_show(struct device *d,
+                                      struct device_attribute *attr, char *buf)
+{
+ struct snd_card *card = dev_get_drvdata(d);
+ struct audio *a = card->private_data;
+ struct audio_failure f, last, old;
+ const char *phase;
+ unsigned long flags;
+ u32 attempt;
+ spin_lock_irqsave(&a->diag_lock, flags);
+ f = a->failure; last = a->last_failure; old = a->previous_failure;
+ phase = a->phase; attempt = a->attempt;
+ spin_unlock_irqrestore(&a->diag_lock, flags);
+ /* Only always-enabled digital MMIO is sampled here. Reading the status
+  * never enables clocks, accesses an unpowered ABB bank or transfers I2C. */
+ return sysfs_emit(buf,
+  "AUDIO_DIAG_VERSION=1\nATTEMPT=%u PHASE=%s FAULT_LATCHED=%u\n"
+  "FIRST_ERROR_ATTEMPT=%u PHASE=%s OP=%s ERRNO=%d BANK=%s REG=%03x MASK=%08x EXPECTED=%08x OBSERVED=%08x\n"
+  "LAST_ERROR_ATTEMPT=%u PHASE=%s OP=%s ERRNO=%d BANK=%s REG=%03x MASK=%08x EXPECTED=%08x OBSERVED=%08x\n"
+  "PREVIOUS_ERROR_ATTEMPT=%u PHASE=%s OP=%s ERRNO=%d BANK=%s REG=%03x MASK=%08x EXPECTED=%08x OBSERVED=%08x\n"
+  "AFE_TOP=%08x DAC0=%08x DAC1=%08x CONN1=%08x CONN2=%08x SRC2=%08x\n"
+  "DL1_BASE=%08x DL1_CUR=%08x DL1_END=%08x SC_CLK_CON=%08x LARB3_MMU=%08x\n"
+  "PCM_ROUTE_READY=%u RUNNING=%u AMP_ON=%u OUTPUT_AUDIBILITY=UNVERIFIED\n",
+  attempt, phase ? phase : "probe", READ_ONCE(a->fault),
+  f.attempt, f.phase ? f.phase : "none", f.operation ? f.operation : "none",
+  -f.error, f.error ? audio_bank_name(f.bank) : "NONE", f.reg, f.mask, f.expected, f.observed,
+  last.attempt, last.phase ? last.phase : "none", last.operation ? last.operation : "none",
+  -last.error, last.error ? audio_bank_name(last.bank) : "NONE", last.reg, last.mask, last.expected, last.observed,
+  old.attempt, old.phase ? old.phase : "none", old.operation ? old.operation : "none",
+  -old.error, old.error ? audio_bank_name(old.bank) : "NONE", old.reg, old.mask, old.expected, old.observed,
+  readl(a->afe + TOP), readl(a->afe + DAC0), readl(a->afe + DAC1),
+  readl(a->afe + 0x024), readl(a->afe + 0x028), readl(a->afe + 0x108),
+  readl(a->afe + DL1_BASE), readl(a->afe + DL1_CUR), readl(a->afe + DL1_END),
+  readl(a->sc_clk), readl(a->larb), pcm_route_ready(), READ_ONCE(a->running), READ_ONCE(a->amp_on));
+}
+static DEVICE_ATTR_RO(audio_diagnostics);
+static struct attribute *audio_attrs[] = { &dev_attr_audio_diagnostics.attr, NULL };
+static const struct attribute_group audio_group = { .attrs = audio_attrs };
 static int pmic_read(struct audio *a, u8 reg, u8 *val)
 {
  struct i2c_msg m[2] = {
@@ -92,7 +204,9 @@ static int pmic_read(struct audio *a, u8 reg, u8 *val)
   { .addr = 0x61, .flags = I2C_M_RD, .len = 1, .buf = val },
  };
  int rc = i2c_transfer(a->i2c, m, 2);
- return rc == 2 ? 0 : rc < 0 ? rc : -EIO;
+ if (rc == 2) return 0;
+ return audio_error(a, "pmic-read", rc < 0 ? rc : -EIO,
+                    BANK_PMIC, reg, 0xff, 2, rc < 0 ? 0 : rc);
 }
 static int pmic_update(struct audio *a, u8 reg, u8 mask, u8 value)
 {
@@ -107,9 +221,14 @@ static int pmic_update(struct audio *a, u8 reg, u8 mask, u8 value)
  if (next == old) return 0;
  buf[0] = reg; buf[1] = next;
  rc = i2c_transfer(a->i2c, &m, 1);
- if (rc != 1) return rc < 0 ? rc : -EIO;
+ if (rc != 1)
+  return audio_error(a, "pmic-write", rc < 0 ? rc : -EIO,
+                     BANK_PMIC, reg, mask, next, rc < 0 ? 0 : rc);
  rc = pmic_read(a, reg, &check);
- return rc ? rc : (check & mask) == (next & mask) ? 0 : -EIO;
+ if (rc) return rc;
+ if ((check & mask) != (next & mask))
+  return audio_error(a, "pmic-readback", -EIO, BANK_PMIC, reg, mask, next, check);
+ return 0;
 }
 /* Caller holds amp_lock. Even if one channel fails, disable the other. */
 static int amp_off_locked(struct audio *a)
@@ -139,6 +258,7 @@ static int amp_off(struct audio *a)
 static void amp_stop_work(struct work_struct *work)
 {
  struct audio *a = container_of(work, struct audio, amp_stop_work);
+ audio_phase(a, "deferred-amplifier-stop");
  amp_off(a);
 }
 static int amp_on_level(struct audio *a, unsigned int gain)
@@ -191,7 +311,7 @@ static int apply_step(struct audio *a, const struct pd10_audio_step *step,
                       bool save)
 {
  void __iomem *addr = step_address(a, step);
- u32 old, next;
+ u32 old, next, observed;
  if (!addr || step->delay_us > 50000) return -EINVAL;
  if (save && a->undo_count == MAX_PROFILE_STEPS) return -E2BIG;
  old = readl(addr);
@@ -202,11 +322,17 @@ static int apply_step(struct audio *a, const struct pd10_audio_step *step,
  }
  next = (old & ~step->mask) | step->value;
  writel(next, addr);
- if ((readl(addr) & step->mask) != step->value) return -EIO;
  if (step->delay_us > 10)
   usleep_range(step->delay_us, step->delay_us + 100);
  else if (step->delay_us)
   udelay(step->delay_us);
+ /* A profile's documented settle time applies before judging its readback.
+  * Source steps currently have no delay; do not invent extra timing. */
+ observed = readl(addr);
+ if ((observed & step->mask) != step->value)
+  return audio_error(a, save ? "profile-readback" : "restore-readback",
+                     -EIO, step->bank, step->offset, step->mask,
+                     step->value, observed);
  return 0;
 }
 static int apply_steps(struct audio *a, const struct pd10_audio_step *steps,
@@ -254,12 +380,17 @@ static void stop_locked(struct audio *a)
 static int verify_stop(struct audio *a)
 {
  u32 cur = readl(a->afe + DL1_CUR);
+ u32 next, dac;
  msleep(25);
- if ((readl(a->afe + DAC0) & DL1_ENABLE) ||
-     cur != readl(a->afe + DL1_CUR)) {
+ dac = readl(a->afe + DAC0); next = readl(a->afe + DL1_CUR);
+ if ((dac & DL1_ENABLE) || cur != next) {
   WRITE_ONCE(a->fault, true);
   dev_err(a->dev, "DL1 stop not confirmed: DMA quarantined\n");
-  return -EIO;
+  return audio_error(a, "stop-verification", -EIO, BANK_AFE,
+                     dac & DL1_ENABLE ? DAC0 : DL1_CUR,
+                     dac & DL1_ENABLE ? DL1_ENABLE : ~0U,
+                     dac & DL1_ENABLE ? 0 : cur,
+                     dac & DL1_ENABLE ? dac : next);
  }
  return 0;
 }
@@ -268,19 +399,29 @@ static void close_path(struct audio *a)
 {
  unsigned long flags;
  size_t i, j;
+ audio_phase(a, "stop-dma");
  spin_lock_irqsave(&a->lock, flags);
  stop_locked(a);
  spin_unlock_irqrestore(&a->lock, flags);
  cancel_delayed_work_sync(&a->poll);
  cancel_work_sync(&a->amp_stop_work);
+ audio_phase(a, "stop-amplifier");
  if (amp_off(a)) WRITE_ONCE(a->fault, true);
  if (a->tone_on) {
+  u32 observed;
+  audio_phase(a, "stop-generator");
   writel(readl(a->afe + TOP_CONTROL) & ~TONE_ENABLE,
          a->afe + TOP_CONTROL);
-  readl(a->afe + TOP_CONTROL);
-  a->tone_on = false;
+  observed = readl(a->afe + TOP_CONTROL);
+  if (observed & TONE_ENABLE) {
+   audio_error(a, "tone-stop-readback", -EIO, BANK_AFE,
+               TOP_CONTROL, TONE_ENABLE, 0, observed);
+   WRITE_ONCE(a->fault, true);
+  } else a->tone_on = false;
  }
+ audio_phase(a, "verify-dma-stop");
  if (verify_stop(a)) return; /* Keep buffer, addresses and mappings. */
+ audio_phase(a, "restore-profile");
  if (a->source_path && a->profile_on) {
   /* PCM and the internal tone own different subsets of the source
    * registers. Quiesce only fields saved by this particular operation;
@@ -307,33 +448,50 @@ static void close_path(struct audio *a)
  }
  a->source_path = false;
  /* Keep the shared ABB source enabled: modem/RTC may share this clock. */
+ audio_phase(a, READ_ONCE(a->fault) ? "fault-latched" : "idle");
 }
 static int begin_path(struct audio *a)
 {
- u32 v;
+ u32 v, observed;
  int rc;
  if (READ_ONCE(a->fault)) return -EIO;
- if (readl(a->larb) & BIT(2)) return -EIO;
+ observed = readl(a->larb);
+ if (observed & BIT(2))
+  return audio_error(a, "translated-audio-dma", -EIO,
+                     BANK_LARB, 0x200, BIT(2), 0, observed);
  if (readl(a->afe + DAC0) || (readl(a->afe + IRQ_CON) & 0xf))
   return -EBUSY;
+ audio_phase(a, "initial-amplifier-mute");
  rc = amp_off(a);
  if (rc) return rc;
  a->saved_top = readl(a->afe + TOP);
- a->saved_pll = readl(a->pll);
+ a->saved_sc_clk = readl(a->sc_clk);
  a->saved_base = readl(a->afe + DL1_BASE);
  a->saved_end = readl(a->afe + DL1_END);
  a->saved_dac1 = readl(a->afe + DAC1);
  a->saved = true;
- /* Existing PD10 analog_clock_enable(1): only bit25 of AP_PLL_CON0.
-  * Do not change PLL frequency, modem clocks or regulator voltage. */
- v = a->saved_pll | BIT(25);
- writel(v, a->pll);
- readl(a->pll);
+ /* GPL AudDrv_ANA_Clk_On -> sc_request_mdbus_clk(AUDIO): bit25 of
+  * SC_CLK_CON at SLEEP_BASE+0x300. This is a bus-clock request, not
+  * AP_PLL_CON0 and not a PLL frequency change. */
+ audio_phase(a, "request-abb-bus-clock");
+ v = a->saved_sc_clk | SC_CLKREQ2MD;
+ writel(v, a->sc_clk);
+ readl(a->sc_clk); /* Flush the write before the existing settle interval. */
  usleep_range(1000, 2000);
+ observed = readl(a->sc_clk);
+ if (!(observed & SC_CLKREQ2MD))
+  return audio_error(a, "clock-request-readback", -EIO,
+                     BANK_SC, 0x300, SC_CLKREQ2MD, SC_CLKREQ2MD, observed);
+ audio_phase(a, "enable-afe-clock");
  writel(a->saved_top & ~(BIT(2) | BIT(16)), a->afe + TOP);
- readl(a->afe + TOP);
- if ((readl(a->afe + TOP) & (BIT(2) | BIT(16))) ||
-     !(readl(a->pll) & BIT(25))) return -EIO;
+ observed = readl(a->afe + TOP);
+ if (observed & (BIT(2) | BIT(16)))
+  return audio_error(a, "afe-clock-readback", -EIO,
+                     BANK_AFE, TOP, BIT(2) | BIT(16), 0, observed);
+ observed = readl(a->sc_clk);
+ if (!(observed & SC_CLKREQ2MD))
+  return audio_error(a, "clock-request-lost", -EIO,
+                     BANK_SC, 0x300, SC_CLKREQ2MD, SC_CLKREQ2MD, observed);
  return 0;
 }
 static void poll_pcm(struct work_struct *work)
@@ -383,6 +541,9 @@ out:
  spin_unlock_irqrestore(&a->lock, flags);
  /* ALSA stream locks must never be acquired while a->lock is held. */
  if (xrun) {
+  audio_phase(a, "pcm-dma-progress");
+  audio_error(a, "cursor-or-poll-xrun", -EPIPE, BANK_AFE,
+              DL1_CUR, ~0U, lower_32_bits(a->dma), readl(a->afe + DL1_CUR));
   snd_pcm_stop_xrun(s);
   schedule_work(&a->amp_stop_work);
   dev_err(a->dev, "DL1 cursor stalled, invalid or polled too late; stopped\n");
@@ -397,8 +558,15 @@ static int pcm_open(struct snd_pcm_substream *s)
  int rc = 0;
  mutex_lock(&a->path_lock);
  if (!pcm_route_ready()) { rc = -EOPNOTSUPP; goto out; }
- if (READ_ONCE(a->fault) || (readl(a->larb) & BIT(2))) {
+ if (READ_ONCE(a->fault)) {
+  audio_phase(a, "pcm-open-fault-latched");
   rc = -EIO; goto out;
+ }
+ if (readl(a->larb) & BIT(2)) {
+  audio_phase(a, "pcm-open");
+  rc = audio_error(a, "translated-audio-dma", -EIO,
+                   BANK_LARB, 0x200, BIT(2), 0, readl(a->larb));
+  goto out;
  }
  if (a->stream || a->tone_on || readl(a->afe + DAC0) ||
      (readl(a->afe + IRQ_CON) & 0xf)) { rc = -EBUSY; goto out; }
@@ -419,8 +587,8 @@ static int pcm_hw_params(struct snd_pcm_substream *s, struct snd_pcm_hw_params *
 {
  struct audio *a = snd_pcm_substream_chip(s);
  size_t n = params_buffer_bytes(p);
- if (READ_ONCE(a->fault) || !n || n > MAX_BYTES || (n & 31))
-  return -EINVAL;
+ if (READ_ONCE(a->fault)) return -EIO;
+ if (!n || n > MAX_BYTES || (n & 31)) return -EINVAL;
  snd_pcm_set_runtime_buffer(s, &a->dmabuf);
  s->runtime->dma_bytes = n;
  return 0;
@@ -431,6 +599,7 @@ static int pcm_sync_stop(struct snd_pcm_substream *s)
  /* ALSA invokes this outside the stream spinlock before prepare/hw_free. */
  cancel_delayed_work_sync(&a->poll);
  cancel_work_sync(&a->amp_stop_work);
+ audio_phase(a, "pcm-sync-stop-amplifier");
  return amp_off(a);
 }
 static int pcm_hw_free(struct snd_pcm_substream *s)
@@ -457,6 +626,7 @@ static int pcm_prepare(struct snd_pcm_substream *s)
  int rc;
  mutex_lock(&a->path_lock);
  if (a->saved || a->undo_count) close_path(a);
+ audio_attempt(a, "pcm-prepare");
  if (!pcm_route_ready()) { rc = -EOPNOTSUPP; goto out; }
  if (READ_ONCE(a->fault) || !s->runtime->dma_bytes ||
      s->runtime->dma_bytes > MAX_BYTES) { rc = -EIO; goto out; }
@@ -465,16 +635,24 @@ static int pcm_prepare(struct snd_pcm_substream *s)
 #if PD10_AUDIO_PROFILE_SOURCE
 #if PD10_AUDIO_SOURCE_PCM_READY
  a->source_path = true;
+ audio_phase(a, "prepare-analog");
  rc = apply_steps(a, pd10_source_analog, ARRAY_SIZE(pd10_source_analog));
- if (!rc) rc = apply_steps(a, pd10_source_pcm, ARRAY_SIZE(pd10_source_pcm));
+ if (!rc) {
+  audio_phase(a, "prepare-pcm-route");
+  rc = apply_steps(a, pd10_source_pcm, ARRAY_SIZE(pd10_source_pcm));
+ }
 #else
  rc = -EOPNOTSUPP;
 #endif
 #else
+ audio_phase(a, "prepare-captured-analog");
  rc = apply_capture(a, pd10_abb_profile, ARRAY_SIZE(pd10_abb_profile),
                     PD10_AUDIO_BANK_ABB);
- if (!rc) rc = apply_capture(a, pd10_afe_profile,
-                            ARRAY_SIZE(pd10_afe_profile), PD10_AUDIO_BANK_AFE);
+ if (!rc) {
+  audio_phase(a, "prepare-captured-pcm-route");
+  rc = apply_capture(a, pd10_afe_profile,
+                     ARRAY_SIZE(pd10_afe_profile), PD10_AUDIO_BANK_AFE);
+ }
 #endif
  if (rc) goto fail;
  a->profile_on = true;
@@ -482,20 +660,34 @@ static int pcm_prepare(struct snd_pcm_substream *s)
  a->last = a->carry = a->stagnant = 0;
  memset(a->dma_area, 0, a->bytes);
  dma_wmb();
+ audio_phase(a, "prepare-dma-buffer");
  writel(lower_32_bits(a->dma), a->afe + DL1_BASE);
  writel(lower_32_bits(a->dma) + a->bytes - 1, a->afe + DL1_END);
- if (readl(a->afe + DL1_BASE) != lower_32_bits(a->dma) ||
-     readl(a->afe + DL1_END) != lower_32_bits(a->dma) + a->bytes - 1) {
-  rc = -EIO; goto fail;
+ if (readl(a->afe + DL1_BASE) != lower_32_bits(a->dma)) {
+  rc = audio_error(a, "dma-base-readback", -EIO, BANK_AFE,
+                   DL1_BASE, ~0U, lower_32_bits(a->dma), readl(a->afe + DL1_BASE));
+  goto fail;
+ }
+ if (readl(a->afe + DL1_END) != lower_32_bits(a->dma) + a->bytes - 1) {
+  rc = audio_error(a, "dma-end-readback", -EIO, BANK_AFE, DL1_END, ~0U,
+                   lower_32_bits(a->dma) + a->bytes - 1, readl(a->afe + DL1_END));
+  goto fail;
  }
  /* Stabilize the AFE with DL1 still disabled and the amplifier muted.
   * GPL LouderSPKSound establishes AFE-only startup with a 150 us settle.
   * This ALSA adaptation leaves all DMA start ownership in trigger(). */
+ audio_phase(a, "prepare-afe-enable");
  writel(BIT(0), a->afe + DAC0);
- if (readl(a->afe + DAC0) != BIT(0)) { rc = -EIO; goto fail; }
+ if (readl(a->afe + DAC0) != BIT(0)) {
+  rc = audio_error(a, "afe-enable-readback", -EIO, BANK_AFE,
+                   DAC0, ~0U, BIT(0), readl(a->afe + DAC0));
+  goto fail;
+ }
  udelay(150);
+ audio_phase(a, "prepare-amplifier");
  rc = amp_on(a);
  if (rc) goto fail;
+ audio_phase(a, "pcm-prepared");
  goto out;
 fail:
  if (a->saved || a->undo_count) close_path(a);
@@ -511,6 +703,7 @@ static int pcm_trigger(struct snd_pcm_substream *s, int cmd)
  spin_lock_irqsave(&a->lock, flags);
  switch (cmd) {
  case SNDRV_PCM_TRIGGER_START:
+  audio_phase(a, "pcm-trigger-start");
   if (READ_ONCE(a->fault) || !a->profile_on || !READ_ONCE(a->amp_on)) {
    rc = -EIO; break;
   }
@@ -519,13 +712,15 @@ static int pcm_trigger(struct snd_pcm_substream *s, int cmd)
   writel(DL1_ENABLE, a->afe + DAC0);
   readl(a->afe + DAC0);
   if ((readl(a->afe + DAC0) & DL1_ENABLE) != DL1_ENABLE) {
-   rc = -EIO;
+   rc = audio_error(a, "dl1-start-readback", -EIO, BANK_AFE,
+                    DAC0, DL1_ENABLE, DL1_ENABLE, readl(a->afe + DAC0));
    stop_locked(a);
    schedule_work(&a->amp_stop_work);
    break;
   }
   a->last_poll_ns = a->last_move_ns = ktime_get_ns();
   a->running = true;
+  audio_phase(a, "pcm-running");
   schedule_delayed_work(&a->poll, 1);
   break;
  case SNDRV_PCM_TRIGGER_STOP:
@@ -576,6 +771,7 @@ static int volume_put(struct snd_kcontrol *k, struct snd_ctl_elem_value *v)
  if (READ_ONCE(a->fault)) { rc = -EIO; goto out; }
  if (gain == a->speaker_gain) goto out;
  mutex_lock(&a->amp_lock);
+ audio_phase(a, "speaker-volume");
  if (a->amp_on) {
   rc = pmic_update(a, 0x47, 7, gain);
   if (!rc) rc = pmic_update(a, 0x4d, 7, gain);
@@ -627,24 +823,40 @@ static int tone_put(struct snd_kcontrol *k, struct snd_ctl_elem_value *v)
  if (request < 0 || request > 1) return -EINVAL;
  if (!request) return 0;
  mutex_lock(&a->path_lock);
+ if (READ_ONCE(a->fault)) {
+  audio_phase(a, "tone-fault-latched");
+  rc = -EIO; goto out;
+ }
  if (a->stream || a->saved || a->running || a->tone_on) {
   rc = -EBUSY; goto out;
  }
+ audio_attempt(a, "hardware-tone");
  rc = begin_path(a);
  if (rc) goto done;
  a->source_path = true;
+ audio_phase(a, "tone-analog");
  rc = apply_steps(a, pd10_source_analog, ARRAY_SIZE(pd10_source_analog));
- if (!rc) rc = apply_steps(a, pd10_source_tone, ARRAY_SIZE(pd10_source_tone));
+ if (!rc) {
+  audio_phase(a, "tone-digital-route");
+  rc = apply_steps(a, pd10_source_tone, ARRAY_SIZE(pd10_source_tone));
+ }
  if (!rc) rc = apply_step(a, &attenuate, true);
  if (rc) goto done;
  a->profile_on = true;
  /* AFE only: DL1 DMA remains OFF during the internal generator test. */
+ audio_phase(a, "tone-afe-enable");
  writel(BIT(0), a->afe + DAC0);
- if (readl(a->afe + DAC0) != BIT(0)) { rc = -EIO; goto done; }
+ if (readl(a->afe + DAC0) != BIT(0)) {
+  rc = audio_error(a, "afe-enable-readback", -EIO, BANK_AFE,
+                   DAC0, ~0U, BIT(0), readl(a->afe + DAC0));
+  goto done;
+ }
  udelay(150);
+ audio_phase(a, "tone-generator-enable");
  rc = apply_step(a, &enable_tone, true);
  if (rc) goto done;
  a->tone_on = true;
+ audio_phase(a, "tone-amplifier");
  rc = amp_on_level(a, 0);
  if (rc) goto done;
  msleep(TEST_TONE_MS);
@@ -681,6 +893,7 @@ static int probe_inner(struct platform_device *pdev)
  if (rc) return rc;
  a = card->private_data; a->dev = d; a->speaker_gain = MAX_SPEAKER_GAIN;
  spin_lock_init(&a->lock);
+ spin_lock_init(&a->diag_lock); a->phase = "probe";
  mutex_init(&a->path_lock); mutex_init(&a->amp_lock);
  INIT_DELAYED_WORK(&a->poll, poll_pcm);
  INIT_WORK(&a->amp_stop_work, amp_stop_work);
@@ -688,8 +901,8 @@ static int probe_inner(struct platform_device *pdev)
  if (IS_ERR(a->afe)) return PTR_ERR(a->afe);
  a->abb = devm_ioremap(d, 0xd1140000, 0x1000);
  if (!a->abb) return -ENOMEM;
- a->pll = devm_ioremap(d, 0xc0006300, 4);
- if (!a->pll) return -ENOMEM;
+ a->sc_clk = devm_ioremap(d, 0xc0006300, 4);
+ if (!a->sc_clk) return -ENOMEM;
  a->larb = devm_ioremap(d, 0xc20c1200, 4);
  if (!a->larb) return -ENOMEM;
  np = of_parse_phandle(d->of_node, "speaker-i2c", 0);
@@ -731,6 +944,10 @@ static int probe_inner(struct platform_device *pdev)
  rc = snd_card_register(card);
  if (rc) goto free_dma;
  platform_set_drvdata(pdev, card);
+ audio_phase(a, "idle");
+ rc = devm_device_add_group(d, &audio_group);
+ if (rc)
+  dev_warn(d, "audio diagnostic attribute unavailable: %d\n", rc);
  dev_info(d, "audio profile=%s PCM_ROUTE_READY=%u at %d Hz; output unverified\n",
           PD10_AUDIO_PROFILE_SOURCE ? "SOURCE_DERIVED_UNVERIFIED" :
           "LIVE_CAPTURE_VALIDATED_OUTPUT_UNVERIFIED", pcm_route_ready(), PD10_AUDIO_RATE);

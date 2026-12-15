@@ -18,6 +18,7 @@ static void reset_host(void)
  memset(&test_device,0,sizeof(test_device));memset(&test_runtime,0,sizeof(test_runtime));
  memset(&test_stream,0,sizeof(test_stream));memset(&host_pcm,0,sizeof(host_pcm));
  host_pll=host_larb=0;host_bad_mmio=NULL;host_bad_mmio_mask=0;host_bad_mmio_at=0;host_move_on_sleep=false;
+ host_tone_stop_stuck=false;host_delayed_mmio=NULL;host_delayed_value=0;host_delayed_until_ns=0;
  host_mmio_count=host_pmic_count=0;host_i2c_calls=0;host_i2c_fail_at=host_i2c_short_at=0;
  host_i2c_fail_reg=host_i2c_bad_read_reg=-1;host_i2c_bad_read_after=0;
  host_clocks_enabled=host_dma_allocated=host_dma_frees=0;host_dma_addr=0x1800000;
@@ -297,6 +298,66 @@ static void test_step_executor(void)
  test_close_path(a);
  assert(host_afe[0x118/4]==original && host_afe[0x100/4]==original && !a->fault);
  puts("PASS: actual poweroff intersects masks with the journal and preserves unsaved fields/registers");
+
+ a=fixture();
+ const struct pd10_audio_step settling={
+  .offset=0x304,.bank=PD10_AUDIO_BANK_ABB,.mask=1,.value=1,.delay_us=100,
+ };
+ host_delayed_mmio=&host_abb[0x304/4];
+ assert(apply_step(a,&settling,true)==0 && host_ns==100*NSEC_PER_USEC);
+ assert(!a->failure.error && host_abb[0x304/4]==1);
+ host_delayed_mmio=NULL;restore_profile(a);
+ assert(!a->fault && host_abb[0x304/4]==0);
+ puts("PASS: a documented profile settle interval precedes readback instead of rejecting an in-flight write");
+}
+
+static void test_diagnostics(void)
+{
+ struct audio *a=fixture();struct snd_pcm_hw_params p={.bytes=8192};char text[4096];
+ assert(pcm_open(&test_stream)==0 && pcm_hw_params(&test_stream,&p)==0);
+ host_i2c_fail_reg=0x46;
+ assert(prepare_pcm_checked()==-EIO && a->fault && !a->saved && !a->undo_count);
+ assert(a->failure.error==-EREMOTEIO && a->failure.bank==BANK_PMIC && a->failure.reg==0x46);
+ assert(!strcmp(a->failure.phase,"initial-amplifier-mute") && !strcmp(a->failure.operation,"pmic-read"));
+ u32 attempt=a->failure.attempt;int calls=host_i2c_calls;size_t writes=host_mmio_count;
+ assert(prepare_pcm_checked()==-EIO && a->failure.attempt==attempt && host_i2c_calls==calls);
+ assert(audio_diagnostics_show(&test_device.dev,NULL,text)>0);
+ assert(strstr(text,"FAULT_LATCHED=1") && strstr(text,"BANK=MT6329_BANK1 REG=046"));
+ assert(strstr(text,"OUTPUT_AUDIBILITY=UNVERIFIED"));
+ assert(host_i2c_calls==calls && host_mmio_count==writes);
+ puts("PASS: actual diagnostics preserve the initial PMIC error across rollback/retry and status never writes or touches I2C");
+
+ a=fixture();assert(pcm_open(&test_stream)==0 && pcm_hw_params(&test_stream,&p)==0);
+ host_bad_mmio=&host_pll;host_bad_mmio_mask=SC_CLKREQ2MD;
+ assert(prepare_pcm_checked()==-EIO && !a->fault && !a->undo_count && !a->amp_on);
+ assert(a->failure.bank==BANK_SC && a->failure.reg==0x300 && a->failure.expected==SC_CLKREQ2MD);
+ assert(!strcmp(a->failure.phase,"request-abb-bus-clock") && !strcmp(a->failure.operation,"clock-request-readback"));
+ host_bad_mmio=NULL;assert(prepare_pcm_checked()==0);
+ assert(!a->failure.error && a->previous_failure.error==-EIO);
+ assert(a->previous_failure.bank==BANK_SC);
+ assert(audio_diagnostics_show(&test_device.dev,NULL,text)>0);
+ assert(strstr(text,"FIRST_ERROR_ATTEMPT=0 PHASE=none OP=none ERRNO=0") &&
+        strstr(text,"PREVIOUS_ERROR_ATTEMPT=1 PHASE=request-abb-bus-clock"));
+ puts("PASS: actual diagnostics distinguish SC_CLK_CON failure and retain previous attempt after successful retry");
+
+ a=fixture();assert(pcm_open(&test_stream)==0 && pcm_hw_params(&test_stream,&p)==0);
+ host_delayed_mmio=&host_pll;
+ assert(prepare_pcm_checked()==0 && host_ns>=1000*NSEC_PER_USEC);
+ assert(!a->failure.error && host_pll&SC_CLKREQ2MD);
+ host_delayed_mmio=NULL;test_close_path(a);
+ assert(!a->fault && !a->amp_on);
+ puts("PASS: SC_CLK_CON readback waits for the existing clock settle interval");
+
+ a=fixture();struct snd_kcontrol k={.private_data=a};struct snd_ctl_elem_value value={0};
+ value.value.integer.value[0]=1;host_tone_stop_stuck=true;
+ assert(tone_put(&k,&value)==-EIO && a->fault && a->tone_on && !a->amp_on);
+ assert(!(host_pmic[0x46]&1) && !(host_pmic[0x4c]&1) && !(host_afe[DAC0/4]&DL1_ENABLE));
+ assert(!strcmp(a->failure.phase,"stop-generator") && !strcmp(a->failure.operation,"tone-stop-readback"));
+ assert(a->failure.bank==BANK_AFE && a->failure.reg==TOP_CONTROL && a->failure.observed&TONE_ENABLE);
+ assert(a->last_failure.error && !strcmp(a->last_failure.operation,"restore-readback"));
+ calls=host_i2c_calls;writes=host_mmio_count;
+ assert(tone_put(&k,&value)==-EIO && calls==host_i2c_calls && writes==host_mmio_count);
+ puts("PASS: a failed generator STOP cannot be reported completed or retried, and rollback retains the first cause");
 }
 
 #if PD10_AUDIO_PROFILE_SOURCE
@@ -437,6 +498,7 @@ int main(void)
 {
  setvbuf(stdout,NULL,_IONBF,0);
  test_pmic();test_amp();test_gain();test_step_executor();
+ test_diagnostics();
 #if PD10_AUDIO_PROFILE_SOURCE
  test_source_tone();
 #if PD10_AUDIO_SOURCE_PCM_READY

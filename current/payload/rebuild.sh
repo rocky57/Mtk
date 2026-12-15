@@ -185,7 +185,7 @@ arm-linux-gnueabihf-readelf -h "$p/nano-home" | grep -Eq 'Machine:.*ARM'
 if arm-linux-gnueabihf-readelf -l "$p/nano-home" | grep -q INTERP; then echo 'Renderer not static' >&2; exit 1; fi
 python3 "$p/gen-fw.py"
 if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then
- pd10_cached_binary "$p/pd10-audio-control" "$PD10_CACHE_KEY" "$p/native/pd10-audio-control.c" -- arm-linux-gnueabihf-gcc -static -Os -s -std=c11 -Wall -Wextra -Werror "$p/native/pd10-audio-control.c" -o "$p/pd10-audio-control"
+ pd10_cached_binary "$p/pd10-audio-control" "$PD10_CACHE_KEY" "$p/native/pd10-audio-control.c" "$p/media/pd10-audio-diagnostics.h" -- arm-linux-gnueabihf-gcc -static -Os -s -std=c11 -Wall -Wextra -Werror "$p/native/pd10-audio-control.c" -o "$p/pd10-audio-control"
  arm-linux-gnueabihf-readelf -h "$p/pd10-audio-control" | grep -Eq 'Machine:.*ARM'
  if arm-linux-gnueabihf-readelf -l "$p/pd10-audio-control" | grep -q INTERP; then echo 'Audio control client not static' >&2; exit 1; fi
 fi
