@@ -121,7 +121,8 @@ struct snd_pcm_runtime {
  snd_pcm_uframes_t period_size,buffer_size;
  unsigned int channels,rate;
 };
-struct snd_pcm_substream { struct snd_pcm_runtime *runtime; void *private_data; };
+struct snd_pcm;
+struct snd_pcm_substream { struct snd_pcm_runtime *runtime; void *private_data; struct snd_pcm *pcm; };
 struct snd_pcm_hw_params { size_t bytes; };
 struct snd_pcm_ops {
  int (*open)(struct snd_pcm_substream *);
@@ -139,7 +140,7 @@ struct snd_card {
  char driver[32],shortname[32],longname[80];
  void (*private_free)(struct snd_card *);
 };
-struct snd_pcm { void *private_data; const struct snd_pcm_ops *ops; };
+struct snd_pcm { void *private_data; const struct snd_pcm_ops *ops; int device; };
 struct snd_kcontrol { void *private_data; unsigned long private_value; };
 struct snd_ctl_elem_info {
  unsigned int type,count;
@@ -239,17 +240,17 @@ static bool host_tone_stop_stuck;
 static void *host_delayed_mmio;
 static u32 host_delayed_value;
 static u64 host_delayed_until_ns;
-static bool host_require_pcm_before_amp,host_afe_enable_seen,host_afe_enable_readback;
+static bool host_require_pcm_before_amp,host_afe_enable_seen,host_afe_enable_readback,host_dac0_bit12;
 static u32 host_expected_dma_base,host_expected_dma_end;
 static u64 host_afe_enable_ns;
-static struct { void *addr; u32 old,value; } host_mmio_log[4096];
+static struct { void *addr; u32 old,value; u64 when; } host_mmio_log[4096];
 static size_t host_mmio_count;
 static u32 readl(const void *p) {
  if(p==host_delayed_mmio && host_delayed_until_ns && host_ns>=host_delayed_until_ns) {
   *(u32 *)host_delayed_mmio=host_delayed_value;host_delayed_until_ns=0;
  }
  u32 value=*(const u32 *)p;
- if(p==&host_afe[0x010/4] && host_afe_enable_seen && value==BIT(0))host_afe_enable_readback=true;
+ if(p==&host_afe[0x010/4] && host_afe_enable_seen && (value&3U)==BIT(0))host_afe_enable_readback=true;
  return value;
 }
 static void writel(u32 v,void *p) {
@@ -257,6 +258,7 @@ static void writel(u32 v,void *p) {
  assert(host_mmio_count<ARRAY_SIZE(host_mmio_log));
  host_mmio_log[host_mmio_count].addr=p;
  host_mmio_log[host_mmio_count].old=*(u32 *)p;
+ host_mmio_log[host_mmio_count].when=host_ns;
  host_mmio_log[host_mmio_count++].value=v;
  if(p==host_bad_mmio && (!host_bad_mmio_at || host_mmio_count==host_bad_mmio_at))
   v=(v&~host_bad_mmio_mask)|(*(u32 *)p&host_bad_mmio_mask);
@@ -264,8 +266,9 @@ static void writel(u32 v,void *p) {
  if(p==host_delayed_mmio) {
   host_delayed_value=v;host_delayed_until_ns=host_ns+100*NSEC_PER_USEC;v=old;
  }
+ if(host_dac0_bit12 && p==&host_afe[0x010/4] && (v&BIT(0)))v|=BIT(12);
  *(u32 *)p=v;
- if(p==&host_afe[0x010/4] && !(old&BIT(0)) && v==BIT(0)){
+ if(p==&host_afe[0x010/4] && !(old&BIT(0)) && (v&3U)==BIT(0)){
   host_afe_enable_seen=true;host_afe_enable_readback=false;host_afe_enable_ns=host_ns;
  }
 }
@@ -301,7 +304,7 @@ static int i2c_transfer(struct i2c_adapter *a,struct i2c_msg *m,int n) {
   if(host_require_pcm_before_amp && (m[0].buf[0]==0x46 || m[0].buf[0]==0x4c) && (m[0].buf[1]&1)){
    assert(host_afe_enable_seen && host_afe_enable_readback);
    assert(host_ns-host_afe_enable_ns>=150*NSEC_PER_USEC);
-   assert(host_afe[0x010/4]==BIT(0)); /* AFE ready, DL1 DMA still off. */
+   assert((host_afe[0x010/4]&3U)==BIT(0)); /* AFE ready, DL1 DMA still off. */
    assert(host_afe[0x040/4]==host_expected_dma_base && host_afe[0x048/4]==host_expected_dma_end);
   }
   assert(host_pmic_count<ARRAY_SIZE(host_pmic_log));
@@ -354,7 +357,7 @@ static int snd_ctl_add(struct snd_card *c,struct snd_kcontrol *k) { return 0; }
 static struct device_node host_node;
 static struct clk_bulk_data host_clks[3];
 static struct snd_card *host_card;
-static struct snd_pcm host_pcm;
+static struct snd_pcm host_pcm, host_pcm_late, host_pcm_settled;
 static unsigned char host_dma[16384];
 static dma_addr_t host_dma_addr=0x1800000;
 static int host_clocks_enabled,host_dma_allocated,host_dma_frees;
@@ -404,9 +407,9 @@ static void dma_free_coherent(struct device *d,size_t n,void *p,dma_addr_t addr)
  host_dma_allocated--;host_dma_frees++;
 }
 static int snd_pcm_new(struct snd_card *c,const char *name,int no,int play,int capt,struct snd_pcm **p) {
- assert(no==0 && play==1 && capt==0);
+ assert(no>=0 && no<=2 && play==1 && capt==0);
  if(host_fail_stage==HOST_FAIL_PCM)return -ENOMEM;
- *p=&host_pcm;return 0;
+ *p=no==0?&host_pcm:no==1?&host_pcm_late:&host_pcm_settled;(*p)->device=no;return 0;
 }
 static void snd_pcm_set_ops(struct snd_pcm *p,int s,const struct snd_pcm_ops *ops) { p->ops=ops; }
 static int snd_card_register(struct snd_card *c) { return host_fail_stage==HOST_FAIL_REGISTER?-EIO:0; }

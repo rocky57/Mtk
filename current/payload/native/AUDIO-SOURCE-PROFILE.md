@@ -404,3 +404,27 @@ Adres `0xc0006300` używany już w sterowniku jest zatem `SC_CLK_CON`.
 Poprawiono nazwę zmiennej i opis `AP_PLL_CON0`; adres i bit pozostały
 takie same. Nie było podstaw do zgadywanej zmiany fizycznego adresu ABB
 ani częstotliwości PLL.
+
+## PD10 physical v32.12 — two register regressions and A–D test routes
+
+`logs.tar.gz`: AFE+0x010 observed 0x1001 after enable, versus expected
+0x1; AFE+0x100 remains 0 after writing bit 0. Original GPL MT6575
+`auddrv_register.h:136` marks AFE_DL_SRC1_1 (0x100) reserved; the
+write in `auddrv_kernel_driver.c:693,4320` is commented out and the
+latter refers to MT6573 E1. Remove it from both PCM and shutdown; keep
+ABB+0x100 FIFO. `LouderSPKSound:700` masks the AFE enable bit.
+Preserve non-engine bits at DAC0 and verify both engine bits; tolerate
+observed bit12 at idle without assuming what the bit means. All other
+nonzero DAC0 bits still reject a new path. Real missing enable/STOP
+and DMA movement still fail.
+
+A is the existing bounded hardware tone; B is the default PCM with the
+reserved write removed. C programs SRC2 after AFE, D waits 200 us after
+AFE before programming SRC2. All wait 150 us before amplifier enable;
+DL1 starts only at ALSA trigger. C/D use independent PCM device numbers
+1/2 on the same card and the same exclusive driver path, not a persistent
+mode. Normal MP3 and alarm use device 0. These are experimental
+ordering variants, not an exact reproduction of HAL DL1-first startup.
+The UI records C/D names in the existing SD observation journal.
+No changes to Spotify persistence, PMIC values, PLL, SD owner or alarm
+priority. Host tests cannot establish audible output.

@@ -16,20 +16,20 @@ static void reset_host(void)
  memset(host_afe,0,sizeof(host_afe));memset(host_abb,0,sizeof(host_abb));
  memset(host_pmic,0,sizeof(host_pmic));memset(host_dma,0xa5,sizeof(host_dma));
  memset(&test_device,0,sizeof(test_device));memset(&test_runtime,0,sizeof(test_runtime));
- memset(&test_stream,0,sizeof(test_stream));memset(&host_pcm,0,sizeof(host_pcm));
+ memset(&test_stream,0,sizeof(test_stream));memset(&host_pcm,0,sizeof(host_pcm));memset(&host_pcm_late,0,sizeof(host_pcm_late));memset(&host_pcm_settled,0,sizeof(host_pcm_settled));
  host_pll=host_larb=0;host_bad_mmio=NULL;host_bad_mmio_mask=0;host_bad_mmio_at=0;host_move_on_sleep=false;
  host_tone_stop_stuck=false;host_delayed_mmio=NULL;host_delayed_value=0;host_delayed_until_ns=0;
  host_mmio_count=host_pmic_count=0;host_i2c_calls=0;host_i2c_fail_at=host_i2c_short_at=0;
  host_i2c_fail_reg=host_i2c_bad_read_reg=-1;host_i2c_bad_read_after=0;
  host_clocks_enabled=host_dma_allocated=host_dma_frees=0;host_dma_addr=0x1800000;
  host_constraint_fail=0;host_fail_stage=HOST_FAIL_NONE;host_control_count=0;
- host_require_pcm_before_amp=host_afe_enable_seen=host_afe_enable_readback=false;
+ host_require_pcm_before_amp=host_afe_enable_seen=host_afe_enable_readback=host_dac0_bit12=false;
  host_afe_enable_ns=0;host_expected_dma_base=host_expected_dma_end=0;
  host_elapsed=host_xruns=0;host_ns=0;jiffies=0;
  test_device.dev.of_node=&host_node;
  test_runtime.channels=2;test_runtime.rate=PD10_AUDIO_RATE;
  test_runtime.period_size=512;test_runtime.buffer_size=2048;
- test_stream.runtime=&test_runtime;
+ test_stream.runtime=&test_runtime;test_stream.pcm=&host_pcm;
 }
 static struct audio *fixture(void)
 {
@@ -368,7 +368,8 @@ static void assert_source_pcm_route(void)
  assert(host_afe[0x024/4]&BIT(27));
  assert(host_afe[0x028/4]&BIT(17));
  assert((host_afe[0x108/4]&0xf300063b)==0x83000603); /* distinct SRC rate, upsample, gain, unmute */
- assert(host_afe[0x100/4]&1);
+ /* Reserved AFE+0x100 must not be written. ABB FIFO is separate. */
+ assert((host_abb[0x100/4]&0x8020)==0x8020);
  assert(!(host_afe[TOP_CONTROL/4]&TONE_ENABLE));
  assert((host_afe[0x168/4]&0xffff00ff)==0x10);
 }
@@ -378,6 +379,51 @@ static size_t first_mmio_value(void *addr,u32 mask,u32 value)
   if(host_mmio_log[i].addr==addr && (host_mmio_log[i].value&mask)==value)return i;
  return SIZE_MAX;
 }
+static void test_pd10_live_variants(void)
+{
+ struct snd_pcm_hw_params p={.bytes=8192};
+ for(int variant=0;variant<3;variant++){
+  struct audio *a=fixture();
+  struct snd_pcm *device=variant==0?&host_pcm:variant==1?&host_pcm_late:&host_pcm_settled;
+  assert(device->private_data==a && device->device==variant && device->ops==&ops);
+  test_stream.pcm=device;
+  host_dac0_bit12=true;host_afe[0x100/4]=0;
+  /* Match the exact failed register from the physical PD10. */
+  host_bad_mmio=&host_afe[0x100/4];host_bad_mmio_mask=BIT(0);
+  assert(pcm_open(&test_stream)==0 && pcm_hw_params(&test_stream,&p)==0);
+  struct snd_pcm_substream competing=test_stream;competing.pcm=&host_pcm;
+  assert(pcm_open(&competing)==-EBUSY);
+  assert(prepare_pcm_checked()==0);assert_source_pcm_route();
+  assert(a->pcm_variant==(unsigned)variant && host_afe[DAC0/4]==(BIT(0)|BIT(12)));
+  size_t afe=first_mmio_value(&host_afe[DAC0/4],3,BIT(0));
+  size_t src=first_mmio_value(&host_afe[0x108/4],0xf300063b,0x83000603);
+  assert(afe<SIZE_MAX && src<SIZE_MAX && (variant?afe<src:src<afe));
+  if(variant==1)assert(host_mmio_log[src].when-host_mmio_log[afe].when<200*NSEC_PER_USEC);
+  if(variant==2)assert(host_mmio_log[src].when-host_mmio_log[afe].when>=200*NSEC_PER_USEC);
+  assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
+  assert(host_afe[DAC0/4]==(DL1_ENABLE|BIT(12)));
+  assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_STOP)==0 && pcm_sync_stop(&test_stream)==0);
+  assert(pcm_hw_free(&test_stream)==0 && pcm_close(&test_stream)==0);
+  assert(host_afe[DAC0/4]==BIT(12) && !a->fault && !a->amp_on);
+  for(size_t i=0;i<host_mmio_count;i++)assert(host_mmio_log[i].addr!=&host_afe[0x100/4]);
+  /* Reopening normal PCM after an alternate route cannot inherit the variant. */
+  test_stream.pcm=&host_pcm;
+  assert(pcm_open(&test_stream)==0 && pcm_hw_params(&test_stream,&p)==0);
+  assert(prepare_pcm_checked()==0 && a->pcm_variant==0);
+  assert(pcm_hw_free(&test_stream)==0 && pcm_close(&test_stream)==0);
+ }
+ for(int variant=1;variant<=2;variant++){
+  struct audio *a=fixture();test_stream.pcm=variant==1?&host_pcm_late:&host_pcm_settled;
+  host_dac0_bit12=true;host_bad_mmio=&host_afe[0x108/4];host_bad_mmio_mask=BIT(0);
+  assert(pcm_open(&test_stream)==0 && pcm_hw_params(&test_stream,&p)==0);
+  assert(prepare_pcm_checked()==-EIO);
+  assert(!a->running && !a->amp_on && !a->saved && !a->undo_count && !a->fault);
+  assert(!(host_afe[DAC0/4]&DL1_ENABLE) && host_afe[0x108/4]==0);
+  assert(a->failure.reg==0x108 && !strcmp(a->failure.phase,"prepare-src2-after-afe"));
+  assert(pcm_hw_free(&test_stream)==0 && pcm_close(&test_stream)==0);
+ }
+ puts("PASS: physical PD10 extra DAC0 bit12, reserved SRC1, isolated B/C/D PCM routes and shared ownership");
+}
 static void test_source_pcm(void)
 {
  struct audio *a=fixture();
@@ -385,7 +431,7 @@ static void test_source_pcm(void)
  struct snd_kcontrol kt={.private_data=a,.private_value=tone->private_value};
  struct snd_ctl_elem_value value={0};value.value.integer.value[0]=1;
  struct snd_pcm_hw_params p={.bytes=8192};
- const u32 ul_original=0xc5214567,src1_original=0x5a5a1235;
+ const u32 ul_original=0xc5214567,src1_original=0x5a5a1234;
  host_afe[0x118/4]=ul_original;host_afe[0x100/4]=src1_original;
  host_afe[DAC1/4]=0xcdd4ffff;host_afe[0x108/4]=0x10000038;
  host_afe[TOP_CONTROL/4]=TONE_ENABLE; /* Must be disabled for PCM. */
@@ -393,6 +439,7 @@ static void test_source_pcm(void)
  assert(tone->put(&kt,&value)==-EBUSY);
  assert(prepare_pcm_checked()==0);assert_source_pcm_route();
  assert(host_afe[0x118/4]==ul_original && host_afe[DAC0/4]==BIT(0));
+ assert(host_afe[0x100/4]==src1_original);
  size_t stage1=first_mmio_value(&host_abb[0x324/4],0xffff,0x52);
  size_t stage2=first_mmio_value(&host_abb[0x324/4],0xffff,0x57);
  size_t power=first_mmio_value(&host_abb[0x400/4],0xffff,0x102b);
@@ -407,6 +454,7 @@ static void test_source_pcm(void)
   if(host_mmio_log[i].addr==&host_afe[TOP_CONTROL/4])assert(!(host_mmio_log[i].value&TONE_ENABLE));
   if(host_mmio_log[i].addr==&host_afe[DAC0/4])assert(!(host_mmio_log[i].value&BIT(1)));
   assert(host_mmio_log[i].addr!=&host_afe[0x118/4]);
+  assert(host_mmio_log[i].addr!=&host_afe[0x100/4]);
  }
  assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);assert_source_pcm_route();
  assert(tone->put(&kt,&value)==-EBUSY && a->running);
@@ -457,13 +505,15 @@ static void test_source_tone(void)
  for(size_t i=0;i<ARRAY_SIZE(host_abb);i++)host_abb[i]=0xa53c0000U|(u32)i;
  for(size_t i=0;i<ARRAY_SIZE(host_afe);i++)host_afe[i]=0x20800000U|(u32)i;
  host_afe[DAC0/4]=host_afe[IRQ_CON/4]=host_afe[DL1_CUR/4]=0;
- host_afe[0x100/4]|=1; /* The tone profile does not own SRC1. */
+ host_afe[0x100/4]|=1; /* Reserved AFE+0x100 is never owned. */
+ host_dac0_bit12=true;
  u32 old_abb[ARRAY_SIZE(host_abb)],old_afe[ARRAY_SIZE(host_afe)];
  memcpy(old_abb,host_abb,sizeof(old_abb));memcpy(old_afe,host_afe,sizeof(old_afe));
  u64 before=host_ns;assert(tone->put(&kt,&value)>=0);
  assert(host_ns-before>=500*NSEC_PER_MSEC);
  assert(!a->running && !a->amp_on && !a->saved && !a->profile_on);
  assert(!(host_afe[DAC0/4]&DL1_ENABLE) && !(host_afe[0x200/4]&BIT(30)));
+ assert(host_afe[DAC0/4]&BIT(12));
  for(size_t i=0;i<ARRAY_SIZE(pd10_source_analog);i++){
   const struct pd10_audio_step *s=&pd10_source_analog[i];
   assert((host_abb[s->offset/4]&s->mask)==(old_abb[s->offset/4]&s->mask));
@@ -502,7 +552,7 @@ int main(void)
 #if PD10_AUDIO_PROFILE_SOURCE
  test_source_tone();
 #if PD10_AUDIO_SOURCE_PCM_READY
- test_source_pcm();
+ test_source_pcm();test_pd10_live_variants();
 #endif
 #endif
 #if !PD10_AUDIO_PROFILE_SOURCE || PD10_AUDIO_SOURCE_PCM_READY
