@@ -56,6 +56,8 @@ class Network(unittest.TestCase):
         tls=['-DNANO_MBEDTLS','-lmbedtls','-lmbedx509','-lmbedcrypto'] if os.getenv('NANO_TEST_TLS')=='mbedtls' else ['-lssl','-lcrypto']
         subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-keyout',str(cls.root/'test-key.pem'),'-out',str(cls.root/'test-cert.pem'),'-days','2','-subj','/CN=PD10-test-only'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30)
         subprocess.run(cc+['-std=gnu11','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-Wno-deprecated-declarations','-DNANO_HOST_TEST',str(P/'nano-net.c'),'-o',str(cls.bin)]+tls,check=True,timeout=60)
+        cls.spotify_status_bin=cls.root/'spotify-status-test'
+        subprocess.run(cc+['-std=gnu11','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-Wno-deprecated-declarations','-Wno-unused-function','-DNANO_HOST_TEST',str(P/'test-spotify-status.c'),'-Wl,--wrap=rename','-Wl,--wrap=fork','-o',str(cls.spotify_status_bin)]+tls,check=True,timeout=60)
     @classmethod
     def tearDownClass(cls):cls.tmp.cleanup()
     def setUp(self):
@@ -183,6 +185,11 @@ class Network(unittest.TestCase):
         token=self.d/'spotify-token'
         token.write_text('access=mock-access\nrefresh=mock-refresh\nclient=lab-client\nexpires='+str(int(time.time())+3600)+'\n')
         token.chmod(0o600)
+    def test_spotify_terminal_status_publication(self):
+        # Inspect the real reaper exactly at terminal rename, including failed
+        # and signalled children. A longer polling timeout cannot hide a race.
+        with tempfile.TemporaryDirectory(prefix='spotify-status-',dir=self.root) as directory:
+            subprocess.run([str(self.spotify_status_bin),directory],check=True,timeout=30)
     def test_native_music_controls_use_whitelisted_spotify_worker(self):
         self._spotify_fixture()
         for action,route,filename,expected in (
@@ -199,7 +206,12 @@ class Network(unittest.TestCase):
                 journal=self.d/'spotify-mock-requests.txt'
                 before=journal.read_text().count(route+'\n') if journal.exists() else 0
                 self._music_request(action+'\n')
-                wait_for(lambda:self._music_taken() and journal.read_text().count(route+'\n')==before+1 and (self.d/'spotify-worker.txt').read_text()=='DONE\n')
+                # Both files are separate snapshots; wait for the complete
+                # result and the API call belonging to this request.
+                wait_for(lambda:self._music_taken()
+                         and journal.read_text().count(route+'\n')==before+1
+                         and (self.d/'spotify-worker.txt').read_text()=='DONE\n'
+                         and 'completed' in (self.d/'music-status.txt').read_text())
                 self.assertIn('completed',(self.d/'music-status.txt').read_text())
                 if filename:self.assertIn(expected,(self.d/filename).read_text())
         requests=(self.d/'spotify-mock-requests.txt').read_text()
@@ -241,8 +253,14 @@ class Network(unittest.TestCase):
         self.assertEqual((self.d/'spotify-mock-requests.txt').read_text(),'GET /v1/me/player/devices\n')
         (self.d/'spotify-mock-delay').unlink()
         (self.d/'spotify-api-status').write_text('403\n')
+        journal=self.d/'spotify-mock-requests.txt'
+        route='PUT /v1/me/player/pause\n'
+        before=journal.read_text().count(route)
         self._music_request('spotify_pause\n')
-        wait_for(lambda:self._music_taken() and (self.d/'spotify-worker.txt').read_text()=='FAILED\n')
+        wait_for(lambda:self._music_taken()
+                 and journal.read_text().count(route)==before+1
+                 and (self.d/'spotify-worker.txt').read_text()=='FAILED\n'
+                 and 'request failed' in (self.d/'music-status.txt').read_text())
         self.assertIn('command failed',(self.d/'spotify-status.txt').read_text())
         self.assertIn('request failed',(self.d/'music-status.txt').read_text())
     def _slow_http_alarm(self,body):
