@@ -3,6 +3,7 @@
 import json, hashlib, subprocess, tempfile, os, sys, importlib.util, shutil
 from pathlib import Path
 r=Path(__file__).resolve().parents[1];p=r/'current/payload'
+subprocess.run([sys.executable,str(p/'media/test-media-preflight.py')],check=True)
 subprocess.run([sys.executable,str(r/'tools/test-import.py')],check=True)
 subprocess.run([sys.executable,str(r/'tools/test-bootstrap.py')],check=True)
 for f in (r/'tools').glob('*.sh'):subprocess.run(['bash','-n',str(f)],check=True)
@@ -51,8 +52,8 @@ with tempfile.TemporaryDirectory() as td:
   *) return 99;;
  esac
 }
-'''+predicate+'\npd10_image_has_revision fixture org.tabletos.pd10.media-revision 5\n')
- for exists,inspect,label,expected in [(0,0,'5',0),(0,0,'4',1),
+'''+predicate+'\npd10_image_has_revision fixture org.tabletos.pd10.media-revision 6\n')
+ for exists,inspect,label,expected in [(0,0,'6',0),(0,0,'5',1),(0,0,'4',1),
                                        (0,0,'',1),(0,1,'5',1),(1,0,'5',1)]:
   env=dict(os.environ,PD10_IMAGE_EXISTS_STATUS=str(exists),
            PD10_IMAGE_INSPECT_STATUS=str(inspect),PD10_IMAGE_LABEL=label)

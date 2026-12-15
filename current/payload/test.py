@@ -142,6 +142,9 @@ assert 'mp3-test' in (p/'media-worker.sh').read_text() and 'mp3-play' in (p/'med
 assert 'SNDRV_PCM_IOCTL_WRITEI_FRAMES' in (p/'media/pd10-media.c').read_text()
 print('PASS: CID write gate ordering, exclusive SD mount/LUN ownership wiring, flush-before-lock, narrow MT6620 HIF policy and actual media decoder/player wiring (static checks)')
 
+# Verify the actual Docker COPY dependency closure before ARM toolchain build.
+subprocess.run(['python3',str(p/'media/test-media-preflight.py')],check=True)
+
 # Regression for the reported missing -lmpg123 static archive.
 mb=(p/'build-media.sh').read_text(); ms=(p/'build-mpg123-static.sh').read_text(); df=(p/'Dockerfile').read_text()
 assert 'apt-get source --download-only "mpg123=$version"' in ms
