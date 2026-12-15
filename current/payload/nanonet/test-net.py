@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Exercise native HTTP, Cast V2 TLS, and mocked Spotify Connect without credentials/network."""
-import base64, html, http.client, json, os, re, shlex, shutil, socket, ssl, struct, subprocess, tempfile, threading, time, unittest, urllib.parse
+import base64, html, http.client, json, os, re, shlex, shutil, signal, socket, ssl, struct, subprocess, sys, tempfile, threading, time, unittest, urllib.parse
 from pathlib import Path
 P=Path(__file__).resolve().parent
 
@@ -96,6 +96,88 @@ class Network(unittest.TestCase):
         temporary.replace(self.d/'music-action')
     def _music_taken(self):
         return not (self.d/'music-action').exists() and not (self.d/'music-action.reading').exists()
+    def _audio_mocks(self):
+        for name,kind in (('pd10-audio-control-mock','hardware'),('pd10-media-mock','media')):
+            mock=self.d/name
+            mock.write_text('#!'+sys.executable+'\n'+
+                'import sys,time\nfrom pathlib import Path\n'+
+                'root=Path(__file__).parent\nkind='+repr(kind)+'\n'+
+                'command=":".join(sys.argv[1:])\n'+
+                'with (root/"audio-mock-calls").open("a") as log: log.write(kind+":"+command+"\\n")\n'+
+                'print(kind+":"+command,flush=True)\n'+
+                'if kind=="hardware":\n'+
+                ' if sys.argv[1:]!=["tone"]: sys.exit(90)\n'+
+                ' deadline=time.monotonic()+30\n'+
+                ' while (root/"hold-hardware-test").exists() and time.monotonic()<deadline: time.sleep(.02)\n'+
+                'result=root/(kind+"-exit")\n'+
+                'sys.exit(int(result.read_text()) if result.exists() else 0)\n')
+            mock.chmod(0o755)
+    def _audio_calls(self):
+        journal=self.d/'audio-mock-calls'
+        return journal.read_text().splitlines() if journal.exists() else []
+    def test_amplifier_test_is_distinct_and_exclusive(self):
+        self._audio_mocks();hold=self.d/'hold-hardware-test';hold.touch()
+        (self.d/'audio-hardware-test-request').touch()
+        wait_for(lambda:self._audio_calls()==['hardware:tone'])
+        self.assertIn('hardware:tone',(self.d/'audio-hardware-test.txt').read_text())
+        for request in ('audio-test-request','audio-hardware-test-request'):
+            (self.d/request).touch()
+            wait_for(lambda:not (self.d/request).exists() and 'already running' in (self.d/'audio-test-status.txt').read_text())
+            self.assertEqual(self._audio_calls(),['hardware:tone'])
+        self.assertEqual(self.http('GET','/',auth=True)[0],200)
+        hold.unlink()
+        wait_for(lambda:'Amplifier test completed (500 ms)' in (self.d/'audio-test-status.txt').read_text())
+        self.assertIn('PCM and audibility unverified',(self.d/'audio-test-status.txt').read_text())
+        (self.d/'audio-test-request').touch()
+        wait_for(lambda:'PCM tone submitted' in (self.d/'audio-test-status.txt').read_text())
+        self.assertEqual(self._audio_calls(),['hardware:tone','media:test-tone'])
+        (self.d/'pd10-audio-control-mock').unlink()
+        (self.d/'audio-hardware-test-request').touch()
+        wait_for(lambda:'native control tool missing' in (self.d/'audio-test-status.txt').read_text())
+        self.assertEqual(self._audio_calls(),['hardware:tone','media:test-tone'])
+    def test_audio_simultaneous_requests_and_amplifier_failure(self):
+        self._audio_mocks()
+        os.kill(self.proc.pid,signal.SIGSTOP)
+        try:
+            stopped,status=os.waitpid(self.proc.pid,os.WUNTRACED)
+            self.assertEqual(stopped,self.proc.pid);self.assertTrue(os.WIFSTOPPED(status))
+            (self.d/'audio-test-request').touch()
+            (self.d/'audio-hardware-test-request').touch()
+        finally:os.kill(self.proc.pid,signal.SIGCONT)
+        wait_for(lambda:'simultaneous requests ignored' in (self.d/'audio-test-status.txt').read_text())
+        self.assertEqual(self._audio_calls(),[])
+        self.assertFalse((self.d/'audio-test-request').exists())
+        self.assertFalse((self.d/'audio-hardware-test-request').exists())
+        (self.d/'hardware-exit').write_text('1\n')
+        (self.d/'audio-hardware-test-request').touch()
+        wait_for(lambda:'Amplifier test failed or busy' in (self.d/'audio-test-status.txt').read_text())
+        self.assertEqual(self._audio_calls(),['hardware:tone'])
+    def test_alarm_preempts_amplifier_without_hardware_fallback(self):
+        self._audio_mocks();(self.d/'hold-hardware-test').touch()
+        (self.d/'media-exit').write_text('4\n')
+        (self.d/'audio-hardware-test-request').touch()
+        wait_for(lambda:self._audio_calls()==['hardware:tone'])
+        previous=os.environ.get('TZ')
+        try:
+            os.environ['TZ']='CET-1CEST,M3.5.0,M10.5.0/3';time.tzset();now=time.localtime()
+            if now.tm_sec>=55:time.sleep(61-now.tm_sec);now=time.localtime()
+        finally:
+            if previous is None:os.environ.pop('TZ',None)
+            else:os.environ['TZ']=previous
+            time.tzset()
+        (self.d/'rtc.txt').write_text('NTP OK\n')
+        self.assertEqual(self.post('save',alarm=1,hour=now.tm_hour,minute=now.tm_min,days=127,source=2),303)
+        wait_for(lambda:'media:alarm-tone' in self._audio_calls())
+        wait_for(lambda:'Amplifier test stopped: alarm has priority' in (self.d/'audio-test-status.txt').read_text())
+        wait_for(lambda:'Built-in alarm unavailable' in (self.d/'alarm-audio-status.txt').read_text())
+        self.assertTrue((self.d/'alarm-pcm-priority').is_file())
+        (self.d/'audio-hardware-test-request').touch()
+        wait_for(lambda:'Audio test rejected: alarm has priority' in (self.d/'audio-test-status.txt').read_text())
+        self.assertEqual(self._audio_calls().count('hardware:tone'),1)
+        self.assertNotIn('media:test-tone',self._audio_calls())
+        self.assertEqual(self.http('GET','/',auth=True)[0],200)
+        (self.d/'alarm-dismiss').touch()
+        wait_for(lambda:'STOPPED' in (self.d/'alarm-status.txt').read_text())
     def _spotify_fixture(self):
         self.assertEqual(self.post('save',spotify_client='lab-client',spotify_device='device-1',spotify_uri='spotify:playlist:item-1'),303)
         token=self.d/'spotify-token'

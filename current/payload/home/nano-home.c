@@ -28,12 +28,14 @@ static uint16_t pixels[W*H], overlay[W*H], area[W*H];
 #define PHOTO_PATH "/run/pd10/slides/current.ppm"
 #define NEXT_PATH "/run/pd10/photo-next"
 #define AUDIO_TEST_PATH "/run/pd10/audio-test-request"
+#define AUDIO_HARDWARE_TEST_PATH "/run/pd10/audio-hardware-test-request"
 static uint16_t photo[W*H];
 static ino_t photo_ino;
 static struct timespec photo_mtime;
 static int have_photo=0, photo_mode=0, force_day=0, touch_fd=-1;
 static int photo_settings_screen=0,audio_settings_screen=0;
 static const char *audio_test_request_path=AUDIO_TEST_PATH;
+static const char *audio_hardware_test_request_path=AUDIO_HARDWARE_TEST_PATH;
 static char audio_test_status[96]="No sound test yet";
 static time_t day_until=0;
 enum photo_display_mode { PHOTO_AUTO, PHOTO_DAY, PHOTO_NIGHT };
@@ -268,13 +270,16 @@ static void audio_settings_render(void){
  rect(0,0,W,H,rgb(13,25,38));text(32,20,"Audio settings",2,white);wifi_button(850,18,142,48,"BACK",0,2);
  panel(32,92,960,250,rgb(23,43,59),235);text(58,116,"Native speaker test",2,mint);
  wifi_button(58,174,300,56,"TEST SOUND",0,1);
+ wifi_button(390,174,300,56,"TEST AMPLIFIER",0,1);
  text_wrap_clip(58,246,audio_test_status,1,white,86,2,58,238,966,292);
- text_wrap_clip(58,304,"The test submits PCM only; audible output is not verified.",1,muted,86,2,58,298,966,336);
+ text_wrap_clip(58,304,"TEST SOUND: PCM. TEST AMPLIFIER: 500 ms analog path, not a PCM test.",1,muted,86,2,58,298,966,336);
+ text_wrap_clip(58,344,"Test completion does not confirm audible output.",1,muted,86,2,58,338,966,372);
  text_wrap_clip(58,372,"Offline alarm fallback requires a registered ALSA PCM device.",1,muted,86,2,58,366,966,416);
 }
 static void audio_settings_touch(int x,int y){
  if(hit(x,y,850,18,142,48)){audio_settings_screen=0;return;}
- if(hit(x,y,58,174,300,56)&&!audio_request(audio_test_request_path))snprintf(audio_test_status,sizeof audio_test_status,"Could not request sound test");
+ if(hit(x,y,58,174,300,56)){snprintf(audio_test_status,sizeof audio_test_status,"%s",audio_request(audio_test_request_path)?"PCM sound test requested":"Could not request sound test");return;}
+ if(hit(x,y,390,174,300,56))snprintf(audio_test_status,sizeof audio_test_status,"%s",audio_request(audio_hardware_test_request_path)?"Amplifier test requested: 500 ms, not PCM":"Could not request amplifier test");
 }
 static void touch_wake_policy(int photo_settings_action,time_t monotonic_now){
  if(photo_settings_action)return;
@@ -481,10 +486,14 @@ int main(int argc,char **argv){
   puts("PASS: NEXT PHOTO, AUTO / DAY / NIGHT, fullscreen and manual day wake");return 0;
  }
  if(argc==3&&!strcmp(argv[1],"--audio-settings-test")){
-  audio_test_request_path=argv[2];photo_settings_screen=1;photo_settings_touch(80,240,100,time(NULL));
+  char hardware[PATH_MAX];int length=snprintf(hardware,sizeof hardware,"%s.hardware",argv[2]);if(length<0||(size_t)length>=sizeof hardware)return 1;
+  audio_test_request_path=argv[2];audio_hardware_test_request_path=hardware;unlink(argv[2]);unlink(hardware);photo_settings_screen=1;photo_settings_touch(80,240,100,time(NULL));
   if(!audio_settings_screen)return 2;audio_settings_touch(80,190);
-  if(access(argv[2],F_OK))return 3;
-  puts("PASS: tablet audio settings request a native sound test");return 0;
+  if(access(argv[2],F_OK)||!access(hardware,F_OK))return 3;
+  unlink(argv[2]);audio_settings_touch(410,190);
+  if(access(hardware,F_OK)||!access(argv[2],F_OK)||!strstr(audio_test_status,"500 ms, not PCM"))return 4;
+  audio_settings_touch(900,40);if(audio_settings_screen)return 5;
+  puts("PASS: audio settings route separate PCM and amplifier touches, without triggering both tests");return 0;
  }
  if(argc==3&&!strcmp(argv[1],"--preview-photo-settings")){
   photo_settings_screen=1;force_day=1;strcpy(photo_label,"Photo ready (JPEG)");strcpy(photo_detail,"WORKER=READY SEEN=27 DECODED=14 FAILED=2 FRAME=1 FORMAT=JPEG LAST_ERROR=none REASON=decoded image was copied to the RAM frame and is ready for display");return preview(argv[2]);

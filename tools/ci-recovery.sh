@@ -5,7 +5,7 @@ repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 root=${MTK_CI_ROOT:-$HOME/.cache/mtk-pd10-ci}
 work="$root/base/work"; out="$root/recovery-artifact"
 mkdir -p "$root/logs"; [[ -s "$root/base/READY" ]]
-export JOBS=${JOBS:-$(nproc)} PD10_AUDIO_NATIVE=${PD10_AUDIO_NATIVE:-auto} PD10_IMAGE_MODE=recovery
+export JOBS=${JOBS:-$(nproc)} PD10_AUDIO_NATIVE=${PD10_AUDIO_NATIVE:-source} PD10_IMAGE_MODE=recovery
 case ${PD10_RECOVERY_PROFILE:-current} in
  current)
   bash "$root/scripts/Patch-PD10-v32.6-unified-Manjaro.sh" "$work" 2>&1 | tee "$root/logs/recovery-build.log"
@@ -30,12 +30,12 @@ python3 "$repo/tools/verify-recovery.py" "$src/$img" "$repo/history/Build-PD10-v
 mkdir "$out"
 cp "$src/$img" "$out/"
 if [[ ${PD10_RECOVERY_PROFILE:-current} == current ]]; then
- cp "$src/INSTALL-PL.txt" "$src/image-size-report.txt" "$out/"
+ cp "$src/INSTALL-PL.txt" "$src/image-size-report.txt" "$src/audio-arm-build.txt" "$out/"
 else
  { echo 'UWAGA: wybrany historyczny obraz v30.11, nie v32.6.'; cat "$repo/current/payload/image/INSTALL-RECOVERY-PL.txt" | sed "s/v32.6/v30.11/g; s/recovery-pd10-nano-v30.11-home-EXPERIMENTAL.img/$img/g"; } > "$out/INSTALL-PL.txt"
  printf 'Explicit v30.11 baseline image: %s / 6291456 bytes\n' "$(stat -c %s "$src/$img")" > "$out/image-size-report.txt"
 fi
-(cd "$out"; sha256sum "$img" INSTALL-PL.txt image-size-report.txt > SHA256SUMS; sha256sum -c SHA256SUMS)
+(cd "$out"; sha256sum "$img" INSTALL-PL.txt image-size-report.txt > SHA256SUMS; if [[ -f audio-arm-build.txt ]]; then sha256sum audio-arm-build.txt >> SHA256SUMS; fi; sha256sum -c SHA256SUMS)
 shopt -s nullglob
 images=("$out"/*.img); [[ ${#images[@]} == 1 ]]
 echo "PASS: one Recovery IMG: $out/$img"

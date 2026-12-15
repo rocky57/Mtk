@@ -21,6 +21,9 @@ with tempfile.TemporaryDirectory() as td:
  net=prepare(w,True);assert net.count('file /lib/pd10/')==17 and 'file /bin/wpa_supplicant ' in net and 'file /bin/pd10-wifi-service.sh ' in net and 'file /bin/wpa_supplicant ' not in new
  assert net.count('dir /etc ')==1
  native=prepare(w,True,True,True);assert native.count('file /lib/pd10/')==18 and 'pd10-mt6620-hif.ko' not in native and 'file /lib/pd10/pd10-audio-native.ko' in native and 'file /lib/pd10/wlan_mt6620.ko' in native and 'file /lib/firmware/WIFI_RAM_CODE' in native
+ assert f'file /usr/bin/pd10-audio-control {target}/pd10-audio-control 0755 0 0' in native
+ assert native.count('dir /usr ')==1 and native.count('dir /usr/bin ')==1
+ assert '/usr/bin/pd10-audio-control' not in new
  print('PASS: optional native userspace network rootfs plan; default remains unchanged')
  root.write_text(new)
  try:prepare(w)

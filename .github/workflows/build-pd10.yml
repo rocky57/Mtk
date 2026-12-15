@@ -27,6 +27,9 @@ jobs:
     env:
       MTK_CI_ROOT: /home/runner/.cache/mtk-pd10-ci
       JOBS: '4'
+      # Compile the active source branch. PCM_ROUTE_READY selects required
+      # ELF checks; compilation never certifies audible hardware playback.
+      PD10_AUDIO_NATIVE: source
       PD10_BT_ENABLE: ${{ inputs.bluetooth && '1' || '0' }}
       PYTHONDONTWRITEBYTECODE: '1'
     steps:

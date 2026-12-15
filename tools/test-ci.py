@@ -11,6 +11,7 @@ for f in ('build-pd10.yml','build-recovery.yml'):
  assert 'actions/cache/restore@v4' in s and 'actions/cache/save@v4' in s and 'actions/upload-artifact@v4' in s
  assert 'mtk-base-v3-' in s and 'mtk-old-image-v1-' in s and 'mtk-images-v2-' in s
  assert 'steps.cache-ready.outputs.ready' in s and 'cancel-in-progress: false' in s
+ assert 'PD10_AUDIO_NATIVE: source' in s, 'ARM CI must compile the active audio branch'
 rec=(r/'.github/workflows/build-recovery.yml').read_text();normal=(r/'.github/workflows/build-pd10.yml').read_text()
 assert 'recovery-artifact/*.img' in rec and 'PD10_IMAGE_MODE: recovery' in rec and '.pd10-recovery-cache-*' in rec
 assert '.pd10-v32-cache-*' in normal and 'out-v32.6-unified/' in normal
