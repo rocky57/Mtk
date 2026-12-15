@@ -77,7 +77,7 @@ if [[ -s /work/out-v30.24-unified/SHA256SUMS ]]; then (cd /work/out-v30.24-unifi
 # Hotfix: verify and link media before modifying the kernel config/rootfs.
 source "$p/cache/common.sh"
 pd10_cached_binary "$p/pd10-media" "$PD10_CACHE_KEY|$PD10_AUDIO_NATIVE|$PD10_AUDIO_RATE" "$p/build-media.sh" "$p/media/pd10-media.c" "$p/media/"*.h -- bash "$p/build-media.sh" "$p/media/pd10-media.c" "$p/pd10-media"
-pd10_cached_binary "$p/nano-net" "$PD10_CACHE_KEY" "$p/build-nanonet.sh" "$p/nanonet/nano-net.c" "$p/nanonet/tls.h" -- bash "$p/build-nanonet.sh" "$p/nano-net"
+pd10_cached_binary "$p/nano-net" "$PD10_CACHE_KEY" "$p/build-nanonet.sh" "$p/nanonet/nano-net.c" "$p/nanonet/"*.h -- bash "$p/build-nanonet.sh" "$p/nano-net"
 stage=$(mktemp -d /work/.unified-out-XXXXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
 # This path is fixed within the container; cached Kbuild command files remain valid.

@@ -49,6 +49,8 @@ struct reply { int rc, error; snd_pcm_sframes_t frames; int cancel; };
 static struct reply replies[16];
 static unsigned replies_count, replies_at, prepares, drains, drops, closes, opens;
 static int prepare_error, drain_error, cancel_drain, cancel_decode, decode_error;
+static int pcm_open_error, cancel_after_decodes;
+static unsigned decode_calls;
 static int capture_tone, tone_max;
 static unsigned long tone_nonzero;
 static long decode_rate;
@@ -63,6 +65,7 @@ static void reset(void)
  memset(replies, 0, sizeof(replies)); replies_count=replies_at=0;
  prepares=drains=drops=closes=opens=0;
  prepare_error=drain_error=cancel_drain=cancel_decode=decode_error=0;
+ pcm_open_error=cancel_after_decodes=0;decode_calls=0;
  capture_tone=0;tone_max=0;tone_nonzero=0;
  stopped=0; errno=0; decode_rate=48000; decode_channels=2;
  expected_data=NULL; expected_frames=bytes_consumed=0; expected_channels=2;
@@ -75,7 +78,9 @@ static void reply(int rc, int error, snd_pcm_sframes_t frames, int cancel)
 static int fake_open(const char *path, int flags, ...)
 {
  assert(!strcmp(path,"/dev/snd/pcmC0D0p"));
- assert((flags&O_RDWR)==O_RDWR); opens++; return 77;
+ assert((flags&O_RDWR)==O_RDWR); opens++;
+ if(pcm_open_error){errno=pcm_open_error;return -1;}
+ return 77;
 }
 static int fake_close(int fd) { assert(fd==77); closes++; return 0; }
 static int fake_ioctl(int fd, unsigned long request, ...)
@@ -130,7 +135,8 @@ static int mpg123_getformat(mpg123_handle *h,long *rate,int *channels,int *enc)
 static int mpg123_read(mpg123_handle *h,unsigned char *p,size_t n,size_t *got)
 {
  assert(h==&handle&&n>=1024);*got=0;
- if(cancel_decode)stopped=1;
+ decode_calls++;
+ if(cancel_decode||(cancel_after_decodes&&decode_calls==(unsigned)cancel_after_decodes))stopped=1;
  if(decode_error)return -1;
  memset(p,0,1024);*got=1024;return MPG123_DONE;
 }
@@ -236,6 +242,27 @@ int main(int argc,char **argv)
  reset();capture_tone=1;reply(0,0,PD10_PCM_PERIOD,1);
  assert(tone(0,1)==130&&opens==1&&drops==1&&closes==1&&!drains);
  pass("offline alarm tone stops cleanly on cancellation");
+
+ reset();cancel_after_decodes=3;
+ assert(alarm_mp3(argv[1])==130&&decode_calls==3&&opens==3&&closes==3&&drains==2&&drops==1);
+ pass("offline MP3 alarm repeats in the same worker until STOP");
+
+ reset();capture_tone=1;reply(0,0,PD10_PCM_PERIOD,1);
+ char missing[4096];assert(snprintf(missing,sizeof missing,"%s.missing",argv[1])<(int)sizeof missing);
+ assert(alarm_mp3(missing)==130&&!decode_calls&&opens==1&&closes==1&&drops==1&&tone_nonzero>0);
+ pass("missing offline MP3 falls back to the real built-in tone path");
+
+ reset();capture_tone=1;decode_error=1;reply(0,0,PD10_PCM_PERIOD,1);
+ assert(alarm_mp3(argv[1])==130&&decode_calls==1&&opens==2&&closes==2&&drops==2&&tone_nonzero>0);
+ pass("corrupt offline MP3 closes failed playback before tone fallback");
+
+ reset();pcm_open_error=ENODEV;
+ assert(alarm_mp3(argv[1])==4&&opens==1&&!closes&&!decode_calls);
+ pass("missing PCM remains unavailable without a misleading tone attempt");
+
+ reset();cancel_decode=1;
+ assert(alarm_mp3(argv[1])==130&&opens==1&&closes==1&&drops==1&&!drains);
+ pass("cancelled offline MP3 never starts a fallback tone");
 
  printf("PASS: %u production PCM/MP3 control-flow groups; no hardware audio assertion.\n",groups);
  return 0;

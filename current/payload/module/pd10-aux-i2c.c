@@ -12,6 +12,7 @@
 #include <linux/iio/iio.h>
 #include <linux/power_supply.h>
 #include "pd10-i2c-read-policy.h"
+#include "pd10-ncp1851-health.h"
 static int rd(struct i2c_client *c,u8 reg,u8 *data,u16 len)
 {
  struct i2c_msg msg[2]={{.addr=c->addr,.len=1,.buf=&reg},{.addr=c->addr,.flags=I2C_M_RD,.len=len,.buf=data}};
@@ -89,12 +90,22 @@ static int register_bma(struct i2c_client *c)
  b=iio_priv(indio);b->client=c;mutex_init(&b->lock);b->active=of_property_read_bool(c->dev.of_node,"yecon,bma-active");indio->name="pd10-bma250";indio->info=&bma_info;indio->modes=INDIO_DIRECT_MODE;indio->channels=bma_channels;indio->num_channels=ARRAY_SIZE(bma_channels);
  return devm_iio_device_register(&c->dev,indio);
 }
-/* Expose charger state only, not fictitious battery capacity/current/voltage. */
-static enum power_supply_property charger_props[]={POWER_SUPPLY_PROP_STATUS};
+/* Charger state and confirmed hard faults; no invented capacity or temperature. */
+static enum power_supply_property charger_props[]={POWER_SUPPLY_PROP_STATUS,POWER_SUPPLY_PROP_HEALTH};
 static int charger_get(struct power_supply *psy,enum power_supply_property prop,union power_supply_propval *val)
 {
  struct i2c_client *c=power_supply_get_drvdata(psy);u8 s,ctrl;int rc;
- if(prop!=POWER_SUPPLY_PROP_STATUS)return -EINVAL;
+ if(prop!=POWER_SUPPLY_PROP_STATUS&&prop!=POWER_SUPPLY_PROP_HEALTH)return -EINVAL;
+ if(prop==POWER_SUPPLY_PROP_HEALTH){
+  u8 vbat,temp;
+  rc=rd(c,8,&vbat,1);if(rc)return rc;rc=rd(c,9,&temp,1);if(rc)return rc;
+  switch(pd10_ncp1851_health(vbat,temp)){
+  case PD10_NCP_OVERVOLTAGE:val->intval=POWER_SUPPLY_HEALTH_OVERVOLTAGE;break;
+  case PD10_NCP_OVERHEAT:val->intval=POWER_SUPPLY_HEALTH_OVERHEAT;break;
+  default:val->intval=POWER_SUPPLY_HEALTH_UNKNOWN;break;
+  }
+  return 0;
+ }
  rc=rd(c,0,&s,1);if(rc)return rc;rc=rd(c,1,&ctrl,1);if(rc)return rc;
  if(!(ctrl&BIT(6)))val->intval=POWER_SUPPLY_STATUS_NOT_CHARGING;
  else switch(s>>4){case 3:case 4:case 5:val->intval=POWER_SUPPLY_STATUS_CHARGING;break;case 6:val->intval=POWER_SUPPLY_STATUS_FULL;break;case 0:case 7:val->intval=POWER_SUPPLY_STATUS_NOT_CHARGING;break;default:val->intval=POWER_SUPPLY_STATUS_UNKNOWN;break;}
