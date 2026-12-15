@@ -322,3 +322,85 @@ Na sprzęcie wynik ograniczonego testu generatora trzeba zapisać osobno
 od wyniku PCM. Słyszalny generator potwierdzi odcinek generator →
 SRC/SDM → ABB → wzmacniacz → głośnik. Nie potwierdzi połączenia DL1,
 obsługi próbek z ALSA ani jakości i stabilności zwykłego odtwarzania.
+
+## Diagnostyka EIO i próby bez ponownego budowania obrazu — v32.12
+
+Log PD10 `PD10-USB-20261215-185154.log` z runtime v32.11 pokazuje
+załadowany `pd10-audio-native`, `PCM_ROUTE_READY=1` oraz obecne
+`pcmC0D0p`. Równocześnie test PCM kończy się `Input/output error`,
+tak samo jak osobny test wzmacniacza/generatora. Komunikat panelu
+o brakującym PCM był błędny: program zwracał kod 4 dla każdego błędu
+konfiguracji ALSA, także EIO. Sam log nie zawierał numeru nieudanego
+rejestru ani etapu; nie rozstrzyga więc między I2C, zegarem i odczytem
+zwrotnym ABB/AFE. Nie przedstawiamy hipotetycznej zmiany wartości
+rejestru jako ustalonej przyczyny tego EIO.
+
+`pd10-media` rozdziela teraz wyniki:
+
+| Kod procesu | Znaczenie |
+| --- | --- |
+| `4` | Brak urządzenia: ENOENT, ENODEV lub ENXIO |
+| `6` | Inny błąd inicjalizacji PCM, w tym EIO; zapisany etap OPEN, HW_PARAMS, SW_PARAMS lub PREPARE |
+| `5` | Błąd przesyłania próbek, odzyskiwania po XRUN albo DRAIN |
+| `75` | PCM zajęte lub pierwszeństwo budzika |
+| `130` | Anulowanie |
+
+Budzik MP3 nie próbuje naprawić błędu konfiguracji lub zajętego PCM
+przez natychmiastowe otwarcie tego samego urządzenia jako tonu. Błąd
+dekodera nadal korzysta z istniejącego tonu awaryjnego.
+
+Sterownik udostępnia tylko do odczytu
+`/sys/bus/platform/devices/c2071000.audio-diag/audio_diagnostics`.
+Zawiera numer próby, etap, pierwszy błąd, ostatni błąd podczas sprzątania,
+pierwszy błąd poprzedniej próby oraz ograniczony stan cyfrowych rejestrów.
+Rekord błędu podaje operację, errno, bank, offset, maskę, wartość oczekiwaną
+i odczytaną. Pierwszy błąd nie ginie podczas rollbacku ani następnych
+prób przy zatrzaśniętej awarii. Odczyt tego pliku nie wykonuje I2C,
+nie uruchamia zegarów, nie odczytuje wyłączonego banku analogowego i nie
+zapisuje rejestrów. Nie ma interfejsu do dowolnego MMIO ani zerowania
+zabezpieczenia po niepotwierdzonym STOP.
+
+Klient kontroli dopisuje te dane do wyniku `status`, testu generatora
+i błędów sterowania wzmacniaczem. Program mediów dopisuje je do błędu
+inicjalizacji lub transferu. Dane trafiają do istniejących, eksportowanych
+plików `audio-test.txt`, `audio-hardware-test.txt` i `alarm-audio.txt`;
+nie polegają na końcu `dmesg`, który w przekazanym logu zapełniały bieżące
+komunikaty SDIO. Wspólny czytnik ma limit 4096 bajtów i nie podąża
+za dowiązaniem symbolicznym końcowego pliku.
+
+Próby uruchamiane na PD10 obejmują istniejący generator 500 ms przy
+gain 0 oraz PCM stereo/lewy/prawy kanał. Polecenia
+`pd10-media test-tone-left` i `test-tone-right` podają przez trzy sekundy
+ten sam ograniczony do 20% poziom co dotychczasowy test stereo, zerując
+próbki drugiego kanału. Zachowują wspólną blokadę PCM i pierwszeństwo
+budzika. Nazwa kanału oznacza kanał próbek PCM; fizyczne przypisanie
+do głośników płytki wymaga odsłuchu. Te warianty nie losują wartości
+PMIC, regulatorów, PLL ani macierzy połączeń. Test może zakończyć się
+programowo poprawnie przy ciszy, dlatego wynik odsłuchu zapisuje się
+oddzielnie.
+
+Naprawiono również rzeczywisty defekt kończenia testu: poprzednio
+sterownik bezwarunkowo uznawał generator za wyłączony po zapisie
+bitu 30. Teraz sprawdza jego odczyt zwrotny, zachowuje opis błędu
+i blokuje dalsze uruchomienia przy niepotwierdzonym zatrzymaniu.
+Kontrola DMA i wyciszenie obu kanałów pozostają obowiązkowe.
+W wykonawcy profilu ewentualny zapisany czas stabilizacji przypada
+przed kontrolą odczytu; obecne tabele źródłowe nadal mają opóźnienie
+0 przy poszczególnych krokach — nie dodano nowych czasów ani masek.
+
+### Dodatkowe sprawdzenie źródeł zegara i mapowania
+
+W tej samej przypiętej rewizji GPL
+`29337a97a71535fac5e0d31b5c862e2e76a7bc5b` sprawdzono:
+
+| Źródło | Zweryfikowany fakt | SHA-256 pliku |
+| --- | --- | --- |
+| [mt6575_sc.c](https://github.com/4Fwolf/gs202-kernel-3.0.13/blob/29337a97a71535fac5e0d31b5c862e2e76a7bc5b/mediatek/platform/mt6575/kernel/core/mt6575_sc.c) | `sc_request_mdbus_clk` ustawia bit 25 `SC_CLK_CON` | `781b9a6a8e89f0ce53c047fc6d7565c8db4c6801ccd1148d45d4ec6e3c6bc725` |
+| [mt6575_sc.h](https://github.com/4Fwolf/gs202-kernel-3.0.13/blob/29337a97a71535fac5e0d31b5c862e2e76a7bc5b/mediatek/platform/mt6575/kernel/core/include/mach/mt6575_sc.h) | `SC_CLK_CON = SLEEP_BASE + 0x300` | `1195473ca8c26bf263639a0fb4424cc21b21463421bf627795ba36c5f579b653` |
+| [memory.h](https://github.com/4Fwolf/gs202-kernel-3.0.13/blob/29337a97a71535fac5e0d31b5c862e2e76a7bc5b/mediatek/platform/mt6575/kernel/core/include/mach/memory.h) | Specjalne mapowanie ABB: VA `0xfd114000` → PA `0xd1140000` | `1826d8834f3ac6750904ff60fb3199d8ac0abdcbde8e677d484c964a38db1f77` |
+| [auddrv_register.c](https://github.com/4Fwolf/gs202-kernel-3.0.13/blob/29337a97a71535fac5e0d31b5c862e2e76a7bc5b/mediatek/platform/mt6575/kernel/drivers/sound/auddrv_register.c) | `Ana_Set_Reg` i `Ana_Get_Reg` żądają zegara MD bus przez `AudDrv_ANA_Clk_On` | `908cd28acd2c0e05022c693f5901f8625388a16f642344e173004cc07f339d8b` |
+
+Adres `0xc0006300` używany już w sterowniku jest zatem `SC_CLK_CON`.
+Poprawiono nazwę zmiennej i opis `AP_PLL_CON0`; adres i bit pozostały
+takie same. Nie było podstaw do zgadywanej zmiany fizycznego adresu ABB
+ani częstotliwości PLL.

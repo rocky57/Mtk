@@ -58,6 +58,8 @@ class Network(unittest.TestCase):
         subprocess.run(cc+['-std=gnu11','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-Wno-deprecated-declarations','-DNANO_HOST_TEST',str(P/'nano-net.c'),'-o',str(cls.bin)]+tls,check=True,timeout=60)
         cls.spotify_status_bin=cls.root/'spotify-status-test'
         subprocess.run(cc+['-std=gnu11','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-Wno-deprecated-declarations','-Wno-unused-function','-DNANO_HOST_TEST',str(P/'test-spotify-status.c'),'-Wl,--wrap=rename','-Wl,--wrap=fork','-o',str(cls.spotify_status_bin)]+tls,check=True,timeout=60)
+        cls.music_json_bin=cls.root/'music-json-test'
+        subprocess.run(cc+['-std=gnu11','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation','-Wno-deprecated-declarations','-Wno-unused-function','-DNANO_HOST_TEST',str(P/'test-music-json.c'),'-o',str(cls.music_json_bin)]+tls,check=True,timeout=60)
     @classmethod
     def tearDownClass(cls):cls.tmp.cleanup()
     def setUp(self):
@@ -185,6 +187,245 @@ class Network(unittest.TestCase):
         token=self.d/'spotify-token'
         token.write_text('access=mock-access\nrefresh=mock-refresh\nclient=lab-client\nexpires='+str(int(time.time())+3600)+'\n')
         token.chmod(0o600)
+    def _native_request(self,action,arg='-',success=True,wait=True):
+        serial=getattr(self,'native_serial',0)+1;self.native_serial=serial
+        request_id=f'native_{serial}'
+        self._music_request(f'PD10MUSIC 2 {request_id} {action} {arg}\n')
+        if wait:
+            expected=f'PD10MUSIC 2 {request_id} '+('DONE' if success else 'FAILED')+'\n'
+            wait_for(lambda:self._music_taken() and (self.d/'music-response.txt').read_text()==expected,timeout=14)
+            self.assertEqual((self.d/'music-response.txt').stat().st_mode&0o777,0o600)
+        return request_id
+    def _native_catalog(self,request_id):
+        path=self.d/'music-catalog.txt';data=path.read_text();self.assertLess(len(data),32768)
+        self.assertEqual(path.stat().st_mode&0o777,0o600)
+        head,*lines=data.splitlines();fields=head.split(' ')
+        self.assertEqual(fields[:3],['PD10MUSIC','2',request_id]);self.assertEqual(len(fields),8)
+        result=dict(kind=fields[3],offset=int(fields[4]),next=int(fields[5]),total=int(fields[6]),
+                    context='' if fields[7]=='-' else bytes.fromhex(fields[7]).decode(),rows=[])
+        for line in lines:
+            tag,kind,key,flags,title,subtitle=line.split(' ');self.assertEqual(tag,'ITEM')
+            result['rows'].append(dict(type=kind,key=key,flags=int(flags),title=bytes.fromhex(title).decode(),
+                                       subtitle='' if subtitle=='-' else bytes.fromhex(subtitle).decode()))
+        self.assertLessEqual(len(result['rows']),30)
+        return result
+    def _native_fixture(self,kind,value):
+        (self.d/f'spotify-fixture-{kind}.json').write_text(json.dumps(value,ensure_ascii=True))
+    def test_native_music_json_contract(self):
+        subprocess.run([str(self.music_json_bin)],check=True,timeout=10)
+    def test_native_spotify_complete_tablet_workflow(self):
+        self._spotify_fixture()
+        self.assertEqual(self.post('save',spotify_device='',spotify_uri=''),303)
+        devices=self._native_request('spotify_devices');catalog=self._native_catalog(devices)
+        self.assertEqual(catalog['rows'][0]['title'],'Mock speaker')
+        self.assertEqual(catalog['rows'][0]['type'],'device')
+        self._native_request('music_select',f'{devices}:0')
+        self.assertIn('spotify_device=device-1\n',(self.d/'settings').read_text())
+        self.assertIn('SPOTIFY device-1 ',(self.d/'music-selection.txt').read_text())
+        lists=self._native_request('spotify_playlists','0');catalog=self._native_catalog(lists)
+        self.assertEqual(catalog['rows'][0]['key'],'spotify:playlist:item-1')
+        tracks=self._native_request('music_open',f'{lists}:0');catalog=self._native_catalog(tracks)
+        self.assertEqual(catalog['kind'],'playlist_tracks')
+        self.assertEqual(catalog['rows'][0]['title'],'Mock track')  # album occurs first in JSON
+        self.assertEqual(catalog['rows'][0]['key'],'spotify:track:track-1')
+        self.assertIn('/v1/playlists/item-1/items?',(self.d/'spotify-mock-api-detail.txt').read_text())
+        self._native_request('music_play',f'{tracks}:0')
+        command=(self.d/'spotify-mock-command-detail.txt').read_text().splitlines()
+        self.assertEqual(command[0],'PUT');self.assertIn('device_id=device-1',command[1])
+        self.assertEqual(json.loads(command[2]),{'context_uri':'spotify:playlist:item-1','offset':{'uri':'spotify:track:track-1'}})
+        self.assertIn('spotify_uri=spotify:track:track-1\n',(self.d/'settings').read_text())
+        self.assertEqual(self._native_catalog(tracks)['kind'],'playlist_tracks')
+        self._native_request('spotify_play')
+        self.assertEqual((self.d/'spotify-mock-command-detail.txt').read_text().splitlines()[2],'')
+        for action in ('spotify_pause','spotify_next','spotify_previous'):
+            self._native_request(action)
+            self.assertIn('device_id=device-1',(self.d/'spotify-mock-command-detail.txt').read_text())
+        self._native_request('spotify_volume','43')
+        self.assertIn('volume_percent=43&device_id=device-1',(self.d/'spotify-mock-command-detail.txt').read_text())
+        self._native_request('spotify_state')
+        self.assertIn('Track: Mock track',(self.d/'spotify-playback.txt').read_text())
+        self.assertIn('Artist: Mock artist',(self.d/'spotify-playback.txt').read_text())
+        saved=self._native_request('spotify_saved','0')
+        self.assertEqual(self._native_catalog(saved)['rows'][0]['title'],'Mock track')
+        for secret in ('mock-access','mock-refresh'):
+            for name in ('music-selection.txt','music-catalog.txt','music-response.txt','spotify-playback.txt','music-status.txt'):
+                self.assertNotIn(secret,(self.d/name).read_text())
+    def test_native_search_tracks_albums_artists_and_paging(self):
+        self._spotify_fixture();query='Łódź "Żółć" & test'
+        searched=self._native_request('spotify_search','track:'+query.encode().hex())
+        self.assertEqual(self._native_catalog(searched)['kind'],'search_track')
+        request=(self.d/'spotify-mock-api-detail.txt').read_text().splitlines()[1]
+        self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(request).query)['q'],[query])
+        self._native_request('music_play',f'{searched}:0')
+        self.assertEqual(json.loads((self.d/'spotify-mock-command-detail.txt').read_text().splitlines()[2]),{'uris':['spotify:track:track-1']})
+        for kind,browse in (('album','album_tracks'),('artist','artist_albums')):
+            found=self._native_request('spotify_search',kind+':'+query.encode().hex())
+            self.assertEqual(self._native_catalog(found)['rows'][0]['type'],kind)
+            self._native_request('music_play',f'{found}:0')
+            self.assertEqual(json.loads((self.d/'spotify-mock-command-detail.txt').read_text().splitlines()[2]),{'context_uri':f'spotify:{kind}:{kind}-1'})
+            self.assertIn(f'spotify_uri=spotify:{kind}:{kind}-1\n',(self.d/'settings').read_text())
+            opened=self._native_request('music_open',f'{found}:0')
+            self.assertEqual(self._native_catalog(opened)['kind'],browse)
+            refreshed=self._native_request('music_page',f'{opened}:0')
+            self.assertEqual(self._native_catalog(refreshed)['kind'],browse)
+        rows=[{'album':{'name':'Wrong album','uri':'spotify:album:wrong'},'type':'track',
+               'name':f'Żółć "piosenka" 🎵 {i}','uri':f'spotify:track:track-{i}',
+               'artists':[{'name':'Łukasz'}]} for i in range(10)]
+        self._native_fixture('search',{'tracks':{'items':rows,'offset':0,'limit':10,'total':23,'next':'https://untrusted.example/ignored'}})
+        first=self._native_request('spotify_search','track:'+b'query'.hex());page=self._native_catalog(first)
+        self.assertEqual((page['next'],page['total']),(10,23));self.assertEqual(page['rows'][0]['title'],'Żółć "piosenka" 🎵 0')
+        self.assertEqual(page['rows'][0]['subtitle'],'Łukasz')
+        self._native_fixture('search',{'tracks':{'items':rows,'offset':10,'limit':10,'total':23,'next':'https://api.spotify.com/v1/search?offset=20'}})
+        second=self._native_request('music_page',f'{first}:10');self.assertEqual(self._native_catalog(second)['offset'],10)
+        detail=(self.d/'spotify-mock-api-detail.txt').read_text()
+        self.assertIn('/v1/search?type=track&limit=10&offset=10&q=query',detail);self.assertNotIn('untrusted.example',detail)
+        refreshed=self._native_request('music_page',f'{second}:10');self.assertEqual(self._native_catalog(refreshed)['offset'],10)
+        before=(self.d/'spotify-mock-requests.txt').read_text()
+        self._native_request('music_play',f'{first}:0',success=False)
+        self.assertEqual((self.d/'spotify-mock-requests.txt').read_text(),before)
+    def test_native_music_invalid_catalog_input_and_error_results(self):
+        self._native_request('spotify_devices',success=False)
+        self.assertIn('Authorize Spotify',(self.d/'music-status.txt').read_text())
+        self._spotify_fixture()
+        for action,arg in (('spotify_search','track:0'),('spotify_search','track:00'),
+                           ('spotify_search','track:ff'),('spotify_search','track:0a'),
+                           ('spotify_search','track:'+b'x'.hex()*129),('spotify_search','playlist:61'),
+                           ('spotify_volume','101'),('cast_volume','71'),('spotify_playlists','-1'),
+                           ('music_select','missing:0'),('music_play','spotify:track:inject'),
+                           ('spotify_disconnect','-')):
+            with self.subTest(action=action,arg=arg):self._native_request(action,arg,success=False)
+        self.assertFalse((self.d/'spotify-mock-requests.txt').exists())
+        self._native_fixture('devices',{'devices':[{'id':None,'name':'No id','is_restricted':False},
+                                                 {'id':'restricted','name':'Restricted','is_restricted':True}]})
+        devices=self._native_request('spotify_devices');self.assertEqual([x['flags']&2 for x in self._native_catalog(devices)['rows']],[2,2])
+        before=(self.d/'spotify-mock-requests.txt').read_text()
+        for index in (0,1,2):self._native_request('music_select',f'{devices}:{index}',success=False)
+        self.assertEqual((self.d/'spotify-mock-requests.txt').read_text(),before)
+        (self.d/'spotify-fixture-devices.json').write_text('{"devices":[{"id":"bad","name":"bad"}],"bad":true}garbage')
+        self._native_request('spotify_devices',success=False)
+        self.assertIn('invalid or unsupported catalog',(self.d/'spotify-status.txt').read_text())
+        self.assertEqual(self._native_catalog(devices)['rows'][0]['title'],'No id')
+        (self.d/'spotify-fixture-devices.json').unlink()
+        for code,message in ((403,'access denied'),(404,'unavailable'),(429,'rate limit')):
+            (self.d/'spotify-api-status').write_text(str(code))
+            self._native_request('spotify_devices',success=False)
+            self.assertIn(message,(self.d/'spotify-status.txt').read_text())
+        (self.d/'spotify-api-status').unlink()
+        (self.d/'spotify-api-once-status').write_text('401\n')
+        (self.d/'spotify-token-response.json').write_text('{"access_token":"renewed-access","refresh_token":"renewed-refresh","expires_in":3600}')
+        result=self._native_request('spotify_devices');self.assertEqual(self._native_catalog(result)['rows'][0]['title'],'Mock speaker')
+        self.assertIn('POST /api/token\n',(self.d/'spotify-mock-requests.txt').read_text())
+        self.assertIn('access=renewed-access\n',(self.d/'spotify-token').read_text())
+    def test_native_music_parent_commit_and_catalog_io_failures(self):
+        self._spotify_fixture()
+        self._native_fixture('devices',{'devices':[{'id':'device-2','name':'Kitchen','supports_volume':False}]})
+        devices=self._native_request('spotify_devices')
+        settings=self.d/'settings';old=settings.read_text();settings.unlink();settings.mkdir()
+        self._native_request('music_select',f'{devices}:0',success=False)
+        self.assertIn('settings could not be saved',(self.d/'spotify-status.txt').read_text())
+        self.assertIn('SPOTIFY device-1 ',(self.d/'music-selection.txt').read_text())
+        settings.rmdir();settings.write_text(old);settings.chmod(0o600)
+        self._native_request('music_select',f'{devices}:0')
+        self.assertIn('spotify_device=device-2\n',settings.read_text())
+        # A regular web save must see the selection committed in the daemon,
+        # rather than reverting a change that existed only in a forked child.
+        self.assertEqual(self.post('save',hour=8),303)
+        self.assertIn('spotify_device=device-2\n',settings.read_text())
+        before=(self.d/'spotify-mock-requests.txt').read_text()
+        self._native_request('spotify_volume','50',success=False)
+        self.assertEqual((self.d/'spotify-mock-requests.txt').read_text(),before)
+        self.assertIn('does not support volume',(self.d/'spotify-status.txt').read_text())
+        (self.d/'music-catalog.txt').unlink();(self.d/'music-catalog.txt').mkdir()
+        self._native_request('spotify_playlists','0',success=False)
+        self.assertIn('could not be published',(self.d/'spotify-status.txt').read_text())
+    def test_native_music_busy_offline_rate_limit_and_identity(self):
+        self._spotify_fixture();(self.d/'spotify-mock-delay').write_text('3\n')
+        first=self._native_request('spotify_devices',wait=False)
+        wait_for(lambda:(self.d/'music-response.txt').read_text()==f'PD10MUSIC 2 {first} RUNNING\n')
+        self.assertEqual(self.post('save',spotify_device='device-other'),422)
+        self._native_request('spotify_next',success=False)
+        wait_for(lambda:(self.d/'music-response.txt').read_text()==f'PD10MUSIC 2 {first} DONE\n')
+        self.assertEqual(self._native_catalog(first)['rows'][0]['title'],'Mock speaker')
+        self.assertEqual((self.d/'spotify-mock-requests.txt').read_text(),'GET /v1/me/player/devices\n')
+        (self.d/'spotify-mock-delay').unlink()
+        (self.d/'test-network-offline').touch();wait_for(lambda:'waiting for Wi-Fi' in (self.d/'net-display.txt').read_text())
+        self._native_request('spotify_state',success=False)
+        self.assertIn('Connect Wi-Fi',(self.d/'music-status.txt').read_text())
+        (self.d/'test-network-offline').unlink();wait_for(lambda:'PIN ' in (self.d/'net-display.txt').read_text())
+        (self.d/'spotify-api-status').write_text('429\n');(self.d/'spotify-mock-retry-after').write_text('60\n')
+        self._native_request('spotify_devices',success=False)
+        journal=(self.d/'spotify-mock-requests.txt').read_text()
+        self._native_request('spotify_devices',success=False)
+        self.assertIn('Retry-After',(self.d/'music-status.txt').read_text())
+        self.assertEqual((self.d/'spotify-mock-requests.txt').read_text(),journal)
+        (self.d/'spotify-api-status').unlink();(self.d/'spotify-retry-after.txt').write_text('1\n')
+        self._native_request('spotify_state')
+        self.assertIn('Mock speaker'.encode().hex(),(self.d/'music-selection.txt').read_text())
+        self.assertEqual(self.post('save',spotify_device='changed-device'),303)
+        selection=(self.d/'music-selection.txt').read_text()
+        self.assertIn('SPOTIFY changed-device '+b'changed-device'.hex(),selection)
+        self.assertNotIn('Mock speaker'.encode().hex(),selection);self.assertIn('VOLUME -1\n',selection)
+    def test_native_cast_selection_and_local_media_tls(self):
+        # No Spotify token is needed for Google Cast; the two device systems
+        # stay separate, including their selection and playback API.
+        (self.d/'cast-devices.txt').write_text('127.0.0.1 Kitchen._googlecast._tcp.local\n127.0.0.1 Duplicate._googlecast._tcp.local\n203.0.113.8 Remote._googlecast._tcp.local\n')
+        devices=self._native_request('cast_devices');catalog=self._native_catalog(devices)
+        self.assertEqual(len(catalog['rows']),1);self.assertEqual(catalog['rows'][0]['title'],'Kitchen')
+        self._native_request('music_select',f'{devices}:0')
+        self.assertIn('cast=127.0.0.1\n',(self.d/'settings').read_text())
+        self.assertFalse((self.d/'spotify-mock-requests.txt').exists())
+        errors=[];seen=[];ready=threading.Event()
+        def receiver():
+            try:
+                ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.maximum_version=ssl.TLSVersion.TLSv1_2
+                ctx.load_cert_chain(self.root/'test-cert.pem',self.root/'test-key.pem')
+                with socket.socket() as ss:
+                    ss.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);ss.bind(('127.0.0.1',8009));ss.listen();ss.settimeout(15);ready.set()
+                    for final in ('LOAD','SET_VOLUME','PAUSE','PLAY','STOP'):
+                        sock,_=ss.accept();sock.settimeout(5)
+                        with ctx.wrap_socket(sock,server_side=True) as stream:
+                            while True:
+                                d,j=recv(stream);kind=j['type'];ns=d[4];rid=j.get('requestId');seen.append((kind,j))
+                                if kind=='CONNECT':continue
+                                if kind=='GET_STATUS' and ns.endswith(b'.receiver'):
+                                    send(stream,ns,{'type':'RECEIVER_STATUS','requestId':rid,'status':{'applications':[{'appId':'CC1AD845','transportId':'transport-1'}]}})
+                                elif kind=='GET_STATUS':send(stream,ns,{'type':'MEDIA_STATUS','requestId':rid,'status':[{'mediaSessionId':1,'playerState':'PLAYING'}]})
+                                elif kind=='SET_VOLUME':
+                                    send(stream,ns,{'type':'RECEIVER_STATUS','requestId':rid,'status':{}})
+                                    if final=='SET_VOLUME':self.assertEqual(j['volume']['level'],0);break
+                                elif kind=='LOAD':
+                                    target=urllib.parse.urlsplit(j['media']['contentId'])
+                                    self.assertEqual(self.http('GET',target.path),(200,self.data))
+                                    send(stream,ns,{'type':'MEDIA_STATUS','requestId':rid,'status':[{'mediaSessionId':1,'playerState':'PLAYING'}]});break
+                                elif kind in ('PAUSE','PLAY','STOP'):
+                                    self.assertEqual(kind,final);send(stream,ns,{'type':'MEDIA_STATUS','requestId':rid,'status':[{'mediaSessionId':1,'playerState':'PAUSED'}]});break
+                                else:raise AssertionError(kind)
+            except Exception as error:errors.append(repr(error));ready.set()
+        thread=threading.Thread(target=receiver,daemon=True);thread.start();self.assertTrue(ready.wait(5));self.assertEqual(errors,[])
+        for action,arg in (('cast_mp3','-'),('cast_volume','0'),('cast_pause','-'),('cast_play','-'),('cast_stop','-')):
+            self._native_request(action,arg)
+        thread.join(5);self.assertFalse(thread.is_alive());self.assertEqual(errors,[])
+        self.assertIn('cast_music_volume=0\n',(self.d/'settings').read_text())
+        self.assertIn('volume=25\n',(self.d/'settings').read_text())  # alarm level preserved
+        self.assertIn('CASTVOLUME 0\n',(self.d/'music-selection.txt').read_text())
+        self.assertFalse((self.d/'spotify-mock-requests.txt').exists())
+    def test_audio_channel_tests_stop_and_error_classification(self):
+        self._audio_mocks()
+        for request,command,label in (('audio-test-left-request','test-tone-left','pcm-left'),
+                                      ('audio-test-right-request','test-tone-right','pcm-right')):
+            (self.d/request).touch()
+            wait_for(lambda:(self.d/'audio-test-result.txt').read_text()==f'TEST={label} STATE=DONE\n')
+            self.assertIn('media:'+command,self._audio_calls())
+        for code,expected in ((6,'initialization/route'),(5,'transfer/drain'),(75,'exclusive PCM'),(4,'device missing')):
+            (self.d/'media-exit').write_text(str(code));(self.d/'audio-test-request').touch()
+            wait_for(lambda:not (self.d/'audio-test-request').exists() and expected in (self.d/'audio-test-status.txt').read_text()
+                     and (self.d/'audio-test-result.txt').read_text()=='TEST=pcm STATE=FAILED\n')
+        (self.d/'hold-hardware-test').touch();(self.d/'audio-hardware-test-request').touch()
+        wait_for(lambda:(self.d/'audio-test-result.txt').read_text()=='TEST=amplifier STATE=RUNNING\n')
+        (self.d/'audio-test-stop-request').touch()
+        wait_for(lambda:(self.d/'audio-test-result.txt').read_text()=='TEST=amplifier STATE=STOPPED\n')
+        self.assertIn('stopped by user',(self.d/'audio-test-status.txt').read_text())
+        self.assertEqual(self.http('GET','/',auth=True)[0],200)
     def test_spotify_terminal_status_publication(self):
         # Inspect the real reaper exactly at terminal rename, including failed
         # and signalled children. A longer polling timeout cannot hide a race.

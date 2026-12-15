@@ -16,6 +16,7 @@
 #include <sys/stat.h>
 #include <sound/asound.h>
 #include "pd10-pcm-resample.h"
+#include "pd10-audio-diagnostics.h"
 #include <jpeglib.h>
 #ifdef PD10_HOST_MPG_ABI
 /* Host CI has the runtime library but not development headers. Target
@@ -51,7 +52,22 @@ static int pcm_owner_acquire(const char*lockpath,const char*prioritypath,int ala
 static struct snd_interval *ival(struct snd_pcm_hw_params *p,unsigned n){return &p->intervals[n-SNDRV_PCM_HW_PARAM_FIRST_INTERVAL];}
 static void exact(struct snd_pcm_hw_params *p,unsigned n,unsigned v){struct snd_interval *i=ival(p,n);i->min=i->max=v;i->integer=1;}
 static void mask(struct snd_pcm_hw_params *p,unsigned n,unsigned v){struct snd_mask *m=&p->masks[n-SNDRV_PCM_HW_PARAM_FIRST_MASK];memset(m,0,sizeof(*m));m->bits[v/32]=1U<<(v%32);}
+static const char *pcm_setup_stage="not-started", *pcm_io_stage="not-started";
+static int pcm_setup_failed(const char *source){
+ int error=errno,rc=stopped?130:error==EBUSY?75:
+  (error==ENOENT||error==ENODEV||error==ENXIO)?4:6;
+ fprintf(stderr,"%s PCM setup failed: stage=%s errno=%d (%s) result=%d\n",
+         source,pcm_setup_stage,error,strerror(error),rc);
+ pd10_audio_dump_diagnostics(stderr);errno=error;return rc;
+}
+static void pcm_transfer_failed(const char *source){
+ int error=errno;
+ fprintf(stderr,"%s PCM transfer failed: stage=%s errno=%d (%s)\n",
+         source,pcm_io_stage,error,strerror(error));
+ pd10_audio_dump_diagnostics(stderr);errno=error;
+}
 static int pcm(long rate,int channels){
+ pcm_setup_stage="OPEN";
  int f=open("/dev/snd/pcmC0D0p",O_RDWR|O_CLOEXEC|O_NOFOLLOW);if(f<0)return -1;
  struct snd_pcm_hw_params p={0};
  for(size_t n=0;n<sizeof(p.masks)/sizeof(p.masks[0]);n++)memset(&p.masks[n],255,sizeof(p.masks[n]));
@@ -59,10 +75,15 @@ static int pcm(long rate,int channels){
  mask(&p,SNDRV_PCM_HW_PARAM_ACCESS,SNDRV_PCM_ACCESS_RW_INTERLEAVED);mask(&p,SNDRV_PCM_HW_PARAM_FORMAT,SNDRV_PCM_FORMAT_S16_LE);mask(&p,SNDRV_PCM_HW_PARAM_SUBFORMAT,SNDRV_PCM_SUBFORMAT_STD);
  exact(&p,SNDRV_PCM_HW_PARAM_CHANNELS,(unsigned)channels);exact(&p,SNDRV_PCM_HW_PARAM_RATE,(unsigned)rate);
  exact(&p,SNDRV_PCM_HW_PARAM_PERIOD_SIZE,PD10_PCM_PERIOD);exact(&p,SNDRV_PCM_HW_PARAM_BUFFER_SIZE,PD10_PCM_BUFFER);p.rmask=UINT_MAX;
+ pcm_setup_stage="HW_PARAMS";
  if(ioctl(f,SNDRV_PCM_IOCTL_HW_PARAMS,&p)<0)goto fail;
  struct snd_pcm_sw_params s={0};s.period_step=1;s.avail_min=PD10_PCM_PERIOD;s.start_threshold=PD10_PCM_PERIOD;s.stop_threshold=PD10_PCM_BUFFER;s.boundary=PD10_PCM_BUFFER;
  while(s.boundary<=((snd_pcm_uframes_t)LONG_MAX-PD10_PCM_BUFFER)/2)s.boundary*=2;
- if(ioctl(f,SNDRV_PCM_IOCTL_SW_PARAMS,&s)<0||ioctl(f,SNDRV_PCM_IOCTL_PREPARE)<0)goto fail;
+ pcm_setup_stage="SW_PARAMS";
+ if(ioctl(f,SNDRV_PCM_IOCTL_SW_PARAMS,&s)<0)goto fail;
+ pcm_setup_stage="PREPARE";
+ if(ioctl(f,SNDRV_PCM_IOCTL_PREPARE)<0)goto fail;
+ pcm_setup_stage="READY";
  return f;
 fail: {int save=errno;close(f);errno=save;return -1;}
 }
@@ -74,12 +95,14 @@ static int pcm_write(struct pcm_sink *sink,const void *data,size_t frames){
  while(frames&&!stopped){
   if(pcm_preemptible&&access("/run/pd10/alarm-pcm-priority",F_OK)==0){stopped=1;errno=EINTR;return -1;}
   struct snd_xferi a={.buf=(void*)p,.frames=frames};
+  pcm_io_stage="WRITEI";
   int result=ioctl(sink->fd,SNDRV_PCM_IOCTL_WRITEI_FRAMES,&a);
   int error=result<0?errno:a.result<0?(int)-a.result:0;
   if(error){
    if(error==EINTR)continue;
    if(error==EPIPE&&retries++<3){
     if(stopped){errno=EINTR;return -1;}
+    pcm_io_stage="XRUN_PREPARE";
     if(ioctl(sink->fd,SNDRV_PCM_IOCTL_PREPARE)==0)continue;
     return -1; /* Preserve the failed PREPARE errno. */
    }
@@ -104,7 +127,7 @@ static int play(const char *path,int test){
   if(fd<0&&(rate!=PD10_PCM_RATE||ch!=2)&&errno==EINVAL){
    fd=pcm(PD10_PCM_RATE,2);if(fd>=0){convert=1;if(pd10_resample_init(&rs,(unsigned)rate,(unsigned)ch))goto done;}
   }
-  if(fd<0){fprintf(stderr,"MP3 PCM unavailable: %s\n",strerror(errno));rc=4;goto done;}
+  if(fd<0){rc=pcm_setup_failed("MP3");goto done;}
   sink.fd=fd;sink.channels=convert?2U:(unsigned)ch;
   fprintf(stderr,"MP3 PCM configured rate=%ld channels=%u buffer_frames=%u conversion=%s\n",convert?(long)PD10_PCM_RATE:rate,sink.channels,PD10_PCM_BUFFER,convert?"resampled-stereo":"native");
  }
@@ -124,6 +147,7 @@ static int play(const char *path,int test){
    if(!total)goto done;
    if(fd>=0){
     if(convert&&pd10_resample_finish(&rs,resample_sink,&sink)){rc=5;goto done;}
+    pcm_io_stage="DRAIN";
     if(ioctl(fd,SNDRV_PCM_IOCTL_DRAIN)<0){rc=5;goto done;}
    }
    rc=0;break;
@@ -138,11 +162,14 @@ done:
   * A cancelled blocking WRITEI/DRAIN must not become a decoder/playback fault
   * just because the error path jumps directly here. */
  if(stopped)rc=130;
- if(rc==5)fprintf(stderr,"MP3 PCM transfer failed: %s\n",strerror(errno));
+ if(rc==5)pcm_transfer_failed("MP3");
  if(fd>=0){if(rc)ioctl(fd,SNDRV_PCM_IOCTL_DROP);close(fd);}free(buf);if(m)mpg123_delete(m);mpg123_exit();return rc;
 }
-static int tone(unsigned seconds,int ramp){
- int fd=pcm(PD10_PCM_RATE,2);if(fd<0){fprintf(stderr,"Tone PCM unavailable: %s\n",strerror(errno));return 4;}
+static int tone_channels(unsigned seconds,int ramp,unsigned channel_mask){
+ if(!channel_mask||(channel_mask&~3U)){errno=EINVAL;return 2;}
+ int fd=pcm(PD10_PCM_RATE,2);if(fd<0)return pcm_setup_failed("Tone");
+ fprintf(stderr,"PCM_TEST_CHANNELS=%s DURATION_SECONDS=%u LEVEL_PERCENT=%u\n",
+         channel_mask==1?"LEFT":channel_mask==2?"RIGHT":"STEREO",seconds,ramp?5U:20U);
  struct pcm_sink sink={.fd=fd,.channels=2};int16_t samples[PD10_PCM_PERIOD*2];
  const uint64_t limit=seconds?(uint64_t)seconds*PD10_PCM_RATE:UINT64_MAX;
  const uint32_t step=(880U*32768U)/PD10_PCM_RATE;uint32_t phase=0;uint64_t frame=0;int rc=0;
@@ -157,27 +184,29 @@ static int tone(unsigned seconds,int ramp){
    unsigned envelope=within>=end?0:within<fade?(unsigned)(within*100/fade):
                      within>end-fade?(unsigned)((end-within)*100/fade):100U;
    int16_t sample=(int16_t)(wave*(int)level*(int)envelope/10000);
-   samples[2*i]=sample;samples[2*i+1]=sample;phase=(phase+step)&32767U;
+   samples[2*i]=(channel_mask&1)?sample:0;samples[2*i+1]=(channel_mask&2)?sample:0;phase=(phase+step)&32767U;
   }
   if(pcm_write(&sink,samples,count)){rc=5;break;}
   frame+=count;
  }
  if(stopped)rc=130;
- if(!rc&&ioctl(fd,SNDRV_PCM_IOCTL_DRAIN)<0)rc=stopped?130:5;
+ if(!rc){pcm_io_stage="DRAIN";if(ioctl(fd,SNDRV_PCM_IOCTL_DRAIN)<0)rc=stopped?130:5;}
  if(stopped)rc=130;
- if(rc==5)fprintf(stderr,"Tone PCM transfer failed: %s\n",strerror(errno));
+ if(rc==5)pcm_transfer_failed("Tone");
  if(rc){ioctl(fd,SNDRV_PCM_IOCTL_DROP);}else printf("Tone submitted frames=%llu (not audible-output verification)\n",(unsigned long long)sink.frames);
  close(fd);return rc;
 }
+static int tone(unsigned seconds,int ramp){return tone_channels(seconds,ramp,3);}
 /* Keep the alarm's PCM ownership across repeated tracks. A missing or corrupt
  * cached file falls back to the built-in tone, while STOP never starts a tone.
- * A missing PCM cannot be repaired by reopening it through the tone path. */
+ * A missing/broken PCM setup or busy owner cannot be repaired by reopening
+ * the same device through the tone path. Preserve the actionable result. */
 static int alarm_mp3(const char *path){
  while(!stopped){
   int rc=play(path,0);
   if(stopped||rc==130)return 130;
   if(rc==0)continue;
-  if(rc==4)return rc;
+  if(rc==4||rc==6||rc==75)return rc;
   return tone(0,1);
  }
  return 130;
@@ -190,13 +219,16 @@ int main(int argc,char **argv){struct sigaction sa={.sa_handler=stop};sigemptyse
   * Image decoding and MP3 decode-only tests never take this lock. */
  int alarm_mp3_cmd=argc==3&&!strcmp(argv[1],"alarm-mp3");
  int alarm_cmd=(argc==2&&!strcmp(argv[1],"alarm-tone"))||alarm_mp3_cmd;
- int test_cmd=argc==2&&!strcmp(argv[1],"test-tone");
+ int left_cmd=argc==2&&!strcmp(argv[1],"test-tone-left");
+ int right_cmd=argc==2&&!strcmp(argv[1],"test-tone-right");
+ int test_cmd=argc==2&&(!strcmp(argv[1],"test-tone")||left_cmd||right_cmd);
  int play_cmd=argc==3&&!strcmp(argv[1],"mp3-play");
  if(alarm_cmd||test_cmd||play_cmd){
   pcm_preemptible=!alarm_cmd;
   int lockfd=pcm_owner_acquire("/run/pd10/pcm-owner.lock","/run/pd10/alarm-pcm-priority",alarm_cmd);
   if(lockfd<0)return 75;
-  int rc=alarm_mp3_cmd?alarm_mp3(argv[2]):alarm_cmd?tone(0,1):test_cmd?tone(3,0):play(argv[2],0);
+  int rc=alarm_mp3_cmd?alarm_mp3(argv[2]):alarm_cmd?tone(0,1):
+   test_cmd?tone_channels(3,0,left_cmd?1U:right_cmd?2U:3U):play(argv[2],0);
   close(lockfd);return rc;
  }
  return 2;

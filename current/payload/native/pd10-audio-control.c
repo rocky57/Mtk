@@ -12,6 +12,7 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 #include <sound/asound.h>
+#include "../media/pd10-audio-diagnostics.h"
 
 #ifndef PD10_CTL_DIR
 #define PD10_CTL_DIR "/dev/snd"
@@ -122,17 +123,20 @@ int main(int argc, char **argv)
     if (volume) {
         long requested = argv[2][0] - '0';
         if (write_value(fd, &gain, requested) < 0 || read_value(fd, &gain, &value) < 0) {
-            fprintf(stderr, "Speaker volume failed: %s\n", strerror(errno)); goto out;
+            fprintf(stderr, "Speaker volume failed: errno=%d (%s)\n", errno, strerror(errno));
+            pd10_audio_dump_diagnostics(stderr); goto out;
         }
         if (value != requested) { fputs("Speaker volume readback mismatch\n", stderr); goto out; }
         printf("Speaker Playback Volume=%ld/4; hardware-output-unverified\n", value);
     } else if (tone) {
         if (control_info(fd, "Speaker Test Tone", SNDRV_CTL_ELEM_TYPE_BOOLEAN, true, &test) < 0 ||
             write_value(fd, &test, 1) < 0 || read_value(fd, &test, &value) < 0) {
-            fprintf(stderr, "Speaker test failed: %s\n", strerror(errno)); goto out;
+            fprintf(stderr, "Speaker test failed: errno=%d (%s)\n", errno, strerror(errno));
+            pd10_audio_dump_diagnostics(stderr); goto out;
         }
         if (value) { fputs("Speaker test did not return to idle\n", stderr); goto out; }
         puts("Speaker test completed (500 ms request); hardware-output-unverified; confirm audibility by listening.");
+        pd10_audio_dump_diagnostics(stdout);
     } else {
         if (read_value(fd, &gain, &value) < 0 || value < 0 || value > 4 ||
             control_info(fd, "PCM Playback Ready", SNDRV_CTL_ELEM_TYPE_BOOLEAN, false, &ready) < 0 ||
@@ -142,6 +146,7 @@ int main(int argc, char **argv)
         printf("control=%s\ndriver=PD10-native\nSpeaker Playback Volume=%ld/4\n"
                "PCM Playback Ready=%ld\nhardware-output-unverified\n", path, value, pcm_ready);
         if (!pcm_ready) puts("The normal PCM route is unavailable; the speaker test uses the internal generator.");
+        pd10_audio_dump_diagnostics(stdout);
     }
     result = 0;
 out:

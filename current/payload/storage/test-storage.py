@@ -119,6 +119,7 @@ mock_bb() {
 }
 find_sd() { echo 'mmcblk1 00112233445566778899aabbccddeeff'; }
 find_udc() { echo mock-udc; }
+audio_uptime_seconds() { echo 100; }
 lock_writes() { echo LOCK >> "$events"; }
 mount_local() { echo MOUNT_RO >> "$events"; mounted=1; marked=1; }
 stop_local() { echo STOP_AND_UNMOUNT >> "$events"; mounted=0; }
@@ -126,6 +127,7 @@ attach() {
  echo ATTACH >> "$events"; attaches=$((attaches+1))
  [ "$scenario" != attach-failed ] && [ "$scenario" != cleanup-pending ] || return 1
  if [ "$scenario" = replug-attach-failed ] && [ "$attaches" = 2 ]; then return 1; fi
+ audio_saved_signature='old exported logs'; audio_next_attempt=999999
  exported=1
 }
 lun_path() { [ "$scenario" != suspended ] || echo /dev/mmcblk1; }
@@ -136,6 +138,9 @@ reclaim() {
  return 0
 }
 start_local() {
+ # PC ownership can change/delete the old SD copies without changing RAM.
+ # Reclaim must invalidate both the signature and the retry deadline.
+ [ -z "$audio_saved_signature" ] && [ "$audio_next_attempt" -le 115 ] || { echo STALE_EXPORT_CACHE >> "$events"; exit 4; }
  if [ "$scenario" = replug-attach-failed ]; then
   if [ "$media_started" = 1 ]; then
    printf 'UNPLUG_SESSION=%s\n' "$local_after_eject" >> "$events"; phase=2; return 0

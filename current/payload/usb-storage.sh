@@ -150,9 +150,31 @@ export_boot_log() {
 # and must contain no tokens, callbacks or private configuration.
 audio_saved_signature=''
 audio_next_attempt=0
+audio_tools_checked=0
+audio_tools_error=''
+audio_copy_count=0
+# Fixed, controlled text diagnostics only. Never include a token, callback,
+# private configuration, full dmesg or an arbitrary path supplied by a client.
+audio_log_files='audio-test.txt audio-hardware-test.txt audio-test-status.txt audio-test-result.txt audio-observation.txt alarm-audio.txt alarm-audio-status.txt spotify-auth.log'
 audio_export_status() {
- [ "$($BB cat "$LOG/sd-audio-export.txt" 2>/dev/null)" = "SD AUDIO LOG V2 $*" ] && return 0
- printf 'SD AUDIO LOG V2 %s\n' "$*" > "$LOG/sd-audio-export.tmp" && $BB mv -f "$LOG/sd-audio-export.tmp" "$LOG/sd-audio-export.txt"
+ [ "$($BB cat "$LOG/sd-audio-export.txt" 2>/dev/null)" = "SD AUDIO LOG V3 $*" ] && return 0
+ printf 'SD AUDIO LOG V3 %s\n' "$*" > "$LOG/sd-audio-export.tmp" && $BB mv -f "$LOG/sd-audio-export.tmp" "$LOG/sd-audio-export.txt"
+}
+audio_busybox_ready() {
+ local available applet
+ if [ "$audio_tools_checked" = 0 ]; then
+  audio_tools_checked=1
+  if available=$($BB --list 2>/dev/null); then
+   for applet in awk blockdev cat head mkdir mount mv readlink rm sh sync timeout umount; do
+    case "
+$available
+" in *"
+$applet
+"*) ;; *) audio_tools_error="MISSING BUSYBOX APPLET $applet"; break;; esac
+   done
+  else audio_tools_error='BUSYBOX APPLET LIST UNAVAILABLE'; fi
+ fi
+ [ -z "$audio_tools_error" ] || { audio_export_status "WAIT $audio_tools_error / RAM LOG RETAINED"; return 1; }
 }
 audio_disconnected() {
  [ -n "$udc" ] && [ -z "$attached" ] || return 1
@@ -177,32 +199,60 @@ audio_uptime_seconds() {
  printf '%s\n' "$up"
 }
 audio_log_signature() {
- local name
- for name in audio-test.txt audio-hardware-test.txt audio-test-status.txt alarm-audio.txt alarm-audio-status.txt spotify-auth.log; do
-  [ ! -f "$LOG/$name" ] || { [ ! -L "$LOG/$name" ] && $BB cksum "$LOG/$name"; } || return 1
+ local name content snapshot="$LOG/.sd-audio-snapshot"
+ [ ! -L "$snapshot" ] && { [ ! -e "$snapshot" ] || [ -d "$snapshot" ]; } &&
+  (umask 077; $BB mkdir -p "$snapshot") || { audio_export_status 'WAIT RAM SNAPSHOT DIRECTORY INVALID'; return 1; }
+ for name in $audio_log_files; do
+  [ ! -L "$snapshot/$name" ] && { [ ! -e "$snapshot/$name" ] || [ -f "$snapshot/$name" ]; } || {
+   audio_export_status "WAIT INVALID RAM SNAPSHOT $name"; return 1;
+  }
+  if [ ! -e "$LOG/$name" ] && [ ! -L "$LOG/$name" ]; then
+   $BB rm -f "$snapshot/$name" || { audio_export_status "WAIT RAM SNAPSHOT REMOVE FAILED $name"; return 1; }
+   continue
+  fi
+  [ -f "$LOG/$name" ] && [ ! -L "$LOG/$name" ] || { audio_export_status "WAIT INVALID RAM LOG $name"; return 1; }
+  # The target BusyBox has no cksum applet. Compare bounded literal text in
+  # RAM using shell builtins, rather than depending on another hash/stat
+  # applet. The final dot preserves trailing newlines in command substitution;
+  # filename and length frame each record unambiguously. This is only a change
+  # detector for these controlled text logs, never an integrity/auth check.
+  content=$($BB timeout -s KILL 5 $BB head -c 65536 "$LOG/$name" && printf '.') || {
+   audio_export_status "WAIT RAM LOG READ OR TIMEOUT $name"; return 1;
+  }
+  # Copy the exact text that was compared, from a private RAM snapshot. A test
+  # may truncate/rewrite its live log while SD is being mounted. Copying that
+  # live file after remembering its earlier content could leave a partial SD
+  # file marked as saved forever when the final text equals the previous test.
+  (umask 077; printf '%s' "${content%.}" > "$snapshot/$name") || {
+   audio_export_status "WAIT RAM SNAPSHOT WRITE FAILED $name"; return 1;
+  }
+  printf '%s:%s:%s\n' "$name" "${#content}" "$content"
  done
 }
 audio_copy_logs() {
- local name count=0 dest="$MP/PD10-Logs"
+ local name count=0 dest="$MP/PD10-Logs" snapshot="$LOG/.sd-audio-snapshot"
+ audio_copy_count=0
+ [ ! -L "$dest" ] || return 1
  audio_disconnected && audio_lun_empty && $BB timeout -s KILL 5 $BB mkdir -p "$dest" || return 1
- for name in audio-test.txt audio-hardware-test.txt audio-test-status.txt alarm-audio.txt alarm-audio-status.txt spotify-auth.log; do
-  [ -f "$LOG/$name" ] && [ ! -L "$LOG/$name" ] || continue
+ for name in $audio_log_files; do
+  [ -e "$snapshot/$name" ] || [ -L "$snapshot/$name" ] || continue
+  [ -f "$snapshot/$name" ] && [ ! -L "$snapshot/$name" ] || return 1
+  [ ! -L "$dest/$name" ] && { [ ! -e "$dest/$name" ] || [ -f "$dest/$name" ]; } &&
+   [ ! -L "$dest/$name.tmp" ] && { [ ! -e "$dest/$name.tmp" ] || [ -f "$dest/$name.tmp" ]; } || return 1
   audio_disconnected && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] || return 1
   # BusyBox on the target: bounded copy plus atomic rename. Never read arbitrary paths.
-  $BB timeout -s KILL 15 $BB sh -c '/bin/busybox head -c 65536 "$1" > "$2.tmp" && /bin/busybox mv -f "$2.tmp" "$2"' pd10 "$LOG/$name" "$dest/$name" || return 1
+  $BB timeout -s KILL 15 $BB sh -c '/bin/busybox head -c 65536 "$1" > "$2.tmp" && /bin/busybox mv -f "$2.tmp" "$2"' pd10 "$snapshot/$name" "$dest/$name" || return 1
   count=$((count+1))
  done
+ audio_copy_count=$count
  [ "$count" -gt 0 ]
 }
 export_audio_logs() {
  local signature identity disk cid candidate dev ok=0 reason='write preparation' now
  [ "$mounted" = 1 ] || { audio_export_status 'WAIT SD NOT MOUNTED'; return 0; }
  [ "$marked" = 1 ] || { audio_export_status 'WAIT MARKER PD10-LOG.OK / PD10-LOG-CARD'; return 0; }
- signature=$(audio_log_signature) || { audio_export_status 'WAIT LOG READ FAILED'; return 0; }
- [ -n "$signature" ] || { audio_export_status 'WAIT NO TEST LOGS IN RAM'; return 0; }
- [ "$signature" != "$audio_saved_signature" ] || return 0
  if ! audio_disconnected || ! audio_lun_empty; then
-  audio_export_status 'WAIT USB NOT DISCONNECTED OR LUN NOT EMPTY'; return 0
+  audio_export_status 'WAIT UNPLUG USB DATA / LUN MUST BE EMPTY'; return 0
  fi
  # Avoid repeatedly stopping media or retrying failed FAT writes every second.
  if ! now=$(audio_uptime_seconds); then
@@ -212,6 +262,12 @@ export_audio_logs() {
  # Keep the last real failure/status visible during backoff.
  [ "$now" -ge "$audio_next_attempt" ] || { [ -f "$LOG/sd-audio-export.txt" ] || audio_export_status 'WAIT RETRY BACKOFF'; return 0; }
  audio_next_attempt=$((now+15))
+ audio_busybox_ready || return 0
+ # Inspect at most 64 KiB per whitelisted RAM log every 15 seconds, including failures.
+ # Do not keep hashing a growing log or flood stderr once per main-loop tick.
+ signature=$(audio_log_signature) || return 0
+ [ -n "$signature" ] || { audio_export_status 'WAIT NO TEST LOGS IN RAM'; return 0; }
+ [ "$signature" != "$audio_saved_signature" ] || { audio_export_status 'SAVED SD/PD10-Logs / NO NEW LOGS'; return 0; }
  identity=$card; disk=${identity%% *}; cid=${identity#* }; candidate=$mounted_dev; dev=/dev/$disk
  if ! { audio_devices_valid "$dev" "$candidate" && [ "$(find_sd /sys)" = "$identity" ] && gate_locked; }; then
   audio_export_status 'WAIT CARD ID OR WRITE GATE'; return 0
@@ -249,7 +305,7 @@ export_audio_logs() {
    audio_export_status 'ERROR WRITE GATE OR RO RESTORE / USB NOT EXPORTED'; return 1
   fi
  else lock_writes || return 1; audio_export_status 'CARD CHANGED / RAM LOG RETAINED'; return 0; fi
- if [ "$ok" = 1 ]; then audio_saved_signature=$signature; audio_export_status 'SAVED SD/PD10-Logs'; else audio_export_status "RETRY $reason / RAM LOG RETAINED"; fi
+ if [ "$ok" = 1 ]; then audio_saved_signature=$signature; audio_export_status "SAVED SD/PD10-Logs / $audio_copy_count FILES"; else audio_export_status "RETRY $reason / RAM LOG RETAINED"; fi
  # A reconnected PC takes priority on the next iteration. Do not remount
  # local media in that case, and never attach while the RW mount is open.
  if audio_disconnected; then
@@ -414,6 +470,9 @@ main() {
     local_after_eject=0
     if [ "$attached_confirmed" = 1 ] && [ -z "$current" ] && [ "$id" = "$attached" ] && [ "$disconnected" = 0 ]; then local_after_eject=1; fi
     msg 'SD reclaimed; local media RO'; attached=''; attached_confirmed=0
+    # The host may have moved/deleted old exported logs. Recreate the current
+    # snapshot after the next physical disconnect, even if RAM did not change.
+    audio_saved_signature=''; audio_next_attempt=0
     [ "$disconnected" = 0 ] || tried=''
    else $BB sleep 2; continue; fi
   fi

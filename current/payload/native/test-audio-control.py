@@ -64,6 +64,7 @@ int pd10_mock_ioctl(int fd,unsigned long request,...)
         FILE *log=fopen(getenv("PD10_TEST_LOG"),"a");if(!log)exit(98);
         fprintf(log,"%u:%ld\n",v->id.numid,v->value.integer.value[0]);fclose(log);
         if(mode("busy")){errno=EBUSY;return -1;}
+        if(mode("io-error")){errno=EIO;return -1;}
         if(v->id.numid==1)gain=v->value.integer.value[0];
         else if(v->id.numid!=3||v->value.integer.value[0]!=1){errno=EINVAL;return -1;}
         return 0;
@@ -72,19 +73,25 @@ int pd10_mock_ioctl(int fd,unsigned long request,...)
 }
 ''')
     binary=root/'pd10-audio-control'
+    diagnostics=root/'audio_diagnostics'
+    diagnostics.write_text('AUDIO_DIAG_VERSION=1\nFIRST_ERROR_ATTEMPT=1 PHASE=tone-analog OP=profile-readback ERRNO=5 BANK=ABB REG=304\n')
     subprocess.run(compiler+['-std=c11','-O2','-Wall','-Wextra','-Werror','-include',str(hooks),
-                            '-DPD10_CTL_DIR="'+str(devices)+'"',str(source),str(mock),'-o',str(binary)],check=True)
+                            '-DPD10_CTL_DIR="'+str(devices)+'"',
+                            '-DPD10_AUDIO_DIAGNOSTICS_PATH="'+str(diagnostics)+'"',
+                            str(source),str(mock),'-o',str(binary)],check=True)
     log=root/'writes.txt'
-    def run(*args,mode='',expected=0,writes=''):
+    def run(*args,mode='',expected=0,writes='',stderr_contains=''):
         log.write_text('')
         proc=subprocess.run([str(binary),*args],capture_output=True,text=True,
                             env=dict(os.environ,PD10_TEST_MODE=mode,PD10_TEST_LOG=str(log)))
         assert proc.returncode==expected,(args,mode,proc)
         assert log.read_text()==writes,(args,mode,log.read_text())
+        assert stderr_contains in proc.stderr,(args,mode,proc.stderr)
         return proc.stdout
     status=run()
     assert 'controlC7' in status and 'PCM Playback Ready=0' in status
     assert 'hardware-output-unverified' in status
+    assert 'FIRST_ERROR_ATTEMPT=1 PHASE=tone-analog' in status
     assert 'PCM Playback Ready=1' in run('status',mode='pcm-ready')
     for gain in range(5):
         assert f'Volume={gain}/4' in run('volume',str(gain),writes=f'1:{gain}\n')
@@ -97,5 +104,11 @@ int pd10_mock_ioctl(int fd,unsigned long request,...)
         run('status',mode=mode,expected=1)
     run('volume','3',mode='readback',expected=1,writes='1:3\n')
     run('tone',mode='busy',expected=1,writes='3:1\n')
+    run('tone',mode='io-error',expected=1,writes='3:1\n',stderr_contains='ERRNO=5 BANK=ABB REG=304')
+    run('volume','3',mode='io-error',expected=1,writes='1:3\n',stderr_contains='ERRNO=5 BANK=ABB REG=304')
     run('tone',mode='tone-stuck',expected=1,writes='3:1\n')
-print('PASS: real CLI selects PD10 controlC7, reports readiness truthfully, validates volume0..4, issues one explicit tone, and rejects absent/ambiguous/incompatible/busy cards (mock ioctls; no hardware claim).')
+    diagnostics.write_bytes(b'X'*5000)
+    assert run('status').count('X')==4096
+    diagnostics.unlink();diagnostics.symlink_to(log)
+    assert 'AUDIO_KERNEL_DIAGNOSTICS=unavailable' in run('status')
+print('PASS: real CLI selects PD10 controlC7, validates volume0..4 and explicit tone, appends bounded kernel diagnostics on status/EIO without following links, and rejects absent/ambiguous/incompatible/busy cards (mock ioctls; no hardware claim).')

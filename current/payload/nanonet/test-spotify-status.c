@@ -8,6 +8,7 @@
 static int observing, force_fork_failure, forced_forks;
 static int terminal_publications, failures;
 static const char *case_name, *expected_worker, *expected_music;
+static const char *expected_response;
 
 int __real_rename(const char *old_name, const char *new_name);
 pid_t __real_fork(void);
@@ -37,6 +38,8 @@ int __wrap_rename(const char *old_name, const char *new_name)
    check(!strcmp(worker,expected_worker),"wrong terminal worker status");
    check(file_equals("music-status.txt",expected_music),
          "terminal worker marker appeared before the final music status");
+   if(expected_response)check(file_equals("music-response.txt",expected_response),
+         "terminal worker marker appeared before the correlated native response");
    check(spotify_job==0,"terminal worker marker retained an active job");
   }
  }
@@ -53,6 +56,7 @@ pid_t __wrap_fork(void)
 static int begin_case(const char *name, const char *worker, const char *music)
 {
  case_name=name;expected_worker=worker;expected_music=music;
+ expected_response=NULL;memset(&music_job,0,sizeof music_job);
  observing=0;terminal_publications=0;spotify_job=0;
  if(atomic(run_dir,"spotify-worker.txt","RUNNING\n")||
     atomic(run_dir,"music-status.txt",
@@ -121,6 +125,32 @@ static void fork_failure_case(void)
  finish_case(before);
 }
 
+static void native_result_case(int kind)
+{
+ int before=failures;
+ const char *name=kind==0?"native completion":kind==1?"native alarm preemption":"native fork failure";
+ const char *message=kind==0?"Spotify request completed.\n":kind==1?
+  "Music request stopped: alarm has priority.\n":"Spotify request could not start.\n";
+ if(!begin_case(name,kind?"FAILED\n":"DONE\n",message))return;
+ expected_response=kind?"PD10MUSIC 2 correlated FAILED\n":"PD10MUSIC 2 correlated DONE\n";
+ music_job.active=music_job.playback=1;strcpy(music_job.id,"correlated");
+ if(kind==2){
+  force_fork_failure=1;observing=1;
+  check(spotify_start_worker(-1,"native_music",NULL)==-1,"native fork failure was not returned");
+  observing=0;force_fork_failure=0;memset(&music_job,0,sizeof music_job);
+ }else{
+  pid_t child=__real_fork();
+  if(child==0){if(kind==1){for(;;)pause();}_exit(0);}
+  if(child<0){check(0,"could not create native fixture child");return;}
+  spotify_job=child;
+  if(kind==0){siginfo_t info={0};int rc;do{rc=waitid(P_PID,child,&info,WEXITED|WNOWAIT);}while(rc<0&&errno==EINTR);check(!rc,"native fixture wait failed");}
+  observing=1;if(kind==1)music_alarm_preempt();else reap();observing=0;
+  errno=0;check(waitpid(child,NULL,WNOHANG)==-1&&errno==ECHILD,"native child not reaped");
+  check(!music_job.active,"native job not cleared");
+ }
+ finish_case(before);
+}
+
 static int private_empty_directory(const char *directory)
 {
  struct stat st;
@@ -148,5 +178,6 @@ int main(int argc, char **argv)
  snprintf(run_dir,sizeof run_dir,"%s",argv[1]);
  for(int kind=0;kind<3;kind++)reaped_case(kind);
  fork_failure_case();
+ for(int kind=0;kind<3;kind++)native_result_case(kind);
  return failures?1:0;
 }
