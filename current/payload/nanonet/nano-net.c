@@ -247,19 +247,26 @@ static int spotify_request(const char*host,const char*method,const char*uri,cons
  if(test_mode){char delay[16];int seconds;if(line(run_dir,"spotify-mock-delay",delay,sizeof delay)&&number(delay,1,10,&seconds))sleep((unsigned)seconds);return spotify_mock_request(host,method,uri,out,cap,code);}
  return https_request(host,method,uri,auth,type,body,out,cap,code);
 }
+static void spotify_message(const char*s);
 static int spotify_token_response(const char*body,struct spotify_tokens*old,int is_refresh){
  char out[8192]={0},access[2048]={0},refresh[2048]={0};int code=0,n=spotify_request("accounts.spotify.com","POST","/api/token",NULL,"application/x-www-form-urlencoded",body,out,sizeof out,&code),expires=0,rc=-1;
- if(n<0||code!=200||!json_str(out,"access_token",access,sizeof access)||!spotify_token_ok(access,sizeof access)||!json_int(out,"expires_in",&expires)||expires<60||expires>86400)goto done;
+ if(n<0){spotify_message("Spotify token transport failed: check DNS, TLS, clock and network.");goto done;}
+ if(code!=200){char msg[128];snprintf(msg,sizeof msg,"Spotify token endpoint HTTP %d. Generate a new authorization link.",code);spotify_message(msg);goto done;}
+ spotify_message("Spotify token response invalid or incomplete.");
+ if(!json_str(out,"access_token",access,sizeof access)||!spotify_token_ok(access,sizeof access)||!json_int(out,"expires_in",&expires)||expires<60||expires>86400)goto done;
  if(json_str(out,"refresh_token",refresh,sizeof refresh)){if(!spotify_token_ok(refresh,sizeof refresh))goto done;}else if(is_refresh&&old&&old->refresh[0])snprintf(refresh,sizeof refresh,"%s",old->refresh);else goto done;
  struct spotify_tokens t={0};snprintf(t.access,sizeof t.access,"%s",access);snprintf(t.refresh,sizeof t.refresh,"%s",refresh);snprintf(t.client,sizeof t.client,"%s",cfg.spotify_client);time_t now=time(NULL);if(now<1||now>INT_MAX-expires){memset(&t,0,sizeof t);goto done;}t.expires=now+expires;
- if(spotify_token_save(&t)){memset(&t,0,sizeof t);goto done;}*old=t;memset(&t,0,sizeof t);rc=0;
+ if(spotify_token_save(&t)){spotify_message("Spotify token storage failed: check writable persistent /etc and permissions.");memset(&t,0,sizeof t);goto done;}*old=t;memset(&t,0,sizeof t);rc=0;
  done:memset(out,0,sizeof out);memset(access,0,sizeof access);memset(refresh,0,sizeof refresh);return rc;
 }
 static void spotify_message(const char*s){(void)atomic(run_dir,"spotify-status.txt",s);}
 static int spotify_exchange_callback(const char*callback){
- char input[2048]={0},expected[64]={0},verifier[64]={0},ec[1800]={0},er[600]={0},ev[128]={0},body[4096]={0},*query,*save,*code=NULL,*state=NULL;snprintf(expected,sizeof expected,"%s",spotify_state);snprintf(verifier,sizeof verifier,"%s",spotify_verifier);spotify_state[0]=spotify_verifier[0]=spotify_auth_url[0]=0;time_t until=spotify_pending_until;spotify_pending_until=0;int rc=-1;snprintf(input,sizeof input,"%s",callback);if(strncmp(input,cfg.spotify_redirect,strlen(cfg.spotify_redirect)))goto done;query=input+strlen(cfg.spotify_redirect);if(*query=='?')query++;else if(*query)goto done;
- for(char*t=strtok_r(query,"&",&save);t;t=strtok_r(NULL,"&",&save)){char*eq=strchr(t,'=');if(!eq)goto done;*eq++=0;if(!url_decode(t)||!url_decode(eq))goto done;if(!strcmp(t,"code")&&!code)code=eq;else if(!strcmp(t,"state")&&!state)state=eq;else goto done;}
- if(!code||!state||!until||time(NULL)>until||!equal(state,expected)||!spotify_encode(ec,sizeof ec,code)||!spotify_encode(er,sizeof er,cfg.spotify_redirect)||!spotify_encode(ev,sizeof ev,verifier))goto done;
+ char input[2048]={0},expected[64]={0},verifier[64]={0},ec[1800]={0},er[600]={0},ev[128]={0},body[4096]={0},*query,*save,*code=NULL,*state=NULL;snprintf(expected,sizeof expected,"%s",spotify_state);snprintf(verifier,sizeof verifier,"%s",spotify_verifier);spotify_state[0]=spotify_verifier[0]=spotify_auth_url[0]=0;time_t until=spotify_pending_until;spotify_pending_until=0;int rc=-1;spotify_message("Spotify callback rejected: malformed URL or redirect mismatch.");if(strlen(callback)>=sizeof input)goto done;snprintf(input,sizeof input,"%s",callback);if(strncmp(input,cfg.spotify_redirect,strlen(cfg.spotify_redirect)))goto done;query=input+strlen(cfg.spotify_redirect);if(*query=='?')query++;else goto done;
+ for(char*t=strtok_r(query,"&",&save);t;t=strtok_r(NULL,"&",&save)){char*eq=strchr(t,'=');if(!eq)goto done;*eq++=0;if(!url_decode(t)||!url_decode(eq))goto done;if(!strcmp(t,"code")){if(code)goto done;code=eq;}else if(!strcmp(t,"state")){if(state)goto done;state=eq;}else if(!strcmp(t,"error")){spotify_message("Spotify callback rejected: authorization denied or cancelled.");goto done;} /* Ignore unrelated extension parameters. */}
+ if(!until||time(NULL)>until||!verifier[0]){spotify_message("Spotify callback rejected: authorization session missing or expired; create a new link.");goto done;}
+ if(!state||!equal(state,expected)){spotify_message("Spotify callback rejected: state mismatch; use the latest authorization link.");goto done;}
+ spotify_message("Spotify callback rejected: code missing or too long.");
+ if(!code||!*code||!spotify_encode(ec,sizeof ec,code)||!spotify_encode(er,sizeof er,cfg.spotify_redirect)||!spotify_encode(ev,sizeof ev,verifier))goto done;
  int n=snprintf(body,sizeof body,"grant_type=authorization_code&code=%s&redirect_uri=%s&client_id=%s&code_verifier=%s",ec,er,cfg.spotify_client,ev);if(n<0||(size_t)n>=sizeof body)goto done;
  struct spotify_tokens t={0};rc=spotify_token_response(body,&t,0);memset(&t,0,sizeof t);
  done:memset(input,0,sizeof input);memset(expected,0,sizeof expected);memset(verifier,0,sizeof verifier);memset(ec,0,sizeof ec);memset(er,0,sizeof er);memset(ev,0,sizeof ev);memset(body,0,sizeof body);return rc;
@@ -418,7 +425,7 @@ static void panel_view(int fd,int code,const char*notice,const struct config*vie
  fputs("<p><a rel=noreferrer target=_blank href=\"https://developer.spotify.com/dashboard\">Spotify Developer Dashboard</a></p><p><b>Zarejestruj dokładnie ten Redirect URI:</b></p><pre id=spotify-redirect-uri>",f);escape_html(f,view->spotify_redirect);fputs("</pre><p>Jeśli Spotify pokazuje redirect_uri: no Matching Configuration, sprawdź Client ID, adres, ścieżkę i końcowy ukośnik. Po zmianie adresu zapisz ustawienia i utwórz nowy link.</p>",f);button(f,"spotify_auth","Utwórz link autoryzacji");
  if(spotify_auth_url[0]){fputs("<p>Otwórz: <a rel=noreferrer href=\"",f);escape_html(f,spotify_auth_url);fputs("\">Spotify authorization</a></p>",f);}
  fputs("<p><b>Status autoryzacji:</b> ",f);struct spotify_tokens saved_token={0};int linked=spotify_token_load(&saved_token)&&!strcmp(saved_token.client,view->spotify_client);memset(&saved_token,0,sizeof saved_token);fputs(linked?"Token zapisany (konto skonfigurowane).":"Brak tokenu - wymagana autoryzacja.",f);fputs("</p><pre>",f);show_file(f,run_dir,"spotify-status.txt",512);show_file(f,run_dir,"spotify-worker.txt",64);fputs("</pre><p><a href=/>Odśwież wynik autoryzacji</a>. Po wklejeniu adresu wybierz Zapisz autoryzację.</p>",f);
- input(f,"Wklej pełny URL callback","spotify_callback","",1900);button(f,"spotify_callback","Zapisz autoryzację");button(f,"spotify_disconnect","Usuń token");
+ input(f,"Wklej pełny URL callback","spotify_callback","",1900);button(f,"spotify_callback","Zapisz autoryzację");if(linked)button(f,"spotify_disconnect","Usuń zapisany token");else fputs("<button type=button disabled>Brak tokenu do usunięcia</button>",f);fputs("<p>Po nieudanej autoryzacji utwórz nowy link. Kod jest jednorazowy.</p>",f);
  fputs("<p><b>Urządzenia Spotify Connect</b></p><pre>",f);show_file(f,run_dir,"spotify-devices.txt",4096);fputs("</pre><p><b>Playlists</b></p><pre>",f);show_file(f,run_dir,"spotify-playlists.txt",4096);fputs("</pre><p><b>Saved tracks</b></p><pre>",f);show_file(f,run_dir,"spotify-saved.txt",4096);fputs("</pre><p><b>Search</b></p>",f);input(f,"Search Spotify tracks/playlists","spotify_query",view->spotify_query,255);button(f,"spotify_search","Search");
  fputs("<pre>",f);show_file(f,run_dir,"spotify-search.txt",4096);fputs("</pre>",f);input(f,"Spotify Connect device ID (from device list)","spotify_device",view->spotify_device,128);button(f,"spotify_devices","List devices");button(f,"spotify_select","Select device");button(f,"spotify_transfer","Transfer playback");button(f,"spotify_playlists","List playlists");button(f,"spotify_saved","List saved tracks");input(f,"Spotify playlist or track URI","spotify_uri",view->spotify_uri,255);button(f,"spotify_play","Play selected URI");button(f,"spotify_pause","Pause");button(f,"spotify_next","Next");button(f,"spotify_previous","Previous");button(f,"spotify_state","Refresh playback");
  fputs("</section><section><h2>Kalendarz i pogoda</h2><p>Plik calendar.ics w głównym katalogu SD lub TabletOS-calendar/calendar.ics. Opcjonalny prywatny URL Google iCal. Nie wpisuj go w niezaufanej sieci HTTP.</p>",f);
@@ -480,7 +487,7 @@ static int spotify_start_worker(int listener,const char*action,const char*callba
   signal(SIGALRM,SIG_DFL);alarm(40);int rc;
   if(!strcmp(action,"spotify_callback")){
    rc=spotify_exchange_callback(callback?callback:"");
-   spotify_message(rc?"Spotify callback rejected or token exchange failed. Check redirect URI, use a fresh authorization link (valid 10 minutes), and retry. Callback details are not retained.":"Spotify authorization completed. Token saved. Refresh the panel and list devices.");
+   if(!rc)spotify_message("Spotify authorization completed. Token saved. Refresh the panel and list devices.");
   }else rc=spotify_action(action);
   _exit(rc?1:0);
  }
