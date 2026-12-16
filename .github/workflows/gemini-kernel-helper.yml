@@ -33,9 +33,9 @@ jobs:
       - name: Uruchomienie Gemini CLI
         uses: google-github-actions/run-gemini-cli@v0
         env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           settings: |
             {
               "maxSessionTurns": 40,
@@ -62,7 +62,7 @@ jobs:
             Jesteś głównym inżynierem portowania jądra Linux 5.19 (ARMv7) na układ MediaTek MT6575 (tablet PD10 yecon75_tb_ics, projekt TabletOS Nano).
             Zawsze najpierw przeczytaj `AGENTS.md` oraz relevantne audyty w `docs/`.
             Źródła aktualnego portu (K5) są w `current/` oraz `current/payload/`.
-            Źródła referencyjne oryginalnego kernela MT6575 3.0.13 (K3) znajdują się w repozytorium `4Fwolf/gs202-kernel-3.0.13` (możesz pobierać konkretne pliki raw przez `curl -sL https://githubusercontent.com<sciezka>` lub sprawdzać strukturę przez API GitHuba).
+            Źródła referencyjne oryginalnego kernela MT6575 3.0.13 (K3) znajdują się w repozytorium `4Fwolf/gs202-kernel-3.0.13` (możesz pobierać pliki raw poleceniem `curl -sL https://githubusercontent.com<sciezka>`).
 
             Zawsze najpierw pobierz pełną historię komentarzy tego zgłoszenia poleceniem:
             `gh issue view ${{ github.event.issue.number }} --comments`
