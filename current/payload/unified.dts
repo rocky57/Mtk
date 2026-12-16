@@ -58,3 +58,18 @@
 #ifdef PD10_BT_ENABLE
 &{/chosen} { yecon,bt-hci; };
 #endif
+
+#ifdef PD10_SGX_PROBE
+/ {
+ gpu@c2060000 {
+  compatible = "yecon,pd10-sgx-probe";
+  reg = <0xc2060000 0x10000>, <0xc20c0400 0x120>;
+  reg-names = "sgx", "mmsys2";
+  clocks = <&pd10_clk 174>, <&pd10_clk 164>, <&pd10_clk 179>, <&pd10_clk 162>, <&pd10_clk 176>;
+  clock-names = "g3d", "mfg", "mfg-half", "gdc-share", "gdc-half";
+  interrupts = <0 88 4>;
+  yecon,sgx-mmsys2-enable;
+  status = "okay";
+ };
+};
+#endif

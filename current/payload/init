@@ -546,6 +546,13 @@ unified_worker() {
  # the ROM upload is slow. No concurrent unified_snapshot writers.
  radio_worker >> "$LOG/radio-worker.txt" 2>&1 &
  lab_load pd10-camera-id
+ if [ -d /sys/firmware/devicetree/base/gpu@c2060000 ]; then
+  lab_load pd10-sgx-probe
+  {
+   [ ! -r /sys/bus/platform/devices/c2060000.gpu/sgx_info ] || $BB cat /sys/bus/platform/devices/c2060000.gpu/sgx_info
+   $BB dmesg | $BB grep -E 'SGX531|c2060000|MM2' | $BB tail -n 30
+  } > "$LOG/sgx-probe.tmp" 2>&1 && $BB mv -f "$LOG/sgx-probe.tmp" "$LOG/sgx-probe.txt" || $BB rm -f "$LOG/sgx-probe.tmp"
+ fi
  unified_snapshot
  if [ -f /lib/pd10/pd10-audio-native.ko ]; then
   lab_load pd10-audio-native

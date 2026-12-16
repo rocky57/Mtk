@@ -11,3 +11,4 @@ obj-m += pd10-watchdog.o
 obj-m += pd10-auxadc.o
 obj-m += pd10-keypad.o
 obj-m += pd10-msdc-pio.o
+obj-m += pd10-sgx-probe.o

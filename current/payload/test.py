@@ -13,14 +13,14 @@ with tempfile.TemporaryDirectory() as td:
  root=w/'rootfs.list';root.write_text(original)
  new=prepare(w);assert new==prepare(w) and root.read_text()==original
  assert f'file /etc/pd10-runtime-version {p}/runtime-version 0444 0 0' in new
- assert new.count('file /lib/pd10/')==17
+ assert new.count('file /lib/pd10/')==18
  for n in names+extra:
   assert (f'{target}/module/{n}.ko' if n in replace or n in extra else f'{old}/ramdisk/{n}.ko') in new
  assert f'{target}/nano-home' in new
  assert f'file /bin/pd10-usb-storage.sh {target}/usb-storage.sh 0755 0 0' in new
- net=prepare(w,True);assert net.count('file /lib/pd10/')==17 and 'file /bin/wpa_supplicant ' in net and 'file /bin/pd10-wifi-service.sh ' in net and 'file /bin/wpa_supplicant ' not in new
+ net=prepare(w,True);assert net.count('file /lib/pd10/')==18 and 'file /bin/wpa_supplicant ' in net and 'file /bin/pd10-wifi-service.sh ' in net and 'file /bin/wpa_supplicant ' not in new
  assert net.count('dir /etc ')==1
- native=prepare(w,True,True,True);assert native.count('file /lib/pd10/')==18 and 'pd10-mt6620-hif.ko' not in native and 'file /lib/pd10/pd10-audio-native.ko' in native and 'file /lib/pd10/wlan_mt6620.ko' in native and 'file /lib/firmware/WIFI_RAM_CODE' in native
+ native=prepare(w,True,True,True);assert native.count('file /lib/pd10/')==19 and 'pd10-mt6620-hif.ko' not in native and 'file /lib/pd10/pd10-audio-native.ko' in native and 'file /lib/pd10/wlan_mt6620.ko' in native and 'file /lib/firmware/WIFI_RAM_CODE' in native
  assert f'file /usr/bin/pd10-audio-control {target}/pd10-audio-control 0755 0 0' in native
  assert native.count('dir /usr ')==1 and native.count('dir /usr/bin ')==1
  assert '/usr/bin/pd10-audio-control' not in new
@@ -57,7 +57,7 @@ assert 'sd_worker >>' not in i and 'remount,rw' not in i
 assert 'home-ready' in i and 'unified_worker >>' in i and i.index('insmod /lib/pd10/pd10-extra-mmc.ko')<i.index('lab_load pd10-camera-id')<i.index('lab_load pd10-audio-diag')
 assert '/c1220000.mmc/' in i and 'blockdev --setro' in i
 assert all(x in i for x in ('rtc-raw.txt','rtc-later.txt','touch-cal.txt','unified.txt','battery_status'))
-assert d.count('yecon,pd10-')==9 and '#include "pd10-home.dts"' in d and '0xc20c1200' not in d
+assert d.count('yecon,pd10-')==10 and '#include "pd10-home.dts"' in d and '0xc20c1200' not in d
 assert 'devm_ioremap(d,0xc20c1200,4)' in a and 'devm_platform_ioremap_resource(pdev,1)' not in a
 assert b.count('pd10_pack_recovery "$p/emmc/pack-normal.py"')==1 and 'trap \'rm -rf -- "$stage"\' EXIT' in b and 'make clean' not in b
 assert 'python3 "$packer"' in (p/'image/recovery.sh').read_text() and '6291456' in (p/'image/recovery.sh').read_text()
