@@ -15,6 +15,10 @@ on:
         description: 'Experimental continuous STP/HCI transport (no pairing UI)'
         type: boolean
         default: false
+      sgx_probe:
+        description: 'Opt-in SGX531 Stage-1 pre-reset register probe (saves sgx-probe.txt to SD)'
+        type: boolean
+        default: false
       profile:
         description: 'Current full Recovery or original v30.11 rescue image'
         type: choice
@@ -36,6 +40,7 @@ jobs:
       # audible hardware playback remains unverified.
       PD10_AUDIO_NATIVE: source
       PD10_BT_ENABLE: ${{ inputs.bluetooth && '1' || '0' }}
+      PD10_SGX_PROBE: ${{ inputs.sgx_probe && '1' || '0' }}
       PD10_IMAGE_MODE: recovery
       PD10_RECOVERY_PROFILE: ${{ inputs.profile || 'current' }}
       PYTHONDONTWRITEBYTECODE: '1'
