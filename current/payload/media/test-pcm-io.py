@@ -26,6 +26,7 @@ prefix = r'''
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <math.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -53,6 +54,12 @@ static int prepare_error, hw_params_error, sw_params_error, drain_error, cancel_
 static int pcm_open_error, cancel_after_decodes;
 static unsigned decode_calls;
 static int capture_tone, tone_max;
+static int capture_pcm, require_native_pcm;
+static unsigned configured_channels;
+static int16_t captured[3*PD10_PCM_RATE*2];
+static size_t captured_samples;
+static const unsigned char *decoded_data;
+static size_t decoded_bytes;
 static unsigned long tone_nonzero;
 static unsigned long tone_left_nonzero,tone_right_nonzero,tone_frames;
 static long decode_rate;
@@ -69,6 +76,8 @@ static void reset(void)
  prepare_error=hw_params_error=sw_params_error=drain_error=cancel_drain=cancel_decode=decode_error=0;
  pcm_open_error=cancel_after_decodes=0;decode_calls=0;
  capture_tone=0;tone_max=0;tone_nonzero=tone_left_nonzero=tone_right_nonzero=tone_frames=0;
+ capture_pcm=require_native_pcm=0;configured_channels=2;captured_samples=0;
+ decoded_data=NULL;decoded_bytes=0;
  stopped=0; errno=0; decode_rate=48000; decode_channels=2;
  expected_data=NULL; expected_frames=bytes_consumed=0; expected_channels=2;
 }
@@ -101,7 +110,14 @@ static int fake_ioctl(int fd, unsigned long request, ...)
   return 0;
  }
  if(request==SNDRV_PCM_IOCTL_DROP){drops++;return 0;}
- if(request==SNDRV_PCM_IOCTL_HW_PARAMS){if(hw_params_error){errno=hw_params_error;return -1;}return 0;}
+ if(request==SNDRV_PCM_IOCTL_HW_PARAMS){
+  va_list ap;va_start(ap,request);struct snd_pcm_hw_params *p=va_arg(ap,struct snd_pcm_hw_params *);va_end(ap);
+  unsigned rate=p->intervals[SNDRV_PCM_HW_PARAM_RATE-SNDRV_PCM_HW_PARAM_FIRST_INTERVAL].min;
+  unsigned channels=p->intervals[SNDRV_PCM_HW_PARAM_CHANNELS-SNDRV_PCM_HW_PARAM_FIRST_INTERVAL].min;
+  if(hw_params_error){errno=hw_params_error;return -1;}
+  if(require_native_pcm&&(rate!=PD10_PCM_RATE||channels!=2)){errno=EINVAL;return -1;}
+  configured_channels=channels;return 0;
+ }
  if(request==SNDRV_PCM_IOCTL_SW_PARAMS){if(sw_params_error){errno=sw_params_error;return -1;}return 0;}
  assert(request==SNDRV_PCM_IOCTL_WRITEI_FRAMES);
  va_list ap;va_start(ap,request);struct snd_xferi *a=va_arg(ap,struct snd_xferi *);va_end(ap);
@@ -111,6 +127,11 @@ static int fake_ioctl(int fd, unsigned long request, ...)
  }
  struct reply r={.rc=0,.frames=(snd_pcm_sframes_t)a->frames};
  if(replies_at<replies_count)r=replies[replies_at++];
+ if((capture_pcm||capture_tone)&&r.rc==0&&r.frames>0&&(snd_pcm_uframes_t)r.frames<=a->frames){
+  size_t count=(size_t)r.frames*configured_channels;
+  assert(captured_samples+count<=sizeof(captured)/sizeof(captured[0]));
+  memcpy(captured+captured_samples,a->buf,count*sizeof(captured[0]));captured_samples+=count;
+ }
  if(capture_tone&&r.rc==0&&r.frames>0){
   const int16_t *samples=a->buf;
   tone_frames+=(unsigned long)r.frames;
@@ -143,7 +164,9 @@ static int mpg123_read(mpg123_handle *h,unsigned char *p,size_t n,size_t *got)
  decode_calls++;
  if(cancel_decode||(cancel_after_decodes&&decode_calls==(unsigned)cancel_after_decodes))stopped=1;
  if(decode_error)return -1;
- memset(p,0,1024);*got=1024;return MPG123_DONE;
+ if(decoded_data){assert(decoded_bytes<=n);memcpy(p,decoded_data,decoded_bytes);*got=decoded_bytes;}
+ else {memset(p,0,1024);*got=1024;}
+ return MPG123_DONE;
 }
 #define open fake_open
 #define close fake_close
@@ -156,6 +179,28 @@ suffix = r'''
 
 static unsigned groups;
 static void pass(const char *name) { groups++;printf("PASS PCM I/O: %s\n",name); }
+static void put_s16le(unsigned char *p,int16_t sample)
+{ p[0]=(unsigned char)sample;p[1]=(unsigned char)((uint16_t)sample>>8); }
+static void check_sine(unsigned seconds,unsigned frequency)
+{
+ assert(tone_frames==(unsigned long)seconds*PD10_PCM_RATE);
+ assert(captured_samples==2*tone_frames);
+ assert(!captured[0]&&!captured[captured_samples-2]);
+ unsigned crossings=0;double pi=acos(-1.0);unsigned fade=PD10_PCM_RATE/100;
+ for(size_t frame=0;frame<tone_frames;frame++){
+  assert(captured[frame*2]==captured[frame*2+1]);
+  if(frame&&captured[2*(frame-1)]<0&&captured[frame*2]>=0)crossings++;
+  if(frame>=fade&&tone_frames-frame>fade){
+   double expected=32767.0*0.2*sin(2.0*pi*frequency*(double)frame/PD10_PCM_RATE);
+   assert(fabs(captured[frame*2]-expected)<3.0);
+  }
+ }
+ assert(crossings>=seconds*frequency-1&&crossings<=seconds*frequency);
+ assert(tone_max>=6500&&tone_max<=6554);
+}
+#ifndef TEST_PCM_DIVISOR
+#define TEST_PCM_DIVISOR 1
+#endif
 int main(int argc,char **argv)
 {
  assert(argc==2);unsigned char data[4096]={0};struct pcm_sink sink;
@@ -216,6 +261,43 @@ int main(int argc,char **argv)
  reset();assert(play(argv[1],0)==0&&opens==1&&prepares==1&&drains==1&&!drops&&closes==1);
  pass("normal playback drains and closes exactly once");
 
+ {
+  const int16_t source[][2]={{32767,32767},{-32768,-32768},{32767,-32768},{-32768,32767},{20000,0},{0,-20000},{1,-2}};
+  const int16_t mono[]={32767,-32768,0,0,10000,-10000,0};
+  unsigned char decoded[sizeof(source)];
+  for(size_t i=0;i<sizeof(mono)/sizeof(mono[0]);i++){
+   put_s16le(decoded+4*i,source[i][0]);put_s16le(decoded+4*i+2,source[i][1]);
+  }
+  reset();capture_pcm=1;decoded_data=decoded;decoded_bytes=sizeof(decoded);decode_rate=PD10_PCM_RATE;
+  reply(0,0,1,0);reply(0,0,2,0);reply(0,0,4,0);
+  assert(play(argv[1],0)==0&&opens==1&&replies_at==3&&drains==1&&captured_samples==14);
+  for(size_t i=0;i<sizeof(mono)/sizeof(mono[0]);i++)
+   assert(captured[i*2]==mono[i]/TEST_PCM_DIVISOR&&captured[i*2+1]==mono[i]/TEST_PCM_DIVISOR);
+ }
+ pass("MP3 averages both channels without full-scale overflow and preserves mixed samples across partial writes");
+
+ {
+  const int16_t source[][2]={{0,10000},{-10000,0},{20000,-10000},{0,10000}};
+  const int16_t expected[]={5000,0,-5000,0,5000,5000,5000,5000};
+  unsigned char decoded[sizeof(source)];
+  for(unsigned i=0;i<4;i++){put_s16le(decoded+4*i,source[i][0]);put_s16le(decoded+4*i+2,source[i][1]);}
+  reset();capture_pcm=require_native_pcm=1;decode_rate=PD10_PCM_RATE/2;
+  decoded_data=decoded;decoded_bytes=sizeof(decoded);reply(0,0,3,0);reply(0,0,5,0);
+  assert(play(argv[1],0)==0&&opens==2&&closes==2&&drains==1&&captured_samples==16);
+  for(unsigned i=0;i<8;i++)assert(captured[i*2]==expected[i]/TEST_PCM_DIVISOR&&captured[i*2+1]==expected[i]/TEST_PCM_DIVISOR);
+ }
+ pass("non-native MP3 rate is mixed before resampling and both output lanes retain the expected interpolated audio");
+
+ {
+  const int16_t mono[]={32767,-32768,12000,-12000};unsigned char decoded[sizeof(mono)];
+  for(unsigned i=0;i<4;i++)put_s16le(decoded+2*i,mono[i]);
+  reset();capture_pcm=require_native_pcm=1;decode_rate=PD10_PCM_RATE;decode_channels=1;
+  decoded_data=decoded;decoded_bytes=sizeof(decoded);
+  assert(play(argv[1],0)==0&&opens==2&&closes==2&&drains==1&&captured_samples==8);
+  for(unsigned i=0;i<4;i++)assert(captured[i*2]==mono[i]/TEST_PCM_DIVISOR&&captured[i*2+1]==mono[i]/TEST_PCM_DIVISOR);
+ }
+ pass("mono MP3 retains amplitude and duplicates to both lanes when native PCM requires stereo");
+
  reset();assert(play(argv[1],1)==0&&!opens&&!prepares&&!drains&&!drops&&!closes);
  pass("decode-only path never opens ALSA");
 
@@ -241,8 +323,24 @@ int main(int argc,char **argv)
 
  reset();capture_tone=1;
  assert(tone(1,0)==0&&opens==1&&prepares==1&&drains==1&&!drops&&closes==1);
- assert(tone_nonzero>0&&tone_max>0&&tone_max<=7000);
- pass("one-second test tone is bounded and uses the production PCM sink");
+ check_sine(1,440);
+ pass("default test is a continuous 440 Hz sine at 20 percent with bounded fades, checked against an independent sine reference");
+
+ reset();capture_tone=1;
+ assert(tone_signal(3,0,3,1000)==0&&drains==1&&!drops);
+ check_sine(3,1000);
+ pass("1000 Hz diagnostic is spectrally clean, continuous for three seconds and identical on both lanes");
+
+ reset();capture_tone=1;
+ assert(tone_signal(3,0,3,0)==0&&tone_frames==3*PD10_PCM_RATE&&drains==1&&!drops);
+ assert(!tone_nonzero&&!tone_max);
+ assert(tone_signal(3,0,3,PD10_PCM_RATE/2)==2&&opens==1);
+ pass("silence diagnostic submits three seconds of exact zero PCM and rejects invalid frequency before another open");
+
+ reset();capture_tone=1;
+ assert(tone(1,1)==0&&tone_frames==PD10_PCM_RATE&&tone_max>1500&&tone_max<=1639);
+ for(unsigned i=PD10_PCM_RATE*30/100;i<PD10_PCM_RATE;i++)assert(!captured[2*i]&&!captured[2*i+1]);
+ pass("offline alarm retains its initial 5 percent level and 300 ms pulse followed by 700 ms silence");
 
  reset();capture_tone=1;
  assert(tone_channels(3,0,1)==0 && tone_frames==3*PD10_PCM_RATE);
@@ -323,9 +421,15 @@ with tempfile.TemporaryDirectory(prefix='pd10-pcm-io-') as td:
     executable = work / 'pcm'
     command = shlex.split(os.environ.get('CC', 'cc')) + [
         '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
-        '-Wno-misleading-indentation', '-I', str(ROOT), str(program), '-o', str(executable),
+        '-Wno-misleading-indentation', '-I', str(ROOT), str(program), '-o', str(executable), '-lm',
     ]
-    subprocess.run(command, check=True)
     fixture = work / 'input.mp3'
     fixture.write_bytes(b'host MP3 decoder control-flow fixture, not real media')
-    subprocess.run([str(executable), str(fixture)], check=True, timeout=20)
+    for label, flags in (
+        ('48000 Hz, full decoded amplitude', []),
+        ('48000 Hz, native conservative amplitude', ['-DPD10_NATIVE_AUDIO_TEST_VOLUME=1', '-DTEST_PCM_DIVISOR=4']),
+        ('44100 Hz, native conservative amplitude', ['-DPD10_PCM_RATE=44100U', '-DPD10_NATIVE_AUDIO_TEST_VOLUME=1', '-DTEST_PCM_DIVISOR=4']),
+    ):
+        print(f'PCM behavior configuration: {label}', flush=True)
+        subprocess.run(command + flags, check=True)
+        subprocess.run([str(executable), str(fixture)], check=True, timeout=20)
