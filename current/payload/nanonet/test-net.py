@@ -414,7 +414,8 @@ class Network(unittest.TestCase):
         for request,command,label in (('audio-test-left-request','test-tone-left','pcm-left'),
                                       ('audio-test-right-request','test-tone-right','pcm-right'),
                                       ('audio-test-src2-late-request','test-tone-src2-late','pcm-src2-late'),
-                                      ('audio-test-src2-settled-request','test-tone-src2-settled','pcm-src2-settled')):
+                                      ('audio-test-src2-settled-request','test-tone-src2-settled','pcm-src2-settled'),
+                                      ('audio-test-matrix-request','test-tone-matrix','pcm-matrix')):
             (self.d/request).touch()
             wait_for(lambda:(self.d/'audio-test-result.txt').read_text()==f'TEST={label} STATE=DONE\n')
             self.assertIn('media:'+command,self._audio_calls())

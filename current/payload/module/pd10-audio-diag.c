@@ -42,7 +42,8 @@ static int probe(struct platform_device *pdev)
  r=devm_platform_ioremap_resource(pdev,0);if(IS_ERR(r))return PTR_ERR(r);
  /* G2D owns the LARB3 status resource. Audio uses only a read-only alias. */
  larb=devm_ioremap(d,0xc20c1200,4);if(!larb)return -ENOMEM;
- n=devm_clk_bulk_get_all(d,&clks);if(n!=3)return n<0?n:-EINVAL;
+ n=devm_clk_bulk_get_all(d,&clks);if(n!=3&&n!=5)return n<0?n:-EINVAL;
+ n=3; /* Only the legacy three clocks; SRAM/IRQ are native test paths. */
  dev_info(d,"AUDIO step 1: MM2/LARB3/core clocks; shared with G2D\n");
  ret=clk_bulk_prepare_enable(n,clks);if(ret){dev_err(d,"AUDIO clock FAIL %d\n",ret);return ret;}
  /* Shared MM2 remains on for this test boot, as in G2D. */
