@@ -343,6 +343,17 @@ unified_snapshot() {
  } > "$LOG/unified.tmp"
  $BB mv "$LOG/unified.tmp" "$LOG/unified.txt"
 }
+# Read-only power diagnostics. No PMIC, PLL or charger writes.
+power_extended() {
+ for f in /sys/class/power_supply/*/type /sys/class/power_supply/*/status /sys/class/power_supply/*/online /sys/class/power_supply/*/voltage_now /sys/class/power_supply/*/current_now /sys/class/power_supply/*/current_max /sys/class/power_supply/*/input_current_limit /sys/class/power_supply/*/constant_charge_current /sys/class/power_supply/*/capacity /sys/class/power_supply/*/temp /sys/class/power_supply/*/health /sys/class/thermal/thermal_zone*/type /sys/class/thermal/thermal_zone*/temp /sys/devices/system/cpu/cpufreq/policy0/scaling_* /sys/devices/system/cpu/cpufreq/policy0/stats/time_in_state /sys/devices/system/cpu/cpu0/cpuidle/state*/name /sys/devices/system/cpu/cpu0/cpuidle/state*/time /sys/devices/system/cpu/cpu0/cpuidle/state*/usage /sys/class/backlight/*/actual_brightness /sys/class/backlight/*/max_brightness /sys/class/backlight/*/bl_power; do
+  [ -r "$f" ] || continue
+  case "$f" in */scaling_setspeed) continue;; esac
+  printf 'POWER_FIELD %s=' "$f"
+  $BB timeout -s KILL 1 $BB cat "$f" 2>/dev/null || printf 'UNAVAILABLE\n'
+ done
+ printf 'CPU_STAT '; $BB head -n 1 /proc/stat
+ printf 'DVFS_PORT=NOT_IMPLEMENTED\n'
+}
 power_worker() {
  previous=''
  while :; do
@@ -364,6 +375,7 @@ power_worker() {
     for f in /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq /sys/devices/system/cpu/cpu0/cpuidle/state*/name; do
      [ ! -r "$f" ] || { printf '%s=' "$f"; $BB cat "$f"; }
     done
+    power_extended
   } > "$LOG/power.tmp"
   $BB mv "$LOG/power.tmp" "$LOG/power.txt"
   { [ ! -r "$LOG/power-samples.txt" ] || $BB tail -n 11 "$LOG/power-samples.txt"; printf 'SAMPLE uptime=%s CPU_BUSY_PCT=%s %s | %s\n' "$stamp" "$cpu" "$battery" "$charger"; } > "$LOG/power-samples.tmp"

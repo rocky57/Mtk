@@ -155,7 +155,7 @@ audio_tools_error=''
 audio_copy_count=0
 # Fixed, controlled text diagnostics only. Never include a token, callback,
 # private configuration, full dmesg or an arbitrary path supplied by a client.
-audio_log_files='audio-test.txt audio-test-src2-late.txt audio-test-src2-settled.txt audio-test-left.txt audio-test-right.txt audio-hardware-test.txt audio-test-status.txt audio-test-result.txt audio-observation.txt alarm-audio.txt alarm-audio-status.txt spotify-auth.log'
+audio_log_files='power.txt power-samples.txt audio-test.txt audio-test-src2-late.txt audio-test-src2-settled.txt audio-test-left.txt audio-test-right.txt audio-hardware-test.txt audio-test-status.txt audio-test-result.txt audio-observation.txt alarm-audio.txt alarm-audio-status.txt spotify-auth.log'
 audio_export_status() {
  [ "$($BB cat "$LOG/sd-audio-export.txt" 2>/dev/null)" = "SD AUDIO LOG V3 $*" ] && return 0
  printf 'SD AUDIO LOG V3 %s\n' "$*" > "$LOG/sd-audio-export.tmp" && $BB mv -f "$LOG/sd-audio-export.tmp" "$LOG/sd-audio-export.txt"
