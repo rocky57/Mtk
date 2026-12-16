@@ -41,7 +41,7 @@ PD10_TEST_BUSYBOX_EOF
 chmod 700 "$root/busybox"
 events=$root/events; : > "$events"
 case "$scenario" in
- variants) for variant in src2-late src2-settled left right; do printf "profile=%s\n" "$variant" > "$LOG/audio-test-$variant.txt"; done;;
+ variants) for variant in src2-late src2-settled left right; do printf "profile=%s\n" "$variant" > "$LOG/audio-test-$variant.txt"; done; printf 'SGX_PROBE_DT=PRESENT\nMMIO_READ=1\n' > "$LOG/sgx-probe.txt";;
  vbus1) link='READY=1 VBUS=1 DEVICE=1';;
  vbus2) link='READY=1 VBUS=2 DEVICE=1';;
  host) state=configured; link='READY=1 VBUS=3 DEVICE=1';;
@@ -55,6 +55,7 @@ case "$scenario" in
  empty) rm "$LOG/audio-test.txt" "$LOG/audio-hardware-test.txt" "$LOG/audio-test-result.txt" "$LOG/audio-observation.txt" "$LOG/spotify-auth.log";;
  unmounted) mounted=0; stage=NONE;;
  symlink) rm "$LOG/audio-test.txt"; ln -s "$LOG/spotify-token" "$LOG/audio-test.txt";;
+ sgx-symlink) ln -s "$LOG/spotify-token" "$LOG/sgx-probe.txt";;
  brokenlink) rm "$LOG/audio-test.txt"; ln -s "$root/absent" "$LOG/audio-test.txt";;
  fifo) rm "$LOG/audio-test.txt"; mkfifo "$LOG/audio-test.txt";;
  source-dir) rm "$LOG/audio-test.txt"; mkdir "$LOG/audio-test.txt";;
@@ -153,7 +154,7 @@ def run(source=SOURCE):
         shell=[os.environ['PD10_TEST_SHELL']] if os.environ.get('PD10_TEST_SHELL') else ([bb,'sh'] if bb else ['sh'])
         successful={'variants','vbus0','vbus1','vbus2','repeat','newlog','same-size','newline','bounded','tail-change','source-changed','source-aba'}
         double_write={'newlog','same-size','newline','source-changed'}
-        unsafe_sources={'symlink','brokenlink','fifo','source-dir'}
+        unsafe_sources={'symlink','sgx-symlink','brokenlink','fifo','source-dir'}
         unsafe_destinations={'destination-link','destination-file','file-link','temporary-link','file-dir'}
         missing_tools={'missing-head','missing-timeout','missing-blockdev','applet-list-fail'}
         scenarios=('variants','vbus0','vbus1','vbus2','host','vbus3','suspended','unknown','enum','lun','attached','marker','empty','busy','mountfail','copyfail','syncfail','flushfail','unmountfail','replug','repeat','newlog','clockfail','clockinvalid','unmounted','retry','same-size','newline','bounded','tail-change','source-changed','source-aba','readfail','snapshot-link','snapshot-file-link',*sorted(unsafe_sources),*sorted(unsafe_destinations),*sorted(missing_tools))
@@ -186,6 +187,8 @@ def run(source=SOURCE):
                     for variant in ('src2-late','src2-settled','left','right'):
                         name='audio-test-'+variant+'.txt';expected_names.add(name)
                         assert (dest/name).read_text()=='profile='+variant+'\n'
+                    expected_names.add('sgx-probe.txt')
+                    assert (dest/'sgx-probe.txt').read_text()=='SGX_PROBE_DT=PRESENT\nMMIO_READ=1\n'
                 assert {x.name for x in dest.iterdir()}==expected_names
                 snapshot=d/'run/.sd-audio-snapshot'
                 assert snapshot.stat().st_mode & 0o777==0o700
@@ -198,7 +201,8 @@ def run(source=SOURCE):
                 expected={'clockfail':'UPTIME UNAVAILABLE','clockinvalid':'INVALID UPTIME','unmounted':'SD NOT MOUNTED'}[scenario]
                 assert expected in status and 'MOUNT_RW' not in events and not dest.exists(),(scenario,events,status)
             elif scenario in unsafe_sources:
-                assert 'INVALID RAM LOG audio-test.txt' in status and 'MOUNT_RW' not in events and not dest.exists(),(scenario,events,status)
+                bad_name='sgx-probe.txt' if scenario=='sgx-symlink' else 'audio-test.txt'
+                assert ('INVALID RAM LOG '+bad_name) in status and 'MOUNT_RW' not in events and not dest.exists(),(scenario,events,status)
             elif scenario.startswith('snapshot-'):
                 assert 'WAIT' in status and 'SNAPSHOT' in status and 'MOUNT_RW' not in events and not dest.exists(),(scenario,events,status)
                 if scenario=='snapshot-link':
