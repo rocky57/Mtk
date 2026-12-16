@@ -1,0 +1,81 @@
+name: Gemini Kernel Assistant
+
+on:
+  issue_comment:
+    types: [created]
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  analyze-and-fix:
+    if: >-
+      (github.event_name == 'issues' && contains(github.event.issue.body, '@gemini-cli')) ||
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@gemini-cli')) &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association || github.event.issue.author_association)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Pobranie repozytorium rocky57/Mtk
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Konfiguracja Git dla agenta
+        run: |
+          git config --global user.name "gemini-cli[bot]"
+          git config --global user.email "gemini-cli[bot]@https://github.com"
+
+      - name: Uruchomienie Gemini CLI
+        uses: google-github-actions/run-gemini-cli@v0
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          settings: |
+            {
+              "maxSessionTurns": 25,
+              "coreTools": [
+                "ReadFileTool",
+                "WriteFileTool",
+                "EditTool",
+                "GlobTool",
+                "GrepTool",
+                "ShellTool(git status)",
+                "ShellTool(git diff)",
+                "ShellTool(git checkout -b)",
+                "ShellTool(git add)",
+                "ShellTool(git commit)",
+                "ShellTool(git push)",
+                "ShellTool(gh pr create)",
+                "ShellTool(gh issue comment)"
+              ]
+            }
+          prompt: |
+            Jesteś ekspertem od portowania jądra Linux 5.19 (ARMv7) na układ MediaTek MT6575 (tablet PD10 yecon75_tb_ics, projekt TabletOS Nano).
+            Przed analizą zapoznaj się z plikiem AGENTS.md oraz odpowiednimi raportami w katalogu docs/ (np. STORAGE-AUDIT, WIRELESS-AUDIT, GPU-AUDIT, DRIVER-STATUS).
+            Edytowalny kod bieżącej wersji znajduje się głównie w katalogu current/ (oraz current/payload/), natomiast narzędzia pakujące w tools/.
+
+            Przeanalizuj treść zgłoszenia (Issue) oraz dołączone logi z fizycznego tabletu (dmesg, logcat, UART, EXT_CSD).
+            
+            Twoje zadania:
+            1. Przeszukaj repozytorium (current/, tools/, docs/), aby znaleźć dokładne miejsce w kodzie odpowiadające błędom z logów.
+            2. Wyjaśnij po polsku, co dokładnie nie działa i z czego wynika problem (uwzględniając specyfikę MT6575 / MT6620 / eMMC / SGX531 opisaną w audytach).
+            3. Jeśli potrafisz przygotować bezpieczną poprawkę w kodzie (z zachowaniem zasad z AGENTS.md i README.md):
+               - Utwórz nową gałąź (np. `fix/issue-${{ github.event.issue.number }}`).
+               - Wprowadź zmiany w odpowiednich plikach w current/ lub tools/.
+               - Zrób commit i push na tę gałąź, a następnie otwórz Pull Request (`gh pr create`) z opisem zmian po polsku.
+            4. Odpowiedz w komentarzu do Issue (`gh issue comment`), podsumowując analizę i podając link do PR (jeśli został utworzony).
+
+            Kontekst zgłoszenia:
+            Tytuł: ${{ github.event.issue.title }}
+            Autor: ${{ github.event.issue.user.login }}
+            Treść Issue:
+            ${{ github.event.issue.body }}
+            
+            Treść najnowszego komentarza (jeśli dotyczy):
+            ${{ github.event.comment.body }}
