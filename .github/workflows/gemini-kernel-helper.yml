@@ -1,4 +1,4 @@
-name: Gemini Kernel Assistant
+name: Gemini Kernel Investigator
 
 on:
   issue_comment:
@@ -12,7 +12,7 @@ permissions:
   pull-requests: write
 
 jobs:
-  analyze-and-fix:
+  investigate-and-fix:
     if: >-
       (github.event_name == 'issues' && contains(github.event.issue.body, '@gemini-cli')) ||
       (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@gemini-cli')) &&
@@ -47,37 +47,48 @@ jobs:
                 "GrepTool",
                 "WebFetchTool",
                 "ShellTool(curl)",
+                "ShellTool(gh issue view)",
+                "ShellTool(gh issue comment)",
                 "ShellTool(git status)",
                 "ShellTool(git diff)",
                 "ShellTool(git checkout -b)",
                 "ShellTool(git add)",
                 "ShellTool(git commit)",
                 "ShellTool(git push)",
-                "ShellTool(gh pr create)",
-                "ShellTool(gh issue comment)"
+                "ShellTool(gh pr create)"
               ]
             }
           prompt: |
-            Jesteś ekspertem od portowania jądra Linux 5.19 (ARMv7) na układ MediaTek MT6575 (tablet PD10 yecon75_tb_ics, projekt TabletOS Nano).
-            Przed analizą zapoznaj się z plikiem AGENTS.md oraz odpowiednimi raportami w katalogu docs/.
-            Edytowalny kod bieżącej wersji znajduje się głównie w katalogu current/ (oraz current/payload/), natomiast narzędzia pakujące w tools/.
+            Jesteś głównym inżynierem portowania jądra Linux 5.19 (ARMv7) na układ MediaTek MT6575 (tablet PD10 yecon75_tb_ics, projekt TabletOS Nano).
+            Zawsze najpierw przeczytaj `AGENTS.md` oraz relevantne audyty w `docs/`.
+            Źródła aktualnego portu (K5) są w `current/` oraz `current/payload/`.
+            Źródła referencyjne oryginalnego kernela MT6575 3.0.13 (K3) znajdują się w repozytorium `4Fwolf/gs202-kernel-3.0.13` (możesz pobierać konkretne pliki raw przez `curl -sL https://githubusercontent.com<sciezka>` lub sprawdzać strukturę przez API GitHuba).
 
-            Przeanalizuj treść zgłoszenia (Issue) oraz dołączone logi lub linki referencyjne (możesz pobierać pliki raw z GitHuba poleceniem curl -sL).
-            
-            Twoje zadania:
-            1. Przeszukaj repozytorium (current/, tools/, docs/) oraz porównaj wskazane pliki referencyjne z kodu MT6575 3.0.13.
-            2. Wyjaśnij po polsku, co dokładnie nie działa i z czego wynika problem na poziomie rejestrów, DMA, zegarów lub Device Tree.
-            3. Jeśli potrafisz przygotować bezpieczną poprawkę (zachowując działające ścieżki i fallbacki zgodnie z AGENTS.md):
-               - Utwórz nową gałąź (np. `fix/issue-${{ github.event.issue.number }}`).
-               - Wprowadź zmiany w odpowiednich plikach w current/ lub tools/.
-               - Zrób commit i push na tę gałąź, a następnie otwórz Pull Request (`gh pr create`) z opisem zmian po polsku.
-            4. Odpowiedz w komentarzu do Issue (`gh issue comment`), podsumowując analizę i podając link do PR (jeśli został utworzony).
+            Zawsze najpierw pobierz pełną historię komentarzy tego zgłoszenia poleceniem:
+            `gh issue view ${{ github.event.issue.number }} --comments`
 
-            Kontekst zgłoszenia:
+            Pracujesz w DWÓCH TRYBACH w zależności od polecenia użytkownika:
+
+            ### TRYB 1: ŚLEDZTWO I PLAN (domyślny przy nowym Issue lub gdy użytkownik prosi o analizę/logi)
+            Jeśli użytkownik NIE napisał jeszcze jednoznacznego zatwierdzenia wdrożenia (np. "wdrażaj", "rób PR", "implementuj plan"):
+            1. Przeanalizuj dostarczone przez użytkownika logi z fizycznego tabletu (dmesg, logcat, rejestry, opis objawów).
+            2. Porównaj obecny kod K5 (`current/payload/`) z oryginalnym kodem K3 (`4Fwolf/gs202-kernel-3.0.13`) dla danego podsystemu.
+            3. Wypisz precyzyjnie, czego brakuje w K5 w stosunku do K3 oraz jakie są dokładne różnice (rejestry, maski bitowe, kolejność inicjalizacji, zegary, IRQ, DMA/SYSRAM, DTS).
+            4. Wygeneruj ustrukturyzowany **Plan Naprawy (Krok po kroku z checkboxami `[ ]`)** dopasowany do zasad `AGENTS.md` (zachowanie działających ścieżek i fallbacków).
+            5. Opublikuj pełny raport ze śledztwa i plan jako komentarz w Issue (`gh issue comment ${{ github.event.issue.number }}`). Na końcu zapytaj użytkownika, czy zatwierdza plan do wdrożenia. **W tym trybie NIE modyfikuj jeszcze plików i NIE twórz PR.**
+
+            ### TRYB 2: WDROŻENIE PLANU (gdy w najnowszym komentarzu użytkownik zatwierdził plan, np. napisał "@gemini-cli wdrażaj" / "rób PR" / "zatwierdzam")
+            1. Odczytaj wygenerowany wcześniej plan z komentarzy Issue (`gh issue view ${{ github.event.issue.number }} --comments`).
+            2. Utwórz nową gałąź `fix/issue-${{ github.event.issue.number }}`.
+            3. Zaimplementuj wszystkie punkty z zatwierdzonego planu w plikach `current/` / `tools/`.
+            4. Zrób commit, wypchnij gałąź (`git push`) i otwórz Pull Request (`gh pr create`) z opisem po polsku.
+            5. Zostaw komentarz w Issue (`gh issue comment`) z podsumowaniem wdrożonych zmian i linkiem do PR.
+
+            Kontekst bieżącego zdarzenia:
+            Numer Issue: ${{ github.event.issue.number }}
             Tytuł: ${{ github.event.issue.title }}
-            Autor: ${{ github.event.issue.user.login }}
             Treść Issue:
             ${{ github.event.issue.body }}
-            
-            Treść najnowszego komentarza (jeśli dotyczy):
+
+            Najnowszy komentarz (jeśli istnieje):
             ${{ github.event.comment.body }}
