@@ -1,4 +1,14 @@
 #include "pd10-home.dts"
+
+/* Audio CORE/F26M also require MMSYS2_MM2AXI_CON0 at 0xc20c0400.
+ * Extend only the MM2 clock resource; keep the v30.11 fixture immutable
+ * because prepare.py verifies it against the original kernel sources.
+ * reg-names and all other resources retain their inherited positions.
+ */
+&pd10_clk {
+ reg = <0xc100000c 0x8>, <0xc00071c0 0x4>, <0xc2080000 0x2c>, <0xc0006210 0x4>, <0xc0006520 0x4>, <0xf8000000 0x10>, <0xc0007180 0x2>, <0xc0007b0c 0x2>, <0xc1003000 0x80>, <0xc00071e0 0x2>, <0xc0001000 0x10>, <0xc0007160 0x2>, <0xc20c0300 0x104>, <0xc0006214 0x4>;
+};
+
 / {
  i2c@c1012000 {
   charger@36 { compatible = "yecon,pd10-ncp1851-ro"; reg = <0x36>; };
