@@ -8,6 +8,8 @@
 #include <linux/dma-mapping.h>
 #include <linux/i2c.h>
 #include <linux/io.h>
+#include <linux/interrupt.h>
+#include <linux/uaccess.h>
 #include <linux/ktime.h>
 #include <linux/math64.h>
 #include <linux/module.h>
@@ -35,6 +37,14 @@
 #define DL1_CUR 0x044
 #define DL1_END 0x048
 #define IRQ_CON 0x3a0
+#define IRQ_STATUS 0x3a4
+#define IRQ_CLEAR 0x3a8
+#define IRQ_CNT1 0x3ac
+#define IRQ1_ON BIT(0)
+#define IRQ1_FIELDS (BIT(0) | GENMASK(7,4))
+#define AUDIO_IRQ_POL_BIT BIT(27)
+#define AUDIO_SRAM_PA 0xc2038000U
+#define AUDIO_SRAM_SIZE 0x7800U
 #define TOP_CONTROL 0x200
 #define TONE_ENABLE BIT(30)
 #define DL1_ENABLE (BIT(0) | BIT(1))
@@ -45,6 +55,9 @@
 #define PCM_DEFAULT_DEVICE 0
 #define PCM_SRC2_LATE_DEVICE 1
 #define PCM_SRC2_SETTLED_DEVICE 2
+#define PCM_SRAM_DEVICE 3
+#define PCM_DRAM_IRQ_DEVICE 4
+#define PCM_SRAM_IRQ_DEVICE 5
 #define MAX_BYTES 12288U
 #define DMA_BYTES 16384U
 #define MAX_PROFILE_STEPS 96U
@@ -73,9 +86,11 @@ struct audio_active {
  u32 base, cur, end, sc_clk, larb;
  bool amp_on;
  u32 polls, moving_polls, invalid_polls, late_polls, cursor_gaps, xruns;
+ u32 irq_count, irq_status;
+ bool irq_failed;
  u64 first_ns, last_ns, observed_bytes, max_poll_ns;
 };
-/* We poll CUR: legacy IRQ routing and hrtimers are not validated on PD10. */
+/* Polling remains default; IRQ1 variants are isolated and unvalidated on PD10. */
 struct pd10_reg { u16 offset; u32 mask, value; };
 #if !PD10_AUDIO_PROFILE_SOURCE
 #include "pd10-audio-profile-regs.h"
@@ -83,6 +98,11 @@ struct pd10_reg { u16 offset; u32 mask, value; };
 struct audio {
  struct device *dev;
  void __iomem *afe, *abb, *larb, *sc_clk;
+ void __iomem *sram, *smi_switch, *irq_pol;
+ struct clk_bulk_data *sram_clks;
+ int irq;
+ bool sram_clocks_on, irq_configured, irq_line_enabled, irq_failed;
+ u32 irq_saved_con, irq_saved_cnt, irq_saved_pol, irq_count, irq_seen, irq_status;
  struct i2c_adapter *i2c;
  struct clk_bulk_data *clks;
  int nclk;
@@ -120,6 +140,18 @@ static const struct snd_pcm_hardware hw = {
  .buffer_bytes_max = MAX_BYTES, .period_bytes_min = 2048,
  .period_bytes_max = 6144, .periods_min = 2, .periods_max = 6,
 };
+static bool audio_sram_variant(unsigned int v)
+{
+ return v == PCM_SRAM_DEVICE || v == PCM_SRAM_IRQ_DEVICE;
+}
+static bool audio_irq_variant(unsigned int v)
+{
+ return v == PCM_DRAM_IRQ_DEVICE || v == PCM_SRAM_IRQ_DEVICE;
+}
+static dma_addr_t audio_ring_addr(struct audio *a)
+{
+ return audio_sram_variant(a->pcm_variant) ? AUDIO_SRAM_PA : a->dma;
+}
 static bool pcm_route_ready(void)
 {
  return !PD10_AUDIO_PROFILE_SOURCE || PD10_AUDIO_SOURCE_PCM_READY;
@@ -210,6 +242,11 @@ static void audio_active_sample_locked(struct audio *a, u64 now, u32 cur)
  v->sc_clk = readl(a->sc_clk);
  v->larb = readl(a->larb);
  v->amp_on = READ_ONCE(a->amp_on);
+ if (v->mode == AUDIO_ACTIVE_PCM && audio_irq_variant(v->variant)) {
+  v->irq_count = READ_ONCE(a->irq_count);
+  v->irq_status = READ_ONCE(a->irq_status);
+  v->irq_failed = READ_ONCE(a->irq_failed);
+ }
 }
 static void audio_active_begin(struct audio *a, enum audio_active_mode mode)
 {
@@ -278,6 +315,7 @@ static ssize_t audio_diagnostics_show(struct device *d,
   "LAST_ACTIVE_VALID=%u ATTEMPT=%u MODE=%s PCM_VARIANT=%u AMP_ON=%u RATE_HZ=%u BUFFER_BYTES=%u\n"
   "LAST_ACTIVE_REGS AFE_TOP=%08x DAC0=%08x DAC1=%08x CONN1=%08x CONN2=%08x SRC2=%08x SRC2_GAIN=%08x SDM_GAIN=%08x TOP_CONTROL=%08x\n"
   "LAST_ACTIVE_DMA BASE=%08x CUR=%08x END=%08x SC_CLK_CON=%08x LARB3_MMU=%08x\n"
+  "LAST_ACTIVE_TRANSPORT MEMORY=%s EVENT=%s IRQ_COUNT=%u IRQ_STATUS=%08x IRQ_FAILED=%u FRAME_BYTES=%u\n"
   "LAST_ACTIVE_PROGRESS POLLS=%u MOVING_POLLS=%u INVALID_CURSOR_POLLS=%u LATE_POLLS=%u CURSOR_GAP_XRUNS=%u XRUNS=%u OBSERVED_BYTES=%llu ELAPSED_NS=%llu MAX_POLL_NS=%llu\n",
   attempt, phase ? phase : "probe", READ_ONCE(a->fault),
   f.attempt, f.phase ? f.phase : "none", f.operation ? f.operation : "none",
@@ -295,6 +333,9 @@ static ssize_t audio_diagnostics_show(struct device *d,
   v.amp_on, v.mode == AUDIO_ACTIVE_PCM ? PD10_AUDIO_RATE : 0, v.buffer_bytes,
   v.top, v.dac0, v.dac1, v.conn1, v.conn2, v.src2, v.src2_gain, v.sdm_gain, v.top_control,
   v.base, v.cur, v.end, v.sc_clk, v.larb,
+  v.mode != AUDIO_ACTIVE_PCM ? "NONE" : audio_sram_variant(v.variant) ? "SYSRAM" : "DRAM",
+  v.mode != AUDIO_ACTIVE_PCM ? "NONE" : audio_irq_variant(v.variant) ? "IRQ1" : "POLL",
+  v.irq_count, v.irq_status, v.irq_failed, v.mode == AUDIO_ACTIVE_PCM ? 4U : 0U,
   v.polls, v.moving_polls, v.invalid_polls, v.late_polls, v.cursor_gaps, v.xruns,
   (unsigned long long)v.observed_bytes,
   (unsigned long long)(v.last_ns - v.first_ns),
@@ -493,11 +534,21 @@ static int dac0_enable_afe(struct audio *a)
                      DAC0, DL1_ENABLE, BIT(0), observed);
  return 0;
 }
+#include "pd10-audio-transport.h"
 static void stop_locked(struct audio *a)
 {
  /* Take the final powered snapshot before STOP/rollback clears the route.
   * Repeated STOP and idle status reads must not replace it with idle state. */
  if (a->running) audio_active_refresh(a);
+ if (a->irq_configured) {
+  writel(readl(a->afe + IRQ_CON) & ~IRQ1_ON, a->afe + IRQ_CON);
+  readl(a->afe + IRQ_CON);
+  if (a->irq_line_enabled) {
+   a->irq_line_enabled = false;
+   disable_irq_nosync(a->irq);
+  }
+  writel(IRQ1_ON, a->afe + IRQ_CLEAR);
+ }
  dac0_set_engine(a, 0);
  readl(a->afe + DAC0);
  a->running = false;
@@ -508,6 +559,11 @@ static int verify_stop(struct audio *a)
  u32 next, dac;
  msleep(25);
  dac = readl(a->afe + DAC0); next = readl(a->afe + DL1_CUR);
+ if (a->irq_configured && (readl(a->afe + IRQ_CON) & IRQ1_ON)) {
+  WRITE_ONCE(a->fault, true);
+  return audio_error(a, "irq-stop-verification", -EIO, BANK_AFE,
+                     IRQ_CON, IRQ1_ON, 0, readl(a->afe + IRQ_CON));
+ }
  if ((dac & DL1_ENABLE) || cur != next) {
   WRITE_ONCE(a->fault, true);
   dev_err(a->dev, "DL1 stop not confirmed: DMA quarantined\n");
@@ -528,6 +584,7 @@ static void close_path(struct audio *a)
  spin_lock_irqsave(&a->lock, flags);
  stop_locked(a);
  spin_unlock_irqrestore(&a->lock, flags);
+ audio_irq_disarm(a);
  cancel_delayed_work_sync(&a->poll);
  cancel_work_sync(&a->amp_stop_work);
  audio_phase(a, "stop-amplifier");
@@ -546,6 +603,7 @@ static void close_path(struct audio *a)
  }
  audio_phase(a, "verify-dma-stop");
  if (verify_stop(a)) return; /* Keep buffer, addresses and mappings. */
+ audio_irq_restore(a);
  audio_phase(a, "restore-profile");
  if (a->source_path && a->profile_on) {
   /* PCM and the internal tone own different subsets of the source
@@ -571,6 +629,7 @@ static void close_path(struct audio *a)
   readl(a->afe + DAC1);
   a->saved = false;
  }
+ audio_sram_release(a);
  a->source_path = false;
  /* Keep the shared ABB source enabled: modem/RTC may share this clock. */
  audio_phase(a, READ_ONCE(a->fault) ? "fault-latched" : "idle");
@@ -627,13 +686,26 @@ static void poll_pcm(struct work_struct *work)
  u32 cur, pos, delta = 0, period;
  u64 now, ring_ns, interval;
  bool elapsed = false, xrun = false, invalid, late = false, cursor_gap = false;
+ bool irq_timeout = false;
+ dma_addr_t ring = audio_ring_addr(a);
  spin_lock_irqsave(&a->lock, flags);
  s = a->stream;
  if (!s || !a->running) goto out;
  now = ktime_get_ns();
  interval = now - a->last_poll_ns;
  cur = readl(a->afe + DL1_CUR);
- invalid = cur < a->dma || cur - a->dma >= a->bytes;
+ invalid = cur < ring || cur - ring >= a->bytes;
+ if (audio_irq_variant(a->pcm_variant) && (a->irq_failed ||
+     a->irq_count == a->irq_seen)) {
+  u64 limit = div_u64((u64)a->bytes * NSEC_PER_SEC, PD10_AUDIO_RATE * 4U);
+  if (a->irq_failed || interval >= limit) {
+   irq_timeout = xrun = true;
+   goto next;
+  }
+  schedule_delayed_work(&a->poll, 1);
+  goto out;
+ }
+ if (audio_irq_variant(a->pcm_variant)) a->irq_seen = a->irq_count;
  ring_ns = div_u64((u64)a->bytes * NSEC_PER_SEC, PD10_AUDIO_RATE * 4U);
  /* CUR is modulo the ring. Once a full ring could have elapsed, the
   * number of wraps is unknowable: report XRUN instead of invented time. */
@@ -657,7 +729,7 @@ static void poll_pcm(struct work_struct *work)
   goto next;
  }
  a->last_cursor_ns = now;
- pos = (cur - a->dma) & ~3U;
+ pos = (cur - ring) & ~3U;
  delta = (pos + a->bytes - a->last) % a->bytes;
  a->last = pos;
  if (delta) {
@@ -680,8 +752,8 @@ out:
  /* ALSA stream locks must never be acquired while a->lock is held. */
  if (xrun) {
   audio_phase(a, "pcm-dma-progress");
-  audio_error(a, cursor_gap ? "cursor-gap-xrun" : "cursor-or-poll-xrun", -EPIPE, BANK_AFE,
-              DL1_CUR, ~0U, lower_32_bits(a->dma), readl(a->afe + DL1_CUR));
+  audio_error(a, irq_timeout ? "irq-watchdog-xrun" : cursor_gap ? "cursor-gap-xrun" : "cursor-or-poll-xrun", -EPIPE, BANK_AFE,
+              DL1_CUR, ~0U, lower_32_bits(ring), readl(a->afe + DL1_CUR));
   snd_pcm_stop_xrun(s);
   schedule_work(&a->amp_stop_work);
   dev_err(a->dev, "DL1 cursor stalled, invalid or polled too late; stopped\n");
@@ -735,6 +807,7 @@ static int pcm_sync_stop(struct snd_pcm_substream *s)
 {
  struct audio *a = snd_pcm_substream_chip(s);
  /* ALSA invokes this outside the stream spinlock before prepare/hw_free. */
+ audio_irq_disarm(a);
  cancel_delayed_work_sync(&a->poll);
  cancel_work_sync(&a->amp_stop_work);
  audio_phase(a, "pcm-sync-stop-amplifier");
@@ -769,6 +842,13 @@ static int pcm_prepare(struct snd_pcm_substream *s)
  if (!pcm_route_ready()) { rc = -EOPNOTSUPP; goto out; }
  if (READ_ONCE(a->fault) || !s->runtime->dma_bytes ||
      s->runtime->dma_bytes > MAX_BYTES) { rc = -EIO; goto out; }
+ if (a->pcm_variant >= PCM_SRAM_DEVICE &&
+     (s->runtime->channels != 2 || s->runtime->rate != PD10_AUDIO_RATE ||
+      frames_to_bytes(s->runtime, 1) != 4 || !s->runtime->period_size ||
+      (frames_to_bytes(s->runtime, s->runtime->period_size) & 31) ||
+      frames_to_bytes(s->runtime, s->runtime->buffer_size) != s->runtime->dma_bytes)) {
+  rc = -EINVAL; goto out;
+ }
  rc = begin_path(a);
  if (rc) goto fail;
 #if PD10_AUDIO_PROFILE_SOURCE
@@ -779,7 +859,7 @@ static int pcm_prepare(struct snd_pcm_substream *s)
  if (!rc) {
   audio_phase(a, "prepare-pcm-route");
   rc = apply_steps(a, pd10_source_pcm, ARRAY_SIZE(pd10_source_pcm));
-  if (!rc && a->pcm_variant == PCM_DEFAULT_DEVICE)
+  if (!rc && (a->pcm_variant == PCM_DEFAULT_DEVICE || a->pcm_variant >= PCM_SRAM_DEVICE))
    rc = apply_steps(a, pd10_source_pcm_src2, ARRAY_SIZE(pd10_source_pcm_src2));
  }
 #else
@@ -801,17 +881,21 @@ static int pcm_prepare(struct snd_pcm_substream *s)
  a->last = a->carry = a->stagnant = 0;
  memset(a->dma_area, 0, a->bytes);
  dma_wmb();
+ if (audio_sram_variant(a->pcm_variant)) {
+  rc = audio_sram_prepare(a);
+  if (rc) goto fail;
+ }
  audio_phase(a, "prepare-dma-buffer");
- writel(lower_32_bits(a->dma), a->afe + DL1_BASE);
- writel(lower_32_bits(a->dma) + a->bytes - 1, a->afe + DL1_END);
- if (readl(a->afe + DL1_BASE) != lower_32_bits(a->dma)) {
+ writel(lower_32_bits(audio_ring_addr(a)), a->afe + DL1_BASE);
+ writel(lower_32_bits(audio_ring_addr(a)) + a->bytes - 1, a->afe + DL1_END);
+ if (readl(a->afe + DL1_BASE) != lower_32_bits(audio_ring_addr(a))) {
   rc = audio_error(a, "dma-base-readback", -EIO, BANK_AFE,
-                   DL1_BASE, ~0U, lower_32_bits(a->dma), readl(a->afe + DL1_BASE));
+                   DL1_BASE, ~0U, lower_32_bits(audio_ring_addr(a)), readl(a->afe + DL1_BASE));
   goto fail;
  }
- if (readl(a->afe + DL1_END) != lower_32_bits(a->dma) + a->bytes - 1) {
+ if (readl(a->afe + DL1_END) != lower_32_bits(audio_ring_addr(a)) + a->bytes - 1) {
   rc = audio_error(a, "dma-end-readback", -EIO, BANK_AFE, DL1_END, ~0U,
-                   lower_32_bits(a->dma) + a->bytes - 1, readl(a->afe + DL1_END));
+                   lower_32_bits(audio_ring_addr(a)) + a->bytes - 1, readl(a->afe + DL1_END));
   goto fail;
  }
  /* Stabilize the AFE with DL1 still disabled and the amplifier muted.
@@ -831,6 +915,11 @@ static int pcm_prepare(struct snd_pcm_substream *s)
   if (rc) goto fail;
  }
 #endif
+ if (audio_irq_variant(a->pcm_variant)) {
+  audio_phase(a, "prepare-irq1");
+  rc = audio_irq_prepare(a, s);
+  if (rc || READ_ONCE(a->irq_failed)) { if (!rc) rc = -EIO; goto fail; }
+ }
  udelay(150);
  audio_phase(a, "prepare-amplifier");
  rc = amp_on(a);
@@ -855,6 +944,13 @@ static int pcm_trigger(struct snd_pcm_substream *s, int cmd)
   if (READ_ONCE(a->fault) || !a->profile_on || !READ_ONCE(a->amp_on)) {
    rc = -EIO; break;
   }
+  if (audio_irq_variant(a->pcm_variant) &&
+      (!a->irq_configured || !a->irq_line_enabled || a->irq_failed)) {
+   rc = -EIO;
+   stop_locked(a);
+   schedule_work(&a->amp_stop_work);
+   break;
+  }
   a->last = a->carry = a->stagnant = 0;
   dma_wmb();
   dac0_set_engine(a, DL1_ENABLE);
@@ -865,6 +961,16 @@ static int pcm_trigger(struct snd_pcm_substream *s, int cmd)
    stop_locked(a);
    schedule_work(&a->amp_stop_work);
    break;
+  }
+  if (a->irq_configured) {
+   writel(readl(a->afe + IRQ_CON) | IRQ1_ON, a->afe + IRQ_CON);
+   if (!(readl(a->afe + IRQ_CON) & IRQ1_ON)) {
+    rc = audio_error(a, "irq-start-readback", -EIO, BANK_AFE,
+                     IRQ_CON, IRQ1_ON, IRQ1_ON, readl(a->afe + IRQ_CON));
+    stop_locked(a);
+    schedule_work(&a->amp_stop_work);
+    break;
+   }
   }
   a->last_poll_ns = a->last_cursor_ns = a->last_move_ns = ktime_get_ns();
   a->running = true;
@@ -887,13 +993,20 @@ static snd_pcm_uframes_t pcm_pointer(struct snd_pcm_substream *s)
  struct audio *a = snd_pcm_substream_chip(s);
  u32 cur = readl(a->afe + DL1_CUR);
  if (READ_ONCE(a->fault)) return SNDRV_PCM_POS_XRUN;
- if (cur < a->dma || cur - a->dma >= a->bytes) return 0;
- return bytes_to_frames(s->runtime, (cur - a->dma) & ~3U);
+ if (cur < audio_ring_addr(a) || cur - audio_ring_addr(a) >= a->bytes) return 0;
+ return bytes_to_frames(s->runtime, (cur - audio_ring_addr(a)) & ~3U);
 }
 static const struct snd_pcm_ops ops = {
  .open = pcm_open, .close = pcm_close, .hw_params = pcm_hw_params,
  .hw_free = pcm_hw_free, .prepare = pcm_prepare, .trigger = pcm_trigger,
  .sync_stop = pcm_sync_stop, .pointer = pcm_pointer,
+};
+static const struct snd_pcm_ops sram_ops = {
+ .open = pcm_open, .close = pcm_close, .hw_params = pcm_hw_params,
+ .hw_free = pcm_hw_free, .prepare = pcm_prepare, .trigger = pcm_trigger,
+ .sync_stop = pcm_sync_stop, .pointer = pcm_pointer,
+ .copy_user = sram_copy_user, .copy_kernel = sram_copy_kernel,
+ .fill_silence = sram_fill_silence,
 };
 static int volume_info(struct snd_kcontrol *k, struct snd_ctl_elem_info *i)
 {
@@ -1062,7 +1175,24 @@ static int probe_inner(struct platform_device *pdev)
  rc = devm_add_action_or_reset(d, release_i2c, a->i2c);
  if (rc) return rc;
  a->nclk = devm_clk_bulk_get_all(d, &a->clks);
- if (a->nclk != 3) return a->nclk < 0 ? a->nclk : -EINVAL;
+ if (a->nclk != 3 && a->nclk != 5) return a->nclk < 0 ? a->nclk : -EINVAL;
+ if (a->nclk == 5 && PD10_AUDIO_PROFILE_SOURCE && PD10_AUDIO_SOURCE_PCM_READY) {
+  a->sram = devm_platform_ioremap_resource(pdev, 1);
+  if (IS_ERR(a->sram)) a->sram = NULL;
+  a->smi_switch = devm_ioremap(d, 0xc0008030, 4);
+  a->sram_clks = a->clks + 3;
+  a->irq_pol = devm_platform_ioremap_resource(pdev, 2);
+  if (IS_ERR(a->irq_pol)) a->irq_pol = NULL;
+  a->irq = platform_get_irq_optional(pdev, 0);
+  if (a->irq == -EPROBE_DEFER) return -EPROBE_DEFER;
+  if (a->irq > 0 && a->irq_pol) {
+   rc = devm_request_irq(d, a->irq, audio_irq_handler, IRQF_NO_AUTOEN,
+                         "pd10-afe-irq1", a);
+   if (rc) { dev_warn(d, "AFE IRQ unavailable: %d\n", rc); a->irq = 0; }
+  } else a->irq = 0;
+ }
+ /* Preserve v32.14's three-clock startup; GDC clocks are test-only. */
+ a->nclk = 3;
  rc = clk_bulk_prepare_enable(a->nclk, a->clks);
  if (rc) return rc;
  if (readl(a->larb) & BIT(2)) { rc = -EIO; goto disable_clocks; }
@@ -1094,6 +1224,24 @@ static int probe_inner(struct platform_device *pdev)
   if (rc) goto free_dma;
   pcm->private_data = a;
   snd_pcm_set_ops(pcm, SNDRV_PCM_STREAM_PLAYBACK, &ops);
+  if (a->sram && a->smi_switch && a->sram_clks) {
+   rc = snd_pcm_new(card, "DL1 SYSRAM poll", PCM_SRAM_DEVICE, 1, 0, &pcm);
+   if (rc) goto free_dma;
+   pcm->private_data = a;
+   snd_pcm_set_ops(pcm, SNDRV_PCM_STREAM_PLAYBACK, &sram_ops);
+  }
+  if (a->irq > 0) {
+   rc = snd_pcm_new(card, "DL1 DRAM IRQ1", PCM_DRAM_IRQ_DEVICE, 1, 0, &pcm);
+   if (rc) goto free_dma;
+   pcm->private_data = a;
+   snd_pcm_set_ops(pcm, SNDRV_PCM_STREAM_PLAYBACK, &ops);
+   if (a->sram && a->smi_switch && a->sram_clks) {
+    rc = snd_pcm_new(card, "DL1 SYSRAM IRQ1", PCM_SRAM_IRQ_DEVICE, 1, 0, &pcm);
+    if (rc) goto free_dma;
+    pcm->private_data = a;
+    snd_pcm_set_ops(pcm, SNDRV_PCM_STREAM_PLAYBACK, &sram_ops);
+   }
+  }
 #endif
  }
  for (i = 0; i < ARRAY_SIZE(controls); i++) {

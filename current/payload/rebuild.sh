@@ -51,7 +51,7 @@ dtsflags=(); [[ "$usb_speed" != high ]] || dtsflags+=(-DPD10_USB_HIGH_SPEED=1)
 [[ ${PD10_WDT_ENABLE:-0} == 0 || ${PD10_WDT_ENABLE:-0} == 1 ]]
 [[ ${PD10_WDT_ENABLE:-0} == 0 ]] || dtsflags+=(-DPD10_WDT_ENABLE=1)
 if [[ ${PD10_WMT_BT_TEST:-0} == 1 && ${PD10_WMT_UART:-0} != 1 ]]; then echo 'BT HCI test requires WMT UART' >&2; exit 2; fi
-for opt in PD10_MSDC_DMA PD10_BMA_ACTIVE PD10_WMT_UART PD10_EMMC_WIDE PD10_WMT_BT_TEST PD10_EMMC_DMA PD10_BT_ENABLE; do
+for opt in PD10_MSDC_DMA PD10_BMA_ACTIVE PD10_WMT_UART PD10_EMMC_WIDE PD10_WMT_BT_TEST PD10_EMMC_DMA PD10_BT_ENABLE PD10_SGX_PROBE; do
  value=${!opt:-0}; [[ "$value" == 0 || "$value" == 1 ]]
  [[ "$value" == 0 ]] || dtsflags+=("-D$opt=1")
 done
@@ -215,7 +215,7 @@ if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then
   printf 'ARM_ACTIVE_PCM_BRANCH=NOT_IMPLEMENTED\nARM_GATE_SCOPE=ALSA_CONTROL_AND_TONE_ONLY\n' >> "$audio_build_report"
   echo 'SOURCE_PCM_READY=0: this artifact has no active PCM endpoint; the ARM gate validates compilation of controls and the test path, not normal PCM playback.' >> "$audio_build_report"
  fi
- (cd "$p/module"; sha256sum pd10-audio-native.c pd10-audio-native.ko pd10-audio-profile.h) >> "$audio_build_report"
+ (cd "$p/module"; sha256sum pd10-audio-native.c pd10-audio-native.ko pd10-audio-profile.h pd10-audio-transport.h) >> "$audio_build_report"
  (cd "$p"; sha256sum native/pd10-audio-control.c pd10-audio-control) >> "$audio_build_report"
  if [[ "$audio_profile_kind" == SOURCE_DERIVED_UNVERIFIED ]]; then
   arm-linux-gnueabihf-readelf -p .modinfo "$p/module/pd10-audio-native.ko" | grep -Fq 'audio_profile=SOURCE_DERIVED_UNVERIFIED'
@@ -233,7 +233,7 @@ p=Path(sys.argv[1]);fw=(p/'stock-firmware/WIFI_RAM_CODE').read_bytes()
 assert fw in (p/'module/pd10-mt6620-hif.ko').read_bytes(), 'Original firmware missing from ARM module'
 print('PASS: exact recovered firmware embedded in built ARM module')
 PY_CHECK
-for mod in pd10-msdc-pio pd10-audio-native clk-mt6575-pd10 pd10-extra-mmc pd10-camera-id pd10-audio-diag pd10-watchdog pd10-auxadc pd10-keypad pd10-gt827 i2c-mt6575-pd10 pd10-aux-i2c pd10-mt6620-hif; do
+for mod in pd10-msdc-pio pd10-audio-native clk-mt6575-pd10 pd10-extra-mmc pd10-camera-id pd10-audio-diag pd10-watchdog pd10-auxadc pd10-keypad pd10-gt827 i2c-mt6575-pd10 pd10-aux-i2c pd10-mt6620-hif pd10-sgx-probe; do
  test -s "$p/module/$mod.ko"
  arm-linux-gnueabihf-readelf -h "$p/module/$mod.ko" | grep -Eq 'Machine:.*ARM'
 done
@@ -256,6 +256,8 @@ for property in wmt-uart wmt-before-sdio wmt-uart-clock; do
  count=$(grep -c "yecon,$property;" "$p/unified.compiled.dts" || :)
  [[ "$count" == "${PD10_WMT_UART:-0}" ]]
 done
+count=$(grep -c 'yecon,pd10-sgx-probe' "$p/unified.compiled.dts" || :)
+[[ "$count" == "${PD10_SGX_PROBE:-0}" ]]
 python3 "$p/verify-usb-dt.py" "$p/unified.compiled.dts" "$usb_speed"
 # Build the full runtime once, using precisely the previous manifest and
 # Linux's own newc generator. Keep it outside the boot image.

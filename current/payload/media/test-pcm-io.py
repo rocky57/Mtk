@@ -201,6 +201,17 @@ static void check_sine(unsigned seconds,unsigned frequency)
 #ifndef TEST_PCM_DIVISOR
 #define TEST_PCM_DIVISOR 1
 #endif
+static unsigned matrix_calls,matrix_stages,matrix_bad_device,matrix_cancel_device;
+static void test_matrix_stage(unsigned device,unsigned hz){
+ assert(device==pcm_test_variant && (hz==440||hz==1000));matrix_stages++;
+}
+static int test_matrix_tone(unsigned seconds,int ramp,unsigned channels,unsigned hz){
+ assert(seconds==3 && !ramp && channels==3 && (hz==440||hz==1000));
+ matrix_calls++;
+ if(pcm_test_variant==matrix_cancel_device)return 130;
+ if(pcm_test_variant==matrix_bad_device)return 4;
+ return 0;
+}
 int main(int argc,char **argv)
 {
  assert(argc==2);unsigned char data[4096]={0};struct pcm_sink sink;
@@ -351,14 +362,23 @@ int main(int argc,char **argv)
  reset();assert(tone_channels(3,0,0)==2 && !opens);
  assert(tone_channels(3,0,4)==2 && !opens);
  pass("left/right tests last three seconds, silence the other channel and reject invalid masks before PCM");
- for(unsigned variant=1;variant<=2;variant++){
+ for(unsigned variant=1;variant<=5;variant++){
   reset();capture_tone=1;pcm_test_variant=variant;
-  expected_pcm_path=variant==1?"/dev/snd/pcmC0D1p":"/dev/snd/pcmC0D2p";
+  static const char *paths[]={"/dev/snd/pcmC0D0p","/dev/snd/pcmC0D1p","/dev/snd/pcmC0D2p","/dev/snd/pcmC0D3p","/dev/snd/pcmC0D4p","/dev/snd/pcmC0D5p"};
+  expected_pcm_path=paths[variant];
   assert(tone_channels(3,0,3)==0 && tone_frames==3*PD10_PCM_RATE);
   assert(tone_left_nonzero>0 && tone_right_nonzero>0 && tone_max<=7000);
  }
  pcm_test_variant=0;expected_pcm_path="/dev/snd/pcmC0D0p";
  pass("alternate PCM test streams select separate device nodes at bounded stereo level; default restored");
+ (void)matrix_publish_stage;
+ stopped=0;matrix_calls=matrix_stages=0;matrix_bad_device=matrix_cancel_device=99;
+ assert(audio_matrix(test_matrix_tone,test_matrix_stage)==0 && matrix_calls==8 && matrix_stages==8 && pcm_test_variant==0);
+ matrix_calls=matrix_stages=0;matrix_bad_device=3;
+ assert(audio_matrix(test_matrix_tone,test_matrix_stage)==4 && matrix_calls==7 && matrix_stages==7 && pcm_test_variant==0);
+ matrix_calls=matrix_stages=0;matrix_bad_device=99;matrix_cancel_device=3;
+ assert(audio_matrix(test_matrix_tone,test_matrix_stage)==130 && matrix_calls==3 && matrix_stages==3 && pcm_test_variant==0);
+ pass("matrix compares all four transports, skips failed setup, honors cancellation and restores D0");
 
  for(unsigned n=0;n<3;n++){
   const int errors[]={ENOENT,ENODEV,ENXIO};

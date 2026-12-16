@@ -69,7 +69,10 @@ static void pcm_transfer_failed(const char *source){
 static unsigned pcm_test_variant; /* process-local; normal MP3 and alarm use D0 */
 static int pcm(long rate,int channels){
  pcm_setup_stage="OPEN";
- const char *device=pcm_test_variant==1?"/dev/snd/pcmC0D1p":pcm_test_variant==2?"/dev/snd/pcmC0D2p":"/dev/snd/pcmC0D0p";
+ static const char *const devices[]={"/dev/snd/pcmC0D0p","/dev/snd/pcmC0D1p","/dev/snd/pcmC0D2p",
+  "/dev/snd/pcmC0D3p","/dev/snd/pcmC0D4p","/dev/snd/pcmC0D5p"};
+ if(pcm_test_variant>=sizeof devices/sizeof devices[0]){errno=EINVAL;return -1;}
+ const char *device=devices[pcm_test_variant];
  int f=open(device,O_RDWR|O_CLOEXEC|O_NOFOLLOW);if(f<0)return -1;
  struct snd_pcm_hw_params p={0};
  for(size_t n=0;n<sizeof(p.masks)/sizeof(p.masks[0]);n++)memset(&p.masks[n],255,sizeof(p.masks[n]));
@@ -262,6 +265,48 @@ static int alarm_mp3(const char *path){
  }
  return 130;
 }
+/* Every stage uses the existing exclusive PCM lock and alarm preemption.
+ * A successful software transfer never means that sound was heard. */
+static void matrix_publish_stage(unsigned device,unsigned hz)
+{
+ char tmp[]="/run/pd10/.audio-matrix-XXXXXX";
+ int fd=mkstemp(tmp);
+ if(fd<0)return;
+ FILE *f=fdopen(fd,"w");
+ if(!f){close(fd);unlink(tmp);return;}
+ int ok=fprintf(f,"D%u %s %s / %u Hz (3 s)\n",device,
+        device==3||device==5?"SYSRAM":"DRAM",device>=4?"IRQ1":"POLL",hz)>0;
+ if(fclose(f)!=0)ok=0;
+ if(ok)rename(tmp,"/run/pd10/audio-matrix-stage.txt");
+ unlink(tmp);
+}
+static int audio_matrix(int (*run)(unsigned,int,unsigned,unsigned),
+                        void (*stage)(unsigned,unsigned))
+{
+ const unsigned devices[]={0,3,4,5}, frequencies[]={440,1000};
+ unsigned pass=0,fail=0,skip=0;
+ int first=0;
+ for(unsigned i=0;i<sizeof devices/sizeof devices[0];i++){
+  pcm_test_variant=devices[i];
+  for(unsigned j=0;j<sizeof frequencies/sizeof frequencies[0];j++){
+   if(stopped){first=130;goto done;}
+   stage(devices[i],frequencies[j]);
+   fprintf(stderr,"MATRIX_BEGIN DEVICE=D%u FREQUENCY=%u FORMAT=S16_LE CHANNELS=2\n",devices[i],frequencies[j]);
+   int rc=run(3,0,3,frequencies[j]);
+   fprintf(stderr,"MATRIX_RESULT DEVICE=D%u FREQUENCY=%u RC=%d AUDIBILITY=UNVERIFIED\n",devices[i],frequencies[j],rc);
+   if(!rc){pass++;continue;}
+   fail++;if(!first)first=rc;
+   if(rc==130||rc==75||stopped){first=stopped?130:rc;goto done;}
+   /* Missing node/route: do not repeat an identical failed prepare. */
+   if(j==0){skip++;break;}
+  }
+ }
+done:
+ pcm_test_variant=0;
+ fprintf(stderr,"MATRIX_SUMMARY PASS=%u FAIL=%u SKIP=%u AUDIBILITY=UNVERIFIED\n",pass,fail,skip);
+ return first;
+}
+
 int main(int argc,char **argv){struct sigaction sa={.sa_handler=stop};sigemptyset(&sa.sa_mask);sigaction(SIGTERM,&sa,NULL);sigaction(SIGINT,&sa,NULL);
  if(argc==4&&!strcmp(argv[1],"jpeg"))return jpg(argv[2],argv[3]);
  if(argc==4&&!strcmp(argv[1],"photo"))return photo_decode(argv[2],argv[3]);
@@ -276,15 +321,22 @@ int main(int argc,char **argv){struct sigaction sa={.sa_handler=stop};sigemptyse
  int settled_cmd=argc==2&&!strcmp(argv[1],"test-tone-src2-settled");
  int high_cmd=argc==2&&!strcmp(argv[1],"test-tone-1000");
  int silence_cmd=argc==2&&!strcmp(argv[1],"test-silence");
- int test_cmd=argc==2&&(!strcmp(argv[1],"test-tone")||left_cmd||right_cmd||late_cmd||settled_cmd||high_cmd||silence_cmd);
- int play_cmd=argc==3&&!strcmp(argv[1],"mp3-play");
- if(alarm_cmd||test_cmd||play_cmd){
+ int matrix_cmd=argc==2&&!strcmp(argv[1],"test-tone-matrix");
+ int transport=argc==2&&!strcmp(argv[1],"test-tone-sysram")?3:
+  argc==2&&!strcmp(argv[1],"test-tone-dram-irq")?4:
+  argc==2&&!strcmp(argv[1],"test-tone-sysram-irq")?5:0;
+ int test_cmd=argc==2&&(!strcmp(argv[1],"test-tone")||left_cmd||right_cmd||late_cmd||settled_cmd||high_cmd||silence_cmd||transport);
+ int mp3_transport=argc==3&&!strcmp(argv[1],"mp3-play-sysram")?3:
+  argc==3&&!strcmp(argv[1],"mp3-play-dram-irq")?4:
+  argc==3&&!strcmp(argv[1],"mp3-play-sysram-irq")?5:0;
+ int play_cmd=argc==3&&(!strcmp(argv[1],"mp3-play")||mp3_transport);
+ if(alarm_cmd||test_cmd||play_cmd||matrix_cmd){
   pcm_preemptible=!alarm_cmd;
   int lockfd=pcm_owner_acquire("/run/pd10/pcm-owner.lock","/run/pd10/alarm-pcm-priority",alarm_cmd);
   if(lockfd<0)return 75;
-  pcm_test_variant=late_cmd?1U:settled_cmd?2U:0U;
+  pcm_test_variant=transport?(unsigned)transport:mp3_transport?(unsigned)mp3_transport:late_cmd?1U:settled_cmd?2U:0U;
   if(test_cmd)fprintf(stderr,"PCM_TEST_VARIANT=%u\n",pcm_test_variant);
-  int rc=alarm_mp3_cmd?alarm_mp3(argv[2]):alarm_cmd?tone(0,1):
+  int rc=matrix_cmd?audio_matrix(tone_signal,matrix_publish_stage):alarm_mp3_cmd?alarm_mp3(argv[2]):alarm_cmd?tone(0,1):
    test_cmd?tone_signal(3,0,left_cmd?1U:right_cmd?2U:3U,silence_cmd?0U:high_cmd?1000U:440U):play(argv[2],0);
   close(lockfd);return rc;
  }

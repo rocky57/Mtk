@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+import os, subprocess, tempfile
+from pathlib import Path
+
+P = Path(__file__).resolve().parent
+PAYLOAD = P.parent
+
+with tempfile.TemporaryDirectory() as d:
+    tmp = Path(d)
+    src = tmp / 'sgx_policy_test.c'
+    exe = tmp / 'sgx_policy_test'
+    src.write_text(r"""
+#include <assert.h>
+#include "pd10-sgx-policy.h"
+
+int main(void) {
+    /* Missing MMSYS2 mapping must skip MMIO. */
+    assert(pd10_sgx_mmio_gate(0, 0x4, 0x6) == PD10_SGX_SKIP_NO_MMSYS2);
+    /* Missing MMSYS2+0x400 bit 2 must skip MMIO. */
+    assert(pd10_sgx_mmio_gate(1, 0x0, 0x6) == PD10_SGX_SKIP_MFG_CTL_OFF);
+    assert(pd10_sgx_mmio_gate(1, 0xfffffffbU, 0x4) == PD10_SGX_SKIP_MFG_CTL_OFF);
+    /* Zero MFG_CORE_CK_SEL (bits [2:0] in +0x504) must skip MMIO to avoid AXI hang. */
+    assert(pd10_sgx_mmio_gate(1, 0x4, 0x0) == PD10_SGX_SKIP_CORE_CLK_OFF);
+    assert(pd10_sgx_mmio_gate(1, 0x4, 0xfffffff8U) == PD10_SGX_SKIP_CORE_CLK_OFF);
+    /* Active bit 2 and nonzero core clock selector (BSP 0x4 or 0x6) allow safe read. */
+    assert(pd10_sgx_mmio_gate(1, 0x4, 0x4) == PD10_SGX_MMIO_OK);
+    assert(pd10_sgx_mmio_gate(1, 0x4, 0x6) == PD10_SGX_MMIO_OK);
+    assert(pd10_sgx_mmio_gate(1, 0x00000007U, 0x1) == PD10_SGX_MMIO_OK);
+
+    /* Core ID/revision validity checks. */
+    assert(!pd10_sgx_id_valid(0x0, 0x00010100U));
+    assert(!pd10_sgx_id_valid(0xffffffffU, 0x00010100U));
+    assert(!pd10_sgx_id_valid(0x01150000U, 0xffffffffU));
+    assert(pd10_sgx_id_valid(0x01120000U, 0x00010100U));
+    return 0;
+}
+""")
+    cc = os.environ.get('CC', 'cc')
+    subprocess.run([cc, '-std=c99', '-Wall', '-Wextra', '-Werror', '-I', str(P), str(src), '-o', str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
+
+    # Verify actual #ifdef PD10_SGX_PROBE preprocessing in unified.dts.
+    (tmp / 'pd10-home.dts').write_text('/* stub for isolated unified.dts cpp check */\n')
+    dts = PAYLOAD / 'unified.dts'
+    off = subprocess.check_output(
+        [cc, '-E', '-P', '-nostdinc', '-I', str(tmp), '-undef', '-D__DTS__', '-x', 'assembler-with-cpp', str(dts)],
+        text=True,
+    )
+    assert 'yecon,pd10-sgx-probe' not in off, 'SGX probe node leaked into default DT'
+    on = subprocess.check_output(
+        [cc, '-E', '-P', '-DPD10_SGX_PROBE=1', '-nostdinc', '-I', str(tmp), '-undef', '-D__DTS__', '-x', 'assembler-with-cpp', str(dts)],
+        text=True,
+    )
+    assert on.count('yecon,pd10-sgx-probe') == 1, 'SGX probe node missing when PD10_SGX_PROBE=1'
+    assert 'interrupts = <0 88 8>;' in on, 'Expected LEVEL_LOW (8) IRQ polarity for SGX531 SPI 88'
+    assert 'reg = <0xc2060000 0x10000>, <0xc20c0400 0x120>;' in on
+
+print('PASS: SGX531 MMIO clock/bridge gate policy and unified.dts opt-in preprocessing')

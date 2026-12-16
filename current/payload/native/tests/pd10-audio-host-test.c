@@ -14,6 +14,9 @@ static void reset_host(void)
  assert(!host_spin_depth && !host_mutex_depth);
  host_release_managed();
  memset(host_afe,0,sizeof(host_afe));memset(host_abb,0,sizeof(host_abb));
+ memset(host_sram,0xa5,sizeof(host_sram));memset(host_pcm_transport,0,sizeof(host_pcm_transport));
+ host_transport=host_irq_enabled=host_copy_fault=host_irq_stuck=false;
+ host_smi_switch=host_irq_pol=0;host_irq_handler=NULL;host_irq_data=NULL;
  memset(host_pmic,0,sizeof(host_pmic));memset(host_dma,0xa5,sizeof(host_dma));
  memset(&test_device,0,sizeof(test_device));memset(&test_runtime,0,sizeof(test_runtime));
  memset(&test_stream,0,sizeof(test_stream));memset(&host_pcm,0,sizeof(host_pcm));memset(&host_pcm_late,0,sizeof(host_pcm_late));memset(&host_pcm_settled,0,sizeof(host_pcm_settled));
@@ -40,8 +43,8 @@ static struct audio *fixture(void)
 static int prepare_pcm_checked(void)
 {
  struct audio *a=test_stream.private_data;
- host_require_pcm_before_amp=true;host_expected_dma_base=(u32)a->dma;
- host_expected_dma_end=(u32)a->dma+test_runtime.dma_bytes-1;
+ host_require_pcm_before_amp=true;host_expected_dma_base=audio_sram_variant(test_stream.pcm->device)?AUDIO_SRAM_PA:(u32)a->dma;
+ host_expected_dma_end=host_expected_dma_base+test_runtime.dma_bytes-1;
  int rc=pcm_prepare(&test_stream);
  host_require_pcm_before_amp=false;return rc;
 }
@@ -161,7 +164,7 @@ static void test_start_stop(void)
 }
 static void tick_cursor(struct audio *a,u32 pos,unsigned long us)
 {
- host_advance_us(us);host_afe[DL1_CUR/4]=(u32)a->dma+pos;
+ host_advance_us(us);host_afe[DL1_CUR/4]=(u32)audio_ring_addr(a)+pos;
  host_run_work(&a->poll.work);
 }
 static void test_periods(void)
@@ -653,6 +656,85 @@ static void test_source_tone(void)
  puts("PASS: source tone readback fault prevents amplifier enable and unwinds the actual sequence");
 }
 #endif
+#if PD10_AUDIO_PROFILE_SOURCE && PD10_AUDIO_SOURCE_PCM_READY
+static struct audio *transport_fixture(unsigned int device)
+{
+ reset_host();host_transport=true;
+ assert(probe(&test_device)==0 && host_card && host_irq_handler);
+ struct audio *a=host_card->private_data;
+ test_stream.private_data=a;test_stream.pcm=&host_pcm_transport[device-3];
+ assert(test_stream.pcm->device==(int)device && host_clocks_enabled==1 && !host_irq_enabled);
+ struct snd_pcm_hw_params p={.bytes=8192};
+ assert(pcm_open(&test_stream)==0 && pcm_hw_params(&test_stream,&p)==0);
+ return a;
+}
+static void transport_cleanup(struct audio *a)
+{
+ assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_STOP)==0);
+ assert(pcm_sync_stop(&test_stream)==0);
+ assert(pcm_hw_free(&test_stream)==0);
+ assert(pcm_close(&test_stream)==0);
+ assert(!a->fault && !a->running && !a->amp_on && !a->sram_clocks_on);
+ assert(!host_irq_enabled && host_clocks_enabled==1);
+}
+static void test_transport(void)
+{
+ struct audio *a=transport_fixture(3);
+ assert(prepare_pcm_checked()==0);
+ assert(host_afe[DL1_BASE/4]==AUDIO_SRAM_PA && host_afe[DL1_END/4]==AUDIO_SRAM_PA+8191);
+ assert(host_clocks_enabled==2 && host_sram[2048]==0xa5a5a5a5U);
+ u32 sample=0x1234fedc;
+ assert(sram_copy_user(&test_stream,-1,0,&sample,4)==0 && host_sram[0]==sample);
+ assert(sram_copy_kernel(&test_stream,-1,8188,&sample,4)==0 && host_sram[2047]==sample);
+ assert(sram_copy_kernel(&test_stream,-1,8192,&sample,4)==-EINVAL);
+ assert(sram_copy_kernel(&test_stream,-1,2,&sample,4)==-EINVAL);
+ host_copy_fault=true;
+ assert(sram_copy_user(&test_stream,-1,4,&sample,4)==-EFAULT && host_sram[1]==0);
+ host_copy_fault=false;
+ assert(sram_fill_silence(&test_stream,-1,8188,4)==0 && host_sram[2047]==0);
+ assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
+ tick_cursor(a,2048,12000);assert(host_elapsed==1 && !host_xruns);
+ transport_cleanup(a);
+
+ a=transport_fixture(3);host_smi_switch=BIT(2);
+ assert(prepare_pcm_checked()==-EBUSY && !a->running && !a->amp_on);
+ assert(host_sram[0]==0xa5a5a5a5U && host_clocks_enabled==1);
+ assert(host_smi_switch==BIT(2));
+ assert(pcm_hw_free(&test_stream)==0 && pcm_close(&test_stream)==0);
+
+ for(unsigned int device=4;device<=5;device++) {
+  a=transport_fixture(device);host_irq_pol=BIT(6);
+  host_afe[IRQ_CON/4]=0x10000;host_afe[IRQ_CNT1/4]=1234;
+  assert(prepare_pcm_checked()==0 && host_irq_enabled);
+  assert(host_afe[IRQ_CNT1/4]==512 && !(host_afe[IRQ_CON/4]&IRQ1_ON));
+  assert(host_irq_pol==(BIT(6)|AUDIO_IRQ_POL_BIT));
+  assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
+  assert(host_afe[IRQ_CON/4]&IRQ1_ON);
+  tick_cursor(a,2048,5000);assert(host_elapsed==0 && !host_xruns);
+  host_afe[IRQ_STATUS/4]=IRQ1_ON|BIT(3);
+  assert(host_irq_handler(123,host_irq_data)==IRQ_HANDLED);
+  assert(host_afe[IRQ_STATUS/4]==BIT(3));
+  tick_cursor(a,2048,7000);assert(host_elapsed==1 && !host_xruns && a->irq_count==1);
+  host_irq_pol|=BIT(7);
+  transport_cleanup(a);
+  assert(host_irq_pol==(BIT(6)|BIT(7)));
+  assert(host_afe[IRQ_CON/4]==0x10000 && host_afe[IRQ_CNT1/4]==1234);
+ }
+ a=transport_fixture(4);assert(prepare_pcm_checked()==0);
+ assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
+ tick_cursor(a,2048,60000);assert(host_xruns==1 && !a->running && !host_irq_enabled);
+ assert(pcm_sync_stop(&test_stream)==0 && pcm_hw_free(&test_stream)==0 && pcm_close(&test_stream)==0);
+ a=transport_fixture(5);assert(prepare_pcm_checked()==0);
+ assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
+ host_irq_stuck=true;host_afe[IRQ_STATUS/4]=IRQ1_ON;
+ assert(host_irq_handler(123,host_irq_data)==IRQ_HANDLED && !host_irq_enabled);
+ tick_cursor(a,2048,10000);assert(host_xruns==1 && !a->running && a->irq_failed);
+ host_irq_stuck=false;
+ assert(pcm_sync_stop(&test_stream)==0 && pcm_hw_free(&test_stream)==0 && pcm_close(&test_stream)==0);
+ puts("PASS: SYSRAM ownership, guarded copy, DMA pointer, IRQ1 event, watchdog, storm mask, restoration");
+}
+#endif
+
 int main(void)
 {
  setvbuf(stdout,NULL,_IONBF,0);
@@ -661,7 +743,7 @@ int main(void)
 #if PD10_AUDIO_PROFILE_SOURCE
  test_source_tone();
 #if PD10_AUDIO_SOURCE_PCM_READY
- test_source_pcm();test_pd10_live_variants();
+ test_source_pcm();test_pd10_live_variants();test_transport();
 #endif
 #endif
 #if !PD10_AUDIO_PROFILE_SOURCE || PD10_AUDIO_SOURCE_PCM_READY
