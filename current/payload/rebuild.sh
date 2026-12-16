@@ -256,6 +256,8 @@ for property in wmt-uart wmt-before-sdio wmt-uart-clock; do
  count=$(grep -c "yecon,$property;" "$p/unified.compiled.dts" || :)
  [[ "$count" == "${PD10_WMT_UART:-0}" ]]
 done
+count=$(grep -c 'yecon,pd10-sgx-probe' "$p/unified.compiled.dts" || :)
+[[ "$count" == "${PD10_SGX_PROBE:-0}" ]]
 python3 "$p/verify-usb-dt.py" "$p/unified.compiled.dts" "$usb_speed"
 # Build the full runtime once, using precisely the previous manifest and
 # Linux's own newc generator. Keep it outside the boot image.

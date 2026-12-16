@@ -13,9 +13,9 @@ Dokument scala ustalenia z trzech źródeł:
 | --- | --- | --- |
 | Rdzeń GPU | **PowerVR SGX531** (rev 110 w `config_kernel.h`), ISA **USSE** (2 potoki) | Ta sama generacja ISA co SGX530/545 w `The1TrueJoe/powervr_sgx` |
 | Okno MMIO | `0xC2060000`, rozmiar `0x10000` (`MFG_AXI_BASE`) | Węzeł DT `gpu@c2060000` |
-| IRQ | Vendor `120` (`MT6575_MFG_THALIA_IRQ_ID`) | W GIC SPI = `120 - 32 = 88` (`<0 88 ...>`), wymaga weryfikacji polaryzacji |
-| Zegary MM2 | `g3d` (174), `mfg` (164), `mfg-half` (179), `gdc-share` (162), `gdc-half` (176) | Już zaimplementowane w `clk-mt6575-pd10.c` (`pd10_mm2_on`) |
-| Dodatkowe rejestry SoC | `MMSYS2_CONFG_BASE + 0x400` (bit 2), `+0x504` (`MFG_CORE_CK_SEL`), `+0x518` (idle); `MFG_APB_BASE` (GDC), `SYSRAM_MFG_SWITCH_BANK`, `SMI_LARB3_BASE + 0x70/0x74` | Sama brama zegara bez `MMSYS2+0x400` i GDC nie wystarcza pełnemu sterownikowi |
+| IRQ | Vendor `120` (`MT6575_MFG_THALIA_IRQ_ID`, `IRQF_TRIGGER_LOW` w `osfunc.c`) | W GIC za `&sysirq`: SPI `120 - 32 = 88`, polaryzacja `IRQ_TYPE_LEVEL_LOW` (`<0 88 8>`) |
+| Zegary MM2 | `g3d` (174), `mfg` (164), `mfg-half` (179), `gdc-share` (162), `gdc-half` (176) | Już zaimplementowane w `clk-mt6575-pd10.c` (`pd10_mm2_on`; `pd10_unprepare` zachowuje współdzielone bramki MM2) |
+| Dodatkowe rejestry SoC | `MMSYS2_CONFG_BASE + 0x400` (bit 2), `+0x504` (`MFG_CORE_CK_SEL`), `+0x518` (idle); `MFG_APB_BASE` (GDC), `SYSRAM_MFG_SWITCH_BANK`, `SMI_LARB3_BASE + 0x70/0x74` | Sama brama zegara bez `MMSYS2+0x400` i wybranego zegara w `+0x504` nie wystarcza; odczyt `0xC2060000` przy wyłączonym zegarze może zawiesić magistralę |
 | Przestrzeń BIF/MMU | **28-bit** (`SGX_FEATURE_ADDRESS_SPACE_SIZE = 28`), pojedynczy kontekst pamięci (1 `dir_list`, brak `MULTIPLE_MEM_CONTEXTS`) | Identyczne ograniczenie BIF jak w SGX530; wymaga mapy stert mieszczącej się w 256 MiB |
 | Rejestry SGX531 (`sgx531defs.h`) | `CLKGATECTL` `0x0000`, `CLKGATECTL2` `0x0004`, `CLKGATESTATUS` `0x0008`, `CORE_ID` `0x0020`, `CORE_REVISION` `0x0024`, `SOFT_RESET` `0x0080`, `EVENT_KICK2` `0x0AC0`, `BIF_CTRL` `0x0C00`, `BIF_INT_STAT` `0x0C04` | W przeciwieństwie do SGX530 ma `CLKGATECTL2` i `EVENT_KICK2` (wspólne z SGX545) |
 
@@ -29,9 +29,9 @@ Wszystkie etapy testowe uruchamiamy **wyłącznie z RAM (Recovery IMG)** i za fl
 * **Cel:** Uzyskać rzeczywiste dane z krzemu PD10 na kernelu 5.19 bez inicjowania kolejki 3D ani DMA.
 * **Zakres:**
   * Włączenie domeny `MM1 → MM2` i 5 zegarów SGX przez `clk-mt6575-pd10`.
-  * Odczyt `MMSYS2_CONFG` (`0x400`, `0x504`, `0x518`) oraz opcjonalne ustawienie bitu 2 w `0x400` (`yecon,sgx-mmsys2-enable`).
-  * Odczyt wyłącznie bezpiecznych rejestrów sprzed resetu (`CLKGATECTL`, `CLKGATECTL2`, `CLKGATESTATUS`, `CORE_ID`, `CORE_REVISION`, `SOFT_RESET`, `BIF_CTRL`, `BIF_INT_STAT`) oraz sprawdzenie mapowania IRQ SPI 88.
-  * Publikacja wyniku w `dmesg` i `/sys/bus/platform/devices/c2060000.gpu/sgx_info` (bez fakingu `GPU_3D`).
+  * Odczyt `MMSYS2_CONFG` (`0x400`, `0x504`, `0x518`) oraz opcjonalne ustawienie bitu 2 w `0x400` (`yecon,sgx-mmsys2-enable`), a potem sprawdzenie bramki bezpieczeństwa `pd10_sgx_mmio_gate()` (`+0x400` bit 2 i `+0x504[2:0] != 0`) przed dotknięciem `0xC2060000`.
+  * Odczyt wyłącznie bezpiecznych rejestrów sprzed resetu (`CLKGATECTL`, `CLKGATECTL2`, `CLKGATESTATUS`, `CORE_ID`, `CORE_REVISION`, `SOFT_RESET`, `BIF_CTRL`, `BIF_INT_STAT`) oraz sprawdzenie mapowania IRQ SPI 88 (`IRQ_TYPE_LEVEL_LOW`).
+  * Publikacja wyniku w `dmesg`, `/sys/bus/platform/devices/c2060000.gpu/sgx_info` oraz eksport `PD10-Logs/sgx-probe.txt` na kartę SD (bez fakingu `GPU_3D`).
 * **Kryterium zaliczenia:** Powtarzalny odczyt niezerowego `CORE_ID` i `CORE_REVISION` w kolejnych bootach Recovery.
 
 ### Etap 2 — Prąd, GDC/SYSRAM i przerwania (`MFG_APB` + `SYSIRQ`)

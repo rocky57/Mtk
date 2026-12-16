@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as td:
  try:prepare(w)
  except SystemExit:pass
  else:raise AssertionError('wrong base was accepted')
- print('PASS: unchanged base files, exact module and renderer paths, 17 modules, idempotent plan and invalid base rejection')
+ print('PASS: unchanged base files, exact module and renderer paths, 18 modules, idempotent plan and invalid base rejection')
  exe=w/'nano-home'
  subprocess.run(['cc','-DNANO_HOST_TEST','-DNANO_BUILD_EPOCH=1796860000','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation',str(p/'home/nano-home.c'),'-o',str(exe)],check=True)
  for arg in ('--touch-filter-test','--clock-cal-test','--keyboard-test'):
