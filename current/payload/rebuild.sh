@@ -215,7 +215,7 @@ if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then
   printf 'ARM_ACTIVE_PCM_BRANCH=NOT_IMPLEMENTED\nARM_GATE_SCOPE=ALSA_CONTROL_AND_TONE_ONLY\n' >> "$audio_build_report"
   echo 'SOURCE_PCM_READY=0: this artifact has no active PCM endpoint; the ARM gate validates compilation of controls and the test path, not normal PCM playback.' >> "$audio_build_report"
  fi
- (cd "$p/module"; sha256sum pd10-audio-native.c pd10-audio-native.ko pd10-audio-profile.h) >> "$audio_build_report"
+ (cd "$p/module"; sha256sum pd10-audio-native.c pd10-audio-native.ko pd10-audio-profile.h pd10-audio-transport.h) >> "$audio_build_report"
  (cd "$p"; sha256sum native/pd10-audio-control.c pd10-audio-control) >> "$audio_build_report"
  if [[ "$audio_profile_kind" == SOURCE_DERIVED_UNVERIFIED ]]; then
   arm-linux-gnueabihf-readelf -p .modinfo "$p/module/pd10-audio-native.ko" | grep -Fq 'audio_profile=SOURCE_DERIVED_UNVERIFIED'

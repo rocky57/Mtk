@@ -23,6 +23,9 @@ typedef int64_t s64;
 typedef uint64_t dma_addr_t;
 typedef unsigned long snd_pcm_uframes_t;
 typedef unsigned long ktime_t;
+typedef int irqreturn_t;
+#define IRQ_HANDLED 1
+#define IRQF_NO_AUTOEN 1U
 #define __iomem
 #define __user
 #define BIT(n) (1U << (n))
@@ -134,6 +137,9 @@ struct snd_pcm_ops {
  int (*trigger)(struct snd_pcm_substream *,int);
  int (*sync_stop)(struct snd_pcm_substream *);
  snd_pcm_uframes_t (*pointer)(struct snd_pcm_substream *);
+ int (*copy_user)(struct snd_pcm_substream *,int,unsigned long,void *,unsigned long);
+ int (*copy_kernel)(struct snd_pcm_substream *,int,unsigned long,void *,unsigned long);
+ int (*fill_silence)(struct snd_pcm_substream *,int,unsigned long,unsigned long);
 };
 struct snd_card {
  void *private_data;
@@ -214,6 +220,10 @@ static bool schedule_work(struct work_struct *w) {
 static bool schedule_delayed_work(struct delayed_work *w,unsigned long delay) {
  w->delay=delay;return schedule_work(&w->work);
 }
+static void *system_wq;
+static bool mod_delayed_work(void *q,struct delayed_work *w,unsigned long delay) {
+ return schedule_delayed_work(w,delay);
+}
 static bool cancel_work_sync(struct work_struct *w) {
  assert(!host_spin_depth);bool old=w->pending;w->pending=false;return old;
 }
@@ -232,6 +242,10 @@ static void host_run_work(struct work_struct *w) {
 }
 
 static u32 host_afe[1024],host_abb[1024],host_pll,host_larb;
+static u32 host_sram[0x7800/4],host_smi_switch,host_irq_pol;
+static bool host_transport,host_irq_enabled,host_copy_fault,host_irq_stuck;
+static irqreturn_t (*host_irq_handler)(int,void *);
+static void *host_irq_data;
 static void *host_bad_mmio;
 static u32 host_bad_mmio_mask;
 static unsigned long host_bad_mmio_at;
@@ -270,11 +284,19 @@ static void writel(u32 v,void *p) {
  }
  if(host_dac0_bit12 && p==&host_afe[0x010/4] && (v&BIT(0)))v|=BIT(12);
  *(u32 *)p=v;
+ if(p==&host_afe[0x3a8/4] && !host_irq_stuck)host_afe[0x3a4/4]&=~v;
  if(p==&host_afe[0x010/4] && !(old&BIT(0)) && (v&3U)==BIT(0)){
   host_afe_enable_seen=true;host_afe_enable_readback=false;host_afe_enable_ns=host_ns;
  }
 }
 static void dma_wmb(void) { }
+static void wmb(void) { }
+static void memset_io(void *p,int v,size_t n) { memset(p,v,n); }
+static void memcpy_toio(void *p,const void *q,size_t n) { memcpy(p,q,n); }
+static unsigned long copy_from_user(void *p,const void *q,unsigned long n) {
+ if(host_copy_fault)return n;
+ memcpy(p,q,n);return 0;
+}
 static void msleep(unsigned int ms) {
  assert(!host_spin_depth);host_advance_us(ms*1000);
  if(host_move_on_sleep)host_afe[0x44/4]+=4;
@@ -357,9 +379,9 @@ static struct snd_kcontrol *snd_ctl_new1(const struct snd_kcontrol_new *n,void *
 static int snd_ctl_add(struct snd_card *c,struct snd_kcontrol *k) { return 0; }
 
 static struct device_node host_node;
-static struct clk_bulk_data host_clks[3];
+static struct clk_bulk_data host_clks[5];
 static struct snd_card *host_card;
-static struct snd_pcm host_pcm, host_pcm_late, host_pcm_settled;
+static struct snd_pcm host_pcm, host_pcm_late, host_pcm_settled, host_pcm_transport[3];
 static unsigned char host_dma[16384];
 static dma_addr_t host_dma_addr=0x1800000;
 static int host_clocks_enabled,host_dma_allocated,host_dma_frees;
@@ -376,11 +398,24 @@ static int snd_devm_card_new(struct device *d,int idx,const char *id,void *owner
 }
 static int snd_card_free_on_error(struct device *d,int rc) { return rc; }
 static void snd_card_free(struct snd_card *c) { }
-static void *devm_platform_ioremap_resource(struct platform_device *p,int n) { assert(n==0);return host_afe; }
+static void *devm_platform_ioremap_resource(struct platform_device *p,int n) {
+ if(n==0)return host_afe;
+ if(host_transport && n==1)return host_sram;
+ if(host_transport && n==2)return &host_irq_pol;
+ return ERR_PTR(-ENODEV);
+}
+static int platform_get_irq_optional(struct platform_device *p,int n) { return host_transport?123:-ENXIO; }
+static int devm_request_irq(struct device *d,int irq,irqreturn_t (*handler)(int,void *),unsigned long flags,const char *name,void *data) {
+ assert(irq==123 && flags==IRQF_NO_AUTOEN && !host_irq_enabled);host_irq_handler=handler;host_irq_data=data;return 0;
+}
+static void enable_irq(int irq) { assert(irq==123 && !host_irq_enabled && !host_spin_depth);host_irq_enabled=true; }
+static void disable_irq_nosync(int irq) { assert(irq==123 && host_irq_enabled);host_irq_enabled=false; }
+static void synchronize_irq(int irq) { assert(irq==123 && !host_spin_depth && !host_irq_enabled); }
 static void *devm_ioremap(struct device *d,u64 addr,size_t n) {
  if(addr==0xd1140000)return host_abb;
  if(addr==0xc0006300)return &host_pll;
  if(addr==0xc20c1200)return &host_larb;
+ if(addr==0xc0008030 && host_transport)return &host_smi_switch;
  assert(!"unexpected MMIO resource");return NULL;
 }
 static struct device_node *of_parse_phandle(struct device_node *n,const char *name,int i) {
@@ -393,12 +428,12 @@ static int devm_add_action_or_reset(struct device *d,void (*fn)(void *),void *da
  assert(host_action_count<ARRAY_SIZE(host_actions));
  host_actions[host_action_count].fn=fn;host_actions[host_action_count++].data=data;return 0;
 }
-static int devm_clk_bulk_get_all(struct device *d,struct clk_bulk_data **c) { *c=host_clks;return 3; }
+static int devm_clk_bulk_get_all(struct device *d,struct clk_bulk_data **c) { *c=host_clks;return host_transport?5:3; }
 static int clk_bulk_prepare_enable(int n,struct clk_bulk_data *c) {
- assert(n==3 && c==host_clks && !host_spin_depth);host_clocks_enabled++;return 0;
+ assert(((n==3 && c==host_clks)||(host_transport && n==2 && c==host_clks+3)) && !host_spin_depth);host_clocks_enabled++;return 0;
 }
 static void clk_bulk_disable_unprepare(int n,struct clk_bulk_data *c) {
- assert(n==3 && c==host_clks && !host_spin_depth && host_clocks_enabled>0);host_clocks_enabled--;
+ assert(((n==3 && c==host_clks)||(host_transport && n==2 && c==host_clks+3)) && !host_spin_depth && host_clocks_enabled>0);host_clocks_enabled--;
 }
 static void *dma_alloc_coherent(struct device *d,size_t n,dma_addr_t *addr,int flags) {
  assert(n==sizeof(host_dma));if(host_fail_stage==HOST_FAIL_DMA)return NULL;
@@ -409,9 +444,9 @@ static void dma_free_coherent(struct device *d,size_t n,void *p,dma_addr_t addr)
  host_dma_allocated--;host_dma_frees++;
 }
 static int snd_pcm_new(struct snd_card *c,const char *name,int no,int play,int capt,struct snd_pcm **p) {
- assert(no>=0 && no<=2 && play==1 && capt==0);
+ assert(no>=0 && no<=5 && play==1 && capt==0);
  if(host_fail_stage==HOST_FAIL_PCM)return -ENOMEM;
- *p=no==0?&host_pcm:no==1?&host_pcm_late:&host_pcm_settled;(*p)->device=no;return 0;
+ *p=no==0?&host_pcm:no==1?&host_pcm_late:no==2?&host_pcm_settled:&host_pcm_transport[no-3];(*p)->device=no;return 0;
 }
 static void snd_pcm_set_ops(struct snd_pcm *p,int s,const struct snd_pcm_ops *ops) { p->ops=ops; }
 static int snd_card_register(struct snd_card *c) { return host_fail_stage==HOST_FAIL_REGISTER?-EIO:0; }
