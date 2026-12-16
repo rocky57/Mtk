@@ -20,11 +20,13 @@
 #define RADIO32K 180
 #define UART2 26
 #include "pd10-uart-rate.h"
+#include "pd10-audio-clocks.h"
 struct pd10_clock;
 struct pd10_gate { struct clk_hw hw; struct pd10_clock *c; unsigned int id; };
 struct pd10_clock {
  struct device *dev; void __iomem *peri, *wpll, *eco, *eco0, *eco3, *mm, *power, *power_status, *chip, *mdpll, *mm_mux, *rtc, *audpll, *top, *upll, *mm2, *power2, *mainpll;
  unsigned long sd_rate;
+ resource_size_t mm2_bytes;
  struct mutex rtc_lock;
  struct rtc_device *rtcdev;
  bool alarm_pending;
@@ -164,7 +166,21 @@ static int pd10_prepare(struct clk_hw *hw)
  if(g->id==RADIO32K)return pd10_radio_32k(c);
  if(g->id==UART2&&(!c->mainpll||!pd10_rate(hw,0)))return -EINVAL;
  if (g->id>=160) {
-  unsigned int bit=g->id-160; int ret=pd10_mm2_on(c); if(ret)return ret;
+  unsigned int bit=g->id-160; int ret;
+  if(g->id==PD10_AUDIO_CORE_ID && !pd10_audio_clock_has_resources(c->mm2,c->mm2_bytes)) {
+   dev_err(c->dev,"Audio requires MM2 clock/AXI resource of at least 0x104 bytes\n");
+   return -ENODEV;
+  }
+  ret=pd10_mm2_on(c); if(ret)return ret;
+  if(g->id==PD10_AUDIO_CORE_ID) {
+   ret=pd10_audio_clock_prepare(c->mm2,c->mm2_bytes);
+   if(ret) {
+    dev_err(c->dev,"MM2 audio clock preparation failed: %d CG=%08x MM2AXI=%08x\n",ret,readl(c->mm2),readl(c->mm2+PD10_AUDIO_MM2AXI_OFFSET));
+    return ret;
+   }
+   dev_info(c->dev,"MM2 audio CORE/F26M and WAY_EN ready: CG=%08x MM2AXI=%08x\n",readl(c->mm2),readl(c->mm2+PD10_AUDIO_MM2AXI_OFFSET));
+   return 0;
+  }
   writel(BIT(bit),c->mm2+8);
   if(readl_poll_timeout(c->mm2,v,!(v&BIT(bit)),10,10000))return -EIO;
   dev_info(c->dev,"MM2 gate %u open\n",g->id);return 0;
@@ -446,6 +462,7 @@ static const struct attribute_group pd10_clk_group={.attrs=pd10_clk_attrs};
 static int pd10_clk_probe(struct platform_device *pdev)
 {
  struct device *d=&pdev->dev; struct pd10_clock *c; int i,ret;
+ struct resource *mm2_resource;
  static const unsigned int ids[]={MSDC1,I2C2,3,71,72,101,132,135,136,28,9,160,177,163,162,164,174,176,179,MSDC0,MSDC3,29,178,RADIO32K,31,UART2};
  static const char * const names[]={"mt6575-pd10-msdc1","mt6575-pd10-i2c2","mt6575-pd10-pwm2","mt6575-pd10-larb1-emi","mt6575-pd10-larb0-emi","mt6575-pd10-lcd","mt6575-pd10-dpi","mt6575-pd10-larb1","mt6575-pd10-larb0","mt6575-pd10-i2c0","mt6575-pd10-usb0","mt6575-pd10-larb3-full","mt6575-pd10-larb3-half","mt6575-pd10-g2d","mt6575-pd10-gdc-share","mt6575-pd10-mfg","mt6575-pd10-g3d","mt6575-pd10-gdc-half","mt6575-pd10-mfg-half","mt6575-pd10-msdc0","mt6575-pd10-msdc3","mt6575-pd10-i2c1","mt6575-pd10-audio-core","mt6575-pd10-radio32k","mt6575-pd10-auxadc","mt6575-pd10-uart2"};
  if (!of_machine_is_compatible("yecon,pd10")) return -ENODEV;
@@ -470,7 +487,9 @@ static int pd10_clk_probe(struct platform_device *pdev)
   dev_info(d,"PD10 UART2 source %lu Hz (read-only bus PLL calculation)\n",pd10_uart_rate(readl(c->top),readl(c->top+4),readw(c->mainpll),readw(c->mainpll+4)));
  }
  /* These two ranges exist only in the experimental graphics variants. */
- if(platform_get_resource_byname(pdev,IORESOURCE_MEM,"mmsys2")) {
+ mm2_resource=platform_get_resource_byname(pdev,IORESOURCE_MEM,"mmsys2");
+ if(mm2_resource) {
+  c->mm2_bytes=resource_size(mm2_resource);
   c->mm2=devm_platform_ioremap_resource_byname(pdev,"mmsys2");if(IS_ERR(c->mm2))return PTR_ERR(c->mm2);
   c->power2=devm_platform_ioremap_resource_byname(pdev,"mm2-power");if(IS_ERR(c->power2))return PTR_ERR(c->power2);
  }

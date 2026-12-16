@@ -19,7 +19,7 @@ static void reset_host(void)
  memset(&test_stream,0,sizeof(test_stream));memset(&host_pcm,0,sizeof(host_pcm));memset(&host_pcm_late,0,sizeof(host_pcm_late));memset(&host_pcm_settled,0,sizeof(host_pcm_settled));
  host_pll=host_larb=0;host_bad_mmio=NULL;host_bad_mmio_mask=0;host_bad_mmio_at=0;host_move_on_sleep=false;
  host_tone_stop_stuck=false;host_delayed_mmio=NULL;host_delayed_value=0;host_delayed_until_ns=0;
- host_mmio_count=host_pmic_count=0;host_i2c_calls=0;host_i2c_fail_at=host_i2c_short_at=0;
+ host_mmio_count=host_pmic_count=host_abb_reads=0;host_i2c_calls=0;host_i2c_fail_at=host_i2c_short_at=0;
  host_i2c_fail_reg=host_i2c_bad_read_reg=-1;host_i2c_bad_read_after=0;
  host_clocks_enabled=host_dma_allocated=host_dma_frees=0;host_dma_addr=0x1800000;
  host_constraint_fail=0;host_fail_stage=HOST_FAIL_NONE;host_control_count=0;
@@ -156,7 +156,7 @@ static void test_start_stop(void)
 
  a=prepared();host_bad_mmio=&host_afe[DAC0/4];host_bad_mmio_mask=DL1_ENABLE;
  assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)<0 && !a->running);
- assert(!a->poll.work.pending);
+ assert(!a->poll.work.pending && a->active.mode==AUDIO_ACTIVE_NONE);
  puts("PASS: production atomic trigger, deferred amplifier stop, sync_stop/reprepare and failed START");
 }
 static void tick_cursor(struct audio *a,u32 pos,unsigned long us)
@@ -175,15 +175,55 @@ static void test_periods(void)
  assert(pcm_pointer(&test_stream)==256);
  for(int n=0;n<16 && a->running;n++)tick_cursor(a,1024,10000);
  assert(!a->running && host_xruns==1 && a->amp_stop_work.pending);
+ assert(a->active.xruns==1 && !a->active.late_polls && !a->active.invalid_polls && !a->active.cursor_gaps);
+ assert(a->active.moving_polls==3 && a->active.observed_bytes==9216);
+ assert((a->active.dac0&DL1_ENABLE)==DL1_ENABLE && a->active.amp_on);
  host_run_work(&a->amp_stop_work);assert(!a->amp_on);
  puts("PASS: production DMA cursor wrap, one notification for multiple periods, stalled-DMA XRUN and mute");
 
  a=prepared();assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
  tick_cursor(a,2048,50000); /* More than one full 8192-byte ring at either supported rate. */
  assert(!a->running && host_xruns==1 && !host_elapsed && !a->fault);
+ assert(a->active.polls==1 && a->active.late_polls==1 && a->active.xruns==1);
+ assert(!a->active.cursor_gaps);
+ assert(!a->active.observed_bytes && !a->active.moving_polls && !a->active.invalid_polls);
+ assert(a->active.max_poll_ns==50000*NSEC_PER_USEC);
+ assert(a->active.cur==(u32)a->dma+2048 && (a->active.dac0&DL1_ENABLE)==DL1_ENABLE);
  assert(ops.sync_stop(&test_stream)==0 && !a->amp_on);
  assert(prepare_pcm_checked()==0 && !a->fault && a->amp_on);
+ assert(a->active.mode==AUDIO_ACTIVE_NONE && !a->active.polls && !a->active.observed_bytes);
  puts("PASS: production late-poll XRUN refuses ambiguous full-ring progress and permits a fresh prepare");
+
+ a=prepared();assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
+ for(int n=0;n<5;n++)tick_cursor(a,8192,10000);
+ assert(!a->running && host_xruns==1 && a->active.xruns==1);
+ assert(a->active.polls==5 && a->active.invalid_polls==5 && !a->active.late_polls);
+ assert(!a->active.cursor_gaps);
+ assert(!a->active.observed_bytes && !a->active.moving_polls);
+ assert(a->active.cur==(u32)a->dma+8192);
+ puts("PASS: retained progress distinguishes invalid cursors, stalled DMA and scheduler delay without inventing transferred bytes");
+
+ a=prepared();assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
+ for(int n=0;n<4;n++)tick_cursor(a,8192,10000);
+ assert(a->running && !host_xruns);
+ /* Each poll arrived on time, but no usable cursor was observed for a
+  * full ring. A newly valid modulo cursor cannot identify how many wraps
+  * occurred and must not be reported as a successful partial transfer. */
+ tick_cursor(a,2048,10000);
+ assert(!a->running && host_xruns==1 && !host_elapsed);
+ assert(!a->active.observed_bytes && !a->active.moving_polls);
+ assert(a->active.invalid_polls==4 && !a->active.late_polls);
+ assert(a->active.cursor_gaps==1 && a->active.xruns==1);
+ assert(a->active.max_poll_ns==10000*NSEC_PER_USEC);
+ assert(!strcmp(a->failure.operation,"cursor-gap-xrun"));
+ assert(pcm_sync_stop(&test_stream)==0 && prepare_pcm_checked()==0 && !a->fault);
+ puts("PASS: a valid cursor after a full unobserved ring is rejected as XRUN and a fresh prepare can recover");
+
+ a=prepared();assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
+ tick_cursor(a,8192,10000);tick_cursor(a,2048,10000);
+ assert(a->running && !host_xruns && host_elapsed==1);
+ assert(a->active.invalid_polls==1 && !a->active.cursor_gaps && a->active.observed_bytes==2048);
+ puts("PASS: a short invalid-cursor interval still permits unambiguous recovery within one ring");
 }
 static void test_unconfirmed_stop(void)
 {
@@ -193,6 +233,11 @@ static void test_unconfirmed_stop(void)
  assert(a->fault && !a->running && a->saved && a->profile_on);
  assert(host_afe[DL1_BASE/4]==base && host_afe[DL1_END/4]==end);
  assert(host_dma_allocated==1 && !host_dma_frees && !a->amp_on);
+ struct audio_active retained;memcpy(&retained,&a->active,sizeof(retained));
+ u32 attempt=a->failure.attempt;
+ assert(retained.mode==AUDIO_ACTIVE_PCM && (retained.dac0&DL1_ENABLE)==DL1_ENABLE);
+ assert(prepare_pcm_checked()==-EIO && a->fault && a->failure.attempt==attempt);
+ assert(!memcmp(&retained,&a->active,sizeof(retained)));
  puts("PASS: production unconfirmed STOP quarantines DMA and mappings while disabling amplifier");
 }
 static void test_probe_errors(void)
@@ -311,6 +356,61 @@ static void test_step_executor(void)
  puts("PASS: a documented profile settle interval precedes readback instead of rejecting an in-flight write");
 }
 
+static void test_active_diagnostics(void)
+{
+ struct audio *a=prepared();char text[4096];
+ assert(a->active.mode==AUDIO_ACTIVE_NONE);
+ assert(audio_diagnostics_show(&test_device.dev,NULL,text)>0);
+ assert(strstr(text,"LAST_ACTIVE_VALID=0 ATTEMPT=0 MODE=NONE"));
+ assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
+ u64 started=host_ns;
+ assert(a->active.mode==AUDIO_ACTIVE_PCM && a->active.attempt==a->attempt);
+ assert(a->active.variant==0 && a->active.buffer_bytes==8192 && a->active.amp_on);
+ tick_cursor(a,2048,12000);tick_cursor(a,6144,21000);tick_cursor(a,1024,16000);
+ assert(a->active.polls==3 && a->active.moving_polls==3 && a->active.observed_bytes==9216);
+ assert(!a->active.invalid_polls && !a->active.late_polls && !a->active.xruns);
+ assert(a->active.last_ns-a->active.first_ns==49000*NSEC_PER_USEC);
+ assert(a->active.max_poll_ns==21000*NSEC_PER_USEC);
+ assert(a->active.dac0==host_afe[DAC0/4] && a->active.dac1==host_afe[DAC1/4]);
+ assert(a->active.conn1==host_afe[0x024/4] && a->active.conn2==host_afe[0x028/4]);
+ assert(a->active.src2==host_afe[0x108/4] && a->active.src2_gain==host_afe[0x10c/4]);
+ assert(a->active.sdm_gain==host_afe[0x168/4] && a->active.top_control==host_afe[TOP_CONTROL/4]);
+ assert(a->active.sc_clk==host_pll && a->active.larb==host_larb);
+ /* The final pre-STOP cursor is retained, but is not counted as another
+  * poll or an inferred DMA transfer after the last measured poll. */
+ host_advance_us(1000);host_afe[DL1_CUR/4]=(u32)a->dma+2048;
+ assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_STOP)==0);
+ struct audio_active retained;memcpy(&retained,&a->active,sizeof(retained));
+ assert(retained.first_ns==started && retained.last_ns==host_ns);
+ assert(retained.cur==(u32)a->dma+2048 && retained.observed_bytes==9216);
+ assert((retained.dac0&DL1_ENABLE)==DL1_ENABLE && retained.amp_on);
+ assert(pcm_sync_stop(&test_stream)==0 && pcm_hw_free(&test_stream)==0 && pcm_close(&test_stream)==0);
+ assert(!a->running && !a->amp_on && !a->saved && !a->fault);
+ assert(!(host_afe[DAC0/4]&DL1_ENABLE) && host_afe[DL1_BASE/4]==0 && host_afe[DL1_END/4]==0);
+ assert(retained.base==(u32)a->dma && retained.end==(u32)a->dma+8191);
+ assert(!memcmp(&retained,&a->active,sizeof(retained)));
+ int calls=host_i2c_calls;size_t writes=host_mmio_count,abb_reads=host_abb_reads;
+ for(int n=0;n<2;n++){
+  host_advance_us(100000);
+  ssize_t length=audio_diagnostics_show(&test_device.dev,NULL,text);
+  assert(length>0 && length<(ssize_t)sizeof(text));
+  assert(strstr(text,"AUDIO_DIAG_VERSION=2") && strstr(text,"RUNNING=0 AMP_ON=0"));
+  assert(strstr(text,"LAST_ACTIVE_VALID=1 ATTEMPT=1 MODE=PCM PCM_VARIANT=0 AMP_ON=1"));
+  assert(strstr(text,"POLLS=3 MOVING_POLLS=3 INVALID_CURSOR_POLLS=0 LATE_POLLS=0 CURSOR_GAP_XRUNS=0 XRUNS=0 OBSERVED_BYTES=9216"));
+  assert(strstr(text,"ELAPSED_NS=50000000 MAX_POLL_NS=21000000"));
+  assert(strstr(text,"OUTPUT_AUDIBILITY=UNVERIFIED"));
+  assert(!memcmp(&retained,&a->active,sizeof(retained)));
+ }
+ assert(host_i2c_calls==calls && host_mmio_count==writes && host_abb_reads==abb_reads);
+ struct snd_pcm_hw_params p={.bytes=8192};
+ assert(pcm_open(&test_stream)==0 && pcm_hw_params(&test_stream,&p)==0 && prepare_pcm_checked()==0);
+ assert(a->attempt==retained.attempt+1 && a->active.mode==AUDIO_ACTIVE_NONE);
+ assert(!a->active.polls && !a->active.observed_bytes);
+ assert(pcm_hw_free(&test_stream)==0 && pcm_close(&test_stream)==0);
+ assert(a->active.mode==AUDIO_ACTIVE_NONE);
+ puts("PASS: active route/gains/cursor observations survive STOP, mute, restore and idle reads; a fresh attempt clears evidence without claiming audibility");
+}
+
 static void test_diagnostics(void)
 {
  struct audio *a=fixture();struct snd_pcm_hw_params p={.bytes=8192};char text[4096];
@@ -319,12 +419,12 @@ static void test_diagnostics(void)
  assert(prepare_pcm_checked()==-EIO && a->fault && !a->saved && !a->undo_count);
  assert(a->failure.error==-EREMOTEIO && a->failure.bank==BANK_PMIC && a->failure.reg==0x46);
  assert(!strcmp(a->failure.phase,"initial-amplifier-mute") && !strcmp(a->failure.operation,"pmic-read"));
- u32 attempt=a->failure.attempt;int calls=host_i2c_calls;size_t writes=host_mmio_count;
+ u32 attempt=a->failure.attempt;int calls=host_i2c_calls;size_t writes=host_mmio_count,abb_reads=host_abb_reads;
  assert(prepare_pcm_checked()==-EIO && a->failure.attempt==attempt && host_i2c_calls==calls);
  assert(audio_diagnostics_show(&test_device.dev,NULL,text)>0);
  assert(strstr(text,"FAULT_LATCHED=1") && strstr(text,"BANK=MT6329_BANK1 REG=046"));
  assert(strstr(text,"OUTPUT_AUDIBILITY=UNVERIFIED"));
- assert(host_i2c_calls==calls && host_mmio_count==writes);
+ assert(host_i2c_calls==calls && host_mmio_count==writes && host_abb_reads==abb_reads);
  puts("PASS: actual diagnostics preserve the initial PMIC error across rollback/retry and status never writes or touches I2C");
 
  a=fixture();assert(pcm_open(&test_stream)==0 && pcm_hw_params(&test_stream,&p)==0);
@@ -355,8 +455,12 @@ static void test_diagnostics(void)
  assert(!strcmp(a->failure.phase,"stop-generator") && !strcmp(a->failure.operation,"tone-stop-readback"));
  assert(a->failure.bank==BANK_AFE && a->failure.reg==TOP_CONTROL && a->failure.observed&TONE_ENABLE);
  assert(a->last_failure.error && !strcmp(a->last_failure.operation,"restore-readback"));
+ struct audio_active retained;memcpy(&retained,&a->active,sizeof(retained));
+ assert(retained.mode==AUDIO_ACTIVE_TONE && retained.top_control&TONE_ENABLE);
+ assert((retained.dac0&DL1_ENABLE)==BIT(0) && !retained.polls && !retained.observed_bytes);
  calls=host_i2c_calls;writes=host_mmio_count;
  assert(tone_put(&k,&value)==-EIO && calls==host_i2c_calls && writes==host_mmio_count);
+ assert(!memcmp(&retained,&a->active,sizeof(retained)));
  puts("PASS: a failed generator STOP cannot be reported completed or retried, and rollback retains the first cause");
 }
 
@@ -402,6 +506,7 @@ static void test_pd10_live_variants(void)
   if(variant==2)assert(host_mmio_log[src].when-host_mmio_log[afe].when>=200*NSEC_PER_USEC);
   assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
   assert(host_afe[DAC0/4]==(DL1_ENABLE|BIT(12)));
+  assert(a->active.mode==AUDIO_ACTIVE_PCM && a->active.variant==(unsigned)variant);
   assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_STOP)==0 && pcm_sync_stop(&test_stream)==0);
   assert(pcm_hw_free(&test_stream)==0 && pcm_close(&test_stream)==0);
   assert(host_afe[DAC0/4]==BIT(12) && !a->fault && !a->amp_on);
@@ -512,6 +617,10 @@ static void test_source_tone(void)
  u64 before=host_ns;assert(tone->put(&kt,&value)>=0);
  assert(host_ns-before>=500*NSEC_PER_MSEC);
  assert(!a->running && !a->amp_on && !a->saved && !a->profile_on);
+ assert(a->active.mode==AUDIO_ACTIVE_TONE && a->active.amp_on && !a->active.buffer_bytes);
+ assert(a->active.top_control&TONE_ENABLE && (a->active.dac0&DL1_ENABLE)==BIT(0));
+ assert(a->active.last_ns-a->active.first_ns==TEST_TONE_MS*NSEC_PER_MSEC);
+ assert(!a->active.polls && !a->active.moving_polls && !a->active.observed_bytes && !a->active.xruns);
  assert(!(host_afe[DAC0/4]&DL1_ENABLE) && !(host_afe[0x200/4]&BIT(30)));
  assert(host_afe[DAC0/4]&BIT(12));
  for(size_t i=0;i<ARRAY_SIZE(pd10_source_analog);i++){
@@ -557,7 +666,7 @@ int main(void)
 #endif
 #if !PD10_AUDIO_PROFILE_SOURCE || PD10_AUDIO_SOURCE_PCM_READY
  test_pcm_parameters();test_prepare();test_start_stop();
- test_periods();test_unconfirmed_stop();test_probe_errors();
+ test_periods();test_active_diagnostics();test_unconfirmed_stop();test_probe_errors();
 #endif
  reset_host();
  puts("PASS: actual production audio-driver C executed on host doubles; hardware sound remains unmeasured");

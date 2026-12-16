@@ -244,8 +244,10 @@ static bool host_require_pcm_before_amp,host_afe_enable_seen,host_afe_enable_rea
 static u32 host_expected_dma_base,host_expected_dma_end;
 static u64 host_afe_enable_ns;
 static struct { void *addr; u32 old,value; u64 when; } host_mmio_log[4096];
-static size_t host_mmio_count;
+static size_t host_mmio_count,host_abb_reads;
 static u32 readl(const void *p) {
+ if((uintptr_t)p>=(uintptr_t)host_abb &&
+    (uintptr_t)p<(uintptr_t)host_abb+sizeof(host_abb))host_abb_reads++;
  if(p==host_delayed_mmio && host_delayed_until_ns && host_ns>=host_delayed_until_ns) {
   *(u32 *)host_delayed_mmio=host_delayed_value;host_delayed_until_ns=0;
  }
