@@ -79,6 +79,7 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
 	struct pd10_sgx_probe *s;
+	struct resource *mm2_res;
 	void __iomem *sgx, *mm2 = NULL;
 	struct clk_bulk_data clks[] = {
 		{ .id = "g3d" },
@@ -100,10 +101,12 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 	if (IS_ERR(sgx))
 		return PTR_ERR(sgx);
 
-	if (platform_get_resource_byname(pdev, IORESOURCE_MEM, "mmsys2")) {
-		mm2 = devm_platform_ioremap_resource_byname(pdev, "mmsys2");
-		if (IS_ERR(mm2))
-			return PTR_ERR(mm2);
+	mm2_res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "mmsys2");
+	if (mm2_res) {
+		/* MMSYS2+0x400 overlaps clk-mt6575-pd10's 0xc20c0300..0xc20c0403 region. */
+		mm2 = devm_ioremap(dev, mm2_res->start, resource_size(mm2_res));
+		if (!mm2)
+			return -ENOMEM;
 		s->mmsys2_present = true;
 	}
 
