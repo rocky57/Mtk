@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory() as td:
     for name in ('controlC0','controlC7','controlC23','controlCwrong','pcmC0D0p'):
         (devices/name).touch()
     hooks=root/'hooks.h'
-    hooks.write_text('#define ioctl pd10_mock_ioctl\n')
+    hooks.write_text('#ifndef _GNU_SOURCE\n#define _GNU_SOURCE\n#endif\n#include <sys/ioctl.h>\nint pd10_mock_ioctl(int fd, unsigned long request, ...);\n#define ioctl pd10_mock_ioctl\n')
     mock=root/'mock.c'
     mock.write_text(r'''
 #define _GNU_SOURCE

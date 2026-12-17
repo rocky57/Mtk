@@ -25,8 +25,7 @@ static int fake(void *context,unsigned long request,struct rtc_time *value){
  *value=device->reads==1?device->initial:device->after;return 0;
 }
 int main(void){
- struct tm date={.tm_year=126,.tm_mon=11,.tm_mday=15,.tm_hour=4,.tm_min=30,.tm_sec=12};
- time_t now=timegm(&date);assert(now>0);
+ time_t now=(time_t)1797309012; /* 2026-12-15 04:30:12 UTC */
  setenv("TZ","CET-1CEST,M3.5.0,M10.5.0/3",1);tzset();
  struct device d={.initial=at(now-1)};
  assert(pd10_rtc_store_utc(now,fake,&d)==PD10_RTC_ALREADY_CURRENT);
@@ -44,7 +43,7 @@ int main(void){
  assert(pd10_rtc_store_utc(now,fake,&d)==PD10_RTC_SYNC_FAILED);
  struct rtc_time invalid={.tm_year=126,.tm_mon=1,.tm_mday=30};
  time_t epoch;assert(!pd10_rtc_epoch(&invalid,&epoch));
- date=(struct tm){.tm_year=126,.tm_mon=2,.tm_mday=2};now=timegm(&date);
+ now=(time_t)1772409600; /* 2026-03-02 00:00:00 UTC */
  d=(struct device){.initial=invalid,.after=invalid};
  assert(pd10_rtc_store_utc(now,fake,&d)==PD10_RTC_SYNC_FAILED&&d.writes==1);
  d=(struct device){0};

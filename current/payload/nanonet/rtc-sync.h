@@ -3,6 +3,7 @@
 #define PD10_RTC_SYNC_H
 
 #include <errno.h>
+#include <stdint.h>
 #include <linux/rtc.h>
 #include <string.h>
 #include <time.h>
@@ -11,17 +12,20 @@
  * normalization (for example 30 February becoming a date in March). */
 static inline int pd10_rtc_epoch(const struct rtc_time *rtc, time_t *epoch)
 {
- struct tm date={0},check;
+ const int month_days[]={31,28,31,30,31,30,31,31,30,31,30,31};
+ int year=rtc->tm_year+1900;
+ int leap=(year%4==0&&(year%100!=0||year%400==0));
+ int64_t days=0,seconds;
  if(rtc->tm_year<70||rtc->tm_year>199||rtc->tm_mon<0||rtc->tm_mon>11||
-    rtc->tm_mday<1||rtc->tm_mday>31||rtc->tm_hour<0||rtc->tm_hour>23||
+    rtc->tm_mday<1||rtc->tm_hour<0||rtc->tm_hour>23||
     rtc->tm_min<0||rtc->tm_min>59||rtc->tm_sec<0||rtc->tm_sec>59)return 0;
- date.tm_year=rtc->tm_year;date.tm_mon=rtc->tm_mon;date.tm_mday=rtc->tm_mday;
- date.tm_hour=rtc->tm_hour;date.tm_min=rtc->tm_min;date.tm_sec=rtc->tm_sec;
- errno=0;time_t value=timegm(&date);
- if(errno||!gmtime_r(&value,&check)||check.tm_year!=rtc->tm_year||
-    check.tm_mon!=rtc->tm_mon||check.tm_mday!=rtc->tm_mday||
-    check.tm_hour!=rtc->tm_hour||check.tm_min!=rtc->tm_min||
-    check.tm_sec!=rtc->tm_sec)return 0;
+ if(rtc->tm_mday>month_days[rtc->tm_mon]+(rtc->tm_mon==1&&leap))return 0;
+ for(int y=1970;y<year;y++)days+=365+(y%4==0&&(y%100!=0||y%400==0));
+ for(int m=0;m<rtc->tm_mon;m++)days+=month_days[m]+(m==1&&leap);
+ days+=rtc->tm_mday-1;
+ seconds=days*86400+rtc->tm_hour*3600+rtc->tm_min*60+rtc->tm_sec;
+ time_t value=(time_t)seconds;
+ if((int64_t)value!=seconds)return 0;
  *epoch=value;return 1;
 }
 
