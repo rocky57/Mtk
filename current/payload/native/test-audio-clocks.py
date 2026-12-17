@@ -34,8 +34,10 @@ def main():
     names = re.search(r"reg-names\s*=\s*(.*?);", fixture, re.S).group(1)
     names = re.findall(r'"([^"]+)"', names)
     assert len(original) == len(effective) == len(names)
-    clock_node = re.search(r"&pd10_clk\s*\{([^}]*)\}", unified, re.S).group(1)
-    assert "reg-names" not in clock_node
+    clean = re.sub(r"/\*.*?\*/|//[^\n]*", "", unified, flags=re.S)
+    blocks = re.findall(r"&pd10_clk\s*\{([^}]*)\}", clean, re.S)
+    assert blocks, "missing clock provider override"
+    assert not any(re.search(r"\breg-names\s*=", b) for b in blocks), "clock provider names overridden"
     slot = names.index("mmsys2")
     assert original[slot] == (0xc20c0300, 0xc), "v30.11 fixture must stay immutable"
     assert effective[slot] == (0xc20c0300, 0x104), "MM2 mapping must cover MM2AXI"
@@ -43,13 +45,20 @@ def main():
         if index != slot:
             assert effective[index] == pair, "non-audio clock resource changed"
     audio = re.search(r"audio-diag@c2071000\s*\{([^}]*)\}", unified, re.S).group(1)
-    assert re.findall(r"<&pd10_clk\s+(\d+)>", audio) == ["160", "177", "178", "162", "176"]
-    assert re.search(r'&twd\s*\{\s*status\s*=\s*"disabled"\s*;\s*\}', unified)
-    assert re.search(r"interrupts\s*=\s*<0 91 8>;", audio)
-    audio_reg = re.search(r"reg\s*=\s*([^;]+);", audio).group(1)
-    assert re.findall(r"<(0x[0-9a-f]+) (0x[0-9a-f]+)>", audio_reg) == [
-        ("0xc2071000", "0x3cc"), ("0xc2038000", "0x7800")
-    ]
+    audio_ids = re.findall(r"<&pd10_clk\s+(\d+)>", audio)
+    audio_names = re.search(r"\bclock-names\s*=\s*(.*?);", audio, re.S)
+    assert audio_names, "missing audio clock names"
+    assert audio_ids == ["160", "177", "178", "162", "176"], "incorrect audio/SYSRAM clock IDs or order"
+    assert re.findall(r'"([^"]+)"', audio_names.group(1)) == [
+        "larb3-full", "larb3-half", "audio-core", "gdc-share", "gdc-half"]
+    audio_reg = re.search(r"\breg\s*=\s*(.*?);", audio, re.S)
+    assert audio_reg, "missing audio register resources"
+    assert [tuple(int(v, 0) for v in pair.split())
+            for pair in re.findall(r"<([^>]*)>", audio_reg.group(1))] == [
+        (0xc2071000, 0x3cc), (0xc2038000, 0x7800)]
+    assert re.search(r'&twd\s*\{\s*status\s*=\s*"disabled"\s*;\s*\}', clean)
+    irq = re.search(r"\binterrupts\s*=\s*<([^>]*)>\s*;", audio)
+    assert irq and [int(v, 0) for v in irq.group(1).split()] == [0, 91, 8]
 
     cc = shlex.split(os.environ.get("HOSTCC", os.environ.get("HOST_CC", os.environ.get("CC", "cc"))))
     if not cc or not shutil.which(cc[0]):
@@ -70,7 +79,7 @@ def main():
                         str(HERE / "tests/pd10-audio-clocks-test.c"), "-o", str(binary)]
         subprocess.run(command, check=True)
         subprocess.run([str(binary)], check=True)
-    print("PASS: unified DT extends only MM2 range and preserves the three audio clocks; fixture MM2 range remains 0xc")
+    print("PASS: unified DT extends only MM2 range and validates five ordered audio/SYSRAM clocks and resources; fixture MM2 range remains 0xc")
 
 
 if __name__ == "__main__":
