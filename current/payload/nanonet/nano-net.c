@@ -33,6 +33,7 @@
 #include <unistd.h>
 #include "tls.h"
 #ifdef NANO_MBEDTLS
+#include <mbedtls/version.h>
 #include <mbedtls/sha256.h>
 #else
 #include <openssl/sha.h>
@@ -215,7 +216,11 @@ static int spotify_token_remove(void){char parent[PATH_MAX];snprintf(parent,size
 static void spotify_b64url(char*out,const unsigned char*p,size_t n){static const char d[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";size_t i=0,o=0;while(i+3<=n){uint32_t x=(uint32_t)p[i]<<16|(uint32_t)p[i+1]<<8|p[i+2];out[o++]=d[x>>18];out[o++]=d[(x>>12)&63];out[o++]=d[(x>>6)&63];out[o++]=d[x&63];i+=3;}if(n-i==1){uint32_t x=(uint32_t)p[i]<<16;out[o++]=d[x>>18];out[o++]=d[(x>>12)&63];}else if(n-i==2){uint32_t x=(uint32_t)p[i]<<16|(uint32_t)p[i+1]<<8;out[o++]=d[x>>18];out[o++]=d[(x>>12)&63];out[o++]=d[(x>>6)&63];}out[o]=0;}
 static int spotify_sha256(const unsigned char*in,size_t n,unsigned char out[32]){
 #ifdef NANO_MBEDTLS
+#if MBEDTLS_VERSION_NUMBER >= 0x03000000
+ return mbedtls_sha256(in,n,out,0);
+#else
  return mbedtls_sha256_ret(in,n,out,0);
+#endif
 #else
  return SHA256(in,n,out)?0:-1;
 #endif
