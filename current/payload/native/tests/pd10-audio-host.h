@@ -14,6 +14,7 @@
 #include <limits.h>
 #include <stdarg.h>
 #include <sys/types.h>
+#include <time.h>
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -219,20 +220,42 @@ struct work_struct { void (*func)(struct work_struct *); bool pending; };
 static bool schedule_work(struct work_struct *w) {
  bool old=w->pending;w->pending=true;return !old;
 }
-struct timer_list { void (*func)(struct timer_list *); bool pending; unsigned long expires; };
-#define timer_setup(t,f,flags) do {(t)->func=(f);(t)->pending=false;}while(0)
-#define from_timer(v,t,m) container_of(t,typeof(*v),m)
-static int mod_timer(struct timer_list *t,unsigned long expires) {
- bool old=t->pending;t->expires=expires;t->pending=true;return old;
+struct workqueue_struct { unsigned int dummy; };
+static struct workqueue_struct host_unbound_wq;
+#define system_unbound_wq (&host_unbound_wq)
+static bool queue_work(struct workqueue_struct *queue,struct work_struct *work) {
+ assert(queue==system_unbound_wq);return schedule_work(work);
 }
-static int del_timer(struct timer_list *t) {
+enum hrtimer_restart { HRTIMER_NORESTART, HRTIMER_RESTART };
+#define HRTIMER_MODE_ABS 0
+struct hrtimer {
+ enum hrtimer_restart (*function)(struct hrtimer *);
+ bool pending, active;
+ ktime_t expires;
+};
+static ktime_t ns_to_ktime(u64 ns) { return ns; }
+static ktime_t ktime_add_ns(ktime_t time,u64 ns) { return time+ns; }
+static ktime_t hrtimer_get_expires(const struct hrtimer *t) { return t->expires; }
+static void hrtimer_init(struct hrtimer *t,int clock,int mode) {
+ assert(clock==CLOCK_MONOTONIC && mode==HRTIMER_MODE_ABS);memset(t,0,sizeof(*t));
+}
+static void hrtimer_start(struct hrtimer *t,ktime_t expires,int mode) {
+ assert(mode==HRTIMER_MODE_ABS && expires>host_ns);t->expires=expires;t->pending=true;
+}
+static int hrtimer_try_to_cancel(struct hrtimer *t) {
+ if(t->active)return -1;
  bool old=t->pending;t->pending=false;return old;
 }
-static int del_timer_sync(struct timer_list *t) {
- assert(!host_spin_depth);return del_timer(t);
+static int hrtimer_cancel(struct hrtimer *t) {
+ assert(!host_spin_depth && !t->active);return hrtimer_try_to_cancel(t);
 }
-static void host_run_timer(struct timer_list *t) {
- assert(t->pending);t->pending=false;t->func(t);
+static u64 hrtimer_forward_now(struct hrtimer *t,ktime_t interval) {
+ assert(t->active && host_ns>=t->expires);
+ u64 steps=(host_ns-t->expires)/interval+1;t->expires+=steps*interval;return steps;
+}
+static void host_run_timer(struct hrtimer *t) {
+ assert(t->pending && !t->active && host_ns>=t->expires);
+ t->pending=false;t->active=true;t->pending=t->function(t)==HRTIMER_RESTART;t->active=false;
 }
 static bool cancel_work_sync(struct work_struct *w) {
  assert(!host_spin_depth);bool old=w->pending;w->pending=false;return old;
@@ -248,6 +271,7 @@ static void host_run_work(struct work_struct *w) {
 static u32 host_afe[1024],host_abb[1024],host_pll,host_larb;
 static u32 host_sram[0x7800/4],host_smi_switch;
 static bool host_transport,host_irq_enabled,host_copy_fault,host_irq_stuck;
+static void (*host_copy_interleave)(void);
 static irqreturn_t (*host_irq_handler)(int,void *);
 static void *host_irq_data;
 static void *host_bad_mmio;
@@ -299,7 +323,10 @@ static void memset_io(void *p,int v,size_t n) { memset(p,v,n); }
 static void memcpy_toio(void *p,const void *q,size_t n) { memcpy(p,q,n); }
 static unsigned long copy_from_user(void *p,const void *q,unsigned long n) {
  if(host_copy_fault)return n;
- memcpy(p,q,n);return 0;
+ assert(!host_spin_depth);
+ memcpy(p,q,n);
+ if(host_copy_interleave)host_copy_interleave();
+ return 0;
 }
 static void msleep(unsigned int ms) {
  assert(!host_spin_depth);host_advance_us(ms*1000);
@@ -361,8 +388,10 @@ static int snd_pcm_hw_constraint_step(struct snd_pcm_runtime *r,unsigned int c,i
  assert(st==32);return host_constraint_fail;
 }
 static int snd_pcm_hw_constraint_integer(struct snd_pcm_runtime *r,int p) { return host_constraint_fail; }
+static void (*host_period_callback)(struct snd_pcm_substream *);
 static void snd_pcm_period_elapsed(struct snd_pcm_substream *s) {
  assert(s && !host_spin_depth);host_elapsed++;
+ if(host_period_callback)host_period_callback(s);
 }
 static void snd_pcm_stop_xrun(struct snd_pcm_substream *s) {
  assert(s && !host_spin_depth);host_xruns++;
@@ -413,7 +442,8 @@ static int devm_request_irq(struct device *d,int irq,irqreturn_t (*handler)(int,
 }
 static void enable_irq(int irq) { assert(irq==123 && !host_irq_enabled && !host_spin_depth);host_irq_enabled=true; }
 static void disable_irq_nosync(int irq) { assert(irq==123 && host_irq_enabled);host_irq_enabled=false; }
-static void synchronize_irq(int irq) { assert(irq==123 && !host_spin_depth && !host_irq_enabled); }
+static unsigned int host_irq_syncs;
+static void synchronize_irq(int irq) { assert(irq==123 && !host_spin_depth && !host_irq_enabled);host_irq_syncs++; }
 static void *devm_ioremap(struct device *d,u64 addr,size_t n) {
  if(addr==0xd1140000)return host_abb;
  if(addr==0xc0006300)return &host_pll;
