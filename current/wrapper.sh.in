@@ -18,6 +18,9 @@ dma=${PD10_MSDC_DMA:-1}; bma=${PD10_BMA_ACTIVE:-1}
 wmt=${PD10_WMT_UART:-1}; wide=${PD10_EMMC_WIDE:-0}; emmc_dma=${PD10_EMMC_DMA:-0}; bt=${PD10_WMT_BT_TEST:-0}
 export PD10_BT_ENABLE=${PD10_BT_ENABLE:-0}
 [[ "$PD10_BT_ENABLE" == 0 || "$PD10_BT_ENABLE" == 1 ]] || { echo 'PD10_BT_ENABLE must be 0 or 1' >&2; exit 2; }
+export PD10_SGX_PROBE=${PD10_SGX_PROBE:-0}
+[[ "$PD10_SGX_PROBE" == 0 || "$PD10_SGX_PROBE" == 1 ]] || { echo 'PD10_SGX_PROBE must be 0 or 1' >&2; exit 2; }
+[[ "$PD10_SGX_PROBE" == 0 || "$PD10_IMAGE_MODE" == recovery ]] || { echo 'PD10_SGX_PROBE=1 requires PD10_IMAGE_MODE=recovery' >&2; exit 2; }
 [[ "$PD10_BT_ENABLE" == 0 || "$wmt" == 1 ]] || { echo 'BT HCI requires WMT UART' >&2; exit 2; }
 [[ "$PD10_BT_ENABLE" == 0 || "$bt" == 0 ]] || { echo 'Choose continuous BT HCI or legacy one-shot BT test, not both' >&2; exit 2; }
 for opt in wmt wide bt emmc_dma; do [[ "${!opt}" == 0 || "${!opt}" == 1 ]] || { echo "$opt must be 0 or 1" >&2; exit 2; }; done
@@ -36,7 +39,7 @@ if [[ ${1:-} == --repair-boot ]]; then
  exit 2
 fi
 if [[ ${1:-} == --self-test ]]; then
- python3 "$payload/radio/test-stp-runtime.py"; python3 "$payload/radio/test-failure-snapshot.py"; python3 "$payload/radio/test-live-diagnostics.py"; python3 "$payload/network/mt6620/test-connect.py"; python3 "$payload/network/mt6620/test-tx-buffer.py"; python3 "$payload/network/mt6620/test-keys.py"; python3 "$payload/storage/test-msdc-protocol.py"; python3 "$payload/gpu/test-driver-status.py"; python3 "$payload/gpu/check-driver-manifest.py"; python3 "$payload/emmc/test-extract-mode.py"; python3 "$payload/cache/test-cache.py"; python3 "$payload/storage/test-storage.py"; python3 "$payload/emmc/test-log-regression.py"; python3 "$payload/emmc/test-emmc.py"; sh -n "$payload/emmc/init"; python3 "$payload/image/test-image.py"; python3 "$payload/image/test-recovery-mode.py"; python3 "$payload/test.py"; python3 "$payload/network/test-wlan-toolchain.py"; python3 "$payload/native/test-resolve-audio.py"; python3 "$payload/native/test-audio-control.py"; python3 "$payload/native/test-audio-source-profile.py"; python3 "$payload/native/test-audio-clocks.py"; python3 "$payload/native/test-audio-driver.py"; bash -n "$payload/rebuild.sh"; sh -n "$payload/init"; sh -n "$payload/usb-storage.sh"; sh -n "$payload/media-worker.sh"; bash -n "$payload/Capture-PD10-Stock-FullPort.sh"; bash -n "$payload/network/build-wifi.sh"; bash -n "$payload/network/kernel-network.sh"; sh -n "$payload/network/wifi-service.sh"; sh -n "$payload/network/dhcp-event.sh"
+ python3 "$payload/radio/test-stp-runtime.py"; python3 "$payload/radio/test-failure-snapshot.py"; python3 "$payload/radio/test-live-diagnostics.py"; python3 "$payload/network/mt6620/test-connect.py"; python3 "$payload/network/mt6620/test-tx-buffer.py"; python3 "$payload/network/mt6620/test-keys.py"; python3 "$payload/storage/test-msdc-protocol.py"; python3 "$payload/gpu/test-driver-status.py"; python3 "$payload/gpu/check-driver-manifest.py"; python3 "$payload/module/test-sgx-policy.py"; python3 "$payload/emmc/test-extract-mode.py"; python3 "$payload/cache/test-cache.py"; python3 "$payload/storage/test-storage.py"; python3 "$payload/emmc/test-log-regression.py"; python3 "$payload/emmc/test-emmc.py"; sh -n "$payload/emmc/init"; python3 "$payload/image/test-image.py"; python3 "$payload/image/test-recovery-mode.py"; python3 "$payload/test.py"; python3 "$payload/network/test-wlan-toolchain.py"; python3 "$payload/native/test-resolve-audio.py"; python3 "$payload/native/test-audio-control.py"; python3 "$payload/native/test-audio-source-profile.py"; python3 "$payload/native/test-audio-clocks.py"; python3 "$payload/native/test-audio-driver.py"; bash -n "$payload/rebuild.sh"; sh -n "$payload/init"; sh -n "$payload/usb-storage.sh"; sh -n "$payload/media-worker.sh"; bash -n "$payload/Capture-PD10-Stock-FullPort.sh"; bash -n "$payload/network/build-wifi.sh"; bash -n "$payload/network/kernel-network.sh"; sh -n "$payload/network/wifi-service.sh"; sh -n "$payload/network/dhcp-event.sh"
  bash -n "$payload/native/Capture-Active-Audio.sh"; python3 "$payload/network/mt6620/test-port.py"; python3 "$payload/network/test-kconfig.py"
  python3 - "$tmp" <<'PD10_LOCK_TEST'
 import os, pathlib, subprocess, sys
@@ -65,7 +68,7 @@ PD10_LOCK_TEST
  echo 'PASS: embedded payload integrity, unified build tests and syntax; not a target ARM build.'; exit 0
 fi
 # This script only builds local experimental images; never flashes it.
-printf '%s\n' "PD10 v32.6 DEV: mode=$PD10_IMAGE_MODE, EXT_CSD mapping and protocol fixes; no automatic flashing." "WMT=$wmt eMMC-wide=$wide eMMC-DMA=$emmc_dma SDIO-DMA=$dma BMA250=$bma USB=$usb_speed BT-HCI=$PD10_BT_ENABLE BT-test=$bt" >&2
+printf '%s\n' "PD10 v32.6 DEV: mode=$PD10_IMAGE_MODE, EXT_CSD mapping and protocol fixes; no automatic flashing." "WMT=$wmt eMMC-wide=$wide eMMC-DMA=$emmc_dma SDIO-DMA=$dma BMA250=$bma USB=$usb_speed BT-HCI=$PD10_BT_ENABLE BT-test=$bt SGX-probe=$PD10_SGX_PROBE" >&2
 if [[ $(id -u) == 0 ]]; then echo 'Run as regular user, not sudo/root.' >&2; exit 1; fi
 recover=0; [[ ${1:-} != --recover ]] || recover=1
 find_candidate_version() {
@@ -187,7 +190,7 @@ build_log="$work/build-v32.6-unified.log"
 if [[ "$PD10_IMAGE_MODE" == recovery ]]; then build_log="$work/build-v32.6-recovery.log"; fi
 printf '[PD10] log: %s\n' "$build_log"
 set +e
-podman run --rm --network none --volume "$work:/work:rw" --volume "$kcache/linux:/work/linux:rw" --workdir /work --env "PD10_IMAGE_MODE=$PD10_IMAGE_MODE" --env "PD10_CACHE_KEY=$cache_key" --env "JOBS=$jobs" --env "PD10_WDT_ENABLE=$wdt" --env "PD10_MSDC_DMA=$dma" --env "PD10_BMA_ACTIVE=$bma" --env "PD10_WMT_UART=$wmt" --env "PD10_EMMC_WIDE=$wide" --env "PD10_EMMC_DMA=$emmc_dma" --env "PD10_WMT_BT_TEST=$bt" --env "PD10_BT_ENABLE=$PD10_BT_ENABLE" --env "PD10_USB_SPEED=$usb_speed" --env "PD10_WLAN_STACK=$wlan" --env "PD10_AUDIO_NATIVE=$audio_native" --env "PD10_WLAN_NATIVE=$wlan_native" "$image" bash /work/patch-v31.2-unified/rebuild.sh 2>&1 | tee "$build_log"
+podman run --rm --network none --volume "$work:/work:rw" --volume "$kcache/linux:/work/linux:rw" --workdir /work --env "PD10_IMAGE_MODE=$PD10_IMAGE_MODE" --env "PD10_CACHE_KEY=$cache_key" --env "JOBS=$jobs" --env "PD10_WDT_ENABLE=$wdt" --env "PD10_MSDC_DMA=$dma" --env "PD10_BMA_ACTIVE=$bma" --env "PD10_WMT_UART=$wmt" --env "PD10_EMMC_WIDE=$wide" --env "PD10_EMMC_DMA=$emmc_dma" --env "PD10_WMT_BT_TEST=$bt" --env "PD10_BT_ENABLE=$PD10_BT_ENABLE" --env "PD10_SGX_PROBE=$PD10_SGX_PROBE" --env "PD10_USB_SPEED=$usb_speed" --env "PD10_WLAN_STACK=$wlan" --env "PD10_AUDIO_NATIVE=$audio_native" --env "PD10_WLAN_NATIVE=$wlan_native" "$image" bash /work/patch-v31.2-unified/rebuild.sh 2>&1 | tee "$build_log"
 statuses=("${PIPESTATUS[@]}"); set -e
 status=${statuses[0]}; if (( status == 0 && statuses[1] != 0 )); then status=${statuses[1]}; fi
 (( status == 0 )) || { echo "Failed; send $build_log. Prior published images retained." >&2; exit "$status"; }
