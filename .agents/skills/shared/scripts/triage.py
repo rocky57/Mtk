@@ -35,7 +35,7 @@ def extract_snippets(log_path: Path, pattern: re.Pattern[str], context: int = 8,
     lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
     hits = [i for i, line in enumerate(lines) if pattern.search(line)]
     if not hits:
-        return "[Brak dopasowań w logu dla słów kluczowych modułu]"
+        return "[Brak dopasowan w logu dla slow kluczowych modulu]"
 
     blocks: list[str] = []
     used: set[int] = set()
@@ -60,10 +60,10 @@ def read_head(path: Path, max_lines: int = 25) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Uniwersalny triaż dla dowolnego modułu kernela.")
-    parser.add_argument("--module", required=True, help="Nazwa modułu, np. audio, gpu, gps, wifi")
-    parser.add_argument("--log", type=Path, help="Opcjonalna ścieżka do logu (domyślnie .port/modules/<mod>/boot.log)")
-    parser.add_argument("--symptom", type=str, default="", help="Krótki objaw (np. dźwięk, brak fixu GPS, artefakty)")
+    parser = argparse.ArgumentParser(description="Uniwersalny triaz dla dowolnego modulu kernela.")
+    parser.add_argument("--module", required=True, help="Nazwa modulu, np. audio, gpu, gps, wifi")
+    parser.add_argument("--log", type=Path, help="Opcjonalna sciezka do logu (domyslnie .port/modules/<mod>/boot.log)")
+    parser.add_argument("--symptom", type=str, default="", help="Krotki objaw (np. dzwiek, brak fixu GPS, artefakty)")
     parser.add_argument("--max-diff-lines", type=int, default=120, help="Maks. liczba linii git diff")
     args = parser.parse_args()
 
@@ -74,17 +74,17 @@ def main() -> None:
     last_commit = run_cmd(["git", "log", "-n", "1", "--oneline"]).strip()
     diff_lines = run_cmd(["git", "diff", "-U3"]).splitlines()
     if len(diff_lines) > args.max_diff_lines:
-        diff_text = "\n".join(diff_lines[: args.max_diff_lines]) + f"\n... [ucięto {len(diff_lines) - args.max_diff_lines} linii]"
+        diff_text = "\n".join(diff_lines[: args.max_diff_lines]) + f"\n... [ucieto {len(diff_lines) - args.max_diff_lines} linii]"
     else:
         diff_text = "\n".join(diff_lines) if diff_lines else "[Brak zmian w git diff]"
 
-    print(f"=== MODUŁ: {args.module} ===")
+    print(f"=== MODUL: {args.module} ===")
     print("Ostatni commit:", last_commit or "[brak]")
     if args.symptom:
         print(f"\n=== OBJAW ===\n{args.symptom}")
     print(f"\n=== STATUS ({mod_dir}/STATUS.md) ===\n{read_head(mod_dir / 'STATUS.md', 20)}")
     print(f"\n=== PLAN KROKU ({mod_dir}/PLAN_KROKU.md) ===\n{read_head(mod_dir / 'PLAN_KROKU.md', 20)}")
-    print(f"\n=== WYCIĘTE LOGI ===\n{extract_snippets(log_path, pattern)}")
+    print(f"\n=== WYCIETE LOGI ===\n{extract_snippets(log_path, pattern)}")
     print(f"\n=== GIT DIFF ===\n{diff_text}")
 
 
