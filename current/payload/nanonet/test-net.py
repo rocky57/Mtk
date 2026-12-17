@@ -418,8 +418,11 @@ class Network(unittest.TestCase):
                                       ('audio-test-matrix-request','test-tone-matrix','pcm-matrix')):
             (self.d/request).touch()
             wait_for(lambda:(self.d/'audio-test-result.txt').read_text()==f'TEST={label} STATE=DONE\n')
-            self.assertIn('media:'+command,self._audio_calls())
-            self.assertIn('media:'+command,(self.d/('audio-test-'+label.removeprefix('pcm-')+'.txt')).read_text())
+            invocation='media:'+command
+            if label=='pcm-matrix':
+                invocation+=':'+str(self.d/'music.mp3')
+            self.assertIn(invocation,self._audio_calls())
+            self.assertIn(invocation,(self.d/('audio-test-'+label.removeprefix('pcm-')+'.txt')).read_text())
         for code,expected in ((6,'initialization/route'),(5,'transfer/drain'),(75,'exclusive PCM'),(4,'device missing')):
             (self.d/'media-exit').write_text(str(code));(self.d/'audio-test-request').touch()
             wait_for(lambda:not (self.d/'audio-test-request').exists() and expected in (self.d/'audio-test-status.txt').read_text()

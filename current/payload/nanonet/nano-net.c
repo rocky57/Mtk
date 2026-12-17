@@ -558,10 +558,11 @@ static void reap(void){int st;pid_t p;while((p=waitpid(-1,&st,WNOHANG))>0){
    else if(WIFEXITED(st)&&WEXITSTATUS(st)==127)atomic(run_dir,"audio-test-status.txt","Amplifier test unavailable: native control tool missing\n");
    else atomic(run_dir,"audio-test-status.txt","Amplifier test failed or busy; see audio-hardware-test.txt\n");
   }else if(WIFEXITED(st)&&WEXITSTATUS(st)==0){
-   atomic(run_dir,"audio-test-status.txt",test_tone_kind==AUDIO_TEST_PCM_LEFT?"PCM left tone submitted; audibility unverified\n":test_tone_kind==AUDIO_TEST_PCM_RIGHT?"PCM right tone submitted; audibility unverified\n":"PCM tone submitted; audibility unverified\n");result="DONE";
+   atomic(run_dir,"audio-test-status.txt",test_tone_kind==AUDIO_TEST_PCM_LEFT?"PCM left tone submitted; audibility unverified\n":test_tone_kind==AUDIO_TEST_PCM_RIGHT?"PCM right tone submitted; audibility unverified\n":test_tone_kind==AUDIO_TEST_MATRIX?"Audio matrix completed; see audio-test-matrix.txt (audibility unverified)\n":"PCM tone submitted; audibility unverified\n");result="DONE";
   }else if(WIFEXITED(st)&&WEXITSTATUS(st)==4)atomic(run_dir,"audio-test-status.txt","Sound test unavailable: ALSA PCM device missing\n");
   else if(WIFEXITED(st)&&WEXITSTATUS(st)==6)atomic(run_dir,"audio-test-status.txt","Sound test failed: PCM initialization/route error; see matching PCM test log\n");
   else if(WIFEXITED(st)&&WEXITSTATUS(st)==5)atomic(run_dir,"audio-test-status.txt","Sound test failed: PCM transfer/drain error; see matching PCM test log\n");
+  else if(WIFEXITED(st)&&WEXITSTATUS(st)==74&&test_tone_kind==AUDIO_TEST_MATRIX)atomic(run_dir,"audio-test-status.txt","Audio matrix stopped: PCM shutdown unverified; see audio-test-matrix.txt\n");
   else if(WIFEXITED(st)&&WEXITSTATUS(st)==75)atomic(run_dir,"audio-test-status.txt","Sound test busy: exclusive PCM access unavailable\n");
   else if(WIFEXITED(st)&&WEXITSTATUS(st)==130){atomic(run_dir,"audio-test-status.txt","Sound test cancelled\n");result="STOPPED";}
   else atomic(run_dir,"audio-test-status.txt","Sound test failed; see matching PCM test log\n");
@@ -761,7 +762,12 @@ static void audio_test_requests(int fd){
  if(matrix&&path(p,sizeof p,run_dir,"audio-matrix-stage.txt"))unlink(p);
  const char *command=matrix?"test-tone-matrix":left?"test-tone-left":right?"test-tone-right":late?"test-tone-src2-late":settled?"test-tone-src2-settled":"test-tone";
  const char *test_log=matrix?"audio-test-matrix.txt":late?"audio-test-src2-late.txt":settled?"audio-test-src2-settled.txt":left?"audio-test-left.txt":right?"audio-test-right.txt":"audio-test.txt";
- int rc=hardware?start_amplifier_test(fd):start_pcm_tone(fd,command,&test_tone_job,test_log);
+ char sample[PATH_MAX];struct stat sample_stat;
+ const char *mp3=NULL;
+ if(matrix&&path(sample,sizeof sample,cache_dir,"music.mp3")&&
+    !lstat(sample,&sample_stat)&&S_ISREG(sample_stat.st_mode)&&sample_stat.st_size>0&&sample_stat.st_size<=MAXMP3)
+  mp3=sample;
+ int rc=hardware?start_amplifier_test(fd):start_pcm_command(fd,command,mp3,&test_tone_job,test_log);
  if(rc){audio_test_result(kind,"FAILED");test_tone_kind=AUDIO_TEST_NONE;atomic(run_dir,"audio-test-status.txt",hardware?"Amplifier test could not start\n":"Sound test could not start\n");}
  else {audio_test_result(kind,"RUNNING");atomic(run_dir,"audio-test-status.txt",hardware?"Amplifier test running (500 ms); PCM and audibility unverified\n":left?"PCM left channel test running (3 s); audibility unverified\n":right?"PCM right channel test running (3 s); audibility unverified\n":late?"PCM C: SRC2 after AFE enable\n":settled?"PCM D: SRC2 after AFE + 200us\n":matrix?"Audio matrix running: D0/D3/D4/D5\n":"Sound test running; audibility unverified\n");}
 }

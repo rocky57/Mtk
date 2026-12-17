@@ -25,6 +25,7 @@ typedef unsigned long snd_pcm_uframes_t;
 typedef unsigned long ktime_t;
 typedef int irqreturn_t;
 #define IRQ_HANDLED 1
+#define IRQF_TRIGGER_LOW 8U
 #define IRQF_NO_AUTOEN 1U
 #define __iomem
 #define __user
@@ -136,6 +137,7 @@ struct snd_pcm_ops {
  int (*prepare)(struct snd_pcm_substream *);
  int (*trigger)(struct snd_pcm_substream *,int);
  int (*sync_stop)(struct snd_pcm_substream *);
+ int (*ack)(struct snd_pcm_substream *);
  snd_pcm_uframes_t (*pointer)(struct snd_pcm_substream *);
  int (*copy_user)(struct snd_pcm_substream *,int,unsigned long,void *,unsigned long);
  int (*copy_kernel)(struct snd_pcm_substream *,int,unsigned long,void *,unsigned long);
@@ -182,6 +184,8 @@ static void host_spin_lock(spinlock_t *l) {
 static void host_spin_unlock(spinlock_t *l) {
  assert(l->locked);l->locked=false;host_spin_depth--;
 }
+#define spin_lock(l) host_spin_lock(l)
+#define spin_unlock(l) host_spin_unlock(l)
 #define spin_lock_irqsave(l,f) do {(f)=0;host_spin_lock(l);}while(0)
 #define spin_unlock_irqrestore(l,f) do {(void)(f);host_spin_unlock(l);}while(0)
 static void mutex_init(struct mutex *m) { m->locked=false; }
@@ -205,33 +209,33 @@ static s64 ktime_to_ns(ktime_t t) { return t; }
 static ktime_t ktime_sub(ktime_t a,ktime_t b) { return a-b; }
 static u64 div_u64(u64 n,u32 d) { assert(d);return n/d; }
 static u64 div64_u64(u64 n,u64 d) { assert(d);return n/d; }
+static u64 mul_u64_u64_div_u64(u64 a,u64 b,u64 div) { assert(div);return (unsigned __int128)a*b/div; }
 static void host_advance_us(unsigned long us) {
  host_ns+=us*1000;jiffies=host_ns/(NSEC_PER_SEC/HZ);
 }
 
 struct work_struct { void (*func)(struct work_struct *); bool pending; };
-struct delayed_work { struct work_struct work; unsigned long delay; };
 #define INIT_WORK(w,f) do {(w)->func=(f);(w)->pending=false;}while(0)
-#define INIT_DELAYED_WORK(w,f) INIT_WORK(&(w)->work,f)
-#define to_delayed_work(w) container_of(w,struct delayed_work,work)
 static bool schedule_work(struct work_struct *w) {
  bool old=w->pending;w->pending=true;return !old;
 }
-static bool schedule_delayed_work(struct delayed_work *w,unsigned long delay) {
- w->delay=delay;return schedule_work(&w->work);
+struct timer_list { void (*func)(struct timer_list *); bool pending; unsigned long expires; };
+#define timer_setup(t,f,flags) do {(t)->func=(f);(t)->pending=false;}while(0)
+#define from_timer(v,t,m) container_of(t,typeof(*v),m)
+static int mod_timer(struct timer_list *t,unsigned long expires) {
+ bool old=t->pending;t->expires=expires;t->pending=true;return old;
 }
-static void *system_wq;
-static bool mod_delayed_work(void *q,struct delayed_work *w,unsigned long delay) {
- return schedule_delayed_work(w,delay);
+static int del_timer(struct timer_list *t) {
+ bool old=t->pending;t->pending=false;return old;
+}
+static int del_timer_sync(struct timer_list *t) {
+ assert(!host_spin_depth);return del_timer(t);
+}
+static void host_run_timer(struct timer_list *t) {
+ assert(t->pending);t->pending=false;t->func(t);
 }
 static bool cancel_work_sync(struct work_struct *w) {
  assert(!host_spin_depth);bool old=w->pending;w->pending=false;return old;
-}
-static bool cancel_delayed_work_sync(struct delayed_work *w) {
- return cancel_work_sync(&w->work);
-}
-static bool cancel_delayed_work(struct delayed_work *w) {
- bool old=w->work.pending;w->work.pending=false;return old;
 }
 static bool flush_work(struct work_struct *w) {
  assert(!host_spin_depth);bool old=w->pending;
@@ -242,7 +246,7 @@ static void host_run_work(struct work_struct *w) {
 }
 
 static u32 host_afe[1024],host_abb[1024],host_pll,host_larb;
-static u32 host_sram[0x7800/4],host_smi_switch,host_irq_pol;
+static u32 host_sram[0x7800/4],host_smi_switch;
 static bool host_transport,host_irq_enabled,host_copy_fault,host_irq_stuck;
 static irqreturn_t (*host_irq_handler)(int,void *);
 static void *host_irq_data;
@@ -401,12 +405,11 @@ static void snd_card_free(struct snd_card *c) { }
 static void *devm_platform_ioremap_resource(struct platform_device *p,int n) {
  if(n==0)return host_afe;
  if(host_transport && n==1)return host_sram;
- if(host_transport && n==2)return &host_irq_pol;
  return ERR_PTR(-ENODEV);
 }
 static int platform_get_irq_optional(struct platform_device *p,int n) { return host_transport?123:-ENXIO; }
 static int devm_request_irq(struct device *d,int irq,irqreturn_t (*handler)(int,void *),unsigned long flags,const char *name,void *data) {
- assert(irq==123 && flags==IRQF_NO_AUTOEN && !host_irq_enabled);host_irq_handler=handler;host_irq_data=data;return 0;
+ assert(irq==123 && flags==(IRQF_NO_AUTOEN|IRQF_TRIGGER_LOW) && !host_irq_enabled);host_irq_handler=handler;host_irq_data=data;return 0;
 }
 static void enable_irq(int irq) { assert(irq==123 && !host_irq_enabled && !host_spin_depth);host_irq_enabled=true; }
 static void disable_irq_nosync(int irq) { assert(irq==123 && host_irq_enabled);host_irq_enabled=false; }

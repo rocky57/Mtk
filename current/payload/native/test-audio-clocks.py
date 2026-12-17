@@ -55,9 +55,10 @@ def main():
     assert audio_reg, "missing audio register resources"
     assert [tuple(int(v, 0) for v in pair.split())
             for pair in re.findall(r"<([^>]*)>", audio_reg.group(1))] == [
-        (0xc2071000, 0x3cc), (0xc2038000, 0x7800), (0xc0009058, 4)]
+        (0xc2071000, 0x3cc), (0xc2038000, 0x7800)]
+    assert re.search(r'&twd\s*\{\s*status\s*=\s*"disabled"\s*;\s*\}', clean)
     irq = re.search(r"\binterrupts\s*=\s*<([^>]*)>\s*;", audio)
-    assert irq and [int(v, 0) for v in irq.group(1).split()] == [0, 91, 4]
+    assert irq and [int(v, 0) for v in irq.group(1).split()] == [0, 91, 8]
 
     cc = shlex.split(os.environ.get("HOSTCC", os.environ.get("HOST_CC", os.environ.get("CC", "cc"))))
     if not cc or not shutil.which(cc[0]):

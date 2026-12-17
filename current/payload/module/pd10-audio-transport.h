@@ -55,34 +55,36 @@ static void audio_irq_disarm(struct audio *a)
  synchronize_irq(a->irq);
 }
 
+static void pcm_progress(struct audio *a, bool from_irq);
+
 static irqreturn_t audio_irq_handler(int irq, void *data)
 {
  struct audio *a = data;
  unsigned long flags;
  u32 status;
+ bool running;
  spin_lock_irqsave(&a->lock, flags);
+ running = a->running;
+ a->irq_calls++;
  status = readl(a->afe + IRQ_STATUS);
  a->irq_status = status;
  if (status & IRQ1_ON) {
   writel(IRQ1_ON, a->afe + IRQ_CLEAR);
   if (!(readl(a->afe + IRQ_STATUS) & IRQ1_ON)) {
-   if (a->running) {
-    a->irq_count++;
-    mod_delayed_work(system_wq, &a->poll, 0);
-   }
+   if (running) a->irq_count++;
    goto out;
   }
  }
  /* A missing status bit or uncleared level may be an interrupt storm.
-  * Mask the CPU IRQ, retain evidence, let work context stop ALSA. */
+  * Mask the CPU IRQ and have the progress path stop ALSA. */
  a->irq_failed = true;
  if (a->irq_line_enabled) {
   a->irq_line_enabled = false;
   disable_irq_nosync(a->irq);
  }
- if (a->running) mod_delayed_work(system_wq, &a->poll, 0);
 out:
  spin_unlock_irqrestore(&a->lock, flags);
+ if (running) pcm_progress(a, true);
  return IRQ_HANDLED;
 }
 
@@ -91,20 +93,13 @@ static int audio_irq_prepare(struct audio *a, struct snd_pcm_substream *s)
  unsigned long flags;
  u32 v, period = s->runtime->period_size;
  u32 rate = PD10_AUDIO_RATE == 44100 ? 9U : 10U;
- if (a->irq <= 0 || !a->irq_pol || !period) return -ENODEV;
+ if (a->irq <= 0 || !period) return -ENODEV;
  a->irq_saved_con = readl(a->afe + IRQ_CON);
  if (a->irq_saved_con & 0xf) return -EBUSY;
  a->irq_saved_cnt = readl(a->afe + IRQ_CNT1);
- a->irq_saved_pol = readl(a->irq_pol);
  a->irq_configured = true;
- a->irq_count = a->irq_seen = a->irq_status = 0;
+ a->irq_count = a->irq_calls = a->irq_status = 0;
  a->irq_failed = false;
- /* BSP IRQF_TRIGGER_LOW: the SoC inverter presents LEVEL_HIGH to GIC.
-  * Own only SPI91's polarity bit, never the entire shared register. */
- writel(a->irq_saved_pol | AUDIO_IRQ_POL_BIT, a->irq_pol);
- if (!(readl(a->irq_pol) & AUDIO_IRQ_POL_BIT))
-  return audio_error(a, "irq-polarity-readback", -EIO, BANK_AFE,
-                     IRQ_CON, AUDIO_IRQ_POL_BIT, AUDIO_IRQ_POL_BIT, readl(a->irq_pol));
  v = (a->irq_saved_con & ~IRQ1_FIELDS) | (rate << 4);
  writel(v, a->afe + IRQ_CON);
  writel(period, a->afe + IRQ_CNT1);
@@ -130,11 +125,7 @@ static void audio_irq_restore(struct audio *a)
         a->afe + IRQ_CON);
  writel(a->irq_saved_cnt, a->afe + IRQ_CNT1);
  writel(IRQ1_ON, a->afe + IRQ_CLEAR);
- v = readl(a->irq_pol);
- writel((v & ~AUDIO_IRQ_POL_BIT) | (a->irq_saved_pol & AUDIO_IRQ_POL_BIT),
-        a->irq_pol);
- if ((readl(a->irq_pol) & AUDIO_IRQ_POL_BIT) != (a->irq_saved_pol & AUDIO_IRQ_POL_BIT) ||
-     (readl(a->afe + IRQ_CON) & IRQ1_FIELDS) != (a->irq_saved_con & IRQ1_FIELDS) ||
+ if ((readl(a->afe + IRQ_CON) & IRQ1_FIELDS) != (a->irq_saved_con & IRQ1_FIELDS) ||
      readl(a->afe + IRQ_CNT1) != a->irq_saved_cnt)
   WRITE_ONCE(a->fault, true);
  a->irq_configured = false;

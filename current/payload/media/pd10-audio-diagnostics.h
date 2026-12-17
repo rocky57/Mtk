@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -34,5 +35,26 @@ static void pd10_audio_dump_diagnostics(FILE *out)
   close(fd);
  }
  errno=saved_error;
+}
+/* After close(), continue the matrix only if the kernel reports that DMA
+ * and the amplifier are stopped and rollback did not latch a fault. */
+static inline int pd10_audio_safe_to_retry(void)
+{
+ char buf[4096];
+ struct stat st;
+ size_t used=0;
+ int fd=open(PD10_AUDIO_DIAGNOSTICS_PATH,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
+ if(fd<0)return 0;
+ if(fstat(fd,&st)==0&&S_ISREG(st.st_mode)){
+  while(used<sizeof(buf)-1){
+   ssize_t n=read(fd,buf+used,sizeof(buf)-1-used);
+   if(n<0&&errno==EINTR)continue;
+   if(n<=0)break;
+   used+=(size_t)n;
+  }
+ }
+ close(fd);
+ buf[used]=0;
+ return strstr(buf," FAULT_LATCHED=0\n")&&strstr(buf," RUNNING=0 AMP_ON=0 ");
 }
 #endif
