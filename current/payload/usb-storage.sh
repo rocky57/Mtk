@@ -314,6 +314,128 @@ export_audio_logs() {
  return 0
 }
 
+# Per-boot continuous kernel, pstore and non-secret runtime diagnostics export.
+# Reuses the exact single-owner SD/USB gate; never copies tokens, WPA secrets or configs.
+klog_saved_signature=''
+klog_next_attempt=0
+klog_copy_count=0
+klog_large_files='kernel-boot.log pstore-previous.txt'
+klog_diag_files='runtime-revision.txt boot-timing.txt stages.txt module-load.txt unified.txt unified-load.txt unified-worker.txt driver-status.txt usb-storage.txt usb-storage-worker.txt sd-stage.txt sd-timing.txt radio-result.txt wmt-uart.txt wlan-status.txt home.txt emmc-state.txt rtc.txt rtc-raw.txt sgx-probe.txt'
+klog_export_status() {
+ [ "$($BB cat "$LOG/sd-kernel-export.txt" 2>/dev/null)" = "SD KERNEL LOG V1 $*" ] && return 0
+ printf 'SD KERNEL LOG V1 %s\n' "$*" > "$LOG/sd-kernel-export.tmp" && $BB mv -f "$LOG/sd-kernel-export.tmp" "$LOG/sd-kernel-export.txt"
+}
+klog_boot_tag() {
+ local tag=''
+ if [ -f "$LOG/boot-id.txt" ] && [ ! -L "$LOG/boot-id.txt" ]; then
+  IFS= read -r tag < "$LOG/boot-id.txt" || tag=''
+ fi
+ case "$tag" in
+  [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) printf '%s\n' "$tag";;
+  *) printf 'unknown\n';;
+ esac
+}
+klog_file_limit() {
+ case " $klog_large_files " in *" $1 "*) printf '262144\n';; *) printf '65536\n';; esac
+}
+klog_log_signature() {
+ local name limit content snapshot="$LOG/.sd-klog-snapshot"
+ [ ! -L "$snapshot" ] && { [ ! -e "$snapshot" ] || [ -d "$snapshot" ]; } &&
+  (umask 077; $BB mkdir -p "$snapshot") || { klog_export_status 'WAIT RAM SNAPSHOT DIRECTORY INVALID'; return 1; }
+ for name in $klog_large_files $klog_diag_files; do
+  [ ! -L "$snapshot/$name" ] && { [ ! -e "$snapshot/$name" ] || [ -f "$snapshot/$name" ]; } || {
+   klog_export_status "WAIT INVALID RAM SNAPSHOT $name"; return 1;
+  }
+  if [ ! -e "$LOG/$name" ] && [ ! -L "$LOG/$name" ]; then
+   $BB rm -f "$snapshot/$name" || { klog_export_status "WAIT RAM SNAPSHOT REMOVE FAILED $name"; return 1; }
+   continue
+  fi
+  [ -f "$LOG/$name" ] && [ ! -L "$LOG/$name" ] || { klog_export_status "WAIT INVALID RAM LOG $name"; return 1; }
+  limit=$(klog_file_limit "$name")
+  content=$($BB timeout -s KILL 5 $BB head -c "$limit" "$LOG/$name" && printf '.') || {
+   klog_export_status "WAIT RAM LOG READ OR TIMEOUT $name"; return 1;
+  }
+  (umask 077; printf '%s' "${content%.}" > "$snapshot/$name") || {
+   klog_export_status "WAIT RAM SNAPSHOT WRITE FAILED $name"; return 1;
+  }
+  printf '%s:%s:%s\n' "$name" "${#content}" "$content"
+ done
+}
+klog_copy_logs() {
+ local name limit count=0 dest="$MP/PD10-Logs" boot_dest="$MP/PD10-Logs/boot-$boot_tag" snapshot="$LOG/.sd-klog-snapshot"
+ klog_copy_count=0
+ [ ! -L "$dest" ] && [ ! -L "$boot_dest" ] || return 1
+ audio_disconnected && audio_lun_empty && $BB timeout -s KILL 5 $BB mkdir -p "$boot_dest" || return 1
+ for name in $klog_large_files $klog_diag_files; do
+  [ -e "$snapshot/$name" ] || [ -L "$snapshot/$name" ] || continue
+  [ -f "$snapshot/$name" ] && [ ! -L "$snapshot/$name" ] || return 1
+  [ ! -L "$boot_dest/$name" ] && { [ ! -e "$boot_dest/$name" ] || [ -f "$boot_dest/$name" ]; } &&
+   [ ! -L "$boot_dest/$name.tmp" ] && { [ ! -e "$boot_dest/$name.tmp" ] || [ -f "$boot_dest/$name.tmp" ]; } || return 1
+  audio_disconnected && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] || return 1
+  limit=$(klog_file_limit "$name")
+  $BB timeout -s KILL 15 $BB sh -c '/bin/busybox head -c "$3" "$1" > "$2.tmp" && /bin/busybox mv -f "$2.tmp" "$2"' pd10 "$snapshot/$name" "$boot_dest/$name" "$limit" || return 1
+  count=$((count+1))
+ done
+ klog_copy_count=$count
+ [ "$count" -gt 0 ]
+}
+export_kernel_logs() {
+ local signature boot_tag identity disk cid candidate dev ok=0 reason='write preparation' now
+ [ "$mounted" = 1 ] || { klog_export_status 'WAIT SD NOT MOUNTED'; return 0; }
+ [ "$marked" = 1 ] || { klog_export_status 'WAIT MARKER PD10-LOG.OK / PD10-LOG-CARD'; return 0; }
+ if ! audio_disconnected || ! audio_lun_empty; then
+  klog_export_status 'WAIT UNPLUG USB DATA / LUN MUST BE EMPTY'; return 0
+ fi
+ if ! now=$(audio_uptime_seconds); then
+  klog_export_status 'WAIT UPTIME UNAVAILABLE / RAM LOG RETAINED'; return 0
+ fi
+ case "$now" in ''|*[!0-9]*) klog_export_status 'WAIT INVALID UPTIME / RAM LOG RETAINED'; return 0;; esac
+ [ "$now" -ge "$klog_next_attempt" ] || { [ -f "$LOG/sd-kernel-export.txt" ] || klog_export_status 'WAIT RETRY BACKOFF'; return 0; }
+ klog_next_attempt=$((now+15))
+ audio_busybox_ready || { klog_export_status "WAIT $audio_tools_error / RAM LOG RETAINED"; return 0; }
+ signature=$(klog_log_signature) || return 0
+ [ -n "$signature" ] || { klog_export_status 'WAIT NO KERNEL LOGS IN RAM'; return 0; }
+ boot_tag=$(klog_boot_tag)
+ [ "$signature" != "$klog_saved_signature" ] || { klog_export_status "SAVED SD/PD10-Logs/boot-$boot_tag / NO NEW KERNEL LOGS"; return 0; }
+ identity=$card; disk=${identity%% *}; cid=${identity#* }; candidate=$mounted_dev; dev=/dev/$disk
+ if ! { audio_devices_valid "$dev" "$candidate" && [ "$(find_sd /sys)" = "$identity" ] && gate_locked; }; then
+  klog_export_status 'WAIT CARD ID OR WRITE GATE'; return 0
+ fi
+ klog_export_status 'SAVING / TEMPORARY EXCLUSIVE RW'
+ if ! stop_local; then klog_export_status 'WAIT MEDIA STOP OR RO UNMOUNT'; return 0; fi
+ if audio_disconnected && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] && not_mounted "$disk" &&
+    [ -w "$CIDPARAM" ] && [ -w "$PARAM" ] &&
+    printf '%s' "$cid" > "$CIDPARAM" && [ "$($BB cat "$CIDPARAM")" = "$cid" ] &&
+    [ "$(find_sd /sys)" = "$identity" ] &&
+    $BB blockdev --setrw "$dev" && $BB blockdev --setrw "$candidate" &&
+    audio_disconnected && audio_lun_empty &&
+    printf '1\n' > "$PARAM" && [ "$(find_sd /sys)" = "$identity" ] &&
+    { case "$($BB cat "$PARAM")" in Y|1) true;; *) false;; esac; }; then
+  reason='FAT RW mount failed'
+  if audio_disconnected && audio_lun_empty && $BB timeout -s KILL 15 $BB mount -t vfat -o rw,nosuid,nodev,noexec "$candidate" "$MP"; then
+   mounted=1; mounted_dev=$candidate
+   reason='card marker changed, USB reconnected or file copy failed'
+   if audio_disconnected && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] &&
+      [ "$($BB timeout -s KILL 5 $BB head -c 64 "$MP/PD10-LOG.OK")" = PD10-LOG-CARD ] && klog_copy_logs; then ok=1; fi
+   $BB timeout -s KILL 15 $BB sync || { ok=0; reason='sync failed'; }
+   if ! stop_local; then lock_writes || :; klog_export_status 'ERROR RW UNMOUNT / USB NOT EXPORTED'; return 1; fi
+  elif ! not_mounted "$disk"; then
+   lock_writes || :; klog_export_status 'ERROR MOUNT STATE UNCERTAIN / USB NOT EXPORTED'; return 1
+  fi
+ fi
+ if [ "$(find_sd /sys)" = "$identity" ]; then
+  $BB timeout -s KILL 15 $BB blockdev --flushbufs "$dev" || { ok=0; reason='flush failed'; }
+  if ! { lock_writes && $BB blockdev --setro "$candidate" && $BB blockdev --setro "$dev"; }; then
+   klog_export_status 'ERROR WRITE GATE OR RO RESTORE / USB NOT EXPORTED'; return 1
+  fi
+ else lock_writes || return 1; klog_export_status 'CARD CHANGED / RAM LOG RETAINED'; return 0; fi
+ if [ "$ok" = 1 ]; then klog_saved_signature=$signature; klog_export_status "SAVED SD/PD10-Logs/boot-$boot_tag / $klog_copy_count FILES"; else klog_export_status "RETRY $reason / RAM LOG RETAINED"; fi
+ if audio_disconnected; then
+  mount_local "$identity" || { klog_export_status 'RETRY RO REMOUNT FAILED'; return 0; }
+ fi
+ return 0
+}
+
 start_local() {
  [ "$mounted" = 1 ] && [ -z "$media_pid" ] || return 0
  $BB rm -f "$LOG/media-stop" "$LOG/audio-list.tmp" "$LOG/audio-toggle" "$LOG/audio-next"
@@ -472,14 +594,14 @@ main() {
     msg 'SD reclaimed; local media RO'; attached=''; attached_confirmed=0
     # The host may have moved/deleted old exported logs. Recreate the current
     # snapshot after the next physical disconnect, even if RAM did not change.
-    audio_saved_signature=''; audio_next_attempt=0
+    audio_saved_signature=''; audio_next_attempt=0; klog_saved_signature=''; klog_next_attempt=0
     [ "$disconnected" = 0 ] || tried=''
    else $BB sleep 2; continue; fi
   fi
   if [ "$id" != "$card" ]; then
    stop_local || { $BB sleep 2; continue; }
    lock_writes || return 1
-   card=$id; marked=0; boot_log_attempted=0; audio_saved_signature=''; audio_next_attempt=0; tried=''; local_after_eject=0; attached_confirmed=0
+   card=$id; marked=0; boot_log_attempted=0; audio_saved_signature=''; audio_next_attempt=0; klog_saved_signature=''; klog_next_attempt=0; tried=''; local_after_eject=0; attached_confirmed=0
    $BB rm -f "$SLIDES/current.ppm" "$SLIDES/pending.ppm"
   fi
   [ -n "$card" ] || { storage_status 'NO SD CARD'; audio_status 'No SD card'; photo_status 'No SD card'; $BB sleep 2; continue; }
@@ -524,6 +646,7 @@ main() {
    if [ -n "$media_pid" ] && ! kill -0 "$media_pid" 2>/dev/null; then wait "$media_pid" 2>/dev/null || :; media_pid=''; fi
    export_boot_log || { storage_status 'BOOT LOG CLEANUP FAILED / USB NOT EXPORTED'; return 1; }
    export_audio_logs || { storage_status 'AUDIO LOG CLEANUP FAILED / USB NOT EXPORTED'; return 1; }
+   export_kernel_logs || { storage_status 'KERNEL LOG CLEANUP FAILED / USB NOT EXPORTED'; return 1; }
    start_local
   fi
   $BB sleep 1
