@@ -29,6 +29,7 @@ prefix = r'''
 #include <math.h>
 #include <signal.h>
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -388,10 +389,17 @@ int main(int argc,char **argv)
   assert(fgets(matrix_line,sizeof matrix_line,results));
   assert(sscanf(matrix_line,"MATRIX_RESULT DEVICE=D%u",&device)==1 && device==first_devices[i]);
   assert(strstr(matrix_line,"SIGNAL=MONO_440 RC=0"));
+  assert(fgets(matrix_line,sizeof matrix_line,results) &&
+         !strcmp(matrix_line,"PCM_CALLBACKS TIMER_REARMS=3 IRQ_PERIODS=4\n"));
+  assert(fgets(matrix_line,sizeof matrix_line,results) &&
+         !strcmp(matrix_line,"SYSRAM_COPY_CHECK REASON=stream-owner\n"));
  }
- unsigned remaining=0;
- while(fgets(matrix_line,sizeof matrix_line,results))remaining++;
- assert(remaining==23 && fclose(results)==0);
+ unsigned remaining=0,evidence=0;
+ while(fgets(matrix_line,sizeof matrix_line,results)){
+  if(!strncmp(matrix_line,"PCM_CALLBACKS ",14)||!strncmp(matrix_line,"SYSRAM_COPY_CHECK ",18))evidence++;
+  else{assert(!strstr(matrix_line,"UNRELATED"));remaining++;}
+ }
+ assert(remaining==23 && evidence==42 && fclose(results)==0);
  matrix_calls=matrix_stages=0;matrix_bad_device=3;
  assert(audio_matrix(test_matrix_tone,test_matrix_stage,test_matrix_safe,NULL,NULL)==4 && matrix_calls==20 && matrix_stages==20 && pcm_test_variant==0);
  matrix_calls=matrix_stages=0;safe_matrix=0;
@@ -401,6 +409,20 @@ int main(int argc,char **argv)
  matrix_calls=matrix_stages=0;matrix_timeout_device=99;matrix_cancel_device=3;
  assert(audio_matrix(test_matrix_tone,test_matrix_stage,test_matrix_safe,NULL,NULL)==130 && matrix_calls==3 && matrix_stages==3 && pcm_test_variant==0);
  pass("matrix exercises all four transports, stops on unsafe rollback, bounds a failed stage, and honors cancellation");
+ reset();matrix_calls=matrix_stages=0;matrix_cancel_device=99;
+ results=tmpfile();assert(results);
+ assert(audio_matrix(test_matrix_tone,test_matrix_stage,test_matrix_safe,argv[1],results)==0);
+ assert(matrix_calls==25 && matrix_stages==26 && decode_calls==1 && drains==1);
+ rewind(results);
+ remaining=0;bool alarm_result=false,mp3_result=false,all_results=false;
+ while(fgets(matrix_line,sizeof matrix_line,results)){
+  if(!strncmp(matrix_line,"MATRIX_RESULT ",14))remaining++;
+  if(strstr(matrix_line,"DEVICE=D0 SIGNAL=ALARM_TONE RC=0"))alarm_result=true;
+  if(strstr(matrix_line,"DEVICE=D0 SIGNAL=MP3 RC=0"))mp3_result=true;
+  if(strstr(matrix_line,"MATRIX_SUMMARY SOFTWARE_PASS=26 FAIL=0 SKIP=0"))all_results=true;
+ }
+ assert(remaining==26 && alarm_result && mp3_result && all_results && fclose(results)==0);
+ pass("complete 26-stage matrix retains the offline alarm and MP3 results");
 
  for(unsigned n=0;n<3;n++){
   const int errors[]={ENOENT,ENODEV,ENXIO};
@@ -461,8 +483,12 @@ with tempfile.TemporaryDirectory(prefix='pd10-pcm-io-') as td:
     program = work / 'pcm.c'
     program.write_text(prefix + regular + '\n' + production + '\n' + suffix)
     executable = work / 'pcm'
+    diagnostics = work / 'diagnostics.txt'
+    diagnostics.write_text('PCM_CALLBACKS TIMER_REARMS=3 IRQ_PERIODS=4\n'
+                           'UNRELATED\nSYSRAM_COPY_CHECK REASON=stream-owner\n')
     command = shlex.split(os.environ.get('CC', 'cc')) + [
         '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror',
+        f'-DPD10_AUDIO_DIAGNOSTICS_PATH="{diagnostics}"',
         '-Wno-misleading-indentation', '-I', str(ROOT), str(program), '-o', str(executable), '-lm',
     ]
     fixture = work / 'input.mp3'

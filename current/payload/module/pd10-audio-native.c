@@ -12,7 +12,7 @@
 #include <linux/uaccess.h>
 #include <linux/jiffies.h>
 #include <linux/ktime.h>
-#include <linux/timer.h>
+#include <linux/hrtimer.h>
 #include <linux/math64.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
@@ -89,10 +89,14 @@ struct audio_active {
  bool amp_on;
  u32 polls, moving_polls, invalid_polls, late_polls, cursor_gaps, xruns;
  u32 timer_arms, timer_calls, period_elapsed, work_queued, work_calls, work_cancelled;
- unsigned long timer_expires;
+ u64 timer_deadline_ns, timer_max_late_ns;
  u32 copy_calls, copy_rejected, copy_pos, copy_bytes, copy_ring_bytes;
  u32 copy_runtime_bytes, copy_prestart_bytes;
+ const char *copy_error;
+ int copy_channel;
+ bool copy_owner, copy_prepared, copy_clocks, copy_fault;
  u64 irq_bytes;
+ u32 irq_periods, poll_periods, timer_rearms, timer_idle;
  u32 irq_count, irq_calls, irq_status;
  unsigned long first_jiffies, last_jiffies;
  u32 before_dac0, before_cur, before_irq, after_dac0, after_cur, after_irq;
@@ -117,20 +121,23 @@ struct audio {
  struct clk_bulk_data *clks;
  int nclk;
  struct snd_pcm_substream *stream;
- struct timer_list poll;
+ struct snd_pcm_substream *prepared_stream, *running_stream;
+ struct hrtimer poll;
  struct work_struct amp_stop_work;
+ struct work_struct control_work, control_unbound_work;
  spinlock_t lock;
  spinlock_t diag_lock;
  const char *phase;
  struct audio_failure failure, last_failure, previous_failure;
  struct audio_active active;
  u64 timer_calls_total, work_calls_total;
+ u32 control_queued, control_calls, control_unbound_queued, control_unbound_calls;
  u32 attempt;
  unsigned int pcm_variant;
  /* path_lock serializes sleeping configuration and ownership. amp_lock is
   * separate so close_path can flush amp_stop_work without a lock cycle. */
  struct mutex path_lock, amp_lock;
- bool running, fault, profile_on, amp_on, tone_on, source_path;
+ bool fault, profile_on, amp_on, tone_on, source_path;
  struct pd10_audio_step undo[MAX_PROFILE_STEPS];
  unsigned int undo_count, speaker_gain;
  u32 saved_top, saved_sc_clk, saved_base, saved_end, saved_dac1;
@@ -138,7 +145,8 @@ struct audio {
  dma_addr_t dma;
  struct snd_dma_buffer dmabuf;
  size_t bytes, sram_ready_bytes;
- unsigned int irq_period_bytes, last, last_observed, carry;
+ u32 sram_generation;
+ unsigned int period_bytes, last, last_observed, carry;
  u64 last_poll_ns, last_irq_ns, last_cursor_ns, last_move_ns;
  bool saved;
 };
@@ -291,7 +299,7 @@ static void audio_active_refresh(struct audio *a)
 }
 static void audio_active_poll(struct audio *a, u64 now, u64 interval,
                               u32 cur, u32 delta, bool invalid, bool late,
-                              bool cursor_gap, bool xrun)
+                              bool cursor_gap, bool xrun, bool irq)
 {
  unsigned long flags;
  spin_lock_irqsave(&a->diag_lock, flags);
@@ -301,6 +309,10 @@ static void audio_active_poll(struct audio *a, u64 now, u64 interval,
  if (late) a->active.late_polls++;
  if (cursor_gap) a->active.cursor_gaps++;
  if (xrun) a->active.xruns++;
+ if (irq) {
+  a->active.irq_periods++;
+  a->active.irq_bytes += a->period_bytes;
+ }
  a->active.observed_bytes += delta;
  if (!invalid && !late && !cursor_gap)
   a->active.measured_ns = now - a->active.first_ns;
@@ -318,19 +330,24 @@ static ssize_t audio_diagnostics_show(struct device *d,
  const char *phase;
  unsigned long flags;
  u32 attempt, expected_bps;
+ u32 control_queued, control_calls, control_unbound_queued, control_unbound_calls;
  u64 timer_calls_total, work_calls_total;
  spin_lock_irqsave(&a->diag_lock, flags);
  f = a->failure; last = a->last_failure; old = a->previous_failure;
  v = a->active;
  timer_calls_total = a->timer_calls_total;
  work_calls_total = a->work_calls_total;
+ control_queued = a->control_queued;
+ control_calls = a->control_calls;
+ control_unbound_queued = a->control_unbound_queued;
+ control_unbound_calls = a->control_unbound_calls;
  phase = a->phase; attempt = a->attempt;
  spin_unlock_irqrestore(&a->diag_lock, flags);
  expected_bps = v.mode == AUDIO_ACTIVE_PCM ? PD10_AUDIO_RATE * 4U : 0U;
  /* Only always-enabled digital MMIO is sampled here. Reading the status
   * never enables clocks, accesses an unpowered ABB bank or transfers I2C. */
  return sysfs_emit(buf,
-  "AUDIO_DIAG_VERSION=4\nATTEMPT=%u PHASE=%s FAULT_LATCHED=%u\n"
+  "AUDIO_DIAG_VERSION=5\nATTEMPT=%u PHASE=%s FAULT_LATCHED=%u\n"
   "FIRST_ERROR_ATTEMPT=%u PHASE=%s OP=%s ERRNO=%d BANK=%s REG=%03x MASK=%08x EXPECTED=%08x OBSERVED=%08x\n"
   "LAST_ERROR_ATTEMPT=%u PHASE=%s OP=%s ERRNO=%d BANK=%s REG=%03x MASK=%08x EXPECTED=%08x OBSERVED=%08x\n"
   "PREVIOUS_ERROR_ATTEMPT=%u PHASE=%s OP=%s ERRNO=%d BANK=%s REG=%03x MASK=%08x EXPECTED=%08x OBSERVED=%08x\n"
@@ -344,8 +361,11 @@ static ssize_t audio_diagnostics_show(struct device *d,
   "LAST_ACTIVE_TRANSPORT MEMORY=%s EVENT=%s IRQ_COUNT=%u IRQ_STATUS=%08x IRQ_FAILED=%u FRAME_BYTES=%u\n"
   "LAST_ACTIVE_PROGRESS POLLS=%u MOVING_POLLS=%u INVALID_CURSOR_POLLS=%u LATE_POLLS=%u CURSOR_GAP_XRUNS=%u XRUNS=%u OBSERVED_BYTES=%llu ELAPSED_NS=%llu MAX_POLL_NS=%llu\n"
   "LAST_ACTIVE_EVENTS TIMER_CALLS=%u IRQ_CALLS=%u WORK_CALLS=%u PERIOD_ELAPSED=%u JIFFIES_DELTA=%lu HZ=%u\n"
-  "LAST_ACTIVE_DISPATCH TIMER_ARMS=%u TIMER_EXPIRES=%lu WORK_QUEUED=%u WORK_CANCELLED=%u IRQ_BYTES=%llu TIMER_CALLS_TOTAL=%llu WORK_CALLS_TOTAL=%llu\n"
+  "LAST_ACTIVE_DISPATCH TIMER_ARMS=%u TIMER_EXPIRES_NS=%llu WORK_QUEUED=%u WORK_CANCELLED=%u IRQ_BYTES=%llu TIMER_CALLS_TOTAL=%llu WORK_CALLS_TOTAL=%llu\n"
+  "PCM_CALLBACKS TIMER_REARMS=%u TIMER_IDLE=%u TIMER_MAX_LATE_NS=%llu IRQ_PERIODS=%u POLL_PERIODS=%u\n"
+  "WORK_CONTROL SYSTEM_QUEUED=%u SYSTEM_CALLS=%u UNBOUND_QUEUED=%u UNBOUND_CALLS=%u\n"
   "SYSRAM_COPY CALLS=%u REJECTED=%u POS=%u BYTES=%u RING_BYTES=%u RUNTIME_BYTES=%u PRESTART_BYTES=%u\n"
+  "SYSRAM_COPY_CHECK REASON=%s CHANNEL=%d OWNER=%u PREPARED=%u CLOCKS=%u FAULT=%u\n"
   "LAST_ACTIVE_RATE EXPECTED_BPS=%u CURSOR_BPS=%llu MEASURED_NS=%llu\n"
   "BEFORE_START DAC0=%08x CUR=%08x IRQ_CON=%08x\n"
   "AFTER_STOP VALID=%u DAC0=%08x CUR=%08x IRQ_CON=%08x\n",
@@ -359,7 +379,7 @@ static ssize_t audio_diagnostics_show(struct device *d,
   readl(a->afe + TOP), readl(a->afe + DAC0), readl(a->afe + DAC1),
   readl(a->afe + 0x024), readl(a->afe + 0x028), readl(a->afe + 0x108),
   readl(a->afe + DL1_BASE), readl(a->afe + DL1_CUR), readl(a->afe + DL1_END),
-  readl(a->sc_clk), readl(a->larb), pcm_route_ready(), READ_ONCE(a->running), READ_ONCE(a->amp_on),
+  readl(a->sc_clk), readl(a->larb), pcm_route_ready(), !!READ_ONCE(a->running_stream), READ_ONCE(a->amp_on),
   READ_ONCE(a->pcm_variant),
   v.mode != AUDIO_ACTIVE_NONE, v.attempt, audio_active_name(v.mode), v.variant,
   v.amp_on, v.mode == AUDIO_ACTIVE_PCM ? PD10_AUDIO_RATE : 0, v.buffer_bytes,
@@ -375,11 +395,16 @@ static ssize_t audio_diagnostics_show(struct device *d,
   (unsigned long long)v.max_poll_ns,
   v.timer_calls, v.irq_calls, v.work_calls, v.period_elapsed,
   v.last_jiffies - v.first_jiffies, HZ,
-  v.timer_arms, v.timer_expires, v.work_queued, v.work_cancelled,
+  v.timer_arms, (unsigned long long)v.timer_deadline_ns, v.work_queued, v.work_cancelled,
   (unsigned long long)v.irq_bytes, (unsigned long long)timer_calls_total,
   (unsigned long long)work_calls_total,
+  v.timer_rearms, v.timer_idle, (unsigned long long)v.timer_max_late_ns,
+  v.irq_periods, v.poll_periods,
+  control_queued, control_calls, control_unbound_queued, control_unbound_calls,
   v.copy_calls, v.copy_rejected, v.copy_pos, v.copy_bytes, v.copy_ring_bytes,
-  v.copy_runtime_bytes, v.copy_prestart_bytes, expected_bps,
+  v.copy_runtime_bytes, v.copy_prestart_bytes,
+  v.copy_error ? v.copy_error : "none", v.copy_channel, v.copy_owner,
+  v.copy_prepared, v.copy_clocks, v.copy_fault, expected_bps,
   v.measured_ns ? (unsigned long long)mul_u64_u64_div_u64(v.observed_bytes, NSEC_PER_SEC, v.measured_ns) : 0ULL,
   (unsigned long long)v.measured_ns,
   v.before_dac0, v.before_cur, v.before_irq,
@@ -475,15 +500,46 @@ static void cancel_amp_stop(struct audio *a)
  a->active.work_cancelled++;
  spin_unlock_irqrestore(&a->diag_lock, flags);
 }
-static void arm_pcm_timer(struct audio *a)
+static void control_work(struct work_struct *work)
 {
- unsigned long flags, expires = jiffies + 1;
+ struct audio *a = container_of(work, struct audio, control_work);
+ unsigned long flags;
 
  spin_lock_irqsave(&a->diag_lock, flags);
- a->active.timer_arms++;
- a->active.timer_expires = expires;
+ a->control_calls++;
  spin_unlock_irqrestore(&a->diag_lock, flags);
- mod_timer(&a->poll, expires);
+}
+static void control_unbound_work(struct work_struct *work)
+{
+ struct audio *a = container_of(work, struct audio, control_unbound_work);
+ unsigned long flags;
+
+ spin_lock_irqsave(&a->diag_lock, flags);
+ a->control_unbound_calls++;
+ spin_unlock_irqrestore(&a->diag_lock, flags);
+}
+static void queue_control_work(struct audio *a)
+{
+ unsigned long flags;
+
+ spin_lock_irqsave(&a->diag_lock, flags);
+ if (schedule_work(&a->control_work)) a->control_queued++;
+ if (queue_work(system_unbound_wq, &a->control_unbound_work))
+  a->control_unbound_queued++;
+ spin_unlock_irqrestore(&a->diag_lock, flags);
+}
+/* Absolute start avoids the extra tick added to relative low-resolution
+ * timeouts. With highres disabled the system tick runs this hrtimer. */
+#define PD10_POLL_NS (NSEC_PER_SEC / HZ)
+static void arm_pcm_timer(struct audio *a)
+{
+ ktime_t expires = ktime_add_ns(ktime_get(), PD10_POLL_NS);
+
+ spin_lock(&a->diag_lock);
+ a->active.timer_arms++;
+ a->active.timer_deadline_ns = ktime_to_ns(expires);
+ spin_unlock(&a->diag_lock);
+ hrtimer_start(&a->poll, expires, HRTIMER_MODE_ABS);
 }
 static int amp_on_level(struct audio *a, unsigned int gain)
 {
@@ -617,7 +673,7 @@ static void stop_locked(struct audio *a)
  unsigned long flags;
  /* Take the final powered snapshot before STOP/rollback clears the route.
   * Repeated STOP and idle status reads must not replace it with idle state. */
- if (a->running) audio_active_refresh(a);
+ if (a->running_stream) audio_active_refresh(a);
  if (a->irq_configured) {
   writel(readl(a->afe + IRQ_CON) & ~IRQ1_ON, a->afe + IRQ_CON);
   readl(a->afe + IRQ_CON);
@@ -629,7 +685,7 @@ static void stop_locked(struct audio *a)
  }
  dac0_set_engine(a, 0);
  readl(a->afe + DAC0);
- if (a->running) {
+ if (a->running_stream) {
   spin_lock_irqsave(&a->diag_lock, flags);
   a->active.after_dac0 = readl(a->afe + DAC0);
   a->active.after_cur = readl(a->afe + DL1_CUR);
@@ -637,8 +693,8 @@ static void stop_locked(struct audio *a)
   a->active.stopped = true;
   spin_unlock_irqrestore(&a->diag_lock, flags);
  }
- a->running = false;
- del_timer(&a->poll);
+ a->running_stream = NULL;
+ hrtimer_try_to_cancel(&a->poll);
 }
 static int verify_stop(struct audio *a)
 {
@@ -667,13 +723,14 @@ static void close_path(struct audio *a)
 {
  unsigned long flags;
  size_t i, j;
- WRITE_ONCE(a->sram_ready_bytes, 0);
  audio_phase(a, "stop-dma");
  spin_lock_irqsave(&a->lock, flags);
+ a->prepared_stream = NULL;
+ a->sram_ready_bytes = 0;
  stop_locked(a);
  spin_unlock_irqrestore(&a->lock, flags);
  audio_irq_disarm(a);
- del_timer_sync(&a->poll);
+ hrtimer_cancel(&a->poll);
  cancel_amp_stop(a);
  audio_phase(a, "stop-amplifier");
  if (amp_off(a)) WRITE_ONCE(a->fault, true);
@@ -766,102 +823,142 @@ static int begin_path(struct audio *a)
                      BANK_SC, 0x300, SC_CLKREQ2MD, SC_CLKREQ2MD, observed);
  return 0;
 }
-/* IRQ1 is an independent hardware period counter. CUR remains a measured
- * diagnostic in IRQ mode and the position source in polling mode. */
-static void pcm_progress(struct audio *a, bool from_irq)
+/* CUR is sampled separately from the IRQ1 period counter. The interval
+ * between usable CUR samples must be shorter than a full ring. */
+static bool sample_pcm_cursor_locked(struct audio *a, u64 now, u32 cur,
+                                     bool polling, const char **reason)
 {
- struct snd_pcm_substream *s;
- unsigned long flags;
- u32 cur, pos, delta = 0, period;
- u64 now, ring_ns, interval;
- bool elapsed = false, xrun = false, invalid, late, cursor_gap = false;
- bool irq_timeout = false;
- dma_addr_t ring;
+ dma_addr_t ring = audio_ring_addr(a);
+ u64 interval = now - a->last_poll_ns;
+ u64 ring_ns = div_u64((u64)a->bytes * NSEC_PER_SEC, PD10_AUDIO_RATE * 4U);
+ u32 pos, delta = 0;
+ bool invalid = cur < ring || cur - ring >= a->bytes;
+ bool late = interval >= ring_ns, gap = false, elapsed = false;
 
- spin_lock_irqsave(&a->lock, flags);
- s = a->stream;
- if (!s || !a->running) goto out;
- now = ktime_get_ns();
- ring = audio_ring_addr(a);
- interval = now - a->last_poll_ns;
- cur = readl(a->afe + DL1_CUR);
- ring_ns = div_u64((u64)a->bytes * NSEC_PER_SEC, PD10_AUDIO_RATE * 4U);
- if (audio_irq_variant(a->pcm_variant) && (a->irq_failed || !from_irq)) {
-  if (a->irq_failed || now - a->last_irq_ns >= ring_ns) {
-   irq_timeout = xrun = a->irq_failed = true;
-   spin_lock(&a->diag_lock);
-   a->active.xruns++;
-   spin_unlock(&a->diag_lock);
-   goto stop;
-  }
-  goto rearm;
- }
  a->last_poll_ns = now;
- invalid = cur < ring || cur - ring >= a->bytes;
- late = !ring_ns || interval >= ring_ns;
  if (!invalid) {
   pos = (cur - ring) & ~3U;
-  cursor_gap = !late && now - a->last_cursor_ns >= ring_ns;
-  if (!late && !cursor_gap)
-   delta = (pos + a->bytes - a->last_observed) % a->bytes;
+  gap = !late && now - a->last_cursor_ns >= ring_ns;
+  if (!late && !gap) delta = (pos + a->bytes - a->last_observed) % a->bytes;
   a->last_observed = pos;
   a->last_cursor_ns = now;
  }
- if (from_irq) {
-  /* Both MT6575 BSPs advance DL1 by CNT1 frames per acknowledged IRQ1.
-   * The verified programmed period is smaller than the audio ring. */
-  a->last += a->irq_period_bytes;
-  if (a->last >= a->bytes) a->last -= a->bytes;
-  spin_lock(&a->diag_lock);
-  a->active.irq_bytes += a->irq_period_bytes;
-  spin_unlock(&a->diag_lock);
-  elapsed = true;
- } else if (late || cursor_gap) {
-  xrun = true;
- } else {
-  if (delta) a->last_move_ns = now;
-  if (!invalid) a->last = a->last_observed;
-  period = frames_to_bytes(s->runtime, s->runtime->period_size);
-  a->carry += delta;
-  if (!period || now - a->last_move_ns >= ring_ns) xrun = true;
-  else if (a->carry >= period) { a->carry %= period; elapsed = true; }
+ if (polling) {
+  if (late || gap) {
+   *reason = gap ? "cursor-gap-xrun" : "late-poll-xrun";
+  } else {
+   if (delta) a->last_move_ns = now;
+   if (!invalid) a->last = a->last_observed;
+   a->carry += delta;
+   if (now - a->last_move_ns >= ring_ns) *reason = "cursor-stall-xrun";
+   else if (a->carry >= a->period_bytes) {
+    a->carry %= a->period_bytes;
+    elapsed = true;
+   }
+  }
  }
- audio_active_poll(a, now, interval, cur, delta, invalid, late,
-                   cursor_gap, xrun);
-stop:
- if (xrun) {
-  stop_locked(a);
-  goto out;
- }
-rearm:
- if (!from_irq) arm_pcm_timer(a);
-out:
- spin_unlock_irqrestore(&a->lock, flags);
- /* ALSA may take the stream lock and call our pointer/trigger callbacks. */
- if (xrun) {
-  audio_phase(a, "pcm-dma-progress");
-  audio_error(a, irq_timeout ? "irq-watchdog-xrun" : cursor_gap ? "cursor-gap-xrun" : "cursor-or-poll-xrun", -EPIPE, BANK_AFE,
-              DL1_CUR, ~0U, lower_32_bits(ring), cur);
-  snd_pcm_stop_xrun(s);
-  queue_amp_stop(a);
-  dev_err(a->dev, "DL1 audio transport stalled or lost progress\n");
- } else if (elapsed) {
-  spin_lock_irqsave(&a->diag_lock, flags);
-  a->active.period_elapsed++;
-  spin_unlock_irqrestore(&a->diag_lock, flags);
-  snd_pcm_period_elapsed(s);
- }
+ audio_active_poll(a, now, interval, cur, delta, invalid, late, gap,
+                   polling && *reason, !polling);
+ return elapsed;
 }
-static void poll_pcm(struct timer_list *timer)
+static void pcm_irq_progress_locked(struct audio *a)
 {
- struct audio *a = from_timer(a, timer, poll);
+ u64 now = ktime_get_ns();
+ const char *reason = NULL;
+
+ a->last_irq_ns = now;
+ a->irq_count++;
+ a->last += a->period_bytes;
+ if (a->last >= a->bytes) a->last -= a->bytes;
+ sample_pcm_cursor_locked(a, now, readl(a->afe + DL1_CUR), false, &reason);
+}
+static void pcm_notify(struct audio *a, struct snd_pcm_substream *s)
+{
  unsigned long flags;
 
+ /* IRQ and timer callbacks are drained before the stream may be freed.
+  * ALSA takes its stream lock and may reenter pointer() or trigger(STOP).
+  * Its running-state check discards a notification racing with STOP. */
+ snd_pcm_period_elapsed(s);
  spin_lock_irqsave(&a->diag_lock, flags);
+ a->active.period_elapsed++;
+ spin_unlock_irqrestore(&a->diag_lock, flags);
+}
+static void pcm_xrun(struct audio *a, struct snd_pcm_substream *s,
+                     const char *reason, dma_addr_t ring, u32 cur)
+{
+ audio_phase(a, "pcm-dma-progress");
+ audio_error(a, reason, -EPIPE, BANK_AFE, DL1_CUR, ~0U,
+             lower_32_bits(ring), cur);
+ snd_pcm_stop_xrun(s);
+ dev_err(a->dev, "DL1 audio transport stalled or lost progress\n");
+}
+static enum hrtimer_restart poll_pcm(struct hrtimer *timer)
+{
+ struct audio *a = container_of(timer, struct audio, poll);
+ struct snd_pcm_substream *s;
+ unsigned long flags;
+ const char *reason = NULL;
+ u64 now;
+ u32 cur;
+ dma_addr_t ring;
+ bool elapsed = false;
+
+ spin_lock_irqsave(&a->lock, flags);
+ s = a->running_stream;
+ now = ktime_get_ns();
+ spin_lock(&a->diag_lock);
  a->timer_calls_total++;
  a->active.timer_calls++;
- spin_unlock_irqrestore(&a->diag_lock, flags);
- pcm_progress(a, false);
+ if (!s) a->active.timer_idle++;
+ if (s && now > a->active.timer_deadline_ns)
+  a->active.timer_max_late_ns = max(a->active.timer_max_late_ns,
+                                    now - a->active.timer_deadline_ns);
+ spin_unlock(&a->diag_lock);
+ if (!s) {
+  spin_unlock_irqrestore(&a->lock, flags);
+  return HRTIMER_NORESTART;
+ }
+ ring = audio_ring_addr(a);
+ cur = readl(a->afe + DL1_CUR);
+ if (audio_irq_variant(a->pcm_variant)) {
+  u64 ring_ns = div_u64((u64)a->bytes * NSEC_PER_SEC, PD10_AUDIO_RATE * 4U);
+
+  if (now - a->last_irq_ns >= ring_ns) {
+   a->irq_failed = true;
+   reason = "irq-watchdog-xrun";
+   spin_lock(&a->diag_lock);
+   a->active.xruns++;
+   spin_unlock(&a->diag_lock);
+  }
+ } else {
+  elapsed = sample_pcm_cursor_locked(a, now, cur, true, &reason);
+ }
+ if (reason) {
+  stop_locked(a);
+  queue_amp_stop(a);
+ } else if (elapsed) {
+  spin_lock(&a->diag_lock);
+  a->active.poll_periods++;
+  spin_unlock(&a->diag_lock);
+ }
+ spin_unlock_irqrestore(&a->lock, flags);
+ if (reason) pcm_xrun(a, s, reason, ring, cur);
+ else if (elapsed) pcm_notify(a, s);
+
+ spin_lock_irqsave(&a->lock, flags);
+ if (a->running_stream != s) {
+  spin_unlock_irqrestore(&a->lock, flags);
+  return HRTIMER_NORESTART;
+ }
+ hrtimer_forward_now(timer, ns_to_ktime(PD10_POLL_NS));
+ spin_lock(&a->diag_lock);
+ a->active.timer_arms++;
+ a->active.timer_rearms++;
+ a->active.timer_deadline_ns = ktime_to_ns(hrtimer_get_expires(timer));
+ spin_unlock(&a->diag_lock);
+ spin_unlock_irqrestore(&a->lock, flags);
+ return HRTIMER_RESTART;
 }
 static int pcm_open(struct snd_pcm_substream *s)
 {
@@ -889,7 +986,7 @@ static int pcm_open(struct snd_pcm_substream *s)
                                  SNDRV_PCM_HW_PARAM_PERIOD_BYTES, 32);
  if (rc) goto out;
  rc = snd_pcm_hw_constraint_integer(s->runtime, SNDRV_PCM_HW_PARAM_PERIODS);
- if (!rc) a->stream = s;
+ if (!rc) WRITE_ONCE(a->stream, s);
 out:
  mutex_unlock(&a->path_lock);
  return rc;
@@ -909,7 +1006,7 @@ static int pcm_sync_stop(struct snd_pcm_substream *s)
  struct audio *a = snd_pcm_substream_chip(s);
  /* ALSA invokes this outside the stream spinlock before prepare/hw_free. */
  audio_irq_disarm(a);
- del_timer_sync(&a->poll);
+ hrtimer_cancel(&a->poll);
  cancel_amp_stop(a);
  audio_phase(a, "pcm-sync-stop-amplifier");
  return amp_off(a);
@@ -928,28 +1025,31 @@ static int pcm_close(struct snd_pcm_substream *s)
  struct audio *a = snd_pcm_substream_chip(s);
  mutex_lock(&a->path_lock);
  if (a->saved || a->undo_count) close_path(a);
- a->stream = NULL;
+ WRITE_ONCE(a->stream, NULL);
  mutex_unlock(&a->path_lock);
  return 0;
 }
 static int pcm_prepare(struct snd_pcm_substream *s)
 {
  struct audio *a = snd_pcm_substream_chip(s);
+ unsigned long flags;
  int rc;
  mutex_lock(&a->path_lock);
+ if (a->stream != s) { rc = -EBADFD; goto out; }
  if (a->saved || a->undo_count) close_path(a);
  WRITE_ONCE(a->pcm_variant, (unsigned int)s->pcm->device);
  audio_attempt(a, "pcm-prepare");
  if (!pcm_route_ready()) { rc = -EOPNOTSUPP; goto out; }
  if (READ_ONCE(a->fault) || !s->runtime->dma_bytes ||
      s->runtime->dma_bytes > MAX_BYTES) { rc = -EIO; goto out; }
- if (a->pcm_variant >= PCM_SRAM_DEVICE &&
-     (s->runtime->channels != 2 || s->runtime->rate != PD10_AUDIO_RATE ||
-      frames_to_bytes(s->runtime, 1) != 4 || !s->runtime->period_size ||
-      (frames_to_bytes(s->runtime, s->runtime->period_size) & 31) ||
-      frames_to_bytes(s->runtime, s->runtime->buffer_size) != s->runtime->dma_bytes)) {
+ a->period_bytes = frames_to_bytes(s->runtime, s->runtime->period_size);
+ if (s->runtime->channels != 2 || s->runtime->rate != PD10_AUDIO_RATE ||
+     frames_to_bytes(s->runtime, 1) != 4 || !a->period_bytes ||
+     (a->period_bytes & 31) || a->period_bytes >= s->runtime->dma_bytes ||
+     frames_to_bytes(s->runtime, s->runtime->buffer_size) != s->runtime->dma_bytes) {
   rc = -EINVAL; goto out;
  }
+ queue_control_work(a);
  rc = begin_path(a);
  if (rc) goto fail;
 #if PD10_AUDIO_PROFILE_SOURCE
@@ -1025,8 +1125,13 @@ static int pcm_prepare(struct snd_pcm_substream *s)
  audio_phase(a, "prepare-amplifier");
  rc = amp_on(a);
  if (rc) goto fail;
- if (audio_sram_variant(a->pcm_variant))
-  WRITE_ONCE(a->sram_ready_bytes, a->bytes);
+ spin_lock_irqsave(&a->lock, flags);
+ a->prepared_stream = s;
+ if (audio_sram_variant(a->pcm_variant)) {
+  a->sram_ready_bytes = a->bytes;
+  a->sram_generation++;
+ }
+ spin_unlock_irqrestore(&a->lock, flags);
  audio_phase(a, "pcm-prepared");
  goto out;
 fail:
@@ -1044,7 +1149,8 @@ static int pcm_trigger(struct snd_pcm_substream *s, int cmd)
  switch (cmd) {
  case SNDRV_PCM_TRIGGER_START:
   audio_phase(a, "pcm-trigger-start");
-  if (READ_ONCE(a->fault) || !a->profile_on || !READ_ONCE(a->amp_on)) {
+  if (a->prepared_stream != s || READ_ONCE(a->fault) ||
+      !a->profile_on || !READ_ONCE(a->amp_on)) {
    rc = -EIO; break;
   }
   if (audio_irq_variant(a->pcm_variant) &&
@@ -1081,7 +1187,7 @@ static int pcm_trigger(struct snd_pcm_substream *s, int cmd)
    }
   }
   a->last_poll_ns = a->last_irq_ns = a->last_cursor_ns = a->last_move_ns = ktime_get_ns();
-  a->running = true;
+  a->running_stream = s;
   audio_phase(a, "pcm-running");
   audio_active_begin(a, AUDIO_ACTIVE_PCM);
   arm_pcm_timer(a);
@@ -1208,7 +1314,7 @@ static int tone_put(struct snd_kcontrol *k, struct snd_ctl_elem_value *v)
   audio_phase(a, "tone-fault-latched");
   rc = -EIO; goto out;
  }
- if (a->stream || a->saved || a->running || a->tone_on) {
+ if (a->stream || a->saved || a->running_stream || a->tone_on) {
   rc = -EBUSY; goto out;
  }
  WRITE_ONCE(a->pcm_variant, 0);
@@ -1276,8 +1382,11 @@ static int probe_inner(struct platform_device *pdev)
  spin_lock_init(&a->lock);
  spin_lock_init(&a->diag_lock); a->phase = "probe";
  mutex_init(&a->path_lock); mutex_init(&a->amp_lock);
- timer_setup(&a->poll, poll_pcm, 0);
+ hrtimer_init(&a->poll, CLOCK_MONOTONIC, HRTIMER_MODE_ABS);
+ a->poll.function = poll_pcm;
  INIT_WORK(&a->amp_stop_work, amp_stop_work);
+ INIT_WORK(&a->control_work, control_work);
+ INIT_WORK(&a->control_unbound_work, control_unbound_work);
  a->afe = devm_platform_ioremap_resource(pdev, 0);
  if (IS_ERR(a->afe)) return PTR_ERR(a->afe);
  a->abb = devm_ioremap(d, 0xd1140000, 0x1000);
@@ -1412,6 +1521,8 @@ static void shutdown(struct platform_device *pdev)
   struct audio *a = card->private_data;
   mutex_lock(&a->path_lock);
   if (a->saved || a->undo_count || a->amp_on) close_path(a);
+  cancel_work_sync(&a->control_work);
+  cancel_work_sync(&a->control_unbound_work);
   mutex_unlock(&a->path_lock);
  }
 #endif
