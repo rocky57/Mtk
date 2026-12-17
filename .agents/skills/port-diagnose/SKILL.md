@@ -1,16 +1,16 @@
 ---
 name: port-diagnose
-description: Diagnozuje błędy lub objawy działania (np. zły dźwięk mimo braku błędów w kernelu) dla wskazanego modułu w .port/modules/<moduł>/ i układa plan 1 małego kroku testowego. Nie pisze całych plików kodu.
+description: Diagnozuje bledy lub objawy dzialania (np. zly dzwiek mimo braku bledow w kernelu) dla wskazanego modulu w .port/modules/<modul>/ i uklada plan 1 malego kroku testowego. Nie pisze calych plikow kodu.
 ---
 
-# Część 1: Diagnoza i plan 1 kroku
+# Czesc 1: Diagnoza i plan 1 kroku
 
 ## Zasady
 1. Najpierw uruchom:
-   `python3 .agents/skills/shared/scripts/triage.py --module <moduł> --symptom "<opis objawu>"`
-2. **Nie pisz pełnych plików kodu ani długich rozprawek.** Powiąż objaw lub logi z `git diff`, zegarami, zasilaniem/pinctrl, DTS, formatami/buforami i sterownikiem modułu.
-3. Zapisz zwięzły plan **tylko jednego małego kroku testowego** do `.port/modules/<moduł>/PLAN_KROKU.md` (maks. 12 linii: hipoteza, zakres/plik/funkcja, zmiana, weryfikacja).
+   `python3 .agents/skills/shared/scripts/triage.py --module <modul> --symptom "<opis objawu>"`
+2. **Nie pisz pelnych plikow kodu ani dlugich rozprawek.** Powiaz objaw lub logi z `git diff`, zegarami, zasilaniem/pinctrl, DTS, formatami/buforami i sterownikiem modulu.
+3. Zapisz zwiezly plan **tylko jednego malego kroku testowego** do `.port/modules/<modul>/PLAN_KROKU.md` (maks. 12 linii: hipoteza, zakres/plik/funkcja, zmiana, weryfikacja).
 
 ## Format odpowiedzi
-* **Hipoteza (1–2 zdania)** — najbardziej prawdopodobna przyczyna.
-* **Plan 1 kroku** — zapisany w `.port/modules/<moduł>/PLAN_KROKU.md` i krótko podsumowany (max 5 punktów).
+* **Hipoteza (1-2 zdania)** - najbardziej prawdopodobna przyczyna.
+* **Plan 1 kroku** - zapisany w `.port/modules/<modul>/PLAN_KROKU.md` i krotko podsumowany (max 5 punktow).
