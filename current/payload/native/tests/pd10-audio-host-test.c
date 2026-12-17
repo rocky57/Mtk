@@ -393,13 +393,18 @@ static void test_active_diagnostics(void)
  assert(!a->running && !a->amp_on && !a->saved && !a->fault);
  assert(!(host_afe[DAC0/4]&DL1_ENABLE) && host_afe[DL1_BASE/4]==0 && host_afe[DL1_END/4]==0);
  assert(retained.base==(u32)a->dma && retained.end==(u32)a->dma+8191);
+ /* sync_stop cancels the queued worker and mutes synchronously. All
+  * retained hardware evidence stays byte-identical across that update. */
+ assert(retained.work_queued==1 && retained.work_cancelled==0);
+ assert(a->active.work_cancelled==1 && !a->active.work_calls);
+ retained.work_cancelled++;
  assert(!memcmp(&retained,&a->active,sizeof(retained)));
  int calls=host_i2c_calls;size_t writes=host_mmio_count,abb_reads=host_abb_reads;
  for(int n=0;n<2;n++){
   host_advance_us(100000);
   ssize_t length=audio_diagnostics_show(&test_device.dev,NULL,text);
   assert(length>0 && length<(ssize_t)sizeof(text));
-  assert(strstr(text,"AUDIO_DIAG_VERSION=3") && strstr(text,"RUNNING=0 AMP_ON=0"));
+  assert(strstr(text,"AUDIO_DIAG_VERSION=4") && strstr(text,"RUNNING=0 AMP_ON=0"));
   assert(strstr(text,"LAST_ACTIVE_VALID=1 ATTEMPT=1 MODE=PCM PCM_VARIANT=0 AMP_ON=1"));
   assert(strstr(text,"POLLS=3 MOVING_POLLS=3 INVALID_CURSOR_POLLS=0 LATE_POLLS=0 CURSOR_GAP_XRUNS=0 XRUNS=0 OBSERVED_BYTES=9216"));
   assert(strstr(text,"ELAPSED_NS=50000000 MAX_POLL_NS=21000000"));
@@ -686,12 +691,17 @@ static void test_transport(void)
  assert(host_afe[DL1_BASE/4]==AUDIO_SRAM_PA && host_afe[DL1_END/4]==AUDIO_SRAM_PA+8191);
  assert(host_clocks_enabled==2 && host_sram[2048]==0xa5a5a5a5U);
  u32 sample=0x1234fedc;
- assert(sram_copy_user(&test_stream,-1,0,&sample,4)==0 && host_sram[0]==sample);
+ /* Linux 5.19 calls copy_user(0, byte_offset, byte_count) before start
+  * threshold triggers PCM. A partial write need only align to a frame. */
+ assert(!a->running && a->active.mode==AUDIO_ACTIVE_NONE);
+ assert(sram_ops.copy_user(&test_stream,0,4,&sample,4)==0 && host_sram[1]==sample);
+ assert(sram_ops.copy_user(&test_stream,0,0,&sample,4)==0 && host_sram[0]==sample);
+ assert(a->active.copy_calls==2 && a->active.copy_prestart_bytes==8);
  assert(sram_copy_kernel(&test_stream,-1,8188,&sample,4)==0 && host_sram[2047]==sample);
  assert(sram_copy_kernel(&test_stream,-1,8192,&sample,4)==-EINVAL);
  assert(sram_copy_kernel(&test_stream,-1,2,&sample,4)==-EINVAL);
  host_copy_fault=true;
- assert(sram_copy_user(&test_stream,-1,4,&sample,4)==-EFAULT && host_sram[1]==0);
+ assert(sram_copy_user(&test_stream,-1,4,&sample,4)==-EFAULT && host_sram[1]==sample);
  host_copy_fault=false;
  assert(sram_fill_silence(&test_stream,-1,8188,4)==0 && host_sram[2047]==0);
  assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
@@ -709,8 +719,16 @@ static void test_transport(void)
   host_afe[IRQ_CON/4]=0x10000;host_afe[IRQ_CNT1/4]=1234;
   assert(prepare_pcm_checked()==0 && host_irq_enabled);
   assert(host_afe[IRQ_CNT1/4]==512 && !(host_afe[IRQ_CON/4]&IRQ1_ON));
+  if(device==5){
+   u32 frames[512]={0x1234fedc};
+   assert(!(host_afe[DAC0/4]&BIT(1)) && !host_elapsed);
+   assert(sram_ops.copy_user(&test_stream,0,frames_to_bytes(test_stream.runtime,0),
+                            frames,frames_to_bytes(test_stream.runtime,512))==0);
+   assert(host_sram[0]==frames[0] && a->active.copy_prestart_bytes==2048);
+  }
   assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
   assert(host_afe[IRQ_CON/4]&IRQ1_ON);
+  assert(a->poll.pending && a->poll.expires==jiffies+1 && a->active.timer_arms==1);
   tick_cursor(a,2048,5000);assert(host_elapsed==0 && !host_xruns);
   host_afe[IRQ_STATUS/4]=IRQ1_ON|BIT(3);
   assert(host_irq_handler(123,host_irq_data)==IRQ_HANDLED);
@@ -718,9 +736,33 @@ static void test_transport(void)
   assert(host_elapsed==1 && !host_xruns && a->irq_count==1);
   assert(a->active.irq_calls==1 && a->active.timer_calls==1);
   tick_cursor(a,2048,7000);assert(host_elapsed==1 && a->active.timer_calls==2);
+  /* ACKed AFE IRQ1 must report a period even with stale/invalid CUR and
+   * no timer callback or workqueue dispatch. The position comes from CNT1. */
+  for(unsigned irq=2;irq<=5;irq++){
+   host_advance_us(10667);
+   if(irq==3)host_afe[DL1_CUR/4]=0;
+   host_afe[IRQ_STATUS/4]=IRQ1_ON;
+   assert(host_irq_handler(123,host_irq_data)==IRQ_HANDLED);
+   assert(host_elapsed==irq && a->active.period_elapsed==irq && !host_xruns);
+   assert(pcm_pointer(&test_stream)==(irq*512)%2048);
+  }
+  assert(a->active.irq_bytes==5*2048 && a->active.invalid_polls && !a->active.work_calls);
+  assert(a->active.observed_bytes==2048 && a->active.timer_calls==2);
   transport_cleanup(a);
   assert(host_afe[IRQ_CON/4]==0x10000 && host_afe[IRQ_CNT1/4]==1234);
+  assert(!a->poll.pending && a->active.work_queued==1 &&
+         a->active.work_cancelled==1 && !a->active.work_calls);
+  if(device==5)assert(sram_ops.copy_user(&test_stream,0,0,&sample,4)==-EINVAL);
  }
+ a=transport_fixture(4);assert(prepare_pcm_checked()==0);
+ assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
+ host_advance_us(10667);
+ host_afe[DL1_CUR/4]=0;host_afe[IRQ_STATUS/4]=IRQ1_ON;
+ assert(host_irq_handler(123,host_irq_data)==IRQ_HANDLED);
+ assert(host_elapsed==1 && a->active.period_elapsed==1 && !host_xruns);
+ assert(!a->active.timer_calls && !a->active.work_calls && pcm_pointer(&test_stream)==512);
+ transport_cleanup(a);
+
  a=transport_fixture(4);assert(prepare_pcm_checked()==0);
  assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
  tick_cursor(a,2048,60000);assert(host_xruns==1 && !a->running && !host_irq_enabled);

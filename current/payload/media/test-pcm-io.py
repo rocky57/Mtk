@@ -378,15 +378,28 @@ int main(int argc,char **argv)
  pass("alternate PCM test streams select separate device nodes at bounded stereo level; default restored");
  (void)matrix_publish_stage;
  stopped=0;matrix_calls=matrix_stages=0;matrix_bad_device=matrix_cancel_device=matrix_timeout_device=99;
- assert(audio_matrix(test_matrix_tone,test_matrix_stage,test_matrix_safe,NULL)==0 && matrix_calls==25 && matrix_stages==25 && pcm_test_variant==0);
+ FILE *results=tmpfile();assert(results);
+ assert(audio_matrix(test_matrix_tone,test_matrix_stage,test_matrix_safe,NULL,results)==0 && matrix_calls==25 && matrix_stages==25 && pcm_test_variant==0);
+ rewind(results);
+ char matrix_line[128];
+ const unsigned first_devices[]={4,5,3,0};
+ for(unsigned i=0;i<4;i++){
+  unsigned device=99;
+  assert(fgets(matrix_line,sizeof matrix_line,results));
+  assert(sscanf(matrix_line,"MATRIX_RESULT DEVICE=D%u",&device)==1 && device==first_devices[i]);
+  assert(strstr(matrix_line,"SIGNAL=MONO_440 RC=0"));
+ }
+ unsigned remaining=0;
+ while(fgets(matrix_line,sizeof matrix_line,results))remaining++;
+ assert(remaining==23 && fclose(results)==0);
  matrix_calls=matrix_stages=0;matrix_bad_device=3;
- assert(audio_matrix(test_matrix_tone,test_matrix_stage,test_matrix_safe,NULL)==4 && matrix_calls==20 && matrix_stages==20 && pcm_test_variant==0);
+ assert(audio_matrix(test_matrix_tone,test_matrix_stage,test_matrix_safe,NULL,NULL)==4 && matrix_calls==20 && matrix_stages==20 && pcm_test_variant==0);
  matrix_calls=matrix_stages=0;safe_matrix=0;
- assert(audio_matrix(test_matrix_tone,test_matrix_stage,test_matrix_safe,NULL)==MATRIX_UNSAFE_STOP && matrix_calls==7 && pcm_test_variant==0);
+ assert(audio_matrix(test_matrix_tone,test_matrix_stage,test_matrix_safe,NULL,NULL)==MATRIX_UNSAFE_STOP && matrix_calls==3 && pcm_test_variant==0);
  matrix_calls=matrix_stages=0;safe_matrix=1;matrix_bad_device=99;matrix_timeout_device=4;
- assert(audio_matrix(test_matrix_tone,test_matrix_stage,test_matrix_safe,NULL)==124 && matrix_calls==25 && !matrix_expired);
+ assert(audio_matrix(test_matrix_tone,test_matrix_stage,test_matrix_safe,NULL,NULL)==124 && matrix_calls==25 && !matrix_expired);
  matrix_calls=matrix_stages=0;matrix_timeout_device=99;matrix_cancel_device=3;
- assert(audio_matrix(test_matrix_tone,test_matrix_stage,test_matrix_safe,NULL)==130 && matrix_calls==7 && matrix_stages==7 && pcm_test_variant==0);
+ assert(audio_matrix(test_matrix_tone,test_matrix_stage,test_matrix_safe,NULL,NULL)==130 && matrix_calls==3 && matrix_stages==3 && pcm_test_variant==0);
  pass("matrix exercises all four transports, stops on unsafe rollback, bounds a failed stage, and honors cancellation");
 
  for(unsigned n=0;n<3;n++){

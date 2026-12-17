@@ -41,7 +41,8 @@ PD10_TEST_BUSYBOX_EOF
 chmod 700 "$root/busybox"
 events=$root/events; : > "$events"
 case "$scenario" in
- matrix) printf 'MATRIX_BEGIN DEVICE=D3 SIGNAL=SILENCE\n' > "$LOG/audio-test-matrix.txt";;
+ matrix) printf 'MATRIX_BEGIN DEVICE=D3 SIGNAL=SILENCE\n' > "$LOG/audio-test-matrix.txt"
+         printf 'MATRIX_RESULT DEVICE=D4 SIGNAL=MONO_440 RC=0\n' > "$LOG/audio-matrix-results.txt";;
  variants) for variant in src2-late src2-settled left right; do printf "profile=%s\n" "$variant" > "$LOG/audio-test-$variant.txt"; done; printf 'SGX_PROBE_DT=PRESENT\nMMIO_READ=1\n' > "$LOG/sgx-probe.txt";;
  vbus1) link='READY=1 VBUS=1 DEVICE=1';;
  vbus2) link='READY=1 VBUS=2 DEVICE=1';;
@@ -185,7 +186,8 @@ def run(source=SOURCE):
                 assert (dest/'spotify-auth.log').read_text()=='Spotify token endpoint HTTP 400.\n'
                 expected_names={'audio-test.txt','audio-hardware-test.txt','audio-test-result.txt','audio-observation.txt','spotify-auth.log'}
                 if scenario=='matrix':
-                    expected_names.add('audio-test-matrix.txt')
+                    expected_names.update({'audio-test-matrix.txt','audio-matrix-results.txt'})
+                    assert (dest/'audio-matrix-results.txt').read_text()=='MATRIX_RESULT DEVICE=D4 SIGNAL=MONO_440 RC=0\n'
                     assert (dest/'audio-test-matrix.txt').read_text()=='MATRIX_BEGIN DEVICE=D3 SIGNAL=SILENCE\n'
                     print('PASS: SD snapshot includes a partial audio matrix log')
                 if scenario=='variants':

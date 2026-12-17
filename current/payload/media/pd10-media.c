@@ -342,7 +342,7 @@ static void matrix_clock_snapshot(void)
 }
 enum { MATRIX_UNSAFE_STOP=74 };
 static int matrix_result(unsigned device,const char *name,int rc,int *first,
-                         int (*safe_to_retry)(void))
+                         int (*safe_to_retry)(void),FILE *results)
 {
  alarm(0);
  if(stopped)rc=130;
@@ -353,14 +353,18 @@ static int matrix_result(unsigned device,const char *name,int rc,int *first,
   rc=MATRIX_UNSAFE_STOP;
  }
  fprintf(stderr,"MATRIX_RESULT DEVICE=D%u SIGNAL=%s RC=%d AUDIBILITY=UNVERIFIED\n",device,name,rc);
+ if(results&&fprintf(results,"MATRIX_RESULT DEVICE=D%u SIGNAL=%s RC=%d AUDIBILITY=UNVERIFIED\n",device,name,rc)<0){
+  fprintf(stderr,"MATRIX_RESULTS_WRITE_ERROR errno=%d\n",errno);
+  if(!*first)*first=5;
+ }
  if(rc&&!*first)*first=rc;
  return rc;
 }
 static int audio_matrix(int (*run)(unsigned,int,unsigned,unsigned),
                         void (*stage)(unsigned,const struct matrix_signal *),
-                        int (*safe_to_retry)(void),const char *mp3)
+                        int (*safe_to_retry)(void),const char *mp3,FILE *results)
 {
- static const unsigned devices[]={0,3,4,5};
+ static const unsigned devices[]={4,5,3,0};
  static const struct matrix_signal signals[]={
   {"MONO_440",3,3,440,TONE_CONTINUOUS},
   {"MONO_1000",3,3,1000,TONE_CONTINUOUS},
@@ -371,24 +375,28 @@ static int audio_matrix(int (*run)(unsigned,int,unsigned,unsigned),
  };
  static const struct matrix_signal alarm_signal={"ALARM_TONE",3,3,880,TONE_ALARM};
  static const struct matrix_signal mp3_signal={"MP3",3,3,0,TONE_CONTINUOUS};
- unsigned pass=0,fail=0,skip=0;
+ unsigned pass=0,fail=0,skip=0,unavailable=0;
  int first=0;
  matrix_clock_snapshot();
- for(unsigned i=0;i<sizeof devices/sizeof devices[0];i++){
-  pcm_test_variant=devices[i];
-  for(unsigned j=0;j<sizeof signals/sizeof signals[0];j++){
-   const struct matrix_signal *signal=&signals[j];
+ for(unsigned j=0;j<sizeof signals/sizeof signals[0];j++){
+  const struct matrix_signal *signal=&signals[j];
+  for(unsigned i=0;i<sizeof devices/sizeof devices[0];i++){
    if(stopped){first=130;goto done;}
+   pcm_test_variant=devices[i];
+   if(unavailable&(1U<<i)){
+    fprintf(stderr,"MATRIX_SKIP DEVICE=D%u SIGNAL=%s REASON=setup_failed\n",devices[i],signal->name);
+    if(results)fprintf(results,"MATRIX_SKIP DEVICE=D%u SIGNAL=%s REASON=setup_failed\n",devices[i],signal->name);
+    skip++;continue;
+   }
    stage(devices[i],signal);
    fprintf(stderr,"MATRIX_BEGIN DEVICE=D%u SIGNAL=%s FORMAT=S16_LE CHANNELS=2\n",devices[i],signal->name);
    alarm(signal->seconds+5);
    int rc=matrix_result(devices[i],signal->name,
-                        run(signal->seconds,signal->envelope,signal->channels,signal->hz),&first,safe_to_retry);
+                        run(signal->seconds,signal->envelope,signal->channels,signal->hz),&first,safe_to_retry,results);
    if(!rc){pass++;continue;}
    fail++;
    if(rc==130||rc==75||rc==MATRIX_UNSAFE_STOP){first=rc;goto done;}
-   /* A failed setup would repeat for the other signals on this device. */
-   if(rc==4||rc==6){skip+=sizeof signals/sizeof signals[0]-j-1;break;}
+   if(rc==4||rc==6)unavailable|=1U<<i;
   }
  }
  if(stopped){first=130;goto done;}
@@ -397,7 +405,7 @@ static int audio_matrix(int (*run)(unsigned,int,unsigned,unsigned),
  fprintf(stderr,"MATRIX_BEGIN DEVICE=D0 SIGNAL=ALARM_TONE\n");
  alarm(alarm_signal.seconds+5);
  int rc=matrix_result(0,alarm_signal.name,
-                      run(alarm_signal.seconds,alarm_signal.envelope,alarm_signal.channels,alarm_signal.hz),&first,safe_to_retry);
+                      run(alarm_signal.seconds,alarm_signal.envelope,alarm_signal.channels,alarm_signal.hz),&first,safe_to_retry,results);
  if(rc){
   fail++;
   if(rc==130||rc==75||rc==MATRIX_UNSAFE_STOP){first=rc;goto done;}
@@ -406,17 +414,20 @@ static int audio_matrix(int (*run)(unsigned,int,unsigned,unsigned),
   stage(0,&mp3_signal);
   fprintf(stderr,"MATRIX_BEGIN DEVICE=D0 SIGNAL=MP3\n");
   alarm(mp3_signal.seconds+8);
-  rc=matrix_result(0,mp3_signal.name,play_segment(mp3,0,mp3_signal.seconds),&first,safe_to_retry);
+  rc=matrix_result(0,mp3_signal.name,play_segment(mp3,0,mp3_signal.seconds),&first,safe_to_retry,results);
   if(rc)fail++;else pass++;
   if(rc==130||rc==75||rc==MATRIX_UNSAFE_STOP)first=rc;
  }else{
   fprintf(stderr,"MATRIX_SKIP DEVICE=D0 SIGNAL=MP3 REASON=missing_fixture\n");
+  if(results)fprintf(results,"MATRIX_SKIP DEVICE=D0 SIGNAL=MP3 REASON=missing_fixture\n");
   skip++;
  }
 done:
  pcm_test_variant=0;
  if(stopped)first=130;
  matrix_clock_snapshot();
+ if(results&&fprintf(results,"MATRIX_SUMMARY SOFTWARE_PASS=%u FAIL=%u SKIP=%u AUDIBILITY=UNVERIFIED\n",pass,fail,skip)<0&&!first)
+  first=5;
  fprintf(stderr,"MATRIX_SUMMARY SOFTWARE_PASS=%u FAIL=%u SKIP=%u AUDIBILITY=UNVERIFIED\n",pass,fail,skip);
  return first;
 }
@@ -450,12 +461,25 @@ int main(int argc,char **argv){struct sigaction sa={.sa_handler=stop};sigemptyse
   if(lockfd<0)return 75;
   pcm_test_variant=transport?(unsigned)transport:mp3_transport?(unsigned)mp3_transport:late_cmd?1U:settled_cmd?2U:0U;
   if(test_cmd)fprintf(stderr,"PCM_TEST_VARIANT=%u\n",pcm_test_variant);
+  FILE *results=NULL;
   if(matrix_cmd){
    sa.sa_handler=matrix_timeout;
    if(sigaction(SIGALRM,&sa,NULL)<0){close(lockfd);return 2;}
+   /* Keep one bounded, live ledger in RAM. The storage worker owns SD. */
+   int resultfd=open("/run/pd10/audio-matrix-results.txt",
+                     O_WRONLY|O_CREAT|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK,0600);
+   struct stat st;
+   if(resultfd>=0&&fstat(resultfd,&st)==0&&S_ISREG(st.st_mode)&&ftruncate(resultfd,0)==0)
+    results=fdopen(resultfd,"w");
+   if(!results){
+    fprintf(stderr,"MATRIX_RESULTS_UNAVAILABLE errno=%d\n",errno);
+    if(resultfd>=0)close(resultfd);
+   }else setvbuf(results,NULL,_IONBF,0);
   }
-  int rc=matrix_cmd?audio_matrix(tone_signal,matrix_publish_stage,pd10_audio_safe_to_retry,argc==3?argv[2]:NULL):alarm_mp3_cmd?alarm_mp3(argv[2]):alarm_cmd?tone(0,1):
+  int rc=matrix_cmd?audio_matrix(tone_signal,matrix_publish_stage,pd10_audio_safe_to_retry,argc==3?argv[2]:NULL,results):alarm_mp3_cmd?alarm_mp3(argv[2]):alarm_cmd?tone(0,1):
    test_cmd?tone_signal(3,0,left_cmd?1U:right_cmd?2U:3U,silence_cmd?0U:high_cmd?1000U:440U):play(argv[2],0);
+  if(results&&fclose(results)!=0&&!rc)rc=5;
+  if(matrix_cmd&&!results&&!rc)rc=5;
   close(lockfd);return rc;
  }
  return 2;
