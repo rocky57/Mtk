@@ -9,6 +9,10 @@
  reg = <0xc100000c 0x8>, <0xc00071c0 0x4>, <0xc2080000 0x2c>, <0xc0006210 0x4>, <0xc0006520 0x4>, <0xf8000000 0x10>, <0xc0007180 0x2>, <0xc0007b0c 0x2>, <0xc1003000 0x80>, <0xc00071e0 0x2>, <0xc0001000 0x10>, <0xc0007160 0x2>, <0xc20c0300 0x104>, <0xc0006214 0x4>;
 };
 
+/* Both MT6575 BSPs select GPT1 at 13 MHz for clockevents and GPT2 as
+ * clocksource. The MT6577 include also enables the higher-rated A9 TWD. */
+&twd { status = "disabled"; };
+
 / {
  i2c@c1012000 {
   charger@36 { compatible = "yecon,pd10-ncp1851-ro"; reg = <0x36>; };
@@ -19,7 +23,9 @@
  keypad@c100e000 { compatible = "yecon,pd10-mt6575-keypad"; reg = <0xc100e000 0x1c>; status = "okay"; };
  auxadc@c1006000 { compatible = "yecon,pd10-mt6575-auxadc"; reg = <0xc1006000 0xa4>; clocks = <&pd10_clk 31>; status = "okay"; };
  camera-probe@c1013000 { compatible = "yecon,pd10-camera-id-lab"; reg = <0xc1013000 0x100>; clocks = <&pd10_clk 29>; status = "okay"; };
- audio-diag@c2071000 { compatible = "yecon,pd10-audio-diag"; reg = <0xc2071000 0x3cc>, <0xc2038000 0x7800>, <0xc0009058 0x4>; interrupts = <0 91 4>; clocks = <&pd10_clk 160>, <&pd10_clk 177>, <&pd10_clk 178>, <&pd10_clk 162>, <&pd10_clk 176>; clock-names = "larb3-full", "larb3-half", "audio-core", "gdc-share", "gdc-half"; speaker-i2c = <&pd10_i2c>; status = "okay"; };
+ /* BSP requests IRQF_TRIGGER_LOW for AFE MCU IRQ1. The inherited sysirq
+  * domain programs polarity and presents level-high to the GIC. */
+ audio-diag@c2071000 { compatible = "yecon,pd10-audio-diag"; reg = <0xc2071000 0x3cc>, <0xc2038000 0x7800>; interrupts = <0 91 8>; clocks = <&pd10_clk 160>, <&pd10_clk 177>, <&pd10_clk 178>, <&pd10_clk 162>, <&pd10_clk 176>; clock-names = "larb3-full", "larb3-half", "audio-core", "gdc-share", "gdc-half"; speaker-i2c = <&pd10_i2c>; status = "okay"; };
 };
 
 #ifdef PD10_WDT_ENABLE

@@ -66,6 +66,12 @@ static void pcm_transfer_failed(const char *source){
          source,pcm_io_stage,error,strerror(error));
  pd10_audio_dump_diagnostics(stderr);errno=error;
 }
+static volatile sig_atomic_t matrix_expired;
+static void matrix_timeout(int signal_number)
+{
+ (void)signal_number;
+ matrix_expired=1;
+}
 static unsigned pcm_test_variant; /* process-local; normal MP3 and alarm use D0 */
 static int pcm(long rate,int channels){
  pcm_setup_stage="OPEN";
@@ -94,10 +100,12 @@ fail: {int save=errno;close(f);errno=save;return -1;}
 }
 /* The command entry point enables this only for regular playback/test tone. */
 static int pcm_preemptible;
-struct pcm_sink { int fd; unsigned channels; uint64_t frames; };
+struct pcm_sink { int fd; unsigned channels; uint64_t frames, frame_limit; };
 static int pcm_write(struct pcm_sink *sink,const void *data,size_t frames){
  const unsigned char *p=data;unsigned retries=0;
- while(frames&&!stopped){
+ if(sink->frame_limit&&frames>sink->frame_limit-sink->frames)
+  frames=(size_t)(sink->frame_limit-sink->frames);
+ while(frames&&!stopped&&!matrix_expired){
   if(pcm_preemptible&&access("/run/pd10/alarm-pcm-priority",F_OK)==0){stopped=1;errno=EINTR;return -1;}
   struct snd_xferi a={.buf=(void*)p,.frames=frames};
   pcm_io_stage="WRITEI";
@@ -117,7 +125,7 @@ static int pcm_write(struct pcm_sink *sink,const void *data,size_t frames){
   if((size_t)a.result>frames){errno=EPROTO;return -1;}
   retries=0;frames-=(size_t)a.result;p+=(size_t)a.result*sink->channels*2U;sink->frames+=(uint64_t)a.result;
  }
- if(stopped){errno=EINTR;return -1;}return 0;
+ if(stopped||matrix_expired){errno=EINTR;return -1;}return 0;
 }
 static int resample_sink(void *ctx,const int16_t *p,size_t frames){return pcm_write(ctx,p,frames);}
 /* PD10 has one speaker. Keep both source channels audible on either DAC lane;
@@ -132,7 +140,7 @@ static void mp3_stereo_to_mono(unsigned char *p,size_t bytes){
   p[i+1]=p[i+3]=(unsigned char)((uint16_t)mono>>8);
  }
 }
-static int play(const char *path,int test){
+static int play_segment(const char *path,int test,unsigned seconds){
  if(!regular(path,128*1024*1024))return 2;
  if(mpg123_init()!=MPG123_OK)return 3;
  int err=0,rc=3,fd=-1,ch=0,enc=0;long rate=0;uint64_t total=0;int convert=0;struct pd10_resampler rs={0};struct pcm_sink sink={.fd=-1};
@@ -146,9 +154,10 @@ static int play(const char *path,int test){
   }
   if(fd<0){rc=pcm_setup_failed("MP3");goto done;}
   sink.fd=fd;sink.channels=convert?2U:(unsigned)ch;
+  sink.frame_limit=(uint64_t)seconds*(convert?(unsigned)PD10_PCM_RATE:(unsigned)rate);
   fprintf(stderr,"MP3 PCM configured rate=%ld channels=%u buffer_frames=%u conversion=%s mix=%s\n",convert?(long)PD10_PCM_RATE:rate,sink.channels,PD10_PCM_BUFFER,convert?"resampled-stereo":"native",ch==2?"stereo-to-dual-mono":"mono");
  }
- while(!stopped){size_t bytes=0;int x=mpg123_read(m,buf,65536,&bytes);
+ while(!stopped&&!matrix_expired){size_t bytes=0;int x=mpg123_read(m,buf,65536,&bytes);
   if(bytes%((unsigned)ch*2))goto done;
   if(x==MPG123_NEW_FORMAT){long nr;int nc,ne;if(mpg123_getformat(m,&nr,&nc,&ne)!=MPG123_OK||nr!=rate||nc!=ch||ne!=enc)goto done;}
   if(x!=MPG123_OK&&x!=MPG123_DONE&&x!=MPG123_NEW_FORMAT)goto done;
@@ -161,10 +170,10 @@ static int play(const char *path,int test){
 #endif
    if(convert?pd10_resample_push(&rs,buf,bytes,resample_sink,&sink):pcm_write(&sink,buf,bytes/((unsigned)ch*2))){rc=5;goto done;}
   }
-  if(x==MPG123_DONE){
+  if(x==MPG123_DONE||(sink.frame_limit&&sink.frames==sink.frame_limit)){
    if(!total)goto done;
    if(fd>=0){
-    if(convert&&pd10_resample_finish(&rs,resample_sink,&sink)){rc=5;goto done;}
+    if(x==MPG123_DONE&&convert&&pd10_resample_finish(&rs,resample_sink,&sink)){rc=5;goto done;}
     pcm_io_stage="DRAIN";
     if(ioctl(fd,SNDRV_PCM_IOCTL_DRAIN)<0){rc=5;goto done;}
    }
@@ -180,10 +189,16 @@ done:
   * A cancelled blocking WRITEI/DRAIN must not become a decoder/playback fault
   * just because the error path jumps directly here. */
  if(stopped)rc=130;
- if(rc==5)pcm_transfer_failed("MP3");
- else if(fd>=0)pd10_audio_dump_diagnostics(stderr);
- if(fd>=0){if(rc)ioctl(fd,SNDRV_PCM_IOCTL_DROP);close(fd);}free(buf);if(m)mpg123_delete(m);mpg123_exit();return rc;
+ if(fd>=0){
+  int error=errno;
+  if(rc)ioctl(fd,SNDRV_PCM_IOCTL_DROP);
+  close(fd);errno=error;
+  if(rc==5)pcm_transfer_failed("MP3");
+  else pd10_audio_dump_diagnostics(stderr);
+ }
+ free(buf);if(m)mpg123_delete(m);mpg123_exit();return rc;
 }
+static int play(const char *path,int test){return play_segment(path,test,0);}
 /* Quarter-wave lookup with interpolation: a continuous diagnostic sine needs
  * no floating point on the ARM target. Phase is measured in sample-rate units,
  * so 440/1000 Hz remain exact at both supported PCM rates (44100 and 48000). */
@@ -207,16 +222,20 @@ static int32_t sine_sample(unsigned phase){
  int32_t first=sine_point(index),next=sine_point(index+1);
  return first+(next-first)*(int32_t)(scaled%PD10_PCM_RATE)/(int32_t)PD10_PCM_RATE;
 }
-static int tone_signal(unsigned seconds,int ramp,unsigned channel_mask,unsigned frequency){
+enum tone_envelope { TONE_CONTINUOUS, TONE_ALARM, TONE_IMPULSES };
+static int tone_signal(unsigned seconds,int envelope_type,unsigned channel_mask,unsigned frequency){
+ int ramp=envelope_type==TONE_ALARM;
+ int impulses=envelope_type==TONE_IMPULSES;
  if(!channel_mask||(channel_mask&~3U)||frequency>=PD10_PCM_RATE/2U){errno=EINVAL;return 2;}
  int fd=pcm(PD10_PCM_RATE,2);if(fd<0)return pcm_setup_failed("Tone");
  fprintf(stderr,"PCM_TEST_CHANNELS=%s DURATION_SECONDS=%u LEVEL_PERCENT=%u SIGNAL=%s FREQUENCY_HZ=%u ENVELOPE=%s\n",
-         channel_mask==1?"LEFT":channel_mask==2?"RIGHT":"STEREO",seconds,ramp?5U:frequency?20U:0U,
-         ramp?"TRIANGLE":frequency?"SINE":"SILENCE",ramp?880U:frequency,ramp?"PULSE_300MS_1000MS":"CONTINUOUS");
+         channel_mask==1?"LEFT":channel_mask==2?"RIGHT":"STEREO",seconds,ramp?5U:(impulses||frequency)?20U:0U,
+         ramp?"TRIANGLE":impulses?"IMPULSES":frequency?"SINE":"SILENCE",ramp?880U:frequency,
+         ramp?"PULSE_300MS_1000MS":impulses?"SINGLE_FRAME_EVERY_250MS":"CONTINUOUS");
  struct pcm_sink sink={.fd=fd,.channels=2};int16_t samples[PD10_PCM_PERIOD*2];
  const uint64_t limit=seconds?(uint64_t)seconds*PD10_PCM_RATE:UINT64_MAX;
  const uint32_t step=ramp?(880U*32768U)/PD10_PCM_RATE:frequency;uint32_t phase=0;uint64_t frame=0;int rc=0;
- while(!stopped&&frame<limit){
+ while(!stopped&&!matrix_expired&&frame<limit){
   size_t count=PD10_PCM_PERIOD;if(limit-frame<count)count=(size_t)(limit-frame);
   for(size_t i=0;i<count;i++){
    uint64_t at=frame+i,fade=PD10_PCM_RATE/100;int32_t wave;unsigned envelope;
@@ -228,6 +247,9 @@ static int tone_signal(unsigned seconds,int ramp,unsigned channel_mask,unsigned 
     envelope=within>=end?0:within<fade?(unsigned)(within*100/fade):
              within>end-fade?(unsigned)((end-within)*100/fade):100U;
     phase=(phase+step)&32767U;
+   }else if(impulses){
+    wave=at%(PD10_PCM_RATE/4U)==0 ? 32767 : 0;
+    envelope=100;
    }else{
     wave=frequency?sine_sample(phase):0;
     envelope=at<fade?(unsigned)(at*100/fade):
@@ -242,12 +264,16 @@ static int tone_signal(unsigned seconds,int ramp,unsigned channel_mask,unsigned 
   frame+=count;
  }
  if(stopped)rc=130;
+ if(matrix_expired)rc=124;
  if(!rc){pcm_io_stage="DRAIN";if(ioctl(fd,SNDRV_PCM_IOCTL_DRAIN)<0)rc=stopped?130:5;}
  if(stopped)rc=130;
+ int error=errno;
+ if(rc)ioctl(fd,SNDRV_PCM_IOCTL_DROP);
+ close(fd);errno=error;
  if(rc==5)pcm_transfer_failed("Tone");
  else pd10_audio_dump_diagnostics(stderr);
- if(rc){ioctl(fd,SNDRV_PCM_IOCTL_DROP);}else printf("Tone submitted frames=%llu (not audible-output verification)\n",(unsigned long long)sink.frames);
- close(fd);return rc;
+ if(!rc)printf("Tone submitted frames=%llu (not audible-output verification)\n",(unsigned long long)sink.frames);
+ return rc;
 }
 static int tone_channels(unsigned seconds,int ramp,unsigned channel_mask){return tone_signal(seconds,ramp,channel_mask,ramp?880U:440U);}
 static int tone(unsigned seconds,int ramp){return tone_channels(seconds,ramp,3);}
@@ -267,43 +293,131 @@ static int alarm_mp3(const char *path){
 }
 /* Every stage uses the existing exclusive PCM lock and alarm preemption.
  * A successful software transfer never means that sound was heard. */
-static void matrix_publish_stage(unsigned device,unsigned hz)
+struct matrix_signal {
+ const char *name;
+ unsigned seconds, channels, hz;
+ enum tone_envelope envelope;
+};
+static void matrix_publish_stage(unsigned device,const struct matrix_signal *signal)
 {
  char tmp[]="/run/pd10/.audio-matrix-XXXXXX";
  int fd=mkstemp(tmp);
  if(fd<0)return;
  FILE *f=fdopen(fd,"w");
  if(!f){close(fd);unlink(tmp);return;}
- int ok=fprintf(f,"D%u %s %s / %u Hz (3 s)\n",device,
-        device==3||device==5?"SYSRAM":"DRAM",device>=4?"IRQ1":"POLL",hz)>0;
+ int ok=fprintf(f,"D%u %s %s / %s\n",device,
+        device==3||device==5?"SYSRAM":"DRAM",device>=4?"IRQ1":"POLL",signal->name)>0;
  if(fclose(f)!=0)ok=0;
  if(ok)rename(tmp,"/run/pd10/audio-matrix-stage.txt");
  unlink(tmp);
 }
-static int audio_matrix(int (*run)(unsigned,int,unsigned,unsigned),
-                        void (*stage)(unsigned,unsigned))
+static void matrix_clock_snapshot(void)
 {
- const unsigned devices[]={0,3,4,5}, frequencies[]={440,1000};
+ static const char *const paths[]={
+  "/sys/devices/system/clocksource/clocksource0/current_clocksource",
+  "/sys/devices/system/clockevents/clockevent0/current_device",
+ };
+ static const char *const labels[]={"CLOCKSOURCE","CLOCKEVENT"};
+ char line[256];
+ for(unsigned i=0;i<sizeof paths/sizeof paths[0];i++){
+  FILE *f=fopen(paths[i],"r");
+  if(f){
+   if(fgets(line,sizeof line,f)){
+    line[strcspn(line,"\r\n")]=0;
+    fprintf(stderr,"MATRIX_%s=%s\n",labels[i],line);
+   }
+   fclose(f);
+  }
+ }
+ FILE *f=fopen("/proc/interrupts","r");
+ if(!f)return;
+ while(fgets(line,sizeof line,f)){
+  const char *sysirq=strstr(line,"MT_SYSIRQ");
+  if((sysirq&&strtoul(sysirq+strlen("MT_SYSIRQ"),NULL,10)==57)||
+     strstr(line,"mtk-clkevt")||strstr(line,"timer@c1002000")||
+     strstr(line,"local_timer")||strstr(line,"pd10-afe-irq1"))
+   fprintf(stderr,"MATRIX_INTERRUPT %s",line);
+ }
+ fclose(f);
+}
+enum { MATRIX_UNSAFE_STOP=74 };
+static int matrix_result(unsigned device,const char *name,int rc,int *first,
+                         int (*safe_to_retry)(void))
+{
+ alarm(0);
+ if(stopped)rc=130;
+ else if(matrix_expired)rc=124;
+ matrix_expired=0;
+ if(rc!=130&&rc!=75&&!safe_to_retry()){
+  fprintf(stderr,"MATRIX_UNSAFE_STOP DEVICE=D%u SIGNAL=%s STAGE_RC=%d\n",device,name,rc);
+  rc=MATRIX_UNSAFE_STOP;
+ }
+ fprintf(stderr,"MATRIX_RESULT DEVICE=D%u SIGNAL=%s RC=%d AUDIBILITY=UNVERIFIED\n",device,name,rc);
+ if(rc&&!*first)*first=rc;
+ return rc;
+}
+static int audio_matrix(int (*run)(unsigned,int,unsigned,unsigned),
+                        void (*stage)(unsigned,const struct matrix_signal *),
+                        int (*safe_to_retry)(void),const char *mp3)
+{
+ static const unsigned devices[]={0,3,4,5};
+ static const struct matrix_signal signals[]={
+  {"MONO_440",3,3,440,TONE_CONTINUOUS},
+  {"MONO_1000",3,3,1000,TONE_CONTINUOUS},
+  {"SILENCE",1,3,0,TONE_CONTINUOUS},
+  {"IMPULSES",1,3,0,TONE_IMPULSES},
+  {"LEFT_440",1,1,440,TONE_CONTINUOUS},
+  {"RIGHT_440",1,2,440,TONE_CONTINUOUS},
+ };
+ static const struct matrix_signal alarm_signal={"ALARM_TONE",3,3,880,TONE_ALARM};
+ static const struct matrix_signal mp3_signal={"MP3",3,3,0,TONE_CONTINUOUS};
  unsigned pass=0,fail=0,skip=0;
  int first=0;
+ matrix_clock_snapshot();
  for(unsigned i=0;i<sizeof devices/sizeof devices[0];i++){
   pcm_test_variant=devices[i];
-  for(unsigned j=0;j<sizeof frequencies/sizeof frequencies[0];j++){
+  for(unsigned j=0;j<sizeof signals/sizeof signals[0];j++){
+   const struct matrix_signal *signal=&signals[j];
    if(stopped){first=130;goto done;}
-   stage(devices[i],frequencies[j]);
-   fprintf(stderr,"MATRIX_BEGIN DEVICE=D%u FREQUENCY=%u FORMAT=S16_LE CHANNELS=2\n",devices[i],frequencies[j]);
-   int rc=run(3,0,3,frequencies[j]);
-   fprintf(stderr,"MATRIX_RESULT DEVICE=D%u FREQUENCY=%u RC=%d AUDIBILITY=UNVERIFIED\n",devices[i],frequencies[j],rc);
+   stage(devices[i],signal);
+   fprintf(stderr,"MATRIX_BEGIN DEVICE=D%u SIGNAL=%s FORMAT=S16_LE CHANNELS=2\n",devices[i],signal->name);
+   alarm(signal->seconds+5);
+   int rc=matrix_result(devices[i],signal->name,
+                        run(signal->seconds,signal->envelope,signal->channels,signal->hz),&first,safe_to_retry);
    if(!rc){pass++;continue;}
-   fail++;if(!first)first=rc;
-   if(rc==130||rc==75||stopped){first=stopped?130:rc;goto done;}
-   /* Missing node/route: do not repeat an identical failed prepare. */
-   if(j==0){skip++;break;}
+   fail++;
+   if(rc==130||rc==75||rc==MATRIX_UNSAFE_STOP){first=rc;goto done;}
+   /* A failed setup would repeat for the other signals on this device. */
+   if(rc==4||rc==6){skip+=sizeof signals/sizeof signals[0]-j-1;break;}
   }
+ }
+ if(stopped){first=130;goto done;}
+ pcm_test_variant=0;
+ stage(0,&alarm_signal);
+ fprintf(stderr,"MATRIX_BEGIN DEVICE=D0 SIGNAL=ALARM_TONE\n");
+ alarm(alarm_signal.seconds+5);
+ int rc=matrix_result(0,alarm_signal.name,
+                      run(alarm_signal.seconds,alarm_signal.envelope,alarm_signal.channels,alarm_signal.hz),&first,safe_to_retry);
+ if(rc){
+  fail++;
+  if(rc==130||rc==75||rc==MATRIX_UNSAFE_STOP){first=rc;goto done;}
+ }else pass++;
+ if(mp3){
+  stage(0,&mp3_signal);
+  fprintf(stderr,"MATRIX_BEGIN DEVICE=D0 SIGNAL=MP3\n");
+  alarm(mp3_signal.seconds+8);
+  rc=matrix_result(0,mp3_signal.name,play_segment(mp3,0,mp3_signal.seconds),&first,safe_to_retry);
+  if(rc)fail++;else pass++;
+  if(rc==130||rc==75||rc==MATRIX_UNSAFE_STOP)first=rc;
+ }else{
+  fprintf(stderr,"MATRIX_SKIP DEVICE=D0 SIGNAL=MP3 REASON=missing_fixture\n");
+  skip++;
  }
 done:
  pcm_test_variant=0;
- fprintf(stderr,"MATRIX_SUMMARY PASS=%u FAIL=%u SKIP=%u AUDIBILITY=UNVERIFIED\n",pass,fail,skip);
+ if(stopped)first=130;
+ matrix_clock_snapshot();
+ fprintf(stderr,"MATRIX_SUMMARY SOFTWARE_PASS=%u FAIL=%u SKIP=%u AUDIBILITY=UNVERIFIED\n",pass,fail,skip);
  return first;
 }
 
@@ -321,7 +435,7 @@ int main(int argc,char **argv){struct sigaction sa={.sa_handler=stop};sigemptyse
  int settled_cmd=argc==2&&!strcmp(argv[1],"test-tone-src2-settled");
  int high_cmd=argc==2&&!strcmp(argv[1],"test-tone-1000");
  int silence_cmd=argc==2&&!strcmp(argv[1],"test-silence");
- int matrix_cmd=argc==2&&!strcmp(argv[1],"test-tone-matrix");
+ int matrix_cmd=(argc==2||argc==3)&&!strcmp(argv[1],"test-tone-matrix");
  int transport=argc==2&&!strcmp(argv[1],"test-tone-sysram")?3:
   argc==2&&!strcmp(argv[1],"test-tone-dram-irq")?4:
   argc==2&&!strcmp(argv[1],"test-tone-sysram-irq")?5:0;
@@ -336,7 +450,11 @@ int main(int argc,char **argv){struct sigaction sa={.sa_handler=stop};sigemptyse
   if(lockfd<0)return 75;
   pcm_test_variant=transport?(unsigned)transport:mp3_transport?(unsigned)mp3_transport:late_cmd?1U:settled_cmd?2U:0U;
   if(test_cmd)fprintf(stderr,"PCM_TEST_VARIANT=%u\n",pcm_test_variant);
-  int rc=matrix_cmd?audio_matrix(tone_signal,matrix_publish_stage):alarm_mp3_cmd?alarm_mp3(argv[2]):alarm_cmd?tone(0,1):
+  if(matrix_cmd){
+   sa.sa_handler=matrix_timeout;
+   if(sigaction(SIGALRM,&sa,NULL)<0){close(lockfd);return 2;}
+  }
+  int rc=matrix_cmd?audio_matrix(tone_signal,matrix_publish_stage,pd10_audio_safe_to_retry,argc==3?argv[2]:NULL):alarm_mp3_cmd?alarm_mp3(argv[2]):alarm_cmd?tone(0,1):
    test_cmd?tone_signal(3,0,left_cmd?1U:right_cmd?2U:3U,silence_cmd?0U:high_cmd?1000U:440U):play(argv[2],0);
   close(lockfd);return rc;
  }

@@ -34,7 +34,8 @@ def main():
     names = re.search(r"reg-names\s*=\s*(.*?);", fixture, re.S).group(1)
     names = re.findall(r'"([^"]+)"', names)
     assert len(original) == len(effective) == len(names)
-    assert "reg-names" not in re.sub(r"/\*.*?\*/", "", unified, flags=re.S)
+    clock_node = re.search(r"&pd10_clk\s*\{([^}]*)\}", unified, re.S).group(1)
+    assert "reg-names" not in clock_node
     slot = names.index("mmsys2")
     assert original[slot] == (0xc20c0300, 0xc), "v30.11 fixture must stay immutable"
     assert effective[slot] == (0xc20c0300, 0x104), "MM2 mapping must cover MM2AXI"
@@ -42,7 +43,13 @@ def main():
         if index != slot:
             assert effective[index] == pair, "non-audio clock resource changed"
     audio = re.search(r"audio-diag@c2071000\s*\{([^}]*)\}", unified, re.S).group(1)
-    assert re.findall(r"<&pd10_clk\s+(\d+)>", audio) == ["160", "177", "178"]
+    assert re.findall(r"<&pd10_clk\s+(\d+)>", audio) == ["160", "177", "178", "162", "176"]
+    assert re.search(r'&twd\s*\{\s*status\s*=\s*"disabled"\s*;\s*\}', unified)
+    assert re.search(r"interrupts\s*=\s*<0 91 8>;", audio)
+    audio_reg = re.search(r"reg\s*=\s*([^;]+);", audio).group(1)
+    assert re.findall(r"<(0x[0-9a-f]+) (0x[0-9a-f]+)>", audio_reg) == [
+        ("0xc2071000", "0x3cc"), ("0xc2038000", "0x7800")
+    ]
 
     cc = shlex.split(os.environ.get("HOSTCC", os.environ.get("HOST_CC", os.environ.get("CC", "cc"))))
     if not cc or not shutil.which(cc[0]):

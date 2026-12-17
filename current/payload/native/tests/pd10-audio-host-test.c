@@ -16,7 +16,7 @@ static void reset_host(void)
  memset(host_afe,0,sizeof(host_afe));memset(host_abb,0,sizeof(host_abb));
  memset(host_sram,0xa5,sizeof(host_sram));memset(host_pcm_transport,0,sizeof(host_pcm_transport));
  host_transport=host_irq_enabled=host_copy_fault=host_irq_stuck=false;
- host_smi_switch=host_irq_pol=0;host_irq_handler=NULL;host_irq_data=NULL;
+ host_smi_switch=0;host_irq_handler=NULL;host_irq_data=NULL;
  memset(host_pmic,0,sizeof(host_pmic));memset(host_dma,0xa5,sizeof(host_dma));
  memset(&test_device,0,sizeof(test_device));memset(&test_runtime,0,sizeof(test_runtime));
  memset(&test_stream,0,sizeof(test_stream));memset(&host_pcm,0,sizeof(host_pcm));memset(&host_pcm_late,0,sizeof(host_pcm_late));memset(&host_pcm_settled,0,sizeof(host_pcm_settled));
@@ -146,26 +146,26 @@ static void test_start_stop(void)
 {
  struct audio *a=prepared();int calls=host_i2c_calls;
  assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0 && a->running);
- assert(host_i2c_calls==calls && a->poll.work.pending);
+ assert(host_i2c_calls==calls && a->poll.pending);
  host_afe[DAC0/4]|=BIT(9);
  assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_STOP)==0 && !a->running);
  assert(host_afe[DAC0/4]==BIT(9) && host_i2c_calls==calls);
  assert(a->amp_stop_work.pending);
  assert(ops.sync_stop);assert(ops.sync_stop(&test_stream)==0);
- assert(!a->poll.work.pending && !a->amp_stop_work.pending && !a->amp_on);
+ assert(!a->poll.pending && !a->amp_stop_work.pending && !a->amp_on);
  host_afe[DAC0/4]=0;
  assert(prepare_pcm_checked()==0 && a->amp_on);
  assert(!a->amp_stop_work.pending);
 
  a=prepared();host_bad_mmio=&host_afe[DAC0/4];host_bad_mmio_mask=DL1_ENABLE;
  assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)<0 && !a->running);
- assert(!a->poll.work.pending && a->active.mode==AUDIO_ACTIVE_NONE);
+ assert(!a->poll.pending && a->active.mode==AUDIO_ACTIVE_NONE);
  puts("PASS: production atomic trigger, deferred amplifier stop, sync_stop/reprepare and failed START");
 }
 static void tick_cursor(struct audio *a,u32 pos,unsigned long us)
 {
  host_advance_us(us);host_afe[DL1_CUR/4]=(u32)audio_ring_addr(a)+pos;
- host_run_work(&a->poll.work);
+ host_run_timer(&a->poll);
 }
 static void test_periods(void)
 {
@@ -374,6 +374,8 @@ static void test_active_diagnostics(void)
  assert(!a->active.invalid_polls && !a->active.late_polls && !a->active.xruns);
  assert(a->active.last_ns-a->active.first_ns==49000*NSEC_PER_USEC);
  assert(a->active.max_poll_ns==21000*NSEC_PER_USEC);
+ assert(a->active.timer_calls==3 && a->active.period_elapsed==3 && !a->active.work_calls);
+ assert(a->active.measured_ns==49000*NSEC_PER_USEC);
  assert(a->active.dac0==host_afe[DAC0/4] && a->active.dac1==host_afe[DAC1/4]);
  assert(a->active.conn1==host_afe[0x024/4] && a->active.conn2==host_afe[0x028/4]);
  assert(a->active.src2==host_afe[0x108/4] && a->active.src2_gain==host_afe[0x10c/4]);
@@ -397,7 +399,7 @@ static void test_active_diagnostics(void)
   host_advance_us(100000);
   ssize_t length=audio_diagnostics_show(&test_device.dev,NULL,text);
   assert(length>0 && length<(ssize_t)sizeof(text));
-  assert(strstr(text,"AUDIO_DIAG_VERSION=2") && strstr(text,"RUNNING=0 AMP_ON=0"));
+  assert(strstr(text,"AUDIO_DIAG_VERSION=3") && strstr(text,"RUNNING=0 AMP_ON=0"));
   assert(strstr(text,"LAST_ACTIVE_VALID=1 ATTEMPT=1 MODE=PCM PCM_VARIANT=0 AMP_ON=1"));
   assert(strstr(text,"POLLS=3 MOVING_POLLS=3 INVALID_CURSOR_POLLS=0 LATE_POLLS=0 CURSOR_GAP_XRUNS=0 XRUNS=0 OBSERVED_BYTES=9216"));
   assert(strstr(text,"ELAPSED_NS=50000000 MAX_POLL_NS=21000000"));
@@ -703,21 +705,20 @@ static void test_transport(void)
  assert(pcm_hw_free(&test_stream)==0 && pcm_close(&test_stream)==0);
 
  for(unsigned int device=4;device<=5;device++) {
-  a=transport_fixture(device);host_irq_pol=BIT(6);
+  a=transport_fixture(device);
   host_afe[IRQ_CON/4]=0x10000;host_afe[IRQ_CNT1/4]=1234;
   assert(prepare_pcm_checked()==0 && host_irq_enabled);
   assert(host_afe[IRQ_CNT1/4]==512 && !(host_afe[IRQ_CON/4]&IRQ1_ON));
-  assert(host_irq_pol==(BIT(6)|AUDIO_IRQ_POL_BIT));
   assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
   assert(host_afe[IRQ_CON/4]&IRQ1_ON);
   tick_cursor(a,2048,5000);assert(host_elapsed==0 && !host_xruns);
   host_afe[IRQ_STATUS/4]=IRQ1_ON|BIT(3);
   assert(host_irq_handler(123,host_irq_data)==IRQ_HANDLED);
   assert(host_afe[IRQ_STATUS/4]==BIT(3));
-  tick_cursor(a,2048,7000);assert(host_elapsed==1 && !host_xruns && a->irq_count==1);
-  host_irq_pol|=BIT(7);
+  assert(host_elapsed==1 && !host_xruns && a->irq_count==1);
+  assert(a->active.irq_calls==1 && a->active.timer_calls==1);
+  tick_cursor(a,2048,7000);assert(host_elapsed==1 && a->active.timer_calls==2);
   transport_cleanup(a);
-  assert(host_irq_pol==(BIT(6)|BIT(7)));
   assert(host_afe[IRQ_CON/4]==0x10000 && host_afe[IRQ_CNT1/4]==1234);
  }
  a=transport_fixture(4);assert(prepare_pcm_checked()==0);
@@ -728,7 +729,7 @@ static void test_transport(void)
  assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
  host_irq_stuck=true;host_afe[IRQ_STATUS/4]=IRQ1_ON;
  assert(host_irq_handler(123,host_irq_data)==IRQ_HANDLED && !host_irq_enabled);
- tick_cursor(a,2048,10000);assert(host_xruns==1 && !a->running && a->irq_failed);
+ assert(host_xruns==1 && !a->running && a->irq_failed && !a->poll.pending);
  host_irq_stuck=false;
  assert(pcm_sync_stop(&test_stream)==0 && pcm_hw_free(&test_stream)==0 && pcm_close(&test_stream)==0);
  puts("PASS: SYSRAM ownership, guarded copy, DMA pointer, IRQ1 event, watchdog, storm mask, restoration");
