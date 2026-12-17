@@ -55,4 +55,10 @@ int main(void) {
     assert 'interrupts = <0 88 8>;' in on, 'Expected LEVEL_LOW (8) IRQ polarity for SGX531 SPI 88'
     assert 'reg = <0xc2060000 0x10000>, <0xc20c0400 0x120>;' in on
 
+    probe_src = (P / 'pd10-sgx-probe.c').read_text(encoding='utf-8')
+    assert 'devm_platform_ioremap_resource_byname(pdev, "sgx")' in probe_src
+    assert 'devm_platform_ioremap_resource_byname(pdev, "mmsys2")' not in probe_src, \
+        'Exclusive mmsys2 resource claim conflicts with pd10_clk <0xc20c0300 0x104> (-EBUSY)'
+    assert 'devm_ioremap(dev, mm2_res->start, resource_size(mm2_res))' in probe_src
+
 print('PASS: SGX531 MMIO clock/bridge gate policy and unified.dts opt-in preprocessing')
