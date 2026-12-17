@@ -71,7 +71,10 @@ static irqreturn_t audio_irq_handler(int irq, void *data)
  if (status & IRQ1_ON) {
   writel(IRQ1_ON, a->afe + IRQ_CLEAR);
   if (!(readl(a->afe + IRQ_STATUS) & IRQ1_ON)) {
-   if (running) a->irq_count++;
+   if (running) {
+    a->irq_count++;
+    a->last_irq_ns = ktime_get_ns();
+   }
    goto out;
   }
  }
@@ -93,7 +96,9 @@ static int audio_irq_prepare(struct audio *a, struct snd_pcm_substream *s)
  unsigned long flags;
  u32 v, period = s->runtime->period_size;
  u32 rate = PD10_AUDIO_RATE == 44100 ? 9U : 10U;
- if (a->irq <= 0 || !period) return -ENODEV;
+ if (a->irq <= 0) return -ENODEV;
+ a->irq_period_bytes = frames_to_bytes(s->runtime, period);
+ if (!a->irq_period_bytes || a->irq_period_bytes >= a->bytes) return -EINVAL;
  a->irq_saved_con = readl(a->afe + IRQ_CON);
  if (a->irq_saved_con & 0xf) return -EBUSY;
  a->irq_saved_cnt = readl(a->afe + IRQ_CNT1);
@@ -134,39 +139,59 @@ static void audio_irq_restore(struct audio *a)
 /* ALSA's byte offsets are within a non-mmap S16_LE stereo ring. The DRAM
  * buffer is merely staging for copy_user; AFE sees only SRAM in D3/D5. */
 static bool sram_copy_valid(struct audio *a, struct snd_pcm_substream *s,
-                            unsigned long pos, unsigned long bytes)
+                            int channel, unsigned long pos, unsigned long bytes)
 {
- return READ_ONCE(a->sram_clocks_on) && !READ_ONCE(a->fault) &&
-        a->stream == s && !((pos | bytes) & 3) &&
-        pos <= s->runtime->dma_bytes && bytes <= s->runtime->dma_bytes - pos &&
-        s->runtime->dma_bytes <= AUDIO_SRAM_SIZE;
+ size_t ring = READ_ONCE(a->sram_ready_bytes);
+ unsigned long flags;
+ bool valid = ring && !READ_ONCE(a->fault) && READ_ONCE(a->stream) == s &&
+              (channel == 0 || channel == -1) && !((pos | bytes) & 3) &&
+              pos <= ring && bytes <= ring - pos;
+
+ spin_lock_irqsave(&a->diag_lock, flags);
+ a->active.copy_calls++;
+ if (!valid) a->active.copy_rejected++;
+ a->active.copy_pos = pos;
+ a->active.copy_bytes = bytes;
+ a->active.copy_ring_bytes = ring;
+ a->active.copy_runtime_bytes = s->runtime->dma_bytes;
+ spin_unlock_irqrestore(&a->diag_lock, flags);
+ return valid;
+}
+static void sram_copy_committed(struct audio *a, unsigned long bytes)
+{
+ unsigned long flags;
+
+ wmb();
+ spin_lock_irqsave(&a->diag_lock, flags);
+ if (a->active.mode == AUDIO_ACTIVE_NONE) a->active.copy_prestart_bytes += bytes;
+ spin_unlock_irqrestore(&a->diag_lock, flags);
 }
 static int sram_copy_user(struct snd_pcm_substream *s, int channel,
                           unsigned long pos, void __user *buf, unsigned long bytes)
 {
  struct audio *a = snd_pcm_substream_chip(s);
- if (!sram_copy_valid(a, s, pos, bytes)) return -EINVAL;
+ if (!sram_copy_valid(a, s, channel, pos, bytes)) return -EINVAL;
  if (copy_from_user(a->dma_area + pos, buf, bytes)) return -EFAULT;
  memcpy_toio(a->sram + pos, a->dma_area + pos, bytes);
- wmb();
+ sram_copy_committed(a, bytes);
  return 0;
 }
 static int sram_copy_kernel(struct snd_pcm_substream *s, int channel,
                             unsigned long pos, void *buf, unsigned long bytes)
 {
  struct audio *a = snd_pcm_substream_chip(s);
- if (!sram_copy_valid(a, s, pos, bytes)) return -EINVAL;
+ if (!sram_copy_valid(a, s, channel, pos, bytes)) return -EINVAL;
  memcpy_toio(a->sram + pos, buf, bytes);
- wmb();
+ sram_copy_committed(a, bytes);
  return 0;
 }
 static int sram_fill_silence(struct snd_pcm_substream *s, int channel,
                              unsigned long pos, unsigned long bytes)
 {
  struct audio *a = snd_pcm_substream_chip(s);
- if (!sram_copy_valid(a, s, pos, bytes)) return -EINVAL;
+ if (!sram_copy_valid(a, s, channel, pos, bytes)) return -EINVAL;
  memset_io(a->sram + pos, 0, bytes);
- wmb();
+ sram_copy_committed(a, bytes);
  return 0;
 }
 #endif
