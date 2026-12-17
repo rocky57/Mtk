@@ -124,6 +124,25 @@ idle() {
 $BB mount -t pstore pstore /sys/fs/pstore 2>/dev/null || :
 $BB mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null || :
 for f in /sys/fs/pstore/*; do [ ! -f "$f" ] || $BB cp "$f" "$LOG/previous/"; done
+BOOT_TAG=unknown
+if [ -r /proc/sys/kernel/random/boot_id ]; then
+ IFS= read -r raw_boot_id < /proc/sys/kernel/random/boot_id || raw_boot_id=''
+ raw_boot_id=${raw_boot_id%%-*}
+ case "$raw_boot_id" in [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) BOOT_TAG=$raw_boot_id;; esac
+fi
+printf '%s\n' "$BOOT_TAG" > "$LOG/boot-id.txt"
+pstore_has=0
+for f in "$LOG/previous"/*; do [ -f "$f" ] && [ ! -L "$f" ] && { pstore_has=1; break; }; done
+if [ "$pstore_has" = 1 ]; then
+ {
+  for f in "$LOG/previous"/*; do
+   [ -f "$f" ] && [ ! -L "$f" ] || continue
+   printf '=== %s ===\n' "${f##*/}"
+   $BB cat "$f" | $BB tr -d '\000'
+   printf '\n'
+  done
+ } | $BB head -c 262144 > "$LOG/pstore-previous.tmp" && $BB mv -f "$LOG/pstore-previous.tmp" "$LOG/pstore-previous.txt" || $BB rm -f "$LOG/pstore-previous.tmp"
+fi
 if [ "${PD10_EMMC_BOOT:-0}" = 1 ]; then
  note "v32.6: SYSTEM from internal eMMC; state=${PD10_EMMC_STATE:-ram}"
  printf '%s\n' "${PD10_EMMC_STATE:-ram}" > "$LOG/emmc-state.txt"
@@ -584,6 +603,14 @@ unified_worker() {
  return 0
 }
 
+klog_worker() {
+ while :; do
+  $BB dmesg 2>&1 | $BB tail -n 3000 | $BB head -c 262144 > "$LOG/kernel-boot.tmp" && $BB mv -f "$LOG/kernel-boot.tmp" "$LOG/kernel-boot.log" || $BB rm -f "$LOG/kernel-boot.tmp"
+  $BB sleep 10
+ done
+}
+
+klog_worker &
 unified_worker >> "$LOG/unified-worker.txt" 2>&1 &
 # Home starts immediately even if mount, PIO or SD read blocks in worker.
 case " $($BB cat /proc/cmdline) " in

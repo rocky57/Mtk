@@ -1,0 +1,7 @@
+# Plan 1 kroku (logging)
+- Hipoteza: Init to BusyBox sh (`current/payload/init`), a wylacznym wlascicielem karty SD (`/mnt/logcard`, domyslnie RO + bramka CID w `pd10_msdc_pio`) jest `current/payload/usb-storage.sh` — bezposredni zapis z `init` na SD zlamalby kontrakt SD/USB. `pstore`/`ramoops@1f500000` jest juz montowany w `init:124-126` do `/run/pd10/previous/`, lecz brakuje w RAM identyfikatora bootu (`boot_id`), scalonego pliku `pstore` oraz ciaglego zbieracza `dmesg` pod okresowy eksport na SD w Kroku 2.
+- Zakres: `current/payload/init` (po sekcji `pstore` ok. linii 126 oraz start workera w tle przy `unified_worker` ok. linii 587).
+- Zmiana: Zapisac 8-znakowy `BOOT_TAG` z `/proc/sys/kernel/random/boot_id` do `/run/pd10/boot-id.txt`, scalic ewentualne pliki `/run/pd10/previous/*` (z limitem `head -c 262144`) do `/run/pd10/pstore-previous.txt` oraz dodac lekki `klog_worker` (co 10 s atomowy zapis `$BB dmesg | $BB tail -n 4000` -> `/run/pd10/kernel-boot.log` przez `.tmp` + `mv`, bez dotykania `/mnt/logcard`).
+- Weryfikacja:
+  1. Host: `sh -n current/payload/init`, `python3 current/payload/storage/test-sd-audio-export.py` oraz `python3 current/payload/image/test-recovery-mode.py`.
+  2. PD10 (Recovery RAM): potwierdzic w `/run/pd10/` obecnosc `boot-id.txt`, okresowo odswiezanego `kernel-boot.log` oraz (po crashu) `pstore-previous.txt`, przy zachowanym bez zmian przekazywaniu SD/USB.
