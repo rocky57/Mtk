@@ -353,7 +353,8 @@ static int matrix_result(unsigned device,const char *name,int rc,int *first,
   rc=MATRIX_UNSAFE_STOP;
  }
  fprintf(stderr,"MATRIX_RESULT DEVICE=D%u SIGNAL=%s RC=%d AUDIBILITY=UNVERIFIED\n",device,name,rc);
- if(results&&fprintf(results,"MATRIX_RESULT DEVICE=D%u SIGNAL=%s RC=%d AUDIBILITY=UNVERIFIED\n",device,name,rc)<0){
+ if(results&&(fprintf(results,"MATRIX_RESULT DEVICE=D%u SIGNAL=%s RC=%d AUDIBILITY=UNVERIFIED\n",device,name,rc)<0||
+              pd10_audio_matrix_evidence(results)<0)){
   fprintf(stderr,"MATRIX_RESULTS_WRITE_ERROR errno=%d\n",errno);
   if(!*first)*first=5;
  }
