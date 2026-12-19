@@ -217,7 +217,10 @@ esac
         for folder in ('','Music','TabletOS-audio','TabletOS-music'):
             directory=card/folder;directory.mkdir(exist_ok=True)
             f=directory/'track with space.Mp3';f.write_bytes(b'placeholder');expected.append(str(f))
+        nested=card/'TabletOS-music'/'Album'/'Disc 1';nested.mkdir(parents=True)
+        track=nested/'nested track.mp3';track.write_bytes(b'placeholder');expected.append(str(track))
         (card/'not-music.txt').write_text('x');(card/'linked.mp3').symlink_to(card/'track with space.Mp3')
+        (card/'LinkedAlbum').symlink_to(nested,target_is_directory=True)
         result=run(args);self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual((log/'audio-list.txt').read_text().splitlines(),expected)
         for n in range(140):(card/f'{n:04}.mp3').touch()
@@ -231,6 +234,8 @@ esac
     def test_mp3_decode_real_and_missing_pcm_reported_immediately(self):
         result=run([self.binary,'mp3-test',self.t/'silence.mp3'])
         self.assertEqual(result.returncode,0,result.stderr);self.assertIn('MP3 DECODE PASS',result.stdout)
+        fixture=run([self.binary,'mp3-test',P/'media/test-tone.mp3'])
+        self.assertEqual(fixture.returncode,0,fixture.stderr);self.assertIn('rate=44100 channels=1',fixture.stdout)
         args,log,card=self.worker('audio');shutil.copyfile(self.t/'silence.mp3',card/'test.mp3')
         proc=subprocess.Popen([str(x) for x in args],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
         try:

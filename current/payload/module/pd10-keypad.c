@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* MT6575 KPD controller, vendor register layout from kpd.c. Polled input
- * deliberately avoids guessing the board's EINT polarity or PMIC power key.
- * No register writes; no guessed key assignments. */
+/* MT6575 KPD controller, stock PD10 matrix mapping and MT6329 power key.
+ * Read-only polling; no guessed interrupt polarity or PMIC configuration. */
 #include <linux/module.h>
 #include <linux/input.h>
+#include <linux/i2c.h>
+#include <linux/regmap.h>
 #include <linux/io.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
@@ -12,7 +13,36 @@ struct pd10_kpd {
  void __iomem *base;
  u16 last[PD10_KPD_BANKS], candidate[PD10_KPD_BANKS];
  unsigned short keycodes[PD10_KPD_KEYS];
+ struct device_node *pmic_node;
+ unsigned int power_last, power_candidate, power_samples, power_tick;
 };
+static void pd10_put_node(void *data){of_node_put(data);}
+/* The bound MT6329 regulator driver has already checked the silicon ID.
+ * Serialize against its removal, use the same regmap and never modify PMIC. */
+static int pd10_power_read(struct pd10_kpd *k,unsigned int *value)
+{
+ struct i2c_client *client;struct regmap *map;int rc=-ENODEV;
+ if(!k->pmic_node)return rc;
+ client=of_find_i2c_device_by_node(k->pmic_node);if(!client)return rc;
+ device_lock(&client->dev);
+ if(client->addr==0x60&&client->dev.driver&&
+    of_device_is_compatible(client->dev.of_node,"yecon,pd10-mt6329-sd")){
+  map=dev_get_regmap(&client->dev,NULL);if(map)rc=regmap_read(map,0x09,value);
+ }
+ device_unlock(&client->dev);put_device(&client->dev);return rc;
+}
+static bool pd10_power_poll(struct pd10_kpd *k,struct input_dev *input)
+{
+ unsigned int value,pressed;
+ if(!k->pmic_node||++k->power_tick<2)return false;
+ k->power_tick=0;
+ if(pd10_power_read(k,&value)){k->power_samples=0;return false;}
+ pressed=pd10_powerkey_pressed(value);
+ if(!k->power_samples||pressed!=k->power_candidate){k->power_candidate=pressed;k->power_samples=1;return false;}
+ if(k->power_samples<2)k->power_samples++;
+ if(pressed==k->power_last)return false;
+ k->power_last=pressed;input_report_key(input,KEY_POWER,pressed);return true;
+}
 static void pd10_kpd_poll(struct input_dev *input)
 {
  struct pd10_kpd *k=input_get_drvdata(input);
@@ -33,6 +63,7 @@ static void pd10_kpd_poll(struct input_dev *input)
   }
   k->last[bank]=now;
  }
+ if(pd10_power_poll(k,input))report=true;
  if(report)input_sync(input);
 }
 static int pd10_kpd_probe(struct platform_device *pdev)
@@ -43,7 +74,10 @@ static int pd10_kpd_probe(struct platform_device *pdev)
  k=devm_kzalloc(dev,sizeof(*k),GFP_KERNEL);if(!k)return -ENOMEM;
  k->base=devm_platform_ioremap_resource(pdev,0);if(IS_ERR(k->base))return PTR_ERR(k->base);
  input=devm_input_allocate_device(dev);if(!input)return -ENOMEM;
- input->name="PD10 MT6575 matrix keypad";input->id.bustype=BUS_HOST;
+ input->name="PD10 MT6575 matrix keypad";input->id.bustype=BUS_HOST;input->dev.parent=dev;
+ k->pmic_node=of_parse_phandle(dev->of_node,"yecon,power-key-pmic",0);
+ if(k->pmic_node){rc=devm_add_action_or_reset(dev,pd10_put_node,k->pmic_node);if(rc)return rc;input_set_capability(input,EV_KEY,KEY_POWER);}
+ __set_bit(EV_REP,input->evbit);
  input->keycode=k->keycodes;input->keycodesize=sizeof(k->keycodes[0]);input->keycodemax=PD10_KPD_KEYS;
  __set_bit(EV_KEY,input->evbit);input_set_capability(input,EV_MSC,MSC_SCAN);
  if(of_find_property(dev->of_node,"yecon,keycodes",NULL)){

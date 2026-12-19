@@ -79,7 +79,7 @@ static void reset(void)
  capture_tone=0;tone_max=0;tone_nonzero=tone_left_nonzero=tone_right_nonzero=tone_frames=0;
  capture_pcm=require_native_pcm=0;configured_channels=2;captured_samples=0;
  decoded_data=NULL;decoded_bytes=0;
- stopped=0; errno=0; decode_rate=48000; decode_channels=2;
+ stopped=0; errno=0; decode_rate=PD10_PCM_RATE; decode_channels=2;
  expected_data=NULL; expected_frames=bytes_consumed=0; expected_channels=2;
 }
 static void reply(int rc, int error, snd_pcm_sframes_t frames, int cancel)
@@ -300,7 +300,7 @@ int main(int argc,char **argv)
   for(unsigned i=0;i<4;i++){put_s16le(decoded+4*i,source[i][0]);put_s16le(decoded+4*i+2,source[i][1]);}
   reset();capture_pcm=require_native_pcm=1;decode_rate=PD10_PCM_RATE/2;
   decoded_data=decoded;decoded_bytes=sizeof(decoded);reply(0,0,3,0);reply(0,0,5,0);
-  assert(play(argv[1],0)==0&&opens==2&&closes==2&&drains==1&&captured_samples==16);
+  assert(play(argv[1],0)==0&&opens==1&&closes==1&&drains==1&&captured_samples==16);
   for(unsigned i=0;i<8;i++)assert(captured[i*2]==expected[i]/TEST_PCM_DIVISOR&&captured[i*2+1]==expected[i]/TEST_PCM_DIVISOR);
  }
  pass("non-native MP3 rate is mixed before resampling and both output lanes retain the expected interpolated audio");
@@ -310,10 +310,14 @@ int main(int argc,char **argv)
   for(unsigned i=0;i<4;i++)put_s16le(decoded+2*i,mono[i]);
   reset();capture_pcm=require_native_pcm=1;decode_rate=PD10_PCM_RATE;decode_channels=1;
   decoded_data=decoded;decoded_bytes=sizeof(decoded);
-  assert(play(argv[1],0)==0&&opens==2&&closes==2&&drains==1&&captured_samples==8);
+  assert(play(argv[1],0)==0&&opens==1&&closes==1&&drains==1&&captured_samples==8);
   for(unsigned i=0;i<4;i++)assert(captured[i*2]==mono[i]/TEST_PCM_DIVISOR&&captured[i*2+1]==mono[i]/TEST_PCM_DIVISOR);
  }
- pass("mono MP3 retains amplitude and duplicates to both lanes when native PCM requires stereo");
+   pass("mono MP3 retains amplitude and duplicates to both lanes when native PCM requires stereo");
+
+  reset();require_native_pcm=1;decode_rate=PD10_PCM_RATE==48000?44100:48000;
+  assert(play(argv[1],0)==0&&opens==1&&closes==1&&prepares==1&&drains==1);
+  pass("44.1/48 kHz mismatch: direct native stereo negotiation without fallback open");
 
  reset();assert(play(argv[1],1)==0&&!opens&&!prepares&&!drains&&!drops&&!closes);
  pass("decode-only path never opens ALSA");
