@@ -128,6 +128,19 @@ static int pcm_write(struct pcm_sink *sink,const void *data,size_t frames){
  if(stopped||matrix_expired){errno=EINTR;return -1;}return 0;
 }
 static int resample_sink(void *ctx,const int16_t *p,size_t frames){return pcm_write(ctx,p,frames);}
+static int16_t scale_alarm_sample(int16_t sample,unsigned volume){
+ int32_t scaled=(int32_t)sample*(int32_t)volume/25;
+ if(volume>25){
+  int32_t magnitude=scaled<0?-scaled:scaled;
+  const int32_t threshold=24576,headroom=8191;
+  if(magnitude>threshold){
+   int32_t excess=magnitude-threshold;
+   magnitude=threshold+headroom*excess/(excess+headroom);
+   scaled=scaled<0?-magnitude:magnitude;
+  }
+ }
+ return (int16_t)scaled;
+}
 /* PD10 has one speaker. Keep both source channels audible on either DAC lane;
  * average in 32 bits so equal full-scale samples cannot wrap or clip. Keep the
  * diagnostic left/right masks separate from this local MP3-only conversion. */
@@ -140,8 +153,9 @@ static void mp3_stereo_to_mono(unsigned char *p,size_t bytes){
   p[i+1]=p[i+3]=(unsigned char)((uint16_t)mono>>8);
  }
 }
-static int play_segment(const char *path,int test,unsigned seconds){
+static int play_segment(const char *path,int test,unsigned seconds,unsigned volume){
  if(!regular(path,128*1024*1024))return 2;
+ if(volume<1||volume>100)return 2;
  if(mpg123_init()!=MPG123_OK)return 3;
  int err=0,rc=3,fd=-1,ch=0,enc=0;long rate=0;uint64_t total=0;int convert=0;struct pd10_resampler rs={0};struct pcm_sink sink={.fd=-1};
  mpg123_handle *m=mpg123_new(NULL,&err);unsigned char *buf=malloc(65536);
@@ -168,6 +182,11 @@ static int play_segment(const char *path,int test,unsigned seconds){
    /* Conservative initial output level: 25% of decoded S16LE samples. */
    for(size_t i=0;i<bytes;i+=2){int16_t v=(int16_t)((uint16_t)buf[i]|((uint16_t)buf[i+1]<<8));v/=4;buf[i]=(unsigned char)v;buf[i+1]=(unsigned char)((uint16_t)v>>8);}
 #endif
+   if(volume<100)for(size_t i=0;i<bytes;i+=2){
+    int16_t v=(int16_t)((uint16_t)buf[i]|((uint16_t)buf[i+1]<<8));
+    v=scale_alarm_sample(v,volume);
+    buf[i]=(unsigned char)v;buf[i+1]=(unsigned char)((uint16_t)v>>8);
+   }
    if(convert?pd10_resample_push(&rs,buf,bytes,resample_sink,&sink):pcm_write(&sink,buf,bytes/((unsigned)ch*2))){rc=5;goto done;}
   }
   if(x==MPG123_DONE||(sink.frame_limit&&sink.frames==sink.frame_limit)){
@@ -198,7 +217,7 @@ done:
  }
  free(buf);if(m)mpg123_delete(m);mpg123_exit();return rc;
 }
-static int play(const char *path,int test){return play_segment(path,test,0);}
+static int play(const char *path,int test){return play_segment(path,test,0,100);}
 /* Quarter-wave lookup with interpolation: a continuous diagnostic sine needs
  * no floating point on the ARM target. Phase is measured in sample-rate units,
  * so 440/1000 Hz remain exact at both supported PCM rates (44100 and 48000). */
@@ -223,13 +242,13 @@ static int32_t sine_sample(unsigned phase){
  return first+(next-first)*(int32_t)(scaled%PD10_PCM_RATE)/(int32_t)PD10_PCM_RATE;
 }
 enum tone_envelope { TONE_CONTINUOUS, TONE_ALARM, TONE_IMPULSES };
-static int tone_signal(unsigned seconds,int envelope_type,unsigned channel_mask,unsigned frequency){
+static int tone_signal_volume(unsigned seconds,int envelope_type,unsigned channel_mask,unsigned frequency,unsigned alarm_volume){
  int ramp=envelope_type==TONE_ALARM;
  int impulses=envelope_type==TONE_IMPULSES;
- if(!channel_mask||(channel_mask&~3U)||frequency>=PD10_PCM_RATE/2U){errno=EINVAL;return 2;}
+ if(!channel_mask||(channel_mask&~3U)||frequency>=PD10_PCM_RATE/2U||(ramp&&(alarm_volume<1||alarm_volume>70))){errno=EINVAL;return 2;}
  int fd=pcm(PD10_PCM_RATE,2);if(fd<0)return pcm_setup_failed("Tone");
  fprintf(stderr,"PCM_TEST_CHANNELS=%s DURATION_SECONDS=%u LEVEL_PERCENT=%u SIGNAL=%s FREQUENCY_HZ=%u ENVELOPE=%s\n",
-         channel_mask==1?"LEFT":channel_mask==2?"RIGHT":"STEREO",seconds,ramp?5U:(impulses||frequency)?20U:0U,
+         channel_mask==1?"LEFT":channel_mask==2?"RIGHT":"STEREO",seconds,ramp?(alarm_volume*5U+24U)/25U:(impulses||frequency)?20U:0U,
          ramp?"TRIANGLE":impulses?"IMPULSES":frequency?"SINE":"SILENCE",ramp?880U:frequency,
          ramp?"PULSE_300MS_1000MS":impulses?"SINGLE_FRAME_EVERY_250MS":"CONTINUOUS");
  struct pcm_sink sink={.fd=fd,.channels=2};int16_t samples[PD10_PCM_PERIOD*2];
@@ -256,7 +275,8 @@ static int tone_signal(unsigned seconds,int envelope_type,unsigned channel_mask,
              limit-at<=fade?(unsigned)((limit-at-1)*100/fade):100U;
     phase+=step;if(phase>=PD10_PCM_RATE)phase-=PD10_PCM_RATE;
    }
-   unsigned level=ramp?5U+(unsigned)((at/PD10_PCM_RATE<60?at/PD10_PCM_RATE:60)*20/60):20U;
+   unsigned base=ramp?5U+(unsigned)((at/PD10_PCM_RATE<60?at/PD10_PCM_RATE:60)*20/60):20U;
+   unsigned level=ramp?(base*alarm_volume+12U)/25U:base;
    int16_t sample=(int16_t)(wave*(int)level*(int)envelope/10000);
    samples[2*i]=(channel_mask&1)?sample:0;samples[2*i+1]=(channel_mask&2)?sample:0;
   }
@@ -275,19 +295,22 @@ static int tone_signal(unsigned seconds,int envelope_type,unsigned channel_mask,
  if(!rc)printf("Tone submitted frames=%llu (not audible-output verification)\n",(unsigned long long)sink.frames);
  return rc;
 }
+static int tone_signal(unsigned seconds,int envelope_type,unsigned channel_mask,unsigned frequency){
+ return tone_signal_volume(seconds,envelope_type,channel_mask,frequency,25);
+}
 static int tone_channels(unsigned seconds,int ramp,unsigned channel_mask){return tone_signal(seconds,ramp,channel_mask,ramp?880U:440U);}
 static int tone(unsigned seconds,int ramp){return tone_channels(seconds,ramp,3);}
 /* Keep the alarm's PCM ownership across repeated tracks. A missing or corrupt
  * cached file falls back to the built-in tone, while STOP never starts a tone.
  * A missing/broken PCM setup or busy owner cannot be repaired by reopening
  * the same device through the tone path. Preserve the actionable result. */
-static int alarm_mp3(const char *path){
+static int alarm_mp3(const char *path,unsigned volume){
  while(!stopped){
-  int rc=play(path,0);
+  int rc=play_segment(path,0,0,volume);
   if(stopped||rc==130)return 130;
   if(rc==0)continue;
   if(rc==4||rc==6||rc==75)return rc;
-  return tone(0,1);
+  return tone_signal_volume(0,TONE_ALARM,3,880,volume);
  }
  return 130;
 }
@@ -415,7 +438,7 @@ static int audio_matrix(int (*run)(unsigned,int,unsigned,unsigned),
   stage(0,&mp3_signal);
   fprintf(stderr,"MATRIX_BEGIN DEVICE=D0 SIGNAL=MP3\n");
   alarm(mp3_signal.seconds+8);
-  rc=matrix_result(0,mp3_signal.name,play_segment(mp3,0,mp3_signal.seconds),&first,safe_to_retry,results);
+  rc=matrix_result(0,mp3_signal.name,play_segment(mp3,0,mp3_signal.seconds,100),&first,safe_to_retry,results);
   if(rc)fail++;else pass++;
   if(rc==130||rc==75||rc==MATRIX_UNSAFE_STOP)first=rc;
  }else{
@@ -433,14 +456,31 @@ done:
  return first;
 }
 
+static int parse_alarm_volume(const char *text,unsigned *volume){
+ if(!text||!text[0]||!volume)return 0;
+ for(const char *p=text;*p;p++)if(*p<'0'||*p>'9')return 0;
+ char *end=NULL;errno=0;unsigned long value=strtoul(text,&end,10);
+ if(errno||end==text||*end||value<1||value>70)return 0;
+ *volume=(unsigned)value;return 1;
+}
 int main(int argc,char **argv){struct sigaction sa={.sa_handler=stop};sigemptyset(&sa.sa_mask);sigaction(SIGTERM,&sa,NULL);sigaction(SIGINT,&sa,NULL);
  if(argc==4&&!strcmp(argv[1],"jpeg"))return jpg(argv[2],argv[3]);
  if(argc==4&&!strcmp(argv[1],"photo"))return photo_decode(argv[2],argv[3]);
  if(argc==3&&!strcmp(argv[1],"mp3-test"))return play(argv[2],1);
  /* All real PCM clients share the same kernel-released advisory lock.
   * Image decoding and MP3 decode-only tests never take this lock. */
- int alarm_mp3_cmd=argc==3&&!strcmp(argv[1],"alarm-mp3");
- int alarm_cmd=(argc==2&&!strcmp(argv[1],"alarm-tone"))||alarm_mp3_cmd;
+ unsigned alarm_volume=25;const char *alarm_mp3_path=NULL;
+ int alarm_tone_cmd=argc>=2&&!strcmp(argv[1],"alarm-tone");
+ int alarm_mp3_cmd=argc>=2&&!strcmp(argv[1],"alarm-mp3");
+ if(alarm_tone_cmd){
+  if((argc==3&&!parse_alarm_volume(argv[2],&alarm_volume))||argc<2||argc>3)return 2;
+ }
+ if(alarm_mp3_cmd){
+  if(argc==3)alarm_mp3_path=argv[2];
+  else if(argc==4&&parse_alarm_volume(argv[2],&alarm_volume))alarm_mp3_path=argv[3];
+  else return 2;
+ }
+ int alarm_cmd=alarm_tone_cmd||alarm_mp3_cmd;
  int left_cmd=argc==2&&!strcmp(argv[1],"test-tone-left");
  int right_cmd=argc==2&&!strcmp(argv[1],"test-tone-right");
  int late_cmd=argc==2&&!strcmp(argv[1],"test-tone-src2-late");
@@ -477,8 +517,8 @@ int main(int argc,char **argv){struct sigaction sa={.sa_handler=stop};sigemptyse
     if(resultfd>=0)close(resultfd);
    }else setvbuf(results,NULL,_IONBF,0);
   }
-  int rc=matrix_cmd?audio_matrix(tone_signal,matrix_publish_stage,pd10_audio_safe_to_retry,argc==3?argv[2]:NULL,results):alarm_mp3_cmd?alarm_mp3(argv[2]):alarm_cmd?tone(0,1):
-   test_cmd?tone_signal(3,0,left_cmd?1U:right_cmd?2U:3U,silence_cmd?0U:high_cmd?1000U:440U):play(argv[2],0);
+  int rc=matrix_cmd?audio_matrix(tone_signal,matrix_publish_stage,pd10_audio_safe_to_retry,argc==3?argv[2]:NULL,results):alarm_mp3_cmd?alarm_mp3(alarm_mp3_path,alarm_volume):alarm_tone_cmd?tone_signal_volume(0,TONE_ALARM,3,880,alarm_volume):
+   test_cmd?tone_signal(3,0,left_cmd?1U:right_cmd?2U:3U,silence_cmd?0U:high_cmd?1000U:440U):play_segment(argv[2],0,0,100);
   if(results&&fclose(results)!=0&&!rc)rc=5;
   if(matrix_cmd&&!results&&!rc)rc=5;
   close(lockfd);return rc;

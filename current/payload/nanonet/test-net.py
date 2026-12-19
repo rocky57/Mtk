@@ -176,8 +176,8 @@ class Network(unittest.TestCase):
             else:os.environ['TZ']=previous
             time.tzset()
         (self.d/'rtc.txt').write_text('NTP OK\n')
-        self.assertEqual(self.post('save',alarm=1,hour=now.tm_hour,minute=now.tm_min,days=127,source=2),303)
-        wait_for(lambda:'media:alarm-tone' in self._audio_calls())
+        self.assertEqual(self.post('save',alarm=1,hour=now.tm_hour,minute=now.tm_min,days=127,source=2,volume=70),303)
+        wait_for(lambda:'media:alarm-tone:70' in self._audio_calls())
         wait_for(lambda:'Amplifier test stopped: alarm has priority' in (self.d/'audio-test-status.txt').read_text())
         wait_for(lambda:'Built-in alarm unavailable' in (self.d/'alarm-audio-status.txt').read_text())
         self.assertTrue((self.d/'alarm-pcm-priority').is_file())
@@ -549,7 +549,7 @@ class Network(unittest.TestCase):
         self.assertIn('request failed',(self.d/'music-status.txt').read_text())
     def _slow_http_alarm(self,body):
         tone=self.d/'pd10-media-mock'
-        tone.write_text('#!'+shutil.which('sh')+'\nprintf "%s\\n" "$1"\nexit 4\n')
+        tone.write_text('#!'+shutil.which('sh')+'\nprintf "%s:%s\\n" "$1" "$2"\nexit 4\n')
         tone.chmod(0o755)
         old=os.environ.get('TZ');os.environ['TZ']='CET-1CEST,M3.5.0,M10.5.0/3';time.tzset()
         now=time.localtime()
@@ -914,7 +914,7 @@ class Network(unittest.TestCase):
         self.assertEqual(self.post('save',spotify_redirect=default+'x'*192),422)
     def test_offline_mp3_alarm_source(self):
         tone=self.d/'pd10-media-mock'
-        tone.write_text('#!'+shutil.which('sh')+'\nprintf "%s\\n" "$1"\nexec sleep 30\n')
+        tone.write_text('#!'+shutil.which('sh')+'\nprintf "%s:%s\\n" "$1" "$2"\nexec sleep 30\n')
         tone.chmod(0o755)
         old=os.environ.get('TZ');os.environ['TZ']='CET-1CEST,M3.5.0,M10.5.0/3';time.tzset()
         now=time.localtime()
@@ -923,8 +923,8 @@ class Network(unittest.TestCase):
         else: os.environ['TZ']=old
         time.tzset()
         (self.d/'rtc.txt').write_text('MANUAL / trusted\n')
-        self.assertEqual(self.post('save',alarm=1,hour=now.tm_hour,minute=now.tm_min,days=127,source=3,track=1),303)
-        wait_for(lambda:(self.d/'alarm-audio.txt').read_text()=='alarm-mp3\n',timeout=5)
+        self.assertEqual(self.post('save',alarm=1,hour=now.tm_hour,minute=now.tm_min,days=127,source=3,track=1,volume=70),303)
+        wait_for(lambda:(self.d/'alarm-audio.txt').read_text()=='alarm-mp3:70\n',timeout=5)
         self.assertTrue((self.d/'alarm-pcm-priority').is_file())
         (self.d/'alarm-dismiss').touch()
         wait_for(lambda:'STOPPED' in (self.d/'alarm-status.txt').read_text())
@@ -1008,13 +1008,13 @@ class Network(unittest.TestCase):
         if now.tm_sec>=55:
             time.sleep(61-now.tm_sec);now=time.localtime()
         tone=self.d/'pd10-media-mock'
-        tone.write_text('#!'+shutil.which('sh')+'\nprintf "%s\\n" "$1"\nexit 4\n')
+        tone.write_text('#!'+shutil.which('sh')+'\nprintf "%s:%s\\n" "$1" "$2"\nexit 4\n')
         tone.chmod(0o755)
         if old is None:os.environ.pop('TZ',None)
         else:os.environ['TZ']=old
         time.tzset()
         (self.d/'rtc.txt').write_text('NTP OK\n')
-        self.assertEqual(self.post('save',alarm=1,hour=now.tm_hour,minute=now.tm_min,days=127),303)
+        self.assertEqual(self.post('save',alarm=1,hour=now.tm_hour,minute=now.tm_min,days=127,volume=70),303)
         wait_for(lambda:'RINGING' in (self.d/'alarm-status.txt').read_text())
         try:
             wait_for(lambda:'Built-in alarm unavailable' in (self.d/'alarm-audio-status.txt').read_text(),timeout=15)
@@ -1025,7 +1025,7 @@ class Network(unittest.TestCase):
         alarm_audio=(self.d/'alarm-audio-status.txt').read_text()
         self.assertIn('Built-in alarm unavailable',alarm_audio,
                       f'{alarm_audio!r}; files={[(p.name,p.read_text(errors="replace")[:200] if p.is_file() else "") for p in self.d.iterdir()]}')
-        self.assertEqual((self.d/'alarm-audio.txt').read_text(),'alarm-tone\n')
+        self.assertEqual((self.d/'alarm-audio.txt').read_text(),'alarm-tone:70\n')
         (self.d/'alarm-dismiss').touch()
         wait_for(lambda:'STOPPED' in (self.d/'alarm-status.txt').read_text())
         (self.d/'audio-test-request').touch()

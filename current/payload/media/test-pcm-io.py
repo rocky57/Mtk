@@ -221,6 +221,15 @@ static int test_matrix_tone(unsigned seconds,int envelope,unsigned channels,unsi
 int main(int argc,char **argv)
 {
  assert(argc==2);unsigned char data[4096]={0};struct pcm_sink sink;
+ unsigned parsed_volume=0;
+ assert(parse_alarm_volume("1",&parsed_volume)&&parsed_volume==1);
+ assert(parse_alarm_volume("70",&parsed_volume)&&parsed_volume==70);
+ assert(!parse_alarm_volume("0",&parsed_volume)&&!parse_alarm_volume("71",&parsed_volume));
+ assert(!parse_alarm_volume("-1",&parsed_volume)&&!parse_alarm_volume("25x",&parsed_volume));
+ assert(scale_alarm_sample(5000,25)==5000);
+ assert(scale_alarm_sample(30000,70)>30000&&scale_alarm_sample(30000,70)<INT16_MAX);
+ assert(scale_alarm_sample(-30000,70)==-scale_alarm_sample(30000,70));
+ pass("alarm volume input is bounded, default gain is unchanged, and boosted MP3 peaks are smoothly limited");
 
  reset();sink=(struct pcm_sink){.fd=77,.channels=2};
  expected_data=data;expected_frames=256;
@@ -294,6 +303,17 @@ int main(int argc,char **argv)
  pass("MP3 averages both channels without full-scale overflow and preserves mixed samples across partial writes");
 
  {
+  const int16_t mono[]={5000,-5000,8000,-8000};const int16_t expected[]={14000,-14000,22400,-22400};
+  unsigned char decoded[sizeof(mono)];
+  for(unsigned i=0;i<4;i++)put_s16le(decoded+2*i,mono[i]);
+  reset();capture_pcm=require_native_pcm=1;decode_rate=PD10_PCM_RATE;decode_channels=1;
+  decoded_data=decoded;decoded_bytes=sizeof(decoded);
+  assert(play_segment(argv[1],0,0,70)==0&&opens==1&&closes==1&&drains==1&&captured_samples==8);
+  for(unsigned i=0;i<4;i++)assert(captured[i*2]==expected[i]/TEST_PCM_DIVISOR&&captured[i*2+1]==expected[i]/TEST_PCM_DIVISOR);
+ }
+ pass("configured MP3 alarm gain boosts below-threshold samples without changing polarity or channel balance");
+
+ {
   const int16_t source[][2]={{0,10000},{-10000,0},{20000,-10000},{0,10000}};
   const int16_t expected[]={5000,0,-5000,0,5000,5000,5000,5000};
   unsigned char decoded[sizeof(source)];
@@ -362,6 +382,10 @@ int main(int argc,char **argv)
  assert(tone(1,1)==0&&tone_frames==PD10_PCM_RATE&&tone_max>1500&&tone_max<=1639);
  for(unsigned i=PD10_PCM_RATE*30/100;i<PD10_PCM_RATE;i++)assert(!captured[2*i]&&!captured[2*i+1]);
  pass("offline alarm retains its initial 5 percent level and 300 ms pulse followed by 700 ms silence");
+ reset();capture_tone=1;
+ assert(tone_signal_volume(1,TONE_ALARM,3,880,70)==0&&tone_frames==PD10_PCM_RATE);
+ assert(tone_max>=4500&&tone_max<=4588);
+ pass("configured alarm-tone level raises the initial ramp to 14 percent while keeping the pulse envelope");
 
  reset();capture_tone=1;
  assert(tone_channels(3,0,1)==0 && tone_frames==3*PD10_PCM_RATE);
@@ -442,13 +466,13 @@ int main(int argc,char **argv)
  assert(tone(1,0)==6 && opens==1 && closes==1 && prepares==1 && !strcmp(pcm_setup_stage,"PREPARE"));
  assert(errno==EIO); /* Missing diagnostics must not replace the operation's errno. */
  reset();prepare_error=EIO;
- assert(alarm_mp3(argv[1])==6 && opens==1 && closes==1 && prepares==1 && !decode_calls);
+ assert(alarm_mp3(argv[1],25)==6 && opens==1 && closes==1 && prepares==1 && !decode_calls);
  pass("only absent PCM returns4; EIO returns6 with exact setup stage and alarm does not retry the same broken route as a tone");
 
  reset();pcm_open_error=EBUSY;
  assert(tone(1,0)==75 && opens==1 && !closes);
  reset();pcm_open_error=EBUSY;
- assert(alarm_mp3(argv[1])==75 && opens==1 && !closes && !decode_calls);
+ assert(alarm_mp3(argv[1],25)==75 && opens==1 && !closes && !decode_calls);
  reset();stopped=1;pcm_open_error=EINTR;
  assert(tone(1,0)==130 && opens==1 && !closes);
  pass("hardware PCM contention retains busy75 and cancellation stays130 instead of missing-device status");
@@ -458,24 +482,24 @@ int main(int argc,char **argv)
  pass("offline alarm tone stops cleanly on cancellation");
 
  reset();cancel_after_decodes=3;
- assert(alarm_mp3(argv[1])==130&&decode_calls==3&&opens==3&&closes==3&&drains==2&&drops==1);
+ assert(alarm_mp3(argv[1],25)==130&&decode_calls==3&&opens==3&&closes==3&&drains==2&&drops==1);
  pass("offline MP3 alarm repeats in the same worker until STOP");
 
  reset();capture_tone=1;reply(0,0,PD10_PCM_PERIOD,1);
  char missing[4096];assert(snprintf(missing,sizeof missing,"%s.missing",argv[1])<(int)sizeof missing);
- assert(alarm_mp3(missing)==130&&!decode_calls&&opens==1&&closes==1&&drops==1&&tone_nonzero>0);
+ assert(alarm_mp3(missing,25)==130&&!decode_calls&&opens==1&&closes==1&&drops==1&&tone_nonzero>0);
  pass("missing offline MP3 falls back to the real built-in tone path");
 
  reset();capture_tone=1;decode_error=1;reply(0,0,PD10_PCM_PERIOD,1);
- assert(alarm_mp3(argv[1])==130&&decode_calls==1&&opens==2&&closes==2&&drops==2&&tone_nonzero>0);
+ assert(alarm_mp3(argv[1],25)==130&&decode_calls==1&&opens==2&&closes==2&&drops==2&&tone_nonzero>0);
  pass("corrupt offline MP3 closes failed playback before tone fallback");
 
  reset();pcm_open_error=ENODEV;
- assert(alarm_mp3(argv[1])==4&&opens==1&&!closes&&!decode_calls);
+ assert(alarm_mp3(argv[1],25)==4&&opens==1&&!closes&&!decode_calls);
  pass("missing PCM remains unavailable without a misleading tone attempt");
 
  reset();cancel_decode=1;
- assert(alarm_mp3(argv[1])==130&&opens==1&&closes==1&&drops==1&&!drains);
+ assert(alarm_mp3(argv[1],25)==130&&opens==1&&closes==1&&drops==1&&!drains);
  pass("cancelled offline MP3 never starts a fallback tone");
 
  printf("PASS: %u production PCM/MP3 control-flow groups; no hardware audio assertion.\n",groups);
