@@ -1093,14 +1093,20 @@ class Network(unittest.TestCase):
             wait_for(lambda:'SMB LOGS OK:' in (self.d/'smb-log-status.txt').read_text(),timeout=12)
             self.assertIn('PD10\\Logs\\boot-cafe1234\\kernel-boot.log',srv.files)
             self.assertIn('PD10\\Logs\\boot-cafe1234\\power.txt',srv.files)
-            # Tablet IPC: read smb-settings.txt, send SAVE (clear pass) and UPLOAD
-            snap=(self.d/'smb-settings.txt').read_text().strip()
-            parts=snap.split(' ',5);self.assertEqual(parts[:2],['PD10SMB','1'])
+            # Tablet IPC: read PD10SMB 2 multi-line smb-settings.txt, send SAVE (clear pass) and UPLOAD
+            lines=(self.d/'smb-settings.txt').read_text().splitlines()
+            self.assertEqual(len(lines),3)
+            parts=lines[0].split(' ');self.assertEqual(parts[:2],['PD10SMB','2'])
             gen=parts[2];self.assertEqual(parts[4],'1')
+            self.assertEqual(lines[1],unc);self.assertEqual(lines[2],'tablet')
             tmp=self.d/'.smb-act.tmp';act=self.d/'smb-settings-action'
-            tmp.write_text(f'PD10SMB 1 tab_1 SAVE {gen} 1 2 {unc}\t\t\n');tmp.chmod(0o600);tmp.rename(act)
-            wait_for(lambda:(self.d/'smb-settings-response.txt').exists() and 'PD10SMB 1 tab_1 SAVED' in (self.d/'smb-settings-response.txt').read_text())
+            tmp.write_text(f'PD10SMB 2 tab_1 SAVE {gen} 1 2\n{unc}\n\n\n');tmp.chmod(0o600);tmp.rename(act)
+            wait_for(lambda:(self.d/'smb-settings-response.txt').exists() and 'PD10SMB 2 tab_1 SAVED' in (self.d/'smb-settings-response.txt').read_text())
             self.assertFalse(sec_file.exists())
+            lines2=(self.d/'smb-settings.txt').read_text().splitlines()
+            self.assertEqual(len(lines2),3);self.assertEqual(lines2[2],'')
+            tmp.write_text('PD10SMB 2 tab_2 UPLOAD\n');tmp.chmod(0o600);tmp.rename(act)
+            wait_for(lambda:'PD10SMB 2 tab_2 QUEUED' in (self.d/'smb-settings-response.txt').read_text())
         # Verify smb_clear_pass web action is idempotent
         self.assertEqual(self.post('smb_clear_pass'),303)
 

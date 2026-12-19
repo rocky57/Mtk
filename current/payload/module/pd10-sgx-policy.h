@@ -47,4 +47,22 @@ static inline int pd10_sgx_larb3_m4u_bypass(unsigned int mmu_en)
 {
 	return (mmu_en & 0x1U) == 0U;
 }
+
+#define PD10_SGX_SOFT_RESET_ALL 0x0003ffffU
+#define PD10_SGX_GDC_MODE_E2    1U
+#define PD10_SGX_LARB3_OSTD_EN  0x01010101U
+#define PD10_SGX_LARB3_BWL_EN   0x00000001U
+
+/* Stage-2b guard: only program LARB3+0x70/74, MFG_GDC and SGX531 SOFT_RESET
+ * when MMIO is gated OK, CORE_ID/REV are valid, LARB3/GDC are mapped,
+ * G3D M4U is bypassed, and MFG reports idle (MMSYS2+0x518 bit 0). */
+static inline int pd10_sgx_stage2b_ready(
+	enum pd10_sgx_mmio_gate gate, unsigned int valid_id,
+	unsigned int larb3_present, unsigned int gdc_present,
+	unsigned int larb3_mmu_en, unsigned int mmsys2_518)
+{
+	return gate == PD10_SGX_MMIO_OK && valid_id && larb3_present &&
+	       gdc_present && pd10_sgx_larb3_m4u_bypass(larb3_mmu_en) &&
+	       (mmsys2_518 & 0x1U) != 0U;
+}
 #endif

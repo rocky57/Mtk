@@ -48,6 +48,15 @@ int main(void) {
     assert(pd10_sgx_larb3_m4u_bypass(0x4U));
     assert(!pd10_sgx_larb3_m4u_bypass(0x1U));
     assert(!pd10_sgx_larb3_m4u_bypass(0xffffffffU));
+
+    /* Stage-2b guard: all hardware prerequisites must hold before bus/reset writes. */
+    assert(pd10_sgx_stage2b_ready(PD10_SGX_MMIO_OK, 1, 1, 1, 0x0U, 0x1U));
+    assert(!pd10_sgx_stage2b_ready(PD10_SGX_SKIP_CORE_CLK_OFF, 1, 1, 1, 0x0U, 0x1U));
+    assert(!pd10_sgx_stage2b_ready(PD10_SGX_MMIO_OK, 0, 1, 1, 0x0U, 0x1U));
+    assert(!pd10_sgx_stage2b_ready(PD10_SGX_MMIO_OK, 1, 0, 1, 0x0U, 0x1U));
+    assert(!pd10_sgx_stage2b_ready(PD10_SGX_MMIO_OK, 1, 1, 0, 0x0U, 0x1U));
+    assert(!pd10_sgx_stage2b_ready(PD10_SGX_MMIO_OK, 1, 1, 1, 0x1U, 0x1U));
+    assert(!pd10_sgx_stage2b_ready(PD10_SGX_MMIO_OK, 1, 1, 1, 0x0U, 0x0U));
     return 0;
 }
 """)
@@ -83,5 +92,10 @@ int main(void) {
         'Exclusive smi-larb3 claim would conflict with shared audio M4U check at 0xc20c1200'
     assert 'devm_ioremap(dev, mm2_res->start, resource_size(mm2_res))' in probe_src
     assert 'devm_ioremap(dev, larb3_res->start, resource_size(larb3_res))' in probe_src
+    assert 'pd10_sgx_stage2b_ready(' in probe_src
+    assert 'larb3 + LARB3_MMU_EN)' in probe_src and 'writel(' in probe_src
+    assert 'writel(0' not in probe_src.split('LARB3_MMU_EN')[0].splitlines()[-1]
+    assert 'LARB3_MMU_EN' not in '\n'.join(l for l in probe_src.splitlines() if 'writel(' in l), \
+        'Stage-2b must never modify shared SMI_LARB3+0x200 (M4U)'
 
 print('PASS: SGX531 MMIO clock/bridge gate policy and unified.dts opt-in preprocessing')

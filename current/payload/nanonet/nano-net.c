@@ -173,7 +173,7 @@ static int smb_pass_save(const char*pass){
 }
 static int smb_settings_publish(void){
  char body[512];
- snprintf(body,sizeof body,"PD10SMB 1 %llu %d %d %.255s\t%.64s\n",
+ snprintf(body,sizeof body,"PD10SMB 2 %llu %d %d\n%.255s\n%.64s\n",
   (unsigned long long)smb_config_generation,cfg.smb_enabled,smb_pass_has(),cfg.smb_share,cfg.smb_user);
  return atomic(run_dir,"smb-settings.txt",body);
 }
@@ -646,7 +646,7 @@ static int spotify_start_worker(int listener,const char*action,const char*callba
 static void smb_settings_response(const char*id,const char*result){
  char body[112];
  if(alarm_action_token(id)){
-  snprintf(body,sizeof body,"PD10SMB 1 %s %s\n",id,result);
+  snprintf(body,sizeof body,"PD10SMB 2 %.39s %.32s\n",id,result);
   (void)atomic(run_dir,"smb-settings-response.txt",body);
  }
 }
@@ -816,13 +816,14 @@ static void smb_settings_action(int listener){
  int claimed=smb_action_claim(body,sizeof body);
  if(!claimed)return;
  if(claimed<0){smb_zero(body,sizeof body);return;}
- body[strcspn(body,"\r\n")]=0;
+ char *nl1=strchr(body,'\n');
+ if(nl1)*nl1=0;
  int pos=0;
- if(sscanf(body,"PD10SMB 1 %39s %15s%n",id,cmd,&pos)!=2||!alarm_action_token(id)){
+ if(sscanf(body,"PD10SMB 2 %39s %15s%n",id,cmd,&pos)!=2||!alarm_action_token(id)){
   smb_zero(body,sizeof body);return;
  }
  if(!strcmp(cmd,"UPLOAD")){
-  if(body[pos]){smb_settings_response(id,"FAILED");smb_zero(body,sizeof body);return;}
+  if(body[pos]||(nl1&&nl1[1])){smb_settings_response(id,"FAILED");smb_zero(body,sizeof body);return;}
   if(!myip[0]){smb_settings_response(id,"OFFLINE");smb_zero(body,sizeof body);return;}
   if(!cfg.smb_share[0]){smb_settings_response(id,"FAILED");smb_zero(body,sizeof body);return;}
   if(smb_upload_job>0){smb_settings_response(id,"BUSY");smb_zero(body,sizeof body);return;}
@@ -830,20 +831,22 @@ static void smb_settings_action(int listener){
   smb_settings_response(id,rc==0?"QUEUED":"FAILED");
   smb_zero(body,sizeof body);return;
  }
- if(strcmp(cmd,"SAVE")){smb_settings_response(id,"FAILED");smb_zero(body,sizeof body);return;}
+ if(strcmp(cmd,"SAVE")||!nl1){smb_settings_response(id,"FAILED");smb_zero(body,sizeof body);return;}
  unsigned long long generation=0;int enabled=0,pass_mode=0,end=0;
- if(sscanf(body+pos," %llu %d %d %n",&generation,&enabled,&pass_mode,&end)!=3){
+ if(sscanf(body+pos," %llu %d %d%n",&generation,&enabled,&pass_mode,&end)!=3||body[pos+end]){
   smb_settings_response(id,"FAILED");smb_zero(body,sizeof body);return;
  }
  if(generation!=(unsigned long long)smb_config_generation){
   smb_settings_response(id,"STALE");smb_zero(body,sizeof body);return;
  }
- char *rest=body+pos+end;
- char *tab1=strchr(rest,'\t');
- char *tab2=tab1?strchr(tab1+1,'\t'):NULL;
- if(!tab1||!tab2||strchr(tab2+1,'\t')){smb_settings_response(id,"FAILED");smb_zero(body,sizeof body);return;}
- *tab1=0;*tab2=0;
- char *share=rest,*user=tab1+1,*pass=tab2+1;
+ char *share=nl1+1;
+ char *nl2=strchr(share,'\n');
+ char *user=nl2?nl2+1:NULL;
+ char *nl3=user?strchr(user,'\n'):NULL;
+ char *pass=nl3?nl3+1:NULL;
+ char *nl4=pass?strchr(pass,'\n'):NULL;
+ if(!nl2||!nl3||(nl4&&nl4[1])){smb_settings_response(id,"FAILED");smb_zero(body,sizeof body);return;}
+ *nl2=0;*nl3=0;if(nl4)*nl4=0;
  struct config next=cfg;
  char en_s[16];snprintf(en_s,sizeof en_s,"%d",enabled);
  if(pass_mode<0||pass_mode>2||!config_value(&next,"smb_enabled",en_s)||

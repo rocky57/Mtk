@@ -157,7 +157,7 @@ def md4_pure(data: bytes) -> bytes:
     return struct.pack('<4I', a, b, c, d)
 
 
-def verify_ntlmv2(type3: bytes, challenge: bytes, expected_user: str, expected_pass: str) -> bool:
+def verify_ntlmv2(type3: bytes, challenge: bytes, expected_user: str, expected_pass: str, expected_domain: str = '') -> bool:
     if len(type3) < 64 or not type3.startswith(b'NTLMSSP\x00'):
         return False
     if struct.unpack_from('<I', type3, 8)[0] != 3:
@@ -171,7 +171,7 @@ def verify_ntlmv2(type3: bytes, challenge: bytes, expected_user: str, expected_p
         return False
     domain = type3[dom_off:dom_off + dom_len].decode('utf-16le')
     user = type3[usr_off:usr_off + usr_len].decode('utf-16le')
-    if user != expected_user:
+    if user != expected_user or domain != expected_domain:
         return False
     nt_resp = type3[nt_off:nt_off + nt_len]
     nt_proof = nt_resp[:16]
@@ -186,10 +186,11 @@ def verify_ntlmv2(type3: bytes, challenge: bytes, expected_user: str, expected_p
 class MockSMB2Server:
     """Minimal real TCP SMB2 server supporting Guest and verified NTLMv2 auth."""
 
-    def __init__(self, expected_share: str, expected_user: str = '', expected_pass: str = ''):
+    def __init__(self, expected_share: str, expected_user: str = '', expected_pass: str = '', expected_domain: str = ''):
         self.expected_share = expected_share
         self.expected_user = expected_user
         self.expected_pass = expected_pass
+        self.expected_domain = expected_domain
         self.challenge = b'\x11\x22\x33\x44\x55\x66\x77\x88'
         self.dirs = set()
         self.files = {}
@@ -317,7 +318,7 @@ class MockSMB2Server:
                     if not self.expected_user:
                         ok = True
                     else:
-                        ok = verify_ntlmv2(ntlm, self.challenge, self.expected_user, self.expected_pass)
+                        ok = verify_ntlmv2(ntlm, self.challenge, self.expected_user, self.expected_pass, self.expected_domain)
                     if ok:
                         stage = 2
                         resp = struct.pack('<HHHH', 9, 0, 0, 0)
@@ -452,13 +453,24 @@ def main():
             assert secret_pw not in out, 'Password leaked into status!'
             assert bytes(srv.files['PD10\\Logs\\boot-a1b2c3d4\\audio-test.txt']) == b'PCM_OK\n'
 
-        # 5. NTLMv2 invalid password must fail cleanly without leaking password
+        # 4b. NTLMv2 authenticated upload with DOMAIN\user syntax
+        with MockSMB2Server('Dane', expected_user='pd10logger', expected_pass=secret_pw, expected_domain='WORKGROUP') as srv:
+            unc = f'\\\\127.0.0.1:{srv.port}\\Dane\\PD10\\Logs'
+            res = subprocess.run([str(exe), '--upload', str(run_dir), unc, 'WORKGROUP\\pd10logger', secret_pw],
+                                 check=True, capture_output=True, text=True, timeout=15)
+            out = res.stdout.strip()
+            assert not srv.errors, f'Server errors: {srv.errors}'
+            assert out.startswith('RC=0 COUNT=4 STATUS=SMB LOGS OK: 4 files ->'), out
+            assert secret_pw not in out
+
+        # 5. NTLMv2 invalid password must fail cleanly with NTSTATUS and without leaking password
         with MockSMB2Server('Dane', expected_user='pd10logger', expected_pass=secret_pw) as srv:
             unc = f'\\\\127.0.0.1:{srv.port}\\Dane\\PD10\\Logs'
             res = subprocess.run([str(exe), '--upload', str(run_dir), unc, 'pd10logger', 'WrongPass999'],
                                  check=True, capture_output=True, text=True, timeout=15)
             out = res.stdout.strip()
             assert out.startswith('RC=-1 COUNT=0 STATUS=SMB LOGS ERROR: SMB auth failed'), out
+            assert 'st=c000006d' in out, out
             assert 'WrongPass999' not in out and secret_pw not in out
             assert not srv.files
 
@@ -476,6 +488,11 @@ def main():
         res = subprocess.run([str(exe), '--upload', str(run_dir), f'\\\\127.0.0.1:{closed_port}\\Dane\\Logs', '', ''],
                              check=True, capture_output=True, text=True, timeout=15)
         assert 'RC=-1 COUNT=0 STATUS=SMB LOGS RETRY: cannot connect' in res.stdout, res.stdout
+
+        # 8. Unresolvable host reports mDNS/DNS lookup failed clearly
+        res = subprocess.run([str(exe), '--upload', str(run_dir), '\\\\nonexistent-pd10-host.invalid\\Dane\\Logs', '', ''],
+                             check=True, capture_output=True, text=True, timeout=15)
+        assert 'RC=-1 COUNT=0 STATUS=SMB LOGS RETRY: mDNS/DNS lookup failed' in res.stdout, res.stdout
 
     print('PASS: SMB2 uploader (MD4/MD5/HMAC-MD5, UNC, Guest, NTLMv2, chunking, secret/symlink filter)')
 

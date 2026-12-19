@@ -54,7 +54,9 @@ static int music_read(const char *name,char *out,size_t cap,struct stat *st_out)
  struct stat st;if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size<0||(uintmax_t)st.st_size>=cap){close(fd);return 0;}
  size_t used=0,want=(size_t)st.st_size;
  while(used<want){ssize_t r=read(fd,out+used,want-used);if(r<0&&errno==EINTR)continue;if(r<=0){close(fd);return 0;}used+=(size_t)r;}
- close(fd);out[used]=0;if(st_out)*st_out=st;return 1;
+ close(fd);
+ for(size_t i=0;i<used;i++)if(((unsigned char)out[i]<32&&out[i]!='\n')||out[i]==127)out[i]=' ';
+ out[used]=0;if(st_out)*st_out=st;return 1;
 }
 #include "smb-log-ui.h"
 '''
@@ -86,8 +88,18 @@ static int is_all_zero(const char *buf,size_t n){
 int main(int argc,char **argv){
  assert(argc==2);
  music_run_dir=argv[1];
- fixture("smb-settings.txt","PD10SMB 1 7 1 0 \\\\pliki.local\\Dane\\PD10\\Logs\t\n");
+
+ /* Verify late-start recovery: open before smb-settings.txt exists, tap reports clear status,
+  * then smb-settings.txt appears and smb_ui_poll() auto-loads it cleanly. */
+ smb_log_open();
+ assert(smb_log_screen && !smb_ui_loaded);
+ smb_log_touch(450,335);
+ assert(!smb_ui_edit && strstr(smb_ui_status,"Czekam na usługę nano-net"));
+ fixture("smb-settings.txt","PD10SMB 2 7 1 0\n\\\\pliki.local\\Dane\\PD10\\Logs\n\n");
  fixture("smb-log-status.txt","SMB LOGS OK: 5 files -> \\\\pliki.local\\Dane\\PD10\\Logs\\boot-deadbeef\n");
+ assert(smb_ui_poll());
+ assert(smb_ui_loaded && strstr(smb_ui_status,"gotowe"));
+ smb_log_close();
 
 #ifdef TEST_FULL_NANO_HOME
  photo_settings_screen=1;
@@ -102,10 +114,20 @@ int main(int argc,char **argv){
  assert(smb_log_screen && smb_ui_loaded);
 #endif
 
- assert(smb_ui_poll());
+ (void)smb_ui_poll();
  assert(strstr(smb_live_status,"SMB LOGS OK: 5 files"));
  assert(smb_ui_enabled==1 && smb_ui_has_pass==0 && !strcmp(smb_ui_share,SMB_UI_DEFAULT_SHARE) && smb_ui_user[0]==0);
  smb_log_render();
+
+ /* Direct tap on User and Password display rows opens editor focused on that field */
+ smb_log_touch(100,235);
+ assert(smb_ui_edit==1 && smb_field==1);
+ smb_log_touch(900,30); /* WRÓĆ */
+ assert(smb_ui_edit==0);
+ smb_log_touch(600,235);
+ assert(smb_ui_edit==1 && smb_field==2);
+ smb_log_touch(900,30); /* WRÓĆ */
+ assert(smb_ui_edit==0);
 
  /* Toggle auto-upload off -> dirty */
  smb_log_touch(100,335);
@@ -163,13 +185,13 @@ int main(int argc,char **argv){
  char req[512];struct stat st;
  assert(music_read("smb-settings-action",req,sizeof req,&st));
  assert((st.st_mode&07777)==0600);
- assert(strstr(req,"PD10SMB 1 smb_") && strstr(req," SAVE 7 0 1 \\\\nas\\d\ta\ts\n"));
+ assert(strstr(req,"PD10SMB 2 smb_") && strstr(req," SAVE 7 0 1\n\\\\nas\\d\na\ns\n"));
 
  /* Daemon acknowledges SAVED -> secrets zeroed in memory */
- char resp[128];snprintf(resp,sizeof resp,"PD10SMB 1 %s SAVED\n",smb_ui_id);
+ char resp[128];snprintf(resp,sizeof resp,"PD10SMB 2 %s SAVED\n",smb_ui_id);
  remove_fixture("smb-settings-action");
  fixture("smb-settings-response.txt",resp);
- fixture("smb-settings.txt","PD10SMB 1 8 0 1 \\\\nas\\d\ta\n");
+ fixture("smb-settings.txt","PD10SMB 2 8 0 1\n\\\\nas\\d\na\n");
  assert(smb_ui_poll());
  assert(!smb_ui_pending && !smb_ui_dirty && smb_ui_generation==8 && smb_ui_has_pass==1);
  assert(is_all_zero(smb_ui_pass,sizeof smb_ui_pass));
@@ -178,8 +200,8 @@ int main(int argc,char **argv){
  smb_log_touch(800,340);
  assert(smb_ui_pending==1 && smb_ui_pending_upload==1);
  assert(music_read("smb-settings-action",req,sizeof req,&st));
- assert((st.st_mode&07777)==0600 && strstr(req," UPLOAD\n"));
- snprintf(resp,sizeof resp,"PD10SMB 1 %s QUEUED\n",smb_ui_id);
+ assert((st.st_mode&07777)==0600 && strstr(req,"PD10SMB 2 smbu_") && strstr(req," UPLOAD\n"));
+ snprintf(resp,sizeof resp,"PD10SMB 2 %s QUEUED\n",smb_ui_id);
  remove_fixture("smb-settings-action");
  fixture("smb-settings-response.txt",resp);
  assert(smb_ui_poll());
@@ -193,7 +215,7 @@ int main(int argc,char **argv){
  smb_log_touch(500,540); /* SAVE */
  assert(smb_ui_pending==1);
  assert(music_read("smb-settings-action",req,sizeof req,&st));
- assert(strstr(req," SAVE 8 0 2 \\\\pliki.local\\Dane\\PD10\\Logs\ta\t\n"));
+ assert(strstr(req," SAVE 8 0 2\n\\\\pliki.local\\Dane\\PD10\\Logs\na\n\n"));
  smb_ui_deadline=music_now()-1;
  assert(smb_ui_poll());
  assert(!smb_ui_pending && smb_ui_dirty && strstr(smb_ui_status,"Brak odpowiedzi"));

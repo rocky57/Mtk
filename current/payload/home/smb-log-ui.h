@@ -28,16 +28,20 @@ static void smb_ui_clear_secrets(void){
  smb_reveal=0;
 }
 static int smb_ui_snapshot_load(void){
- char body[420];unsigned long long generation=0;int enabled=0,has_pass=0,end=0;
+ char body[512];unsigned long long generation=0;int enabled=0,has_pass=0,end=0;
  if(!music_read("smb-settings.txt",body,sizeof body,NULL)){smb_ui_loaded=0;return 0;}
- body[strcspn(body,"\r\n")]=0;
- if(sscanf(body,"PD10SMB 1 %llu %d %d %n",&generation,&enabled,&has_pass,&end)!=3||
+ char *nl1=strchr(body,'\n');
+ if(!nl1){smb_ui_loaded=0;return 0;}
+ *nl1=0;
+ if(sscanf(body,"PD10SMB 2 %llu %d %d%n",&generation,&enabled,&has_pass,&end)!=3||body[end]||
   !generation||(enabled!=0&&enabled!=1)||(has_pass!=0&&has_pass!=1)){smb_ui_loaded=0;return 0;}
- char *rest=body+end;
- char *tab=strchr(rest,'\t');
- if(!tab||strchr(tab+1,'\t')){smb_ui_loaded=0;return 0;}
- *tab=0;
- char *share=rest,*user=tab+1;
+ char *share=nl1+1;
+ char *nl2=strchr(share,'\n');
+ if(!nl2){smb_ui_loaded=0;return 0;}
+ *nl2=0;
+ char *user=nl2+1;
+ char *nl3=strchr(user,'\n');
+ if(nl3){if(nl3[1]){smb_ui_loaded=0;return 0;}*nl3=0;}
  size_t slen=strlen(share),ulen=strlen(user);
  if(slen>=sizeof smb_ui_share||ulen>=sizeof smb_ui_user){smb_ui_loaded=0;return 0;}
  smb_ui_generation=generation;
@@ -76,7 +80,7 @@ static void smb_ui_remove_unclaimed(void){
  char body[768],target[PATH_MAX],prefix[64];struct stat st,current;
  if(!music_read("smb-settings-action",body,sizeof body,&st)||st.st_uid!=geteuid()||
   (st.st_mode&07777)!=0600){wifi_clear(body,sizeof body);return;}
- snprintf(prefix,sizeof prefix,"PD10SMB 1 %s ",smb_ui_id);
+ snprintf(prefix,sizeof prefix,"PD10SMB 2 %.39s ",smb_ui_id);
  int match=!strncmp(body,prefix,strlen(prefix));
  wifi_clear(body,sizeof body);
  if(!match||!music_path(target,sizeof target,"smb-settings-action")||
@@ -90,6 +94,10 @@ static int smb_ui_poll(void){
   live[strcspn(live,"\r\n")]=0;
   if(live[0]&&strcmp(live,smb_live_status)){snprintf(smb_live_status,sizeof smb_live_status,"%s",live);changed=1;}
  }
+ if(smb_log_screen&&!smb_ui_loaded&&!smb_ui_pending&&smb_ui_snapshot_load()){
+  snprintf(smb_ui_status,sizeof smb_ui_status,"Ustawienia SMB gotowe");
+  changed=1;
+ }
  if(!smb_ui_pending)return changed;
  if(music_now()>=smb_ui_deadline){
   smb_ui_remove_unclaimed();smb_ui_pending=0;smb_ui_pending_upload=0;
@@ -98,7 +106,7 @@ static int smb_ui_poll(void){
  }
  char response[96],expected[64];
  if(!music_read("smb-settings-response.txt",response,sizeof response,NULL))return changed;
- snprintf(expected,sizeof expected,"PD10SMB 1 %s ",smb_ui_id);
+ snprintf(expected,sizeof expected,"PD10SMB 2 %.39s ",smb_ui_id);
  if(strncmp(response,expected,strlen(expected)))return changed;
  response[strcspn(response,"\r\n")]=0;
  const char *state=response+strlen(expected);
@@ -154,7 +162,7 @@ static int smb_ui_send_save(void){
  char id[40],body[768];
  snprintf(id,sizeof id,"smb_%08x%08x%08x",(unsigned)now.tv_sec,(unsigned)now.tv_nsec,(unsigned)getpid()^++smb_ui_serial);
  const char *pass_field=smb_pass_mode==1?smb_ui_pass:"";
- int n=snprintf(body,sizeof body,"PD10SMB 1 %s SAVE %llu %d %d %.255s\t%.64s\t%.128s\n",
+ int n=snprintf(body,sizeof body,"PD10SMB 2 %.39s SAVE %llu %d %d\n%.255s\n%.64s\n%.128s\n",
   id,smb_ui_generation,smb_ui_enabled,smb_pass_mode,smb_ui_share,smb_ui_user,pass_field);
  int ok=n>0&&(size_t)n<sizeof body&&smb_ui_write_mailbox(body,(size_t)n,id,0);
  wifi_clear(body,sizeof body);
@@ -167,17 +175,18 @@ static int smb_ui_send_upload(void){
  if(clock_gettime(CLOCK_MONOTONIC,&now))return 0;
  char id[40],body[96];
  snprintf(id,sizeof id,"smbu_%08x%08x%08x",(unsigned)now.tv_sec,(unsigned)now.tv_nsec,(unsigned)getpid()^++smb_ui_serial);
- int n=snprintf(body,sizeof body,"PD10SMB 1 %s UPLOAD\n",id);
+ int n=snprintf(body,sizeof body,"PD10SMB 2 %.39s UPLOAD\n",id);
  int ok=n>0&&(size_t)n<sizeof body&&smb_ui_write_mailbox(body,(size_t)n,id,1);
  if(ok)snprintf(smb_ui_status,sizeof smb_ui_status,"Zlecam natychmiastową wysyłkę logów...");
  return ok;
 }
-static void smb_ui_open_editor(void){
+static void smb_ui_open_editor(int focus_field){
  snprintf(smb_edit_share,sizeof smb_edit_share,"%s",smb_ui_share);
  snprintf(smb_edit_user,sizeof smb_edit_user,"%s",smb_ui_user);
  if(smb_pass_mode==1)snprintf(smb_edit_pass,sizeof smb_edit_pass,"%s",smb_ui_pass);
  else wifi_clear(smb_edit_pass,sizeof smb_edit_pass);
- smb_field=0;smb_keys=0;smb_reveal=0;smb_ui_edit=1;
+ smb_field=(focus_field>=0&&focus_field<=2)?focus_field:0;
+ smb_keys=0;smb_reveal=0;smb_ui_edit=1;
 }
 static void smb_ui_keyboard_render(void){
  uint16_t white=rgb(231,241,247),bg=rgb(37,60,78);
@@ -300,9 +309,15 @@ static void smb_log_touch(int x,int y){
   if(!smb_ui_send_upload())snprintf(smb_ui_status,sizeof smb_ui_status,"Nie można zlecić wysyłki SMB");
   return;
  }
- if(!smb_ui_loaded)return;
+ if(!smb_ui_loaded){
+  if(smb_ui_snapshot_load())snprintf(smb_ui_status,sizeof smb_ui_status,"Ustawienia SMB gotowe");
+  else {snprintf(smb_ui_status,sizeof smb_ui_status,"Czekam na usługę nano-net (naciśnij ODŚWIEŻ STAN)");return;}
+ }
+ if(hit(x,y,32,148,960,72)){smb_ui_open_editor(0);return;}
+ if(hit(x,y,32,220,480,44)){smb_ui_open_editor(1);return;}
+ if(hit(x,y,512,220,480,44)){smb_ui_open_editor(2);return;}
  if(hit(x,y,32,314,304,54)){smb_ui_enabled=!smb_ui_enabled;smb_ui_changed();return;}
- if(hit(x,y,356,314,304,54)){smb_ui_open_editor();return;}
+ if(hit(x,y,356,314,304,54)){smb_ui_open_editor(0);return;}
  if(hit(x,y,32,384,466,52)){snprintf(smb_ui_share,sizeof smb_ui_share,"%s",SMB_UI_DEFAULT_SHARE);smb_ui_changed();return;}
  if(hit(x,y,518,384,228,52)){
   wifi_clear(smb_ui_pass,sizeof smb_ui_pass);

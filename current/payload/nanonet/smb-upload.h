@@ -362,6 +362,31 @@ static int smb_dns_name_read(const unsigned char *b, size_t n, size_t *at, char 
  return 0;
 }
 
+static int smb_mdns_parse_reply(const unsigned char *b, ssize_t n, const char *host, char out_ip[16]) {
+ if (n < 12 || !(b[2] & 0x80)) return 0;
+ unsigned qd = ((unsigned)b[4] << 8) | b[5];
+ unsigned an = (((unsigned)b[6] << 8) | b[7]) + (((unsigned)b[8] << 8) | b[9]) + (((unsigned)b[10] << 8) | b[11]);
+ size_t at = 12;
+ char name[256];
+ if (qd > 16 || an > 128) return 0;
+ for (unsigned qi = 0; qi < qd; qi++) {
+  if (!smb_dns_name_read(b, (size_t)n, &at, name, sizeof name) || (size_t)n - at < 4) return 0;
+  at += 4;
+ }
+ for (unsigned ai = 0; ai < an; ai++) {
+  if (!smb_dns_name_read(b, (size_t)n, &at, name, sizeof name) || (size_t)n - at < 10) return 0;
+  unsigned type = ((unsigned)b[at] << 8) | b[at + 1];
+  unsigned rlen = ((unsigned)b[at + 8] << 8) | b[at + 9];
+  at += 10;
+  if (rlen > (size_t)n - at) return 0;
+  if (type == 1 && rlen == 4 && !strcasecmp(name, host)) {
+   if (inet_ntop(AF_INET, b + at, out_ip, 16)) return 1;
+  }
+  at += rlen;
+ }
+ return 0;
+}
+
 static int smb_mdns_resolve(const char *host, const char *bind_ip, char out_ip[16]) {
  unsigned char q[300];
  memset(q, 0, 12);
@@ -380,67 +405,91 @@ static int smb_mdns_resolve(const char *host, const char *bind_ip, char out_ip[1
  }
  q[pos++] = 0;
  q[pos++] = 0; q[pos++] = 1;    /* QTYPE=A */
- q[pos++] = 0x80; q[pos++] = 1; /* QCLASS=IN + unicast-response */
+ q[pos++] = 0x80; q[pos++] = 1; /* QCLASS=IN + QU unicast-response */
 
  int fd = smb_socket(AF_INET, SOCK_DGRAM, 0);
  if (fd < 0) return 0;
  struct sockaddr_in dst = {.sin_family = AF_INET, .sin_port = htons(5353)};
  inet_pton(AF_INET, "224.0.0.251", &dst.sin_addr);
- if (bind_ip && *bind_ip) {
-  struct sockaddr_in me = {.sin_family = AF_INET};
-  if (inet_pton(AF_INET, bind_ip, &me.sin_addr) == 1) {
-   (void)bind(fd, (struct sockaddr *)&me, sizeof me);
-   (void)setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &me.sin_addr, sizeof me.sin_addr);
+ struct in_addr if_addr;
+ int have_if = bind_ip && *bind_ip && inet_pton(AF_INET, bind_ip, &if_addr) == 1;
+ if (have_if) {
+  struct sockaddr_in me = {.sin_family = AF_INET, .sin_addr = if_addr};
+  (void)bind(fd, (struct sockaddr *)&me, sizeof me);
+  (void)setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, &if_addr, sizeof if_addr);
+ }
+ /* Also join 224.0.0.251:5353 so responders that ignore QU and answer via
+  * multicast (Avahi/NAS/Samba) are still received reliably. */
+ int mfd = smb_socket(AF_INET, SOCK_DGRAM, 0);
+ if (mfd >= 0) {
+  int one = 1;
+  (void)setsockopt(mfd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+#ifdef SO_REUSEPORT
+  (void)setsockopt(mfd, SOL_SOCKET, SO_REUSEPORT, &one, sizeof one);
+#endif
+  struct sockaddr_in mbind = {.sin_family = AF_INET, .sin_port = htons(5353)};
+  mbind.sin_addr.s_addr = htonl(INADDR_ANY);
+  struct ip_mreq mreq;
+  memset(&mreq, 0, sizeof mreq);
+  mreq.imr_multiaddr = dst.sin_addr;
+  mreq.imr_interface.s_addr = have_if ? if_addr.s_addr : htonl(INADDR_ANY);
+  if (bind(mfd, (struct sockaddr *)&mbind, sizeof mbind) ||
+      setsockopt(mfd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq, sizeof mreq)) {
+   close(mfd); mfd = -1;
   }
  }
  if (sendto(fd, q, pos, 0, (struct sockaddr *)&dst, sizeof dst) != (ssize_t)pos) {
+  if (mfd >= 0) close(mfd);
   close(fd); return 0;
  }
  int found = 0;
- for (int i = 0; i < 6 && !found; i++) {
-  struct pollfd pf = {.fd = fd, .events = POLLIN};
-  if (poll(&pf, 1, 200) <= 0) continue;
-  unsigned char b[2048];
-  ssize_t n = recv(fd, b, sizeof b, 0);
-  if (n < 12 || !(b[2] & 0x80)) continue;
-  unsigned qd = ((unsigned)b[4] << 8) | b[5];
-  unsigned an = (((unsigned)b[6] << 8) | b[7]) + (((unsigned)b[8] << 8) | b[9]) + (((unsigned)b[10] << 8) | b[11]);
-  size_t at = 12;
-  char name[256];
-  if (qd > 16 || an > 128) continue;
-  unsigned qi;
-  for (qi = 0; qi < qd; qi++) {
-   if (!smb_dns_name_read(b, (size_t)n, &at, name, sizeof name) || (size_t)n - at < 4) break;
-   at += 4;
+ for (int i = 0; i < 8 && !found; i++) {
+  if (i == 2) {
+   /* Second query asks for standard multicast reply (QM) for strict responders. */
+   q[pos - 2] = 0x00;
+   (void)sendto(fd, q, pos, 0, (struct sockaddr *)&dst, sizeof dst);
   }
-  if (qi < qd) continue;
-  for (unsigned ai = 0; ai < an; ai++) {
-   if (!smb_dns_name_read(b, (size_t)n, &at, name, sizeof name) || (size_t)n - at < 10) break;
-   unsigned type = ((unsigned)b[at] << 8) | b[at + 1];
-   unsigned rlen = ((unsigned)b[at + 8] << 8) | b[at + 9];
-   at += 10;
-   if (rlen > (size_t)n - at) break;
-   if (type == 1 && rlen == 4 && !strcasecmp(name, host)) {
-    if (inet_ntop(AF_INET, b + at, out_ip, 16)) { found = 1; break; }
-   }
-   at += rlen;
+  struct pollfd pf[2];
+  nfds_t nf = 0;
+  pf[nf++] = (struct pollfd){.fd = fd, .events = POLLIN};
+  if (mfd >= 0) pf[nf++] = (struct pollfd){.fd = mfd, .events = POLLIN};
+  if (poll(pf, nf, 200) <= 0) continue;
+  for (nfds_t k = 0; k < nf && !found; k++) {
+   if (!(pf[k].revents & POLLIN)) continue;
+   unsigned char b[2048];
+   ssize_t n = recv(pf[k].fd, b, sizeof b, 0);
+   if (smb_mdns_parse_reply(b, n, host, out_ip)) found = 1;
   }
  }
+ if (mfd >= 0) close(mfd);
  close(fd);
  return found;
 }
 
-static int smb_tcp_connect(const char *host, const char *port, const char *bind_ip) {
+static int smb_tcp_connect(const char *host, const char *port, const char *bind_ip,
+ int *dns_failed, char resolved_out[16]) {
  char resolved[16] = "";
  const char *target_host = host;
  struct in_addr ia;
+ if (dns_failed) *dns_failed = 0;
+ if (resolved_out) resolved_out[0] = 0;
  if (inet_pton(AF_INET, host, &ia) != 1 && smb_ends_local(host)) {
-  if (smb_mdns_resolve(host, bind_ip, resolved)) target_host = resolved;
+  if (smb_mdns_resolve(host, bind_ip, resolved)) {
+   target_host = resolved;
+   if (resolved_out) memcpy(resolved_out, resolved, 16);
+  }
  }
  struct addrinfo h = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM}, *r = NULL;
- if (getaddrinfo(target_host, port, &h, &r)) return -1;
+ if (getaddrinfo(target_host, port, &h, &r)) {
+  if (dns_failed) *dns_failed = 1;
+  return -1;
+ }
  int fd = -1;
  for (struct addrinfo *a = r; a; a = a->ai_next) {
+  if (resolved_out && !resolved_out[0] && a->ai_family == AF_INET) {
+   const struct sockaddr_in *sin = (const struct sockaddr_in *)a->ai_addr;
+   (void)inet_ntop(AF_INET, &sin->sin_addr, resolved_out, 16);
+  }
   fd = smb_socket(a->ai_family, a->ai_socktype, a->ai_protocol);
   if (fd < 0) continue;
   int flags = fcntl(fd, F_GETFL);
@@ -471,6 +520,7 @@ struct smb2_conn {
  uint64_t session_id;
  uint32_t tree_id;
  uint32_t max_write;
+ uint32_t last_status;
 };
 
 static int smb_io_all(int fd, void *buf, size_t n, int wr) {
@@ -487,6 +537,7 @@ static int smb_io_all(int fd, void *buf, size_t n, int wr) {
 
 static int smb2_rpc(struct smb2_conn *c, uint16_t cmd, const unsigned char *body, size_t blen,
  unsigned char *resp, size_t rcap, size_t *rlen, uint32_t *status_out) {
+ c->last_status = 0xFFFFFFFFU;
  size_t total = 64 + blen;
  unsigned char hdr[68];
  memset(hdr, 0, sizeof hdr);
@@ -496,9 +547,9 @@ static int smb2_rpc(struct smb2_conn *c, uint16_t cmd, const unsigned char *body
  hdr[3] = (unsigned char)(total & 0xff);
  hdr[4] = 0xfe; hdr[5] = 'S'; hdr[6] = 'M'; hdr[7] = 'B';
  smb_put16(hdr + 8, 64);
- smb_put16(hdr + 10, 1); /* CreditCharge */
+ smb_put16(hdr + 10, cmd == 0x0000 ? 0 : 1); /* CreditCharge */
  smb_put16(hdr + 16, cmd);
- smb_put16(hdr + 18, 1); /* CreditRequest */
+ smb_put16(hdr + 18, 16); /* CreditRequest */
  smb_put64(hdr + 28, c->msg_id++);
  smb_put32(hdr + 40, c->tree_id);
  smb_put64(hdr + 44, c->session_id);
@@ -513,6 +564,7 @@ static int smb2_rpc(struct smb2_conn *c, uint16_t cmd, const unsigned char *body
   if (resp[0] != 0xfe || resp[1] != 'S' || resp[2] != 'M' || resp[3] != 'B') return -1;
   uint32_t st = smb_get32(resp + 8);
   if (st == 0x00000103U) continue; /* STATUS_PENDING */
+  c->last_status = st;
   if (rlen) *rlen = len;
   if (status_out) *status_out = st;
   return 0;
@@ -565,10 +617,10 @@ static size_t smb_spnego_resp(const unsigned char *ntlm, size_t nlen, unsigned c
 }
 
 static int smb2_negotiate(struct smb2_conn *c) {
- unsigned char body[44], resp[4096];
+ unsigned char body[42], resp[4096];
  memset(body, 0, sizeof body);
  smb_put16(body + 0, 36); /* StructureSize */
- smb_put16(body + 2, 4);  /* DialectCount */
+ smb_put16(body + 2, 3);  /* DialectCount */
  smb_put16(body + 4, 1);  /* SecurityMode: signing enabled */
  /* 16-byte ClientGuid */
  uint64_t t = (uint64_t)time(NULL) ^ ((uint64_t)getpid() << 32);
@@ -577,7 +629,6 @@ static int smb2_negotiate(struct smb2_conn *c) {
  smb_put16(body + 36, 0x0202);
  smb_put16(body + 38, 0x0210);
  smb_put16(body + 40, 0x0300);
- smb_put16(body + 42, 0x0302);
  size_t rlen = 0; uint32_t st = 1;
  if (smb2_rpc(c, 0x0000, body, sizeof body, resp, sizeof resp, &rlen, &st) || st != 0 || rlen < 128) return -1;
  uint32_t mw = smb_get32(resp + 64 + 36);
@@ -590,7 +641,7 @@ static int smb2_session_setup(struct smb2_conn *c, const char *user, const char 
  memset(type1, 0, sizeof type1);
  memcpy(type1, "NTLMSSP", 8);
  smb_put32(type1 + 8, 1); /* Type 1 */
- uint32_t flags = 0x00000001U | 0x00000004U | 0x00000200U | 0x00080000U | 0x20000000U | 0x80000000U;
+ uint32_t flags = 0x00000001U | 0x00000004U | 0x00000200U | 0x00080000U | 0x20000000U;
  smb_put32(type1 + 12, flags);
  size_t slen = smb_spnego_init(type1, sizeof type1, sec, sizeof sec);
  if (!slen) return -1;
@@ -627,15 +678,34 @@ static int smb2_session_setup(struct smb2_conn *c, const char *user, const char 
   }
  }
 
- /* Build NTLMSSP Type 3 (Guest/Anonymous if user empty, else NTLMv2). */
- unsigned char type3[1280], nt_resp[600], user_u16[128], host_u16[32];
- memset(type3, 0, sizeof type3);
- size_t nt_len = 0, user_len = 0, host_len = smb_utf16le("PD10", host_u16, sizeof host_u16, 0);
+ /* Split optional DOMAIN\user syntax for NTLMv2 UserName + DomainName. */
+ char dom_s[65] = "", uname_s[65] = "";
  if (user && *user) {
-  unsigned char pw_u16[256], nthash[16], id_u16[128], resp_key[16], blob[600], proof[16];
+  const char *bs = strchr(user, '\\');
+  if (bs && bs > user && bs[1]) {
+   size_t dlen = (size_t)(bs - user), ulen = strlen(bs + 1);
+   if (dlen < sizeof dom_s && ulen < sizeof uname_s) {
+    memcpy(dom_s, user, dlen); dom_s[dlen] = 0;
+    memcpy(uname_s, bs + 1, ulen + 1);
+   }
+  } else {
+   size_t ulen = strlen(user);
+   if (ulen < sizeof uname_s) memcpy(uname_s, user, ulen + 1);
+  }
+ }
+
+ /* Build NTLMSSP Type 3 (Guest/Anonymous if user empty, else NTLMv2). */
+ unsigned char type3[1280], nt_resp[600], dom_u16[128], user_u16[128], host_u16[32];
+ memset(type3, 0, sizeof type3);
+ size_t nt_len = 0, dom_len = 0, user_len = 0;
+ size_t host_len = smb_utf16le("PD10", host_u16, sizeof host_u16, 0);
+ uint32_t t3_flags = flags;
+ if (uname_s[0]) {
+  unsigned char pw_u16[256], nthash[16], id_u16[256], resp_key[16], blob[600], proof[16];
   size_t pw_len = smb_utf16le(pass ? pass : "", pw_u16, sizeof pw_u16, 0);
   smb_md4(pw_u16, pw_len, nthash);
-  size_t id_len = smb_utf16le(user, id_u16, sizeof id_u16, 1);
+  size_t id_len = smb_utf16le(uname_s, id_u16, sizeof id_u16, 1);
+  if (dom_s[0]) id_len += smb_utf16le(dom_s, id_u16 + id_len, sizeof id_u16 - id_len, 0);
   smb_hmac_md5(nthash, 16, id_u16, id_len, resp_key);
   smb_zero(pw_u16, sizeof pw_u16); smb_zero(nthash, sizeof nthash);
 
@@ -659,11 +729,14 @@ static int smb2_session_setup(struct smb2_conn *c, const char *user, const char 
   if (nt_len > sizeof nt_resp) return -1;
   memcpy(nt_resp, proof, 16);
   memcpy(nt_resp + 16, blob + 8, blen - 8);
-  user_len = smb_utf16le(user, user_u16, sizeof user_u16, 0);
+  if (dom_s[0]) dom_len = smb_utf16le(dom_s, dom_u16, sizeof dom_u16, 0);
+  user_len = smb_utf16le(uname_s, user_u16, sizeof user_u16, 0);
   smb_zero(proof, sizeof proof);
+ } else {
+  t3_flags |= 0x00000800U; /* NTLMSSP_NEGOTIATE_ANONYMOUS for guest/anonymous */
  }
 
- size_t off = 72;
+ size_t off = 64;
  memcpy(type3, "NTLMSSP", 8);
  smb_put32(type3 + 8, 3); /* Type 3 */
  /* LmChallengeResponse: empty */
@@ -671,8 +744,9 @@ static int smb2_session_setup(struct smb2_conn *c, const char *user, const char 
  /* NtChallengeResponse */
  smb_put16(type3 + 20, (uint16_t)nt_len); smb_put16(type3 + 22, (uint16_t)nt_len); smb_put32(type3 + 24, (uint32_t)off);
  if (nt_len) { memcpy(type3 + off, nt_resp, nt_len); off += nt_len; }
- /* DomainName: empty */
- smb_put16(type3 + 28, 0); smb_put16(type3 + 30, 0); smb_put32(type3 + 32, (uint32_t)off);
+ /* DomainName */
+ smb_put16(type3 + 28, (uint16_t)dom_len); smb_put16(type3 + 30, (uint16_t)dom_len); smb_put32(type3 + 32, (uint32_t)off);
+ if (dom_len) { memcpy(type3 + off, dom_u16, dom_len); off += dom_len; }
  /* UserName */
  smb_put16(type3 + 36, (uint16_t)user_len); smb_put16(type3 + 38, (uint16_t)user_len); smb_put32(type3 + 40, (uint32_t)off);
  if (user_len) { memcpy(type3 + off, user_u16, user_len); off += user_len; }
@@ -681,7 +755,7 @@ static int smb2_session_setup(struct smb2_conn *c, const char *user, const char 
  memcpy(type3 + off, host_u16, host_len); off += host_len;
  /* EncryptedRandomSessionKey: empty */
  smb_put16(type3 + 52, 0); smb_put16(type3 + 54, 0); smb_put32(type3 + 56, (uint32_t)off);
- smb_put32(type3 + 60, flags);
+ smb_put32(type3 + 60, t3_flags);
 
  slen = smb_spnego_resp(type3, off, sec, sizeof sec);
  smb_zero(type3, sizeof type3); smb_zero(nt_resp, sizeof nt_resp);
@@ -729,7 +803,7 @@ static int smb2_create(struct smb2_conn *c, const char *relpath, int is_dir, uns
  memset(body, 0, 56);
  smb_put16(body + 0, 57);  /* StructureSize */
  smb_put32(body + 4, 2);   /* ImpersonationLevel: Impersonation */
- smb_put32(body + 24, is_dir ? 0x00100081U : 0x00100082U); /* DesiredAccess */
+ smb_put32(body + 24, is_dir ? 0x00100081U : 0x00120196U); /* DesiredAccess */
  smb_put32(body + 28, is_dir ? 0x00000010U : 0x00000080U); /* FileAttributes */
  smb_put32(body + 32, 0x00000003U);                        /* ShareAccess: R|W */
  smb_put32(body + 36, is_dir ? 3U : 5U);                   /* OPEN_IF / OVERWRITE_IF */
@@ -872,30 +946,40 @@ static int smb_upload_logs(const char *run_dir, const char *bind_ip,
  if (t.subpath[0]) snprintf(remote_dir, sizeof remote_dir, "%s\\boot-%s", t.subpath, tag);
  else snprintf(remote_dir, sizeof remote_dir, "boot-%s", tag);
 
- struct smb2_conn c = {.fd = -1, .max_write = SMB_CHUNK_BYTES};
- c.fd = smb_tcp_connect(t.host, t.port, bind_ip);
+ struct smb2_conn c = {.fd = -1, .max_write = SMB_CHUNK_BYTES, .last_status = 0};
+ int dns_failed = 0;
+ char resolved_ip[16] = "";
+ c.fd = smb_tcp_connect(t.host, t.port, bind_ip, &dns_failed, resolved_ip);
  if (c.fd < 0) {
-  snprintf(status_out, status_cap, "SMB LOGS RETRY: cannot connect to %s:%s\n", t.host, t.port);
+  if (dns_failed)
+   snprintf(status_out, status_cap, "SMB LOGS RETRY: mDNS/DNS lookup failed (%.120s)\n", t.host);
+  else
+   snprintf(status_out, status_cap, "SMB LOGS RETRY: cannot connect to %.120s (%.15s:%.7s)\n",
+    t.host, resolved_ip[0] ? resolved_ip : t.host, t.port);
   return -1;
  }
  if (smb2_negotiate(&c)) {
+  uint32_t err = c.last_status;
   smb2_disconnect(&c);
-  snprintf(status_out, status_cap, "SMB LOGS RETRY: SMB2 negotiate failed (%s)\n", t.host);
+  snprintf(status_out, status_cap, "SMB LOGS RETRY: SMB2 negotiate failed (%.100s st=%08x)\n", t.host, err);
   return -1;
  }
  if (smb2_session_setup(&c, user, pass)) {
+  uint32_t err = c.last_status;
   smb2_disconnect(&c);
-  snprintf(status_out, status_cap, "SMB LOGS ERROR: SMB auth failed (%s)\n", t.host);
+  snprintf(status_out, status_cap, "SMB LOGS ERROR: SMB auth failed (%.100s st=%08x)\n", t.host, err);
   return -1;
  }
  if (smb2_tree_connect(&c, t.host, t.share)) {
+  uint32_t err = c.last_status;
   smb2_disconnect(&c);
-  snprintf(status_out, status_cap, "SMB LOGS ERROR: share unavailable (%s\\%s)\n", t.host, t.share);
+  snprintf(status_out, status_cap, "SMB LOGS ERROR: share unavailable (%.80s\\%.63s st=%08x)\n", t.host, t.share, err);
   return -1;
  }
  if (smb2_mkdir_p(&c, remote_dir)) {
+  uint32_t err = c.last_status;
   smb2_disconnect(&c);
-  snprintf(status_out, status_cap, "SMB LOGS ERROR: cannot create %s\n", remote_dir);
+  snprintf(status_out, status_cap, "SMB LOGS ERROR: cannot create %.160s (st=%08x)\n", remote_dir, err);
   return -1;
  }
 
@@ -906,6 +990,7 @@ static int smb_upload_logs(const char *run_dir, const char *bind_ip,
   return -1;
  }
  int count = 0, failed = 0;
+ uint32_t write_err = 0;
  const char *lname = NULL;
  size_t lmax = 0;
  for (size_t i = 0; smb_log_entry(i, &lname, &lmax); i++) {
@@ -913,13 +998,13 @@ static int smb_upload_logs(const char *run_dir, const char *bind_ip,
   if (n < 0) continue;
   char rp[384];
   snprintf(rp, sizeof rp, "%s\\%s", remote_dir, lname);
-  if (smb2_put_file(&c, rp, buf, (size_t)n)) { failed = 1; break; }
+  if (smb2_put_file(&c, rp, buf, (size_t)n)) { failed = 1; write_err = c.last_status; break; }
   count++;
  }
  free(buf);
  smb2_disconnect(&c);
  if (failed) {
-  snprintf(status_out, status_cap, "SMB LOGS RETRY: write failed after %d files\n", count);
+  snprintf(status_out, status_cap, "SMB LOGS RETRY: write failed after %d files (st=%08x)\n", count, write_err);
   return -1;
  }
  if (!count) {
