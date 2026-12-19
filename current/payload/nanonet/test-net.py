@@ -1067,4 +1067,41 @@ class Network(unittest.TestCase):
         t.join(5);self.assertFalse(t.is_alive());self.assertEqual(errors,[])
         self.assertEqual(seen.count('LOAD'),2);self.assertNotEqual(urls[0],urls[1]);self.assertEqual(self.http('GET',urls[0])[0],401)
 
+    def test_smb_web_and_tablet_ipc(self):
+        import importlib.util
+        spec=importlib.util.spec_from_file_location('pd10_smb_test',str(P/'test-smb-upload.py'))
+        mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
+        code,cfg_body=self.http('GET','/config',auth=True);self.assertEqual(code,200)
+        self.assertIn(b'smb_enabled=1',cfg_body)
+        self.assertIn(b'smb_share=\\\\pliki.local\\Dane\\PD10\\Logs',cfg_body)
+        self.assertEqual(self.post('save',smb_share='\\\\pliki.local\\Dane\\..\\bad'),422)
+        (self.d/'boot-id.txt').write_text('cafe1234\n')
+        (self.d/'kernel-boot.log').write_text('[1.0] kernel ready\n')
+        (self.d/'power.txt').write_text('VBAT=4100\n')
+        secret_pw='WebSmbSecret!42'
+        with mod.MockSMB2Server('Dane',expected_user='tablet',expected_pass=secret_pw) as srv:
+            unc=f'\\\\127.0.0.1:{srv.port}\\Dane\\PD10\\Logs'
+            self.assertEqual(self.post('save',smb_enabled=1,smb_share=unc,smb_user='tablet',smb_pass=secret_pw),303)
+            sec_file=self.d/'smb-secret'
+            self.assertTrue(sec_file.exists())
+            self.assertEqual(sec_file.stat().st_mode&0o7777,0o600)
+            code,page=self.http('GET','/',auth=True);self.assertEqual(code,200)
+            self.assertNotIn(secret_pw.encode(),page)
+            self.assertNotIn(secret_pw.encode(),(self.d/'settings').read_bytes())
+            code,cfg_body=self.http('GET','/config',auth=True);self.assertEqual(code,200)
+            self.assertNotIn(secret_pw.encode(),cfg_body)
+            wait_for(lambda:'SMB LOGS OK:' in (self.d/'smb-log-status.txt').read_text(),timeout=12)
+            self.assertIn('PD10\\Logs\\boot-cafe1234\\kernel-boot.log',srv.files)
+            self.assertIn('PD10\\Logs\\boot-cafe1234\\power.txt',srv.files)
+            # Tablet IPC: read smb-settings.txt, send SAVE (clear pass) and UPLOAD
+            snap=(self.d/'smb-settings.txt').read_text().strip()
+            parts=snap.split(' ',5);self.assertEqual(parts[:2],['PD10SMB','1'])
+            gen=parts[2];self.assertEqual(parts[4],'1')
+            tmp=self.d/'.smb-act.tmp';act=self.d/'smb-settings-action'
+            tmp.write_text(f'PD10SMB 1 tab_1 SAVE {gen} 1 2 {unc}\t\t\n');tmp.chmod(0o600);tmp.rename(act)
+            wait_for(lambda:(self.d/'smb-settings-response.txt').exists() and 'PD10SMB 1 tab_1 SAVED' in (self.d/'smb-settings-response.txt').read_text())
+            self.assertFalse(sec_file.exists())
+        # Verify smb_clear_pass web action is idempotent
+        self.assertEqual(self.post('smb_clear_pass'),303)
+
 if __name__=='__main__':unittest.main(verbosity=2)

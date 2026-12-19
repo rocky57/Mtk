@@ -232,6 +232,7 @@ static int weather_code=-1,calendar_lines=0;
 #include "clock-touch-ui.h"
 #include "music-ui.h"
 #include "alarm-touch-ui.h"
+#include "smb-log-ui.h"
 #include "hardware-keys.h"
 static const char *photo_mode_name(void){return photo_display_mode==PHOTO_DAY?"DAY":photo_display_mode==PHOTO_NIGHT?"NIGHT":"AUTO";}
 static int photo_night(time_t now){
@@ -246,7 +247,7 @@ static const char*photo_next_path=NEXT_PATH;
 static int request_next_photo(void){int fd=open(photo_next_path,O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0600);if(fd<0)return 0;return close(fd)==0;}
 static char photo_hint[80];
 static void photo_display_state(const char *path,time_t now){
- int night=photo_night(now),other=cal_screen||clock_screen||wifi_screen||photo_settings_screen||audio_settings_screen||music_screen||alarm_settings_screen;
+ int night=photo_night(now),other=cal_screen||clock_screen||wifi_screen||photo_settings_screen||audio_settings_screen||music_screen||alarm_settings_screen||smb_log_screen;
  char tmp[PATH_MAX];if(strlen(path)>sizeof(tmp)-5)return;snprintf(tmp,sizeof(tmp),"%s.tmp",path);
  FILE *f=fopen(tmp,"w");if(!f)return;
  fprintf(f,"MODE=%s NIGHT=%d FRAME=%d FULLSCREEN=%d VISIBLE=%d REASON=%s\n",photo_mode_name(),night,have_photo,photo_mode,
@@ -264,6 +265,7 @@ static void photo_settings_render(void){
  wifi_button(676,158,316,52,"TOUCH CALIBRATION",0,1);
  wifi_button(32,224,300,52,"AUDIO SETTINGS",0,1);
  wifi_button(354,224,300,52,"USTAWIENIA BUDZIKA",0,1);
+ wifi_button(676,224,316,52,"LOGI SIECIOWE (SMB)",0,1);
  text(32,292,"Photo availability",1,mint);
  text_wrap_clip(32,316,photo_label,1,white,92,2,32,310,992,348);
  text_wrap_clip(32,354,photo_detail,1,muted,92,2,32,350,992,404);
@@ -279,6 +281,7 @@ static void photo_settings_touch(int x,int y,time_t monotonic_now,time_t now){
  if(hit(x,y,676,158,316,52)){photo_settings_screen=0;cal_open();return;}
  if(hit(x,y,32,224,300,52)){photo_settings_screen=0;audio_settings_screen=1;return;}
  if(hit(x,y,354,224,300,52)){photo_settings_screen=0;alarm_settings_open();return;}
+ if(hit(x,y,676,224,316,52)){photo_settings_screen=0;smb_log_open();return;}
 }
 static const char *audio_test_name(void){static const char *names[]={"none","pcm","amplifier","pcm-left","pcm-right","pcm-src2-late","pcm-src2-settled","pcm-matrix","mp3-selftest"};return names[audio_selected_test];}
 static void audio_settings_start(const char *request,int kind){
@@ -455,12 +458,13 @@ static int net_label(const char *file,char *one,size_t n,char *two,size_t m){
  char a[512]="",b[80]="";FILE*f=fopen(file,"r");if(f){if(fgets(a,sizeof a,f))a[strcspn(a,"\r\n")]=0;if(two&&fgets(b,sizeof b,f))b[strcspn(b,"\r\n")]=0;fclose(f);}
  if(!*a)return 0;int changed=strncmp(one,a,n-1)!=0;snprintf(one,n,"%.*s",(int)n-1,a);if(two){changed|=strncmp(two,b,m-1)!=0;snprintf(two,m,"%.*s",(int)m-1,b);}return changed;
 }
-static int refresh_net(void){int c=net_label("/run/pd10/net-display.txt",net_url,sizeof net_url,net_pin,sizeof net_pin);c|=net_label("/run/pd10/net-calendar.txt",net_agenda,sizeof net_agenda,NULL,0);c|=refresh_weather();c|=refresh_runtime_revision();c|=net_label("/run/pd10/alarm-status.txt",net_alarm,sizeof net_alarm,NULL,0);c|=net_label("/run/pd10/audio-test-status.txt",audio_test_status,sizeof audio_test_status,NULL,0);if(audio_selected_test==7&&audio_test_waiting)c|=net_label("/run/pd10/audio-matrix-stage.txt",audio_matrix_stage,sizeof audio_matrix_stage,NULL,0);c|=refresh_music();c|=alarm_settings_poll();c|=audio_feedback_poll();c|=net_label("/run/pd10/sd-audio-export.txt",audio_sd_status,sizeof audio_sd_status,NULL,0);int old=clock_estimated;refresh_clock_source();return c||old!=clock_estimated;}
+static int refresh_net(void){int c=net_label("/run/pd10/net-display.txt",net_url,sizeof net_url,net_pin,sizeof net_pin);c|=net_label("/run/pd10/net-calendar.txt",net_agenda,sizeof net_agenda,NULL,0);c|=refresh_weather();c|=refresh_runtime_revision();c|=net_label("/run/pd10/alarm-status.txt",net_alarm,sizeof net_alarm,NULL,0);c|=net_label("/run/pd10/audio-test-status.txt",audio_test_status,sizeof audio_test_status,NULL,0);if(audio_selected_test==7&&audio_test_waiting)c|=net_label("/run/pd10/audio-matrix-stage.txt",audio_matrix_stage,sizeof audio_matrix_stage,NULL,0);c|=refresh_music();c|=alarm_settings_poll();c|=smb_ui_poll();c|=audio_feedback_poll();c|=net_label("/run/pd10/sd-audio-export.txt",audio_sd_status,sizeof audio_sd_status,NULL,0);int old=clock_estimated;refresh_clock_source();return c||old!=clock_estimated;}
 static void render_alarm(void){if(!strncmp(net_alarm,"ALARM RINGING",13)){panel(220,5,584,58,rgb(130,53,30),250);wifi_button(232,12,270,44,"SNOOZE 5 MIN",0,1);wifi_button(516,12,276,44,"STOP ALARM",1,1);}}
 static void render(time_t now,int preview){
  if(cal_screen){cal_render();return;}
  if(clock_screen){clock_render();return;}
  if(alarm_settings_screen){alarm_settings_render();return;}
+ if(smb_log_screen){smb_log_render();return;}
  if(audio_settings_screen){audio_settings_render();return;}
  if(photo_settings_screen){photo_settings_render();return;}
  if(music_screen){music_render();return;}
@@ -628,9 +632,10 @@ int main(int argc,char **argv){
     cal_map(&last_x,&last_y);
     if(!strncmp(net_alarm,"ALARM RINGING",13)&&action==1&&hit(last_x,last_y,220,5,584,58)){if(hit(last_x,last_y,232,12,270,44))audio_request("/run/pd10/alarm-snooze");else if(hit(last_x,last_y,516,12,276,44))audio_request("/run/pd10/alarm-dismiss");dirty=1;}
     else if(hw_keys_touch(last_x,last_y,action,hw_msec(mono))){}
-    else if(action==2&&!wifi_screen){cal_open();}
+    else if(action==2&&!wifi_screen&&!smb_log_screen){cal_open();}
     else if(action==1){
      if(alarm_settings_screen)alarm_settings_touch(last_x,last_y);
+     else if(smb_log_screen)smb_log_touch(last_x,last_y);
      else if(audio_settings_screen)audio_settings_touch(last_x,last_y);
      else if(clock_screen)clock_touch(last_x,last_y);
      else if(wifi_screen)wifi_touch(last_x,last_y);
@@ -655,7 +660,7 @@ int main(int argc,char **argv){
   if(hw_key_fd>=0)waits[nw++]=(struct pollfd){.fd=hw_key_fd,.events=POLLIN};
   (void)poll(waits,nw,hw_keys.power_down?100:1000);
  }
- hw_keys_close();wifi_stop();wifi_forget_form();
+ hw_keys_close();wifi_stop();wifi_forget_form();smb_ui_clear_secrets();
  if(touch_fd>=0)close(touch_fd);
  if(graphics)ioctl(tty,KDSETMODE,KD_TEXT);
  if(tty>=0)close(tty);
