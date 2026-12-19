@@ -469,11 +469,11 @@ static int media_url(char*b,size_t n,int radio){if(radio){if(!url_ok(cfg.radio))
 static int range(const char*s,uint64_t size,uint64_t*start,uint64_t*end){if(!s[0]){*start=0;*end=size-1;return 0;}if(strncmp(s,"bytes=",6)||strchr(s,','))return -1;const char*p=s+6;char*e;errno=0;if(*p=='-'){uint64_t k=strtoull(p+1,&e,10);if(errno||e==p+1||*e||!k)return -1;if(k>size)k=size;*start=size-k;*end=size-1;return 1;}if(!isdigit((unsigned char)*p))return -1;uint64_t a=strtoull(p,&e,10);if(errno||*e!='-'||a>=size)return -1;p=e+1;uint64_t b=size-1;if(*p){if(!isdigit((unsigned char)*p))return -1;errno=0;b=strtoull(p,&e,10);if(errno||*e||b<a)return -1;if(b>=size)b=size-1;}*start=a;*end=b;return 1;}
 static void serve_mp3(int fd,const char*request,int head){char p[PATH_MAX],r[128]="",h[512];if(!path(p,sizeof p,cache_dir,"music.mp3")){reply(fd,404,"Not Found",NULL,"No MP3");return;}int f=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);struct stat st;if(f<0||fstat(f,&st)||!S_ISREG(st.st_mode)||st.st_size<=0||st.st_size>MAXMP3||current_track()!=served_track){if(f>=0)close(f);reply(fd,404,"Not Found",NULL,"MP3 not ready");return;}(void)hdr(request,"Range",r,sizeof r);uint64_t a,b,size=(uint64_t)st.st_size;int k=range(r,size,&a,&b);if(k<0){char ext[128];snprintf(ext,sizeof ext,"Content-Range: bytes */%llu\r\n",(unsigned long long)size);reply(fd,416,"Range Not Satisfiable",ext,"Invalid range");close(f);return;}uint64_t remain=b-a+1;char ext[128]="";if(k)snprintf(ext,sizeof ext,"Content-Range: bytes %llu-%llu/%llu\r\n",(unsigned long long)a,(unsigned long long)b,(unsigned long long)size);int n=snprintf(h,sizeof h,"HTTP/1.1 %s\r\nConnection: close\r\nContent-Type: audio/mpeg\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %llu\r\n%s\r\n",k?"206 Partial Content":"200 OK",(unsigned long long)remain,ext);if(n<0||(size_t)n>=sizeof h||send_all(fd,h,(size_t)n)||head||lseek(f,(off_t)a,SEEK_SET)<0){close(f);return;}char buf[8192];while(remain){ssize_t z=read(f,buf,remain>sizeof buf?sizeof buf:(size_t)remain);if(z<=0||send_all(fd,buf,(size_t)z))break;remain-=(uint64_t)z;}close(f);}
 static int active_client=-1;static pid_t cast_job=0,sync_job=0,agenda_job=0,alarm_tone_job=0,test_tone_job=0,spotify_job=0;static int media_jobs=0,alarm_active=0,alarm_key=-1,alarm_cast_pending=0,alarm_remote_requested=0;static time_t snooze_at=0,alarm_retry_at=0;static int want_sync=1;static time_t mono_time(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return t.tv_sec;}
-enum audio_test_kind { AUDIO_TEST_NONE, AUDIO_TEST_PCM, AUDIO_TEST_AMPLIFIER, AUDIO_TEST_PCM_LEFT, AUDIO_TEST_PCM_RIGHT, AUDIO_TEST_PCM_LATE, AUDIO_TEST_PCM_SETTLED, AUDIO_TEST_MATRIX };
+enum audio_test_kind { AUDIO_TEST_NONE, AUDIO_TEST_PCM, AUDIO_TEST_AMPLIFIER, AUDIO_TEST_PCM_LEFT, AUDIO_TEST_PCM_RIGHT, AUDIO_TEST_PCM_LATE, AUDIO_TEST_PCM_SETTLED, AUDIO_TEST_MATRIX, AUDIO_TEST_MP3 };
 static enum audio_test_kind test_tone_kind=AUDIO_TEST_NONE;
 static int test_tone_preempted=0;
 static const char *audio_test_name(enum audio_test_kind kind){
- return kind==AUDIO_TEST_PCM?"pcm":kind==AUDIO_TEST_PCM_LEFT?"pcm-left":kind==AUDIO_TEST_PCM_RIGHT?"pcm-right":kind==AUDIO_TEST_AMPLIFIER?"amplifier":kind==AUDIO_TEST_PCM_LATE?"pcm-src2-late":kind==AUDIO_TEST_PCM_SETTLED?"pcm-src2-settled":kind==AUDIO_TEST_MATRIX?"pcm-matrix":"none";
+ return kind==AUDIO_TEST_PCM?"pcm":kind==AUDIO_TEST_PCM_LEFT?"pcm-left":kind==AUDIO_TEST_PCM_RIGHT?"pcm-right":kind==AUDIO_TEST_AMPLIFIER?"amplifier":kind==AUDIO_TEST_PCM_LATE?"pcm-src2-late":kind==AUDIO_TEST_PCM_SETTLED?"pcm-src2-settled":kind==AUDIO_TEST_MATRIX?"pcm-matrix":kind==AUDIO_TEST_MP3?"mp3-selftest":"none";
 }
 static void audio_test_result(enum audio_test_kind kind,const char *state){
  char b[96];snprintf(b,sizeof b,"TEST=%s STATE=%s\n",audio_test_name(kind),state);atomic(run_dir,"audio-test-result.txt",b);
@@ -558,7 +558,7 @@ static void reap(void){int st;pid_t p;while((p=waitpid(-1,&st,WNOHANG))>0){
    else if(WIFEXITED(st)&&WEXITSTATUS(st)==127)atomic(run_dir,"audio-test-status.txt","Amplifier test unavailable: native control tool missing\n");
    else atomic(run_dir,"audio-test-status.txt","Amplifier test failed or busy; see audio-hardware-test.txt\n");
   }else if(WIFEXITED(st)&&WEXITSTATUS(st)==0){
-   atomic(run_dir,"audio-test-status.txt",test_tone_kind==AUDIO_TEST_PCM_LEFT?"PCM left tone submitted; audibility unverified\n":test_tone_kind==AUDIO_TEST_PCM_RIGHT?"PCM right tone submitted; audibility unverified\n":test_tone_kind==AUDIO_TEST_MATRIX?"Audio matrix completed; see audio-test-matrix.txt (audibility unverified)\n":"PCM tone submitted; audibility unverified\n");result="DONE";
+   atomic(run_dir,"audio-test-status.txt",test_tone_kind==AUDIO_TEST_PCM_LEFT?"PCM left tone submitted; audibility unverified\n":test_tone_kind==AUDIO_TEST_PCM_RIGHT?"PCM right tone submitted; audibility unverified\n":test_tone_kind==AUDIO_TEST_MATRIX?"Audio matrix completed; see audio-test-matrix.txt (audibility unverified)\n":test_tone_kind==AUDIO_TEST_MP3?"MP3 decoded and PCM submitted; audibility unverified\n":"PCM tone submitted; audibility unverified\n");result="DONE";
   }else if(WIFEXITED(st)&&WEXITSTATUS(st)==4)atomic(run_dir,"audio-test-status.txt","Sound test unavailable: ALSA PCM device missing\n");
   else if(WIFEXITED(st)&&WEXITSTATUS(st)==6)atomic(run_dir,"audio-test-status.txt","Sound test failed: PCM initialization/route error; see matching PCM test log\n");
   else if(WIFEXITED(st)&&WEXITSTATUS(st)==5)atomic(run_dir,"audio-test-status.txt","Sound test failed: PCM transfer/drain error; see matching PCM test log\n");
@@ -747,29 +747,30 @@ static void audio_test_requests(int fd){
  int settled=path(p,sizeof p,run_dir,"audio-test-src2-settled-request")&&unlink(p)==0;
  int matrix=path(p,sizeof p,run_dir,"audio-test-matrix-request")&&unlink(p)==0;
  int hardware=path(p,sizeof p,run_dir,"audio-hardware-test-request")&&unlink(p)==0;
+ int selfmp3=path(p,sizeof p,run_dir,"audio-test-mp3-request")&&unlink(p)==0;
  int cancel=path(p,sizeof p,run_dir,"audio-test-stop-request")&&unlink(p)==0;
  if(cancel){
   if(test_tone_job>0){test_tone_preempted=2;kill(test_tone_job,SIGTERM);atomic(run_dir,"audio-test-status.txt","Stopping audio test\n");}
   else atomic(run_dir,"audio-test-status.txt","No audio test is running\n");
   return;
  }
- int requests=pcm+left+right+hardware+late+settled+matrix;if(!requests)return;
- enum audio_test_kind kind=hardware?AUDIO_TEST_AMPLIFIER:left?AUDIO_TEST_PCM_LEFT:right?AUDIO_TEST_PCM_RIGHT:late?AUDIO_TEST_PCM_LATE:settled?AUDIO_TEST_PCM_SETTLED:matrix?AUDIO_TEST_MATRIX:AUDIO_TEST_PCM;
+ int requests=pcm+left+right+hardware+late+settled+matrix+selfmp3;if(!requests)return;
+ enum audio_test_kind kind=selfmp3?AUDIO_TEST_MP3:hardware?AUDIO_TEST_AMPLIFIER:left?AUDIO_TEST_PCM_LEFT:right?AUDIO_TEST_PCM_RIGHT:late?AUDIO_TEST_PCM_LATE:settled?AUDIO_TEST_PCM_SETTLED:matrix?AUDIO_TEST_MATRIX:AUDIO_TEST_PCM;
  if(alarm_active){atomic(run_dir,"audio-test-status.txt","Audio test rejected: alarm has priority\n");if(!test_tone_job&&requests==1)audio_test_result(kind,"FAILED");return;}
  if(test_tone_job>0){atomic(run_dir,"audio-test-status.txt","Audio test already running; new request ignored\n");return;}
  if(requests!=1){atomic(run_dir,"audio-test-status.txt","Choose one audio test; simultaneous requests ignored\n");return;}
  test_tone_kind=kind;test_tone_preempted=0;
  if(matrix&&path(p,sizeof p,run_dir,"audio-matrix-stage.txt"))unlink(p);
- const char *command=matrix?"test-tone-matrix":left?"test-tone-left":right?"test-tone-right":late?"test-tone-src2-late":settled?"test-tone-src2-settled":"test-tone";
- const char *test_log=matrix?"audio-test-matrix.txt":late?"audio-test-src2-late.txt":settled?"audio-test-src2-settled.txt":left?"audio-test-left.txt":right?"audio-test-right.txt":"audio-test.txt";
+ const char *command=selfmp3?"mp3-play":matrix?"test-tone-matrix":left?"test-tone-left":right?"test-tone-right":late?"test-tone-src2-late":settled?"test-tone-src2-settled":"test-tone";
+ const char *test_log=selfmp3?"audio-test-mp3.txt":matrix?"audio-test-matrix.txt":late?"audio-test-src2-late.txt":settled?"audio-test-src2-settled.txt":left?"audio-test-left.txt":right?"audio-test-right.txt":"audio-test.txt";
  char sample[PATH_MAX];struct stat sample_stat;
- const char *mp3=NULL;
+ const char *mp3=selfmp3?"/etc/pd10-test.mp3":NULL;
  if(matrix&&path(sample,sizeof sample,cache_dir,"music.mp3")&&
     !lstat(sample,&sample_stat)&&S_ISREG(sample_stat.st_mode)&&sample_stat.st_size>0&&sample_stat.st_size<=MAXMP3)
   mp3=sample;
  int rc=hardware?start_amplifier_test(fd):start_pcm_command(fd,command,mp3,&test_tone_job,test_log);
  if(rc){audio_test_result(kind,"FAILED");test_tone_kind=AUDIO_TEST_NONE;atomic(run_dir,"audio-test-status.txt",hardware?"Amplifier test could not start\n":"Sound test could not start\n");}
- else {audio_test_result(kind,"RUNNING");atomic(run_dir,"audio-test-status.txt",hardware?"Amplifier test running (500 ms); PCM and audibility unverified\n":left?"PCM left channel test running (3 s); audibility unverified\n":right?"PCM right channel test running (3 s); audibility unverified\n":late?"PCM C: SRC2 after AFE enable\n":settled?"PCM D: SRC2 after AFE + 200us\n":matrix?"Audio matrix running: D0/D3/D4/D5\n":"Sound test running; audibility unverified\n");}
+ else {audio_test_result(kind,"RUNNING");atomic(run_dir,"audio-test-status.txt",hardware?"Amplifier test running (500 ms); PCM and audibility unverified\n":left?"PCM left channel test running (3 s); audibility unverified\n":right?"PCM right channel test running (3 s); audibility unverified\n":late?"PCM C: SRC2 after AFE enable\n":settled?"PCM D: SRC2 after AFE + 200us\n":matrix?"Audio matrix running: D0/D3/D4/D5\n":selfmp3?"MP3 self-test running (44.1 kHz mono)\n":"Sound test running; audibility unverified\n");}
 }
 static void offline_actions(int fd){local_music_action(fd);audio_test_requests(fd);char p[PATH_MAX];
  if(path(p,sizeof p,run_dir,"alarm-snooze")&&unlink(p)==0&&alarm_active){

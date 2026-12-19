@@ -10,5 +10,6 @@ int main(void){
   }
  }
  assert(keys==72);assert(pd10_kpd_mask(5)==0);
- puts("PASS: all 72 active-low keypad scan positions, final bank mask");return 0;
+ for(unsigned int status=0;status<256;status++)assert(pd10_powerkey_pressed(status)==!(status&8));
+ puts("PASS: all 72 active-low keypad scan positions, final bank mask and PMIC power key");return 0;
 }

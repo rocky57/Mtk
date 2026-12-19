@@ -231,6 +231,7 @@ static int weather_code=-1,calendar_lines=0;
 #include "touch-filter.h"
 #include "clock-touch-ui.h"
 #include "music-ui.h"
+#include "hardware-keys.h"
 static const char *photo_mode_name(void){return photo_display_mode==PHOTO_DAY?"DAY":photo_display_mode==PHOTO_NIGHT?"NIGHT":"AUTO";}
 static int photo_night(time_t now){
  struct tm t;
@@ -276,13 +277,13 @@ static void photo_settings_touch(int x,int y,time_t monotonic_now,time_t now){
  if(hit(x,y,676,158,316,52)){photo_settings_screen=0;cal_open();return;}
  if(hit(x,y,32,224,300,52)){photo_settings_screen=0;audio_settings_screen=1;return;}
 }
-static const char *audio_test_name(void){static const char *names[]={"none","pcm","amplifier","pcm-left","pcm-right","pcm-src2-late","pcm-src2-settled","pcm-matrix"};return names[audio_selected_test];}
+static const char *audio_test_name(void){static const char *names[]={"none","pcm","amplifier","pcm-left","pcm-right","pcm-src2-late","pcm-src2-settled","pcm-matrix","mp3-selftest"};return names[audio_selected_test];}
 static void audio_settings_start(const char *request,int kind){
  if(audio_test_waiting){snprintf(audio_observation_hint,sizeof audio_observation_hint,"Poczekaj na wynik albo naciśnij STOP TESTU");return;}
  char previous[128];audio_result_seen=music_read("audio-test-result.txt",previous,sizeof previous,&audio_result_before);
  if(!audio_request(request)){snprintf(audio_test_status,sizeof audio_test_status,"Could not request sound test");return;}
  audio_selected_test=kind;audio_feedback_ready=0;audio_test_waiting=1;audio_test_deadline=music_now()+(kind==7?90:20);audio_matrix_stage[0]=0;audio_observation_hint[0]=0;audio_completed_state[0]=0;
- snprintf(audio_test_status,sizeof audio_test_status,"%s",kind==2?"Amplifier test requested: 500 ms, not PCM":kind==3?"PCM left test requested":kind==4?"PCM right test requested":kind==5?"PCM C: SRC2 after AFE":kind==6?"PCM D: SRC2 after AFE + 200us":kind==7?"DRAM/SYSRAM + IRQ1 comparison requested":"PCM sound test requested");
+ snprintf(audio_test_status,sizeof audio_test_status,"%s",kind==2?"Amplifier test requested: 500 ms, not PCM":kind==3?"PCM left test requested":kind==4?"PCM right test requested":kind==5?"PCM C: SRC2 after AFE":kind==6?"PCM D: SRC2 after AFE + 200us":kind==7?"DRAM/SYSRAM + IRQ1 comparison requested":kind==8?"MP3 44.1k mono test requested":"PCM sound test requested");
 }
 static int audio_feedback_poll(void){
  if(!audio_test_waiting)return 0;
@@ -314,7 +315,7 @@ static void audio_settings_render(void){
  wifi_button(722,310,244,56,"D: SRC2 + 200us",audio_selected_test==6,1);
  wifi_button(58,310,632,56,"E: DRAM / SYSRAM / IRQ - TEST",audio_selected_test==7,1);
  text_wrap_clip(58,376,audio_selected_test==7&&audio_test_waiting&&audio_matrix_stage[0]?audio_matrix_stage:audio_test_status,1,white,90,2,58,372,966,414);
- wifi_button(58,440,300,56,"SŁYCHAĆ",audio_feedback_ready,1);wifi_button(390,440,300,56,"CISZA",audio_feedback_ready,1);
+ wifi_button(58,440,300,56,"SŁYCHAĆ",audio_feedback_ready,1);wifi_button(390,440,300,56,"CISZA",audio_feedback_ready,1);wifi_button(722,440,244,56,"TEST MP3",audio_selected_test==8,1);
  text_wrap_clip(58,514,audio_observation_hint[0]?audio_observation_hint:"Po próbie zaznacz, czy było słychać dźwięk. Wynik trafi do logu.",1,mint,90,2,58,508,966,552);
  text_wrap_clip(32,574,audio_sd_status,1,muted,96,1,32,566,992,596);
 }
@@ -331,6 +332,7 @@ static void audio_settings_touch(int x,int y){
  else if(hit(x,y,722,174,244,56)){snprintf(audio_observation_hint,sizeof audio_observation_hint,"%s",audio_request(audio_stop_test_request_path)?"Wysłano STOP testu":"Nie udało się wysłać STOP");}
  else if(hit(x,y,58,440,300,56))audio_observe(1);
  else if(hit(x,y,390,440,300,56))audio_observe(0);
+ else if(hit(x,y,722,440,244,56))audio_settings_start("/run/pd10/audio-test-mp3-request",8);
 }
 static void touch_wake_policy(int photo_settings_action,time_t monotonic_now){
  if(photo_settings_action)return;
@@ -614,12 +616,14 @@ int main(int argc,char **argv){
   if(cal_screen&&mono.tv_sec>=cal_deadline){cal_screen=0;dirty=1;}
   if(wifi_poll()){if(wifi_page*5>=wifi_data.count)wifi_page=0;dirty=1;}
   if(mono.tv_sec>=wifi_next&&wifi_pid<0){wifi_next=mono.tv_sec+(wifi_screen?5:30);wifi_start(W_STATUS,NULL);}
+  dirty|=hw_keys_tick(mono);
   int night_visible=photo_night(now);
-  int action=touch_action(),photo_settings_action=0;if(action){
+  int action=touch_action(),photo_settings_action=0;if(hw_blanked)action=0;if(action){
    if(cal_screen)cal_touch(last_x,last_y,action);
    else {
     cal_map(&last_x,&last_y);
     if(!strncmp(net_alarm,"ALARM RINGING",13)&&action==1&&hit(last_x,last_y,220,5,584,58)){if(hit(last_x,last_y,232,12,270,44))audio_request("/run/pd10/alarm-snooze");else if(hit(last_x,last_y,516,12,276,44))audio_request("/run/pd10/alarm-dismiss");dirty=1;}
+    else if(hw_keys_touch(last_x,last_y,action,hw_msec(mono))){}
     else if(action==2&&!wifi_screen){cal_open();}
     else if(action==1){
      if(audio_settings_screen)audio_settings_touch(last_x,last_y);
@@ -638,13 +642,14 @@ int main(int argc,char **argv){
    touch_wake_policy(photo_settings_action,mono.tv_sec);dirty=1;
   }
   if(force_day&&mono.tv_sec>=day_until){force_day=0;dirty=1;}
-  now=time(NULL);if(dirty||now/60!=last){last=now/60;dirty=0;render(now,0);render_alarm();photo_display_state("/run/pd10/photo-display.txt",now);for(int y=0;y<H;y++)memcpy((char*)fb+y*f.line_length,pixels+y*W,W*2);if(!ready){int r=open("/run/pd10/home-ready",O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(r>=0){close(r);ready=1;}}}
-  struct pollfd waits[2];nfds_t nw=0;
+  now=time(NULL);if(dirty||now/60!=last){last=now/60;dirty=0;render(now,0);hw_keys_render();render_alarm();photo_display_state("/run/pd10/photo-display.txt",now);for(int y=0;y<H;y++)memcpy((char*)fb+y*f.line_length,pixels+y*W,W*2);if(!ready){int r=open("/run/pd10/home-ready",O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(r>=0){close(r);ready=1;}}}
+  struct pollfd waits[3];nfds_t nw=0;
   if(touch_fd>=0)waits[nw++]=(struct pollfd){.fd=touch_fd,.events=POLLIN};
   if(wifi_pipe>=0)waits[nw++]=(struct pollfd){.fd=wifi_pipe,.events=POLLIN};
-  (void)poll(waits,nw,1000);
+  if(hw_key_fd>=0)waits[nw++]=(struct pollfd){.fd=hw_key_fd,.events=POLLIN};
+  (void)poll(waits,nw,hw_keys.power_down?100:1000);
  }
- wifi_stop();wifi_forget_form();
+ hw_keys_close();wifi_stop();wifi_forget_form();
  if(touch_fd>=0)close(touch_fd);
  if(graphics)ioctl(tty,KDSETMODE,KD_TEXT);
  if(tty>=0)close(tty);
