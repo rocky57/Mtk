@@ -36,4 +36,9 @@ static inline int pd10_sgx_id_valid(unsigned int core_id, unsigned int core_rev)
 {
 	return core_id != 0U && core_id != 0xffffffffU && core_rev != 0xffffffffU;
 }
+
+static inline int pd10_sgx_clk_sel_valid(unsigned int sel)
+{
+	return sel == 0x4U || sel == 0x6U;
+}
 #endif

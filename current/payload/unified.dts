@@ -85,14 +85,15 @@
 / {
  gpu@c2060000 {
   compatible = "yecon,pd10-sgx-probe";
-  reg = <0xc2060000 0x10000>, <0xc20c0400 0x120>;
-  reg-names = "sgx", "mmsys2";
+  reg = <0xc2060000 0x10000>, <0xc20c0400 0x120>, <0xc000706c 0x2>;
+  reg-names = "sgx", "mmsys2", "apmixed-mfg";
   clocks = <&pd10_clk 174>, <&pd10_clk 164>, <&pd10_clk 179>, <&pd10_clk 162>, <&pd10_clk 176>;
   clock-names = "g3d", "mfg", "mfg-half", "gdc-share", "gdc-half";
   /* MT6575_MFG_THALIA_IRQ_ID = GIC_PRIVATE_SIGNALS (32) + 88; BSP osfunc.c
    * requests IRQF_TRIGGER_LOW (8) behind sysirq. */
   interrupts = <0 88 8>;
   yecon,sgx-mmsys2-enable;
+  yecon,sgx-core-clk-sel = <0x6>;
   status = "okay";
  };
 };

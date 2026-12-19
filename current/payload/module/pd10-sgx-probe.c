@@ -6,6 +6,7 @@
  * Never submits commands, never initializes DMA/MMU, and never claims 3D support.
  */
 #include <linux/clk.h>
+#include <linux/delay.h>
 #include <linux/io.h>
 #include <linux/module.h>
 #include <linux/of.h>
@@ -24,15 +25,18 @@
 #define MMSYS2_MFG_CTL       0x0000 /* 0xc20c0400 */
 #define MMSYS2_MFG_CK_SEL    0x0104 /* 0xc20c0504 */
 #define MMSYS2_MFG_IDLE      0x0118 /* 0xc20c0518 */
+#define APMIXED_MFG_CK_EN    0x0c00U /* 0xc000706c bits [11:10] */
 
 struct pd10_sgx_probe {
 	u32 mmsys2_400_before, mmsys2_400_after, mmsys2_400_restored;
-	u32 mmsys2_504, mmsys2_518;
+	u32 mmsys2_504_before, mmsys2_504_after, mmsys2_504_restored, mmsys2_518;
+	u16 apmixed_706c_before, apmixed_706c_after;
 	u32 clkgatectl, clkgatectl2, clkgatestatus;
 	u32 core_id, core_rev, soft_reset, bif_ctrl, bif_int_stat;
 	int irq;
 	enum pd10_sgx_mmio_gate gate;
-	bool mmsys2_present, mmsys2_enabled, mmio_read, valid_id;
+	bool mmsys2_present, mmsys2_enabled, mmsys2_504_enabled, apmixed_present;
+	bool mmio_read, valid_id;
 };
 
 static const char *pd10_sgx_gate_name(enum pd10_sgx_mmio_gate gate)
@@ -58,12 +62,15 @@ static ssize_t sgx_info_show(struct device *dev, struct device_attribute *attr, 
 		"MMIO_READ=%u MMIO_GATE=%s VALID_ID=%u CORE_ID=%08x CORE_REV=%08x\n"
 		"CLKGATECTL=%08x CLKGATECTL2=%08x CLKGATESTATUS=%08x SOFT_RESET=%08x\n"
 		"BIF_CTRL=%08x BIF_INT_STAT=%08x IRQ=%d\n"
-		"MMSYS2_PRESENT=%u MMSYS2_400_BEFORE=%08x MMSYS2_400_AFTER=%08x MMSYS2_400_RESTORED=%08x MMSYS2_504=%08x MMSYS2_518=%08x\n",
+		"MMSYS2_PRESENT=%u MMSYS2_400_BEFORE=%08x MMSYS2_400_AFTER=%08x MMSYS2_400_RESTORED=%08x MMSYS2_504_BEFORE=%08x MMSYS2_504_AFTER=%08x MMSYS2_504_RESTORED=%08x MMSYS2_518=%08x\n"
+		"APMIXED_PRESENT=%u APMIXED_706C_BEFORE=%04x APMIXED_706C_AFTER=%04x\n",
 		s->mmio_read, pd10_sgx_gate_name(s->gate), s->valid_id, s->core_id, s->core_rev,
 		s->clkgatectl, s->clkgatectl2, s->clkgatestatus, s->soft_reset,
 		s->bif_ctrl, s->bif_int_stat, s->irq,
 		s->mmsys2_present, s->mmsys2_400_before, s->mmsys2_400_after,
-		s->mmsys2_400_restored, s->mmsys2_504, s->mmsys2_518);
+		s->mmsys2_400_restored, s->mmsys2_504_before, s->mmsys2_504_after,
+		s->mmsys2_504_restored, s->mmsys2_518,
+		s->apmixed_present, s->apmixed_706c_before, s->apmixed_706c_after);
 }
 static DEVICE_ATTR_RO(sgx_info);
 
@@ -79,8 +86,9 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
 	struct pd10_sgx_probe *s;
-	struct resource *mm2_res;
-	void __iomem *sgx, *mm2 = NULL;
+	struct resource *mm2_res, *ap_res;
+	void __iomem *sgx, *mm2 = NULL, *ap = NULL;
+	u32 clk_sel = 0;
 	struct clk_bulk_data clks[] = {
 		{ .id = "g3d" },
 		{ .id = "mfg" },
@@ -110,6 +118,14 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 		s->mmsys2_present = true;
 	}
 
+	ap_res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "apmixed-mfg");
+	if (ap_res) {
+		ap = devm_ioremap(dev, ap_res->start, resource_size(ap_res));
+		if (!ap)
+			return -ENOMEM;
+		s->apmixed_present = true;
+	}
+
 	s->irq = platform_get_irq_optional(pdev, 0);
 	if (s->irq < 0 && s->irq != -ENXIO)
 		dev_warn(dev, "SGX531 IRQ lookup failed: %d\n", s->irq);
@@ -122,6 +138,15 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
+	if (ap) {
+		/* Stock PD10 EnableSGXClocks sets bits [11:10] (0x0c00) in 0xc000706c
+		 * and preserves them on disable. */
+		s->apmixed_706c_before = readw(ap);
+		if ((s->apmixed_706c_before & APMIXED_MFG_CK_EN) != APMIXED_MFG_CK_EN)
+			writew(s->apmixed_706c_before | APMIXED_MFG_CK_EN, ap);
+		s->apmixed_706c_after = readw(ap);
+	}
+
 	if (mm2) {
 		s->mmsys2_400_before = readl(mm2 + MMSYS2_MFG_CTL);
 		if (of_property_read_bool(dev->of_node, "yecon,sgx-mmsys2-enable") &&
@@ -131,12 +156,21 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 		}
 		s->mmsys2_400_after = readl(mm2 + MMSYS2_MFG_CTL);
 		s->mmsys2_400_restored = s->mmsys2_400_after;
-		s->mmsys2_504 = readl(mm2 + MMSYS2_MFG_CK_SEL);
+		s->mmsys2_504_before = readl(mm2 + MMSYS2_MFG_CK_SEL);
+		if ((s->mmsys2_504_before & 0x7U) == 0U &&
+		    !of_property_read_u32(dev->of_node, "yecon,sgx-core-clk-sel", &clk_sel) &&
+		    pd10_sgx_clk_sel_valid(clk_sel)) {
+			writel((s->mmsys2_504_before & ~0x7U) | clk_sel, mm2 + MMSYS2_MFG_CK_SEL);
+			s->mmsys2_504_enabled = true;
+			udelay(20);
+		}
+		s->mmsys2_504_after = readl(mm2 + MMSYS2_MFG_CK_SEL);
+		s->mmsys2_504_restored = s->mmsys2_504_after;
 		s->mmsys2_518 = readl(mm2 + MMSYS2_MFG_IDLE);
 	}
 
 	/* Guard against hanging the AXI bus if MFG bridge or core clock mux is off. */
-	s->gate = pd10_sgx_mmio_gate(s->mmsys2_present, s->mmsys2_400_after, s->mmsys2_504);
+	s->gate = pd10_sgx_mmio_gate(s->mmsys2_present, s->mmsys2_400_after, s->mmsys2_504_after);
 	if (s->gate == PD10_SGX_MMIO_OK) {
 		/* Read only safe pre-reset registers (see powervr_sgx docs/porting/kernel.md). */
 		s->clkgatectl = readl(sgx + SGX531_CLKGATECTL);
@@ -152,12 +186,16 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 	} else {
 		dev_warn(dev, "SGX531 MMIO skipped (%s): MM2_400=%08x MM2_504=%08x MM2_518=%08x\n",
 			 pd10_sgx_gate_name(s->gate), s->mmsys2_400_after,
-			 s->mmsys2_504, s->mmsys2_518);
+			 s->mmsys2_504_after, s->mmsys2_518);
 	}
 
-	/* Restore MMSYS2+0x400 bit 2 if we enabled it (with readback).
+	/* Restore MMSYS2+0x504 and +0x400 if we enabled them (with readback).
 	 * Note: clk-mt6575-pd10 preserves shared MM2 clock gates in pd10_unprepare();
 	 * clk_bulk_disable_unprepare() releases our CCF consumer reference only. */
+	if (mm2 && s->mmsys2_504_enabled) {
+		writel(s->mmsys2_504_before, mm2 + MMSYS2_MFG_CK_SEL);
+		s->mmsys2_504_restored = readl(mm2 + MMSYS2_MFG_CK_SEL);
+	}
 	if (mm2 && s->mmsys2_enabled) {
 		writel(s->mmsys2_400_before, mm2 + MMSYS2_MFG_CTL);
 		s->mmsys2_400_restored = readl(mm2 + MMSYS2_MFG_CTL);
@@ -166,13 +204,14 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 	clk_bulk_disable_unprepare(ARRAY_SIZE(clks), clks);
 
 	dev_info(dev,
-		 "SGX531 probe: read=%u gate=%s valid=%u ID=%08x REV=%08x CLK=%08x/%08x STA=%08x RST=%08x BIF=%08x/%08x IRQ=%d MM2=%08x->%08x->%08x CK504=%08x IDLE518=%08x\n",
+		 "SGX531 probe: read=%u gate=%s valid=%u ID=%08x REV=%08x CLK=%08x/%08x STA=%08x RST=%08x BIF=%08x/%08x IRQ=%d MM2=%08x->%08x->%08x CK504=%08x->%08x->%08x AP706C=%04x->%04x IDLE518=%08x\n",
 		 s->mmio_read, pd10_sgx_gate_name(s->gate), s->valid_id,
 		 s->core_id, s->core_rev,
 		 s->clkgatectl, s->clkgatectl2, s->clkgatestatus, s->soft_reset,
 		 s->bif_ctrl, s->bif_int_stat, s->irq,
 		 s->mmsys2_400_before, s->mmsys2_400_after, s->mmsys2_400_restored,
-		 s->mmsys2_504, s->mmsys2_518);
+		 s->mmsys2_504_before, s->mmsys2_504_after, s->mmsys2_504_restored,
+		 s->apmixed_706c_before, s->apmixed_706c_after, s->mmsys2_518);
 
 	platform_set_drvdata(pdev, s);
 	ret = devm_device_add_group(dev, &pd10_sgx_group);

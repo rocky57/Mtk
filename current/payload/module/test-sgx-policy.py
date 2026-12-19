@@ -32,6 +32,16 @@ int main(void) {
     assert(!pd10_sgx_id_valid(0xffffffffU, 0x00010100U));
     assert(!pd10_sgx_id_valid(0x01150000U, 0xffffffffU));
     assert(pd10_sgx_id_valid(0x01120000U, 0x00010100U));
+
+    /* Verified BSP/stock PD10 MFG_CORE_CK_SEL selectors only (0x4 or 0x6). */
+    assert(pd10_sgx_clk_sel_valid(0x4U));
+    assert(pd10_sgx_clk_sel_valid(0x6U));
+    assert(!pd10_sgx_clk_sel_valid(0x0U));
+    assert(!pd10_sgx_clk_sel_valid(0x1U));
+    assert(!pd10_sgx_clk_sel_valid(0x5U));
+    assert(!pd10_sgx_clk_sel_valid(0x7U));
+    assert(!pd10_sgx_clk_sel_valid(0x10U));
+    assert(!pd10_sgx_clk_sel_valid(0xffffffffU));
     return 0;
 }
 """)
@@ -53,7 +63,9 @@ int main(void) {
     )
     assert on.count('yecon,pd10-sgx-probe') == 1, 'SGX probe node missing when PD10_SGX_PROBE=1'
     assert 'interrupts = <0 88 8>;' in on, 'Expected LEVEL_LOW (8) IRQ polarity for SGX531 SPI 88'
-    assert 'reg = <0xc2060000 0x10000>, <0xc20c0400 0x120>;' in on
+    assert 'reg = <0xc2060000 0x10000>, <0xc20c0400 0x120>, <0xc000706c 0x2>;' in on
+    assert 'yecon,sgx-core-clk-sel = <0x6>;' in on
+    assert 'yecon,sgx-core-clk-sel' not in off, 'SGX clock selector leaked into default DT'
 
     probe_src = (P / 'pd10-sgx-probe.c').read_text(encoding='utf-8')
     assert 'devm_platform_ioremap_resource_byname(pdev, "sgx")' in probe_src
