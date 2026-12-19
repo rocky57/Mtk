@@ -51,27 +51,33 @@ struct smb_target {
  char canonical[256];
 };
 
-static const char *const smb_large_logs[] = {
- "kernel-boot.log", "pstore-previous.txt"
-};
-
-static const char *const smb_small_logs[] = {
- "power.txt", "power-samples.txt", "audio-test.txt",
- "audio-test-src2-late.txt", "audio-test-src2-settled.txt",
- "audio-test-left.txt", "audio-test-right.txt",
- "audio-hardware-test.txt", "audio-test-status.txt",
- "audio-test-result.txt", "audio-observation.txt",
- "alarm-audio.txt", "alarm-audio-status.txt",
- "spotify-auth.log", "sgx-probe.txt",
- "audio-test-matrix.txt", "audio-matrix-results.txt",
- "runtime-revision.txt", "boot-timing.txt", "stages.txt",
- "module-load.txt", "unified.txt", "unified-load.txt",
- "unified-worker.txt", "driver-status.txt",
- "usb-storage.txt", "usb-storage-worker.txt",
- "sd-stage.txt", "sd-timing.txt", "radio-result.txt",
- "wmt-uart.txt", "wlan-status.txt", "home.txt",
- "emmc-state.txt", "rtc.txt", "rtc-raw.txt"
-};
+static int smb_log_entry(size_t idx, const char **name_out, size_t *max_out) {
+ static const char *const large[] = {
+  "kernel-boot.log", "pstore-previous.txt"
+ };
+ static const char *const small[] = {
+  "power.txt", "power-samples.txt", "audio-test.txt",
+  "audio-test-src2-late.txt", "audio-test-src2-settled.txt",
+  "audio-test-left.txt", "audio-test-right.txt",
+  "audio-hardware-test.txt", "audio-test-status.txt",
+  "audio-test-result.txt", "audio-observation.txt",
+  "alarm-audio.txt", "alarm-audio-status.txt",
+  "spotify-auth.log", "sgx-probe.txt",
+  "audio-test-matrix.txt", "audio-matrix-results.txt",
+  "runtime-revision.txt", "boot-timing.txt", "stages.txt",
+  "module-load.txt", "unified.txt", "unified-load.txt",
+  "unified-worker.txt", "driver-status.txt",
+  "usb-storage.txt", "usb-storage-worker.txt",
+  "sd-stage.txt", "sd-timing.txt", "radio-result.txt",
+  "wmt-uart.txt", "wlan-status.txt", "home.txt",
+  "emmc-state.txt", "rtc.txt", "rtc-raw.txt"
+ };
+ size_t nlarge = sizeof large / sizeof *large;
+ size_t nsmall = sizeof small / sizeof *small;
+ if (idx < nlarge) { *name_out = large[idx]; *max_out = SMB_MAX_LARGE_LOG; return 1; }
+ if (idx - nlarge < nsmall) { *name_out = small[idx - nlarge]; *max_out = SMB_MAX_SMALL_LOG; return 1; }
+ return 0;
+}
 
 static void smb_zero(void *p, size_t n) {
  volatile unsigned char *v = (volatile unsigned char *)p;
@@ -834,19 +840,13 @@ static uint64_t smb_logs_signature(const char *run_dir, int *file_count) {
  if (!buf) return 0;
  uint64_t h = 14695981039346656037ULL;
  int count = 0;
- for (size_t i = 0; i < sizeof smb_large_logs / sizeof *smb_large_logs; i++) {
-  ssize_t n = smb_read_log(run_dir, smb_large_logs[i], buf, SMB_MAX_LARGE_LOG);
+ const char *lname = NULL;
+ size_t lmax = 0;
+ for (size_t i = 0; smb_log_entry(i, &lname, &lmax); i++) {
+  ssize_t n = smb_read_log(run_dir, lname, buf, lmax);
   if (n >= 0) {
    count++;
-   h = smb_fnv1a(h, (const unsigned char *)smb_large_logs[i], strlen(smb_large_logs[i]) + 1);
-   h = smb_fnv1a(h, buf, (size_t)n);
-  }
- }
- for (size_t i = 0; i < sizeof smb_small_logs / sizeof *smb_small_logs; i++) {
-  ssize_t n = smb_read_log(run_dir, smb_small_logs[i], buf, SMB_MAX_SMALL_LOG);
-  if (n >= 0) {
-   count++;
-   h = smb_fnv1a(h, (const unsigned char *)smb_small_logs[i], strlen(smb_small_logs[i]) + 1);
+   h = smb_fnv1a(h, (const unsigned char *)lname, strlen(lname) + 1);
    h = smb_fnv1a(h, buf, (size_t)n);
   }
  }
@@ -906,23 +906,15 @@ static int smb_upload_logs(const char *run_dir, const char *bind_ip,
   return -1;
  }
  int count = 0, failed = 0;
- for (size_t i = 0; i < sizeof smb_large_logs / sizeof *smb_large_logs; i++) {
-  ssize_t n = smb_read_log(run_dir, smb_large_logs[i], buf, SMB_MAX_LARGE_LOG);
+ const char *lname = NULL;
+ size_t lmax = 0;
+ for (size_t i = 0; smb_log_entry(i, &lname, &lmax); i++) {
+  ssize_t n = smb_read_log(run_dir, lname, buf, lmax);
   if (n < 0) continue;
   char rp[384];
-  snprintf(rp, sizeof rp, "%s\\%s", remote_dir, smb_large_logs[i]);
+  snprintf(rp, sizeof rp, "%s\\%s", remote_dir, lname);
   if (smb2_put_file(&c, rp, buf, (size_t)n)) { failed = 1; break; }
   count++;
- }
- if (!failed) {
-  for (size_t i = 0; i < sizeof smb_small_logs / sizeof *smb_small_logs; i++) {
-   ssize_t n = smb_read_log(run_dir, smb_small_logs[i], buf, SMB_MAX_SMALL_LOG);
-   if (n < 0) continue;
-   char rp[384];
-   snprintf(rp, sizeof rp, "%s\\%s", remote_dir, smb_small_logs[i]);
-   if (smb2_put_file(&c, rp, buf, (size_t)n)) { failed = 1; break; }
-   count++;
-  }
  }
  free(buf);
  smb2_disconnect(&c);
