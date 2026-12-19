@@ -298,8 +298,8 @@ static int tone_signal_volume(unsigned seconds,int envelope_type,unsigned channe
 static int tone_signal(unsigned seconds,int envelope_type,unsigned channel_mask,unsigned frequency){
  return tone_signal_volume(seconds,envelope_type,channel_mask,frequency,25);
 }
-static int tone_channels(unsigned seconds,int ramp,unsigned channel_mask){return tone_signal(seconds,ramp,channel_mask,ramp?880U:440U);}
-static int tone(unsigned seconds,int ramp){return tone_channels(seconds,ramp,3);}
+static inline int tone_channels(unsigned seconds,int ramp,unsigned channel_mask){return tone_signal(seconds,ramp,channel_mask,ramp?880U:440U);}
+static inline int tone(unsigned seconds,int ramp){return tone_channels(seconds,ramp,3);}
 /* Keep the alarm's PCM ownership across repeated tracks. A missing or corrupt
  * cached file falls back to the built-in tone, while STOP never starts a tone.
  * A missing/broken PCM setup or busy owner cannot be repaired by reopening
