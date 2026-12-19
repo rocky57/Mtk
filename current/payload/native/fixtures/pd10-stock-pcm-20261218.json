@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "source_archive_sha256": "0caa790b3dbfb24e4b7f55a959ba8f785a7cb17e2951ddc500cb0769fb824c86",
+  "source": "PD10-stock-root-20261218-010601-gD7w.zip",
+  "note": "Sanitized register facts only. Not a captured-profile qualification or evidence of Linux audibility. Android sample-rate encodings identify 44.1 kHz.",
+  "captures": {
+    "idle": {
+      "path": "idle/proc_audio.txt",
+      "sha256": "894dcde2ad9ad5b0bc628675e4586ef39115ff0dacb1564a2620854f3b44856c",
+      "registers": {
+        "AUDIO_TOP_CON0": "0x10004",
+        "AFE_DAC_CON0": "0x0",
+        "AFE_DAC_CON1": "0x0",
+        "AFE_CONN1": "0x8000000",
+        "AFE_CONN2": "0x20000",
+        "AFE_CONN3": "0x570",
+        "AFE_CONN4": "0x80000000",
+        "AFE_DL1_BASE": "0xc2038000",
+        "AFE_DL1_END": "0xc203afff",
+        "AFE_IRQ_CON": "0x0",
+        "AFE_IRQ_CNT1": "0x0",
+        "AFE_DL_SDM_CON0": "0x8800000",
+        "AFE_DL_SRC2_1": "0x3000602",
+        "AFE_DL_SRC2_2": "0xffffffff",
+        "AFE_SDM_GAIN_STAGE": "0x1e"
+      }
+    },
+    "mp3-low": {
+      "path": "mp3-low/proc_audio.txt",
+      "sha256": "c4ab3c116ff9af81dec81c6b1945e9b2937a8078a2666371c3a7d12ce3b04828",
+      "registers": {
+        "AUDIO_TOP_CON0": "0x0",
+        "AFE_DAC_CON0": "0x3003",
+        "AFE_DAC_CON1": "0x80009",
+        "AFE_CONN1": "0x8000000",
+        "AFE_CONN2": "0x20000",
+        "AFE_CONN3": "0x570",
+        "AFE_CONN4": "0x80000000",
+        "AFE_DL1_BASE": "0xc2038000",
+        "AFE_DL1_END": "0xc203afff",
+        "AFE_IRQ_CON": "0x91",
+        "AFE_IRQ_CNT1": "0x600",
+        "AFE_DL_SDM_CON0": "0x8800000",
+        "AFE_DL_SRC2_1": "0x73000603",
+        "AFE_DL_SRC2_2": "0xffffffff",
+        "AFE_SDM_GAIN_STAGE": "0x1e"
+      }
+    },
+    "mp3-high": {
+      "path": "mp3-high/proc_audio.txt",
+      "sha256": "189ee3bf4a787a4a337e416b1dad5439ba72747b6bd93592b8d601ca0f8fd107",
+      "registers": {
+        "AUDIO_TOP_CON0": "0x0",
+        "AFE_DAC_CON0": "0x3003",
+        "AFE_DAC_CON1": "0x80009",
+        "AFE_CONN1": "0x8000000",
+        "AFE_CONN2": "0x20000",
+        "AFE_CONN3": "0x570",
+        "AFE_CONN4": "0x80000000",
+        "AFE_DL1_BASE": "0xc2038000",
+        "AFE_DL1_END": "0xc203afff",
+        "AFE_IRQ_CON": "0x91",
+        "AFE_IRQ_CNT1": "0x600",
+        "AFE_DL_SDM_CON0": "0x8800000",
+        "AFE_DL_SRC2_1": "0x73000603",
+        "AFE_DL_SRC2_2": "0xffffffff",
+        "AFE_SDM_GAIN_STAGE": "0x1e"
+      }
+    },
+    "stopped": {
+      "path": "stopped/proc_audio.txt",
+      "sha256": "29b3fc6fa701666c31269d9304839a10a565700e59d79266ef52d666a531f71a",
+      "registers": {
+        "AUDIO_TOP_CON0": "0x10004",
+        "AFE_DAC_CON0": "0x0",
+        "AFE_DAC_CON1": "0x80009",
+        "AFE_CONN1": "0x8000000",
+        "AFE_CONN2": "0x20000",
+        "AFE_CONN3": "0x570",
+        "AFE_CONN4": "0x80000000",
+        "AFE_DL1_BASE": "0xc2038000",
+        "AFE_DL1_END": "0xc203afff",
+        "AFE_IRQ_CON": "0x90",
+        "AFE_IRQ_CNT1": "0x600",
+        "AFE_DL_SDM_CON0": "0x8800000",
+        "AFE_DL_SRC2_1": "0x73000602",
+        "AFE_DL_SRC2_2": "0xffffffff",
+        "AFE_SDM_GAIN_STAGE": "0x1e"
+      }
+    }
+  }
+}

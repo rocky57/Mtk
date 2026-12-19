@@ -125,6 +125,7 @@ struct snd_pcm_runtime {
  void *dma_area; dma_addr_t dma_addr; size_t dma_bytes;
  snd_pcm_uframes_t period_size,buffer_size;
  unsigned int channels,rate;
+ bool periods_integer;
 };
 struct snd_pcm;
 struct snd_pcm_substream { struct snd_pcm_runtime *runtime; void *private_data; struct snd_pcm *pcm; };
@@ -371,7 +372,7 @@ static int i2c_transfer(struct i2c_adapter *a,struct i2c_msg *m,int n) {
 }
 
 static unsigned int host_elapsed,host_xruns;
-static int host_constraint_fail;
+static int host_constraint_fail,host_integer_constraint_fail;
 static void *snd_pcm_substream_chip(struct snd_pcm_substream *s) { return s->private_data; }
 static size_t frames_to_bytes(struct snd_pcm_runtime *r,snd_pcm_uframes_t n) {
  return n*r->channels*2;
@@ -387,7 +388,14 @@ static void snd_pcm_set_runtime_buffer(struct snd_pcm_substream *s,struct snd_dm
 static int snd_pcm_hw_constraint_step(struct snd_pcm_runtime *r,unsigned int c,int p,unsigned int st) {
  assert(st==32);return host_constraint_fail;
 }
-static int snd_pcm_hw_constraint_integer(struct snd_pcm_runtime *r,int p) { return host_constraint_fail; }
+static int snd_pcm_hw_constraint_integer(struct snd_pcm_runtime *r,int p) {
+ /* Linux 5.19 snd_interval_setinteger(): a newly applied constraint is +1,
+  * an unchanged constraint is 0, and a failure is negative. */
+ assert(p==SNDRV_PCM_HW_PARAM_PERIODS);
+ if(host_integer_constraint_fail)return host_integer_constraint_fail;
+ if(r->periods_integer)return 0;
+ r->periods_integer=true;return 1;
+}
 static void (*host_period_callback)(struct snd_pcm_substream *);
 static void snd_pcm_period_elapsed(struct snd_pcm_substream *s) {
  assert(s && !host_spin_depth);host_elapsed++;

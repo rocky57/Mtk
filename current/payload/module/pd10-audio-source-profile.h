@@ -15,7 +15,10 @@
  * 31207bfdbe1516b2db4fc504b81f5840b31af4385de50613aa1c193d36bb750a.
  * No binary, disassembly or proprietary source code is included here.
  *
- * This is SOURCE_DERIVED_UNVERIFIED, not a captured PD10 PCM profile.
+ * v32.19 also restores PCM initialization defaults from AudDrv_probe(),
+ * cross-checked against active PD10 Android register captures. The internal
+ * tone and analog power sequence are intentionally retained. This remains
+ * SOURCE_DERIVED_UNVERIFIED, not a validated captured PD10 PCM profile.
  * PCM_READY identifies an implemented route, not verified audible output.
  * See ../native/AUDIO-SOURCE-PROFILE.md for source hashes and limitations.
  */
@@ -79,22 +82,35 @@ static const struct pd10_audio_step pd10_source_analog[] = {
  * DAC_CON1 rate is 0xa; SRC2 rate is 8. They are different encodings.
  * SDM gain 0x10 is the GPL register header's documented -6 dB default.
  * SRC2 mute speed bits 10:9 come from GPL AudDrv_probe().
+ * AudDrv_probe() also initializes CONN4[31] and clears the complete SDM
+ * register. Copying only LouderSPKSound()'s later masked writes left stale
+ * SDM bits 15:8 behind (0x00007f10 in the PD10 Linux capture). The live
+ * Android capture has SDM=0x1e; retain our quieter gain=0x10 but initialize
+ * the whole register, with the old value saved in the driver's undo journal.
  */
 static const struct pd10_audio_step pd10_source_pcm[] = {
 	{ 0x200, PD10_AUDIO_BANK_AFE, 0x40000000, 0x00000000, 0 },
 	{ 0x024, PD10_AUDIO_BANK_AFE, 0x08000000, 0x08000000, 0 },
 	{ 0x028, PD10_AUDIO_BANK_AFE, 0x00020000, 0x00020000, 0 },
+	{ 0x030, PD10_AUDIO_BANK_AFE, 0x80000000, 0x80000000, 0 },
 	{ 0x014, PD10_AUDIO_BANK_AFE, 0x0018000f, 0x0008000a, 0 },
 	/* AFE+0x100 is reserved in the MT6575 GPL map. PD10 readback stays zero. */
 	{ 0x110, PD10_AUDIO_BANK_AFE, 0xffffffff, 0x08800000, 0 },
-	{ 0x168, PD10_AUDIO_BANK_AFE, 0xffff00ff, 0x00000010, 0 },
+	{ 0x168, PD10_AUDIO_BANK_AFE, 0xffffffff, 0x00000010, 0 },
 	{ 0x100, PD10_AUDIO_BANK_ABB, 0x00008020, 0x00008020, 0 },
 };
 /* Separate SRC2 from the route so bounded test devices can move its
- * programming after AFE enable, without touching DMA or analog rails. */
+ * programming after AFE enable, without touching DMA or analog rails.
+ * AudDrv_probe() clears SRC2_1 and initializes SRC2_2's low half to 0xffff
+ * before later playback writes. Reproduce those defaults in this owned PCM
+ * path so incoming bootloader bits cannot leak through the old masks.
+ * Android captured SRC2_1=0x73000603 at 44.1 kHz; 48 kHz requires 0x83...
+ * Android captured SRC2_2=0xffffffff. Keep the existing, lower upper-half
+ * gain 0xf000 and initialize the low half; its channel meaning is not assumed.
+ */
 static const struct pd10_audio_step pd10_source_pcm_src2[] = {
-	{ 0x10c, PD10_AUDIO_BANK_AFE, 0xffff0000, 0xf0000000, 0 },
-	{ 0x108, PD10_AUDIO_BANK_AFE, 0xf300063b, 0x83000603, 0 },
+	{ 0x10c, PD10_AUDIO_BANK_AFE, 0xffffffff, 0xf000ffff, 0 },
+	{ 0x108, PD10_AUDIO_BANK_AFE, 0xffffffff, 0x83000603, 0 },
 };
 
 /*
