@@ -41,4 +41,10 @@ static inline int pd10_sgx_clk_sel_valid(unsigned int sel)
 {
 	return sel == 0x4U || sel == 0x6U;
 }
+
+/* MT6575 SMI_LARB3+0x200 (SMI_LARB_MMU_EN): bit 0 translates G3D/MFG port 0. */
+static inline int pd10_sgx_larb3_m4u_bypass(unsigned int mmu_en)
+{
+	return (mmu_en & 0x1U) == 0U;
+}
 #endif

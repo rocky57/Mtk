@@ -172,8 +172,8 @@ static int smb_pass_save(const char*pass){
  return rc;
 }
 static int smb_settings_publish(void){
- char body[400];
- snprintf(body,sizeof body,"PD10SMB 1 %llu %d %d %s\t%s\n",
+ char body[512];
+ snprintf(body,sizeof body,"PD10SMB 1 %llu %d %d %.255s\t%.64s\n",
   (unsigned long long)smb_config_generation,cfg.smb_enabled,smb_pass_has(),cfg.smb_share,cfg.smb_user);
  return atomic(run_dir,"smb-settings.txt",body);
 }
@@ -670,7 +670,7 @@ static int smb_start_upload(int listener,int manual){
  if(child==0){
   if(listener>=0)close(listener);if(active_client>=0)close(active_client);
   signal(SIGALRM,SIG_DFL);alarm(45);
-  char pass[129]="",st[320]="";
+  char pass[129]="",st[384]="";
   (void)smb_pass_load(pass,sizeof pass);
   int rc=smb_upload_logs(run_dir,myip,cfg.smb_share,cfg.smb_user,pass,st,sizeof st,NULL);
   smb_zero(pass,sizeof pass);
@@ -812,7 +812,7 @@ static int smb_action_claim(char*body,size_t cap){
 }
 static void smb_settings_action(int listener){
  if(smb_config_job>0||alarm_config_job>0)return;
- char body[640],id[40]="",cmd[16]="";
+ char body[768],id[40]="",cmd[16]="";
  int claimed=smb_action_claim(body,sizeof body);
  if(!claimed)return;
  if(claimed<0){smb_zero(body,sizeof body);return;}
@@ -845,14 +845,14 @@ static void smb_settings_action(int listener){
  *tab1=0;*tab2=0;
  char *share=rest,*user=tab1+1,*pass=tab2+1;
  struct config next=cfg;
- char en_s[8];snprintf(en_s,sizeof en_s,"%d",enabled);
+ char en_s[16];snprintf(en_s,sizeof en_s,"%d",enabled);
  if(pass_mode<0||pass_mode>2||!config_value(&next,"smb_enabled",en_s)||
     !config_value(&next,"smb_share",share)||!config_value(&next,"smb_user",user)||
     (pass_mode==1&&!smb_pass_ok(pass))){
   smb_settings_response(id,"FAILED");smb_zero(body,sizeof body);return;
  }
  char pass_copy[129]="";
- if(pass_mode==1)snprintf(pass_copy,sizeof pass_copy,"%s",pass);
+ if(pass_mode==1){size_t plen=strlen(pass);if(plen<sizeof pass_copy)memcpy(pass_copy,pass,plen+1);}
  smb_zero(body,sizeof body);
  pid_t child=fork();
  if(child==0){
@@ -906,7 +906,7 @@ static int apply_form(char*body,char*action,size_t n,struct config*draft,const c
   else if(i==23){
    if(*v){
     if(!smb_pass_ok(v)){if(!invalid)invalid=errors[i];}
-    else {snprintf(smb_pass_new,sizeof smb_pass_new,"%s",v);smb_pass_set=1;}
+    else {size_t plen=strlen(v);if(plen<sizeof smb_pass_new){memcpy(smb_pass_new,v,plen+1);smb_pass_set=1;}}
     smb_zero(v,strlen(v));
    }
   }

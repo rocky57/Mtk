@@ -38,14 +38,15 @@ static int smb_ui_snapshot_load(void){
  if(!tab||strchr(tab+1,'\t')){smb_ui_loaded=0;return 0;}
  *tab=0;
  char *share=rest,*user=tab+1;
- if(strlen(share)>=sizeof smb_ui_share||strlen(user)>=sizeof smb_ui_user){smb_ui_loaded=0;return 0;}
+ size_t slen=strlen(share),ulen=strlen(user);
+ if(slen>=sizeof smb_ui_share||ulen>=sizeof smb_ui_user){smb_ui_loaded=0;return 0;}
  smb_ui_generation=generation;
  smb_ui_enabled=smb_ui_base_enabled=enabled;
  smb_ui_has_pass=has_pass;
- snprintf(smb_ui_share,sizeof smb_ui_share,"%s",share);
- snprintf(smb_ui_base_share,sizeof smb_ui_base_share,"%s",share);
- snprintf(smb_ui_user,sizeof smb_ui_user,"%s",user);
- snprintf(smb_ui_base_user,sizeof smb_ui_base_user,"%s",user);
+ memcpy(smb_ui_share,share,slen+1);
+ memcpy(smb_ui_base_share,share,slen+1);
+ memcpy(smb_ui_user,user,ulen+1);
+ memcpy(smb_ui_base_user,user,ulen+1);
  smb_pass_mode=0;
  smb_ui_clear_secrets();
  smb_ui_loaded=1;
@@ -72,7 +73,7 @@ static void smb_log_close(void){
  else {wifi_clear(smb_edit_pass,sizeof smb_edit_pass);smb_reveal=0;}
 }
 static void smb_ui_remove_unclaimed(void){
- char body[640],target[PATH_MAX],prefix[64];struct stat st,current;
+ char body[768],target[PATH_MAX],prefix[64];struct stat st,current;
  if(!music_read("smb-settings-action",body,sizeof body,&st)||st.st_uid!=geteuid()||
   (st.st_mode&07777)!=0600){wifi_clear(body,sizeof body);return;}
  snprintf(prefix,sizeof prefix,"PD10SMB 1 %s ",smb_ui_id);
@@ -150,10 +151,10 @@ static int smb_ui_send_save(void){
  if(!smb_ui_loaded||smb_ui_pending||!smb_ui_dirty)return 0;
  struct timespec now;
  if(clock_gettime(CLOCK_MONOTONIC,&now))return 0;
- char id[40],body[600];
+ char id[40],body[768];
  snprintf(id,sizeof id,"smb_%08x%08x%08x",(unsigned)now.tv_sec,(unsigned)now.tv_nsec,(unsigned)getpid()^++smb_ui_serial);
  const char *pass_field=smb_pass_mode==1?smb_ui_pass:"";
- int n=snprintf(body,sizeof body,"PD10SMB 1 %s SAVE %llu %d %d %s\t%s\t%s\n",
+ int n=snprintf(body,sizeof body,"PD10SMB 1 %s SAVE %llu %d %d %.255s\t%.64s\t%.128s\n",
   id,smb_ui_generation,smb_ui_enabled,smb_pass_mode,smb_ui_share,smb_ui_user,pass_field);
  int ok=n>0&&(size_t)n<sizeof body&&smb_ui_write_mailbox(body,(size_t)n,id,0);
  wifi_clear(body,sizeof body);
@@ -217,14 +218,14 @@ static void smb_log_render(void){
   rect(0,0,W,72,dark);text(32,18,"Edycja udziału SMB",2,white);
   wifi_button(850,14,142,46,"WRÓĆ",0,2);
   rect(32,82,960,44,smb_field==0?active_field:field);
-  char share_line[110];snprintf(share_line,sizeof share_line,"Udział: %s",smb_edit_share[0]?smb_tail_view(smb_edit_share,82):"(wpisz np. \\\\pliki.local\\Dane\\PD10\\Logs)");
+  char share_line[128];snprintf(share_line,sizeof share_line,"Udział: %.82s",smb_edit_share[0]?smb_tail_view(smb_edit_share,82):"(wpisz np. \\\\pliki.local\\Dane\\PD10\\Logs)");
   text_clip(44,95,share_line,1,smb_edit_share[0]?white:muted,34,82,988,126);
   rect(32,136,468,44,smb_field==1?active_field:field);
-  char user_line[88];snprintf(user_line,sizeof user_line,"Użytkownik: %s",smb_edit_user[0]?smb_tail_view(smb_edit_user,32):"(Gość)");
+  char user_line[96];snprintf(user_line,sizeof user_line,"Użytkownik: %.32s",smb_edit_user[0]?smb_tail_view(smb_edit_user,32):"(Gość)");
   text_clip(44,149,user_line,1,smb_edit_user[0]?white:muted,34,136,496,180);
   rect(516,136,324,44,smb_field==2?active_field:field);
-  char mask[129],pass_line[144];size_t pn=strlen(smb_edit_pass);memset(mask,'*',pn);mask[pn]=0;
-  snprintf(pass_line,sizeof pass_line,"Hasło: %s",pn?(smb_reveal?smb_tail_view(smb_edit_pass,22):smb_tail_view(mask,22)):(smb_ui_has_pass?"(zachowaj zapisane)":"(brak)"));
+  char mask[129],pass_line[96];size_t pn=strlen(smb_edit_pass);memset(mask,'*',pn);mask[pn]=0;
+  snprintf(pass_line,sizeof pass_line,"Hasło: %.22s",pn?(smb_reveal?smb_tail_view(smb_edit_pass,22):smb_tail_view(mask,22)):(smb_ui_has_pass?"(zachowaj zapisane)":"(brak)"));
   text_clip(528,149,pass_line,1,pn?white:muted,518,136,836,180);
   wifi_clear(mask,sizeof mask);wifi_clear(pass_line,sizeof pass_line);
   wifi_button(852,136,140,44,smb_reveal?"UKRYJ":"POKAŻ",smb_reveal,1);
@@ -244,7 +245,7 @@ static void smb_log_render(void){
  rect(32,144,960,154,dark);
  text(50,156,"UDZIAŁ SMB:",1,mint);
  text_wrap_clip(50,178,smb_ui_share[0]?smb_ui_share:"(nie ustawiono)",1,white,90,2,50,174,974,218);
- char uline[96];snprintf(uline,sizeof uline,"UŻYTKOWNIK: %s",smb_ui_user[0]?smb_ui_user:"(Gość / bez logowania)");
+ char uline[128];snprintf(uline,sizeof uline,"UŻYTKOWNIK: %.64s",smb_ui_user[0]?smb_ui_user:"(Gość / bez logowania)");
  text_clip(50,226,uline,1,white,50,222,506,252);
  const char *pstate=smb_pass_mode==1?"(nowe hasło do zapisu)":smb_pass_mode==2?"(do usunięcia)":smb_ui_has_pass?"(zapisane 0600 w /etc)":"(brak)";
  char pline[64];snprintf(pline,sizeof pline,"HASŁO: %s",pstate);
@@ -270,7 +271,8 @@ static void smb_log_touch(int x,int y){
   if(hit(x,y,516,136,324,44)){smb_field=2;return;}
   if(hit(x,y,852,136,140,44)){smb_reveal=!smb_reveal;return;}
   if(hit(x,y,32,192,180,46)){
-   if(smb_field==0&&strlen(smb_edit_share)+2<sizeof smb_edit_share)strcat(smb_edit_share,"\\\\");
+   size_t sl=strlen(smb_edit_share);
+   if(smb_field==0&&sl+2<sizeof smb_edit_share){smb_edit_share[sl]='\\';smb_edit_share[sl+1]='\\';smb_edit_share[sl+2]=0;}
    return;
   }
   if(hit(x,y,224,192,232,46)){

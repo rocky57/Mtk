@@ -42,6 +42,12 @@ int main(void) {
     assert(!pd10_sgx_clk_sel_valid(0x7U));
     assert(!pd10_sgx_clk_sel_valid(0x10U));
     assert(!pd10_sgx_clk_sel_valid(0xffffffffU));
+
+    /* SMI_LARB3+0x200 bit 0 indicates M4U translation for G3D port 0. */
+    assert(pd10_sgx_larb3_m4u_bypass(0x0U));
+    assert(pd10_sgx_larb3_m4u_bypass(0x4U));
+    assert(!pd10_sgx_larb3_m4u_bypass(0x1U));
+    assert(!pd10_sgx_larb3_m4u_bypass(0xffffffffU));
     return 0;
 }
 """)
@@ -63,7 +69,9 @@ int main(void) {
     )
     assert on.count('yecon,pd10-sgx-probe') == 1, 'SGX probe node missing when PD10_SGX_PROBE=1'
     assert 'interrupts = <0 88 8>;' in on, 'Expected LEVEL_LOW (8) IRQ polarity for SGX531 SPI 88'
-    assert 'reg = <0xc2060000 0x10000>, <0xc20c0400 0x120>, <0xc000706c 0x2>;' in on
+    assert 'reg = <0xc2060000 0x10000>, <0xc20c0400 0x120>, <0xc000706c 0x2>, <0xc20c1000 0x210>, <0xc20c4000 0x100>;' in on
+    assert 'clocks = <&pd10_clk 160>, <&pd10_clk 177>, <&pd10_clk 174>, <&pd10_clk 164>, <&pd10_clk 179>, <&pd10_clk 162>, <&pd10_clk 176>;' in on
+    assert 'smi-larb3' not in off and 'mfg-gdc' not in off, 'SGX Stage-2 resources leaked into default DT'
     assert 'yecon,sgx-core-clk-sel = <0x6>;' in on
     assert 'yecon,sgx-core-clk-sel' not in off, 'SGX clock selector leaked into default DT'
 
@@ -71,6 +79,9 @@ int main(void) {
     assert 'devm_platform_ioremap_resource_byname(pdev, "sgx")' in probe_src
     assert 'devm_platform_ioremap_resource_byname(pdev, "mmsys2")' not in probe_src, \
         'Exclusive mmsys2 resource claim conflicts with pd10_clk <0xc20c0300 0x104> (-EBUSY)'
+    assert 'devm_platform_ioremap_resource_byname(pdev, "smi-larb3")' not in probe_src, \
+        'Exclusive smi-larb3 claim would conflict with shared audio M4U check at 0xc20c1200'
     assert 'devm_ioremap(dev, mm2_res->start, resource_size(mm2_res))' in probe_src
+    assert 'devm_ioremap(dev, larb3_res->start, resource_size(larb3_res))' in probe_src
 
 print('PASS: SGX531 MMIO clock/bridge gate policy and unified.dts opt-in preprocessing')

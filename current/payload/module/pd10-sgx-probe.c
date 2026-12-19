@@ -27,15 +27,31 @@
 #define MMSYS2_MFG_IDLE      0x0118 /* 0xc20c0518 */
 #define APMIXED_MFG_CK_EN    0x0c00U /* 0xc000706c bits [11:10] */
 
+#define LARB3_STAT           0x0000 /* 0xc20c1000 */
+#define LARB3_CON            0x0010 /* 0xc20c1010 */
+#define LARB3_OSTD_EN        0x0070 /* 0xc20c1070 */
+#define LARB3_BWL_EN         0x0074 /* 0xc20c1074 */
+#define LARB3_MMU_EN         0x0200 /* 0xc20c1200 */
+
+#define GDC_00               0x0000 /* 0xc20c4000 */
+#define GDC_04               0x0004
+#define GDC_08               0x0008
+#define GDC_0C               0x000c
+#define GDC_50               0x0050
+#define GDC_5C               0x005c
+
 struct pd10_sgx_probe {
 	u32 mmsys2_400_before, mmsys2_400_after, mmsys2_400_restored;
 	u32 mmsys2_504_before, mmsys2_504_after, mmsys2_504_restored, mmsys2_518;
 	u16 apmixed_706c_before, apmixed_706c_after;
+	u32 larb3_stat, larb3_con, larb3_70, larb3_74, larb3_mmu_en;
+	u32 gdc_00, gdc_04, gdc_08, gdc_0c, gdc_50, gdc_5c;
 	u32 clkgatectl, clkgatectl2, clkgatestatus;
 	u32 core_id, core_rev, soft_reset, bif_ctrl, bif_int_stat;
 	int irq;
 	enum pd10_sgx_mmio_gate gate;
 	bool mmsys2_present, mmsys2_enabled, mmsys2_504_enabled, apmixed_present;
+	bool larb3_present, larb3_m4u_bypass, gdc_present;
 	bool mmio_read, valid_id;
 };
 
@@ -63,14 +79,19 @@ static ssize_t sgx_info_show(struct device *dev, struct device_attribute *attr, 
 		"CLKGATECTL=%08x CLKGATECTL2=%08x CLKGATESTATUS=%08x SOFT_RESET=%08x\n"
 		"BIF_CTRL=%08x BIF_INT_STAT=%08x IRQ=%d\n"
 		"MMSYS2_PRESENT=%u MMSYS2_400_BEFORE=%08x MMSYS2_400_AFTER=%08x MMSYS2_400_RESTORED=%08x MMSYS2_504_BEFORE=%08x MMSYS2_504_AFTER=%08x MMSYS2_504_RESTORED=%08x MMSYS2_518=%08x\n"
-		"APMIXED_PRESENT=%u APMIXED_706C_BEFORE=%04x APMIXED_706C_AFTER=%04x\n",
+		"APMIXED_PRESENT=%u APMIXED_706C_BEFORE=%04x APMIXED_706C_AFTER=%04x\n"
+		"LARB3_PRESENT=%u LARB3_STAT=%08x LARB3_CON=%08x LARB3_70=%08x LARB3_74=%08x LARB3_MMU=%08x LARB3_G3D_BYPASS=%u\n"
+		"GDC_PRESENT=%u GDC_00=%08x GDC_04=%08x GDC_08=%08x GDC_0C=%08x GDC_50=%08x GDC_5C=%08x\n",
 		s->mmio_read, pd10_sgx_gate_name(s->gate), s->valid_id, s->core_id, s->core_rev,
 		s->clkgatectl, s->clkgatectl2, s->clkgatestatus, s->soft_reset,
 		s->bif_ctrl, s->bif_int_stat, s->irq,
 		s->mmsys2_present, s->mmsys2_400_before, s->mmsys2_400_after,
 		s->mmsys2_400_restored, s->mmsys2_504_before, s->mmsys2_504_after,
 		s->mmsys2_504_restored, s->mmsys2_518,
-		s->apmixed_present, s->apmixed_706c_before, s->apmixed_706c_after);
+		s->apmixed_present, s->apmixed_706c_before, s->apmixed_706c_after,
+		s->larb3_present, s->larb3_stat, s->larb3_con, s->larb3_70, s->larb3_74,
+		s->larb3_mmu_en, s->larb3_m4u_bypass,
+		s->gdc_present, s->gdc_00, s->gdc_04, s->gdc_08, s->gdc_0c, s->gdc_50, s->gdc_5c);
 }
 static DEVICE_ATTR_RO(sgx_info);
 
@@ -86,10 +107,12 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
 	struct pd10_sgx_probe *s;
-	struct resource *mm2_res, *ap_res;
-	void __iomem *sgx, *mm2 = NULL, *ap = NULL;
+	struct resource *mm2_res, *ap_res, *larb3_res, *gdc_res;
+	void __iomem *sgx, *mm2 = NULL, *ap = NULL, *larb3 = NULL, *gdc = NULL;
 	u32 clk_sel = 0;
 	struct clk_bulk_data clks[] = {
+		{ .id = "larb3-full" },
+		{ .id = "larb3-half" },
 		{ .id = "g3d" },
 		{ .id = "mfg" },
 		{ .id = "mfg-half" },
@@ -124,6 +147,23 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 		if (!ap)
 			return -ENOMEM;
 		s->apmixed_present = true;
+	}
+
+	larb3_res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "smi-larb3");
+	if (larb3_res) {
+		/* SMI_LARB3+0x200 is shared read-only with pd10-audio-native. */
+		larb3 = devm_ioremap(dev, larb3_res->start, resource_size(larb3_res));
+		if (!larb3)
+			return -ENOMEM;
+		s->larb3_present = true;
+	}
+
+	gdc_res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "mfg-gdc");
+	if (gdc_res) {
+		gdc = devm_ioremap(dev, gdc_res->start, resource_size(gdc_res));
+		if (!gdc)
+			return -ENOMEM;
+		s->gdc_present = true;
 	}
 
 	s->irq = platform_get_irq_optional(pdev, 0);
@@ -183,6 +223,22 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 		s->bif_int_stat = readl(sgx + SGX531_BIF_INT_STAT);
 		s->mmio_read = true;
 		s->valid_id = pd10_sgx_id_valid(s->core_id, s->core_rev);
+		if (larb3) {
+			s->larb3_stat = readl(larb3 + LARB3_STAT);
+			s->larb3_con = readl(larb3 + LARB3_CON);
+			s->larb3_70 = readl(larb3 + LARB3_OSTD_EN);
+			s->larb3_74 = readl(larb3 + LARB3_BWL_EN);
+			s->larb3_mmu_en = readl(larb3 + LARB3_MMU_EN);
+			s->larb3_m4u_bypass = pd10_sgx_larb3_m4u_bypass(s->larb3_mmu_en);
+		}
+		if (gdc) {
+			s->gdc_00 = readl(gdc + GDC_00);
+			s->gdc_04 = readl(gdc + GDC_04);
+			s->gdc_08 = readl(gdc + GDC_08);
+			s->gdc_0c = readl(gdc + GDC_0C);
+			s->gdc_50 = readl(gdc + GDC_50);
+			s->gdc_5c = readl(gdc + GDC_5C);
+		}
 	} else {
 		dev_warn(dev, "SGX531 MMIO skipped (%s): MM2_400=%08x MM2_504=%08x MM2_518=%08x\n",
 			 pd10_sgx_gate_name(s->gate), s->mmsys2_400_after,
@@ -204,14 +260,16 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 	clk_bulk_disable_unprepare(ARRAY_SIZE(clks), clks);
 
 	dev_info(dev,
-		 "SGX531 probe: read=%u gate=%s valid=%u ID=%08x REV=%08x CLK=%08x/%08x STA=%08x RST=%08x BIF=%08x/%08x IRQ=%d MM2=%08x->%08x->%08x CK504=%08x->%08x->%08x AP706C=%04x->%04x IDLE518=%08x\n",
+		 "SGX531 probe: read=%u gate=%s valid=%u ID=%08x REV=%08x CLK=%08x/%08x STA=%08x RST=%08x BIF=%08x/%08x IRQ=%d MM2=%08x->%08x->%08x CK504=%08x->%08x->%08x AP706C=%04x->%04x IDLE518=%08x LARB3=%08x/%08x/%08x GDC=%08x/%08x/%08x\n",
 		 s->mmio_read, pd10_sgx_gate_name(s->gate), s->valid_id,
 		 s->core_id, s->core_rev,
 		 s->clkgatectl, s->clkgatectl2, s->clkgatestatus, s->soft_reset,
 		 s->bif_ctrl, s->bif_int_stat, s->irq,
 		 s->mmsys2_400_before, s->mmsys2_400_after, s->mmsys2_400_restored,
 		 s->mmsys2_504_before, s->mmsys2_504_after, s->mmsys2_504_restored,
-		 s->apmixed_706c_before, s->apmixed_706c_after, s->mmsys2_518);
+		 s->apmixed_706c_before, s->apmixed_706c_after, s->mmsys2_518,
+		 s->larb3_70, s->larb3_74, s->larb3_mmu_en,
+		 s->gdc_08, s->gdc_50, s->gdc_5c);
 
 	platform_set_drvdata(pdev, s);
 	ret = devm_device_add_group(dev, &pd10_sgx_group);

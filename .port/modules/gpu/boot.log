@@ -1,0 +1,31 @@
+SGX_PROBE_DT=PRESENT
+SGX_PROBE_SYSFS=PRESENT
+MMIO_READ=1 MMIO_GATE=OK VALID_ID=1 CORE_ID=01160000 CORE_REV=00010100
+CLKGATECTL=00000000 CLKGATECTL2=00000000 CLKGATESTATUS=00000000 SOFT_RESET=00000000
+BIF_CTRL=0000f700 BIF_INT_STAT=00008000 IRQ=31
+MMSYS2_PRESENT=1 MMSYS2_400_BEFORE=0001000c MMSYS2_400_AFTER=0001000c MMSYS2_400_RESTORED=0001000c MMSYS2_504_BEFORE=00000000 MMSYS2_504_AFTER=00000006 MMSYS2_504_RESTORED=00000000 MMSYS2_518=00000001
+APMIXED_PRESENT=1 APMIXED_706C_BEFORE=0000 APMIXED_706C_AFTER=0c00
+[    0.499975][    T1] device: 'c2060000.gpu': device_add
+[    0.500698][    T1] bus: 'platform': add device c2060000.gpu
+[    0.501529][    T1] PM: Adding info for platform:c2060000.gpu
+[    0.502361][    T1] gpu@c2060000 Linked as a fwnode consumer to clock-controller@c100000c
+[    0.503555][    T1] device: 'platform:c100000c.clock-controller--platform:c2060000.gpu': device_add
+[    0.504845][    T1] devices_kset: Moving c2060000.gpu to end of list
+[    0.505711][    T1] PM: Moving platform:c2060000.gpu to end of list
+[    0.506565][    T1] platform c2060000.gpu: Linked as a consumer to c100000c.clock-controller
+[    0.507710][    T1] gpu@c2060000 Dropping the fwnode link to clock-controller@c100000c
+[    5.954720][  T399] pd10-mt6575-clk c100000c.clock-controller: MM2 gate 160 open
+[    5.957116][  T399] pd10-mt6575-clk c100000c.clock-controller: MM2 gate 177 open
+[    5.959464][  T399] pd10-mt6575-clk c100000c.clock-controller: MM2 gate 163 open
+[    8.697097][  T640] bus: 'platform': __driver_probe_device: matched device c2060000.gpu with driver pd10-sgx-probe
+[    8.698495][  T640] bus: 'platform': really_probe: probing driver pd10-sgx-probe with device c2060000.gpu
+[    8.699794][  T640] pd10-sgx-probe c2060000.gpu: no pinctrl handle
+[    8.834354][  T640] pd10-mt6575-clk c100000c.clock-controller: MM2 gate 174 open
+[    8.836748][  T640] pd10-mt6575-clk c100000c.clock-controller: MM2 gate 164 open
+[    8.839093][  T640] pd10-mt6575-clk c100000c.clock-controller: MM2 gate 179 open
+[    8.882122][  T640] pd10-mt6575-clk c100000c.clock-controller: MM2 gate 162 open
+[    8.896405][  T640] pd10-mt6575-clk c100000c.clock-controller: MM2 gate 176 open
+[    8.897450][  T640] pd10-sgx-probe c2060000.gpu: SGX531 probe: read=1 gate=OK valid=1 ID=01160000 REV=00010100 CLK=00000000/00000000 STA=00000000 RST=00000000 BIF=0000f700/00008000 IRQ=31 MM2=0001000c->0001000c->0001000c CK504=00000000->00000006->00000000 AP706C=0000->0c00 IDLE518=00000001
+[    8.900889][  T640] driver: 'pd10-sgx-probe': driver_bound: bound to device 'c2060000.gpu'
+[    8.936849][  T640] bus: 'platform': really_probe: bound device c2060000.gpu to driver pd10-sgx-probe
+[    8.938112][  T640] probe of c2060000.gpu returned 0 after 239619 usecs

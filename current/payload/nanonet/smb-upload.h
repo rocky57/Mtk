@@ -935,7 +935,7 @@ static int smb_upload_logs(const char *run_dir, const char *bind_ip,
   return 0;
  }
  if (uploaded_out) *uploaded_out = count;
- snprintf(status_out, status_cap, "SMB LOGS OK: %d files -> %s\\boot-%s\n", count, t.canonical, tag);
+ snprintf(status_out, status_cap, "SMB LOGS OK: %d files -> %.200s\\boot-%.15s\n", count, t.canonical, tag);
  return 0;
 }
 
