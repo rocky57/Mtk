@@ -56,17 +56,28 @@ media_name_ok() {
  case "$1" in *'
 '*) return 1;; esac
 }
-scan_audio() {
- audio_files=0; : > "$LOG/audio-list.tmp"
- for pattern in "$ROOT" "$ROOT/Music" "$ROOT/TabletOS-audio" "$ROOT/TabletOS-music"; do
-  [ -d "$pattern" ] || continue
-  for f in "$pattern"/*.[mM][pP]3; do
-   [ ! -e "$stopfile" ] || return 125
-   media_name_ok "$f" || continue
-   [ "$audio_files" -lt 128 ] || break 2
-   audio_files=$((audio_files+1)); printf '%s\n' "$f" >> "$LOG/audio-list.tmp"
-  done
+scan_audio_dir() {
+ local dir="$1" depth="$2" f
+ [ "$depth" -le 8 ] && [ -d "$dir" ] && [ ! -L "$dir" ] || return 0
+ for f in "$dir"/*.[mM][pP]3; do
+  [ ! -e "$stopfile" ] || return 125
+  media_name_ok "$f" || continue
+  [ "$audio_files" -lt 128 ] || return 0
+  audio_files=$((audio_files+1)); printf '%s\n' "$f" >> "$LOG/audio-list.tmp" || return 1
  done
+ for f in "$dir"/*; do
+  [ ! -e "$stopfile" ] || return 125
+  [ "$audio_files" -lt 128 ] && [ "$audio_dirs" -lt 512 ] || return 0
+  [ -d "$f" ] && [ ! -L "$f" ] || continue
+  [ "${f##*/}" != PD10-Logs ] || continue
+  audio_dirs=$((audio_dirs+1))
+  scan_audio_dir "$f" "$((depth+1))" || return $?
+ done
+ return 0
+}
+scan_audio() {
+ audio_files=0; audio_dirs=0; : > "$LOG/audio-list.tmp" || return 1
+ scan_audio_dir "$ROOT" 0 || return $?
  $BB mv -f "$LOG/audio-list.tmp" "$LOG/audio-list.txt"
 }
 # Run a single real decoder; failed and cancelled files never replace the last
@@ -172,7 +183,15 @@ audio_loop() {
    fi
    $BB mv -f "$LOG/sd-benchmark.tmp" "$LOG/sd-benchmark.txt"
   fi
+  # An exporter that already acquired its intent marker owns the transition.
+  if [ -e "$LOG/sd-log-export-pending" ] && [ "$playing" = 0 ]; then
+   $BB sleep 1; continue
+  fi
   if [ -e "$LOG/audio-toggle" ]; then
+   if [ "$playing" = 0 ]; then
+    audio_state PLAYING
+    if [ -e "$LOG/sd-log-export-pending" ]; then audio_state READY; $BB sleep 1; continue; fi
+   fi
    $BB rm -f "$LOG/audio-toggle"
    if [ "$playing" = 1 ]; then playing=0; if [ -n "$ap" ]; then kill -TERM "$ap" 2>/dev/null || :; wait "$ap" 2>/dev/null || :; ap=''; fi; status 'Local audio stopped'; audio_state STOPPED
    else playing=1; fi
@@ -183,12 +202,14 @@ audio_loop() {
   fi
   if [ -n "$ap" ] && ! kill -0 "$ap" 2>/dev/null; then
    wait "$ap"; rc=$?; ap=''
-   if [ "$rc" = 0 ]; then idx=$((idx+1)); elif [ "$rc" = 75 ] || { [ "$rc" = 130 ] && [ -e "$LOG/alarm-pcm-priority" ]; }; then playing=0; status 'Local audio paused: PCM busy/alarm priority'; audio_state STOPPED; else playing=0; status "Audio unavailable (PCM error $rc)"; audio_state FAILED; fi
+   printf 'MP3_RESULT=%s\n' "$rc" > "$LOG/audio-play-summary.tmp"
+   $BB mv -f "$LOG/audio-play-summary.tmp" "$LOG/audio-play-summary.txt"
+   if [ "$rc" = 0 ]; then idx=$((idx+1)); elif [ "$rc" = 75 ] || { [ "$rc" = 130 ] && [ -e "$LOG/alarm-pcm-priority" ]; }; then playing=0; status 'Local audio paused: PCM busy/alarm priority'; audio_state STOPPED; else playing=0; case "$rc" in 2) status 'MP3 file unavailable';; 3) status 'MP3 decoder/format failed';; 4) status 'ALSA device unavailable';; 5) status 'PCM transfer failed';; 6) status 'PCM setup failed';; *) status "MP3 playback failed ($rc)";; esac; audio_state FAILED; fi
   fi
   if [ "$playing" = 1 ] && [ -z "$ap" ]; then
    f=$($BB sed -n "${idx}p" "$LOG/audio-list.txt")
    if [ -z "$f" ]; then idx=1; f=$($BB sed -n '1p' "$LOG/audio-list.txt"); fi
-   if [ -z "$f" ] || ! media_name_ok "$f"; then status 'No MP3 files on SD'; playing=0
+   if [ -z "$f" ] || ! media_name_ok "$f"; then status 'No MP3 files on SD'; playing=0; audio_state EMPTY
    elif [ ! -c "$PCM" ]; then audio_pcm=missing; status 'MP3 ready / no ALSA output'; playing=0; audio_state NO_PCM
    else audio_pcm=present; status 'Submitting MP3 to ALSA'; audio_state PLAYING; "$MEDIA" mp3-play "$f" > "$LOG/audio-play.txt" 2>&1 & ap=$!; fi
   fi

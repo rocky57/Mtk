@@ -146,15 +146,15 @@ static int play_segment(const char *path,int test,unsigned seconds){
  int err=0,rc=3,fd=-1,ch=0,enc=0;long rate=0;uint64_t total=0;int convert=0;struct pd10_resampler rs={0};struct pcm_sink sink={.fd=-1};
  mpg123_handle *m=mpg123_new(NULL,&err);unsigned char *buf=malloc(65536);
  if(!m||!buf||mpg123_open(m,path)!=MPG123_OK||mpg123_getformat(m,&rate,&ch,&enc)!=MPG123_OK)goto done;
- if((ch!=1&&ch!=2)||rate<8000||rate>48000||enc!=MPG123_ENC_SIGNED_16)goto done;
+ if((ch!=1&&ch!=2)||rate<8000||rate>48000||enc!=MPG123_ENC_SIGNED_16){fprintf(stderr,"MP3 unsupported format: rate=%ld channels=%d encoding=%d\n",rate,ch,enc);goto done;}
+ fprintf(stderr,"MP3 source: rate=%ld channels=%d encoding=%d\n",rate,ch,enc);
  if(!test){
-  fd=pcm(rate,ch);
-  if(fd<0&&(rate!=PD10_PCM_RATE||ch!=2)&&errno==EINVAL){
-   fd=pcm(PD10_PCM_RATE,2);if(fd>=0){convert=1;if(pd10_resample_init(&rs,(unsigned)rate,(unsigned)ch))goto done;}
-  }
+  convert=rate!=PD10_PCM_RATE||ch!=2;
+  if(convert&&pd10_resample_init(&rs,(unsigned)rate,(unsigned)ch))goto done;
+  fd=pcm(PD10_PCM_RATE,2);
   if(fd<0){rc=pcm_setup_failed("MP3");goto done;}
-  sink.fd=fd;sink.channels=convert?2U:(unsigned)ch;
-  sink.frame_limit=(uint64_t)seconds*(convert?(unsigned)PD10_PCM_RATE:(unsigned)rate);
+  sink.fd=fd;sink.channels=2;
+  sink.frame_limit=(uint64_t)seconds*PD10_PCM_RATE;
   fprintf(stderr,"MP3 PCM configured rate=%ld channels=%u buffer_frames=%u conversion=%s mix=%s\n",convert?(long)PD10_PCM_RATE:rate,sink.channels,PD10_PCM_BUFFER,convert?"resampled-stereo":"native",ch==2?"stereo-to-dual-mono":"mono");
  }
  while(!stopped&&!matrix_expired){size_t bytes=0;int x=mpg123_read(m,buf,65536,&bytes);

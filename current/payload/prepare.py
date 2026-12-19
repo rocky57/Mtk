@@ -29,6 +29,7 @@ def prepare(w,network=False,native_audio=False,native_wlan=False):
  require(not any(len(x.split())>1 and x.split()[1] in ('/bin/nano-net','/etc/ssl/certs/ca-certificates.crt','/etc/pd10-runtime-version') for x in result.splitlines()),'Duplicate Nano runtime rootfs entry')
  result+=f'file /bin/nano-net {target}/nano-net 0755 0 0\nfile /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt 0644 0 0\n'
  result+=f'file /etc/pd10-runtime-version {p}/runtime-version 0444 0 0\n'
+ result+=f'file /etc/pd10-test.mp3 {p}/media/test-tone.mp3 0444 0 0\n'
  result+=f'file /bin/pd10-driver-status.sh {target}/gpu/pd10-driver-status.sh 0755 0 0\n'
  if native_audio:
   result+=f'file /lib/pd10/pd10-audio-native.ko {target}/module/pd10-audio-native.ko 0644 0 0\n'

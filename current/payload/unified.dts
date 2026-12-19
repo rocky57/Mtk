@@ -20,7 +20,13 @@
  };
  mmc@c1220000 { compatible = "yecon,pd10-msdc0-emmc-lab"; reg = <0xc1220000 0x108>; clocks = <&pd10_clk 15>; clock-names = "source"; status = "okay"; };
  mmc@c1240000 { compatible = "yecon,pd10-msdc3-sdio-lab"; reg = <0xc1240000 0x108>; clocks = <&pd10_clk 18>, <&pd10_clk 180>; clock-names = "source", "radio32k"; radio-reset-gpios = <&pd10_gpio 59 64>; radio-pmu185-gpios = <&pd10_gpio 185 64>; radio-pmu149-gpios = <&pd10_gpio 149 64>; status = "okay"; };
- keypad@c100e000 { compatible = "yecon,pd10-mt6575-keypad"; reg = <0xc100e000 0x1c>; status = "okay"; };
+ keypad@c100e000 {
+  compatible = "yecon,pd10-mt6575-keypad"; reg = <0xc100e000 0x1c>;
+  /* PD10 stock logs: scan 0 = 114, scan 1 = 115; POWER via MT6329. */
+  yecon,keycodes = <114 115 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+  yecon,power-key-pmic = <&{/i2c@c1014000/pmic@60}>;
+  status = "okay";
+ };
  auxadc@c1006000 { compatible = "yecon,pd10-mt6575-auxadc"; reg = <0xc1006000 0xa4>; clocks = <&pd10_clk 31>; status = "okay"; };
  camera-probe@c1013000 { compatible = "yecon,pd10-camera-id-lab"; reg = <0xc1013000 0x100>; clocks = <&pd10_clk 29>; status = "okay"; };
  /* BSP requests IRQF_TRIGGER_LOW for AFE MCU IRQ1. The inherited sysirq

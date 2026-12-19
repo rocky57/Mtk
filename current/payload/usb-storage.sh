@@ -155,7 +155,7 @@ audio_tools_error=''
 audio_copy_count=0
 # Fixed, controlled text diagnostics only. Never include a token, callback,
 # private configuration, full dmesg or an arbitrary path supplied by a client.
-audio_log_files='power.txt power-samples.txt audio-test.txt audio-test-src2-late.txt audio-test-src2-settled.txt audio-test-left.txt audio-test-right.txt audio-hardware-test.txt audio-test-status.txt audio-test-result.txt audio-observation.txt alarm-audio.txt alarm-audio-status.txt spotify-auth.log sgx-probe.txt audio-test-matrix.txt audio-matrix-results.txt'
+audio_log_files='power.txt power-samples.txt audio-test.txt audio-test-src2-late.txt audio-test-src2-settled.txt audio-test-left.txt audio-test-right.txt audio-hardware-test.txt audio-test-status.txt audio-test-result.txt audio-observation.txt alarm-audio.txt alarm-audio-status.txt spotify-auth.log sgx-probe.txt audio-test-matrix.txt audio-matrix-results.txt audio-test-mp3.txt audio-state.txt audio-status.txt audio-play-summary.txt buttons.txt'
 audio_export_status() {
  [ "$($BB cat "$LOG/sd-audio-export.txt" 2>/dev/null)" = "SD AUDIO LOG V3 $*" ] && return 0
  printf 'SD AUDIO LOG V3 %s\n' "$*" > "$LOG/sd-audio-export.tmp" && $BB mv -f "$LOG/sd-audio-export.tmp" "$LOG/sd-audio-export.txt"
@@ -247,7 +247,7 @@ audio_copy_logs() {
  audio_copy_count=$count
  [ "$count" -gt 0 ]
 }
-export_audio_logs() {
+export_audio_logs_impl() {
  local signature identity disk cid candidate dev ok=0 reason='write preparation' now
  [ "$mounted" = 1 ] || { audio_export_status 'WAIT SD NOT MOUNTED'; return 0; }
  [ "$marked" = 1 ] || { audio_export_status 'WAIT MARKER PD10-LOG.OK / PD10-LOG-CARD'; return 0; }
@@ -379,7 +379,7 @@ klog_copy_logs() {
  klog_copy_count=$count
  [ "$count" -gt 0 ]
 }
-export_kernel_logs() {
+export_kernel_logs_impl() {
  local signature boot_tag identity disk cid candidate dev ok=0 reason='write preparation' now
  [ "$mounted" = 1 ] || { klog_export_status 'WAIT SD NOT MOUNTED'; return 0; }
  [ "$marked" = 1 ] || { klog_export_status 'WAIT MARKER PD10-LOG.OK / PD10-LOG-CARD'; return 0; }
@@ -436,9 +436,30 @@ export_kernel_logs() {
  return 0
 }
 
+local_audio_busy() {
+ [ -n "${media_pid:-}" ] && kill -0 "$media_pid" 2>/dev/null || return 1
+ [ -e "$LOG/audio-toggle" ] || [ -e "$LOG/audio-next" ] ||
+  case "$($BB cat "$LOG/audio-state.txt" 2>/dev/null)" in
+   WORKER=PLAYING*|WORKER=SCANNING*|WORKER=DECODING*) return 0;; *) return 1;; esac
+}
+log_export_guard() {
+ local fn="$1" rc before="${media_pid:-}"
+ : > "$LOG/sd-log-export-pending" || return 1
+ if local_audio_busy; then
+  $BB rm -f "$LOG/sd-log-export-pending"; return 0
+ fi
+ if "$fn"; then rc=0; else rc=$?; fi
+ if [ -n "$before" ] && [ -z "${media_pid:-}" ]; then preserve_audio_requests=1; fi
+ $BB rm -f "$LOG/sd-log-export-pending"
+ return "$rc"
+}
+export_audio_logs() { log_export_guard export_audio_logs_impl; }
+export_kernel_logs() { log_export_guard export_kernel_logs_impl; }
 start_local() {
  [ "$mounted" = 1 ] && [ -z "$media_pid" ] || return 0
- $BB rm -f "$LOG/media-stop" "$LOG/audio-list.tmp" "$LOG/audio-toggle" "$LOG/audio-next"
+ $BB rm -f "$LOG/media-stop" "$LOG/audio-list.tmp" "$LOG/sd-log-export-pending"
+ if [ "${preserve_audio_requests:-0}" != 1 ]; then $BB rm -f "$LOG/audio-toggle" "$LOG/audio-next"; fi
+ preserve_audio_requests=0
  PD10_SD_BENCH_DEV="$mounted_dev" $BB sh /bin/pd10-media-worker.sh >> "$LOG/media-worker.txt" 2>&1 & media_pid=$!
 }
 stop_local() {
