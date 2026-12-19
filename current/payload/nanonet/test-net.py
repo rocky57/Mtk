@@ -100,6 +100,12 @@ class Network(unittest.TestCase):
         temporary.replace(self.d/'music-action')
     def _music_taken(self):
         return not (self.d/'music-action').exists() and not (self.d/'music-action.reading').exists()
+    def _alarm_settings_request(self,request_id,generation,enabled=1,hour=7,minute=45,days=62,source=2,volume=30,mode=0o600):
+        body=f'PD10ALARM 1 {request_id} {generation} {enabled} {hour} {minute} {days} {source} {volume}\n'
+        temporary=self.d/'alarm-settings-action.next'
+        temporary.write_text(body);temporary.chmod(mode);temporary.replace(self.d/'alarm-settings-action')
+    def _alarm_settings_taken(self):
+        return not (self.d/'alarm-settings-action').exists() and not (self.d/'alarm-settings-reading').exists()
     def _audio_mocks(self):
         for name,kind in (('pd10-audio-control-mock','hardware'),('pd10-media-mock','media')):
             mock=self.d/name
@@ -175,6 +181,13 @@ class Network(unittest.TestCase):
         wait_for(lambda:'Amplifier test stopped: alarm has priority' in (self.d/'audio-test-status.txt').read_text())
         wait_for(lambda:'Built-in alarm unavailable' in (self.d/'alarm-audio-status.txt').read_text())
         self.assertTrue((self.d/'alarm-pcm-priority').is_file())
+        snapshot=(self.d/'alarm-settings.txt').read_text().split()
+        self._alarm_settings_request('alarm_tablet_during_alarm',int(snapshot[2]),
+                                     enabled=1,hour=now.tm_hour,minute=now.tm_min,days=127,source=2,volume=26)
+        wait_for(lambda:self._alarm_settings_taken() and
+                 (self.d/'alarm-settings-response.txt').read_text()==
+                 'PD10ALARM 1 alarm_tablet_during_alarm SAVED\n')
+        self.assertTrue((self.d/'alarm-pcm-priority').is_file())
         (self.d/'audio-hardware-test-request').touch()
         wait_for(lambda:'Audio test rejected: alarm has priority' in (self.d/'audio-test-status.txt').read_text())
         self.assertEqual(self._audio_calls().count('hardware:tone'),1)
@@ -182,6 +195,29 @@ class Network(unittest.TestCase):
         self.assertEqual(self.http('GET','/',auth=True)[0],200)
         (self.d/'alarm-dismiss').touch()
         wait_for(lambda:'STOPPED' in (self.d/'alarm-status.txt').read_text())
+    def test_native_alarm_settings_save_and_reject_stale_or_invalid_requests(self):
+        snapshot=wait_for(lambda:(self.d/'alarm-settings.txt').read_text() if (self.d/'alarm-settings.txt').exists() else '')
+        self.assertEqual(snapshot,'PD10ALARM 1 1 0 6 30 62 2 25\n')
+        self._alarm_settings_request('alarm_tablet_1',1,enabled=1,hour=7,minute=45,days=62,source=3,volume=30)
+        expected='PD10ALARM 1 alarm_tablet_1 SAVED\n'
+        wait_for(lambda:self._alarm_settings_taken() and (self.d/'alarm-settings-response.txt').read_text()==expected)
+        self.assertIn('alarm=1\n',(self.d/'settings').read_text())
+        self.assertIn('hour=7\n',(self.d/'settings').read_text())
+        self.assertIn('minute=45\n',(self.d/'settings').read_text())
+        self.assertIn('days=62\n',(self.d/'settings').read_text())
+        self.assertIn('source=3\n',(self.d/'settings').read_text())
+        self.assertIn('volume=30\n',(self.d/'settings').read_text())
+        snapshot=(self.d/'alarm-settings.txt').read_text()
+        self.assertEqual(snapshot,'PD10ALARM 1 2 1 7 45 62 3 30\n')
+        self.assertEqual((self.d/'alarm-settings.txt').stat().st_mode&0o777,0o600)
+        self._alarm_settings_request('alarm_tablet_stale',1,hour=9)
+        wait_for(lambda:self._alarm_settings_taken() and
+                 (self.d/'alarm-settings-response.txt').read_text()=='PD10ALARM 1 alarm_tablet_stale STALE\n')
+        self.assertEqual((self.d/'alarm-settings.txt').read_text(),snapshot)
+        self._alarm_settings_request('alarm_tablet_invalid',2,days=0)
+        wait_for(lambda:self._alarm_settings_taken() and
+                 (self.d/'alarm-settings-response.txt').read_text()=='PD10ALARM 1 alarm_tablet_invalid FAILED\n')
+        self.assertEqual((self.d/'alarm-settings.txt').read_text(),snapshot)
     def _spotify_fixture(self):
         self.assertEqual(self.post('save',spotify_client='lab-client',spotify_device='device-1',spotify_uri='spotify:playlist:item-1'),303)
         token=self.d/'spotify-token'

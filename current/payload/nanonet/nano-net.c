@@ -104,6 +104,7 @@ static int coord(const char*s,double lo,double hi){char*e;double x=strtod(s,&e);
 struct config{char cast[16],ics[1024],radio[768],lat[16],lon[16],spotify_client[129],spotify_redirect[192],spotify_device[129],spotify_uri[256],spotify_query[256];int hour,minute,days,volume,alarm,source,track,cast_music_volume;};
 #define SPOTIFY_DEFAULT_REDIRECT "http://127.0.0.1:8888/callback"
 static struct config cfg={.spotify_redirect=SPOTIFY_DEFAULT_REDIRECT,.hour=6,.minute=30,.days=62,.volume=25,.source=2,.track=1,.cast_music_volume=25};
+static uint64_t alarm_config_generation=1;
 static int spotify_redirect_ok(const char*s){if(strncmp(s,"http://127.0.0.1:",17)||strchr(s,'?')||strchr(s,'#')||strchr(s,'@')||!url_ok(s))return 0;const char*p=s+17;char port[8];size_t n=0;while(isdigit((unsigned char)*p)&&n<sizeof port-1)port[n++]=*p++;if(!n||*p!='/')return 0;port[n]=0;int value;if(!number(port,1024,65535,&value))return 0;for(;*p;p++)if((unsigned char)*p<33||strchr(" \"<>\\",*p))return 0;return 1;}
 static int spotify_id_ok(const char*s,size_t max){size_t n=strlen(s);if(n>max)return 0;for(;*s;s++)if(!isalnum((unsigned char)*s)&&!strchr("-_.:",*s))return 0;return 1;}
 static int spotify_uri_ok(const char*s){const char*p=NULL;if(!strncmp(s,"spotify:track:",14))p=s+14;else if(!strncmp(s,"spotify:playlist:",17))p=s+17;else if(!strncmp(s,"spotify:album:",14))p=s+14;else if(!strncmp(s,"spotify:artist:",15))p=s+15;return p&&*p&&spotify_id_ok(p,128);}
@@ -123,6 +124,43 @@ static int settings_atomic(const char*dir,const char*name,const char*data){
  int rc=fsync(d);close(d);return rc?-2:0;
 }
 static int config_save(void){char text[8192],parent[PATH_MAX];snprintf(text,sizeof text,"cast=%s\nics=%s\nradio=%s\nlat=%s\nlon=%s\nspotify_client=%s\nspotify_redirect=%s\nspotify_device=%s\nspotify_uri=%s\nspotify_query=%s\nhour=%d\nminute=%d\ndays=%d\nvolume=%d\nalarm=%d\nsource=%d\ntrack=%d\ncast_music_volume=%d\n",cfg.cast,cfg.ics,cfg.radio,cfg.lat,cfg.lon,cfg.spotify_client,cfg.spotify_redirect,cfg.spotify_device,cfg.spotify_uri,cfg.spotify_query,cfg.hour,cfg.minute,cfg.days,cfg.volume,cfg.alarm,cfg.source,cfg.track,cfg.cast_music_volume);snprintf(parent,sizeof parent,"%s",settings);char*q=strrchr(parent,'/');if(!q)return -1;*q++=0;int written=settings_atomic(parent,q,text);if(written)return written;char track[16];snprintf(track,sizeof track,"%d\n",cfg.track);(void)atomic(run_dir,"cast-track",track);return 0;}
+static int alarm_config_publish(void){
+ char body[160];snprintf(body,sizeof body,"PD10ALARM 1 %llu %d %d %d %d %d %d\n",
+  (unsigned long long)alarm_config_generation,cfg.alarm,cfg.hour,cfg.minute,cfg.days,cfg.source,cfg.volume);
+ return atomic(run_dir,"alarm-settings.txt",body);
+}
+static void alarm_config_advance(void){
+ if(++alarm_config_generation==0)alarm_config_generation=1;
+ (void)alarm_config_publish();
+}
+static int alarm_action_token(const char*s){
+ size_t n=strlen(s);if(!n||n>=40)return 0;
+ for(size_t i=0;i<n;i++)if(!isalnum((unsigned char)s[i])&&s[i]!='_')return 0;
+ return 1;
+}
+static int alarm_action_claim(char*body,size_t cap){
+ char src[PATH_MAX],claimed[PATH_MAX];struct stat st;
+ if(!path(src,sizeof src,run_dir,"alarm-settings-action")||
+    !path(claimed,sizeof claimed,run_dir,"alarm-settings-reading"))return 0;
+ if(lstat(src,&st))return errno==ENOENT?0:-1;
+ if(lstat(claimed,&st)==0||errno!=ENOENT||rename(src,claimed))return -1;
+ int fd=open(claimed,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+ if(fd<0){unlink(claimed);return -1;}
+ int ok=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_uid==geteuid()&&
+  (st.st_mode&07777)==0600&&st.st_size>0&&(uintmax_t)st.st_size<cap;
+ size_t used=0;
+ while(ok&&used<(size_t)st.st_size){ssize_t n=read(fd,body+used,(size_t)st.st_size-used);
+  if(n<0&&errno==EINTR)continue;if(n<=0){ok=0;break;}used+=(size_t)n;}
+ char extra;ssize_t n=-1;if(ok){do{n=read(fd,&extra,1);}while(n<0&&errno==EINTR);ok=n==0;}
+ close(fd);unlink(claimed);if(!ok)return -1;body[used]=0;
+ return memchr(body,0,used)?-1:1;
+}
+static void alarm_config_response(const char*id,const char*result){
+ char body[112];if(alarm_action_token(id)){
+  snprintf(body,sizeof body,"PD10ALARM 1 %s %s\n",id,result);
+  (void)atomic(run_dir,"alarm-settings-response.txt",body);
+ }
+}
 static int sock_timeout(int fd,int sec){struct timeval t={sec,0};return setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&t,sizeof t)||setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&t,sizeof t);}
 static int connect_host(const char*host,const char*port){struct addrinfo h={.ai_family=AF_INET,.ai_socktype=SOCK_STREAM},*r=NULL;if(getaddrinfo(host,port,&h,&r))return -1;int fd=-1;for(struct addrinfo*a=r;a;a=a->ai_next){fd=socket(a->ai_family,a->ai_socktype|SOCK_CLOEXEC,a->ai_protocol);if(fd<0)continue;int flags=fcntl(fd,F_GETFL);fcntl(fd,F_SETFL,flags|O_NONBLOCK);int x=connect(fd,a->ai_addr,a->ai_addrlen);if(x&&errno==EINPROGRESS){struct pollfd p={fd,POLLOUT,0};int error=1;socklen_t z=sizeof error;if(poll(&p,1,4000)>0&&!getsockopt(fd,SOL_SOCKET,SO_ERROR,&error,&z)&&!error)x=0;}if(!x){fcntl(fd,F_SETFL,flags);sock_timeout(fd,5);break;}close(fd);fd=-1;}freeaddrinfo(r);return fd;}
 static int tls_all(TLS*t,const void*v,size_t n,int wr){size_t off=0;while(off<n){int r=wr?tls_write(t,(const char*)v+off,n-off):tls_read(t,(char*)v+off,n-off);if(r<=0)return -1;off+=(size_t)r;}return 0;}
@@ -468,7 +506,7 @@ static int current_track(void){char b[32];int n;return line(cache_dir,"track",b,
 static int media_url(char*b,size_t n,int radio){if(radio){if(!url_ok(cfg.radio))return 0;snprintf(b,n,"%s",cfg.radio);return 1;}if(current_track()!=cfg.track)return 0;char p[PATH_MAX];struct stat st;if(!path(p,sizeof p,cache_dir,"music.mp3")||lstat(p,&st)||!S_ISREG(st.st_mode)||st.st_size<=0||st.st_size>MAXMP3)return 0;int x=snprintf(b,n,"http://%s:%u/media/%s",myip,webport,media_token);return x>0&&(size_t)x<n;}
 static int range(const char*s,uint64_t size,uint64_t*start,uint64_t*end){if(!s[0]){*start=0;*end=size-1;return 0;}if(strncmp(s,"bytes=",6)||strchr(s,','))return -1;const char*p=s+6;char*e;errno=0;if(*p=='-'){uint64_t k=strtoull(p+1,&e,10);if(errno||e==p+1||*e||!k)return -1;if(k>size)k=size;*start=size-k;*end=size-1;return 1;}if(!isdigit((unsigned char)*p))return -1;uint64_t a=strtoull(p,&e,10);if(errno||*e!='-'||a>=size)return -1;p=e+1;uint64_t b=size-1;if(*p){if(!isdigit((unsigned char)*p))return -1;errno=0;b=strtoull(p,&e,10);if(errno||*e||b<a)return -1;if(b>=size)b=size-1;}*start=a;*end=b;return 1;}
 static void serve_mp3(int fd,const char*request,int head){char p[PATH_MAX],r[128]="",h[512];if(!path(p,sizeof p,cache_dir,"music.mp3")){reply(fd,404,"Not Found",NULL,"No MP3");return;}int f=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);struct stat st;if(f<0||fstat(f,&st)||!S_ISREG(st.st_mode)||st.st_size<=0||st.st_size>MAXMP3||current_track()!=served_track){if(f>=0)close(f);reply(fd,404,"Not Found",NULL,"MP3 not ready");return;}(void)hdr(request,"Range",r,sizeof r);uint64_t a,b,size=(uint64_t)st.st_size;int k=range(r,size,&a,&b);if(k<0){char ext[128];snprintf(ext,sizeof ext,"Content-Range: bytes */%llu\r\n",(unsigned long long)size);reply(fd,416,"Range Not Satisfiable",ext,"Invalid range");close(f);return;}uint64_t remain=b-a+1;char ext[128]="";if(k)snprintf(ext,sizeof ext,"Content-Range: bytes %llu-%llu/%llu\r\n",(unsigned long long)a,(unsigned long long)b,(unsigned long long)size);int n=snprintf(h,sizeof h,"HTTP/1.1 %s\r\nConnection: close\r\nContent-Type: audio/mpeg\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %llu\r\n%s\r\n",k?"206 Partial Content":"200 OK",(unsigned long long)remain,ext);if(n<0||(size_t)n>=sizeof h||send_all(fd,h,(size_t)n)||head||lseek(f,(off_t)a,SEEK_SET)<0){close(f);return;}char buf[8192];while(remain){ssize_t z=read(f,buf,remain>sizeof buf?sizeof buf:(size_t)remain);if(z<=0||send_all(fd,buf,(size_t)z))break;remain-=(uint64_t)z;}close(f);}
-static int active_client=-1;static pid_t cast_job=0,sync_job=0,agenda_job=0,alarm_tone_job=0,test_tone_job=0,spotify_job=0;static int media_jobs=0,alarm_active=0,alarm_key=-1,alarm_cast_pending=0,alarm_remote_requested=0;static time_t snooze_at=0,alarm_retry_at=0;static int want_sync=1;static time_t mono_time(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return t.tv_sec;}
+static int active_client=-1;static pid_t cast_job=0,sync_job=0,agenda_job=0,alarm_tone_job=0,test_tone_job=0,spotify_job=0,alarm_config_job=0;static struct config alarm_config_pending;static char alarm_config_request_id[40];static int media_jobs=0,alarm_active=0,alarm_key=-1,alarm_cast_pending=0,alarm_remote_requested=0;static time_t snooze_at=0,alarm_retry_at=0;static int want_sync=1;static time_t mono_time(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return t.tv_sec;}
 enum audio_test_kind { AUDIO_TEST_NONE, AUDIO_TEST_PCM, AUDIO_TEST_AMPLIFIER, AUDIO_TEST_PCM_LEFT, AUDIO_TEST_PCM_RIGHT, AUDIO_TEST_PCM_LATE, AUDIO_TEST_PCM_SETTLED, AUDIO_TEST_MATRIX, AUDIO_TEST_MP3 };
 static enum audio_test_kind test_tone_kind=AUDIO_TEST_NONE;
 static int test_tone_preempted=0;
@@ -536,6 +574,12 @@ static int spotify_start_worker(int listener,const char*action,const char*callba
 }
 static void reap(void){int st;pid_t p;while((p=waitpid(-1,&st,WNOHANG))>0){
  if(p==cast_job){cast_job=0;int ok=WIFEXITED(st)&&WEXITSTATUS(st)==0;if(!ok)atomic(run_dir,"cast-status.txt","CAST failed or timed out\n");if(alarm_cast_pending){alarm_cast_pending=0;if(alarm_active&&!ok&&!alarm_tone_job)alarm_retry_at=mono_time();}}
+ else if(p==alarm_config_job){
+  alarm_config_job=0;int code=WIFEXITED(st)?WEXITSTATUS(st):2;
+  if(code==0||code==2){cfg=alarm_config_pending;alarm_config_advance();alarm_config_response(alarm_config_request_id,code==0?"SAVED":"UNCERTAIN");}
+  else alarm_config_response(alarm_config_request_id,"FAILED");
+  memset(&alarm_config_pending,0,sizeof alarm_config_pending);alarm_config_request_id[0]=0;
+ }
  else if(p==alarm_tone_job){alarm_tone_job=0;if(alarm_active){alarm_retry_at=mono_time()+5;if(WIFEXITED(st)&&WEXITSTATUS(st)==4){atomic(run_dir,"alarm-audio-status.txt","Built-in alarm unavailable: ALSA PCM device missing\n");atomic(run_dir,"alarm-status.txt","ALARM RINGING / native PCM unavailable\n");}else if(WIFEXITED(st)&&WEXITSTATUS(st)==6){atomic(run_dir,"alarm-audio-status.txt","Built-in alarm unavailable: PCM initialization failed; see alarm-audio.txt\n");atomic(run_dir,"alarm-status.txt","ALARM RINGING / PCM route initialization failed\n");}else if(WIFEXITED(st)&&WEXITSTATUS(st)==5){atomic(run_dir,"alarm-audio-status.txt","Built-in alarm PCM transfer failed; see alarm-audio.txt; retrying\n");}else if(WIFEXITED(st)&&WEXITSTATUS(st)==75){atomic(run_dir,"alarm-audio-status.txt","Built-in alarm waiting for exclusive PCM access\n");}else{atomic(run_dir,"alarm-audio-status.txt","Built-in alarm tone stopped; retrying\n");}}}
  else if(p==spotify_job){
   spotify_job=0;
@@ -572,7 +616,7 @@ static void reap(void){int st;pid_t p;while((p=waitpid(-1,&st,WNOHANG))>0){
  }}
 static void cancel_cast(void){if(cast_job>0){kill(cast_job,SIGKILL);while(waitpid(cast_job,NULL,0)<0&&errno==EINTR){}cast_job=0;}}
 static int start_cast(int listener,const char*action,int radio,int ramp){cancel_cast();char url[1024]="";if(!strcmp(action,"load")&&!radio){unsigned char r[16];if(random_bytes(r,sizeof r)){atomic(run_dir,"cast-status.txt","CAST random failure\n");return -1;}hex(media_token,r,sizeof r);served_track=cfg.track;}if(!local_ip(cfg.cast)||!cfg.cast[0]){atomic(run_dir,"cast-status.txt","CAST select local speaker IP\n");return -1;}if(!strcmp(action,"load")&&!media_url(url,sizeof url,radio)){atomic(run_dir,"cast-status.txt","CAST source not ready / cache track or radio URL\n");return -1;}cast_job=fork();if(!cast_job){if(listener>=0)close(listener);if(active_client>=0)close(active_client);alarm(100);int rc=cast_cmd(action,url,cfg.volume,ramp,radio);atomic(run_dir,"cast-status.txt",rc?"CAST command failed\n":"CAST command acknowledged\n");_exit(rc?1:0);}if(cast_job<0){cast_job=0;atomic(run_dir,"cast-status.txt","CAST process error\n");return -1;}atomic(run_dir,"cast-status.txt","CAST connecting\n");return 0;}
-static void import_sd(void){struct stat st;if(lstat(settings,&st)==0)return;char p[PATH_MAX];if(!path(p,sizeof p,cache_dir,"nano-home.conf")||lstat(p,&st)||!S_ISREG(st.st_mode))return;char prev[PATH_MAX];snprintf(prev,sizeof prev,"%s",settings);snprintf(settings,sizeof settings,"%s",p);config_load();snprintf(settings,sizeof settings,"%s",prev);config_save();}
+static void import_sd(void){struct stat st;if(lstat(settings,&st)==0)return;char p[PATH_MAX];if(!path(p,sizeof p,cache_dir,"nano-home.conf")||lstat(p,&st)||!S_ISREG(st.st_mode))return;char prev[PATH_MAX];snprintf(prev,sizeof prev,"%s",settings);snprintf(settings,sizeof settings,"%s",p);config_load();snprintf(settings,sizeof settings,"%s",prev);if(config_save()!=-1)alarm_config_advance();}
 static void schedule_sync(int listener,int discover_only){
  if(sync_job>0)return;sync_job=fork();
  if(!sync_job){
@@ -594,6 +638,32 @@ static void alarm_start(int listener,const char*status_text){
  if(cfg.source<2&&start_cast(listener,"load",cfg.source,1)==0)alarm_remote_requested=alarm_cast_pending=1;
 }
 static void alarm_tick(int listener){time_t now=time(NULL);if(snooze_at&&mono_time()>=snooze_at){snooze_at=0;alarm_start(listener,"ALARM RINGING / snooze expired\n");return;}if(alarm_active&&!alarm_tone_job&&mono_time()>=alarm_retry_at)start_alarm_tone(listener);if(!cfg.alarm||!clock_trusted())return;struct tm t;if(!localtime_r(&now,&t))return;int key=(t.tm_year*366+t.tm_yday)*1440+cfg.hour*60+cfg.minute;if(t.tm_hour==cfg.hour&&t.tm_min==cfg.minute&&(cfg.days&(1<<t.tm_wday))&&key!=alarm_key){alarm_key=key;alarm_start(listener,"ALARM RINGING\n");}}
+static void alarm_settings_action(int listener){
+ if(alarm_config_job>0)return;
+ char body[256],id[40]="",values[6][8];int claimed=alarm_action_claim(body,sizeof body);
+ if(!claimed)return;
+ if(claimed<0){alarm_config_response("","FAILED");return;}
+ unsigned long long generation;int enabled,hour,minute,days,source,volume,end=0;
+ (void)sscanf(body,"PD10ALARM 1 %39s",id);
+ if(!alarm_action_token(id)){return;}
+ int fields=sscanf(body,"PD10ALARM 1 %39s %llu %d %d %d %d %d %d %n",
+  id,&generation,&enabled,&hour,&minute,&days,&source,&volume,&end);
+ if(fields!=8||!alarm_action_token(id)||strspn(body+end,"\r\n")!=strlen(body+end)){
+  alarm_config_response(id,"FAILED");return;
+ }
+ if(generation!=(unsigned long long)alarm_config_generation){alarm_config_response(id,"STALE");return;}
+ struct config next=cfg;
+ int numbers[]={enabled,hour,minute,days,source,volume};
+ const char*keys[]={"alarm","hour","minute","days","source","volume"};
+ for(size_t i=0;i<sizeof numbers/sizeof *numbers;i++){
+  snprintf(values[i],sizeof values[i],"%d",numbers[i]);
+  if(!config_value(&next,keys[i],values[i])){alarm_config_response(id,"FAILED");return;}
+ }
+ pid_t child=fork();
+ if(child==0){if(listener>=0)close(listener);if(active_client>=0)close(active_client);alarm(10);cfg=next;int rc=config_save();_exit(rc==0?0:rc==-2?2:1);}
+ if(child<0){alarm_config_response(id,"FAILED");return;}
+ alarm_config_pending=next;snprintf(alarm_config_request_id,sizeof alarm_config_request_id,"%s",id);alarm_config_job=child;
+}
 
 static void export_config(int fd){int x=dup(fd);if(x<0)return;FILE*f=fdopen(x,"w");if(!f){close(x);return;}fputs("HTTP/1.1 200 OK\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=nano-home.conf\r\n\r\n",f);fprintf(f,"cast=%s\nics=%s\nradio=%s\nlat=%s\nlon=%s\nspotify_client=%s\nspotify_redirect=%s\nspotify_device=%s\nspotify_uri=%s\nspotify_query=%s\nhour=%d\nminute=%d\ndays=%d\nvolume=%d\nalarm=%d\nsource=%d\ntrack=%d\ncast_music_volume=%d\n",cfg.cast,cfg.ics,cfg.radio,cfg.lat,cfg.lon,cfg.spotify_client,cfg.spotify_redirect,cfg.spotify_device,cfg.spotify_uri,cfg.spotify_query,cfg.hour,cfg.minute,cfg.days,cfg.volume,cfg.alarm,cfg.source,cfg.track,cfg.cast_music_volume);fclose(f);}
 
@@ -647,6 +717,10 @@ static int apply_form(char*body,char*action,size_t n,struct config*draft,const c
  if(alarm_active&&(!strcmp(action,"mp3")||!strcmp(action,"radio")||!strcmp(action,"play")||!strcmp(action,"pause"))){*message="Alarm has priority; dismiss it before starting other playback.";return 422;}
  if(spotify_job>0&&(!strncmp(action,"spotify_",8)||strcmp(cfg.spotify_client,next.spotify_client)||strcmp(cfg.spotify_redirect,next.spotify_redirect)||strcmp(cfg.spotify_device,next.spotify_device)||strcmp(cfg.spotify_uri,next.spotify_uri)||strcmp(cfg.spotify_query,next.spotify_query)||(music_job.active&&music_job.cast&&(strcmp(cfg.cast,next.cast)||strcmp(cfg.radio,next.radio)||cfg.track!=next.track)))){*message="Spotify request in progress; wait for its result and reload the panel.";return 422;}
  if(music_job.active&&music_job.cast&&(!strcmp(action,"mp3")||!strcmp(action,"radio")||!strcmp(action,"play")||!strcmp(action,"pause")||!strcmp(action,"volume"))){*message="Google Cast request in progress; wait or press Stop.";return 422;}
+ if(alarm_config_job>0&&(memcmp(&cfg,&next,sizeof cfg)||!strcmp(action,"save"))){
+  if(!strcmp(action,"stop")||!strcmp(action,"snooze")){next=cfg;*draft=cfg;}
+  else {*message="Another settings save is still running; reload before saving again.";return 503;}
+ }
  if(!strcmp(action,"clearics"))next.ics[0]=0;
  struct config previous=cfg;cfg=next;
  int ics_changed=strcmp(previous.ics,next.ics)!=0||!strcmp(action,"clearics");
@@ -660,7 +734,8 @@ static int apply_form(char*body,char*action,size_t n,struct config*draft,const c
  }
  if(location_changed){if(sync_job>0){kill(sync_job,SIGKILL);while(waitpid(sync_job,NULL,0)<0&&errno==EINTR){}sync_job=0;}if(reset_weather_state()){cfg=previous;*message="Location changed, but weather status could not be updated.";return 500;}want_sync=1;}
  int write_result=0;
- if(!strcmp(action,"save")||strcmp(previous.cast,next.cast)||strcmp(previous.ics,next.ics)||strcmp(previous.radio,next.radio)||strcmp(previous.lat,next.lat)||strcmp(previous.lon,next.lon)||strcmp(previous.spotify_client,next.spotify_client)||strcmp(previous.spotify_redirect,next.spotify_redirect)||strcmp(previous.spotify_device,next.spotify_device)||strcmp(previous.spotify_uri,next.spotify_uri)||strcmp(previous.spotify_query,next.spotify_query)||previous.hour!=next.hour||previous.minute!=next.minute||previous.days!=next.days||previous.volume!=next.volume||previous.alarm!=next.alarm||previous.source!=next.source||previous.track!=next.track)write_result=config_save();
+ int save_config=!strcmp(action,"save")||strcmp(previous.cast,next.cast)||strcmp(previous.ics,next.ics)||strcmp(previous.radio,next.radio)||strcmp(previous.lat,next.lat)||strcmp(previous.lon,next.lon)||strcmp(previous.spotify_client,next.spotify_client)||strcmp(previous.spotify_redirect,next.spotify_redirect)||strcmp(previous.spotify_device,next.spotify_device)||strcmp(previous.spotify_uri,next.spotify_uri)||strcmp(previous.spotify_query,next.spotify_query)||previous.hour!=next.hour||previous.minute!=next.minute||previous.days!=next.days||previous.volume!=next.volume||previous.alarm!=next.alarm||previous.source!=next.source||previous.track!=next.track;
+ if(save_config){write_result=config_save();if(write_result!=-1)alarm_config_advance();}
  if(write_result==-1){cfg=previous;if(ics_changed)want_sync=1;*message="Settings not saved: storage write failed (check overlay/state).";return 500;}
  if(previous.track!=next.track)served_track=0;
  if(strcmp(previous.spotify_device,cfg.spotify_device)){
@@ -772,7 +847,7 @@ static void audio_test_requests(int fd){
  if(rc){audio_test_result(kind,"FAILED");test_tone_kind=AUDIO_TEST_NONE;atomic(run_dir,"audio-test-status.txt",hardware?"Amplifier test could not start\n":"Sound test could not start\n");}
  else {audio_test_result(kind,"RUNNING");atomic(run_dir,"audio-test-status.txt",hardware?"Amplifier test running (500 ms); PCM and audibility unverified\n":left?"PCM left channel test running (3 s); audibility unverified\n":right?"PCM right channel test running (3 s); audibility unverified\n":late?"PCM C: SRC2 after AFE enable\n":settled?"PCM D: SRC2 after AFE + 200us\n":matrix?"Audio matrix running: D0/D3/D4/D5\n":selfmp3?"MP3 self-test running (44.1 kHz mono)\n":"Sound test running; audibility unverified\n");}
 }
-static void offline_actions(int fd){local_music_action(fd);audio_test_requests(fd);char p[PATH_MAX];
+static void offline_actions(int fd){local_music_action(fd);audio_test_requests(fd);alarm_settings_action(fd);char p[PATH_MAX];
  if(path(p,sizeof p,run_dir,"alarm-snooze")&&unlink(p)==0&&alarm_active){
   snooze_at=mono_time()+300;alarm_active=0;alarm_cast_pending=0;alarm_retry_at=0;
   stop_alarm_tone();alarm_pcm_priority(0);atomic(run_dir,"alarm-status.txt","ALARM SNOOZED 5 min\n");
@@ -781,7 +856,10 @@ static void offline_actions(int fd){local_music_action(fd);audio_test_requests(f
  }
  if(path(p,sizeof p,run_dir,"alarm-dismiss")&&unlink(p)==0){snooze_at=0;alarm_active=0;alarm_cast_pending=0;alarm_retry_at=0;stop_alarm_tone();alarm_pcm_priority(0);atomic(run_dir,"alarm-status.txt","ALARM STOPPED\n");atomic(run_dir,"alarm-audio-status.txt","Alarm dismissed\n");if(alarm_remote_requested)start_cast(fd,"stop",0,0);alarm_remote_requested=0;}}
 static int daemon_run(void){
- if(!create_auth())return 1;config_load();load_runtime_version();music_native_clear();alarm_pcm_priority(0);atomic(run_dir,"spotify-worker.txt","IDLE\n");music_message("Music controls ready.\n");
+ if(!create_auth())return 1;config_load();if(!test_mode){
+  uint64_t generation;if(random_bytes(&generation,sizeof generation))return 1;
+  alarm_config_generation=generation?generation:1;
+ }load_runtime_version();(void)alarm_config_publish();music_native_clear();alarm_pcm_priority(0);atomic(run_dir,"spotify-worker.txt","IDLE\n");music_message("Music controls ready.\n");
  char weather[256];if(read_bounded(run_dir,"net-weather.txt",weather,sizeof weather)<0&&reset_weather_state())status("Weather status initialization failed\n");
  if(!cfg.ics[0]&&clear_google_cache())status("Google calendar cache cleanup failed\n");
  agenda_refresh();char track[16];snprintf(track,sizeof track,"%d\n",cfg.track);atomic(run_dir,"cast-track",track);screen_info();
@@ -795,7 +873,7 @@ static int daemon_run(void){
   alarm_tick(fd);offline_actions(fd);if(fd<0){sleep(1);continue;}
   struct pollfd p={fd,POLLIN,0};if(poll(&p,1,1000)>0&&(p.revents&POLLIN)){struct sockaddr_in a;socklen_t z=sizeof a;int c=accept4(fd,(void*)&a,&z,SOCK_CLOEXEC);if(c>=0){char peer[16]="";inet_ntop(AF_INET,&a.sin_addr,peer,sizeof peer);active_client=c;handle(c,fd,peer);active_client=-1;close(c);}}
  }
- if(fd>=0)close(fd);cancel_cast();stop_alarm_tone();alarm_pcm_priority(0);if(spotify_job>0){kill(spotify_job,SIGKILL);while(waitpid(spotify_job,NULL,0)<0&&errno==EINTR){}spotify_job=0;}if(test_tone_job>0)kill(test_tone_job,SIGTERM);if(sync_job>0)kill(sync_job,SIGKILL);if(agenda_job>0)kill(agenda_job,SIGKILL);return 0;
+ if(fd>=0)close(fd);cancel_cast();stop_alarm_tone();alarm_pcm_priority(0);if(spotify_job>0){kill(spotify_job,SIGKILL);while(waitpid(spotify_job,NULL,0)<0&&errno==EINTR){}spotify_job=0;}if(alarm_config_job>0){kill(alarm_config_job,SIGKILL);while(waitpid(alarm_config_job,NULL,0)<0&&errno==EINTR){}alarm_config_job=0;}if(test_tone_job>0)kill(test_tone_job,SIGTERM);if(sync_job>0)kill(sync_job,SIGKILL);if(agenda_job>0)kill(agenda_job,SIGKILL);return 0;
 }
 #ifndef NANO_LIBRARY
 int main(int argc,char**argv){umask(077);setenv("TZ",TZ_WARSAW,1);tzset();signal(SIGPIPE,SIG_IGN);signal(SIGTERM,stop);signal(SIGINT,stop);if(argc==4&&!strcmp(argv[1],"--bench")&&(!strcmp(argv[3],"SD")||!strcmp(argv[3],"eMMC")))return bench_read(argv[2],argv[3]);if(argc!=1){

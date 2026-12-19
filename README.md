@@ -6,6 +6,9 @@ otrzymane wersje zachowano w `history/`.
 
 ## Co zmienia v32.6
 
+- **Nano Home v32.20:** ustawienia budzika są dostępne bezpośrednio na
+  tablecie; panel web nadal zapisuje tę samą konfigurację. Szczegóły i granice
+  walidacji: [NANO-HOME-v32.20.md](docs/NANO-HOME-v32.20.md).
 - **eMMC:** rozdziela adresy liniowe scatter, sektory stockowego Androida i
   surowy USER nowego hosta. Wylicza MBR/SYSTEM ze świeżego EXT_CSD, sprawdza
   oczekiwany MBR/EBR i superblok. Nie próbuje kolejnych stałych offsetów.

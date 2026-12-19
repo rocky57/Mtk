@@ -4,6 +4,7 @@ from pathlib import Path
 from prepare import prepare,names,extra,replace,old,target
 p=Path(__file__).parent
 subprocess.run(['python3',str(p/'home/test-wifi-persist.py')],check=True)
+subprocess.run(['python3',str(p/'home/test-alarm-ui.py')],check=True)
 with tempfile.TemporaryDirectory() as td:
  w=Path(td)
  for f in (p/'fixture').iterdir():
