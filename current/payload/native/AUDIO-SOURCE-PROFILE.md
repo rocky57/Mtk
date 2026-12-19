@@ -9,10 +9,12 @@ stereo, S16_LE. Konfiguracja obejmuje macierz połączeń, osobne kodowania
 częstotliwości DAC i SRC, FIFO, SDM, ABB oraz zasilanie analogowe. Do jej
 wykonania nie potrzeba uruchomionego Androida ani aktywnego zrzutu rejestrów.
 
-Profil ma `PD10_AUDIO_SOURCE_PCM_READY=1`: komplet niezbędnych pól został
-zaimplementowany jako kandydat do próby na PD10. Jednocześnie zachowuje
-status `SOURCE_DERIVED_UNVERIFIED`. Nie jest zrzutem aktywnego odtwarzania
-z PD10, a testy hosta nie potwierdzają słyszalnego dźwięku. Rejestracja PCM
+Profil ma `PD10_AUDIO_SOURCE_PCM_READY=1`: trasa PCM jest zaimplementowana
+jako kandydat do próby na PD10. Jednocześnie zachowuje
+status `SOURCE_DERIVED_UNVERIFIED`. W v32.19 domyślne pola cyfrowe porównano
+z rzeczywistym aktywnym zrzutem Androida z PD10, ale cała sekwencja pozostaje
+kandydatem źródłowym, nie zakwalifikowanym profilem `captured`. Testy hosta
+nie potwierdzają słyszalnego dźwięku. Rejestracja PCM
 oznacza dostępność rzeczywistej ścieżki sterownika do testowania, nie wynik
 próby słuchowej.
 
@@ -33,6 +35,67 @@ tych ustaleń podano poniżej; binarka i deasemblacja nie wchodzą do paczki.
 | Wewnętrzny generator | Przygotowanie `AFE_UL_SRC_1`; włączenie należy do sterownika | `LouderSPKSound` [K] |
 | Wyłączenie analogowe | `pd10_source_poweroff` | Blok power down w `AudDrv_probe` [K] |
 | MT6329 Class D | Istniejąca ścieżka PMIC sterownika, zweryfikowana ponownie względem GPL | [S], [P], [U], [H], [B] |
+
+## v32.19: brakujące domyślne pola PCM potwierdzone na Androidzie
+
+Punktem porównania są `mp3-low/proc_audio.txt` i `mp3-high/proc_audio.txt`
+z otrzymanego archiwum `PD10-stock-root-20261218-010601-gD7w.zip`.
+SHA-256 całego archiwum:
+`0caa790b3dbfb24e4b7f55a959ba8f785a7cb17e2951ddc500cb0769fb824c86`.
+Plik `fixtures/pd10-stock-pcm-20261218.json` zawiera wyłącznie wybrane
+wartości rejestrów i sumy SHA-256 oryginalnych plików pomiarowych dla
+`idle`, `mp3-low`, `mp3-high`, `stopped`. Nie zawiera surowych prywatnych
+logów, binariów ani danych kont.
+
+Tabele sprzed v32.19 przenosiły maskowane zapisy z `LouderSPKSound()`, lecz nie
+odtwarzały wcześniejszej inicjalizacji rejestrów z `AudDrv_probe()`.
+W starym kernelu inicjalizacja ta zeruje pełny `AFE_DL_SRC2_1`, zapisuje
+`AFE_DL_SRC2_2=0x0000ffff`, pełny `AFE_SDM_GAIN_STAGE=0x1e` i
+`AFE_CONN4=0x80000000`. Dopiero później kod odtwarzania ustawia częstotliwość,
+wzmocnienie i włącza SRC2. Są to fakty z przypiętego pliku [K], funkcja
+`AudDrv_probe`, blok `Initialize AFE Register`.
+
+Nasz Linux zachowywał zastane pola poza maskami. W logu tonu widać
+`SRC2=0x8f000003` oraz `SDM_GAIN=0x00007f10`; te wartości nie są pomiarem
+działającego PCM, ale pokazują, że pominięte pola mogą pozostać ustawione.
+Nowa inicjalizacja obejmuje zwykłą ścieżkę PCM. Nie modyfikuje zachowania
+wewnętrznego generatora tonu ani dotychczasowej kolejności zasilania ABB.
+
+| Pole | Aktywny Android | PCM v32.19 | Uzasadnienie |
+|---|---|---|---|
+| `AFE_CONN4[31]` | `1` | `1`; pozostałe bity zachowane | Wspólne potwierdzenie pomiaru i `AudDrv_probe` |
+| `AFE_DL_SRC2_1` | `0x73000603` | `0x83000603`, pełna inicjalizacja | Android ma 44,1 kHz; nasz kontrakt pozostaje 48 kHz; pozostałe pola zgodne |
+| `AFE_DL_SRC2_2` | `0xffffffff` | `0xf000ffff` | Przywrócony dolny halfword z inicjalizacji GPL, dotychczasowe spokojniejsze górne wzmocnienie zachowane |
+| `AFE_SDM_GAIN_STAGE` | `0x0000001e` | `0x00000010`, pełna inicjalizacja | Usunięcie odziedziczonych pól przy zachowaniu udokumentowanego tłumienia −6 dB |
+| `AFE_DAC_CON1` | `0x00080009` | pola `0x0008000a` | Dwa różne kodowania częstotliwości DAC i SRC; nie wolno kopiować `9` dla strumienia 48 kHz |
+
+Dolnemu halfwordowi `SRC2_2` nie przypisujemy niepotwierdzonego znaczenia
+„lewy/prawy kanał”. Używamy potwierdzonej wartości startowej z GPL i z obu
+aktywnych pomiarów. Tabele nadal nie programują adresów DMA, przerwań ani
+bitów startu `AFE_DAC_CON0`; należą one do cyklu ALSA. Pełne zapisy SRC2
+i SDM są journalowane, sprawdzane przez odczyt zwrotny i odtwarzane przy
+wyjściu lub błędzie. Nie nadpisują podczas zakończenia poprzedniego stanu
+wyłącznie stałymi „zerami”.
+
+Nie przenosimy `AFE_CONN3=0x570` tylko dlatego, że występuje w pomiarze:
+ta sama wartość jest obecna już w `idle`, a potwierdzona trasa DL1 do DAC
+używa `CONN1[27]` i `CONN2[17]`. `DL1_BASE=0xc2038000`, bufor 12 KiB oraz
+`IRQ_CNT1=0x600` są parametrami konkretnego strumienia Androida, nie nowymi
+stałymi dla wszystkich wariantów transportu ALSA.
+
+Analogowe `AUDIO_CON*`, NCP i LDO pozostają osobnym obszarem weryfikacji.
+Format `0x404[0x1818]` w `AUDIO_CON4` oznacza rzeczywisty odczyt
+`Ana_Get_Reg` i kopię `Ana_Get_Backup_Memory`, co potwierdza funkcja
+odczytu `/proc/audio` w [K]. Tych dwóch wartości nie wolno zamieniać.
+Migawka aktywnego stanu nie odtwarza kolejności przełączeń zasilania ani
+opóźnień; dlatego v32.19 zachowuje sekwencję analogową GPL i ograniczenia
+wzmocnienia. Nie jest to deklaracja kompletnego dopasowania ABB do Androida.
+
+Test `native/test-audio-source-profile.py` kompiluje produkcyjny nagłówek,
+sprawdza jego wpływ na niezerowy stan wejściowy oraz porównuje pola
+niezależne od częstotliwości z obiema aktywnymi migawkami. Test sterownika
+`native/test-audio-driver.py` wykonuje rzeczywiste funkcje prepare/close
+i sprawdza rollback; wyniki hosta nie zastępują odsłuchu na PD10.
 
 ## Przypięte źródła
 
@@ -116,8 +179,9 @@ do obu bitów połączeń; to ostatnie pozostaje elementem próby na urządzeniu
 Profil PCM celowo używa SDM gain `0x10`, opisanego w nagłówku GPL [R] jako
 domyślne −6 dB, zamiast `0x1e` widocznego w [L]. SRC gain `0xf000` pochodzi
 z jawnie opisanego punktu 0 dBv w [K]. Pole mute speed `SRC2[10:9] = 3`
-pochodzi z `AudDrv_probe` [K]. Łączny zapis SRC2 ma zatem maskę
-`0xf300063b` i wartość `0x83000603`: te trzy elementy są świadomym
+pochodzi z `AudDrv_probe` [K]. Przed v32.19 łączny zapis SRC2 miał maskę
+`0xf300063b` i wartość `0x83000603`; v32.19 zachowuje wartość i odtwarza
+pełną inicjalizację opisaną powyżej. Te trzy elementy są świadomym
 połączeniem niezależnie udokumentowanych pól, a nie odtworzeniem całego
 HAL-a. DMA, IRQ oraz włączenie AFE/DL1 należą do sterownika ALSA i nie są
 częścią tabeli profilu.

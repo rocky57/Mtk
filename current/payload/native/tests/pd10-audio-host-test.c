@@ -26,7 +26,7 @@ static void reset_host(void)
  host_mmio_count=host_pmic_count=host_abb_reads=0;host_i2c_calls=0;host_i2c_fail_at=host_i2c_short_at=0;
  host_i2c_fail_reg=host_i2c_bad_read_reg=-1;host_i2c_bad_read_after=0;
  host_clocks_enabled=host_dma_allocated=host_dma_frees=0;host_dma_addr=0x1800000;
- host_constraint_fail=0;host_fail_stage=HOST_FAIL_NONE;host_control_count=0;
+ host_constraint_fail=host_integer_constraint_fail=0;host_fail_stage=HOST_FAIL_NONE;host_control_count=0;
  host_require_pcm_before_amp=host_afe_enable_seen=host_afe_enable_readback=host_dac0_bit12=false;
  host_afe_enable_ns=0;host_expected_dma_base=host_expected_dma_end=0;
  host_elapsed=host_xruns=0;host_period_callback=NULL;host_irq_syncs=0;host_ns=0;jiffies=0;
@@ -101,6 +101,62 @@ static void test_amp(void)
   assert_speaker_masks();
  }
  puts("PASS: production amplifier order, register allowlist and every I2C failure point during enable");
+}
+static void test_constraint_lifecycle(void)
+{
+ /* Exercise both documented successful integer-constraint returns. Before
+  * v32.19 a fresh runtime returned +1 from open without claiming a->stream;
+  * ALSA accepted open and PREPARE then returned EBADFD before touching AFE. */
+ for(unsigned int already_integer=0;already_integer<2;already_integer++) {
+  struct audio *a=fixture();
+  struct snd_pcm_hw_params p={.bytes=8192};
+  struct snd_pcm_runtime other_runtime=test_runtime;
+  struct snd_pcm_substream other=test_stream;
+  other.runtime=&other_runtime;
+  test_runtime.periods_integer=already_integer;
+  puts(already_integer ? "RUN: ALSA unchanged integer constraint (0)" :
+                        "RUN: ALSA newly applied integer constraint (+1)");
+  /* Match the core's nonnegative-open contract before testing PREPARE. */
+  int rc=ops.open(&test_stream);
+  assert(rc>=0 && test_runtime.periods_integer);
+  assert(ops.hw_params(&test_stream,&p)==0);
+  int prepare_rc=prepare_pcm_checked();
+  printf("PCM lifecycle: open=%d prepare=%d owner_bound=%u\n",
+         rc,prepare_rc,a->stream==&test_stream);
+  assert(prepare_rc==0);
+  assert(rc==0 && a->stream==&test_stream && a->prepared_stream==&test_stream);
+  assert(ops.open(&other)==-EBUSY && a->stream==&test_stream);
+  assert(ops.trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
+  assert(ops.trigger(&test_stream,SNDRV_PCM_TRIGGER_STOP)==0);
+  assert(ops.sync_stop(&test_stream)==0 && !a->amp_on);
+  assert(ops.hw_free(&test_stream)==0 && !test_runtime.dma_area);
+  assert(a->stream==&test_stream && !a->prepared_stream && !a->running_stream);
+  /* Reconfiguration/failure and retry do not relinquish the open owner. */
+  p.bytes=4097;
+  assert(ops.hw_params(&test_stream,&p)==-EINVAL && !test_runtime.dma_area);
+  assert(ops.hw_free(&test_stream)==0 && a->stream==&test_stream);
+  p.bytes=8192;
+  assert(ops.hw_params(&test_stream,&p)==0 && prepare_pcm_checked()==0);
+  assert(ops.sync_stop(&test_stream)==0);
+  assert(ops.hw_free(&test_stream)==0 && ops.close(&test_stream)==0);
+  assert(!a->stream && !a->prepared_stream && !a->running_stream);
+  assert(!a->amp_on && !a->poll.pending);
+  /* A fresh ALSA open gets a new runtime and must acquire ownership again. */
+  test_runtime.periods_integer=false;
+  assert(ops.open(&test_stream)==0 && a->stream==&test_stream);
+  assert(ops.hw_params(&test_stream,&p)==0 && prepare_pcm_checked()==0);
+  assert(ops.sync_stop(&test_stream)==0 && ops.hw_free(&test_stream)==0);
+  assert(ops.close(&test_stream)==0 && !a->stream);
+ }
+ struct audio *a=fixture();
+ size_t writes=host_mmio_count;int calls=host_i2c_calls;
+ host_integer_constraint_fail=-EINVAL;
+ assert(ops.open(&test_stream)==-EINVAL && !a->stream && !test_runtime.periods_integer);
+ assert(host_mmio_count==writes && host_i2c_calls==calls);
+ host_integer_constraint_fail=0;
+ assert(ops.open(&test_stream)==0 && a->stream==&test_stream);
+ assert(ops.close(&test_stream)==0 && !a->stream);
+ puts("PASS: ALSA +1/0 constraint success claims PCM, negative errors preserve ownership, lifecycle/retry/reopen");
 }
 static void test_pcm_parameters(void)
 {
@@ -510,11 +566,13 @@ static void assert_source_pcm_route(void)
  assert((host_afe[DAC1/4]&0x0018000f)==0x0008000a); /* master, 48k, stereo */
  assert(host_afe[0x024/4]&BIT(27));
  assert(host_afe[0x028/4]&BIT(17));
- assert((host_afe[0x108/4]&0xf300063b)==0x83000603); /* distinct SRC rate, upsample, gain, unmute */
+ assert(host_afe[0x030/4]&BIT(31));
+ assert(host_afe[0x108/4]==0x83000603); /* complete 48k SRC setup, no inherited boot bits */
+ assert(host_afe[0x10c/4]==0xf000ffff); /* conservative gain plus initialized low half */
  /* Reserved AFE+0x100 must not be written. ABB FIFO is separate. */
  assert((host_abb[0x100/4]&0x8020)==0x8020);
  assert(!(host_afe[TOP_CONTROL/4]&TONE_ENABLE));
- assert((host_afe[0x168/4]&0xffff00ff)==0x10);
+ assert(host_afe[0x168/4]==0x10); /* conservative gain, stale bits 15:8 cleared */
 }
 static size_t first_mmio_value(void *addr,u32 mask,u32 value)
 {
@@ -567,6 +625,49 @@ static void test_pd10_live_variants(void)
   assert(pcm_hw_free(&test_stream)==0 && pcm_close(&test_stream)==0);
  }
  puts("PASS: physical PD10 extra DAC0 bit12, reserved SRC1, isolated B/C/D PCM routes and shared ownership");
+}
+static void test_stock_pcm_initialization(void)
+{
+ const u32 incoming_src2=0x0f000000,incoming_gain=0x12340000;
+ const u32 incoming_sdm=0x00007f00,incoming_conn4=0x005500aa;
+ const u16 failing_regs[]={0x030,0x168,0x10c,0x108};
+ const u32 failing_masks[]={BIT(31),0x00007f00,0x0000ffff,0x0c000000};
+ /* First execute a complete stream; then fail each new field's readback.
+  * The initial SRC2/SDM bits reproduce the stale state in the PD10 logs. */
+ for(size_t n=0;n<=ARRAY_SIZE(failing_regs);n++) {
+  struct audio *a=fixture();
+  struct snd_pcm_hw_params p={.bytes=8192};
+  host_afe[0x108/4]=incoming_src2;host_afe[0x10c/4]=incoming_gain;
+  host_afe[0x168/4]=incoming_sdm;host_afe[0x030/4]=incoming_conn4;
+  for(size_t i=0;i<ARRAY_SIZE(host_abb);i++)host_abb[i]=0x12340000U|(u32)i;
+  u32 old_abb[ARRAY_SIZE(host_abb)];
+  memcpy(old_abb,host_abb,sizeof(old_abb));
+  assert(pcm_open(&test_stream)==0 && pcm_hw_params(&test_stream,&p)==0);
+  if(n) {
+   host_bad_mmio=&host_afe[failing_regs[n-1]/4];host_bad_mmio_mask=failing_masks[n-1];
+   assert(prepare_pcm_checked()==-EIO);
+   assert(a->failure.reg==failing_regs[n-1] && !strcmp(a->failure.operation,"profile-readback"));
+   assert(!a->amp_on && !a->running_stream && !a->saved && !a->undo_count && !a->fault);
+  } else {
+   assert(prepare_pcm_checked()==0);assert_source_pcm_route();
+   assert(host_afe[0x030/4]==(incoming_conn4|BIT(31)));
+   assert(a->undo_count<MAX_PROFILE_STEPS);
+   assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
+   assert(a->active.src2==0x83000603 && a->active.src2_gain==0xf000ffff);
+   assert(a->active.sdm_gain==0x10 && a->active.conn4==(incoming_conn4|BIT(31)));
+   /* A separate user of another CONN4 field must survive masked undo. */
+   host_afe[0x030/4]^=BIT(5);
+   assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_STOP)==0);
+   assert(pcm_sync_stop(&test_stream)==0);
+  }
+  assert(pcm_hw_free(&test_stream)==0 && pcm_close(&test_stream)==0);
+  assert(!a->fault && !a->amp_on && !a->undo_count && !a->saved);
+  assert(host_afe[0x108/4]==incoming_src2 && host_afe[0x10c/4]==incoming_gain);
+  assert(host_afe[0x168/4]==incoming_sdm);
+  assert(host_afe[0x030/4]==(n?incoming_conn4:(incoming_conn4^BIT(5))));
+  assert(!memcmp(old_abb,host_abb,sizeof(old_abb)));
+ }
+ puts("PASS: stock-informed PCM clears dirty SRC2/SDM, initializes gain/CONN4, journals full rollback and rejects each failed field");
 }
 static void test_source_pcm(void)
 {
@@ -860,12 +961,15 @@ static void test_transport(void)
 int main(void)
 {
  setvbuf(stdout,NULL,_IONBF,0);
+#if !PD10_AUDIO_PROFILE_SOURCE || PD10_AUDIO_SOURCE_PCM_READY
+ test_constraint_lifecycle();
+#endif
  test_pmic();test_amp();test_gain();test_step_executor();
  test_diagnostics();
 #if PD10_AUDIO_PROFILE_SOURCE
  test_source_tone();
 #if PD10_AUDIO_SOURCE_PCM_READY
- test_source_pcm();test_pd10_live_variants();test_transport();
+ test_source_pcm();test_stock_pcm_initialization();test_pd10_live_variants();test_transport();
 #endif
 #endif
 #if !PD10_AUDIO_PROFILE_SOURCE || PD10_AUDIO_SOURCE_PCM_READY
