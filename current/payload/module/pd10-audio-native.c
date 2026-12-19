@@ -986,7 +986,13 @@ static int pcm_open(struct snd_pcm_substream *s)
                                  SNDRV_PCM_HW_PARAM_PERIOD_BYTES, 32);
  if (rc) goto out;
  rc = snd_pcm_hw_constraint_integer(s->runtime, SNDRV_PCM_HW_PARAM_PERIODS);
- if (!rc) WRITE_ONCE(a->stream, s);
+ /* ALSA returns +1 when this constraint changes, 0 when unchanged, and
+  * a negative errno on failure. Both nonnegative results are success.
+  * Leaving stream NULL on +1 makes the core accept open(), then the
+  * ownership check in prepare() rejects the same stream with EBADFD. */
+ if (rc < 0) goto out;
+ WRITE_ONCE(a->stream, s);
+ rc = 0;
 out:
  mutex_unlock(&a->path_lock);
  return rc;
