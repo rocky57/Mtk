@@ -1,0 +1,10 @@
+
+(HW Timer) GPT Status :
+=========================================
+0 = disable, 1 = enable
+GPT1 : 1
+GPT2 : 1
+GPT3 : 0
+GPT4 : 0
+GPT5 : 1
+GPT6 : 0

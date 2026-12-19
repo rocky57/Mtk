@@ -1,0 +1,83 @@
+********** Clock Infomation Dump *********
+
+***** PERI_PDN0 *****
+clock[  2](0, 2): PERI0_PWM1 is on, count = 0
+clock[  3](0, 3): PERI0_PWM2 is on, count = 1
+clock[  4](0, 4): PERI0_PWM3 is on, count = 0
+clock[  5](0, 5): PERI0_PWM456 is on, count = 0
+clock[  6](0, 6): PERI0_PWM7 is on, count = 0
+clock[  9](0, 9): PERI0_USB1 is on, count = 1
+clock[ 11](0,11): PERI0_CCIF is on, count = 0
+clock[ 12](0,12): PERI0_APDMA is on, count = 1
+clock[ 13](0,13): PERI0_APXGPT is on, count = 0
+clock[ 15](0,15): PERI0_MSDC0 is on, count = 1
+clock[ 22](0,22): PERI0_ACCDET is on, count = 1
+clock[ 26](0,26): PERI0_UART2 is on, count = 1
+clock[ 27](0,27): PERI0_UART3 is on, count = 0
+clock[ 28](0,28): PERI0_I2C0 is on, count = 1
+clock[ 31](0,31): PERI0_AUXADC is on, count = 1
+
+***** PERI_PDN1 *****
+
+***** MM1_PDN0  *****
+clock[ 64](2, 0): MM10_VBUF is on, count = 0
+clock[ 65](2, 1): MM10_VDEC is on, count = 0
+clock[ 66](2, 2): MM10_VENC is on, count = 0
+clock[ 67](2, 3): MM10_SMI_LARB2_ACP_BUS is on, count = 0
+clock[ 68](2, 4): MM10_SMI_LARB2_260MHZ is on, count = 0
+clock[ 69](2, 5): MM10_SMI_LARB2_EMI is on, count = 0
+clock[ 70](2, 6): MM10_SMI_LARB2_ACP_BUS_EMI is on, count = 0
+clock[ 71](2, 7): MM10_SMI_LARB1_EMI is on, count = 0
+clock[ 72](2, 8): MM10_SMI_LARB0_EMI is on, count = 0
+
+***** MM1_PDN1  *****
+clock[ 96](3, 0): MM11_VRZ1 is on, count = 0
+clock[ 97](3, 1): MM11_CSI2 is on, count = 0
+clock[ 98](3, 2): MM11_FD is on, count = 0
+clock[ 99](3, 3): MM11_RESZ_LB is on, count = 0
+clock[100](3, 4): MM11_TV_ROT is on, count = 0
+clock[101](3, 5): MM11_LCD is on, count = 0
+clock[102](3, 6): MM11_RGB_ROT2 is on, count = 0
+clock[103](3, 7): MM11_PRZ1 is on, count = 0
+clock[104](3, 8): MM11_R_DMA1 is on, count = 0
+clock[105](3, 9): MM11_VDO_ROT1 is on, count = 0
+clock[106](3,10): MM11_RGB_ROT1 is on, count = 0
+clock[107](3,11): MM11_VRZ is on, count = 0
+clock[108](3,12): MM11_RGB_ROT0 is on, count = 0
+clock[109](3,13): MM11_PRZ0_MOUT is on, count = 0
+clock[110](3,14): MM11_PRZ0 is on, count = 0
+clock[111](3,15): MM11_VDO_ROT0 is on, count = 0
+clock[112](3,16): MM11_MOUT is on, count = 0
+clock[113](3,17): MM11_OVL_DMA_MIMO is on, count = 0
+clock[114](3,18): MM11_OVL_DMA_BPS is on, count = 0
+clock[115](3,19): MM11_OVL_DMA is on, count = 0
+clock[116](3,20): MM11_IPP_MOUT is on, count = 0
+clock[117](3,21): MM11_IPP is on, count = 0
+clock[118](3,22): MM11_EIS is on, count = 0
+clock[119](3,23): MM11_CRZ is on, count = 0
+clock[120](3,24): MM11_JPEG_DMA is on, count = 0
+clock[121](3,25): MM11_BRZ_MOUT is on, count = 0
+clock[122](3,26): MM11_BRZ is on, count = 0
+clock[123](3,27): MM11_JPEG_DEC is on, count = 0
+clock[124](3,28): MM11_JPEG_ENC is on, count = 0
+clock[125](3,29): MM11_R_DMA0_MOUT is on, count = 0
+clock[126](3,30): MM11_R_DMA0 is on, count = 0
+clock[127](3,31): MM11_CAM is on, count = 0
+
+***** MM1_PDN2  *****
+clock[128](4, 0): MM12_SCAM is on, count = 0
+clock[129](4, 1): MM12_SPI is on, count = 0
+clock[130](4, 2): MM12_TVC is on, count = 0
+clock[131](4, 3): MM12_TVE is on, count = 0
+clock[132](4, 4): MM12_DPI is on, count = 0
+clock[133](4, 5): MM12_DSI is on, count = 0
+clock[134](4, 6): MM12_SMI_LARB2 is on, count = 0
+clock[135](4, 7): MM12_SMI_LARB1 is on, count = 0
+clock[136](4, 8): MM12_SMI_LARB0_LCD_EMI is on, count = 0
+
+***** MM2_PDN   *****
+
+***** AUDIO_PDN *****
+clock[194](6, 2): AUDIO_AFE is on, count = 0
+clock[197](6, 5): AUDIO_ADC is on, count = 0
+clock[198](6, 6): AUDIO_I2S is on, count = 0

@@ -1,0 +1,17 @@
+
+[SYSRAM Layout]
+u4AllocatedTbl = 0x00008008
+=========================================
+
+ [Mem Pool 0] (u4IndexTbl, u4UserCount)=(FFFFFFFE, 0)
+[Locked Time/jiffies] [Owner   Offset   Size  Index pCurrent pPrevious pNext]  [pid tgid] [Proc Name / Owner Name]
+------------ -------- -1	0x00000 0x18000  0    c064fcdc   (null)	  (null)
+
+ [Mem Pool 1] (u4IndexTbl, u4UserCount)=(FFFFFFFC, 1)
+[Locked Time/jiffies] [Owner   Offset   Size  Index pCurrent pPrevious pNext]  [pid tgid] [Proc Name / Owner Name]
+  475.000000 0000445C 15	0x00000 0x000B8  0    c06502dc   (null)	c06502f4  102  102  "mediaserver" / "EIS"
+------------ -------- -1	0x000B8 0x07F48  1    c06502f4 c06502dc	  (null)
+
+ [Mem Pool 2] (u4IndexTbl, u4UserCount)=(FFFFFFFE, 0)
+[Locked Time/jiffies] [Owner   Offset   Size  Index pCurrent pPrevious pNext]  [pid tgid] [Proc Name / Owner Name]
+------------ -------- -1	0x00000 0x18000  0    c06508dc   (null)	  (null)

@@ -1,0 +1,234 @@
+AUDIO_TOP_CON0  = 0x10004
+AFE_DAC_CON0    = 0x0
+AFE_DAC_CON1    = 0x80009
+AFE_I2S_IN_CON  = 0x0
+AFE_FOC_CON     = 0x5a00
+AFE_DAIBT_CON   = 0x0
+AFE_CONN0       = 0x0
+AFE_CONN1       = 0x8000000
+AFE_CONN2       = 0x20000
+AFE_CONN3       = 0x570
+AFE_CONN4       = 0x80000000
+AFE_I2S_OUT_CON = 0x0
+AFE_DL1_BASE    = 0xc2038000
+AFE_DL1_CUR     = 0xc203afe0
+AFE_DL1_END     = 0xc203afff
+AFE_DL2_BASE    = 0x0
+AFE_DL2_CUR     = 0x0
+AFE_DL2_END     = 0x0
+AFE_I2S_BASE    = 0x0
+AFE_I2S_CUR     = 0x0
+AFE_I2S_END     = 0x0
+AFE_AWB_BASE    = 0x0
+AFE_AWB_CUR     = 0x0
+AFE_AWB_END     = 0x0
+AFE_VUL_CUR     = 0x180
+AFE_DAI_CUR     = 0x300
+AFE_IRQ_CON     = 0x90
+AFE_IR_STATUS   = 0xd80d800
+AFE_IR_CLR      = 0x0
+AFE_IRQ_CNT1    = 0x600
+AFE_IRQ_CNT2    = 0x0
+AFE_IRQ_MON     = 0x0
+AFE_MODEM_IRQ_CON   = 0x0
+AFE_MODEM_IR_STATUS = 0x0
+AFE_MODEM_IR_CLR    = 0x0
+AFE_MODEM_IRQ_CNT1  = 0x0
+AFE_MODEM_IRQ_CNT2  = 0x0
+AFE_DL_SDM_CON0 = 0x8800000
+AFE_DL_SRC2_1   = 0x73000602
+AFE_DL_SRC2_2   = 0xffffffff
+AFE_DL_SRC1_1   = 0x0
+AFE_UL_AGC0 = 0x2a862a86
+AFE_UL_AGC5     = 0x0
+AFE_UL_AGC13    = 0x0
+AFE_SIDETONE_CON0 = 0x2000000
+AFE_SIDETONE_CON1 = 0x9541
+AFE_UL_SRC_0    = 0x400
+AFE_UL_SRC_1    = 0x0
+AFE_SDM_GAIN_STAGE  = 0x1e
+Afe_Mem_Pwr_on   = 0
+I2S_Pwr_on       = 0
+Aud_AFE_Clk_cntr = 0
+Aud_ADC_Clk_cntr = 0
+Aud_I2S_Clk_cntr = 0
+Aud_ANA_Clk_cntr = 1
+WR_PATH2   = 0xffff[0xffff]
+AUDIO_CON0 = 0x203[0x203]
+AUDIO_CON1 = 0xe[0xe]
+AUDIO_CON2 = 0xe[0xe]
+AUDIO_CON3 = 0x2[0x2]
+AUDIO_CON4 = 0x404[0x1818]
+AUDIO_CON5 = 0x0[0x0]
+AUDIO_CON6 = 0xa33[0xa33]
+AUDIO_CON7 = 0x3f[0x3f]
+AUDIO_CON8 = 0x0[0x0]
+AUDIO_CON9 = 0x58[0x58]
+AUDIO_CON10 = 0x1a1[0x1a1]
+AUDIO_CON11 = 0x1616[0x3f3f]
+AUDIO_CON12 = 0xe0e[0x3f3f]
+AUDIO_CON13 = 0x3000[0x3f]
+AUDIO_CON14 = 0x0[0x0]
+AUDIO_CON15 = 0x0[0x0]
+AUDIO_CON16 = 0x0[0x0]
+AUDIO_CON17 = 0x8[0x8]
+AUDIO_CON20 = 0x0[0x0]
+AUDIO_CON21 = 0x100[0x0]
+AUDIO_CON22 = 0x200[0x0]
+AUDIO_CON23 = 0x4400[0x0]
+AUDIO_CON24 = 0x0[0x0]
+AUDIO_CON25 = 0x0[0x0]
+AUDIO_CON26 = 0x0[0x0]
+AUDIO_CON27 = 0x0[0x0]
+AUDIO_CON28 = 0x0[0x0]
+AUDIO_CON29 = 0x1154[0x1150]
+AUDIO_CON30 = 0x154[0x150]
+AUDIO_CON31 = 0x0[0x4000]
+AUDIO_CON32 = 0x1f1f[0x1f1f]
+AUDIO_CON33 = 0x0[0x0]
+AUDIO_CON34 = 0x0[0x0]
+AUDIO_NCP0 = 0x2b[0x2b]
+AUDIO_NCP1 = 0x800[0x800]
+AUDIO_LDO0 = 0x1030[0x1030]
+AUDIO_LDO1 = 0x3000[0x3000]
+AUDIO_LDO2 = 0x0[0x0]
+AUDIO_LDO3 = 0x0[0x0]
+AUDIO_GLB0 = 0x3d30[0x3d30]
+AUDIO_GLB1 = 0x0[0x0]
+AUDIO_GLB2 = 0x0[0x0]
+AUDIO_REG0 = 0x0[0x0]
+AUDIO_REG1 = 0x0[0x0]
+WR_PATH0 = 0xffe0[0xffe0]
+Speech_on  = 0
+BGS_on     = 0
+Record_on  = 0
+TTY_on     = 0
+VT_on      = 0
+Audio_on   = 0
+Clients:
+  pid: 102
+  pid: 235
+  pid: 401
+Global session refs:
+ session pid cnt
+       2 401   1
+       3 235   1
+       4 1282   2
+Hardware status: 0
+
+Output thread 0x1a379d0 internals
+last write occurred (msecs): 77235
+total writes: 413
+delayed writes: 0
+blocked in write: 0
+suspend count: 0
+mix buffer : 0x1a37bd8
+standby: 1
+Sample rate: 44100
+Frame count: 3072
+Channel Count: 2
+Channel Mask: 0x00000003
+Format: 1
+Frame size: 4
+
+Pending setParameters commands: 
+ Index Command
+
+Pending config events: 
+ Index event param
+
+AudioMixer tracks: 00000007
+Output thread 0x1a379d0 tracks
+   Name  Clien Typ Fmt Chn mask   Session Buf  S M F SRate LeftV RighV  Serv       User       Main buf   Aux Buf
+   00000 00401 001 001 0x00000001 00002   0000 0 0 164 44100 04096 04096  0x00000000 0x00000000 0x01a37bd8 0x00000000
+   00001 00235 001 001 0x00000001 00003   3072 2 0 0 44100 00000 00000  0x00000000 0x00000000 0x01a37bd8 0x00000000
+   00002 00102 003 001 0x00000003 00004   3072 6 0 2 44100 04096 04096  0x0004bc00 0x0004e000 0x01a37bd8 0x00000000
+Output thread 0x1a379d0 active tracks
+   Name  Clien Typ Fmt Chn mask   Session Buf  S M F SRate LeftV RighV  Serv       User       Main buf   Aux Buf
+
+- 0 Effect Chains:
+AudioHardwareBase::dumpState
+	mMode: 0
+AudioYusuHardware::dumpInternals
+	mFd: 9 mMicMute: false
+AudioYusuStreamOut::dump
+	sample rate: 44100
+	buffer size: 12288
+	channel count: 3
+	format: 1
+	mAudioHardware: 0x1a1b050
+	mFd: 9
+AudioHardwareBase::dumpState
+	mMode: 0
+PolicyManager Interface: 0x1a25f18
+Command Thread: 0x1a25dc0
+Tones Thread: 0x1a25c90
+AudioCommandThread 0x1a25dc0 Dump
+- Commands:
+   Command Time        Wait pParam
+  Last Command
+   02      000363.227  1    0x1a4aa98
+AudioCommandThread 0x1a25c90 Dump
+- Commands:
+   Command Time        Wait pParam
+  Last Command
+   -1      000000.000  0    0x0
+
+AudioPolicyManager Dump: 0x1a25fa0
+ Hardware Output: 1
+ A2DP Output: 0
+ Duplicated Output: 0
+ A2DP device address: 
+ SCO device address: 
+ Output devices: 00000003
+ Input devices: 00040000
+ Phone state: 0
+ Ringer mode: 0
+ Force use for communications 0
+ Force use for media 0
+ Force use for record 0
+ Force use for dock 0
+
+Outputs dump:
+- Output 1 dump:
+ Sampling rate: 44100
+ Format: 1
+ Channels: 00000003
+ Latency: 69
+ Flags 00000000
+ Devices 00000002
+ Stream volume refCount muteCount
+ 00     0.119     00       00
+ 01     1.000     00       00
+ 02     0.211     00       00
+ 03     0.794     00       00
+ 04     0.084     00       00
+ 05     0.084     00       00
+ 06     -1.000     00       00
+ 07     1.000     00       00
+ 08     0.141     00       00
+ 09     1.000     00       00
+ 10     0.106     00       00
+ 11     0.071     00       00
+ 12     0.250     00       00
+
+Inputs dump:
+
+Streams dump:
+ Stream  Index Min  Index Max  Index Cur  Can be muted
+ 00      00         06         04         1
+ 01      00         07         07         1
+ 02      00         07         04         1
+ 03      00         13         13         1
+ 04      00         07         04         1
+ 05      00         07         04         1
+ 06      00         15         07         1
+ 07      00         07         07         1
+ 08      00         15         10         1
+ 09      00         15         15         1
+ 10      00         13         04         1
+ 11      00         13         04         1
+ 12      00         01         01         1
+
+Total Effects CPU: 0.000000 MIPS, Total Effects memory: 0 KB
+Registered effects:

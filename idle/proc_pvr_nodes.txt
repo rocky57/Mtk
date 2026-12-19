@@ -1,0 +1,4 @@
+Registered nodes
+Addr     Type     Class    Index Ref pvDev     Size Res
+dcb3b660 ?9       display     1   1  dcb53de0   56    (null)
+ddd054e0 ?7       3D          0   1  ddd5c000    0  dcb407a0

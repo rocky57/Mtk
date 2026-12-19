@@ -1,0 +1,1 @@
+battery,charger,pmic,mt6329,power_supply,usb,vbus,cpufreq,governor,wakelock,CHARGER,BATTERY

@@ -1,0 +1,111 @@
+Visible layers (count = 5)
++ Layer 0x3288a0 (com.android.phasebeam.PhaseBeamWallpaper)
+      z=    21005, pos=(0,0), size=( 600, 976), isOpaque=1, needsDithering=0, invalidate=0, alpha=0xff, flags=0x00000001, tr=[1.00, 0.00][0.00, 1.00]
+      client=0x328800, identity=3
+      format=11, activeBuffer=[ 600x 976: 608,1FF], transform-hint=0x07, queued-frames=0
+            mBufferCount=2, mSynchronousMode=1, default-size=[600x976], mPixelFormat=511, mTexName=0xa2d67443
+            current: {crop=[0,0,0,0], transform=0x00, current=0}
+            next   : {crop=[0,0,0,0], transform=0x00, FIFO(0)={}}
+            >[00] state=QUEUED  , crop=[0,0,0,0], transform=0x00, timestamp=331606560176, 0x32be58 [ 600x 976: 608,1FF]
+             [01] state=DEQUEUED, crop=[0,0,0,0], transform=0x00, timestamp=331538503484, 0x32bf60 [ 600x 976: 608,1FF]
+  Region transparentRegion (this=0x328a40, count=1)
+    [  0,   0,   0,   0]
+  Region transparentRegionScreen (this=0x3288d4, count=1)
+    [  0,   0,   0,   0]
+  Region visibleRegionScreen (this=0x3288b0, count=1)
+    [  0,   0,   0,   0]
++ Layer 0x326718 (com.google.android.music/com.android.music.activitymanagement.TopLevelActivity)
+      z=    21015, pos=(0,0), size=( 600, 976), isOpaque=0, needsDithering=0, invalidate=0, alpha=0xff, flags=0x00000000, tr=[1.00, 0.00][0.00, 1.00]
+      client=0x327f10, identity=23
+      format= 1, activeBuffer=[ 600x 976: 608,  5], transform-hint=0x07, queued-frames=0
+            mBufferCount=2, mSynchronousMode=1, default-size=[600x976], mPixelFormat=5, mTexName=0xfe8571c5
+            current: {crop=[0,0,0,0], transform=0x00, current=1}
+            next   : {crop=[0,0,0,0], transform=0x00, FIFO(0)={}}
+             [00] state=DEQUEUED, crop=[0,0,0,0], transform=0x00, timestamp=379434956255, 0x322e10 [ 600x 976: 608,  5]
+            >[01] state=QUEUED  , crop=[0,0,0,0], transform=0x00, timestamp=379947222178, 0x32f1c0 [ 600x 976: 608,  5]
+  Region transparentRegion (this=0x3268b8, count=1)
+    [  0,   0,   0,   0]
+  Region transparentRegionScreen (this=0x32674c, count=1)
+    [  0,   0,   0,   0]
+  Region visibleRegionScreen (this=0x326728, count=1)
+    [  0,   0, 976, 600]
++ LayerDim 0x322590 (DimAnimator)
+      z=    21019, pos=(0,0), size=( 600, 976), isOpaque=0, needsDithering=0, invalidate=0, alpha=0x00, flags=0x00000000, tr=[1.00, 0.00][0.00, 1.00]
+      client=0x326f58, identity=17
+  Region transparentRegion (this=0x322730, count=1)
+    [  0,   0,   0,   0]
+  Region transparentRegionScreen (this=0x3225c4, count=1)
+    [  0,   0,   0,   0]
+  Region visibleRegionScreen (this=0x3225a0, count=1)
+    [  0,   0,   0,   0]
++ LayerDim 0x3279f8 (DimSurface)
+      z=    22014, pos=(0,0), size=( 600,1024), isOpaque=0, needsDithering=0, invalidate=0, alpha=0xff, flags=0x00000001, tr=[1.00, 0.00][0.00, 1.00]
+      client=0x326f58, identity=14
+  Region transparentRegion (this=0x327b98, count=1)
+    [  0,   0,   0,   0]
+  Region transparentRegionScreen (this=0x327a2c, count=1)
+    [  0,   0,   0,   0]
+  Region visibleRegionScreen (this=0x327a08, count=1)
+    [  0,   0,   0,   0]
++ Layer 0x32a9e0 (StatusBar)
+      z=   141000, pos=(0,976), size=( 600,  48), isOpaque=1, needsDithering=0, invalidate=0, alpha=0xff, flags=0x00000000, tr=[1.00, 0.00][0.00, 1.00]
+      client=0x3287a0, identity=4
+      format= 4, activeBuffer=[ 600x  48: 608,  4], transform-hint=0x07, queued-frames=0
+            mBufferCount=2, mSynchronousMode=1, default-size=[600x48], mPixelFormat=4, mTexName=0xcc4dc92e
+            current: {crop=[0,0,-1,-1], transform=0x00, current=0}
+            next   : {crop=[0,0,-1,-1], transform=0x00, FIFO(0)={}}
+            >[00] state=QUEUED  , crop=[0,0,-1,-1], transform=0x00, timestamp=356648057485, 0x32c768 [ 600x  48: 608,  4]
+             [01] state=FREE    , crop=[0,0,-1,-1], transform=0x00, timestamp=328228282099, 0x32e1a8 [ 600x  48: 608,  4]
+  Region transparentRegion (this=0x32ab80, count=1)
+    [  0,   0,   0,   0]
+  Region transparentRegionScreen (this=0x32aa14, count=1)
+    [  0,   0,   0,   0]
+  Region visibleRegionScreen (this=0x32a9f0, count=1)
+    [976,   0, 1024, 600]
+Purgatory state (0 entries)
+SurfaceFlinger global state:
+GLES: Imagination Technologies, PowerVR SGX 531, OpenGL ES-CM 1.1
+EGL : 1.4 build 1.8@789263
+EXTS: GL_OES_byte_coordinates GL_OES_fixed_point GL_OES_single_precision GL_OES_matrix_get GL_OES_read_format GL_OES_compressed_paletted_texture GL_OES_point_sprite GL_OES_point_size_array GL_OES_matrix_palette GL_OES_draw_texture GL_OES_query_matrix GL_OES_texture_env_crossbar GL_OES_texture_mirrored_repeat GL_OES_texture_cube_map GL_OES_blend_subtract GL_OES_blend_func_separate GL_OES_blend_equation_separate GL_OES_stencil_wrap GL_OES_extended_matrix_palette GL_OES_framebuffer_object GL_OES_rgb8_rgba8 GL_OES_depth24 GL_OES_stencil8 GL_OES_compressed_ETC1_RGB8_texture GL_OES_mapbuffer GL_OES_EGL_image GL_OES_EGL_image_external GL_EXT_multi_draw_arrays GL_OES_required_internalformat GL_IMG_read_format GL_IMG_texture_compression_pvrtc GL_IMG_texture_format_BGRA8888 GL_EXT_texture_format_BGRA8888 GL_OES_egl_sync GL_IMG_vertex_array_object
+  Region WormholeRegion (this=0x30b934, count=1)
+    [  0,   0, 976, 600]
+  orientation=0, canDraw=1
+  last eglSwapBuffers() time: 16472.616000 us
+  last transaction time     : 270.000000 us
+  refresh-rate              : 59.639999 fps
+  x-dpi                     : 160.000000
+  y-dpi                     : 160.000000
+  h/w composer present and enabled
+Hardware Composer state:
+  numHwLayers=2, flags=00000000
+   type   |  handle  |   hints  |   flags  | tr | blend |  format  |       source crop         |           frame           name 
+----------+----------+----------+----------+----+-------+----------+---------------------------+--------------------------------
+       FB | 0032f1c0 | 00000000 | 00000000 | 07 | 00105 | 00000005 | [    0,    0,  600,  976] | [    0,    0,  976,  600] com.google.android.music/com.android.music.activitymanagement.TopLevelActivity
+       FB | 0032c768 | 00000000 | 00000000 | 07 | 00100 | 00000004 | [    0,    0,  600,   48] | [  976,    0, 1024,  600] StatusBar
+Allocated buffers:
+  0x322e10: 2318.00 KiB |  600 ( 608) x  976 |        5 | 0x00000b00
+  0x32be58: unknown     |  600 ( 608) x  976 |      1FF | 0x00000b00
+  0x32bf60: unknown     |  600 ( 608) x  976 |      1FF | 0x00000b00
+  0x32c768:   57.00 KiB |  600 ( 608) x   48 |        4 | 0x00000933
+  0x32e1a8:   57.00 KiB |  600 ( 608) x   48 |        4 | 0x00000933
+  0x32f1c0: 2318.00 KiB |  600 ( 608) x  976 |        5 | 0x00000b00
+Total allocated (estimate): 4750.00 KB
+IMG Graphics HAL state:
+  Dumping all active sync objects..
+    ID=46, 0xP...FHWR=0x00000b00, WOP/WOC=0x8e/0x8e, ROP/ROC=0x9d/0x9d, ROP2/ROC2=0x0/0x0, WOC DevVA=0x0d805144, ROC DevVA=0x0d80514c, ROC2 DevVA=0x0d805154
+    ID=45, 0xP...FHWR=0x00000b00, WOP/WOC=0x8e/0x8e, ROP/ROC=0xab/0xab, ROP2/ROC2=0x0/0x0, WOC DevVA=0x0d8052c4, ROC DevVA=0x0d8052cc, ROC2 DevVA=0x0d8052d4
+    ID=18, 0xP...FHWR=0x00000933, WOP/WOC=0x0/0x0, ROP/ROC=0x94/0x94, ROP2/ROC2=0x0/0x0, WOC DevVA=0x0d800f84, ROC DevVA=0x0d800f8c, ROC2 DevVA=0x0d800f94
+    ID=15, 0xP...FHWR=0x00000933, WOP/WOC=0x0/0x0, ROP/ROC=0x11a/0x11a, ROP2/ROC2=0x0/0x0, WOC DevVA=0x0d800704, ROC DevVA=0x0d80070c, ROC2 DevVA=0x0d800714
+    ID=12, 0xP...FHWR=0x00000b00, WOP/WOC=0x7d/0x7d, ROP/ROC=0xc5/0xc5, ROP2/ROC2=0x0/0x0, WOC DevVA=0x0d8006e4, ROC DevVA=0x0d8006ec, ROC2 DevVA=0x0d8006f4
+    ID=11, 0xP...FHWR=0x00000b00, WOP/WOC=0x7e/0x7e, ROP/ROC=0xc4/0xc4, ROP2/ROC2=0x0/0x0, WOC DevVA=0x0d800904, ROC DevVA=0x0d80090c, ROC2 DevVA=0x0d800914
+    ID=2, 0xP...FHWR=0x00001000, WOP/WOC=0x39e/0x39e, ROP/ROC=0x0/0x0, ROP2/ROC2=0x73c/0x73c, WOC DevVA=0x0d800044, ROC DevVA=0x0d80004c, ROC2 DevVA=0x0d800054
+    ID=1, 0xP...FHWR=0x00001000, WOP/WOC=0x39e/0x39e, ROP/ROC=0x0/0x0, ROP2/ROC2=0x73b/0x73b, WOC DevVA=0x0d800024, ROC DevVA=0x0d80002c, ROC2 DevVA=0x0d800034
+Version blaze_android_sgx_ogles1_ogles2_GPL sgxddk 18 1.8@789263 (release) mt6575
+System Version String: SGX revision = 1.1.0
+Registered nodes
+Addr     Type     Class    Index Ref pvDev     Size Res
+dcb3b660 ?9       display     1   1  dcb53de0   56    (null)
+ddd054e0 ?7       3D          0   1  ddd5c000    0  dcb407a0
+Command Queues
+Queue    CmdPtr      Pid Command Size DevInd  DSC  SSC  #Data ...
+dcdbf9e0 <empty>

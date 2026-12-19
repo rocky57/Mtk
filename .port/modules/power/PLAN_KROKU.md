@@ -1,0 +1,8 @@
+# Plan 1 kroku (power)
+- Hipoteza: W realnym logu PD10 (`PD10-USB-20261217-203714.log:2676-2687`) po podpieciu USB NCP1851 przechodzi z `STATE=2` (Safe Charge) do `STATE=1` (Wait+STBY) po ~15 s, bo watchdog ladowarki jest wlaczony (`WDT_DISABLED=0`), a sterownik `pd10-aux-i2c` jest read-only; dodatkowo `charger_get()` mapuje `STATE=1` i `STATE=2` na `POWER_SUPPLY_STATUS_UNKNOWN` (`status=Unknown`). Katalog `/tmp/pd10_stock` jest pusty, wiec bez zrzutu stock nie zapisujemy jeszcze rejestrow pradu/watchdoga.
+- Zakres: `current/payload/module/pd10-ncp1851-health.h`, `current/payload/module/pd10-aux-i2c.c` (`charger_get`, linie 94-114) oraz `current/payload/module/test-ncp1851-health.py`.
+- Zmiana: Wydzielic funkcje `pd10_ncp1851_status()` w `pd10-ncp1851-health.h` (read-only) i uzyc jej w `charger_get()`, aby zgodnie z datasheetem NCP1851 mapowac `STATE=2` (Safe Charge) oraz `3/4/5` na `CHARGING`, `STATE=6` na `FULL`, a `STATE=0/1/7` lub `CHG_EN=0` na `NOT_CHARGING` (reszta `UNKNOWN`), bez jakichkolwiek zapisow I2C.
+- Weryfikacja:
+  1. Host: `CC=gcc` i `CC=clang python3 current/payload/module/test-ncp1851-health.py` (pokrycie wszystkich stanow `0..15`, `CHG_EN=0/1`, brak regresji health i blokady bankow IRQ `0x03..0x06`).
+  2. PD10 (Recovery RAM): sprawdzic w `power.txt` / `/sys/class/power_supply/pd10-ncp1851/status`, ze `STATE=2` raportuje `Charging`, a `STATE=0/1` `Not charging` zamiast `Unknown`.
+  3. Warunek Kroku 2: po uzupelnieniu `/tmp/pd10_stock` (stockowe `CTRL1`/`CTRL2`/`IBAT_SET` podczas ladowania oraz VPROC/CPUFreq) zaplanowac bezpieczna obsluge watchdoga NCP1851 (`WDTO_DIS`/kick).

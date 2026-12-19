@@ -1,0 +1,161 @@
+/system/bin/sh: uname: not found
+Linux version 3.0.13 (android@system-desktop) (gcc version 4.4.3 (GCC) ) #1 PREEMPT Thu Oct 11 23:02:08 CST 2012
+Processor	: ARMv7 Processor rev 10 (v7l)
+BogoMIPS	: 1993.93
+Features	: swp half thumb fastmult vfp edsp thumbee neon vfpv3 
+CPU implementer	: 0x41
+CPU architecture: 7
+CPU variant	: 0x2
+CPU part	: 0xc09
+CPU revision	: 10
+
+Hardware	: MT6575
+Revision	: 65fb8a00
+Serial		: 0000000000000000
+console=ttyMT3,921600n1 root=/dev/ram initcall_debug vmalloc=280M uboot_ver=2010.06 uboot_build_ver=MAIN2.2.ubt.3323 lcm=1-at070tna2 fps=5964
+wlan 276575 0 - Live 0xbf1e4000 (P)
+cfg80211 122425 0 - Live 0xbf1bb000
+mtk_fm_priv 8909 0 - Live 0xbf1b5000 (P)
+mt6620_fm_drv 110874 1 mtk_fm_priv, Live 0xbf18d000
+mtk_stp_bt 39718 0 - Live 0xbf180000
+mtk_stp_gps 37190 0 - Live 0xbf173000
+mtk_stp_uart 21669 0 - Live 0xbf16a000 (P)
+mtk_stp_wmt 344054 7 wlan,mtk_fm_priv,mt6620_fm_drv,mtk_stp_bt,mtk_stp_gps,mtk_stp_uart, Live 0xbf109000 (P)
+mtk_hif_sdio 18042 2 wlan,mtk_stp_wmt, Live 0xbf100000
+devinfo 748 0 - Live 0xbf0fc000 (P)
+sec 109563 0 - Live 0xbf0db000 (P)
+mt6575_vcodec_kernel_driver 23817 0 - Live 0xbf0d0000 (P)
+mt6575_m4u 108821 2 - Live 0xbf0ac000 (P)
+ccmni 17214 0 - Live 0xbf0a3000 (P)
+ccci 140352 15 ccmni, Live 0xbf075000 (P)
+ccci_plat 125068 3 sec,ccmni,ccci, Live 0xbf04e000 (P)
+mtk_drvb 5115 0 - Live 0xbf049000 (P)
+mtklfb 14369 0 - Live 0xbf041000
+pvrsrvkm 163655 49 mtklfb, Live 0xbf00d000
+alps_core 2221 0 - Live 0xbf009000 (P)
+aed 15834 3 - Live 0xbf000000 (P)
+01600000-1f5fffff : System RAM
+  01636000-01c15fff : Kernel text
+  01c16000-01d3dbdf : Kernel data
+1f600000-1fffffff : mtkfb.0
+f1009000-f10090ff : mt6575-uart.0
+f100a000-f100a0ff : mt6575-uart.1
+f100b000-f100b0ff : mt6575-uart.2
+f100c000-f100c0ff : mt6575-uart.3
+f1012000-f1012070 : mt6575-i2c.0
+  f1012000-f1012070 : mt6575-i2c
+f1013000-f1013070 : mt6575-i2c.1
+  f1013000-f1013070 : mt6575-i2c
+f1014000-f10140c0 : mt6575-i2c.2
+  f1014000-f10140c0 : mt6575-i2c
+f1220000-f1220108 : mtk-sd.0
+  f1220000-f1220108 : mtk-sd
+f1230000-f1230108 : mtk-sd.1
+  f1230000-f1230108 : mtk-sd
+f1240000-f1240108 : mtk-sd.3
+  f1240000-f1240108 : mtk-sd
+f2080000-f2080230 : mt6575-MDP.0
+f2086000-f20863d0 : mt6575-MDP.0
+f2087000-f20873d0 : mt6575-MDP.0
+f2088000-f208837c : mt6575-MDP.0
+f2089000-f208937c : mt6575-MDP.0
+f208a000-f208a37c : mt6575-MDP.0
+f208b000-f208b37c : mt6575-MDP.0
+f208d000-f208d034 : mt6575-MDP.0
+f208e000-f208e0b0 : mt6575-MDP.0
+f208f000-f208f14c : mt6575-MDP.0
+f2090000-f2090d3c : mt-isp.0
+  f2090000-f2090d3c : mt-isp
+f2091000-f209139c : mt-isp.0
+  f2091000-f209139c : mt-isp
+f2093000-f20930b8 : mt6575-MDP.0
+f2094000-f2094060 : mt6575-MDP.0
+f2095000-f209532c : mt6575-MDP.0
+f2096000-f209602c : mt-eis.0
+  f2096000-f209602c : mt-eis
+f2099000-f20990b8 : mt6575-MDP.0
+f209a000-f209a0b8 : mt6575-MDP.0
+f20a0000-f20a037c : mt6575-MDP.0
+f20a4000-f20a4060 : mt6575-MDP.0
+Character devices:
+  1 mem
+  2 pty
+  3 ttyp
+  5 /dev/tty
+  5 /dev/console
+  5 /dev/ptmx
+ 10 misc
+ 13 input
+ 29 fb
+ 90 mtd
+108 ppp
+128 ptm
+136 pts
+160 MT6575_Vcodec
+169 ttyC
+176 drvb
+178 ccci_fs
+179 ccci_fs_util
+180 usb
+182 sec
+183 CCCI_IPC_DEV
+184 ccci
+188 M4U_device
+189 usb_device
+190 mtk_stp_wmt
+191 mtk_stp_GPS_chrdev
+192 mtk_stp_BT_chrdev
+193 fm
+204 ttyMT
+229 pvrsrvkm
+230 ttyGS
+231 Res_Mgr
+232 mt3326-gps
+233 mt6575-SYSRAM
+234 mt6575-eis
+235 mt6575-isp
+236 kd_camera_hw
+237 DumChar
+238 mtk-adc-cali
+239 mt6575-MDP
+240 accdet
+241 MTK_MAU
+242 hdmitx
+243 MATV
+244 dummy_eeprom
+245 kd_camera_flashlight
+246 btn
+247 spc
+248 mt6575_jpeg
+249 mtkg2d
+250 MT_pmic_adc_cali
+251 watchdog
+252 mt6575-fdvt
+253 BOOT
+254 rtc
+
+Block devices:
+259 blkext
+  7 loop
+  8 sd
+ 31 mtdblock
+ 65 sd
+ 66 sd
+ 67 sd
+ 68 sd
+ 69 sd
+ 70 sd
+ 71 sd
+128 sd
+129 sd
+130 sd
+131 sd
+132 sd
+133 sd
+134 sd
+135 sd
+179 mmc
+254 device-mapper
+mt6575
+MID
+alps/yecon75_tb_ics/yecon75_tb_ics:4.0.4/IMM76D/1349967744:user/test-keys

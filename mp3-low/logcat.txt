@@ -1,0 +1,802 @@
+--------- beginning of /dev/log/system
+--------- beginning of /dev/log/main
+V/AudioFlinger(  102):  incremented refcount to 2
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncWidgetPageItems: page = 2,immediate = false,numItemsPerPage = 6,cellWidth = 252,contentHeight = 798,cellHeight = 230,offset = 12,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+V/AudioFlinger(  102): releasing 4 from 1282
+V/AudioFlinger(  102):  decremented refcount to 1
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer total_time=7ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x7f9ba8
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer
+D/MediaPlaybackService( 1282): Event logging MUSIC_START_PLAYBACK_REQUESTED: [5, DEFAULT]/: local playback
+I/System.out( 1282): mediaplayer,uri---content://com.google.android.music.MusicContent/audio/5
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{41586878 com.google.android.music.PlaylistShortcutActivity p=0 o=0 m=0x108000}
+V/ActivityManager(  235): Broadcast: Intent { act=com.android.media.ACTION_UPDATE_MUSIC_DURATION flg=0x10 (has extras) } ordered=false
+V/AudioFlinger(  102): registerClient() client 0x1a3de48, pid 530
+V/AudioFlinger(  102): sendConfigEvent() num events 1 event 0, param 0
+V/AudioFlinger(  102): MixerThread 0x1a379d0 TID 232 waking up
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=AudioOut_1
+V/AudioFlinger(  102): acquireWakeLock_l() AudioOut_1 status 0
+V/AudioFlinger(  102): PlaybackThread::audioConfigChanged_l, thread 0x1a379d0, event 0, param 0
+V/AudioFlinger(  102): acquiring 6 from 530
+V/AudioFlinger(  102):  added new entry for 6
+I/System.out(  530): mediaplayer,uri---content://com.google.android.music.MusicContent/audio/5
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xde0838
+D/Launcher( 1064): PagedView, [--Case Watcher--]invalidatePageData: currentPage = -1,immediateAndOnly = false,mScrollX = 0
+D/Launcher( 1064): PagedView, getPageNearestToCenterOfScreen: minDistanceFromScreenCenterIndex = 0,mScrollX = 0
+D/Launcher( 1064): PagedView, (PagedView)snapToPage whichPage = 0, delta = 0, duration = 250,mNextPage = -1,mUnboundedScrollX = 0,mDeferScrollUpdate = false,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, updateCurrentTab: currentPage = 0,mCurrentPage = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, snapToPage: whichPage = 0,delta = 0,duration = 250,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/Launcher( 1064): setLoadOnResume: this = com.android.launcher2.Launcher@413525c0
+D/Launcher( 1064): Launcher.Workspace, updateShortcuts: apps = [ApplicationInfo(title=Play Music)]
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, updateApps: list = [ApplicationInfo(title=Play Music)],this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, invalidatePageData: currentPage = -1,immediateAndOnly = false,mIsDataReady = true,mContentIsRefreshable = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncPages: mNumWidgetPages = 4,mNumAppsPages = 2,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, cancelAllTasks: mRunningTasks size = 0
+D/dalvikvm( 1282): GC_EXPLICIT freed 353K, 12% free 7497K/8455K, paused 4ms+5ms
+E/MusicDL ( 1282): DownloadManager.getStreamingDownload([5, DEFAULT]) could not find item in mPredictiveSongList
+V/MediaProvider/DrmHelper(  530): permitAccessDrm(1282) return false
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xde1e70
+D/MediaPlayer( 1282): mPlayerID = 1
+D/Launcher( 1064): PagedView, loadAssociatedPages: page = 0, immediateAndOnly = false,mContentIsRefreshable = true,mDirtyPageContent = [true, true, true, true, true, true]
+D/Launcher( 1064): PagedView, loadAssociatedPages: 0/4,page = 0,count = 6
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncAppsPageItems: page = 0,immediate = false,numCells = 24,startIndex = 0,endIndex = 24,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/MediaPlayerService(  102): setDataSource fd=27, offset=0, length=576460752303423487
+D/MediaPlayerService(  102): player type = 3
+E/AwesomePlayer(  102): @@[SF_PROPERTY]sf.video.jump.key.ms =-1
+E/AwesomePlayer(  102): @@[SF_PROPERTY]sf.video.force.display.cnt=0
+D/AwesomePlayer(  102): @@[SF_PROPERTY]sf.video.late.margin.ms = 250
+I/AwesomePlayer(  102): set flag for stopped
+D/AudioSink(  102): AudioOutput(4)
+D/MediaExtractor(  102): +MediaExtractor::Create
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onInitialize : 4666
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onSetOnInfoListener : add 4666
+V/DrmMtkPlugIn(  101): DrmMtkPlugIn::onInitialize : 4666
+V/DrmMtkPlugIn(  101): DrmMtkPlugIn::onSetOnInfoListener : 4666
+D/WVMDrmPlugIn(  101): onOpenDecryptSession: fd=11, offset=0, length=307453
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onOpenDecryptSession - not Widevine media
+V/DrmMtkPlugIn(  101): onOpenDecryptSession() ----> 4666, Start with file descryptor
+V/DrmMtkPlugIn/DrmUtil(  101): getPath: link [/proc/self/fd/11] -> path [/mnt/sdcard2/TabletOS-music/sample-15s.mp3]
+V/DrmMtkPlugIn(  101): canHandle() : ----> 4666, file path: /mnt/sdcard2/TabletOS-music/sample-15s.mp3 
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onTerminate : 4666
+V/DrmMtkPlugIn(  101): DrmMtkPlugIn::onTerminate : 4666
+D/Launcher( 1064): PagedViewCellLayout, removeAllViewsOnPage: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@417349d0,this = com.android.launcher2.PagedViewCellLayout@417347d8
+D/Launcher( 1064): PagedViewCellLayout, destroyHardwareLayers: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@417349d0,this = com.android.launcher2.PagedViewCellLayout@417347d8
+D/Launcher( 1064): PagedViewCellLayout, (PagedViewCellLayoutChildren)destroyHardwareLayout
+D/MediaExtractor(  102): Autodetected media content as 'audio/mpeg' with confidence 0.20
+D/MediaExtractor(  102): -MediaExtractor::Create
+D/TableOfContentThread(  102): TableOfContentThread Construct !0x1a430e8
+D/MediaPlayerService(  102): setDataSource fd=27, offset=0, length=307453 done
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x893a40
+D/MediaPlayerService(  102): [1] prepareAsync
+D/MtkOmxCore(  102): Mtk_OMX_GetHandle (OMX.MTK.AUDIO.DECODER.MP3)
+E/MtkOmxCore(  102): comp_index(7), path(libMtkOmxMp3Dec.so)
+D/MtkOmxAudioDecBase(  102): MtkOmxAudioDecBase::MtkOmxAudioDecBase this= 0x01A43908
+D/MtkOmxAudioDecBase(  102): ComponentInit (OMX.MTK.AUDIO.DECODER.MP3)
+D/MtkOmxCore(  102): +++++ dump_inst_handle_pool +++++
+D/MtkOmxCore(  102): gCoreCompInstance[0].comp_module=0xB0011F80, comp_handle=0x01A4390C
+D/MtkOmxCore(  102): ----- dump_inst_handle_pool -----
+D/MtkOmxAudioDecBase(  102): SetCallbacks
+D/MtkOmxAudioDecBase(  102): SetParameter index(0x01000017)
+D/OMXCodec(  102): !@@!>> create tid (1606) OMXCodec mOMXLivesLocally=1, mIsVideoDecoder(0), mIsVideoEncoder(0), mime(audio/mpeg)
+D/MtkOmxAudioDecBase(  102): GetParameter (0x04000005)
+D/MtkOmxAudioDecBase(  102): SetParameter index(0x04000005)
+D/MtkOmxAudioDecBase(  102): GetParameter (0x02000001)
+D/MtkOmxAudioDecBase(  102): GetParameter (0x04000002)
+D/TableOfContentThread(  102): TableOfContentThread::startTOCThread 0x1a430e8
+D/MtkOmxAudioDecBase(  102): GetParameter (0x7F000008)
+I/OMXCodec(  102): mSupportsPartialFrames 0 err 0 
+D/MtkOmxAudioDecBase(  102): SendCommand cmd=OMX_CommandStateSet
+D/MtkOmxAudioDecBase(  102): set MTK_OMX_IDLE_PENDING
+D/MtkOmxAudioDecBase(  102): GetParameter (0x02000001)
+D/OMXCodec(  102): [OMX.MTK.AUDIO.DECODER.MP3] allocating 10 buffers of size 15000 on input port
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[0], pBuffHead(0x01A4C718), pBuffer(0x41AB4000)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[1], pBuffHead(0x01A49338), pBuffer(0x41AB7AA0)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[2], pBuffHead(0x01A49418), pBuffer(0x41ABB540)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[3], pBuffHead(0x01A494F8), pBuffer(0x41ABEFE0)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[4], pBuffHead(0x01A4B788), pBuffer(0x41AC2A80)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[5], pBuffHead(0x01A4B998), pBuffer(0x41AC6520)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[6], pBuffHead(0x01A45330), pBuffer(0x41AC9FC0)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[7], pBuffHead(0x01A453E0), pBuffer(0x41ACDA60)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[8], pBuffHead(0x01A454C0), pBuffer(0x41AD1500)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[9], pBuffHead(0x01A45790), pBuffer(0x41AD4FA0)
+D/MtkOmxAudioDecBase(  102): signal mInPortAllocDoneSem (1)
+D/MtkOmxAudioDecBase(  102): input port populated
+D/MtkOmxAudioDecBase(  102): GetParameter (0x02000001)
+D/OMXCodec(  102): [OMX.MTK.AUDIO.DECODER.MP3] OMXCodec::allocateBuffersOnOutputPort:totalSize=414720
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[0], pBuffHead(0x01A45928), pBuffer(0x420CC000)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[1], pBuffHead(0x01A45AF0), pBuffer(0x420D7400)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[2], pBuffHead(0x01A45C40), pBuffer(0x420E2800)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[3], pBuffHead(0x01A45D90), pBuffer(0x420EDC00)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[4], pBuffHead(0x01A4B7F0), pBuffer(0x420F9000)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[5], pBuffHead(0x01A48040), pBuffer(0x42104400)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[6], pBuffHead(0x01A48190), pBuffer(0x4210F800)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[7], pBuffHead(0x01A482E0), pBuffer(0x4211AC00)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[8], pBuffHead(0x01A48430), pBuffer(0x42126000)
+D/MtkOmxAudioDecBase(  102): signal mOutPortAllocDoneSem (1)
+D/MtkOmxAudioDecBase(  102): output port populated
+D/TableOfContentThread(  102): TableOfContentThread::threadWrapper
+D/MtkOmxAudioDecBase(  102): MtkOmxAudioDecodeThread created pOmxAudioDec=0x01A43908, tid=1608
+D/MtkOmxAudioDecBase(  102): MtkOmxAudioCommandThread created pOmxAudioDec=0x01A43908
+D/MtkOmxAudioDecBase(  102): fdmax = 27
+D/MtkOmxAudioDecBase(  102): # Got general command (OMX_CommandStateSet)
+D/MtkOmxAudioDecBase(  102): Request [OMX_StateLoaded]-> [OMX_StateIdle]
+D/MtkOmxAudioDecBase(  102): wait on mInPortAllocDoneSem(1), mOutPortAllocDoneSem(1)!!
+D/MtkOmxAudioDecBase(  102): SendCommand cmd=OMX_CommandStateSet
+D/MtkOmxAudioDecBase(  102): # Got general command (OMX_CommandStateSet)
+D/MtkOmxAudioDecBase(  102): Request [OMX_StateIdle]-> [OMX_StateExecuting]
+D/MtkOmxAudioDecBase(  102): state changes to OMX_StateExecuting
+D/MediaPlayerService(  102): [1] notify (0x1a4bdf0, 5, 0, 0)
+D/MediaPlayerService(  102): client[1], msg:5, release_wake_lock
+D/NotifySender(  102): NotifySender construct
+D/NotifySender(  102): sendMessage::owner(0x1a3df20),msg(5)
+D/MediaPlayerService(  102): [1] notify (0x1a4bdf0, 1, 0, 0)
+D/NotifySender(  102): sendMessage::owner(0x1a3df20),msg(1)
+E/AwesomePlayer(  102): @@[SF_PROPERTY]sched_setscheduler ok..., priority:95
+D/TableOfContentThread(  102): TableOfContentThread::threadEntry ,priority = 10,pid=102
+V/NotifySender(  102): sched_setscheduler ok, priority: 95
+V/NotifySender(  102): messgesize=1
+V/NotifySender(  102): messgesize=0
+V/ActivityManager(  235): Broadcast: Intent { act=android.media.action.OPEN_AUDIO_EFFECT_CONTROL_SESSION flg=0x10 (has extras) } ordered=false
+I/AudioService(  235):   Remote Control   registerMediaButtonIntent() for PendingIntent{416325c8: PendingIntentRecord{419fa2b0 com.google.android.music broadcastIntent}}
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xc91340
+I/AudioService(  235):  AudioFocus  requestAudioFocus() from android.media.AudioManager@41495df8com.google.android.music.LocalDevicePlayback$4@4149d5e8
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer total_time=177ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xde0748
+D/MP3Extractor(  102): For Seek Talbe :ERROR_END_OF_STREAM
+D/MediaPlayerService(  102): [1] notify (0x1a4bdf0, 300, 19225, 0)
+D/NotifySender(  102): sendMessage::owner(0x1a3df20),msg(300)
+V/NotifySender(  102): messgesize=0
+D/MP3Extractor(  102): Seek Table :duration=19225792
+D/TableOfContentThread(  102): build TocTable process over--actual duration=19225792,mFrameNum=736,mEntryCount=23
+I/MediaPlayer( 1282): Duration update (duration=19225)
+D/dalvikvm( 1559): GC_FOR_ALLOC freed 782K, 9% free 10089K/11015K, paused 124ms
+I/dalvikvm-heap( 1559): Grow heap (frag case) to 11.312MB for 1440016-byte allocation
+D/dalvikvm( 1064): GC_CONCURRENT freed 4685K, 47% free 9079K/17095K, paused 2ms+7ms
+D/Launcher( 1064): PagedViewCellLayout, createHardwareLayers: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@417349d0,this = com.android.launcher2.PagedViewCellLayout@417347d8
+D/Launcher( 1064): PagedViewCellLayout, (PagedViewCellLayoutChildren)createHardwareLayer
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncAppsPageItems: page = 1,immediate = false,numCells = 24,startIndex = 24,endIndex = 29,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewCellLayout, removeAllViewsOnPage: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@41331868,this = com.android.launcher2.PagedViewCellLayout@413315d0
+D/Launcher( 1064): PagedViewCellLayout, destroyHardwareLayers: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@41331868,this = com.android.launcher2.PagedViewCellLayout@413315d0
+D/Launcher( 1064): PagedViewCellLayout, (PagedViewCellLayoutChildren)destroyHardwareLayout
+D/Launcher( 1064): PagedViewCellLayout, createHardwareLayers: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@41331868,this = com.android.launcher2.PagedViewCellLayout@413315d0
+D/Launcher( 1064): PagedViewCellLayout, (PagedViewCellLayoutChildren)createHardwareLayer
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncWidgetPageItems: page = 0,immediate = false,numItemsPerPage = 6,cellWidth = 252,contentHeight = 798,cellHeight = 230,offset = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/dalvikvm( 1559): GC_FOR_ALLOC freed 62K, 8% free 11433K/12423K, paused 86ms
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{415845b0 com.android.browser.ShortcutActivity p=0 o=0 m=0x108000}
+V/ActivityManager(  235): Broadcast: Intent { act=com.android.music.queuechanged flg=0x10 (has extras) } ordered=false
+D/dalvikvm( 1559): GC_FOR_ALLOC freed 12K, 8% free 11465K/12423K, paused 30ms
+I/dalvikvm-heap( 1559): Grow heap (frag case) to 12.655MB for 1440016-byte allocation
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x883bb8
+V/ActivityManager(  235): Broadcast: Intent { act=com.android.media.ACTION_UPDATE_MUSIC_DURATION flg=0x10 (has extras) } ordered=false
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x80cb30
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xde2400
+D/IPCThreadState(  549): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8b9d18
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:8, duration:1.202000, fps:6.654180
+D/dalvikvm( 1559): GC_FOR_ALLOC freed <1K, 7% free 12871K/13831K, paused 39ms
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{41584c48 com.android.contacts.ContactShortcut p=0 o=0 m=0x108000}
+V/MediaProvider/DrmHelper(  530): permitAccessDrm(1282) return false
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xde29b0
+D/MediaPlayer(  530): mPlayerID = 2
+D/MediaPlayerService(  102): setDataSource fd=39, offset=0, length=576460752303423487
+D/MediaPlayerService(  102): player type = 3
+E/AwesomePlayer(  102): @@[SF_PROPERTY]sf.video.jump.key.ms =-1
+E/AwesomePlayer(  102): @@[SF_PROPERTY]sf.video.force.display.cnt=0
+D/AwesomePlayer(  102): @@[SF_PROPERTY]sf.video.late.margin.ms = 250
+I/AwesomePlayer(  102): set flag for stopped
+D/AudioSink(  102): AudioOutput(6)
+D/MediaExtractor(  102): +MediaExtractor::Create
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onInitialize : 5489
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onSetOnInfoListener : add 5489
+V/DrmMtkPlugIn(  101): DrmMtkPlugIn::onInitialize : 5489
+V/DrmMtkPlugIn(  101): DrmMtkPlugIn::onSetOnInfoListener : 5489
+D/WVMDrmPlugIn(  101): onOpenDecryptSession: fd=11, offset=0, length=307453
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onOpenDecryptSession - not Widevine media
+V/DrmMtkPlugIn(  101): onOpenDecryptSession() ----> 5489, Start with file descryptor
+V/DrmMtkPlugIn/DrmUtil(  101): getPath: link [/proc/self/fd/11] -> path [/mnt/sdcard2/TabletOS-music/sample-15s.mp3]
+V/DrmMtkPlugIn(  101): canHandle() : ----> 5489, file path: /mnt/sdcard2/TabletOS-music/sample-15s.mp3 
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onTerminate : 5489
+V/DrmMtkPlugIn(  101): DrmMtkPlugIn::onTerminate : 5489
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xde2310
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x893a40
+D/MediaExtractor(  102): Autodetected media content as 'audio/mpeg' with confidence 0.20
+D/MediaExtractor(  102): -MediaExtractor::Create
+D/TableOfContentThread(  102): TableOfContentThread Construct !0x1a44578
+D/MediaPlayerService(  102): setDataSource fd=39, offset=0, length=307453 done
+D/MediaPlayerService(  102): [2] prepareAsync
+D/IPCThreadState(  530): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x894c40
+D/MtkOmxCore(  102): Mtk_OMX_GetHandle (OMX.MTK.AUDIO.DECODER.MP3)
+E/MtkOmxCore(  102): comp_index(7), path(libMtkOmxMp3Dec.so)
+D/MtkOmxAudioDecBase(  102): MtkOmxAudioDecBase::MtkOmxAudioDecBase this= 0x01A447A0
+D/MtkOmxAudioDecBase(  102): ComponentInit (OMX.MTK.AUDIO.DECODER.MP3)
+V/AudioFlinger(  102): releaseWakeLock_l() AudioOut_1
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=AudioOut_1 total_time=623ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xde1d98
+V/AudioFlinger(  102): MixerThread 0x1a379d0 TID 232 going to sleep
+D/MtkOmxCore(  102): +++++ dump_inst_handle_pool +++++
+D/MtkOmxCore(  102): gCoreCompInstance[0].comp_module=0xB0011F80, comp_handle=0x01A4390C
+D/MtkOmxCore(  102): gCoreCompInstance[1].comp_module=0xB0011F80, comp_handle=0x01A447A4
+D/MtkOmxCore(  102): ----- dump_inst_handle_pool -----
+D/MtkOmxAudioDecBase(  102): SetCallbacks
+D/MtkOmxAudioDecBase(  102): SetParameter index(0x01000017)
+D/OMXCodec(  102): !@@!>> create tid (1612) OMXCodec mOMXLivesLocally=1, mIsVideoDecoder(0), mIsVideoEncoder(0), mime(audio/mpeg)
+D/MtkOmxAudioDecBase(  102): GetParameter (0x04000005)
+D/MtkOmxAudioDecBase(  102): SetParameter index(0x04000005)
+D/MtkOmxAudioDecBase(  102): GetParameter (0x02000001)
+D/MtkOmxAudioDecBase(  102): GetParameter (0x04000002)
+D/TableOfContentThread(  102): TableOfContentThread::startTOCThread 0x1a44578
+D/MtkOmxAudioDecBase(  102): GetParameter (0x7F000008)
+I/OMXCodec(  102): mSupportsPartialFrames 0 err 0 
+D/MtkOmxAudioDecBase(  102): SendCommand cmd=OMX_CommandStateSet
+D/MtkOmxAudioDecBase(  102): set MTK_OMX_IDLE_PENDING
+D/MtkOmxAudioDecBase(  102): GetParameter (0x02000001)
+D/OMXCodec(  102): [OMX.MTK.AUDIO.DECODER.MP3] allocating 10 buffers of size 15000 on input port
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[0], pBuffHead(0x01A446B8), pBuffer(0x41AD9000)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[1], pBuffHead(0x01A46CF0), pBuffer(0x41ADCAA0)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[2], pBuffHead(0x01A46DD0), pBuffer(0x41AE0540)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[3], pBuffHead(0x01A46EB0), pBuffer(0x41AE3FE0)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[4], pBuffHead(0x01A46F90), pBuffer(0x41AE7A80)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[5], pBuffHead(0x01A471A0), pBuffer(0x41AEB520)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[6], pBuffHead(0x01A47280), pBuffer(0x41AEEFC0)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[7], pBuffHead(0x01A47360), pBuffer(0x41AF2A60)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[8], pBuffHead(0x01A47440), pBuffer(0x41AF6500)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[9], pBuffHead(0x01A47688), pBuffer(0x41AF9FA0)
+D/MtkOmxAudioDecBase(  102): signal mInPortAllocDoneSem (1)
+D/MtkOmxAudioDecBase(  102): input port populated
+D/MtkOmxAudioDecBase(  102): GetParameter (0x02000001)
+D/OMXCodec(  102): [OMX.MTK.AUDIO.DECODER.MP3] OMXCodec::allocateBuffersOnOutputPort:totalSize=414720
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[0], pBuffHead(0x01A47820), pBuffer(0x41B2E000)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[1], pBuffHead(0x01A47970), pBuffer(0x41B39400)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[2], pBuffHead(0x01A46FF8), pBuffer(0x41B44800)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[3], pBuffHead(0x01A49790), pBuffer(0x41B4FC00)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[4], pBuffHead(0x01A498C8), pBuffer(0x41B5B000)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[5], pBuffHead(0x01A49BC0), pBuffer(0x41B66400)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[6], pBuffHead(0x01A49D10), pBuffer(0x41B71800)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[7], pBuffHead(0x01A49E60), pBuffer(0x41B7CC00)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[8], pBuffHead(0x01A49FB0), pBuffer(0x41B88000)
+D/MtkOmxAudioDecBase(  102): signal mOutPortAllocDoneSem (1)
+D/MtkOmxAudioDecBase(  102): output port populated
+D/TableOfContentThread(  102): TableOfContentThread::threadWrapper
+D/TableOfContentThread(  102): TableOfContentThread::threadEntry ,priority = 10,pid=102
+D/MP3Extractor(  102): For Seek Talbe :ERROR_END_OF_STREAM
+D/MP3Extractor(  102): Seek Table :duration=19225792
+D/TableOfContentThread(  102): build TocTable process over--actual duration=19225792,mFrameNum=736,mEntryCount=23
+D/MtkOmxAudioDecBase(  102): MtkOmxAudioDecodeThread created pOmxAudioDec=0x01A447A0, tid=1618
+D/MtkOmxAudioDecBase(  102): MtkOmxAudioCommandThread created pOmxAudioDec=0x01A447A0
+D/MtkOmxAudioDecBase(  102): fdmax = 39
+D/MtkOmxAudioDecBase(  102): # Got general command (OMX_CommandStateSet)
+D/MtkOmxAudioDecBase(  102): Request [OMX_StateLoaded]-> [OMX_StateIdle]
+D/MtkOmxAudioDecBase(  102): wait on mInPortAllocDoneSem(1), mOutPortAllocDoneSem(1)!!
+D/MtkOmxAudioDecBase(  102): SendCommand cmd=OMX_CommandStateSet
+D/MtkOmxAudioDecBase(  102): # Got general command (OMX_CommandStateSet)
+D/MtkOmxAudioDecBase(  102): Request [OMX_StateIdle]-> [OMX_StateExecuting]
+D/MtkOmxAudioDecBase(  102): state changes to OMX_StateExecuting
+D/MediaPlayerService(  102): [2] notify (0x1a48a00, 5, 0, 0)
+D/MediaPlayerService(  102): client[2], msg:5, release_wake_lock
+D/NotifySender(  102): sendMessage::owner(0x1a3e140),msg(5)
+V/NotifySender(  102): messgesize=0
+D/MediaPlayerService(  102): [2] notify (0x1a48a00, 1, 0, 0)
+D/NotifySender(  102): sendMessage::owner(0x1a3e140),msg(1)
+V/NotifySender(  102): messgesize=0
+E/AwesomePlayer(  102): @@[SF_PROPERTY]sched_setscheduler ok..., priority:95
+D/MediaPlayerService(  102): [2] notify (0x1a48a00, 300, 19225, 0)
+D/NotifySender(  102): sendMessage::owner(0x1a3e140),msg(300)
+V/NotifySender(  102): messgesize=0
+I/ActivityManager(  235): Start proc com.android.musicfx for broadcast com.android.musicfx/.ControlPanelReceiver: pid=1613 uid=10044 gids={3003, 3002}
+V/ActivityManager(  235): Binding process pid 1613 to record ProcessRecord{417ce4f8 1613:com.android.musicfx/10044}
+V/ActivityManager(  235): New death recipient com.android.server.am.ActivityManagerService$AppDeathRecipient@414ed080 for thread android.os.BinderProxy@41977368
+V/ActivityManager(  235): New app record ProcessRecord{417ce4f8 1613:com.android.musicfx/10044} thread=android.os.BinderProxy@41977368 pid=1613
+D/MediaPlayerService(  102): [2] start, acquire_wake_lock
+D/AwesomePlayer(  102): play
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8c4418
+D/AudioSink(  102): open(44100, 2, 1, 4, 6)
+D/AudioTrack(  102): audiotrack 0x1a4abd0 set Type 3, rate 44100, fmt 1, chn 3, fcnt 12288, flag 0
+V/AudioFlinger(  102): createTrack()
+V/AudioFlinger(  102): createTrack() sessionId: 6
+V/AudioFlinger(  102): createTrack() lSessionId: 6
+V/AudioFlinger(  102): Track constructor name 4098, calling thread 530
+V/AudioFlinger(  102): acquiring 6 from 530
+V/AudioFlinger(  102):  incremented refcount to 2
+D/AudioSink(  102): start
+D/AudioTrack(  102): audiotrack 0x1a4abd0 start
+V/AudioFlinger(  102): start(4098), calling thread 530 session 6
+V/AudioFlinger(  102): ? => ACTIVE (4098) on thread 0x1a4b350
+D/AudioYusuPolicyManager(  102): startOutput() output 1, stream 3, session 6
+D/AudioYusuPolicyManager(  102): setOutputDevice() output 1 prevDevice 2 device 2 force = 0
+D/AudioYusuPolicyManager(  102): setOutputDevice() setting same device 2 or null device for output 1
+D/AudioYusuPolicyManager(  102): computeVolume stream = 3 index = 2 volInt = 15
+V/AudioFlinger(  102): mWaitWorkCV.broadcast
+V/AudioFlinger(  102): MixerThread 0x1a379d0 TID 232 waking up
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=AudioOut_1
+V/AudioFlinger(  102): acquireWakeLock_l() AudioOut_1 status 0
+V/AudioFlinger(  102): setParameters(): io 0, keyvalue AudioSetSampleRate=44100, tid 232, calling tid 102
+D/AudioYusuHardware(  102): +setParameters(): AudioSetSampleRate=44100 
+D/AudioStreamHandler(  102): AudioStreamHandler::SetOutputSamplerate samplerate = 44100
+D/AudioYusuHardware(  102): -setParameters() 
+V/MusicFXControlPanelReceiver( 1613): onReceive
+V/MusicFXControlPanelReceiver( 1613): Action: android.media.action.OPEN_AUDIO_EFFECT_CONTROL_SESSION
+V/MusicFXControlPanelReceiver( 1613): Package name: com.google.android.music
+V/MusicFXControlPanelReceiver( 1613): Audio session: 4
+I/MediaPlayer(  530): Duration update (duration=19225)
+V/MusicFXControlPanelEffect( 1613): openSession(android.app.ReceiverRestrictedContext@413043c0, com.google.android.music, 4)
+V/AudioTrack(  102): sched_setscheduler ok, priority: 1
+V/AudioFlinger(  102): setParameters(): io 0, keyvalue AudioSetSampleRate=44100, tid 232, calling tid 102
+D/AudioYusuHardware(  102): +setParameters(): AudioSetSampleRate=44100 
+D/AudioStreamHandler(  102): AudioStreamHandler::SetOutputSamplerate samplerate = 44100
+D/AudioYusuHardware(  102): -setParameters() 
+D/AudioYusuStreamOut(  102): AudioHw is standby
+D/AudioStreamHandler(  102): AddSrcRunningNumber mSrcBlockRunningNum:1
+D/AudioCompensationFilter(  102): AudioCompensationFilter workMode=5, Channel_Num=2, Sample_Rate=44100
+D/AudioCompensationFilter(  102): AudioCompensationFilter::Start() 
+D/HeadphoneCompensationFilter(  102): HeadphoneCompensationFilter workMode=4, Channel_Num=2, Sample_Rate=44100
+D/HeadphoneCompensationFilter(  102): HeadphoneCompensationFilter::Start() 
+D/AudioYusuStreamOut(  102): startAudioHw
+D/AudioStreamHandler(  102): +AudioStartRunning
+D/AudioYusuHardware(  102): setMasterVolume=1.000000, device=0x2, mMode:0
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x2
+D/AudioYusuVolumeController(  102): setMasterVolume mode=0, routes=2
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x2
+D/AudioYusuVolumeController(  102): routes = 2 
+D/AudioYusuVolumeController(  102): ::ApplyGain Setting_value=e
+D/AudioStreamHandler(  102): AudioStartRunning::Con1(0xe),Con2(0xe)
+D/AudioStreamHandler(  102): AudioStartRunning, +Afe_DL_Start
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x2
+D/AudioAnalogAFE(  102): !!! AnalogAFE_Open pinmux=0 
+D/AudioAnalogAFE(  102): AnalogAFE_ChangeMux pinmux=0 
+D/AudioAnalogAFE(  102): AnalogAFE_ChangeMux pinmux=0 
+D/AudioYusuHardware(  102): EnableSpeaker (enable 1)
+D/AudioAMPControl(  102): setSpeaker::mode=0,prestate=0,state=1
+D/MediaPlayerService(  102): [2] stop, release_wake_lock
+D/AudioSink(  102): pause
+D/AudioTrack(  102): audiotrack 0x1a4abd0 pause
+V/AudioFlinger(  102): pause(4098), calling thread 530
+V/AudioFlinger(  102): ACTIVE/RESUMING => PAUSING (4098) on thread 0x1a379d0
+D/AudioYusuPolicyManager(  102): stopOutput() output 1, stream 3, session 6
+D/AudioYusuPolicyManager(  102): setOutputDevice() output 1 prevDevice 2 device 0 force = 0
+D/AudioYusuPolicyManager(  102): setOutputDevice() setting same device 0 or null device for output 1
+D/MediaPlayerService(  102): disconnect(2) from pid 530
+I/AwesomePlayer(  102): set flag for stopped
+D/AudioSink(  102): stop
+D/AudioTrack(  102): audiotrack 0x1a4abd0 stop done
+D/AudioSink(  102): close
+D/AudioTrack(  102): ~audioTrack 0x1a4abd0
+D/AudioTrack(  102): audiotrack 0x1a4abd0 stop done
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncWidgetPageItems: page = 1,immediate = false,numItemsPerPage = 6,cellWidth = 252,contentHeight = 798,cellHeight = 230,offset = 6,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{41585330 alias.DialShortcut p=0 o=0 m=0x108000}
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{415859f0 alias.MessageShortcut p=0 o=0 m=0x108000}
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{415860b8 com.google.googlenav.appwidget.gohome.GoHomeCreateShortcutActivityAlias p=0 o=0 m=0x108000}
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncWidgetPageItems: page = 2,immediate = false,numItemsPerPage = 6,cellWidth = 252,contentHeight = 798,cellHeight = 230,offset = 12,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/AudioYusuHardware(  102): EnableHeadPhone(enable=0) 
+D/AudioAMPControl(  102): setHeadphone::mode=0,prestate=0,state=0
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x2
+D/AudioStreamHandler(  102): AudioStartRunning mCurrentDevice = 0x2
+D/AudioAfe(  102): !!! Afe_DL_Start OpenMode=0 
+D/AudioAfe(  102): Afe_DL_Start AFE_MODE_DAC SR_index = 7 SR_index_mode = 9
+D/AudioAfe(  102): Afe_DL_Start, +AFE_DL_SRC2_1 (0x73000602) 
+D/AudioAfe(  102): Afe_DL_Start, -AFE_DL_SRC2_1 (0x73000602) 
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer total_time=22ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xde0748
+V/ActivityManager(  235): Broadcast: Intent { act=com.android.music.playstatechanged flg=0x10 (has extras) } ordered=false
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{41586878 com.google.android.music.PlaylistShortcutActivity p=0 o=0 m=0x108000}
+D/AudioStreamHandler(  102): -AudioStartRunning
+D/AudioYusuPolicyManager(  102): releaseOutput() 1
+V/AudioFlinger(  102): releasing 6 from 530
+V/AudioFlinger(  102):  decremented refcount to 1
+D/MtkOmxAudioDecBase(  102): SendCommand cmd=OMX_CommandStateSet
+D/MtkOmxAudioDecBase(  102): set MTK_OMX_IDLE_PENDING
+D/MtkOmxAudioDecBase(  102): # Got general command (OMX_CommandStateSet)
+D/MtkOmxAudioDecBase(  102): Request [OMX_StateExecuting]-> [OMX_StateIdle]
+D/MtkOmxAudioDecBase(  102): +FlushInputPort
+D/MtkOmxAudioDecBase(  102): --- ETBQ: 
+D/MtkOmxAudioDecBase(  102): [0] - pBuffHead(0x01A446B8)
+D/MtkOmxAudioDecBase(  102): [1] - pBuffHead(0x01A46CF0)
+D/MtkOmxAudioDecBase(  102): [2] - pBuffHead(0x01A46DD0)
+D/MtkOmxAudioDecBase(  102): [3] - pBuffHead(0x01A46EB0)
+D/MtkOmxAudioDecBase(  102): [4] - pBuffHead(0x01A46F90)
+D/MtkOmxAudioDecBase(  102): [5] - pBuffHead(0x01A471A0)
+D/MtkOmxAudioDecBase(  102): [6] - pBuffHead(0x01A47280)
+D/MtkOmxAudioDecBase(  102): [7] - pBuffHead(0x01A47360)
+D/MtkOmxAudioDecBase(  102): [8] - pBuffHead(0x01A47440)
+E/MtkOmxAudioDecBase(  102): FlushInputPort -> mNumPendingInput(0)
+D/MtkOmxAudioDecBase(  102): -FlushInputPort
+D/MtkOmxAudioDecBase(  102): +FlushOutputPort
+D/MtkOmxAudioDecBase(  102): --- FTBQ: 
+E/MtkOmxAudioDecBase(  102): FlushOutputPort -> mNumPendingOutput(0)
+D/MtkOmxAudioDecBase(  102): -FlushOutputPort -> mNumPendingOutput(0)
+D/MtkOmxAudioDecBase(  102): SendCommand cmd=OMX_CommandStateSet
+D/MtkOmxAudioDecBase(  102): set MTK_OMX_LOADED_PENDING
+D/MtkOmxAudioDecBase(  102): # Got general command (OMX_CommandStateSet)
+D/MtkOmxAudioDecBase(  102): Request [OMX_StateIdle]-> [OMX_StateLoaded]
+D/MtkOmxAudioDecBase(  102): wait on mInPortFreeDoneSem(0), mOutPortFreeDoneSem(0)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A47688)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A47440)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A47360)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A47280)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A471A0)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A46F90)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A46EB0)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A46DD0)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A46CF0)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A446B8)
+D/MtkOmxAudioDecBase(  102): FreeBuffer all input buffers have been freed!!! signal mInPortFreeDoneSem(0)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A49FB0)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A49E60)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A49D10)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A49BC0)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A498C8)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A49790)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A46FF8)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A47970)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A47820)
+D/MtkOmxAudioDecBase(  102): FreeBuffer all output buffers have been freed!!! signal mOutPortFreeDoneSem(0)
+D/TableOfContentThread(  102): stopTOCThread 0x1a44578
+D/TableOfContentThread(  102): stopTOCThread pthread_join
+D/TableOfContentThread(  102): ~TableOfContentThread 0x1a44578!
+D/TableOfContentThread(  102): stopTOCThread 0x1a44578
+D/MtkOmxAudioDecBase(  102): GetState (mState=OMX_StateLoaded)
+D/MtkOmxCore(  102): Mtk_OMX_FreeHandle
+D/MtkOmxAudioDecBase(  102): +ComponentDeInit
+D/MtkOmxAudioDecBase(  102): MtkOmxAudioDecodeThread terminated pOmxAudioDec=0x01A447A0
+D/MtkOmxAudioDecBase(  102): MtkOmxAudioCommandThread terminated
+D/MtkOmxAudioDecBase(  102): -ComponentDeInit
+D/MtkOmxAudioDecBase(  102): ~MtkOmxAudioDecBase this= 0x01A447A0
+E/MtkOmxCore(  102): free_inst_handle dlclose(0xB0011F80), free(0x01A447A4)
+E/OMXCodec(  102): !@@!>> destroy tid (1382) 
+I/AwesomePlayer(  102): set flag for stopped
+I/AwesomePlayer(  102): set flag for stopped
+V/AudioFlinger(  102): releasing 6 from 530
+V/AudioFlinger(  102):  decremented refcount to 0
+V/AudioFlinger(  102): purging stale effects
+D/AudioSink(  102): close
+D/MediaPlayerService(  102): disconnect(2) from pid 530
+D/MediaPlayerService(  102): [2]~Client, release_wake_lock
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xde25b0
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8c5610
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer
+V/AudioFlinger(  102): remove track (4098) and delete from mixer
+V/ActivityManager(  235): Broadcast: Intent { act=android.media.action.OPEN_AUDIO_EFFECT_CONTROL_SESSION flg=0x10 (has extras) } ordered=false
+V/MusicFXControlPanelReceiver( 1613): onReceive
+V/MusicFXControlPanelReceiver( 1613): Action: android.media.action.OPEN_AUDIO_EFFECT_CONTROL_SESSION
+V/MusicFXControlPanelReceiver( 1613): Package name: com.google.android.music
+V/MusicFXControlPanelReceiver( 1613): Audio session: 4
+V/MusicFXControlPanelEffect( 1613): openSession(android.app.ReceiverRestrictedContext@413043c0, com.google.android.music, 4)
+D/PowerManagerService(  235): acquireWakeLock flags=0x20000001 tag=android.media.MediaPlayer
+D/Launcher( 1064): PagedView, [--Case Watcher--]invalidatePageData: currentPage = -1,immediateAndOnly = false,mScrollX = 0
+D/Launcher( 1064): PagedView, getPageNearestToCenterOfScreen: minDistanceFromScreenCenterIndex = 0,mScrollX = 0
+D/Launcher( 1064): PagedView, (PagedView)snapToPage whichPage = 0, delta = 0, duration = 250,mNextPage = -1,mUnboundedScrollX = 0,mDeferScrollUpdate = false,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, updateCurrentTab: currentPage = 0,mCurrentPage = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, snapToPage: whichPage = 0,delta = 0,duration = 250,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/MediaPlayerService(  102): [1] start, acquire_wake_lock
+D/AwesomePlayer(  102): play
+V/AudioFlinger(  102): PlaybackThread::Track destructor
+V/AudioFlinger(  102): removeClient_l() pid 102, tid 232, calling tid 102
+D/AudioSink(  102): open(44100, 2, 1, 4, 4)
+D/AudioTrack(  102): audiotrack 0x1a48bb0 set Type 3, rate 44100, fmt 1, chn 3, fcnt 12288, flag 0
+V/AudioFlinger(  102): createTrack()
+V/AudioFlinger(  102): createTrack() sessionId: 4
+V/AudioFlinger(  102): createTrack() lSessionId: 4
+V/AudioFlinger(  102): Track constructor name 4098, calling thread 1282
+V/AudioFlinger(  102): acquiring 4 from 1282
+V/AudioFlinger(  102):  incremented refcount to 2
+D/AudioSink(  102): start
+D/AudioTrack(  102): audiotrack 0x1a48bb0 start
+V/AudioFlinger(  102): start(4098), calling thread 1282 session 4
+V/AudioFlinger(  102): ? => ACTIVE (4098) on thread 0x1a4b578
+D/AudioYusuPolicyManager(  102): startOutput() output 1, stream 3, session 4
+D/AudioYusuPolicyManager(  102): setOutputDevice() output 1 prevDevice 2 device 2 force = 0
+D/AudioYusuPolicyManager(  102): setOutputDevice() setting same device 2 or null device for output 1
+D/AudioYusuPolicyManager(  102): computeVolume stream = 3 index = 2 volInt = 15
+V/AudioFlinger(  102): mWaitWorkCV.broadcast
+V/AudioTrack(  102): sched_setscheduler ok, priority: 1
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer total_time=81ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xde0748
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xde43f0
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x782528
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=com.google.android.music.LocalDevicePlayback.mAsyncWakeLock total_time=2103ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf2f840
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf244e0
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x781d80
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x781468
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf243f0
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xdda5a8
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x86b4f8
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x7835e0
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf246e8
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf246a8
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x876f40
+D/IPCThreadState( 1559): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xa3fda0
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x83f010
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf25e20
+D/IPCThreadState( 1559): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xa3fda0
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, updatePackages: wasEmpty = false,widgets size = 15
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, cancelAllTasks: mRunningTasks size = 0
+D/Launcher( 1064): PagedView, invalidatePageData: currentPage = -1,immediateAndOnly = false,mIsDataReady = true,mContentIsRefreshable = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncPages: mNumWidgetPages = 4,mNumAppsPages = 2,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, cancelAllTasks: mRunningTasks size = 0
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:9, duration:1.002000, fps:8.980296
+D/Launcher( 1064): PagedView, loadAssociatedPages: page = 0, immediateAndOnly = false,mContentIsRefreshable = true,mDirtyPageContent = [true, true, true, true, true, true]
+D/Launcher( 1064): PagedView, loadAssociatedPages: 0/4,page = 0,count = 6
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncAppsPageItems: page = 0,immediate = false,numCells = 24,startIndex = 0,endIndex = 24,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewCellLayout, removeAllViewsOnPage: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@41592e00,this = com.android.launcher2.PagedViewCellLayout@41a7be60
+D/Launcher( 1064): PagedViewCellLayout, destroyHardwareLayers: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@41592e00,this = com.android.launcher2.PagedViewCellLayout@41a7be60
+D/Launcher( 1064): PagedViewCellLayout, (PagedViewCellLayoutChildren)destroyHardwareLayout
+D/Launcher( 1064): PagedViewCellLayout, createHardwareLayers: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@41592e00,this = com.android.launcher2.PagedViewCellLayout@41a7be60
+D/Launcher( 1064): PagedViewCellLayout, (PagedViewCellLayoutChildren)createHardwareLayer
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncAppsPageItems: page = 1,immediate = false,numCells = 24,startIndex = 24,endIndex = 29,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewCellLayout, removeAllViewsOnPage: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@414e1400,this = com.android.launcher2.PagedViewCellLayout@413551c0
+D/Launcher( 1064): PagedViewCellLayout, destroyHardwareLayers: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@414e1400,this = com.android.launcher2.PagedViewCellLayout@413551c0
+D/Launcher( 1064): PagedViewCellLayout, (PagedViewCellLayoutChildren)destroyHardwareLayout
+D/Launcher( 1064): PagedViewCellLayout, createHardwareLayers: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@414e1400,this = com.android.launcher2.PagedViewCellLayout@413551c0
+D/Launcher( 1064): PagedViewCellLayout, (PagedViewCellLayoutChildren)createHardwareLayer
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncWidgetPageItems: page = 0,immediate = false,numItemsPerPage = 6,cellWidth = 252,contentHeight = 798,cellHeight = 230,offset = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{417e6a40 com.android.browser.ShortcutActivity p=0 o=0 m=0x108000}
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf26220
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{417bc720 com.android.contacts.ContactShortcut p=0 o=0 m=0x108000}
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x943f18
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncWidgetPageItems: page = 1,immediate = false,numItemsPerPage = 6,cellWidth = 252,contentHeight = 798,cellHeight = 230,offset = 6,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{41472100 alias.DialShortcut p=0 o=0 m=0x108000}
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{41725430 alias.MessageShortcut p=0 o=0 m=0x108000}
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{4131af28 com.google.googlenav.appwidget.gohome.GoHomeCreateShortcutActivityAlias p=0 o=0 m=0x108000}
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncWidgetPageItems: page = 2,immediate = false,numItemsPerPage = 6,cellWidth = 252,contentHeight = 798,cellHeight = 230,offset = 12,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/IPCThreadState( 1559): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xa3fda0
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{414c0560 com.google.android.music.PlaylistShortcutActivity p=0 o=0 m=0x108000}
+D/Launcher( 1064): PagedView, [--Case Watcher--]invalidatePageData: currentPage = -1,immediateAndOnly = false,mScrollX = 0
+D/Launcher( 1064): PagedView, getPageNearestToCenterOfScreen: minDistanceFromScreenCenterIndex = 0,mScrollX = 0
+D/Launcher( 1064): PagedView, (PagedView)snapToPage whichPage = 0, delta = 0, duration = 250,mNextPage = -1,mUnboundedScrollX = 0,mDeferScrollUpdate = false,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, updateCurrentTab: currentPage = 0,mCurrentPage = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, snapToPage: whichPage = 0,delta = 0,duration = 250,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/IPCThreadState(  530): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x860b68
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x893a40
+V/MediaProvider/DrmHelper(  530): permitAccessDrm(1282) return false
+V/MediaProvider/DrmHelper(  530): permitAccessDrm(1282) return false
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf26498
+D/IPCThreadState(  530): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x86b298
+V/MediaProvider/DrmHelper(  530): permitAccessDrm(1282) return false
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf26588
+D/MediaExtractor(  102): +MediaExtractor::Create
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onInitialize : 6311
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onSetOnInfoListener : add 6311
+V/DrmMtkPlugIn(  101): DrmMtkPlugIn::onInitialize : 6311
+V/DrmMtkPlugIn(  101): DrmMtkPlugIn::onSetOnInfoListener : 6311
+D/WVMDrmPlugIn(  101): onOpenDecryptSession: fd=11, offset=0, length=8640044
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onOpenDecryptSession - not Widevine media
+V/DrmMtkPlugIn(  101): onOpenDecryptSession() ----> 6311, Start with file descryptor
+V/DrmMtkPlugIn/DrmUtil(  101): getPath: link [/proc/self/fd/11] -> path [/mnt/sdcard/PD10-tone-440.wav]
+V/DrmMtkPlugIn(  101): canHandle() : ----> 6311, file path: /mnt/sdcard/PD10-tone-440.wav 
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onTerminate : 6311
+V/DrmMtkPlugIn(  101): DrmMtkPlugIn::onTerminate : 6311
+D/MediaExtractor(  102): Autodetected media content as 'audio/wav' with confidence 0.30
+D/MediaExtractor(  102): -MediaExtractor::Create
+E/MetadataRetrieverClient(  102): failed to extract an album art
+V/MediaProvider(  530): makeThumbInternal<<<compressed=null
+W/System.err(  530): java.io.FileNotFoundException: No entry for content://media/external/audio/albumart/1
+W/System.err(  530): 	at android.content.ContentProvider.openFileHelper(ContentProvider.java:744)
+W/System.err(  530): 	at com.android.providers.media.MediaProvider.openFile(MediaProvider.java:4188)
+W/System.err(  530): 	at android.content.ContentProvider.openAssetFile(ContentProvider.java:715)
+W/System.err(  530): 	at android.content.ContentProvider.openTypedAssetFile(ContentProvider.java:823)
+W/System.err(  530): 	at android.content.ContentProvider$Transport.openTypedAssetFile(ContentProvider.java:249)
+W/System.err(  530): 	at android.content.ContentProviderNative.onTransact(ContentProviderNative.java:287)
+W/System.err(  530): 	at android.os.Binder.execTransact(Binder.java:338)
+W/System.err(  530): 	at dalvik.system.NativeStart.run(Native Method)
+V/MediaProvider/DrmHelper(  530): permitAccessDrm(1282) return false
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf266c0
+D/MediaExtractor(  102): +MediaExtractor::Create
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onInitialize : 6311
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onSetOnInfoListener : add 6311
+V/DrmMtkPlugIn(  101): DrmMtkPlugIn::onInitialize : 6311
+V/DrmMtkPlugIn(  101): DrmMtkPlugIn::onSetOnInfoListener : 6311
+D/WVMDrmPlugIn(  101): onOpenDecryptSession: fd=11, offset=0, length=307453
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onOpenDecryptSession - not Widevine media
+V/DrmMtkPlugIn(  101): onOpenDecryptSession() ----> 6311, Start with file descryptor
+V/DrmMtkPlugIn/DrmUtil(  101): getPath: link [/proc/self/fd/11] -> path [/mnt/sdcard2/TabletOS-music/sample-15s.mp3]
+V/DrmMtkPlugIn(  101): canHandle() : ----> 6311, file path: /mnt/sdcard2/TabletOS-music/sample-15s.mp3 
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onTerminate : 6311
+V/DrmMtkPlugIn(  101): DrmMtkPlugIn::onTerminate : 6311
+D/MediaExtractor(  102): Autodetected media content as 'audio/mpeg' with confidence 0.20
+D/MediaExtractor(  102): -MediaExtractor::Create
+E/MetadataRetrieverClient(  102): failed to extract an album art
+V/MediaProvider(  530): makeThumbInternal<<<compressed=null
+W/System.err(  530): java.io.FileNotFoundException: No entry for content://media/external/audio/albumart/2
+W/System.err(  530): 	at android.content.ContentProvider.openFileHelper(ContentProvider.java:744)
+W/System.err(  530): 	at com.android.providers.media.MediaProvider.openFile(MediaProvider.java:4188)
+W/System.err(  530): 	at android.content.ContentProvider.openAssetFile(ContentProvider.java:715)
+W/System.err(  530): 	at android.content.ContentProvider.openTypedAssetFile(ContentProvider.java:823)
+W/System.err(  530): 	at android.content.ContentProvider$Transport.openTypedAssetFile(ContentProvider.java:249)
+W/System.err(  530): 	at android.content.ContentProviderNative.onTransact(ContentProviderNative.java:287)
+W/System.err(  530): 	at android.os.Binder.execTransact(Binder.java:338)
+W/System.err(  530): 	at dalvik.system.NativeStart.run(Native Method)
+V/ActivityManager(  235): Broadcast: Intent { act=com.google.android.play.CONTENT_UPDATE flg=0x10 (has extras) } ordered=false
+V/MediaProvider/DrmHelper(  530): permitAccessDrm(1282) return false
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x87e358
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf267b0
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf26a08
+D/IPCThreadState(  530): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x9ed518
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xb01d78
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf26bb8
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x849fa0
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x709248
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf27078
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf26d68
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x825bb0
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf27228
+D/dalvikvm(  235): GC_EXPLICIT freed 1053K, 24% free 10517K/13831K, paused 3ms+7ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xe55958
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf27430
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x7faed0
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x871a88
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xd5b310
+V/ActivityManager(  235): Broadcast: Intent { act=com.android.music.metachanged flg=0x10 (has extras) } ordered=false
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=com.google.android.music.LocalDevicePlayback.mAsyncWakeLock
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x86f4b0
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf2f840
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x948fc8
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=com.google.android.music.LocalDevicePlayback.mAsyncWakeLock total_time=55ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xb6a1e0
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8852f0
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x874ae0
+V/ActivityManager(  235): Broadcast: Intent { act=com.google.android.play.CONTENT_UPDATE flg=0x10 (has extras) } ordered=false
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8850e8
+V/MediaProvider/DrmHelper(  530): permitAccessDrm(1282) return false
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8851a0
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xcc4ac0
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x802a70
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x84bbd0
+D/IPCThreadState(  530): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x9ed450
+E/CursorLeakDetecter( 1282): bad request for cursor:1094801296.
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x893a40
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8c0a80
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x94b668
+D/IPCThreadState(  530): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x947a98
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x802af8
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8651e0
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf26310
+I/MediaStoreImporter( 1282): Update: incremental Added music: 0 Updated music: 5 Deleted music: 0 Created playlists: 0 Updated playlists: 0 Deleted playlists: 0 Inserted playlist items: 0 Deleted playlist items: 0 Removed orphaned playlist items: 0
+V/ActivityManager(  235): Broadcast: Intent { act=com.google.android.music.IMPORT_COMPLETE flg=0x10 } ordered=false
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xda9230
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x86f5c0
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xee7c28
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x7f6bc8
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x957b48
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8aebd0
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xaf90a0
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8aeb60
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x89ffb8
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x86ab40
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xd5ba58
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xb1c130
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x7f43b0
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x959628
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x870798
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xe2cc10
+D/IPCThreadState( 1559): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xa3fda0
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8c7e50
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x844000
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xd5bae0
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x7295b8
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x897e10
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xda9288
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:7, duration:1.063000, fps:6.579372
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf25fa8
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x817be8
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xda91e8
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x87f888
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xbcc0c8
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8beb48
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8781b8
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x728508
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x9560c0
+D/IPCThreadState( 1559): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xa3fda0
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x86b748
+D/dalvikvm( 1282): GC_EXPLICIT freed 792K, 15% free 7768K/9095K, paused 3ms+4ms
+D/dalvikvm( 1559): GC_EXPLICIT freed 406K, 5% free 13143K/13831K, paused 2ms+5ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xcc26e8
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x862b18
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xb7fe40
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8cbe38
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x825b00
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xba8cb0
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xda94a8
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x898a40
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:5, duration:1.237000, fps:4.041575
+V/ActivityManager(  235): Broadcast sticky: Intent { act=android.intent.action.BATTERY_CHANGED flg=0x60000010 (has extras) } ordered=false
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.BATTERY_CHANGED
+D/KeyguardUpdateMonitor(  235): ACTION_BATTERY_CHANGED, pluggedInStatus=2, batteryLevel=59
+D/UsbDeviceManager(  235): onReceive - ACTION_BATTERY_CHANGED - plugType: 2, mSettingUsbCharging: false, mConnected: true
+D/KeyguardUpdateMonitor(  235): handleBatteryUpdate
+D/PowerUI (  401): Intent start() ret = false mHideLowBDialog= true
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mStateReceiver.onReceive(android.intent.action.BATTERY_CHANGED)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mHandler.handleMessage(9)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] updateBatteryState
+D/PowerManagerService(  235): user activity timeout timed out nextState=3
+D/PowerManagerService(  235): setPowerState: mPowerState=0x7 newState=0x3 noChangeLights=false reason=3
+D/PowerManagerService(  235): setPowerState: mPowerState=7 newState=3 noChangeLights=false
+D/PowerManagerService(  235):   oldKeyboardBright=false newKeyboardBright=false
+D/PowerManagerService(  235):   oldScreenBright=true newScreenBright=true
+D/PowerManagerService(  235):   oldButtonBright=true newButtonBright=false
+D/PowerManagerService(  235):   oldScreenOn=true newScreenOn=true
+D/PowerManagerService(  235):   oldBatteryLow=false newBatteryLow=false
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey screen_brightness
+D/PowerManagerService(  235): offMask=0x4 dimMask=0x0 onMask=0x0 difference=0x4 realDifference=0x4 forceState=0x0
+I/PowerManagerService(  235): Setting brightess off: 4
+D/PowerManagerService(  235): setTimeoutLocked now=351231 timeoutOverride=-1 nextState=1 when=398231
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:5, duration:1.250000, fps:3.997431
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:4, duration:1.000000, fps:3.999775
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:5, duration:1.249000, fps:4.001820
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9168
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/audio; dumpsys media.audio_flinger; dumpsys media.audio_policy
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9160
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:4, duration:1.000000, fps:3.999711
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:5, duration:1.249000, fps:4.000836
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9044
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/audio
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9044
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/sysram
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9036
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/sysram_flag
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9028
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/clkmgr/detail
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9036
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/clkmgr/dump
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9028
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/version
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9020
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/nodes
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9036
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/queue
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9028
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/gpt_stat
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9020
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9044
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9036
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/stat
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9028
+V/AlarmManager(  235): Checking for alarms... rtc=1262304360001, elapsed=356600
+V/AlarmManager(  235): Checking active alarm when=356600 Alarm{41989ca8 type 3 android}
+V/AlarmManager(  235): Alarm triggering: Alarm{41989ca8 type 3 android}
+V/AlarmManager(  235): Checking active alarm when=900000 Alarm{417f3ef8 type 3 android}
+V/AlarmManager(  235): Native set alarm :Alarm{417f3ef8 type 3 android}
+I/AlarmManager(  235): reset poweroff alarm none
+V/AlarmManager(  235): sending alarm Alarm{41989ca8 type 3 android}
+V/ActivityManager(  235): Broadcast: Intent { act=android.intent.action.TIME_TICK flg=0x40000014 (has extras) } ordered=true
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=AlarmManager
+V/AlarmManager(  235): set: Alarm{41827998 type 3 android}
+V/AlarmManager(  235): Adding alarm Alarm{41827998 type 3 android} at 0
+V/AlarmManager(  235): alarms: 3 type: 3
+V/AlarmManager(  235): 0: Jan 01 12:06:56 am android
+V/AlarmManager(  235): 1: Jan 01 12:15:00 am android
+V/AlarmManager(  235): 2: Jan 02 12:03:48 am android
+V/AlarmManager(  235): Native set alarm :Alarm{41827998 type 3 android}
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.TIME_TICK
+D/KeyguardUpdateMonitor(  235): handleTimeUpdate
+V/Provider/Setting(  401): invalidate [system]: current 24 != cached 21
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey time_12_24
+D/Settings/Provide(  235): lookupValue, table system cache.fullyMatchesDisk() time_12_24
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/timer_list
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9020
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=AlarmManager total_time=22ms
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/wakelocks
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9012
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/driver/rtc
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9004
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/meminfo
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9012
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:for f in /sys/class/power_supply/*/uevent /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_frequencies /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor /sys/devices/system/cpu/cpu0/cpufreq/stats/time_in_state /sys/devices/system/cpu/cpu0/cpuidle/state*/name /sys/devices/system/cpu/cpu0/cpuidle/state*/time /sys/devices/system/cpu/cpu0/cpuidle/state*/usage /sys/class/thermal/thermal_zone*/temp /sys/class/regulator/*/microvolts /sys/class/regulator/*/name /sys/class/backlight/*/actual_brightness; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9004
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:ls -l /sys/kernel/debug; for f in /sys/kernel/debug/clk/clk_summary /sys/kernel/debug/regulator/regulator_summary /sys/kernel/debug/wakeup_sources /sys/kernel/debug/gpio; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9020
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:dumpsys SurfaceFlinger; cat /proc/pvr/version /proc/pvr/nodes /proc/pvr/queue
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9012
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/partitions; for f in /sys/block/mmcblk*/device/type /sys/block/mmcblk*/device/name /sys/block/mmcblk*/device/manfid /sys/block/mmcblk*/stat; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:5, duration:1.018000, fps:4.907681
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9004
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:ls -l /dev/stp* /dev/ttyMT* /dev/kd_camera* /dev/mt6575-isp; ls -l /sys/bus/sdio/devices /sys/class/bluetooth; dumpsys media.camera; dumpsys bluetooth
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9020
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:dmesg
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9012
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:logcat -d -t 800
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9020

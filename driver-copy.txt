@@ -1,0 +1,8 @@
+/system/lib/: 324 files pulled, 0 skipped. 1.1 MB/s (65429005 bytes in 57.563s)
+/system/etc/firmware/: 9 files pulled, 0 skipped. 1.2 MB/s (6079073 bytes in 4.651s)
+adb: error: remote object '/system/etc/bluetooth' does not exist
+adb: error: remote object '/system/etc/audio_policy.conf' does not exist
+adb: error: remote object '/system/etc/mixer_paths.xml' does not exist
+/system/vendor/lib/: 17 files pulled, 0 skipped. 1.1 MB/s (5080060 bytes in 4.441s)
+adb: error: failed to copy '/system/vendor/firmware/hdcp.keys' to '/home/hania/Pobrane/PD10-stock-root-20261218-010601-gD7w/drivers/system_vendor_firmware/hdcp.keys': remote No such file or directory
+pull: building file list...

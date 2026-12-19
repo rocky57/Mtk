@@ -1,0 +1,46 @@
+           CPU0         :          ISR_name:      Total(ns):act_counts:       max:       min
+ 40:     155460         :            mt_usb
+ 43:      30946         :            mtkdpi
+ 46:          0         :               isp
+ 47:          0         :        mt6575-MDP
+ 48:          1         :       jpeg_driver
+ 50:       1783         :            mtklcd
+ 52:          0         :        mt6575-MDP
+ 53:          0         :        mt6575-MDP
+ 56:          0         :           DSP-WDT
+ 57:          0         :            MD-WDT
+ 61:          0         :         mt6575-sc
+ 67:          0         :    mt6575_emi_mpu, SPC_device
+ 69:          0         :            ACCDET
+ 70:          0         :        mt6575-rtc
+ 75:       1904         :              CCIF
+ 76:        374         :            mtk-sd
+ 77:          0         :            mtk-sd
+ 79:    1617916         :            mtk-sd
+ 81:      23473         :        mt6575-i2c
+ 82:        189         :        mt6575-i2c
+ 86:       5152         :       mt6575-uart
+ 89:      28418         :        mt6575-gpt
+ 90:          0         :             GDMA1
+ 91:          0         :             GDMA2
+103:         10         :        mt6575-kpd
+105:      44629         :        mt6575-i2c
+106:          0         :            MAU0-1
+107:          0         :        M4U_device
+108:          0         :       mt6575-fdvt
+109:          0         :        M4U_device
+110:          0         :              MAU2
+111:          0         :        M4U_device
+113:          0         :     MT6575_Vcodec
+114:          0         :     MT6575_Vcodec
+116:          0         :        mt6575-MDP
+117:          0         :        mt6575-MDP
+118:          0         :        mt6575-MDP
+119:          0         :           G2D ISR
+120:      22279         :           SGX ISR
+121:          0         :              MAU3
+122:          0         :        M4U_device
+123:        613         :    Afe_ISR_Handle
+128:        120         :              EINT
+FIQ:              fiq_glue
+Err:          0

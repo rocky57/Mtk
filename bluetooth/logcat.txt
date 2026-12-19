@@ -1,0 +1,811 @@
+--------- beginning of /dev/log/system
+--------- beginning of /dev/log/main
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.7ms since event, 0.5ms since dispatch, handled=false
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Up:439224
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.7ms since event, 0.5ms since dispatch, handled=false
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Down:440194
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/PowerManagerService(  235): userActivity mLastEventTime=439152 time=440194 mUserActivityAllowed=true mUserState=0x3 mWakeLockState=0x0 mProximitySensorActive=false mProximitySensorEnabed=false timeoutOverride=-1 force=false
+D/PowerManagerService(  235): reactivateScreenLocksLocked mProxIgnoredBecauseScreenTurnedOff=false
+D/PowerManagerService(  235): setPowerState: mPowerState=0x3 newState=0x3 noChangeLights=false reason=2
+D/PowerManagerService(  235): setTimeoutLocked now=440194 timeoutOverride=-1 nextState=3 when=446194
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 1.7ms since event, 1.3ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.7ms since event, 0.5ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.7ms since event, 0.5ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.9ms since event, 0.7ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.7ms since event, 0.5ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.7ms since event, 0.6ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.7ms since event, 0.5ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 1.0ms since event, 0.8ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.7ms since event, 0.5ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.8ms since event, 0.6ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.6ms since event, 0.5ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.6ms since event, 0.5ms since dispatch, handled=true
+V/ActivityManager(  235): Broadcast sticky: Intent { act=android.intent.action.BATTERY_CHANGED flg=0x60000010 (has extras) } ordered=false
+D/PowerUI (  401): Intent start() ret = false mHideLowBDialog= true
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.BATTERY_CHANGED
+D/KeyguardUpdateMonitor(  235): ACTION_BATTERY_CHANGED, pluggedInStatus=2, batteryLevel=59
+D/UsbDeviceManager(  235): onReceive - ACTION_BATTERY_CHANGED - plugType: 2, mSettingUsbCharging: false, mConnected: true
+D/KeyguardUpdateMonitor(  235): handleBatteryUpdate
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mStateReceiver.onReceive(android.intent.action.BATTERY_CHANGED)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mHandler.handleMessage(9)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] updateBatteryState
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 1.0ms since event, 0.7ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.9ms since event, 0.7ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.7ms since event, 0.5ms since dispatch, handled=true
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Up:440423
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.8ms since event, 0.6ms since dispatch, handled=true
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Down:441773
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/PowerManagerService(  235): userActivity mLastEventTime=440194 time=441773 mUserActivityAllowed=true mUserState=0x3 mWakeLockState=0x0 mProximitySensorActive=false mProximitySensorEnabed=false timeoutOverride=-1 force=false
+D/PowerManagerService(  235): reactivateScreenLocksLocked mProxIgnoredBecauseScreenTurnedOff=false
+D/PowerManagerService(  235): setPowerState: mPowerState=0x3 newState=0x3 noChangeLights=false reason=2
+D/PowerManagerService(  235): setTimeoutLocked now=441773 timeoutOverride=-1 nextState=3 when=447773
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 2.5ms since event, 2.1ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.9ms since event, 0.7ms since dispatch, handled=true
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Up:441831
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.7ms since event, 0.6ms since dispatch, handled=true
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Down:442244
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 1.1ms since event, 0.7ms since dispatch, handled=true
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Up:442411
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/PowerManagerService(  235): userActivity mLastEventTime=441773 time=442411 mUserActivityAllowed=true mUserState=0x3 mWakeLockState=0x0 mProximitySensorActive=false mProximitySensorEnabed=false timeoutOverride=-1 force=false
+D/PowerManagerService(  235): reactivateScreenLocksLocked mProxIgnoredBecauseScreenTurnedOff=false
+D/PowerManagerService(  235): setPowerState: mPowerState=0x3 newState=0x3 noChangeLights=false reason=2
+D/PowerManagerService(  235): setTimeoutLocked now=442411 timeoutOverride=-1 nextState=3 when=448411
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 1.5ms since event, 1.3ms since dispatch, handled=true
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Down:442724
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 1.1ms since event, 0.8ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.8ms since event, 0.6ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.9ms since event, 0.7ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.8ms since event, 0.6ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 0.8ms since event, 0.6ms since dispatch, handled=true
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Up:442849
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 1.0ms since event, 0.7ms since dispatch, handled=true
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Down:443856
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/PowerManagerService(  235): userActivity mLastEventTime=442411 time=443856 mUserActivityAllowed=true mUserState=0x3 mWakeLockState=0x0 mProximitySensorActive=false mProximitySensorEnabed=false timeoutOverride=-1 force=false
+D/PowerManagerService(  235): reactivateScreenLocksLocked mProxIgnoredBecauseScreenTurnedOff=false
+D/PowerManagerService(  235): setPowerState: mPowerState=0x3 newState=0x3 noChangeLights=false reason=2
+D/PowerManagerService(  235): setTimeoutLocked now=443856 timeoutOverride=-1 nextState=3 when=449856
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 2.2ms since event, 1.8ms since dispatch, handled=true
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Up:443968
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '416653b8 com.android.settings/com.android.settings.Settings (server)' ~ finishDispatchCycle - 2.3ms since event, 2.1ms since dispatch, handled=true
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:2, duration:8.504000, fps:0.235163
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf26220
+D/Input   (  564): Couldn't open '/dev/touch' (No such file or directory)
+D/Input   (  564): tpd read x fail: Bad file number
+D/Input   (  564): tpd read y fail: Bad file number
+D/BluetoothService(  235): [API] isDiscovering() : 
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+D/LocalBluetoothManager(  564): setting foreground activity to non-null context
+D/BluetoothService(  235): [API] isDiscovering() : 
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+D/BluetoothService(  235): [API] getScanMode()
+D/BluetoothService(  235): [API] bluezStringToScanMode(true,false)
+D/BluetoothService(  235): [API] getScanMode()
+D/BluetoothService(  235): [API] bluezStringToScanMode(true,false)
+D/BluetoothService(  235): [API] isDiscovering() : 
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+D/BluetoothService(  235): [API] startDiscovery()
+I/BluetoothService.cpp(  235): [GAP][API] startDiscoveryNative
+I/BluetoothService.cpp(  235): [GAP] btmtk_gap_discovery
+I/BluetoothService.cpp(  235): [GAP] btmtk_gap_send_discovery_start_event
+I/BluetoothService.cpp(  235): [JNI] bt_sendind(ptr=0x578459FC, len=28)
+I/BluetoothService.cpp(  235): [JNI] send ind=3527
+I/BluetoothService.cpp(  235): [JNI] send ind success : 28
+I/bluetooth_common.cpp(  235): [JNI] bt_sendmsg(cmd=103, ptr=0x57846218, len=52)
+I/bluetooth_common.cpp(  235): [JNI] send msg success : 52
+I/BluetoothEventLoop.cpp(  235): [MSG] Polling returned
+I/BluetoothEventLoop.cpp(  235): [MSG] Start retrieve data
+I/BluetoothEventLoop.cpp(  235): [MSG] fd 1 data ready
+I/BluetoothEventLoop.cpp(  235): [MSG] nat->pollData[i].fd data ready : revents = 0x1
+I/BluetoothEventLoop.cpp(  235): [MSG] msg 3527 received : size=28
+I/BluetoothEventLoop.cpp(  235): [GAP] receive event=3527
+I/BluetoothEventLoop.cpp(  235): [GAP] btmtk_inquired_dev_cache_reset
+I/BluetoothEventLoop.cpp(  235): [GAP] btmtk_util_update_adapter_property_discovering: is_discovering = 1
+I/bluetooth_common.cpp(  235): [JNI][API] create_prop_array : name=Discovering, type=b, len=0
+D/BluetoothEventLoop(  235): Property Changed: Discovering : true
+V/ActivityManager(  235): Broadcast: Intent { act=android.bluetooth.adapter.action.DISCOVERY_STARTED flg=0x10 } ordered=false
+I/BluetoothEventLoop.cpp(  235): [MSG] Start polling
+D/[BT]    (  114): mtk_bt_write: buffer beb47e48, len 5
+D/BluetoothService(  235): [API] isDiscovering() : 
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+D/[BT]    (  114): mtk_bt_read: buffer 188c2c, len 2
+D/[BT]    (  114): mtk_bt_read: buffer 15a49f, len 4
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+D/[BT]    (  114): mtk_bt_write: buffer beb47e48, len 9
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+D/[BT]    (  114): mtk_bt_read: buffer 188c2c, len 2
+D/[BT]    (  114): mtk_bt_read: buffer 15a5a0, len 4
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+D/BluetoothService(  235): [API] isDiscovering() : 
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+V/BluetoothEventManager(  564): Received android.bluetooth.adapter.action.DISCOVERY_STARTED
+D/BluetoothService(  235): [API] isDiscovering() : 
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+V/BluetoothDiscoveryReceiver(  564): Received: android.bluetooth.adapter.action.DISCOVERY_STARTED
+I/WifiSettings(  564): onDestroy(), unregister priority observer
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:25, duration:1.004000, fps:24.887920
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:39, duration:1.028000, fps:37.909691
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:30, duration:1.013000, fps:29.613201
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:30, duration:1.015000, fps:29.539434
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:30, duration:1.015000, fps:29.554298
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+D/[BT]    (  114): mtk_bt_read: buffer 188c2c, len 2
+D/[BT]    (  114): mtk_bt_read: buffer 15a6a1, len 1
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+D/[BT]    (  114): mtk_bt_write: buffer beb47e48, len 6
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+D/[BT]    (  114): mtk_bt_read: buffer 188c2c, len 2
+D/[BT]    (  114): mtk_bt_read: buffer 15a7a2, len 4
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+D/[BT]    (  114): mtk_bt_write: buffer beb47e48, len 9
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+D/[BT]    (  114): mtk_bt_read: buffer 188c2c, len 2
+D/[BT]    (  114): mtk_bt_read: buffer 15a8a3, len 4
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+D/PowerManagerService(  235): user activity timeout timed out nextState=3
+D/PowerManagerService(  235): setPowerState: mPowerState=0x3 newState=0x3 noChangeLights=false reason=3
+D/PowerManagerService(  235): setTimeoutLocked now=449862 timeoutOverride=-1 nextState=1 when=496862
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:30, duration:1.017000, fps:29.485195
+V/ActivityManager(  235): Broadcast sticky: Intent { act=android.intent.action.BATTERY_CHANGED flg=0x60000010 (has extras) } ordered=false
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.BATTERY_CHANGED
+D/KeyguardUpdateMonitor(  235): ACTION_BATTERY_CHANGED, pluggedInStatus=2, batteryLevel=59
+D/UsbDeviceManager(  235): onReceive - ACTION_BATTERY_CHANGED - plugType: 2, mSettingUsbCharging: false, mConnected: true
+D/KeyguardUpdateMonitor(  235): handleBatteryUpdate
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mStateReceiver.onReceive(android.intent.action.BATTERY_CHANGED)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mHandler.handleMessage(9)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] updateBatteryState
+D/PowerUI (  401): Intent start() ret = false mHideLowBDialog= true
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:30, duration:1.017000, fps:29.497677
+D/dalvikvm(  564): GC_CONCURRENT freed 1561K, 18% free 7829K/9543K, paused 2ms+8ms
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:30, duration:1.016000, fps:29.509197
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+D/[BT]    (  114): mtk_bt_read: buffer 188c2c, len 2
+D/[BT]    (  114): mtk_bt_read: buffer 15a9a4, len 255
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+I/BluetoothEventLoop.cpp(  235): [MSG] Polling returned
+I/BluetoothEventLoop.cpp(  235): [MSG] Start retrieve data
+I/BluetoothEventLoop.cpp(  235): [MSG] fd 1 data ready
+I/BluetoothEventLoop.cpp(  235): [MSG] nat->pollData[i].fd data ready : revents = 0x1
+I/BluetoothEventLoop.cpp(  235): [MSG] msg 147 received : size=332
+I/BluetoothEventLoop.cpp(  235): [GAP] receive message=147
+I/BluetoothEventLoop.cpp(  235): [GAP] MSG_ID_BT_BM_DISCOVERY_RESULT_IND addr=0xFD6202:0x73:0x6035
+I/BluetoothEventLoop.cpp(  235): [GAP] entry.uuid[0] = 0x110a
+I/BluetoothEventLoop.cpp(  235): [GAP] entry.uuid[1] = 0x110c
+I/BluetoothEventLoop.cpp(  235): [GAP] entry.uuid[2] = 0x110e
+I/BluetoothEventLoop.cpp(  235): [GAP] entry.uuid[3] = 0x1115
+I/BluetoothEventLoop.cpp(  235): [GAP] entry.uuid[4] = 0x1116
+I/BluetoothEventLoop.cpp(  235): [GAP] entry.uuid[5] = 0x1200
+I/bluetooth_common.cpp(  235): [GAP] btmtk_paired_dev_cache_find: addr=0xFD6202:0x73:0x6035
+W/bluetooth_common.cpp(  235): [GAP] btmtk_paired_dev_cache_find not found
+I/BluetoothEventLoop.cpp(  235): [GAP] btmtk_inquired_dev_cache_add: addr=0xFD6202:0x73:0x6035
+I/BluetoothEventLoop.cpp(  235): [GAP] btmtk_inquired_dev_cache_add: 1 device inquired
+I/bluetooth_common.cpp(  235): [JNI][API] create_prop_array : name=RSSI, type=n, len=0
+I/bluetooth_common.cpp(  235): [JNI][API] create_prop_array : name=Class, type=u, len=0
+I/bluetooth_common.cpp(  235): [JNI][API] create_prop_array : name=Name, type=s, len=0
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x110a)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x57c00066
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 0000110a-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 0000110a-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x0000110A) : addr=0x57c00064
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x57c00068
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x57c0006a
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x57c0006c
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x57c0006e
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x57c00072
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 0000110a-0000-1000-8000-00805f9b34fb
+I/BluetoothEventLoop.cpp(  235): [GAP] btmtk_gap_handle_discovery_result_ind UUID: 0000110a-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x110c)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x57c00066
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 0000110c-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 0000110c-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x0000110C) : addr=0x57c00064
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x57c00068
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x57c0006a
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x57c0006c
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x57c0006e
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x57c00072
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 0000110c-0000-1000-8000-00805f9b34fb
+I/BluetoothEventLoop.cpp(  235): [GAP] btmtk_gap_handle_discovery_result_ind UUID: 0000110c-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x110e)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x57c00066
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 0000110e-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 0000110e-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x0000110E) : addr=0x57c00064
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x57c00068
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x57c0006a
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x57c0006c
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x57c0006e
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x57c00072
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 0000110e-0000-1000-8000-00805f9b34fb
+I/BluetoothEventLoop.cpp(  235): [GAP] btmtk_gap_handle_discovery_result_ind UUID: 0000110e-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x1115)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x57c00066
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001115-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001115-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x00001115) : addr=0x57c00064
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x57c00068
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x57c0006a
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x57c0006c
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x57c0006e
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x57c00072
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 00001115-0000-1000-8000-00805f9b34fb
+I/BluetoothEventLoop.cpp(  235): [GAP] btmtk_gap_handle_discovery_result_ind UUID: 00001115-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x1116)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x57c00066
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001116-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001116-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x00001116) : addr=0x57c00064
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x57c00068
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x57c0006a
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x57c0006c
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x57c0006e
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x57c00072
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 00001116-0000-1000-8000-00805f9b34fb
+I/BluetoothEventLoop.cpp(  235): [GAP] btmtk_gap_handle_discovery_result_ind UUID: 00001116-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x1200)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x57c00066
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001200-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001200-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x00001200) : addr=0x57c00064
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x57c00068
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x57c0006a
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x57c0006c
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x57c0006e
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x57c00072
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 00001200-0000-1000-8000-00805f9b34fb
+I/BluetoothEventLoop.cpp(  235): [GAP] btmtk_gap_handle_discovery_result_ind UUID: 00001200-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [JNI][API] create_prop_array : name=UUIDs, type=a, len=6
+D/BluetoothEventLoop(  235): [API] onDeviceFound(60:35:73:FD:62:02)
+D/BluetoothEventLoop(  235): [API] addDevice(60:35:73:FD:62:02)
+D/BluetoothService(  235): updateDeviceServiceChannelCache(60:35:73:FD:62:02)
+D/BluetoothService(  235): [API] getRemoteUuids(60:35:73:FD:62:02)
+D/BluetoothService(  235): [API] getUuidFromCache(60:35:73:FD:62:02)
+D/BluetoothService(  235): [API] getUuidFromCache=0000110a-0000-1000-8000-00805f9b34fb)
+D/BluetoothService(  235): [API] getUuidFromCache=0000110c-0000-1000-8000-00805f9b34fb)
+D/BluetoothService(  235): [API] getUuidFromCache=0000110e-0000-1000-8000-00805f9b34fb)
+D/BluetoothService(  235): [API] getUuidFromCache=00001115-0000-1000-8000-00805f9b34fb)
+D/BluetoothService(  235): [API] getUuidFromCache=00001116-0000-1000-8000-00805f9b34fb)
+D/BluetoothService(  235): [API] getUuidFromCache=00001200-0000-1000-8000-00805f9b34fb)
+V/ActivityManager(  235): Broadcast: Intent { act=android.bluetooth.device.action.FOUND flg=0x10 (has extras) } ordered=false
+V/BluetoothEventManager(  564): Received android.bluetooth.device.action.FOUND
+I/BluetoothEventLoop.cpp(  235): [MSG] Start polling
+D/BluetoothEventManager(  564): Device NameCANAL PLUS BOX
+D/BluetoothEventManager(  564): Device Class 256
+D/CachedBluetoothDevice(  564): fetchName
+D/CachedBluetoothDevice(  564): AlaisName CANAL PLUS BOX
+D/CachedBluetoothDevice(  564): Return Name CANAL PLUS BOX
+D/CachedBluetoothDevice(  564): fetchClass
+D/CachedBluetoothDevice(  564): mBtClass is 256
+D/BluetoothService(  235): [API] getRemoteUuids(60:35:73:FD:62:02)
+D/BluetoothService(  235): [API] getUuidFromCache(60:35:73:FD:62:02)
+D/BluetoothService(  235): [API] getUuidFromCache=0000110a-0000-1000-8000-00805f9b34fb)
+D/BluetoothService(  235): [API] getUuidFromCache=0000110c-0000-1000-8000-00805f9b34fb)
+D/BluetoothService(  235): [API] getUuidFromCache=0000110e-0000-1000-8000-00805f9b34fb)
+D/BluetoothService(  235): [API] getUuidFromCache=00001115-0000-1000-8000-00805f9b34fb)
+D/BluetoothService(  235): [API] getUuidFromCache=00001116-0000-1000-8000-00805f9b34fb)
+D/BluetoothService(  235): [API] getUuidFromCache=00001200-0000-1000-8000-00805f9b34fb)
+I/BluetoothService.cpp(  235): [GAP][API] getAdapterPropertiesNative
+I/BluetoothService.cpp(  235): [GAP]PushLocalFrame(10) success
+I/BluetoothService.cpp(  235): [GAP] btmtk_gap_local_uuid
+I/bluetooth_common.cpp(  235): [JNI] bt_sendmsg(cmd=114, ptr=0x598c6150, len=28)
+I/bluetooth_common.cpp(  235): [JNI] send msg success : 28
+I/bluetooth_common.cpp(  235): [GAP] uuid[0] = 0x1103
+I/bluetooth_common.cpp(  235): [GAP] uuid[1] = 0x1105
+I/bluetooth_common.cpp(  235): [GAP] uuid[2] = 0x110a
+I/bluetooth_common.cpp(  235): [GAP] uuid[3] = 0x110c
+I/bluetooth_common.cpp(  235): [GAP] uuid[4] = 0x1112
+I/bluetooth_common.cpp(  235): [GAP] uuid[5] = 0x1116
+I/bluetooth_common.cpp(  235): [GAP] uuid[6] = 0x1117
+I/bluetooth_common.cpp(  235): [GAP] uuid[7] = 0x111b
+I/bluetooth_common.cpp(  235): [GAP] uuid[8] = 0x111f
+I/bluetooth_common.cpp(  235): [GAP] uuid[9] = 0x112f
+I/bluetooth_common.cpp(  235): [GAP] uuid[10] = 0x1201
+I/bluetooth_common.cpp(  235): [GAP] uuid[11] = 0x1203
+I/bluetooth_common.cpp(  235): [GAP] uuid[12] = 0x1800
+I/BluetoothService.cpp(  235): [GAP] MSG_ID_BT_BM_READ_LOCAL_UUID_CNF: result=0
+I/BluetoothService.cpp(  235): [GAP] uuid_len:13
+I/BluetoothService.cpp(  235): [GAP] Get local address
+I/BluetoothService.cpp(  235): [GAP] btmtk_gap_get_local_addr
+I/bluetooth_common.cpp(  235): [JNI] bt_sendmsg(cmd=111, ptr=0x598c6150, len=28)
+I/bluetooth_common.cpp(  235): [JNI] send msg success : 28
+I/BluetoothService.cpp(  235): [GAP] MSG_ID_BT_BM_READ_LOCAL_ADDR_CNF: result=0, address=5C:E2:F4:06:1C:63
+I/bluetooth_common.cpp(  235): [JNI][API] create_prop_array : name=Address, type=s, len=0
+I/BluetoothService.cpp(  235): [GAP] Get local name
+I/bluetooth_common.cpp(  235): [JNI][API] create_prop_array : name=Name, type=s, len=0
+I/BluetoothService.cpp(  235): [GAP] Get Class(CoD)
+I/BluetoothService.cpp(  235): [GAP] btmtk_gap_get_local_cod
+I/bluetooth_common.cpp(  235): [JNI] bt_sendmsg(cmd=112, ptr=0x598c6150, len=28)
+I/bluetooth_common.cpp(  235): [JNI] send msg success : 28
+I/BluetoothService.cpp(  235): [GAP] MSG_ID_BT_BM_READ_LOCAL_COD_CNF is received : result=0, CoD=0x5A0204
+I/bluetooth_common.cpp(  235): [JNI][API] create_prop_array : name=Class, type=u, len=0
+I/bluetooth_common.cpp(  235): [JNI][API] create_prop_array : name=Powered, type=b, len=0
+I/BluetoothService.cpp(  235): [GAP] Get Discoverable & pairable
+I/bluetooth_common.cpp(  235): [JNI][API] create_prop_array : name=Discoverable, type=b, len=0
+I/bluetooth_common.cpp(  235): [JNI][API] create_prop_array : name=Pairable, type=b, len=0
+I/bluetooth_common.cpp(  235): [JNI][API] create_prop_array : name=DiscoverableTimeout, type=u, len=0
+I/BluetoothService.cpp(  235): [GAP] Get Discovering
+I/bluetooth_common.cpp(  235): [JNI][API] create_prop_array : name=Discovering, type=b, len=0
+I/BluetoothService.cpp(  235): [GAP] Get Devices
+I/bluetooth_common.cpp(  235): [JNI][API] create_prop_array : name=Devices, type=a, len=0
+I/BluetoothService.cpp(  235): [GAP] Get UUID
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x1103)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d2
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001103-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001103-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x00001103) : addr=0x598c69d0
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d4
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x598c69d6
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x598c69d8
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x598c69da
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x598c69de
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 00001103-0000-1000-8000-00805f9b34fb
+I/BluetoothService.cpp(  235): [GAP] Get UUID: 00001103-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x1105)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d2
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001105-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001105-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x00001105) : addr=0x598c69d0
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d4
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x598c69d6
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x598c69d8
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x598c69da
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x598c69de
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 00001105-0000-1000-8000-00805f9b34fb
+I/BluetoothService.cpp(  235): [GAP] Get UUID: 00001105-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x110a)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d2
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 0000110a-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 0000110a-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x0000110A) : addr=0x598c69d0
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d4
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x598c69d6
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x598c69d8
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x598c69da
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x598c69de
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 0000110a-0000-1000-8000-00805f9b34fb
+I/BluetoothService.cpp(  235): [GAP] Get UUID: 0000110a-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x110c)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d2
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 0000110c-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 0000110c-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x0000110C) : addr=0x598c69d0
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d4
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x598c69d6
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x598c69d8
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x598c69da
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x598c69de
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 0000110c-0000-1000-8000-00805f9b34fb
+I/BluetoothService.cpp(  235): [GAP] Get UUID: 0000110c-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x1112)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d2
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001112-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001112-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x00001112) : addr=0x598c69d0
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d4
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x598c69d6
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x598c69d8
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x598c69da
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x598c69de
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 00001112-0000-1000-8000-00805f9b34fb
+I/BluetoothService.cpp(  235): [GAP] Get UUID: 00001112-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x1116)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d2
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001116-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001116-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x00001116) : addr=0x598c69d0
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d4
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x598c69d6
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x598c69d8
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x598c69da
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x598c69de
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 00001116-0000-1000-8000-00805f9b34fb
+I/BluetoothService.cpp(  235): [GAP] Get UUID: 00001116-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x1117)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d2
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001117-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001117-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x00001117) : addr=0x598c69d0
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d4
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x598c69d6
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x598c69d8
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x598c69da
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x598c69de
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 00001117-0000-1000-8000-00805f9b34fb
+I/BluetoothService.cpp(  235): [GAP] Get UUID: 00001117-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x111b)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d2
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 0000111b-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 0000111b-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x0000111B) : addr=0x598c69d0
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d4
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x598c69d6
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x598c69d8
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x598c69da
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x598c69de
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 0000111b-0000-1000-8000-00805f9b34fb
+I/BluetoothService.cpp(  235): [GAP] Get UUID: 0000111b-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x111f)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d2
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 0000111f-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 0000111f-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x0000111F) : addr=0x598c69d0
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d4
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x598c69d6
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x598c69d8
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x598c69da
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x598c69de
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 0000111f-0000-1000-8000-00805f9b34fb
+I/BluetoothService.cpp(  235): [GAP] Get UUID: 0000111f-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x112f)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d2
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 0000112f-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 0000112f-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x0000112F) : addr=0x598c69d0
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d4
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x598c69d6
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x598c69d8
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x598c69da
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x598c69de
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 0000112f-0000-1000-8000-00805f9b34fb
+I/BluetoothService.cpp(  235): [GAP] Get UUID: 0000112f-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x1201)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d2
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001201-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001201-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x00001201) : addr=0x598c69d0
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d4
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x598c69d6
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x598c69d8
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x598c69da
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x598c69de
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 00001201-0000-1000-8000-00805f9b34fb
+I/BluetoothService.cpp(  235): [GAP] Get UUID: 00001201-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x1203)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d2
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001203-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001203-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x00001203) : addr=0x598c69d0
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d4
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x598c69d6
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x598c69d8
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x598c69da
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x598c69de
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 00001203-0000-1000-8000-00805f9b34fb
+I/BluetoothService.cpp(  235): [GAP] Get UUID: 00001203-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] +btmtk_util_convert_uuid16_2_uuid128(0x1800)
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d2
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001800-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_print_uuid128 : 00001800-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): pntohl(0x00001800) : addr=0x598c69d0
+I/bluetooth_common.cpp(  235): pntohs(0x0000) : addr=0x598c69d4
+I/bluetooth_common.cpp(  235): pntohs(0x1000) : addr=0x598c69d6
+I/bluetooth_common.cpp(  235): pntohs(0x8000) : addr=0x598c69d8
+I/bluetooth_common.cpp(  235): pntohl(0x00805F9B) : addr=0x598c69da
+I/bluetooth_common.cpp(  235): pntohl : use tmp
+I/bluetooth_common.cpp(  235): pntohs(0x34FB) : addr=0x598c69de
+I/bluetooth_common.cpp(  235): [GAP] btmtk_util_convert_uuid128_2_string : 00001800-0000-1000-8000-00805f9b34fb
+I/BluetoothService.cpp(  235): [GAP] Get UUID: 00001800-0000-1000-8000-00805f9b34fb
+I/bluetooth_common.cpp(  235): [JNI][API] create_prop_array : name=UUIDs, type=a, len=13
+I/BluetoothService.cpp(  235): [GAP][API] getAdapterPathNative : set object path to "MTKBT"
+I/BluetoothService.cpp(  235): [GAP][API] get_adapter_path : set object path to "MTKBT"
+D/LocalBluetoothProfileManager(  564): update profiles
+D/LocalBluetoothProfileManager(  564): Before update mprofiles, updateLocalProfiles
+D/LocalBluetoothProfileManager(  564): Adding local A2DP profile
+D/LocalBluetoothProfileManager(  564): Adding local OPP profile
+D/LocalBluetoothProfileManager(  564): mHeadsetProfile is not null
+D/BluetoothEventManager(  564): DeviceFoundHandler created new CachedBluetoothDevice: 60:35:73:FD:62:02
+D/BluetoothService(  235): [API] getBondState(60:35:73:FD:62:02)
+D/BluetoothService(  235): [API] getBondState(60:35:73:FD:62:02)
+D/BluetoothDevicePreference(  564): getConnectionSummary
+D/BluetoothService(  235): [API] getBondState(60:35:73:FD:62:02)
+D/BluetoothService(  235): [API] getBondState(60:35:73:FD:62:02)
+D/BluetoothService(  235): [API] getBondState(60:35:73:FD:62:02)
+D/BluetoothDevicePreference(  564): getConnectionSummary
+D/BluetoothService(  235): [API] getBondState(60:35:73:FD:62:02)
+D/BluetoothService(  235): [API] getBondState(60:35:73:FD:62:02)
+D/BluetoothDevicePreference(  564): getConnectionSummary
+D/BluetoothService(  235): [API] getBondState(60:35:73:FD:62:02)
+D/BluetoothService(  235): [API] getBondState(60:35:73:FD:62:02)
+D/CachedBluetoothDevice(  564): fetchName
+D/CachedBluetoothDevice(  564): AlaisName CANAL PLUS BOX
+D/CachedBluetoothDevice(  564): Return Name CANAL PLUS BOX
+D/BluetoothDevicePreference(  564): getConnectionSummary
+D/BluetoothService(  235): [API] getBondState(60:35:73:FD:62:02)
+D/BluetoothService(  235): [API] getBondState(60:35:73:FD:62:02)
+D/BluetoothDevicePreference(  564): getConnectionSummary
+D/BluetoothService(  235): [API] getBondState(60:35:73:FD:62:02)
+D/BluetoothService(  235): [API] getBondState(60:35:73:FD:62:02)
+D/BluetoothService(  235): [API] getBondState(60:35:73:FD:62:02)
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:29, duration:1.003000, fps:28.889475
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=17012
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/audio; dumpsys media.audio_flinger; dumpsys media.audio_policy
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=17012
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:30, duration:1.010000, fps:29.687338
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+D/[BT]    (  114): mtk_bt_read: buffer 188c2c, len 2
+D/[BT]    (  114): mtk_bt_read: buffer 15aaa5, len 1
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+D/[BT]    (  114): mtk_bt_write: buffer beb47e48, len 6
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+D/[BT]    (  114): mtk_bt_read: buffer 188c2c, len 2
+D/[BT]    (  114): mtk_bt_read: buffer 15a39e, len 4
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+D/[BT]    (  114): mtk_bt_write: buffer beb47e48, len 9
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+D/[BT]    (  114): mtk_bt_read: buffer 188c2c, len 2
+D/[BT]    (  114): mtk_bt_read: buffer 15a49f, len 4
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:30, duration:1.025000, fps:29.263945
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+D/[BT]    (  114): mtk_bt_read: buffer 188c2c, len 2
+D/[BT]    (  114): mtk_bt_read: buffer 15a5a0, len 255
+D/[BT]    (  114): mtk_bt_read: buffer 188c24, len 1
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:30, duration:1.012000, fps:29.616632
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16888
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/audio
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16888
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/sysram
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16880
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/sysram_flag
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16872
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/clkmgr/detail
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16880
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/clkmgr/dump
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16872
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/version
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16864
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/nodes
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16880
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/queue
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16872
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/gpt_stat
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16864
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16888
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16880
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/stat
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16872
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/timer_list
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16888
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/wakelocks
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16856
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/driver/rtc
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16848
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/meminfo
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16856
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:for f in /sys/class/power_supply/*/uevent /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_frequencies /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor /sys/devices/system/cpu/cpu0/cpufreq/stats/time_in_state /sys/devices/system/cpu/cpu0/cpuidle/state*/name /sys/devices/system/cpu/cpu0/cpuidle/state*/time /sys/devices/system/cpu/cpu0/cpuidle/state*/usage /sys/class/thermal/thermal_zone*/temp /sys/class/regulator/*/microvolts /sys/class/regulator/*/name /sys/class/backlight/*/actual_brightness; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16848
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:ls -l /sys/kernel/debug; for f in /sys/kernel/debug/clk/clk_summary /sys/kernel/debug/regulator/regulator_summary /sys/kernel/debug/wakeup_sources /sys/kernel/debug/gpio; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16864
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:dumpsys SurfaceFlinger; cat /proc/pvr/version /proc/pvr/nodes /proc/pvr/queue
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16856
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/partitions; for f in /sys/block/mmcblk*/device/type /sys/block/mmcblk*/device/name /sys/block/mmcblk*/device/manfid /sys/block/mmcblk*/stat; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16848
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:ls -l /dev/stp* /dev/ttyMT* /dev/kd_camera* /dev/mt6575-isp; ls -l /sys/bus/sdio/devices /sys/class/bluetooth; dumpsys media.camera; dumpsys bluetooth
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16864
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+D/BluetoothService(  235): [API] isDiscovering() : 
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+D/BluetoothHeadset(  235): Proxy object connected
+V/BluetoothInputDevice(  235): Bind to Bluetooth HID Service
+V/BluetoothInputDevice(  235): onServiceConnected
+D/BluetoothPan(  235): Start bind to Bluetooth PAN Service, mService: null
+D/BluetoothPan(  235): onServiceConnected, mService: android.bluetooth.IBluetoothPan$Stub$Proxy@419a17e8
+D/BluetoothHeadset(  235): getConnectedDevices()
+D/BluetoothHeadset(  235): getDevicesMatchingStates()
+D/BluetoothInputDevice(  235): getConnectedDevices()
+D/[BT][HID][BluetoothHidService](  497): getCurrentDevices
+D/BluetoothService(  235): [API] listBonds()
+V/[BT][HID][BluetoothHidService](  497): getCurrentDevices:deviceList.size=0
+E/JavaBinder(  235): *** Uncaught remote exception!  (Exceptions are not yet supported across processes.)
+E/JavaBinder(  235): java.lang.UnsupportedOperationException
+E/JavaBinder(  235): 	at java.util.Collections$UnmodifiableCollection.clear(Collections.java:936)
+E/JavaBinder(  235): 	at android.server.BluetoothService.dumpInputDeviceProfile(BluetoothService.java:2007)
+E/JavaBinder(  235): 	at android.server.BluetoothService.dump(BluetoothService.java:1938)
+E/JavaBinder(  235): 	at android.os.Binder.dump(Binder.java:251)
+E/JavaBinder(  235): 	at android.os.Binder.onTransact(Binder.java:223)
+E/JavaBinder(  235): 	at android.bluetooth.IBluetooth$Stub.onTransact(IBluetooth.java:930)
+E/JavaBinder(  235): 	at android.os.Binder.execTransact(Binder.java:338)
+E/JavaBinder(  235): 	at dalvik.system.NativeStart.run(Native Method)
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:dmesg
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16492
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:30, duration:1.018000, fps:29.441914
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:logcat -d -t 800
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=16492

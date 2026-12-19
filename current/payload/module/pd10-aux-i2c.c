@@ -107,8 +107,12 @@ static int charger_get(struct power_supply *psy,enum power_supply_property prop,
   return 0;
  }
  rc=rd(c,0,&s,1);if(rc)return rc;rc=rd(c,1,&ctrl,1);if(rc)return rc;
- if(!(ctrl&BIT(6)))val->intval=POWER_SUPPLY_STATUS_NOT_CHARGING;
- else switch(s>>4){case 3:case 4:case 5:val->intval=POWER_SUPPLY_STATUS_CHARGING;break;case 6:val->intval=POWER_SUPPLY_STATUS_FULL;break;case 0:case 7:val->intval=POWER_SUPPLY_STATUS_NOT_CHARGING;break;default:val->intval=POWER_SUPPLY_STATUS_UNKNOWN;break;}
+ switch(pd10_ncp1851_status(s,ctrl)){
+ case PD10_NCP_STATUS_CHARGING:val->intval=POWER_SUPPLY_STATUS_CHARGING;break;
+ case PD10_NCP_STATUS_FULL:val->intval=POWER_SUPPLY_STATUS_FULL;break;
+ case PD10_NCP_STATUS_NOT_CHARGING:val->intval=POWER_SUPPLY_STATUS_NOT_CHARGING;break;
+ default:val->intval=POWER_SUPPLY_STATUS_UNKNOWN;break;
+ }
  return 0;
 }
 static const struct power_supply_desc charger_desc={.name="pd10-ncp1851",.type=POWER_SUPPLY_TYPE_USB,.properties=charger_props,.num_properties=ARRAY_SIZE(charger_props),.get_property=charger_get};

@@ -1,0 +1,1 @@
+adb: error: remote object '/proc/config.gz' does not exist

@@ -1,0 +1,521 @@
+dr-xr-xr-x root     root              2010-01-01 00:00 1
+dr-xr-xr-x root     root              2010-01-01 00:00 10
+dr-xr-xr-x root     root              2010-01-01 00:00 100
+dr-xr-xr-x drm      system            2010-01-01 00:00 101
+dr-xr-xr-x root     audio             2010-01-01 00:00 102
+dr-xr-xr-x system   system            2010-01-01 00:00 103
+dr-xr-xr-x bluetooth bluetooth          2010-01-01 00:00 104
+dr-xr-xr-x root     root              2010-01-01 00:00 105
+dr-xr-xr-x app_30   app_30            2010-01-01 00:01 1064
+dr-xr-xr-x keystore keystore          2010-01-01 00:00 108
+dr-xr-xr-x root     root              2010-01-01 00:00 109
+dr-xr-xr-x root     root              2010-01-01 00:00 11
+dr-xr-xr-x system   system            2010-01-01 00:00 110
+dr-xr-xr-x root     root              2010-01-01 00:00 112
+dr-xr-xr-x bluetooth net_bt            2010-01-01 00:00 114
+dr-xr-xr-x app_37   app_37            2010-01-01 00:01 1142
+dr-xr-xr-x system   system            2010-01-01 00:00 115
+dr-xr-xr-x app_5    app_5             2010-01-01 00:01 1161
+dr-xr-xr-x root     root              2010-01-01 00:00 117
+dr-xr-xr-x app_19   app_19            2010-01-01 00:01 1182
+dr-xr-xr-x root     root              2010-01-01 00:00 119
+dr-xr-xr-x app_48   app_48            2010-01-01 00:01 1198
+dr-xr-xr-x root     root              2010-01-01 00:00 12
+dr-xr-xr-x root     log               2010-01-01 00:00 122
+dr-xr-xr-x app_7    app_7             2010-01-01 00:01 1220
+dr-xr-xr-x app_34   app_34            2010-01-01 00:01 1246
+dr-xr-xr-x app_52   app_52            2010-01-01 00:01 1262
+dr-xr-xr-x app_43   app_43            2010-01-01 00:01 1282
+dr-xr-xr-x root     root              2010-01-01 00:00 13
+dr-xr-xr-x system   system            2010-01-01 00:01 1314
+dr-xr-xr-x app_34   app_34            2010-01-01 00:01 1327
+dr-xr-xr-x app_14   app_14            2010-01-01 00:01 1352
+dr-xr-xr-x root     root              2010-01-01 00:01 1387
+dr-xr-xr-x root     root              2010-01-01 00:01 1396
+dr-xr-xr-x root     root              2010-01-01 00:00 14
+dr-xr-xr-x root     root              2010-01-01 00:03 1443
+dr-xr-xr-x root     root              2010-01-01 00:03 1444
+dr-xr-xr-x root     root              2010-01-01 00:00 15
+dr-xr-xr-x root     root              2010-01-01 00:00 163
+dr-xr-xr-x root     root              2010-01-01 00:00 169
+dr-xr-xr-x root     radio             2010-01-01 00:00 181
+dr-xr-xr-x root     root              2010-01-01 00:00 182
+dr-xr-xr-x root     root              2010-01-01 00:00 2
+dr-xr-xr-x radio    radio             2010-01-01 00:00 213
+dr-xr-xr-x system   system            2010-01-01 00:00 235
+dr-xr-xr-x root     root              2010-01-01 00:00 28
+dr-xr-xr-x root     root              2010-01-01 00:00 295
+dr-xr-xr-x root     root              2010-01-01 00:00 3
+dr-xr-xr-x root     root              2010-01-01 00:00 35
+dr-xr-xr-x root     root              2010-01-01 00:00 36
+dr-xr-xr-x root     root              2010-01-01 00:00 37
+dr-xr-xr-x root     root              2010-01-01 00:00 38
+dr-xr-xr-x root     root              2010-01-01 00:00 39
+dr-xr-xr-x root     root              2010-01-01 00:00 4
+dr-xr-xr-x root     root              2010-01-01 00:00 40
+dr-xr-xr-x system   system            2010-01-01 00:00 401
+dr-xr-xr-x root     root              2010-01-01 00:00 41
+dr-xr-xr-x root     root              2010-01-01 00:00 42
+dr-xr-xr-x root     root              2010-01-01 00:00 43
+dr-xr-xr-x root     root              2010-01-01 00:00 44
+dr-xr-xr-x root     root              2010-01-01 00:00 45
+dr-xr-xr-x app_47   app_47            2010-01-01 00:00 454
+dr-xr-xr-x root     root              2010-01-01 00:00 46
+dr-xr-xr-x app_29   app_29            2010-01-01 00:00 461
+dr-xr-xr-x root     root              2010-01-01 00:00 47
+dr-xr-xr-x root     root              2010-01-01 00:00 48
+dr-xr-xr-x radio    radio             2010-01-01 00:00 484
+dr-xr-xr-x root     root              2010-01-01 00:00 49
+dr-xr-xr-x app_40   app_40            2010-01-01 00:00 497
+dr-xr-xr-x root     root              2010-01-01 00:00 5
+dr-xr-xr-x root     root              2010-01-01 00:00 50
+dr-xr-xr-x root     root              2010-01-01 00:00 51
+dr-xr-xr-x root     root              2010-01-01 00:00 52
+dr-xr-xr-x root     root              2010-01-01 00:00 53
+dr-xr-xr-x app_12   app_12            2010-01-01 00:00 530
+dr-xr-xr-x root     root              2010-01-01 00:00 54
+dr-xr-xr-x app_22   app_22            2010-01-01 00:00 549
+dr-xr-xr-x root     root              2010-01-01 00:00 55
+dr-xr-xr-x root     root              2010-01-01 00:00 56
+dr-xr-xr-x system   system            2010-01-01 00:00 564
+dr-xr-xr-x root     root              2010-01-01 00:00 57
+dr-xr-xr-x root     root              2010-01-01 00:00 58
+dr-xr-xr-x app_1    app_1             2010-01-01 00:00 586
+dr-xr-xr-x root     root              2010-01-01 00:00 59
+dr-xr-xr-x root     root              2010-01-01 00:00 6
+dr-xr-xr-x root     root              2010-01-01 00:00 60
+dr-xr-xr-x root     root              2010-01-01 00:00 62
+dr-xr-xr-x app_1    app_1             2010-01-01 00:00 622
+dr-xr-xr-x root     root              2010-01-01 00:00 63
+dr-xr-xr-x root     root              2010-01-01 00:00 65
+dr-xr-xr-x root     root              2010-01-01 00:00 67
+dr-xr-xr-x root     root              2010-01-01 00:00 69
+dr-xr-xr-x root     root              2010-01-01 00:00 7
+dr-xr-xr-x root     root              2010-01-01 00:00 70
+dr-xr-xr-x radio    radio             2010-01-01 00:00 716
+dr-xr-xr-x system   system            2010-01-01 00:00 729
+dr-xr-xr-x root     root              2010-01-01 00:00 75
+dr-xr-xr-x root     root              2010-01-01 00:00 76
+dr-xr-xr-x app_10   app_10            2010-01-01 00:00 761
+dr-xr-xr-x root     root              2010-01-01 00:00 8
+dr-xr-xr-x root     root              2010-01-01 00:00 80
+dr-xr-xr-x root     root              2010-01-01 00:00 81
+dr-xr-xr-x root     root              2010-01-01 00:00 82
+dr-xr-xr-x root     root              2010-01-01 00:00 83
+dr-xr-xr-x app_20   app_20            2010-01-01 00:01 833
+dr-xr-xr-x root     root              2010-01-01 00:00 84
+dr-xr-xr-x root     root              2010-01-01 00:00 85
+dr-xr-xr-x root     root              2010-01-01 00:00 86
+dr-xr-xr-x system   system            2010-01-01 00:00 87
+dr-xr-xr-x root     root              2010-01-01 00:00 88
+dr-xr-xr-x app_24   app_24            2010-01-01 00:01 887
+dr-xr-xr-x root     root              2010-01-01 00:00 89
+dr-xr-xr-x root     root              2010-01-01 00:00 9
+dr-xr-xr-x root     root              2010-01-01 00:00 90
+dr-xr-xr-x root     root              2010-01-01 00:01 906
+dr-xr-xr-x shell    shell             2010-01-01 00:00 91
+dr-xr-xr-x root     root              2010-01-01 00:00 93
+dr-xr-xr-x root     root              2010-01-01 00:00 94
+dr-xr-xr-x root     root              2010-01-01 00:00 95
+dr-xr-xr-x root     root              2010-01-01 00:00 96
+dr-xr-xr-x system   system            2010-01-01 00:00 98
+dr-xr-xr-x root     root              2010-01-01 00:00 99
+dr-xr-xr-x radio    radio             2010-01-01 00:01 995
+dr-xr-xr-x root     root              2010-01-01 00:03 aed
+-r--r--r-- root     root            0 2010-01-01 00:03 audio
+-rw-r--r-- root     root            0 2010-01-01 00:03 batdrv_log
+-r--r--r-- root     root            0 2010-01-01 00:03 boot_mode
+-rw-rw-rw- root     root            0 2010-01-01 00:03 bootprof
+-r--r--r-- root     root            0 2010-01-01 00:03 buddyinfo
+dr-xr-xr-x root     root              2010-01-01 00:03 bus
+-r--r--r-- root     root            0 2010-01-01 00:03 cgroups
+dr-xr-xr-x root     root              2010-01-01 00:03 clkmgr
+-r--r----- root     radio           0 2010-01-01 00:03 cmdline
+-r--r--r-- root     root            0 2010-01-01 00:03 consoles
+dr-xr-xr-x root     root              2010-01-01 00:03 cpe
+dr-xr-xr-x root     root              2010-01-01 00:03 cpu
+dr-xr-xr-x root     root              2010-01-01 00:03 cpu_ss
+-r--r--r-- root     root            0 2010-01-01 00:03 cpuinfo
+-r--r--r-- root     root            0 2010-01-01 00:03 crypto
+-r--r--r-- root     root            0 2010-01-01 00:03 devices
+-r--r--r-- root     root            0 2010-01-01 00:03 diskstats
+dr-xr-xr-x root     root              2010-01-01 00:03 driver
+-r--r--r-- root     root            0 2010-01-01 00:00 dumchar_info
+-r--r--r-- root     root            0 2010-01-01 00:03 emmc
+-r--r--r-- root     root            0 2010-01-01 00:03 execdomains
+-r--r--r-- root     root            0 2010-01-01 00:03 fb
+-rw-r--r-- root     root            0 2010-01-01 00:03 fgadc_log
+-r--r--r-- root     root            0 2010-01-01 00:03 filesystems
+-rw-rw-rw- root     root            0 2010-01-01 00:03 fm
+-rw-rw-rw- root     root            0 2010-01-01 00:03 fmconfig
+dr-xr-xr-x root     root              2010-01-01 00:03 fs
+-r--r--r-- root     root            0 2010-01-01 00:03 gpt_stat
+-r--r--r-- root     root            0 2010-01-01 00:03 interrupts
+-r--r--r-- root     root            0 2010-01-01 00:03 iomem
+-r--r--r-- root     root            0 2010-01-01 00:03 ioports
+dr-xr-xr-x root     root              2010-01-01 00:03 irq
+-r--r--r-- root     root            0 2010-01-01 00:03 kallsyms
+-r--r----- root     system          0 2010-01-01 00:03 kmsg
+-r-------- root     root            0 2010-01-01 00:03 kpagecount
+-r-------- root     root            0 2010-01-01 00:03 kpageflags
+-r--r--r-- root     root            0 2010-01-01 00:03 loadavg
+-r--r--r-- root     root            0 2010-01-01 00:03 locks
+-r--r--r-- root     root            0 2010-01-01 00:03 log_ts
+-r--r--r-- root     root            0 2010-01-01 00:03 meminfo
+-r--r--r-- root     root            0 2010-01-01 00:03 misc
+-r--r--r-- root     root            0 2010-01-01 00:03 modules
+lrwxrwxrwx root     root              2010-01-01 00:03 mounts -> self/mounts
+-rw-rw-rwx root     root            0 2010-01-01 00:03 msdc_debug
+-r--r--r-- root     root            0 2010-01-01 00:03 mtd
+dr-xr-xr-x root     root              2010-01-01 00:03 mtk_battery_cmd
+dr-xr-xr-x root     root              2010-01-01 00:03 mtk_pmic_cmd
+dr-xr-xr-x root     root              2010-01-01 00:03 mtk_thermal
+dr-xr-xr-x root     root              2010-01-01 00:03 mtmon
+dr-xr-xr-x root     root              2010-01-01 00:03 mtprof
+lrwxrwxrwx root     root              2010-01-01 00:03 net -> self/net
+-r--r--r-- root     root            0 2010-01-01 00:03 pagetypeinfo
+-r--r--r-- root     root            0 2010-01-01 00:03 partitions
+-r--r--r-- root     root            0 2010-01-01 00:03 pm_early_suspend_control
+-rw-r--r-- root     root            0 2010-01-01 00:03 pm_flag
+-rw-r--r-- root     root            0 2010-01-01 00:03 pm_reg_dump
+dr-xr-xr-x root     root              2010-01-01 00:03 pvr
+-r--r--r-- root     root            0 2010-01-01 00:03 rid
+-r--r--r-- root     root            0 2010-01-01 00:03 sched_debug
+-r--r--r-- root     root            0 2010-01-01 00:03 schedstat
+dr-xr-xr-x root     root              2010-01-01 00:03 scsi
+lrwxrwxrwx root     root              2010-01-01 00:01 self -> 1444
+-rw-r--r-- root     root            0 2010-01-01 00:03 slabinfo
+-r--r--r-- root     root            0 2010-01-01 00:03 slp_md_sta
+-r--r--r-- root     root            0 2010-01-01 00:03 softirqs
+-r--r--r-- root     root            0 2010-01-01 00:03 stat
+dr-xr-xr-x root     root              2010-01-01 00:00 sys
+-r--r--r-- root     root            0 2010-01-01 00:03 sysram
+-r--r--r-- root     root            0 2010-01-01 00:03 sysram_flag
+-r--r--r-- root     root            0 2010-01-01 00:03 timer_list
+dr-xr-xr-x root     root              2010-01-01 00:03 tty
+dr-xr-xr-x root     root              2010-01-01 00:03 uid_stat
+-r--r--r-- root     root            0 2010-01-01 00:03 uptime
+-r--r--r-- root     root            0 2010-01-01 00:03 version
+-r--r----- root     log             0 2010-01-01 00:03 vmallocinfo
+-r--r--r-- root     root            0 2010-01-01 00:03 vmstat
+-r--r--r-- root     root            0 2010-01-01 00:03 wakelocks
+-rw-rw-rwx root     root            0 2010-01-01 00:03 wdk
+-r--r--r-- root     root            0 2010-01-01 00:03 yaffs
+-r--r--r-- root     root            0 2010-01-01 00:03 zoneinfo
+-r--r--r-- root     root            0 2010-01-01 00:03 ResMgrLog
+-r--r--r-- root     root            0 2010-01-01 00:03 camio_reg
+-r--r--r-- root     root            0 2010-01-01 00:03 camsensor
+dr-xr-xr-x root     root              2010-01-01 00:03 devinfo
+-r--r--r-- root     root            0 2010-01-01 00:03 eis_reg
+-r--r--r-- root     root            0 2010-01-01 00:03 isp_flag
+-r--r--r-- root     root            0 2010-01-01 00:03 isp_reg
+-r--r--r-- root     root            0 2010-01-01 00:03 mdp_flag
+-r--r--r-- root     root            0 2010-01-01 00:03 mdp_reg
+-r--r--r-- root     root            0 2010-01-01 00:03 mdp_test
+-rw-rw-rw- root     root            0 2010-01-01 00:03 mtd_change
+-rw-rw-rw- root     root            0 2010-01-01 00:03 mtd_writeable
+-r--r--r-- root     root            0 2010-01-01 00:03 rtc
+-rw-rw-rw- root     root            0 2010-01-01 00:03 wmt_dbg
+crw------- root     root     253,   0 2010-01-01 00:00 BOOT
+crw------- root     root      10,  42 2010-01-01 00:00 GT827
+crw-rw-rw- root     root     188,   0 2010-01-01 00:00 M4U_device
+crw------- root     root     243,   0 2010-01-01 00:00 MATV
+crw-rw-rw- root     root     160,   0 2010-01-01 00:00 MT6575_Vcodec
+crw------- root     root     241,   0 2010-01-01 00:00 MTK_MAU
+crw------- root     root     250,   0 2010-01-01 00:00 MT_pmic_adc_cali
+crw-rw-rw- root     root     231,   0 2010-01-01 00:00 Res_Mgr
+crw------- root     root     240,   0 2010-01-01 00:00 accdet
+crw------- root     root      10,  35 2010-01-01 00:00 aed0
+crw------- root     root      10,  34 2010-01-01 00:00 aed1
+crw-rw-r-- system   radio     10,  60 2010-01-01 00:00 alarm
+crw-rw-rw- root     root     151,   0 2010-01-01 00:00 ampc0
+crw------- root     root     237,  15 2010-01-01 00:00 android
+crw-rw---- adb      adb       10,  38 2010-01-01 00:00 android_adb
+crw-rw-rw- root     root      10,  61 2010-01-01 00:00 ashmem
+crw-rw-rw- root     root      10,  59 2010-01-01 00:00 binder
+drwxr-xr-x root     root              2010-01-01 00:00 block
+crw------- root     root     237,  19 2010-01-01 00:00 bmtpool
+crw------- root     root     237,   8 2010-01-01 00:00 bootimg
+crw-rw---- bluetooth bluetooth 246,   0 2010-01-01 00:00 btn
+drwxr-xr-x root     root              2010-01-01 00:00 bus
+crw------- root     root     237,  16 2010-01-01 00:00 cache
+crw-rw-rw- root     root     184,   0 2010-01-01 00:00 ccci
+crw-rw---- root     root     178,   0 2010-01-01 00:00 ccci_fs
+crw------- root     root     183,   0 2010-01-01 00:00 ccci_ipc_134_0
+crw-rw-rw- root     root     184,  42 2010-01-01 00:00 ccci_md_log_rx
+crw-rw-rw- root     root     184,  43 2010-01-01 00:00 ccci_md_log_tx
+crw-rw-rw- root     root     184,   4 2010-01-01 00:00 ccci_pcm_rx
+crw-rw-rw- root     root     184,   5 2010-01-01 00:00 ccci_pcm_tx
+crw------- root     root     184,   2 2010-01-01 00:00 ccci_sys_rx
+crw------- root     root     184,   3 2010-01-01 00:00 ccci_sys_tx
+crw------- root     root     184,   6 2010-01-01 00:00 ccci_uart1_rx
+crw------- root     root     184,   7 2010-01-01 00:00 ccci_uart1_rx_ack
+crw-rw-rw- root     root     184,  18 2010-01-01 00:00 ccci_uem_rx
+crw-rw-rw- root     root     184,  19 2010-01-01 00:00 ccci_uem_tx
+crw------- root     root       5,   1 2010-01-01 00:00 console
+crw------- root     root      10,  41 2010-01-01 00:00 cpu_dma_latency
+drwxr-xr-x system   system            2010-01-01 00:00 cpuctl
+crw------- root     root      10, 236 2010-01-01 00:00 device-mapper
+crw-rw-rw- root     root     176,   0 2010-01-01 00:00 drvb
+crw------- root     root     237,   1 2010-01-01 00:00 dsp_bl
+crw------- root     root     244,   0 2010-01-01 00:00 dummy_eeprom
+crw-rw---- root     audio     10,  54 2010-01-01 00:00 eac
+crw------- root     root     237,   3 2010-01-01 00:00 ebr1
+crw------- root     root     237,  14 2010-01-01 00:00 ebr2
+crw------- root     root     237,  13 2010-01-01 00:00 expdb
+crw------- root     root     237,  18 2010-01-01 00:00 fat
+crw-rw-rw- root     root     193,   0 2010-01-01 00:00 fm
+crw-rw-rw- root     root       1,   7 2010-01-01 00:00 full
+crw-rw-rw- root     root     232,   0 2010-01-01 00:00 gps
+drwxr-xr-x root     root              2010-01-01 00:00 graphics
+crw-rw-rw- root     root      10,  44 2010-01-01 00:00 gsensor
+crw-rw-rw- root     root     242,   0 2010-01-01 00:00 hdmitx
+crw-rw---- bluetooth bluetooth  10,  46 2010-01-01 00:00 hid-keyboard
+crw-rw-rw- root     root      10,  45 2010-01-01 00:00 hwmsensor
+drwxr-xr-x root     root              2010-01-01 00:00 input
+crw------- root     root     245,   0 2010-01-01 00:00 kd_camera_flashlight
+crw------- root     root     236,   0 2010-01-01 00:00 kd_camera_hw
+crw------- root     root       1,  11 2010-01-01 00:00 kmsg
+drwxr-xr-x root     root              2010-01-01 00:00 log
+crw------- root     root     237,  12 2010-01-01 00:00 logo
+crw------- root     root     237,   2 2010-01-01 00:00 mbr
+crw------- root     root     237,  11 2010-01-01 00:00 misc
+crwxrwxrwx root     root      10,  53 2010-01-01 00:00 misc-sd
+crw-rw-rw- root     root     239,   0 2010-01-01 00:00 mt6575-MDP
+crw-rw-rw- root     root     233,   0 2010-01-01 00:00 mt6575-SYSRAM
+crw------- root     root     234,   0 2010-01-01 00:00 mt6575-eis
+crw------- root     root     252,   0 2010-01-01 00:00 mt6575-fdvt
+crw-rw-rw- root     root     235,   0 2010-01-01 00:00 mt6575-isp
+crw------- root     root      10,  43 2010-01-01 00:00 mt6575-kpd
+crw-rw-rw- root     root     248,   0 2010-01-01 00:00 mt6575_jpeg
+crwxrwxrwx root     root      10,  52 2010-01-01 00:00 mt_otg_test
+crw-rw-rw- root     root      10,  47 2010-01-01 00:00 mtgpio
+crw------- root     root     238,   0 2010-01-01 00:00 mtk-adc-cali
+crw------- root     root     249,   0 2010-01-01 00:00 mtkg2d
+crw-rw---- root     mtp       10,  37 2010-01-01 00:00 mtp_usb
+crw------- root     root      10,  40 2010-01-01 00:00 network_latency
+crw------- root     root      10,  39 2010-01-01 00:00 network_throughput
+crw-rw-rw- root     root       1,   3 2010-01-01 00:00 null
+crw------- root     root     237,   5 2010-01-01 00:00 nvram
+crw------- root     root      10,  62 2010-01-01 00:00 ple
+crw------- root     root     237,   4 2010-01-01 00:00 pmt
+crw-rw---- radio    vpn      108,   0 2010-01-01 00:00 ppp
+crw------- root     root     237,   0 2010-01-01 00:00 preloader
+crw------- root     root      10,   1 2010-01-01 00:00 psaux
+crw-rw-rw- root     root       5,   2 2010-01-01 00:03 ptmx
+drwxr-xr-x root     root              1970-01-01 00:00 pts
+lrwxrwxrwx root     radio             2010-01-01 00:00 ptty2cmd1 -> /dev/pts/7
+lrwxrwxrwx root     radio             2010-01-01 00:00 ptty2cmd2 -> /dev/pts/8
+lrwxrwxrwx root     radio             2010-01-01 00:00 ptty2cmd3 -> /dev/pts/9
+lrwxrwxrwx root     radio             2010-01-01 00:00 ptty2data -> /dev/pts/5
+lrwxrwxrwx root     radio             2010-01-01 00:00 ptty2noti -> /dev/pts/6
+lrwxrwxrwx root     radio             2010-01-01 00:00 pttycmd1 -> /dev/pts/2
+lrwxrwxrwx root     radio             2010-01-01 00:00 pttycmd2 -> /dev/pts/3
+lrwxrwxrwx root     radio             2010-01-01 00:00 pttycmd3 -> /dev/pts/4
+lrwxrwxrwx root     radio             2010-01-01 00:00 pttydata -> /dev/pts/0
+lrwxrwxrwx root     radio             2010-01-01 00:00 pttynoti -> /dev/pts/1
+lrwxrwxrwx root     radio             2010-01-01 00:00 pttyvt -> /dev/pts/10
+crw------- root     root       2,   0 2010-01-01 00:00 ptyp0
+crw------- root     root       2,   1 2010-01-01 00:00 ptyp1
+crw------- root     root       2,   2 2010-01-01 00:00 ptyp2
+crw------- root     root       2,   3 2010-01-01 00:00 ptyp3
+crw------- root     root       2,   4 2010-01-01 00:00 ptyp4
+crw------- root     root       2,   5 2010-01-01 00:00 ptyp5
+crw------- root     root       2,   6 2010-01-01 00:00 ptyp6
+crw------- root     root       2,   7 2010-01-01 00:00 ptyp7
+crw------- root     root       2,   8 2010-01-01 00:00 ptyp8
+crw------- root     root       2,   9 2010-01-01 00:00 ptyp9
+crw------- root     root       2,  10 2010-01-01 00:00 ptypa
+crw------- root     root       2,  11 2010-01-01 00:00 ptypb
+crw------- root     root       2,  12 2010-01-01 00:00 ptypc
+crw------- root     root       2,  13 2010-01-01 00:00 ptypd
+crw------- root     root       2,  14 2010-01-01 00:00 ptype
+crw------- root     root       2,  15 2010-01-01 00:00 ptypf
+crw-rw-rw- root     root     229,   0 2010-01-01 00:00 pvrsrvkm
+crw-rw-rw- root     root       1,   8 2010-01-01 00:00 random
+crw------- root     root     237,   9 2010-01-01 00:00 recovery
+crw-rw---- root     root      10,  63 2010-01-01 00:00 rfkill
+crw------- root     root     254,   0 2010-01-01 00:00 rtc0
+crw-rw---- root     root     182,   0 2010-01-01 00:00 sec
+crw------- root     root     237,  10 2010-01-01 00:00 sec_ro
+crw------- root     root     237,   6 2010-01-01 00:00 seccfg
+drwxr-xr-x root     root              2010-01-01 00:01 socket
+crw------- root     root     247,   0 2010-01-01 00:00 spc
+crw-rw-rw- root     root     192,   0 2010-01-01 00:00 stpbt
+crw-rw---- root     root     191,   0 2010-01-01 00:00 stpgps
+crw-rw---- system   system   190,   0 2010-01-01 00:00 stpwmt
+crw------- root     root      10,  49 2010-01-01 00:00 tpd_em_log
+crw-rw-rw- root     root       5,   0 2010-01-01 00:00 tty
+crw-rw---- root     root     169,   0 2010-01-01 00:03 ttyC0
+crw------- root     root     169,   1 2010-01-01 00:00 ttyC1
+crw------- root     root     169,   2 2010-01-01 00:00 ttyC2
+crw------- root     root     230,   0 2010-01-01 00:00 ttyGS0
+crw------- root     root     230,   1 2010-01-01 00:00 ttyGS1
+crw------- root     root     230,   2 2010-01-01 00:00 ttyGS2
+crw------- root     root     230,   3 2010-01-01 00:00 ttyGS3
+crw------- root     root     204, 209 2010-01-01 00:00 ttyMT0
+crw------- root     root     204, 210 2010-01-01 00:00 ttyMT1
+crw-rw-rw- system   system   204, 211 2010-01-01 00:00 ttyMT2
+crw------- root     root     204, 212 2010-01-01 00:00 ttyMT3
+crw------- root     root       3,   0 2010-01-01 00:00 ttyp0
+crw------- root     root       3,   1 2010-01-01 00:00 ttyp1
+crw------- root     root       3,   2 2010-01-01 00:00 ttyp2
+crw------- root     root       3,   3 2010-01-01 00:00 ttyp3
+crw------- root     root       3,   4 2010-01-01 00:00 ttyp4
+crw------- root     root       3,   5 2010-01-01 00:00 ttyp5
+crw------- root     root       3,   6 2010-01-01 00:00 ttyp6
+crw------- root     root       3,   7 2010-01-01 00:00 ttyp7
+crw------- root     root       3,   8 2010-01-01 00:00 ttyp8
+crw------- root     root       3,   9 2010-01-01 00:00 ttyp9
+crw------- root     root       3,  10 2010-01-01 00:00 ttypa
+crw------- root     root       3,  11 2010-01-01 00:00 ttypb
+crw------- root     root       3,  12 2010-01-01 00:00 ttypc
+crw------- root     root       3,  13 2010-01-01 00:00 ttypd
+crw------- root     root       3,  14 2010-01-01 00:00 ttype
+crw------- root     root       3,  15 2010-01-01 00:00 ttypf
+crw-rw---- system   vpn       10, 200 2010-01-01 00:00 tun
+crw------- root     root     237,   7 2010-01-01 00:00 uboot
+crw-rw-rw- system   bluetooth  10, 223 2010-01-01 00:00 uinput
+crw-rw-rw- root     root       1,   9 2010-01-01 00:00 urandom
+crw-rw---- root     usb       10,  36 2010-01-01 00:00 usb_accessory
+crw------- root     root     237,  17 2010-01-01 00:00 usrdata
+crw------- root     root     251,   0 2010-01-01 00:00 watchdog
+crw-rw-rw- root     root      10,  51 2010-01-01 00:00 xLog
+crw-r--r-- root     root      10,  48 2010-01-01 00:00 xt_qtaguid
+crw-rw-rw- root     root       1,   5 2010-01-01 00:00 zero
+drwxr-xr-x root     root              2010-01-01 00:03 BOOT
+drwxr-xr-x root     root              2010-01-01 00:00 EEPROMdrv
+drwxr-xr-x root     root              2010-01-01 00:00 MATV
+drwxr-xr-x root     root              2010-01-01 00:00 MTK_MAU
+drwxr-xr-x root     root              2010-01-01 00:03 MT_pmic_adc_cali
+drwxr-xr-x root     root              2010-01-01 00:00 ResourceMgrDrv
+drwxr-xr-x root     root              2010-01-01 00:00 accdet
+drwxr-xr-x root     root              2010-01-01 00:00 android_usb
+drwxr-xr-x root     root              2010-01-01 00:03 bdi
+drwxr-xr-x root     root              2010-01-01 00:03 block
+drwxr-xr-x root     root              2010-01-01 00:00 btn
+drwxr-xr-x root     root              2010-01-01 00:00 dumchar
+drwxr-xr-x root     root              2010-01-01 00:00 eisdrv
+drwxr-xr-x root     root              2010-01-01 00:03 firmware
+drwxr-xr-x root     root              2010-01-01 00:00 flashlightdrv
+drwxr-xr-x root     root              2010-01-01 00:00 gpsdrv
+drwxr-xr-x root     root              2010-01-01 00:03 graphics
+drwxr-xr-x root     root              2010-01-01 00:00 hdmitx
+drwxr-xr-x root     root              2010-01-01 00:03 i2c-adapter
+drwxr-xr-x root     root              2010-01-01 00:00 idpdrv
+drwxr-xr-x root     root              2010-01-01 00:03 ieee80211
+drwxr-xr-x root     root              2010-01-01 00:03 input
+drwxr-xr-x root     root              2010-01-01 00:00 ispdrv
+drwxr-xr-x root     root              2010-01-01 00:00 leds
+drwxr-xr-x root     root              2010-01-01 00:03 mem
+drwxr-xr-x root     root              2010-01-01 00:03 misc
+drwxr-xr-x root     root              2010-01-01 00:03 mmc_host
+drwxr-xr-x root     root              2010-01-01 00:03 mt6575-fdvt
+drwxr-xr-x root     root              2010-01-01 00:03 mt6575_jpeg
+drwxr-xr-x root     root              2010-01-01 00:03 mtd
+drwxr-xr-x root     root              2010-01-01 00:00 mtk-adc-cali
+drwxr-xr-x root     root              2010-01-01 00:03 mtkg2d
+drwxr-xr-x root     root              2010-01-01 00:03 net
+drwxr-xr-x root     root              2010-01-01 00:00 power_supply
+drwxr-xr-x root     root              2010-01-01 00:03 ppp
+drwxr-xr-x root     root              2010-01-01 00:03 pvr
+drwxr-xr-x root     root              2010-01-01 00:00 rfkill
+drwxr-xr-x root     root              2010-01-01 00:03 rtc
+drwxr-xr-x root     root              2010-01-01 00:03 scsi_device
+drwxr-xr-x root     root              2010-01-01 00:03 scsi_disk
+drwxr-xr-x root     root              2010-01-01 00:03 scsi_host
+drwxr-xr-x root     root              2010-01-01 00:00 sensordrv
+drwxr-xr-x root     root              2010-01-01 00:03 spc
+drwxr-xr-x root     root              2010-01-01 00:00 switch
+drwxr-xr-x root     root              2010-01-01 00:00 sysramdrv
+drwxr-xr-x root     root              2010-01-01 00:00 timed_output
+drwxr-xr-x root     root              2010-01-01 00:03 tty
+drwxr-xr-x root     root              2010-01-01 00:03 usb_device
+drwxr-xr-x root     root              2010-01-01 00:03 watchdog
+lrwxrwxrwx root     root              2010-01-01 00:03 Accdet_Driver -> ../../../devices/platform/Accdet_Driver
+lrwxrwxrwx root     root              2010-01-01 00:03 AudDrv_driver_device.0 -> ../../../devices/platform/AudDrv_driver_device.0
+lrwxrwxrwx root     root              2010-01-01 00:03 MATV.0 -> ../../../devices/platform/MATV.0
+lrwxrwxrwx root     root              2010-01-01 00:03 MTK_MAU.0 -> ../../../devices/platform/MTK_MAU.0
+lrwxrwxrwx root     root              2010-01-01 00:03 Res_Mgr -> ../../../devices/platform/Res_Mgr
+lrwxrwxrwx root     root              2010-01-01 00:03 alarm -> ../../../devices/platform/alarm
+lrwxrwxrwx root     root              2010-01-01 00:03 android_pmem.1 -> ../../../devices/platform/android_pmem.1
+lrwxrwxrwx root     root              2010-01-01 00:03 dummy_char.0 -> ../../../devices/platform/dummy_char.0
+lrwxrwxrwx root     root              2010-01-01 00:03 dummy_eeprom.0 -> ../../../devices/platform/dummy_eeprom.0
+lrwxrwxrwx root     root              2010-01-01 00:03 gsensor -> ../../../devices/platform/gsensor
+lrwxrwxrwx root     root              2010-01-01 00:03 hdmitx.0 -> ../../../devices/platform/hdmitx.0
+lrwxrwxrwx root     root              2010-01-01 00:03 hid-keyboard -> ../../../devices/platform/hid-keyboard
+lrwxrwxrwx root     root              2010-01-01 00:03 hwmsensor -> ../../../devices/platform/hwmsensor
+lrwxrwxrwx root     root              2010-01-01 00:03 image_sensor -> ../../../devices/platform/image_sensor
+lrwxrwxrwx root     root              2010-01-01 00:03 kd_camera_flashlight.0 -> ../../../devices/platform/kd_camera_flashlight.0
+lrwxrwxrwx root     root              2010-01-01 00:03 leds-mt65xx -> ../../../devices/platform/leds-mt65xx
+lrwxrwxrwx root     root              2010-01-01 00:03 lens_actuator -> ../../../devices/platform/lens_actuator
+lrwxrwxrwx root     root              2010-01-01 00:03 mt-battery -> ../../../devices/platform/mt-battery
+lrwxrwxrwx root     root              2010-01-01 00:03 mt-eis.0 -> ../../../devices/platform/mt-eis.0
+lrwxrwxrwx root     root              2010-01-01 00:03 mt-isp.0 -> ../../../devices/platform/mt-isp.0
+lrwxrwxrwx root     root              2010-01-01 00:03 mt-pmic -> ../../../devices/platform/mt-pmic
+lrwxrwxrwx root     root              2010-01-01 00:03 mt-rfkill -> ../../../devices/platform/mt-rfkill
+lrwxrwxrwx root     root              2010-01-01 00:03 mt3326-gps -> ../../../devices/platform/mt3326-gps
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575-MDP.0 -> ../../../devices/platform/mt6575-MDP.0
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575-SYSRAM.0 -> ../../../devices/platform/mt6575-SYSRAM.0
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575-auxadc -> ../../../devices/platform/mt6575-auxadc
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575-battery -> ../../../devices/platform/mt6575-battery
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575-fdvt.0 -> ../../../devices/platform/mt6575-fdvt.0
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575-fgadc -> ../../../devices/platform/mt6575-fgadc
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575-gpio -> ../../../devices/platform/mt6575-gpio
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575-i2c.0 -> ../../../devices/platform/mt6575-i2c.0
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575-i2c.1 -> ../../../devices/platform/mt6575-i2c.1
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575-i2c.2 -> ../../../devices/platform/mt6575-i2c.2
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575-kpd -> ../../../devices/platform/mt6575-kpd
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575-pwm.0 -> ../../../devices/platform/mt6575-pwm.0
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575-rtc -> ../../../devices/platform/mt6575-rtc
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575-uart.0 -> ../../../devices/platform/mt6575-uart.0
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575-uart.1 -> ../../../devices/platform/mt6575-uart.1
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575-uart.2 -> ../../../devices/platform/mt6575-uart.2
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575-uart.3 -> ../../../devices/platform/mt6575-uart.3
+lrwxrwxrwx root     root              2010-01-01 00:03 mt6575_jpeg.0 -> ../../../devices/platform/mt6575_jpeg.0
+lrwxrwxrwx root     root              2010-01-01 00:03 mt_usb -> ../../../devices/platform/mt_usb
+lrwxrwxrwx root     root              2010-01-01 00:03 mtk-cpufreq -> ../../../devices/platform/mtk-cpufreq
+lrwxrwxrwx root     root              2010-01-01 00:03 mtk-sd.0 -> ../../../devices/platform/mtk-sd.0
+lrwxrwxrwx root     root              2010-01-01 00:03 mtk-sd.1 -> ../../../devices/platform/mtk-sd.1
+lrwxrwxrwx root     root              2010-01-01 00:03 mtk-sd.3 -> ../../../devices/platform/mtk-sd.3
+lrwxrwxrwx root     root              2010-01-01 00:03 mtk-thermal -> ../../../devices/platform/mtk-thermal
+lrwxrwxrwx root     root              2010-01-01 00:03 mtk-tpd -> ../../../devices/platform/mtk-tpd
+lrwxrwxrwx root     root              2010-01-01 00:03 mtk-wdt.0 -> ../../../devices/platform/mtk-wdt.0
+lrwxrwxrwx root     root              2010-01-01 00:03 mtkfb.0 -> ../../../devices/platform/mtkfb.0
+lrwxrwxrwx root     root              2010-01-01 00:03 mtkg2d.0 -> ../../../devices/platform/mtkg2d.0
+lrwxrwxrwx root     root              2010-01-01 00:03 ncp1851-user -> ../../../devices/platform/ncp1851-user
+lrwxrwxrwx root     root              2010-01-01 00:03 power.0 -> ../../../devices/platform/power.0
+lrwxrwxrwx root     root              2010-01-01 00:03 pvrsrvkm -> ../../../devices/platform/pvrsrvkm
+lrwxrwxrwx root     root              2010-01-01 00:03 regulatory.0 -> ../../../devices/platform/regulatory.0
+lrwxrwxrwx root     root              2010-01-01 00:03 0-0018 -> ../../../devices/platform/mt6575-i2c.0/i2c-0/0-0018
+lrwxrwxrwx root     root              2010-01-01 00:03 0-0036 -> ../../../devices/platform/mt6575-i2c.0/i2c-0/0-0036
+lrwxrwxrwx root     root              2010-01-01 00:03 0-005d -> ../../../devices/platform/mt6575-i2c.0/i2c-0/0-005d
+lrwxrwxrwx root     root              2010-01-01 00:03 0-006a -> ../../../devices/platform/mt6575-i2c.0/i2c-0/0-006a
+lrwxrwxrwx root     root              2010-01-01 00:03 0-0076 -> ../../../devices/platform/mt6575-i2c.0/i2c-0/0-0076
+lrwxrwxrwx root     root              2010-01-01 00:03 1-0018 -> ../../../devices/platform/mt6575-i2c.1/i2c-1/1-0018
+lrwxrwxrwx root     root              2010-01-01 00:03 1-0041 -> ../../../devices/platform/mt6575-i2c.1/i2c-1/1-0041
+lrwxrwxrwx root     root              2010-01-01 00:03 1-0050 -> ../../../devices/platform/mt6575-i2c.1/i2c-1/1-0050
+lrwxrwxrwx root     root              2010-01-01 00:03 1-0055 -> ../../../devices/platform/mt6575-i2c.1/i2c-1/1-0055
+lrwxrwxrwx root     root              2010-01-01 00:03 1-007f -> ../../../devices/platform/mt6575-i2c.1/i2c-1/1-007f
+lrwxrwxrwx root     root              2010-01-01 00:03 2-0060 -> ../../../devices/platform/mt6575-i2c.2/i2c-2/2-0060
+lrwxrwxrwx root     root              2010-01-01 00:03 2-0061 -> ../../../devices/platform/mt6575-i2c.2/i2c-2/2-0061
+lrwxrwxrwx root     root              2010-01-01 00:03 i2c-0 -> ../../../devices/platform/mt6575-i2c.0/i2c-0
+lrwxrwxrwx root     root              2010-01-01 00:03 i2c-1 -> ../../../devices/platform/mt6575-i2c.1/i2c-1
+lrwxrwxrwx root     root              2010-01-01 00:03 i2c-2 -> ../../../devices/platform/mt6575-i2c.2/i2c-2
+-rw-r--r-- root     root            0 2010-01-01 00:03 clock_test
+-r--r--r-- root     root            0 2010-01-01 00:03 detail
+-r--r--r-- root     root            0 2010-01-01 00:03 dump
+-rw-r--r-- root     root            0 2010-01-01 00:03 force_ungate
+-rw-r--r-- root     root            0 2010-01-01 00:03 freq_meter
+-rw-r--r-- root     root            0 2010-01-01 00:03 inspect
+-rw-r--r-- root     root            0 2010-01-01 00:03 larb_monitor
+-rw-rw-rw- root     root            0 2010-01-01 00:03 mipi_test
+-rw-rw-rw- root     root            0 2010-01-01 00:03 mmsys_clksrc_test
+-rw-r--r-- root     root            0 2010-01-01 00:03 partial_log
+-rw-rw-rw- root     root            0 2010-01-01 00:03 pll_fsel
+-rw-rw-rw- root     root            0 2010-01-01 00:03 pll_test
+-rw-r--r-- root     root            0 2010-01-01 00:03 subsys_test
+-r--r--r-- root     root            0 2010-01-01 00:03 nodes
+-r--r--r-- root     root            0 2010-01-01 00:03 queue
+-r--r--r-- root     root            0 2010-01-01 00:03 version
+-rw-r--r-- root     root            0 2010-01-01 00:03 pmic_cmd

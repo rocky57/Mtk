@@ -1,0 +1,809 @@
+--------- beginning of /dev/log/system
+--------- beginning of /dev/log/main
+D/View    (  235):               {
+D/View    (  235):               + android.widget.GridLayout@4138fd50
+D/View    (  235):                   frame={0, 0, 1024, 552} scroll={0, 0} 
+D/View    (  235):                   mMeasureWidth=1024 mMeasureHeight=552
+D/View    (  235):                   LinearLayout.LayoutParams={width=match-parent, height=match-parent weight=0.0}
+D/View    (  235):                   flags={}
+D/View    (  235):                   privateFlags={HAS_BOUNDS}
+D/View    (  235):                   {
+D/View    (  235):                   + com.android.internal.widget.DigitalClock@41683170 (id=16908388)
+D/View    (  235):                       frame={797, 22, 982, 70} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=185 mMeasureHeight=48
+D/View    (  235):                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={HAS_BOUNDS}
+D/View    (  235):                       {
+D/View    (  235):                       + android.widget.TextView@412fd7a8 (id=16908949)
+D/View    (  235):                           frame={0, 0, 185, 48} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=185 mMeasureHeight=48
+D/View    (  235):                           ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                           flags={INVISIBLE}
+D/View    (  235):                           privateFlags={HAS_BOUNDS DRAWN}
+D/View    (  235):                           frame={0, 0, 185, 48} scroll={0, 0} mText="12:09" mLayout width=1048576 height=48
+D/View    (  235):                       + android.widget.TextView@41777378 (id=16908950)
+D/View    (  235):                           frame={0, 0, 185, 48} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=185 mMeasureHeight=48
+D/View    (  235):                           ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                           flags={}
+D/View    (  235):                           privateFlags={HAS_BOUNDS}
+D/View    (  235):                           frame={0, 0, 185, 48} scroll={0, 0} mText="12:09" mLayout width=1048576 height=48
+D/View    (  235):                       }
+D/View    (  235):                   + android.widget.LinearLayout@41883ea0
+D/View    (  235):                       frame={922, 82, 982, 101} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=60 mMeasureHeight=19
+D/View    (  235):                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={HAS_BOUNDS}
+D/View    (  235):                       {
+D/View    (  235):                       + android.widget.TextView@4188fa10 (id=16908387)
+D/View    (  235):                           frame={0, 0, 60, 19} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=60 mMeasureHeight=19
+D/View    (  235):                           LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=0.0}
+D/View    (  235):                           flags={}
+D/View    (  235):                           privateFlags={SELECTED HAS_BOUNDS}
+D/View    (  235):                           frame={0, 0, 60, 19} scroll={0, 0} mText="1/1/2010" mLayout width=1048576 height=19
+D/View    (  235):                       + android.widget.TextView@4176ff00 (id=16908951)
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=0.0}
+D/View    (  235):                           flags={GONE}
+D/View    (  235):                           privateFlags={SELECTED DRAWN}
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} mText="" 
+D/View    (  235):                       }
+D/View    (  235):                   + android.widget.TextView@413264d0 (id=16908952)
+D/View    (  235):                       frame={892, 101, 982, 120} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=90 mMeasureHeight=19
+D/View    (  235):                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={SELECTED HAS_BOUNDS DRAWN}
+D/View    (  235):                       frame={892, 101, 982, 120} scroll={0, 0} mText="Charging, 59%" mLayout width=1048576 height=19
+D/View    (  235):                   + android.widget.Space@41646f40
+D/View    (  235):                       frame={0, 120, 1024, 120} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=1024 mMeasureHeight=0
+D/View    (  235):                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                       flags={INVISIBLE}
+D/View    (  235):                       privateFlags={HAS_BOUNDS DRAWN}
+D/View    (  235):                   + android.widget.Button@414a7d10 (id=16908928)
+D/View    (  235):                       frame={843, 124, 1008, 172} scroll={0, 0} 
+D/View    (  235):                       padding={4, 0, 4, 0}
+D/View    (  235):                       mMeasureWidth=165 mMeasureHeight=48
+D/View    (  235):                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={HAS_BOUNDS DRAWN}
+D/View    (  235):                       frame={843, 124, 1008, 172} scroll={0, 0} mText="Emergency call" mLayout width=121 height=25
+D/View    (  235):                   + android.widget.RelativeLayout@418a8480
+D/View    (  235):                       frame={0, 172, 1024, 522} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=1024 mMeasureHeight=350
+D/View    (  235):                       ViewGroup.LayoutParams={ width=match-parent, height=350 }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={HAS_BOUNDS}
+D/View    (  235):                       {
+D/View    (  235):                       + com.android.internal.widget.multiwaveview.MultiWaveView@4134d6e0 (id=16908954)
+D/View    (  235):                           frame={0, 0, 1024, 350} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=1024 mMeasureHeight=350
+D/View    (  235):                           ViewGroup.LayoutParams={ width=match-parent, height=match-parent }
+D/View    (  235):                           flags={}
+D/AudioYusuHardware(  102): EnableHeadPhone(enable=0) 
+D/AudioAMPControl(  102): setHeadphone::mode=0,prestate=0,state=0
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x2
+D/AudioStreamHandler(  102): AudioStartRunning mCurrentDevice = 0x2
+D/AudioAfe(  102): !!! Afe_DL_Start OpenMode=0 
+D/AudioAfe(  102): Afe_DL_Start AFE_MODE_DAC SR_index = 7 SR_index_mode = 9
+D/AudioAfe(  102): Afe_DL_Start, +AFE_DL_SRC2_1 (0x73000602) 
+D/AudioAfe(  102): Afe_DL_Start, -AFE_DL_SRC2_1 (0x73000602) 
+D/View    (  235):                           privateFlags={HAS_BOUNDS}
+D/View    (  235):                       }
+D/View    (  235):                   + android.widget.LinearLayout@4136f238
+D/View    (  235):                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=1024 mMeasureHeight=19
+D/View    (  235):                       ViewGroup.LayoutParams={ width=match-parent, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={}
+D/View    (  235):                       {
+D/View    (  235):                       + android.widget.TextView@4149d8f8 (id=16908953)
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=154 mMeasureHeight=19
+D/View    (  235):                           LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=0.0}
+D/View    (  235):                           flags={}
+D/View    (  235):                           privateFlags={SELECTED DRAWN}
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} mText="No SIM card|Invalid IMEI" mLayout width=1048576 height=19
+D/View    (  235):                       + android.widget.TextView@41501438 (id=16908964)
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=0.0}
+D/View    (  235):                           flags={GONE}
+D/View    (  235):                           privateFlags={DRAWN}
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} mText="|" 
+D/View    (  235):                       + android.widget.TextView@417653c8 (id=16908965)
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=0.0}
+D/View    (  235):                           flags={GONE}
+D/View    (  235):                           privateFlags={SELECTED DRAWN}
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} mText="No SIM card|Invalid IMEI" 
+D/View    (  235):                       }
+D/View    (  235):                   + android.widget.LinearLayout@4151a948
+D/View    (  235):                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=1024 mMeasureHeight=0
+D/View    (  235):                       ViewGroup.LayoutParams={ width=match-parent, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={}
+D/View    (  235):                       {
+D/View    (  235):                       + android.widget.Button@41842568 (id=16908928)
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           padding={4, 0, 4, 0}
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           LinearLayout.LayoutParams={width=0, height=wrap-content weight=1.0}
+D/View    (  235):                           flags={TAKES_FOCUS GONE}
+D/View    (  235):                           privateFlags={DRAWN}
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} mText="Emergency call" 
+D/View    (  235):                       }
+D/View    (  235):                   + com.android.internal.widget.TransportControlView@415135c0 (id=16908959)
+D/View    (  235):                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                       padding={32, 22, 32, 42}
+D/View    (  235):                       mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                       ViewGroup.LayoutParams={ width=0, height=0 }
+D/View    (  235):                       flags={GONE}
+D/View    (  235):                       privateFlags={DRAWN}
+D/View    (  235):                       {
+D/View    (  235):                       + android.widget.FrameLayout@419dce80
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           ViewGroup.LayoutParams={ width=match-parent, height=match-parent }
+D/View    (  235):                           flags={}
+D/View    (  235):                           privateFlags={}
+D/View    (  235):                           {
+D/View    (  235):                           + android.widget.ImageView@4166a290 (id=16908982)
+D/View    (  235):                               frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                               mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                               ViewGroup.LayoutParams={ width=match-parent, height=match-parent }
+D/View    (  235):                               flags={}
+D/View    (  235):                               privateFlags={}
+D/View    (  235):                           }
+D/View    (  235):                       + android.widget.LinearLayout@419ac390
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           ViewGroup.LayoutParams={ width=match-parent, height=wrap-content }
+D/View    (  235):                           flags={}
+D/View    (  235):                           privateFlags={}
+D/View    (  235):                           {
+D/View    (  235):                           + android.widget.TextView@413efcf8 (id=16908310)
+D/View    (  235):                               frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                               mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                               LinearLayout.LayoutParams={width=match-parent, height=wrap-content weight=0.0}
+D/View    (  235):                               flags={}
+D/View    (  235):                               privateFlags={SELECTED}
+D/View    (  235):                               frame={0, 0, 0, 0} scroll={0, 0} mText="" 
+D/View    (  235):                           + android.widget.LinearLayout@41667680
+D/View    (  235):                               frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                               mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                               LinearLayout.LayoutParams={width=match-parent, height=wrap-content weight=0.0}
+D/View    (  235):                               flags={}
+D/View    (  235):                               privateFlags={}
+D/View    (  235):                               {
+D/View    (  235):                               + android.widget.FrameLayout@41483c68
+D/View    (  235):                                   frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                   mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                   LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=1.0}
+D/View    (  235):                                   flags={}
+D/View    (  235):                                   privateFlags={}
+D/View    (  235):                                   {
+D/View    (  235):                                   + android.widget.ImageView@4166d9b8 (id=16908983)
+D/View    (  235):                                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                       padding={10, 10, 10, 10}
+D/View    (  235):                                       mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                                       flags={}
+D/View    (  235):                                       privateFlags={}
+D/View    (  235):                                   }
+D/View    (  235):                               + android.widget.FrameLayout@41488af0
+D/View    (  235):                                   frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                   mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                   LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=1.0}
+D/View    (  235):                                   flags={}
+D/View    (  235):                                   privateFlags={}
+D/View    (  235):                                   {
+D/View    (  235):                                   + android.widget.ImageView@4169bae8 (id=16908984)
+D/View    (  235):                                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                       padding={10, 10, 10, 10}
+D/View    (  235):                                       mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                                       flags={}
+D/View    (  235):                                       privateFlags={}
+D/View    (  235):                                   }
+D/View    (  235):                               + android.widget.FrameLayout@415d1fe8
+D/View    (  235):                                   frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                   mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                   LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=1.0}
+D/View    (  235):                                   flags={}
+D/View    (  235):                                   privateFlags={}
+D/View    (  235):                                   {
+D/View    (  235):                                   + android.widget.ImageView@417d6e10 (id=16908985)
+D/View    (  235):                                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                       padding={10, 10, 10, 10}
+D/View    (  235):                                       mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                                       flags={}
+D/View    (  235):                                       privateFlags={}
+D/View    (  235):                                   }
+D/View    (  235):                               }
+D/View    (  235):                           }
+D/View    (  235):                       }
+D/View    (  235):                   }
+D/View    (  235):               }
+D/View    (  235):           }
+D/View    (  235):       }
+V/MultiWaveView(  235): Outer Radius = 182.0
+V/MultiWaveView(  235): HitRadius = 60.0
+V/MultiWaveView(  235): SnapMargin = 20.0
+V/MultiWaveView(  235): FeedbackCount = 3
+V/MultiWaveView(  235): VibrationDuration = 20
+V/MultiWaveView(  235): TapRadius = 61.0
+V/MultiWaveView(  235): WaveCenterX = 512.0
+V/MultiWaveView(  235): WaveCenterY = 242.0
+V/MultiWaveView(  235): HorizontalOffset = 0.0
+V/MultiWaveView(  235): VerticalOffset = 60.0
+D/KeyguardUpdateMonitor(  235): handleClockVisibilityChanged()
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+D/KeyguardViewMediator(  235): adjustStatusBarLocked: mShowing=true mHidden=false isSecure=true --> flags=0x1090000
+D/StatusBarManager(  235): StatusBarManager disable what =17367040, mToken is android.os.Binder@414daef0 mContext.getPackageName() = android
+D/KeyguardUpdateMonitor(  235): handleTimeUpdate
+I/KeyguardStatusView(  235): refreshDate, s=1/1/2010
+D/AudioStreamHandler(  102): -AudioStartRunning
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+I/LockPatternKeyguardView(  235): getUnlockMode, Mode=Pattern
+I/LockPatternKeyguardView(  235): isSecure, Pattern, secure=false
+V/LockPatternKeyguardView(  235): **** UPDATE SCREEN: mode=LockScreen last mode=LockScreen, force = true
+I/LockPatternKeyguardView(  235): recreateLockScreen
+V/KeyguardStatusView(  235): onPause()
+I/MultiWaveView(  235): hideTargets animate=falsemBlockHideTargetsAfterHitAndBeforeRelease = false
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/hdmi    (  235): [HDMI] JNI com.mediatek.hdmi.HDMINative.enableHDMIPortrait(0)
+I/TabletStatusBar(  401): DISABLE_CLOCK: yes
+V/LockScreen(  235): Creation orientation = 2
+I/LockScreen(  235): we will initialize the LockScreen single portrait layout
+I/MultiWaveView(  235): internalSetTargetResources, i=0, drawable=android.graphics.drawable.StateListDrawable@41786280
+I/MultiWaveView(  235): internalSetTargetResources, i=1, drawable=null
+D/dalvikvm(  235): GC_FOR_ALLOC freed 274K, 18% free 11818K/14343K, paused 63ms
+I/dalvikvm-heap(  235): Grow heap (frag case) to 11.675MB for 46672-byte allocation
+V/AudioFlinger(  102): stop(4099), calling thread 235
+V/AudioFlinger(  102): (> STOPPED) => STOPPED (4099) on thread 0x1a379d0
+D/AudioYusuPolicyManager(  102): stopOutput() output 1, stream 1, session 14
+D/AudioYusuPolicyManager(  102): setOutputDevice() output 1 prevDevice 2 device 0 force = 0
+D/AudioYusuPolicyManager(  102): setOutputDevice() setting same device 0 or null device for output 1
+D/AudioTrack(  235): audiotrack 0xb820f8 stop done
+V/AudioFlinger(  102): TrackBase::reset
+D/dalvikvm(  235): GC_FOR_ALLOC freed 5K, 18% free 11858K/14407K, paused 62ms
+I/MultiWaveView(  235): internalSetTargetResources, i=2, drawable=android.graphics.drawable.StateListDrawable@41648dc8
+I/MultiWaveView(  235): internalSetTargetResources, i=3, drawable=null
+I/MultiWaveView(  235): updateTargetPositions, i=0, isValid=true
+I/MultiWaveView(  235): updateTargetPositions, i=0, xPosition=182.0, yPosition=0.0, angle=-0.0, mOuterRadius=182.0, mWaveCenterY=0.0, mWaveCenterX=0.0
+I/MultiWaveView(  235): updateTargetPositions, i=1, isValid=false
+I/MultiWaveView(  235): updateTargetPositions, i=1, xPosition=1.1144286E-14, yPosition=-182.0, angle=-1.5707963267948966, mOuterRadius=182.0, mWaveCenterY=0.0, mWaveCenterX=0.0
+I/MultiWaveView(  235): updateTargetPositions, i=2, isValid=true
+I/MultiWaveView(  235): updateTargetPositions, i=2, xPosition=-182.0, yPosition=-2.2288573E-14, angle=-3.141592653589793, mOuterRadius=182.0, mWaveCenterY=0.0, mWaveCenterX=0.0
+I/MultiWaveView(  235): updateTargetPositions, i=3, isValid=false
+I/MultiWaveView(  235): updateTargetPositions, i=3, xPosition=-3.3432858E-14, yPosition=182.0, angle=-4.71238898038469, mOuterRadius=182.0, mWaveCenterY=0.0, mWaveCenterX=0.0
+V/MultiWaveView(  235): targetIcon0.isValid() = true
+V/MultiWaveView(  235): targetIcon1.isValid() = false
+V/MultiWaveView(  235): this.getWidth() = 0
+I/InputDispatcher(  235): setInputWindows
+V/TransportControlView(  235): Create TCV com.android.internal.widget.TransportControlView@418f65d0
+I/InputDispatcher(  235): setInputWindows
+V/KeyguardStatusView(  235): KeyguardStatusViewManager()
+V/KeyguardStatusView(  235): updateStatusLines(false)
+I/KeyguardStatusView(  235): mSIMOneMissing=false,mSIMTwoMissing=false
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=null, mCarrierGeminiText=null
+I/KeyguardStatusView(  235): refreshDate, s=1/1/2010
+I/KeyguardStatusView(  235): querySIMIcon , phoneAppAlive=true, simdId=1
+I/KeyguardUpdateMonitor(  235): getOptrDrawableBySlot, xxslot=1
+I/TelephonyProvider(  484): initDatabaseIfNeeded begin content://telephony/siminfo
+I/TelephonyProvider(  484): initDatabaseIfNeeded end content://telephony/siminfo
+D/IPCThreadState(  484): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x82e0e0
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xbe2b90
+I/KeyguardUpdateMonitor(  235): getOptrDrawableBySlotId, return null
+V/KeyguardStatusView(  235): updateStatusLines(false)
+I/KeyguardStatusView(  235): mSIMOneMissing=false,mSIMTwoMissing=false
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=null, mCarrierGeminiText=Invalid IMEI
+D/KeyguardStatusView(  235): updateCarrierTextWithSimStatus(), simState = null, simId=1, plmn=Invalid IMEI, spn=null, mUnlockDisabledDueToSimState=false
+V/KeyguardStatusView(  235): updateStatusLines(false)
+I/KeyguardStatusView(  235): mSIMOneMissing=false,mSIMTwoMissing=false
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=null, mCarrierGeminiText=Invalid IMEI
+I/KeyguardStatusView(  235): querySIMIcon , phoneAppAlive=true, simdId=0
+I/KeyguardUpdateMonitor(  235): getOptrDrawableBySlot, xxslot=0
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xc042e8
+I/TelephonyProvider(  484): initDatabaseIfNeeded begin content://telephony/siminfo
+I/TelephonyProvider(  484): initDatabaseIfNeeded end content://telephony/siminfo
+D/IPCThreadState(  484): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8a0868
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xde4638
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xc042e8
+I/KeyguardUpdateMonitor(  235): getOptrDrawableBySlotId, return null
+V/KeyguardStatusView(  235): updateStatusLines(false)
+I/KeyguardStatusView(  235): mSIMOneMissing=false,mSIMTwoMissing=false
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=Invalid IMEI, mCarrierGeminiText=Invalid IMEI
+D/KeyguardStatusView(  235): updateCarrierTextWithSimStatus(), simState = null, simId=0, plmn=Invalid IMEI, spn=null, mUnlockDisabledDueToSimState=false
+V/KeyguardStatusView(  235): updateStatusLines(false)
+I/KeyguardStatusView(  235): mSIMOneMissing=false,mSIMTwoMissing=false
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=Invalid IMEI, mCarrierGeminiText=Invalid IMEI
+I/KeyguardStatusView(  235): mSimStateCallback, account=false
+I/KeyguardStatusView(  235): querySIMIcon , phoneAppAlive=true, simdId=0
+I/KeyguardUpdateMonitor(  235): getOptrDrawableBySlot, xxslot=0
+I/TelephonyProvider(  484): initDatabaseIfNeeded begin content://telephony/siminfo
+I/TelephonyProvider(  484): initDatabaseIfNeeded end content://telephony/siminfo
+D/IPCThreadState(  484): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8c2258
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xc91fb8
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xc042e8
+I/KeyguardUpdateMonitor(  235): getOptrDrawableBySlotId, return null
+V/KeyguardStatusView(  235): updateStatusLines(false)
+I/KeyguardStatusView(  235): mSIMOneMissing=true,mSIMTwoMissing=false
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=No SIM card|Invalid IMEI, mCarrierGeminiText=Invalid IMEI
+D/KeyguardStatusView(  235): updateCarrierTextWithSimStatus(), simState = ABSENT, simId=0, plmn=Invalid IMEI, spn=null, mUnlockDisabledDueToSimState=false
+V/KeyguardStatusView(  235): updateStatusLines(false)
+I/KeyguardStatusView(  235): mSIMOneMissing=true,mSIMTwoMissing=false
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=No SIM card|Invalid IMEI, mCarrierGeminiText=Invalid IMEI
+I/KeyguardStatusView(  235): mSimStateCallback, account=false
+I/KeyguardStatusView(  235): querySIMIcon , phoneAppAlive=true, simdId=1
+I/KeyguardUpdateMonitor(  235): getOptrDrawableBySlot, xxslot=1
+D/dalvikvm(  235): GC_EXPLICIT freed 41K, 18% free 11938K/14407K, paused 4ms+7ms
+I/TelephonyProvider(  484): initDatabaseIfNeeded begin content://telephony/siminfo
+I/TelephonyProvider(  484): initDatabaseIfNeeded end content://telephony/siminfo
+D/IPCThreadState(  484): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x803130
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xc91fb8
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xc042e8
+I/KeyguardUpdateMonitor(  235): getOptrDrawableBySlotId, return null
+V/KeyguardStatusView(  235): updateStatusLines(false)
+I/KeyguardStatusView(  235): mSIMOneMissing=true,mSIMTwoMissing=true
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=No SIM card|Invalid IMEI, mCarrierGeminiText=No SIM card|Invalid IMEI
+D/KeyguardStatusView(  235): updateCarrierTextWithSimStatus(), simState = ABSENT, simId=1, plmn=Invalid IMEI, spn=null, mUnlockDisabledDueToSimState=true
+V/KeyguardStatusView(  235): updateStatusLines(false)
+I/KeyguardStatusView(  235): mSIMOneMissing=true,mSIMTwoMissing=true
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=No SIM card|Invalid IMEI, mCarrierGeminiText=No SIM card|Invalid IMEI
+I/KeyguardStatusView(  235): updateEmergencyCallButtonState, phoneState=0, showIfCapable=true, mEmergencyCallButtonEnabledInScreen=false, mUnlockDisabledDueToSimState=true
+I/KeyguardStatusView(  235): updateEmergencyCallButton, isVoiceCapable=true
+I/KeyguardStatusView(  235): updateEmergencyCallButtonState, phoneState=0, showIfCapable=true, mEmergencyCallButtonEnabledInScreen=false, mUnlockDisabledDueToSimState=true
+I/KeyguardStatusView(  235): updateEmergencyCallButton, isVoiceCapable=true
+V/KeyguardStatusView(  235): updateStatusLines(true)
+I/KeyguardStatusView(  235): mSIMOneMissing=true,mSIMTwoMissing=true
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=No SIM card|Invalid IMEI, mCarrierGeminiText=No SIM card|Invalid IMEI
+I/KeyguardStatusView(  235): refreshDate, s=1/1/2010
+I/MultiWaveView(  235): internalSetTargetResources, i=0, drawable=android.graphics.drawable.StateListDrawable@415b5b18
+I/MultiWaveView(  235): internalSetTargetResources, i=1, drawable=null
+I/MultiWaveView(  235): internalSetTargetResources, i=2, drawable=android.graphics.drawable.StateListDrawable@414e8170
+I/MultiWaveView(  235): internalSetTargetResources, i=3, drawable=null
+I/MultiWaveView(  235): updateTargetPositions, i=0, isValid=true
+I/MultiWaveView(  235): updateTargetPositions, i=0, xPosition=182.0, yPosition=0.0, angle=-0.0, mOuterRadius=182.0, mWaveCenterY=0.0, mWaveCenterX=0.0
+I/MultiWaveView(  235): updateTargetPositions, i=1, isValid=false
+I/MultiWaveView(  235): updateTargetPositions, i=1, xPosition=1.1144286E-14, yPosition=-182.0, angle=-1.5707963267948966, mOuterRadius=182.0, mWaveCenterY=0.0, mWaveCenterX=0.0
+I/MultiWaveView(  235): updateTargetPositions, i=2, isValid=true
+I/MultiWaveView(  235): updateTargetPositions, i=2, xPosition=-182.0, yPosition=-2.2288573E-14, angle=-3.141592653589793, mOuterRadius=182.0, mWaveCenterY=0.0, mWaveCenterX=0.0
+I/MultiWaveView(  235): updateTargetPositions, i=3, isValid=false
+I/MultiWaveView(  235): updateTargetPositions, i=3, xPosition=-3.3432858E-14, yPosition=182.0, angle=-4.71238898038469, mOuterRadius=182.0, mWaveCenterY=0.0, mWaveCenterX=0.0
+V/MultiWaveView(  235): targetIcon0.isValid() = true
+V/MultiWaveView(  235): targetIcon1.isValid() = false
+V/MultiWaveView(  235): this.getWidth() = 0
+V/LockScreen(  235): *** LockScreen accel is off
+I/MultiWaveView(  235): onMeasure, viewWidth=1024, viewHeight=350
+I/MultiWaveView(  235): onMeasure, viewWidth=1024, viewHeight=350
+D/dalvikvm(  235): GC_FOR_ALLOC freed 528K, 21% free 11454K/14407K, paused 75ms
+D/android.widget.GridLayout(  235): vertical constraints: y1 - y0 > 82, y2 - y1 > 19, y3 - y2 > 19, y4 - y3 > 0, y5 - y4 > 52, y6 - y5 > 350, y7 - y6 > 31, y8 - y7 > 0, y8 - y0 < 552 are inconsistent; permanently removing: y8 - y0 < 552. 
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/MultiWaveView(  235): onLayout, changed=true,left=0, top=0, right=1024, bottom=350, mHorizontalOffset=0.0, mVerticalOffset=60.0
+I/MultiWaveView(  235): onLayout, newWaveCenterX=512.0, newWaveCenterY=242.0, mWaveCenterX=0.0, mWaveCenterY=0.0
+I/MultiWaveView(  235): hideTargets animate=falsemBlockHideTargetsAfterHitAndBeforeRelease = false
+I/MultiWaveView(  235): updateTargetPositions, i=0, isValid=true
+I/MultiWaveView(  235): updateTargetPositions, i=0, xPosition=694.0, yPosition=242.0, angle=-0.0, mOuterRadius=182.0, mWaveCenterY=242.0, mWaveCenterX=512.0
+I/MultiWaveView(  235): updateTargetPositions, i=1, isValid=false
+I/MultiWaveView(  235): updateTargetPositions, i=1, xPosition=512.0, yPosition=60.0, angle=-1.5707963267948966, mOuterRadius=182.0, mWaveCenterY=242.0, mWaveCenterX=512.0
+I/MultiWaveView(  235): updateTargetPositions, i=2, isValid=true
+I/MultiWaveView(  235): updateTargetPositions, i=2, xPosition=330.0, yPosition=242.0, angle=-3.141592653589793, mOuterRadius=182.0, mWaveCenterY=242.0, mWaveCenterX=512.0
+I/MultiWaveView(  235): updateTargetPositions, i=3, isValid=false
+I/MultiWaveView(  235): updateTargetPositions, i=3, xPosition=512.0, yPosition=424.0, angle=-4.71238898038469, mOuterRadius=182.0, mWaveCenterY=242.0, mWaveCenterX=512.0
+V/MultiWaveView(  235): targetIcon0.isValid() = true
+V/MultiWaveView(  235): targetIcon1.isValid() = false
+V/MultiWaveView(  235): this.getWidth() = 1024
+D/View    (  235):   + com.android.internal.policy.impl.KeyguardViewManager$KeyguardViewHost@415b0848
+D/View    (  235):       frame={0, 0, 1024, 552} scroll={0, 0} 
+D/View    (  235):       mMeasureWidth=1024 mMeasureHeight=552
+D/Debug   (  235):       Contents of WM.LayoutParams{(0,0)(fillxfill) sim=#10 ty=2004 fl=#11120800 pfl=0x2 fmt=-3 wanim=0x10301da or=4}:
+D/Debug   (  235): ViewGroup.LayoutParams={ width=match-parent, height=match-parent }
+D/Debug   (  235): WindowManager.LayoutParams={title=Keyguard}
+D/View    (  235):       flags={}
+D/View    (  235):       privateFlags={HAS_BOUNDS}
+D/View    (  235):       displayList={java displayList=android.view.GLES20DisplayList@418efe58,  native DisplayList=0x7263a0}
+D/View    (  235):       mFocused
+D/View    (  235):       {
+D/View    (  235):       + com.android.internal.policy.impl.LockPatternKeyguardView@413b9f50 (id=16908833)
+D/View    (  235):           frame={0, 0, 1024, 552} scroll={0, 0} 
+D/View    (  235):           mMeasureWidth=1024 mMeasureHeight=552
+D/View    (  235):           ViewGroup.LayoutParams={ width=match-parent, height=match-parent }
+D/View    (  235):           flags={TAKES_FOCUS}
+D/View    (  235):           privateFlags={HAS_BOUNDS}
+D/View    (  235):           mFocused
+D/View    (  235):           {
+D/View    (  235):           + com.android.internal.policy.impl.LockScreen@41680d10
+D/View    (  235):                FOCUSED
+D/View    (  235):               frame={0, 0, 1024, 552} scroll={0, 0} 
+D/View    (  235):               mMeasureWidth=1024 mMeasureHeight=552
+D/View    (  235):               ViewGroup.LayoutParams={ width=match-parent, height=match-parent }
+D/View    (  235):               flags={TAKES_FOCUS}
+D/View    (  235):               privateFlags={FOCUSED HAS_BOUNDS DRAWN}
+D/View    (  235):               {
+D/View    (  235):               + android.widget.GridLayout@415cb390
+D/View    (  235):                   frame={0, 0, 1024, 552} scroll={0, 0} 
+D/View    (  235):                   mMeasureWidth=1024 mMeasureHeight=552
+D/View    (  235):                   LinearLayout.LayoutParams={width=match-parent, height=match-parent weight=0.0}
+D/View    (  235):                   flags={}
+D/View    (  235):                   privateFlags={HAS_BOUNDS}
+D/View    (  235):                   {
+D/View    (  235):                   + com.android.internal.widget.DigitalClock@41423400 (id=16908388)
+D/View    (  235):                       frame={797, 22, 982, 70} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=185 mMeasureHeight=48
+D/View    (  235):                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={HAS_BOUNDS}
+D/View    (  235):                       {
+D/View    (  235):                       + android.widget.TextView@414cc3d8 (id=16908949)
+D/View    (  235):                           frame={0, 0, 185, 48} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=185 mMeasureHeight=48
+D/View    (  235):                           ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                           flags={INVISIBLE}
+D/View    (  235):                           privateFlags={HAS_BOUNDS DRAWN}
+D/View    (  235):                           frame={0, 0, 185, 48} scroll={0, 0} mText="12:09" mLayout width=1048576 height=48
+D/View    (  235):                       + android.widget.TextView@41620ae8 (id=16908950)
+D/View    (  235):                           frame={0, 0, 185, 48} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=185 mMeasureHeight=48
+D/View    (  235):                           ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                           flags={}
+D/View    (  235):                           privateFlags={HAS_BOUNDS}
+D/View    (  235):                           frame={0, 0, 185, 48} scroll={0, 0} mText="12:09" mLayout width=1048576 height=48
+D/View    (  235):                       }
+D/View    (  235):                   + android.widget.LinearLayout@4188ef68
+D/View    (  235):                       frame={922, 82, 982, 101} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=60 mMeasureHeight=19
+D/View    (  235):                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={HAS_BOUNDS}
+D/View    (  235):                       {
+D/View    (  235):                       + android.widget.TextView@4168b880 (id=16908387)
+D/View    (  235):                           frame={0, 0, 60, 19} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=60 mMeasureHeight=19
+D/View    (  235):                           LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=0.0}
+D/View    (  235):                           flags={}
+D/View    (  235):                           privateFlags={SELECTED HAS_BOUNDS}
+D/View    (  235):                           frame={0, 0, 60, 19} scroll={0, 0} mText="1/1/2010" mLayout width=1048576 height=19
+D/View    (  235):                       + android.widget.TextView@41919270 (id=16908951)
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=0.0}
+D/View    (  235):                           flags={GONE}
+D/View    (  235):                           privateFlags={SELECTED DRAWN}
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} mText="" 
+D/View    (  235):                       }
+D/View    (  235):                   + android.widget.TextView@41881368 (id=16908952)
+D/View    (  235):                       frame={892, 101, 982, 120} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=90 mMeasureHeight=19
+D/View    (  235):                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={SELECTED HAS_BOUNDS DRAWN}
+D/View    (  235):                       frame={892, 101, 982, 120} scroll={0, 0} mText="Charging, 59%" mLayout width=1048576 height=19
+D/View    (  235):                   + android.widget.Space@417722a0
+D/View    (  235):                       frame={0, 120, 1024, 120} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=1024 mMeasureHeight=0
+D/View    (  235):                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                       flags={INVISIBLE}
+D/View    (  235):                       privateFlags={HAS_BOUNDS DRAWN}
+D/View    (  235):                   + android.widget.Button@419ef150 (id=16908928)
+D/View    (  235):                       frame={843, 124, 1008, 172} scroll={0, 0} 
+D/View    (  235):                       padding={4, 0, 4, 0}
+D/View    (  235):                       mMeasureWidth=165 mMeasureHeight=48
+D/View    (  235):                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={HAS_BOUNDS DRAWN}
+D/View    (  235):                       frame={843, 124, 1008, 172} scroll={0, 0} mText="Emergency call" mLayout width=121 height=25
+D/View    (  235):                   + android.widget.RelativeLayout@41697338
+D/View    (  235):                       frame={0, 172, 1024, 522} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=1024 mMeasureHeight=350
+D/View    (  235):                       ViewGroup.LayoutParams={ width=match-parent, height=350 }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={HAS_BOUNDS}
+D/View    (  235):                       {
+D/View    (  235):                       + com.android.internal.widget.multiwaveview.MultiWaveView@415be230 (id=16908954)
+D/View    (  235):                           frame={0, 0, 1024, 350} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=1024 mMeasureHeight=350
+D/View    (  235):                           ViewGroup.LayoutParams={ width=match-parent, height=match-parent }
+D/View    (  235):                           flags={}
+D/View    (  235):                           privateFlags={HAS_BOUNDS}
+D/View    (  235):                       }
+D/View    (  235):                   + android.widget.LinearLayout@4197afa8
+D/View    (  235):                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=1024 mMeasureHeight=19
+D/View    (  235):                       ViewGroup.LayoutParams={ width=match-parent, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={}
+D/View    (  235):                       {
+D/View    (  235):                       + android.widget.TextView@413ef870 (id=16908953)
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=154 mMeasureHeight=19
+D/View    (  235):                           LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=0.0}
+D/View    (  235):                           flags={}
+D/View    (  235):                           privateFlags={SELECTED DRAWN}
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} mText="No SIM card|Invalid IMEI" mLayout width=1048576 height=19
+D/View    (  235):                       + android.widget.TextView@41301300 (id=16908964)
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=0.0}
+D/View    (  235):                           flags={GONE}
+D/View    (  235):                           privateFlags={DRAWN}
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} mText="|" 
+D/View    (  235):                       + android.widget.TextView@415ff5c0 (id=16908965)
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=0.0}
+D/View    (  235):                           flags={GONE}
+D/View    (  235):                           privateFlags={SELECTED DRAWN}
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} mText="No SIM card|Invalid IMEI" 
+D/View    (  235):                       }
+D/View    (  235):                   + android.widget.LinearLayout@4197fc40
+D/View    (  235):                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=1024 mMeasureHeight=0
+D/View    (  235):                       ViewGroup.LayoutParams={ width=match-parent, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={}
+D/View    (  235):                       {
+D/View    (  235):                       + android.widget.Button@416708c0 (id=16908928)
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           padding={4, 0, 4, 0}
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           LinearLayout.LayoutParams={width=0, height=wrap-content weight=1.0}
+D/View    (  235):                           flags={TAKES_FOCUS GONE}
+D/View    (  235):                           privateFlags={DRAWN}
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} mText="Emergency call" 
+D/View    (  235):                       }
+D/View    (  235):                   + com.android.internal.widget.TransportControlView@418f65d0 (id=16908959)
+D/View    (  235):                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                       padding={32, 22, 32, 42}
+D/View    (  235):                       mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                       ViewGroup.LayoutParams={ width=0, height=0 }
+D/View    (  235):                       flags={GONE}
+D/View    (  235):                       privateFlags={DRAWN}
+D/View    (  235):                       {
+D/View    (  235):                       + android.widget.FrameLayout@4178b5e8
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           ViewGroup.LayoutParams={ width=match-parent, height=match-parent }
+D/View    (  235):                           flags={}
+D/View    (  235):                           privateFlags={}
+D/View    (  235):                           {
+D/View    (  235):                           + android.widget.ImageView@4198ac50 (id=16908982)
+D/View    (  235):                               frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                               mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                               ViewGroup.LayoutParams={ width=match-parent, height=match-parent }
+D/View    (  235):                               flags={}
+D/View    (  235):                               privateFlags={}
+D/View    (  235):                           }
+D/View    (  235):                       + android.widget.LinearLayout@419988d0
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           ViewGroup.LayoutParams={ width=match-parent, height=wrap-content }
+D/View    (  235):                           flags={}
+D/View    (  235):                           privateFlags={}
+D/View    (  235):                           {
+D/View    (  235):                           + android.widget.TextView@413e8bc0 (id=16908310)
+D/View    (  235):                               frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                               mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                               LinearLayout.LayoutParams={width=match-parent, height=wrap-content weight=0.0}
+D/View    (  235):                               flags={}
+D/View    (  235):                               privateFlags={SELECTED}
+D/View    (  235):                               frame={0, 0, 0, 0} scroll={0, 0} mText="" 
+D/View    (  235):                           + android.widget.LinearLayout@413620a8
+D/View    (  235):                               frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                               mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                               LinearLayout.LayoutParams={width=match-parent, height=wrap-content weight=0.0}
+D/View    (  235):                               flags={}
+D/View    (  235):                               privateFlags={}
+D/View    (  235):                               {
+D/View    (  235):                               + android.widget.FrameLayout@417b3e28
+D/View    (  235):                                   frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                   mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                   LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=1.0}
+D/View    (  235):                                   flags={}
+D/View    (  235):                                   privateFlags={}
+D/View    (  235):                                   {
+D/View    (  235):                                   + android.widget.ImageView@419b5c78 (id=16908983)
+D/View    (  235):                                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                       padding={10, 10, 10, 10}
+D/View    (  235):                                       mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                                       flags={}
+D/View    (  235):                                       privateFlags={}
+D/View    (  235):                                   }
+D/View    (  235):                               + android.widget.FrameLayout@414253a8
+D/View    (  235):                                   frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                   mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                   LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=1.0}
+D/View    (  235):                                   flags={}
+D/View    (  235):                                   privateFlags={}
+D/View    (  235):                                   {
+D/View    (  235):                                   + android.widget.ImageView@413284f8 (id=16908984)
+D/View    (  235):                                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                       padding={10, 10, 10, 10}
+D/View    (  235):                                       mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                                       flags={}
+D/View    (  235):                                       privateFlags={}
+D/View    (  235):                                   }
+D/View    (  235):                               + android.widget.FrameLayout@417e7de0
+D/View    (  235):                                   frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                   mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                   LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=1.0}
+D/View    (  235):                                   flags={}
+D/View    (  235):                                   privateFlags={}
+D/View    (  235):                                   {
+D/View    (  235):                                   + android.widget.ImageView@414db838 (id=16908985)
+D/View    (  235):                                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                       padding={10, 10, 10, 10}
+D/View    (  235):                                       mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                                       flags={}
+D/View    (  235):                                       privateFlags={}
+D/View    (  235):                                   }
+D/View    (  235):                               }
+D/View    (  235):                           }
+D/View    (  235):                       }
+D/View    (  235):                   }
+D/View    (  235):               }
+D/View    (  235):           }
+D/View    (  235):       }
+V/MultiWaveView(  235): Outer Radius = 182.0
+V/MultiWaveView(  235): HitRadius = 60.0
+V/MultiWaveView(  235): SnapMargin = 20.0
+V/MultiWaveView(  235): FeedbackCount = 3
+V/MultiWaveView(  235): VibrationDuration = 20
+V/MultiWaveView(  235): TapRadius = 61.0
+V/MultiWaveView(  235): WaveCenterX = 512.0
+V/MultiWaveView(  235): WaveCenterY = 242.0
+V/MultiWaveView(  235): HorizontalOffset = 0.0
+V/MultiWaveView(  235): VerticalOffset = 60.0
+D/KeyguardUpdateMonitor(  235): handleClockVisibilityChanged()
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+D/KeyguardViewMediator(  235): adjustStatusBarLocked: mShowing=true mHidden=false isSecure=true --> flags=0x1090000
+D/StatusBarManager(  235): StatusBarManager disable what =17367040, mToken is android.os.Binder@414daef0 mContext.getPackageName() = android
+V/WallpaperService(  454): Visibility change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 1
+I/InputDispatcher(  235): setInputWindows
+D/KeyguardViewMediator(  235): handleKeyguardDoneDrawing
+V/ActivityManager(  235): Broadcast: Intent { act=android.intent.action.SEND flg=0x10 } ordered=false
+D/PowerManagerService(  235): KeyguardDoneDrawReceiver onReceive DONE_DRAW
+D/PowerManagerService(  235): wakelock list dump: mLocks.size=1:
+D/PowerManagerService(  235): No.0: PARTIAL_WAKE_LOCK              'AudioOut_1' activated(flags=1, minState=0, uid=0, pid=102 total=752ms)
+I/power   (  235): *** set_screen_state 0
+W/PowerManagerService(  235): setScreenState:false
+D/PowerManagerService(  235): KeyguardDoneDrawReceiver receives DONE_DRAW, do notify
+D/SurfaceFlinger(   98): About to give-up screen, flinger = 0x30b740
+V/AudioFlinger(  102): Audio hardware entering standby, mixer 0x1a379d0, mSuspended 0
+D/AudioStreamHandler(  102): MinusSrcRunningNumber mSrcBlockRunningNum:0
+D/AudioStreamHandler(  102): GetSrcRunningNumber, mSrcBlockRunningNum:0
+D/AudioStreamHandler(  102): !! AudioStopRunning
+D/AudioYusuHardware(  102): EnableSpeaker (enable 1)
+D/AudioAMPControl(  102): setSpeaker::mode=0,prestate=1,state=1
+D/AudioYusuHardware(  102): EnableHeadPhone(enable=0) 
+D/AudioAMPControl(  102): setHeadphone::mode=0,prestate=0,state=0
+D/AudioAnalogAFE(  102): !!! AnalogAFE_Close pinmux=0 
+D/AudioYusuHardware(  102): ForceDisableHeadPhone
+D/AudioAMPControl(  102): setHeadphone::mode=0,prestate=0,state=0
+D/AudioYusuHardware(  102): ForceDisableSpeaker
+D/AudioAMPControl(  102): setSpeaker::mode=0,prestate=1,state=0
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x2
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x0
+E/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device with no devices
+D/AudioAfe(  102): !!! Afe_DL_Stop OpenMode=0
+D/AudioAfe(  102): Afe_DL_Stop, AFE_IRQ_CON, Disable interrupt 
+D/AudioAfe(  102): Afe_DL_Stop, sph_on:0, bgs_on:0, rec_on:0, vt_on:0 
+D/AudioAfe(  102): Afe_DL_Stop, AFE_DAC_CON0 (0x1001) 
+D/AudioAfe(  102): Afe_DL_Stop, AFE_DAC_CON0, Disable AFE_ON 
+D/AudioCompensationFilter(  102): AudioCompensationFilter::Stop()
+D/HeadphoneCompensationFilter(  102): HeadphoneCompensationFilter::Stop()
+V/AudioFlinger(  102): releaseWakeLock_l() AudioOut_1
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=AudioOut_1 total_time=916ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x728b70
+V/AudioFlinger(  102): MixerThread 0x1a379d0 TID 232 going to sleep
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4016
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/audio; dumpsys media.audio_flinger; dumpsys media.audio_policy
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4008
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4376
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/audio
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4624
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/sysram
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4608
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/sysram_flag
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4608
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/clkmgr/detail
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4616
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/clkmgr/dump
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4608
+V/ActivityManager(  235): Broadcast sticky: Intent { act=android.intent.action.BATTERY_CHANGED flg=0x60000010 (has extras) } ordered=false
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.BATTERY_CHANGED
+D/KeyguardUpdateMonitor(  235): ACTION_BATTERY_CHANGED, pluggedInStatus=2, batteryLevel=59
+D/UsbDeviceManager(  235): onReceive - ACTION_BATTERY_CHANGED - plugType: 2, mSettingUsbCharging: false, mConnected: true
+D/KeyguardUpdateMonitor(  235): handleBatteryUpdate
+D/PowerUI (  401): Intent start() ret = false mHideLowBDialog= true
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mStateReceiver.onReceive(android.intent.action.BATTERY_CHANGED)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mHandler.handleMessage(9)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] updateBatteryState
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/version
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4872
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/nodes
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4988
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/queue
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4980
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/gpt_stat
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5096
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5236
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5228
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/stat
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5344
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/timer_list
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5368
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/wakelocks
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5460
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/driver/rtc
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5452
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/meminfo
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5460
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:for f in /sys/class/power_supply/*/uevent /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_frequencies /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor /sys/devices/system/cpu/cpu0/cpufreq/stats/time_in_state /sys/devices/system/cpu/cpu0/cpuidle/state*/name /sys/devices/system/cpu/cpu0/cpuidle/state*/time /sys/devices/system/cpu/cpu0/cpuidle/state*/usage /sys/class/thermal/thermal_zone*/temp /sys/class/regulator/*/microvolts /sys/class/regulator/*/name /sys/class/backlight/*/actual_brightness; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5452
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:ls -l /sys/kernel/debug; for f in /sys/kernel/debug/clk/clk_summary /sys/kernel/debug/regulator/regulator_summary /sys/kernel/debug/wakeup_sources /sys/kernel/debug/gpio; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5716
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:dumpsys SurfaceFlinger; cat /proc/pvr/version /proc/pvr/nodes /proc/pvr/queue
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5832
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/partitions; for f in /sys/block/mmcblk*/device/type /sys/block/mmcblk*/device/name /sys/block/mmcblk*/device/manfid /sys/block/mmcblk*/stat; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5700
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:ls -l /dev/stp* /dev/ttyMT* /dev/kd_camera* /dev/mt6575-isp; ls -l /sys/bus/sdio/devices /sys/class/bluetooth; dumpsys media.camera; dumpsys bluetooth
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5724
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+D/BluetoothService(  235): [API] isDiscovering() : 
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+D/BluetoothHeadset(  235): Proxy object connected
+V/BluetoothInputDevice(  235): Bind to Bluetooth HID Service
+V/BluetoothInputDevice(  235): onServiceConnected
+D/BluetoothPan(  235): Start bind to Bluetooth PAN Service, mService: android.bluetooth.IBluetoothPan$Stub$Proxy@419a17e8
+D/BluetoothHeadset(  235): getConnectedDevices()
+D/BluetoothHeadset(  235): getDevicesMatchingStates()
+D/BluetoothInputDevice(  235): getConnectedDevices()
+D/[BT][HID][BluetoothHidService](  497): getCurrentDevices
+D/BluetoothService(  235): [API] listBonds()
+V/[BT][HID][BluetoothHidService](  497): getCurrentDevices:deviceList.size=0
+E/JavaBinder(  235): *** Uncaught remote exception!  (Exceptions are not yet supported across processes.)
+E/JavaBinder(  235): java.lang.UnsupportedOperationException
+E/JavaBinder(  235): 	at java.util.Collections$UnmodifiableCollection.clear(Collections.java:936)
+E/JavaBinder(  235): 	at android.server.BluetoothService.dumpInputDeviceProfile(BluetoothService.java:2007)
+E/JavaBinder(  235): 	at android.server.BluetoothService.dump(BluetoothService.java:1938)
+E/JavaBinder(  235): 	at android.os.Binder.dump(Binder.java:251)
+E/JavaBinder(  235): 	at android.os.Binder.onTransact(Binder.java:223)
+E/JavaBinder(  235): 	at android.bluetooth.IBluetooth$Stub.onTransact(IBluetooth.java:930)
+E/JavaBinder(  235): 	at android.os.Binder.execTransact(Binder.java:338)
+E/JavaBinder(  235): 	at dalvik.system.NativeStart.run(Native Method)
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:dmesg
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5840
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:logcat -d -t 800
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5840

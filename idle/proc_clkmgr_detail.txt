@@ -1,0 +1,81 @@
+********** Detail Infomation Dump *********
+
+***** PERI_PDN0 *****
+
+***** PERI_PDN1 *****
+
+***** MM1_PDN0  *****
+clock[ 67](2, 3): MM10_SMI_LARB2_ACP_BUS, default on, count = 0
+			mod: m4u+VDEC_DMA, en_cnt=3, dis_cnt=3
+			mod: MAU, en_cnt=1, dis_cnt=1
+clock[ 68](2, 4): MM10_SMI_LARB2_260MHZ, default on, count = 0
+			mod: m4u+VDEC_DMA, en_cnt=3, dis_cnt=3
+			mod: MAU, en_cnt=1, dis_cnt=1
+clock[ 69](2, 5): MM10_SMI_LARB2_EMI, default on, count = 0
+			mod: m4u+VDEC_DMA, en_cnt=3, dis_cnt=3
+			mod: MAU, en_cnt=1, dis_cnt=1
+clock[ 70](2, 6): MM10_SMI_LARB2_ACP_BUS_EMI, default on, count = 0
+			mod: m4u+VDEC_DMA, en_cnt=3, dis_cnt=3
+			mod: MAU, en_cnt=1, dis_cnt=1
+clock[ 71](2, 7): MM10_SMI_LARB1_EMI, default on, count = 0
+			mod: LCD, en_cnt=1, dis_cnt=1
+			mod: clkmgr_LCD_101, en_cnt=1, dis_cnt=1
+			mod: clkmgr_DPI_132, en_cnt=1, dis_cnt=1
+			mod: clkmgr_DSI_133, en_cnt=1, dis_cnt=1
+			mod: m4u+MDP_RGB_ROT1, en_cnt=3, dis_cnt=3
+			mod: MAU, en_cnt=1, dis_cnt=1
+clock[ 72](2, 8): MM10_SMI_LARB0_EMI, default on, count = 0
+			mod: m4u+CAM_DEFECT, en_cnt=3, dis_cnt=3
+			mod: clkmgr_ISP_127, en_cnt=1, dis_cnt=1
+			mod: clkmgr_JPEG_123, en_cnt=2, dis_cnt=2
+			mod: MAU, en_cnt=1, dis_cnt=1
+
+***** MM1_PDN1  *****
+
+***** MM1_PDN2  *****
+clock[134](4, 6): MM12_SMI_LARB2, default on, count = 0
+			mod: m4u+VDEC_DMA, en_cnt=3, dis_cnt=3
+			mod: MAU, en_cnt=1, dis_cnt=1
+clock[135](4, 7): MM12_SMI_LARB1, default on, count = 0
+			mod: LCD, en_cnt=1, dis_cnt=1
+			mod: clkmgr_LCD_101, en_cnt=1, dis_cnt=1
+			mod: clkmgr_DPI_132, en_cnt=1, dis_cnt=1
+			mod: clkmgr_DSI_133, en_cnt=1, dis_cnt=1
+			mod: m4u+MDP_RGB_ROT1, en_cnt=3, dis_cnt=3
+			mod: MAU, en_cnt=1, dis_cnt=1
+clock[136](4, 8): MM12_SMI_LARB0_LCD_EMI, default on, count = 0
+			mod: LCD, en_cnt=1, dis_cnt=1
+			mod: m4u+CAM_DEFECT, en_cnt=3, dis_cnt=3
+			mod: clkmgr_ISP_127, en_cnt=1, dis_cnt=1
+			mod: clkmgr_JPEG_123, en_cnt=2, dis_cnt=2
+			mod: MAU, en_cnt=1, dis_cnt=1
+
+***** MM2_PDN   *****
+clock[160](5, 0): MM2_SMI_LARB3_FULL, default on, count = 0
+			mod: clkmgr_AUDIO_194, en_cnt=23, dis_cnt=23
+			mod: clkmgr_MFG_174, en_cnt=56, dis_cnt=56
+			mod: clkmgr_MFG_164, en_cnt=56, dis_cnt=56
+			mod: clkmgr_MFG_179, en_cnt=56, dis_cnt=56
+			mod: clkmgr_MFG_162, en_cnt=56, dis_cnt=56
+			mod: clkmgr_MFG_176, en_cnt=56, dis_cnt=56
+			mod: m4u+G2D, en_cnt=2, dis_cnt=2
+			mod: clkmgr_SYSRAM_162, en_cnt=1, dis_cnt=1
+			mod: clkmgr_SYSRAM_176, en_cnt=1, dis_cnt=1
+clock[177](5,17): MM2_SMI_LARB3_HALF, default on, count = 0
+			mod: clkmgr_AUDIO_194, en_cnt=23, dis_cnt=23
+			mod: clkmgr_MFG_174, en_cnt=56, dis_cnt=56
+			mod: clkmgr_MFG_164, en_cnt=56, dis_cnt=56
+			mod: clkmgr_MFG_179, en_cnt=56, dis_cnt=56
+			mod: clkmgr_MFG_162, en_cnt=56, dis_cnt=56
+			mod: clkmgr_MFG_176, en_cnt=56, dis_cnt=56
+			mod: m4u+G2D, en_cnt=2, dis_cnt=2
+			mod: clkmgr_SYSRAM_162, en_cnt=1, dis_cnt=1
+			mod: clkmgr_SYSRAM_176, en_cnt=1, dis_cnt=1
+
+***** AUDIO_PDN *****
+
+********** Detail Command *********
+enable  detail: echo enable  id > /proc/clkmgr/detail
+disable detail: echo disable id > /proc/clkmgr/detail
+enable  detail: echo enable  category mask > /proc/clkmgr/detail
+disable detail: echo disable category mask > /proc/clkmgr/detail

@@ -1,0 +1,1324 @@
+369.726317] [1742:sh] sig 17 to [1387:adbd]
+<7>[  369.746771] [1387:adbd] fork err at pid
+<7>[  369.746801] [1387:adbd] fork [1744:adbd]
+<7>[  369.748034] [1744:adbd] set proc[1744] name: ->[sh] 
+<7>[  369.750031] [1744:sh] fork err at pid
+<7>[  369.750063] [1744:sh] fork [1745:sh]
+<7>[  369.750897] [1745:sh] set proc[1745] name: ->[cat] 
+<7>[  369.754056] [1745:cat] exit
+<7>[  369.754210] [1745:cat] sig 17 to [1744:sh]
+<7>[  369.754414] [1744:sh] exit
+<7>[  369.754531] [1744:sh] sig 1 to [1744:sh]
+<7>[  369.754550] [1744:sh] sig 17 to [1387:adbd]
+<7>[  369.775742] [1387:adbd] fork err at pid
+<7>[  369.775775] [1387:adbd] fork [1746:adbd]
+<7>[  369.776924] [1746:adbd] set proc[1746] name: ->[sh] 
+<7>[  369.779007] [1746:sh] fork err at pid
+<7>[  369.779039] [1746:sh] fork [1747:sh]
+<7>[  369.779866] [1747:sh] set proc[1747] name: ->[cat] 
+<7>[  369.783990] [1747:cat] exit
+<7>[  369.784152] [1747:cat] sig 17 to [1746:sh]
+<7>[  369.784369] [1746:sh] exit
+<7>[  369.784489] [1746:sh] sig 1 to [1746:sh]
+<7>[  369.784507] [1746:sh] sig 17 to [1387:adbd]
+<7>[  369.803437] [1387:adbd] fork err at pid
+<7>[  369.803468] [1387:adbd] fork [1748:adbd]
+<7>[  369.804642] [1748:adbd] set proc[1748] name: ->[sh] 
+<7>[  369.806645] [1748:sh] fork err at pid
+<7>[  369.806675] [1748:sh] fork [1749:sh]
+<7>[  369.807492] [1749:sh] set proc[1749] name: ->[cat] 
+<7>[  369.810930] [1749:cat] exit
+<7>[  369.811088] [1749:cat] sig 17 to [1748:sh]
+<7>[  369.811292] [1748:sh] exit
+<7>[  369.811415] [1748:sh] sig 1 to [1748:sh]
+<7>[  369.811433] [1748:sh] sig 17 to [1387:adbd]
+<7>[  369.831757] [1387:adbd] fork err at pid
+<7>[  369.831786] [1387:adbd] fork [1750:adbd]
+<7>[  369.834912] [1750:adbd] set proc[1750] name: ->[sh] 
+<7>[  369.837318] [1750:sh] fork err at pid
+<7>[  369.837359] [1750:sh] fork [1751:sh]
+<7>[  369.838500] [1751:sh] set proc[1751] name: ->[cat] 
+<7>[  369.842315] [1751:cat] exit
+<7>[  369.842603] [1751:cat] sig 17 to [1750:sh]
+<7>[  369.842795] [1750:sh] exit
+<7>[  369.842934] [1750:sh] sig 1 to [1750:sh]
+<7>[  369.842954] [1750:sh] sig 17 to [1387:adbd]
+<7>[  369.862558] [1387:adbd] fork err at pid
+<7>[  369.862591] [1387:adbd] fork [1752:adbd]
+<7>[  369.863738] [1752:adbd] set proc[1752] name: ->[sh] 
+<7>[  369.865747] [1752:sh] fork err at pid
+<7>[  369.865779] [1752:sh] fork [1753:sh]
+<7>[  369.872792] [1753:sh] set proc[1753] name: ->[cat] 
+<7>[  369.882857] [1753:cat] exit
+<7>[  369.883020] [1753:cat] sig 17 to [1752:sh]
+<7>[  369.883256] [1752:sh] exit
+<7>[  369.883376] [1752:sh] sig 1 to [1752:sh]
+<7>[  369.883395] [1752:sh] sig 17 to [1387:adbd]
+<7>[  369.905519] [1387:adbd] fork err at pid
+<7>[  369.905550] [1387:adbd] fork [1754:adbd]
+<7>[  369.906699] [1754:adbd] set proc[1754] name: ->[sh] 
+<7>[  369.908763] [1754:sh] fork err at pid
+<7>[  369.908793] [1754:sh] fork [1755:sh]
+<7>[  369.909608] [1755:sh] set proc[1755] name: ->[cat] 
+<7>[  369.921233] [1755:cat] exit
+<7>[  369.921395] [1755:cat] sig 17 to [1754:sh]
+<7>[  369.921603] [1754:sh] exit
+<7>[  369.921723] [1754:sh] sig 1 to [1754:sh]
+<7>[  369.921741] [1754:sh] sig 17 to [1387:adbd]
+<7>[  369.941454] [1387:adbd] fork err at pid
+<7>[  369.941486] [1387:adbd] fork [1756:adbd]
+<7>[  369.942675] [1756:adbd] set proc[1756] name: ->[sh] 
+<7>[  369.944841] [1756:sh] fork err at pid
+<7>[  369.944873] [1756:sh] fork [1757:sh]
+<7>[  369.945731] [1757:sh] set proc[1757] name: ->[cat] 
+<7>[  369.949649] [1757:cat] exit
+<7>[  369.949806] [1757:cat] sig 17 to [1756:sh]
+<7>[  369.950030] [1756:sh] exit
+<7>[  369.950148] [1756:sh] sig 1 to [1756:sh]
+<7>[  369.950168] [1756:sh] sig 17 to [1387:adbd]
+<7>[  369.972196] [1387:adbd] fork err at pid
+<7>[  369.972226] [1387:adbd] fork [1758:adbd]
+<7>[  369.973400] [1758:adbd] set proc[1758] name: ->[sh] 
+<7>[  369.975396] [1758:sh] fork err at pid
+<7>[  369.975428] [1758:sh] fork [1759:sh]
+<7>[  369.976243] [1759:sh] set proc[1759] name: ->[cat] 
+<7>[  369.980722] [1759:cat] exit
+<7>[  369.980892] [1759:cat] sig 17 to [1758:sh]
+<7>[  369.981098] [1758:sh] exit
+<7>[  369.981218] [1758:sh] sig 1 to [1758:sh]
+<7>[  369.981236] [1758:sh] sig 17 to [1387:adbd]
+<7>[  370.001043] [1387:adbd] fork err at pid
+<7>[  370.001073] [1387:adbd] fork [1760:adbd]
+<7>[  370.002277] [1760:adbd] set proc[1760] name: ->[sh] 
+<7>[  370.005349] [1760:sh] fork err at pid
+<7>[  370.005380] [1760:sh] fork [1761:sh]
+<7>[  370.008192] [1761:sh] set proc[1761] name: ->[cat] 
+<7>[  370.011653] [1761:cat] exit
+<7>[  370.011810] [1761:cat] sig 17 to [1760:sh]
+<7>[  370.012452] [1760:sh] fork err at pid
+<7>[  370.012478] [1760:sh] fork [1762:sh]
+<7>[  370.013381] [1762:sh] set proc[1762] name: ->[cat] 
+<7>[  370.017483] [1762:cat] exit
+<7>[  370.017633] [1762:cat] sig 17 to [1760:sh]
+<7>[  370.018360] [1760:sh] fork err at pid
+<7>[  370.018388] [1760:sh] fork [1763:sh]
+<7>[  370.019733] [1763:sh] set proc[1763] name: ->[cat] 
+<7>[  370.023159] [1763:cat] exit
+<7>[  370.023314] [1763:cat] sig 17 to [1760:sh]
+<7>[  370.023877] [1760:sh] fork err at pid
+<7>[  370.023920] [1760:sh] fork [1764:sh]
+<7>[  370.024818] [1764:sh] set proc[1764] name: ->[cat] 
+<7>[  370.028630] [1764:cat] exit
+<7>[  370.028782] [1764:cat] sig 17 to [1760:sh]
+<7>[  370.029393] [1760:sh] fork err at pid
+<7>[  370.029420] [1760:sh] fork [1765:sh]
+<7>[  370.030322] [1765:sh] set proc[1765] name: ->[cat] 
+<7>[  370.033888] [1765:cat] exit
+<7>[  370.034043] [1765:cat] sig 17 to [1760:sh]
+<7>[  370.034611] [1760:sh] fork err at pid
+<7>[  370.034638] [1760:sh] fork [1766:sh]
+<7>[  370.035558] [1766:sh] set proc[1766] name: ->[cat] 
+<7>[  370.039969] [1766:cat] exit
+<7>[  370.040130] [1766:cat] sig 17 to [1760:sh]
+<7>[  370.040770] [1760:sh] exit
+<7>[  370.040905] [1760:sh] sig 1 to [1760:sh]
+<7>[  370.040926] [1760:sh] sig 17 to [1387:adbd]
+<7>[  370.060837] [1387:adbd] fork err at pid
+<7>[  370.060865] [1387:adbd] fork [1767:adbd]
+<7>[  370.062051] [1767:adbd] set proc[1767] name: ->[sh] 
+<7>[  370.064148] [1767:sh] fork err at pid
+<7>[  370.064178] [1767:sh] fork [1768:sh]
+<7>[  370.065023] [1768:sh] set proc[1768] name: ->[ls] 
+<7>[  370.067546] [1768:ls] exit
+<7>[  370.067699] [1768:ls] sig 17 to [1767:sh]
+<7>[  370.068205] [1767:sh] exit
+<7>[  370.068345] [1767:sh] sig 1 to [1767:sh]
+<7>[  370.068365] [1767:sh] sig 17 to [1387:adbd]
+<7>[  370.085282] [1387:adbd] fork err at pid
+<7>[  370.085318] [1387:adbd] fork [1769:adbd]
+<7>[  370.087255] [1769:adbd] set proc[1769] name: ->[sh] 
+<7>[  370.090152] [1769:sh] fork err at pid
+<7>[  370.090189] [1769:sh] fork [1770:sh]
+<7>[  370.091827] [1770:sh] set proc[1770] name: ->[dumpsys] 
+<7>[  370.102796] [1770:dumpsys] exit
+<7>[  370.103300] [1770:dumpsys] sig 17 to [1769:sh]
+<7>[  370.103848] [1769:sh] fork err at pid
+<7>[  370.103879] [1769:sh] fork [1771:sh]
+<7>[  370.105370] [1771:sh] set proc[1771] name: ->[cat] 
+<7>[  370.109835] [1771:cat] exit
+<7>[  370.109989] [1771:cat] sig 17 to [1769:sh]
+<7>[  370.110222] [1769:sh] exit
+<7>[  370.110414] [1769:sh] sig 1 to [1769:sh]
+<7>[  370.110434] [1769:sh] sig 17 to [1387:adbd]
+<7>[  370.130253] [1387:adbd] fork err at pid
+<7>[  370.130282] [1387:adbd] fork [1772:adbd]
+<7>[  370.131466] [1772:adbd] set proc[1772] name: ->[sh] 
+<7>[  370.133565] [1772:sh] fork err at pid
+<7>[  370.133594] [1772:sh] fork [1773:sh]
+<7>[  370.134428] [1773:sh] set proc[1773] name: ->[cat] 
+<7>[  370.137715] [1773:cat] exit
+<7>[  370.137929] [1773:cat] sig 17 to [1772:sh]
+<7>[  370.139445] [1772:sh] fork err at pid
+<7>[  370.139475] [1772:sh] fork [1774:sh]
+<7>[  370.140785] [1774:sh] set proc[1774] name: ->[cat] 
+<7>[  370.144193] [1774:cat] exit
+<7>[  370.144347] [1774:cat] sig 17 to [1772:sh]
+<7>[  370.144993] [1772:sh] fork err at pid
+<7>[  370.145021] [1772:sh] fork [1775:sh]
+<7>[  370.153477] [1775:sh] set proc[1775] name: ->[cat] 
+<7>[  370.156898] [1775:cat] exit
+<7>[  370.157052] [1775:cat] sig 17 to [1772:sh]
+<7>[  370.157700] [1772:sh] fork err at pid
+<7>[  370.157727] [1772:sh] fork [1776:sh]
+<7>[  370.159690] [1776:sh] set proc[1776] name: ->[cat] 
+<7>[  370.163139] [1776:cat] exit
+<7>[  370.163293] [1776:cat] sig 17 to [1772:sh]
+<7>[  370.163930] [1772:sh] fork err at pid
+<7>[  370.163956] [1772:sh] fork [1777:sh]
+<7>[  370.164866] [1777:sh] set proc[1777] name: ->[cat] 
+<7>[  370.168658] [1777:cat] exit
+<7>[  370.168814] [1777:cat] sig 17 to [1772:sh]
+<7>[  370.169433] [1772:sh] fork err at pid
+<7>[  370.169460] [1772:sh] fork [1778:sh]
+<7>[  370.170396] [1778:sh] set proc[1778] name: ->[cat] 
+<7>[  370.174098] [1778:cat] exit
+<7>[  370.174254] [1778:cat] sig 17 to [1772:sh]
+<7>[  370.174883] [1772:sh] fork err at pid
+<7>[  370.174911] [1772:sh] fork [1779:sh]
+<7>[  370.175846] [1779:sh] set proc[1779] name: ->[cat] 
+<7>[  370.179692] [1779:cat] exit
+<7>[  370.179849] [1779:cat] sig 17 to [1772:sh]
+<7>[  370.180534] [1772:sh] fork err at pid
+<7>[  370.180562] [1772:sh] fork [1780:sh]
+<7>[  370.181503] [1780:sh] set proc[1780] name: ->[cat] 
+<7>[  370.184740] [1780:cat] exit
+<7>[  370.185312] [1780:cat] sig 17 to [1772:sh]
+<7>[  370.185940] [1772:sh] fork err at pid
+<7>[  370.185968] [1772:sh] fork [1781:sh]
+<7>[  370.186902] [1781:sh] set proc[1781] name: ->[cat] 
+<7>[  370.190258] [1781:cat] exit
+<7>[  370.190406] [1781:cat] sig 17 to [1772:sh]
+<7>[  370.191055] [1772:sh] fork err at pid
+<7>[  370.191083] [1772:sh] fork [1782:sh]
+<7>[  370.192400] [1782:sh] set proc[1782] name: ->[cat] 
+<7>[  370.195819] [1782:cat] exit
+<7>[  370.195974] [1782:cat] sig 17 to [1772:sh]
+<7>[  370.196599] [1772:sh] fork err at pid
+<7>[  370.196627] [1772:sh] fork [1783:sh]
+<7>[  370.197535] [1783:sh] set proc[1783] name: ->[cat] 
+<7>[  370.201472] [1783:cat] exit
+<7>[  370.201626] [1783:cat] sig 17 to [1772:sh]
+<7>[  370.201860] [1772:sh] exit
+<7>[  370.201981] [1772:sh] sig 1 to [1772:sh]
+<7>[  370.202000] [1772:sh] sig 17 to [1387:adbd]
+<7>[  370.229154] [1387:adbd] fork err at pid
+<7>[  370.229185] [1387:adbd] fork [1784:adbd]
+<7>[  370.230350] [1784:adbd] set proc[1784] name: ->[sh] 
+<7>[  370.233049] [1784:sh] fork err at pid
+<7>[  370.233080] [1784:sh] fork [1785:sh]
+<7>[  370.233930] [1785:sh] set proc[1785] name: ->[ls] 
+<7>[  370.239946] [1785:ls] exit
+<7>[  370.240203] [1785:ls] sig 17 to [1784:sh]
+<7>[  370.240627] [1784:sh] fork err at pid
+<7>[  370.240655] [1784:sh] fork [1786:sh]
+<7>[  370.242505] [1786:sh] set proc[1786] name: ->[ls] 
+<7>[  370.247603] [1786:ls] exit
+<7>[  370.247759] [1786:ls] sig 17 to [1784:sh]
+<7>[  370.248304] [1784:sh] fork err at pid
+<7>[  370.248333] [1784:sh] fork [1787:sh]
+<7>[  370.250332] [1787:sh] set proc[1787] name: ->[dumpsys] 
+<7>[  370.262500] [1787:dumpsys] exit
+<7>[  370.263165] [1787:dumpsys] sig 17 to [1784:sh]
+<7>[  370.263603] [1784:sh] fork err at pid
+<7>[  370.263629] [1784:sh] fork [1788:sh]
+<7>[  370.265386] [1788:sh] set proc[1788] name: ->[dumpsys] 
+<7>[  370.276678] [1788:dumpsys] exit
+<7>[  370.277261] [1788:dumpsys] sig 17 to [1784:sh]
+<7>[  370.277493] [1784:sh] exit
+<7>[  370.277633] [1784:sh] sig 1 to [1784:sh]
+<7>[  370.277653] [1784:sh] sig 17 to [1387:adbd]
+<5>[  370.286891] [Power/Battery] [FGADC] 0,778,0,7,3859,60,59,59,3418,3418,17,0,0,1000,0,3859,1000,41,41,763,102,102
+<4>[  370.288231] 
+<4>[  370.288234]  cyz gFG_Is_Charging=0,gFG_current=778,gFG_SW_CoulombCounter=0,gFG_columb=7,gFG_voltage=3859
+<4>[  370.289594] gFG_capacity_by_v=60,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  370.291067] cyzb: BMT_status.bat_charging_state=1
+<7>[  370.301149] [1387:adbd] fork err at pid
+<7>[  370.301181] [1387:adbd] fork [1789:adbd]
+<7>[  370.302950] [1789:adbd] set proc[1789] name: ->[sh] 
+<7>[  370.304986] [1789:sh] fork err at pid
+<7>[  370.305014] [1789:sh] fork [1790:sh]
+<7>[  370.305830] [1790:sh] set proc[1790] name: ->[dmesg] 
+<7>[  370.364716] [1790:dmesg] exit
+<7>[  370.364887] [1790:dmesg] sig 17 to [1789:sh]
+<7>[  370.365098] [1789:sh] exit
+<7>[  370.365218] [1789:sh] sig 1 to [1789:sh]
+<7>[  370.365238] [1789:sh] sig 17 to [1387:adbd]
+<7>[  370.408143] [1387:adbd] fork err at pid
+<7>[  370.408171] [1387:adbd] fork [1791:adbd]
+<7>[  370.409603] [1791:adbd] set proc[1791] name: ->[sh] 
+<7>[  370.411880] [1791:sh] fork err at pid
+<7>[  370.411909] [1791:sh] fork [1792:sh]
+<7>[  370.412885] [1792:sh] set proc[1792] name: ->[logcat] 
+<7>[  370.566795] [1792:logcat] exit
+<7>[  370.567433] [1792:logcat] sig 17 to [1791:sh]
+<7>[  370.567653] [1791:sh] exit
+<7>[  370.567777] [1791:sh] sig 1 to [1791:sh]
+<7>[  370.567848] [1791:sh] sig 17 to [1387:adbd]
+<7>[  372.856585] WQ_WARN: cpu:0, proc:kworker/0:1, dur: 18729693 > 8ms
+<7>[  372.856628] work: tpd_esd_check_func+0x0/0x18c
+<7>[  373.329543] [1:init] fork err at pid
+<7>[  373.329575] [1:init] fork [1793:init]
+<7>[  373.330606] [1793:init] set proc[1793] name: ->[uuid] 
+<7>[  373.332900] [1793:uuid] exit
+<7>[  373.333067] [1793:uuid] sig 17 to [1:init]
+<7>[  376.319502] [1613:android.musicfx] fork err at pid
+<7>[  376.319535] [1613:android.musicfx] fork [1794:android.musicfx]
+<7>[  376.320191] [1794:android.musicfx] set proc[1794] name: ->[Thread-154] 
+<7>[  376.321081] [1794:Thread-154] exit
+<7>[  376.346416] [1725:AudioTrackThrea] exit
+<7>[  376.663357] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 10343769 > 8ms
+<7>[  376.663399] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<6>[  376.982128] [Power/PMIC] [hwSPKClassDTurnOff]...........
+<5>[  376.990251] [Sound] +Aud STANDBY_DL1_STREAM, AFE(3),AFEp(1)
+<7>[  376.990961] [SYSRAM][CheckClock]u4AllocatedTbl = 0x00000000, EnableClk = 0
+<5>[  376.990978] [Sound] -Aud STANDBY_DL1_STREAM AFE(2),AFEp(0)
+<7>[  377.440150] [1387:adbd] fork err at pid
+<7>[  377.440180] [1387:adbd] fork [1795:adbd]
+<7>[  377.442023] [1795:adbd] set proc[1795] name: ->[sh] 
+<7>[  377.444877] [1795:sh] fork err at pid
+<7>[  377.444905] [1795:sh] fork [1796:sh]
+<7>[  377.445796] [1796:sh] set proc[1796] name: ->[cat] 
+<7>[  377.452014] [1796:cat] exit
+<7>[  377.452174] [1796:cat] sig 17 to [1795:sh]
+<7>[  377.452383] [1795:sh] exit
+<7>[  377.452514] [1795:sh] sig 1 to [1795:sh]
+<7>[  377.452533] [1795:sh] sig 17 to [1387:adbd]
+<7>[  377.474927] [1387:adbd] fork err at pid
+<7>[  377.474959] [1387:adbd] fork [1797:adbd]
+<7>[  377.476146] [1797:adbd] set proc[1797] name: ->[sh] 
+<7>[  377.478544] [1797:sh] fork err at pid
+<7>[  377.478576] [1797:sh] fork [1798:sh]
+<7>[  377.480069] [1798:sh] set proc[1798] name: ->[cat] 
+<5>[  377.482803] [Sound] +AudDrv_Read_Procmem
+<5>[  377.488284] [Sound] +AudDrv_Read_Procmem
+<5>[  377.491957] [Sound] +AudDrv_Read_Procmem
+<7>[  377.497481] [1798:cat] exit
+<7>[  377.497635] [1798:cat] sig 17 to [1797:sh]
+<7>[  377.498200] [1797:sh] fork err at pid
+<7>[  377.498229] [1797:sh] fork [1799:sh]
+<7>[  377.499472] [1799:sh] set proc[1799] name: ->[dumpsys] 
+<7>[  377.508251] [1799:dumpsys] exit
+<7>[  377.508678] [1799:dumpsys] sig 17 to [1797:sh]
+<7>[  377.509122] [1797:sh] fork err at pid
+<7>[  377.509149] [1797:sh] fork [1800:sh]
+<7>[  377.510290] [1800:sh] set proc[1800] name: ->[dumpsys] 
+<7>[  377.518915] [1800:dumpsys] exit
+<7>[  377.519380] [1800:dumpsys] sig 17 to [1797:sh]
+<7>[  377.519606] [1797:sh] exit
+<7>[  377.519730] [1797:sh] sig 1 to [1797:sh]
+<7>[  377.519749] [1797:sh] sig 17 to [1387:adbd]
+<7>[  377.874832] WQ_WARN: cpu:0, proc:kworker/0:1, dur: 17020000 > 8ms
+<7>[  377.874854] work: tpd_esd_check_func+0x0/0x18c
+<7>[  378.336279] [1:init] fork err at pid
+<7>[  378.336306] [1:init] fork [1801:init]
+<7>[  378.337151] [1801:init] set proc[1801] name: ->[uuid] 
+<7>[  378.339226] [1801:uuid] exit
+<7>[  378.339369] [1801:uuid] sig 17 to [1:init]
+<7>[  379.546404] [1387:adbd] fork err at pid
+<7>[  379.546433] [1387:adbd] fork [1802:adbd]
+<7>[  379.547646] [1802:adbd] set proc[1802] name: ->[sh] 
+<7>[  379.549807] [1802:sh] fork err at pid
+<7>[  379.549838] [1802:sh] fork [1803:sh]
+<7>[  379.550662] [1803:sh] set proc[1803] name: ->[cat] 
+<7>[  379.554908] [1803:cat] exit
+<7>[  379.555065] [1803:cat] sig 17 to [1802:sh]
+<7>[  379.555268] [1802:sh] exit
+<7>[  379.555384] [1802:sh] sig 1 to [1802:sh]
+<7>[  379.555403] [1802:sh] sig 17 to [1387:adbd]
+<7>[  379.575837] [1387:adbd] fork err at pid
+<7>[  379.575868] [1387:adbd] fork [1804:adbd]
+<7>[  379.577059] [1804:adbd] set proc[1804] name: ->[sh] 
+<7>[  379.579823] [1804:sh] fork err at pid
+<7>[  379.579853] [1804:sh] fork [1805:sh]
+<7>[  379.580784] [1805:sh] set proc[1805] name: ->[cat] 
+<5>[  379.583508] [Sound] +AudDrv_Read_Procmem
+<5>[  379.589063] [Sound] +AudDrv_Read_Procmem
+<5>[  379.592271] [Sound] +AudDrv_Read_Procmem
+<7>[  379.598184] [1805:cat] exit
+<7>[  379.598342] [1805:cat] sig 17 to [1804:sh]
+<7>[  379.598551] [1804:sh] exit
+<7>[  379.598670] [1804:sh] sig 1 to [1804:sh]
+<7>[  379.598689] [1804:sh] sig 17 to [1387:adbd]
+<7>[  379.620059] [1387:adbd] fork err at pid
+<7>[  379.620087] [1387:adbd] fork [1806:adbd]
+<7>[  379.621262] [1806:adbd] set proc[1806] name: ->[sh] 
+<7>[  379.623441] [1806:sh] fork err at pid
+<7>[  379.623470] [1806:sh] fork [1807:sh]
+<7>[  379.624284] [1807:sh] set proc[1807] name: ->[cat] 
+<7>[  379.627754] [1807:cat] exit
+<7>[  379.627958] [1807:cat] sig 17 to [1806:sh]
+<7>[  379.628187] [1806:sh] exit
+<7>[  379.628305] [1806:sh] sig 1 to [1806:sh]
+<7>[  379.628324] [1806:sh] sig 17 to [1387:adbd]
+<7>[  379.648928] [1387:adbd] fork err at pid
+<7>[  379.648959] [1387:adbd] fork [1808:adbd]
+<7>[  379.650141] [1808:adbd] set proc[1808] name: ->[sh] 
+<7>[  379.652142] [1808:sh] fork err at pid
+<7>[  379.652174] [1808:sh] fork [1809:sh]
+<7>[  379.653002] [1809:sh] set proc[1809] name: ->[cat] 
+<7>[  379.656102] [1809:cat] exit
+<7>[  379.656257] [1809:cat] sig 17 to [1808:sh]
+<7>[  379.656460] [1808:sh] exit
+<7>[  379.656589] [1808:sh] sig 1 to [1808:sh]
+<7>[  379.656608] [1808:sh] sig 17 to [1387:adbd]
+<7>[  379.677681] [1387:adbd] fork err at pid
+<7>[  379.677712] [1387:adbd] fork [1810:adbd]
+<7>[  379.678943] [1810:adbd] set proc[1810] name: ->[sh] 
+<7>[  379.680946] [1810:sh] fork err at pid
+<7>[  379.680977] [1810:sh] fork [1811:sh]
+<7>[  379.681810] [1811:sh] set proc[1811] name: ->[cat] 
+<7>[  379.688857] [1811:cat] exit
+<7>[  379.689015] [1811:cat] sig 17 to [1810:sh]
+<7>[  379.689219] [1810:sh] exit
+<7>[  379.689337] [1810:sh] sig 1 to [1810:sh]
+<7>[  379.689356] [1810:sh] sig 17 to [1387:adbd]
+<7>[  379.709608] [1387:adbd] fork err at pid
+<7>[  379.709637] [1387:adbd] fork [1812:adbd]
+<7>[  379.710772] [1812:adbd] set proc[1812] name: ->[sh] 
+<7>[  379.712784] [1812:sh] fork err at pid
+<7>[  379.712814] [1812:sh] fork [1813:sh]
+<7>[  379.713639] [1813:sh] set proc[1813] name: ->[cat] 
+<7>[  379.717440] [1813:cat] exit
+<7>[  379.717607] [1813:cat] sig 17 to [1812:sh]
+<7>[  379.717869] [1812:sh] exit
+<7>[  379.717989] [1812:sh] sig 1 to [1812:sh]
+<7>[  379.718010] [1812:sh] sig 17 to [1387:adbd]
+<7>[  379.740073] [1387:adbd] fork err at pid
+<7>[  379.740103] [1387:adbd] fork [1814:adbd]
+<7>[  379.741273] [1814:adbd] set proc[1814] name: ->[sh] 
+<7>[  379.743283] [1814:sh] fork err at pid
+<7>[  379.743313] [1814:sh] fork [1815:sh]
+<7>[  379.744143] [1815:sh] set proc[1815] name: ->[cat] 
+<7>[  379.747140] [1815:cat] exit
+<7>[  379.747292] [1815:cat] sig 17 to [1814:sh]
+<7>[  379.747503] [1814:sh] exit
+<7>[  379.747622] [1814:sh] sig 1 to [1814:sh]
+<7>[  379.747640] [1814:sh] sig 17 to [1387:adbd]
+<7>[  379.768156] [1387:adbd] fork err at pid
+<7>[  379.768187] [1387:adbd] fork [1816:adbd]
+<7>[  379.769346] [1816:adbd] set proc[1816] name: ->[sh] 
+<7>[  379.771342] [1816:sh] fork err at pid
+<7>[  379.771374] [1816:sh] fork [1817:sh]
+<7>[  379.772191] [1817:sh] set proc[1817] name: ->[cat] 
+<7>[  379.775276] [1817:cat] exit
+<7>[  379.775431] [1817:cat] sig 17 to [1816:sh]
+<7>[  379.775639] [1816:sh] exit
+<7>[  379.775756] [1816:sh] sig 1 to [1816:sh]
+<7>[  379.775774] [1816:sh] sig 17 to [1387:adbd]
+<7>[  379.798699] [1387:adbd] fork err at pid
+<7>[  379.798729] [1387:adbd] fork [1818:adbd]
+<7>[  379.799902] [1818:adbd] set proc[1818] name: ->[sh] 
+<7>[  379.801891] [1818:sh] fork err at pid
+<7>[  379.801921] [1818:sh] fork [1819:sh]
+<7>[  379.802755] [1819:sh] set proc[1819] name: ->[cat] 
+<7>[  379.805759] [1819:cat] exit
+<7>[  379.805914] [1819:cat] sig 17 to [1818:sh]
+<7>[  379.806119] [1818:sh] exit
+<7>[  379.806233] [1818:sh] sig 1 to [1818:sh]
+<7>[  379.806252] [1818:sh] sig 17 to [1387:adbd]
+<7>[  379.833043] [1387:adbd] fork err at pid
+<7>[  379.833075] [1387:adbd] fork [1820:adbd]
+<7>[  379.834232] [1820:adbd] set proc[1820] name: ->[sh] 
+<7>[  379.836218] [1820:sh] fork err at pid
+<7>[  379.836250] [1820:sh] fork [1821:sh]
+<7>[  379.837074] [1821:sh] set proc[1821] name: ->[cat] 
+<7>[  379.840345] [1821:cat] exit
+<7>[  379.840499] [1821:cat] sig 17 to [1820:sh]
+<7>[  379.840711] [1820:sh] exit
+<7>[  379.840831] [1820:sh] sig 1 to [1820:sh]
+<7>[  379.840849] [1820:sh] sig 17 to [1387:adbd]
+<7>[  379.861182] [1387:adbd] fork err at pid
+<7>[  379.861211] [1387:adbd] fork [1822:adbd]
+<7>[  379.862378] [1822:adbd] set proc[1822] name: ->[sh] 
+<7>[  379.864380] [1822:sh] fork err at pid
+<7>[  379.864412] [1822:sh] fork [1823:sh]
+<7>[  379.865236] [1823:sh] set proc[1823] name: ->[cat] 
+<7>[  379.869413] [1823:cat] exit
+<7>[  379.869570] [1823:cat] sig 17 to [1822:sh]
+<7>[  379.869780] [1822:sh] exit
+<7>[  379.869897] [1822:sh] sig 1 to [1822:sh]
+<7>[  379.869915] [1822:sh] sig 17 to [1387:adbd]
+<7>[  379.889465] [1387:adbd] fork err at pid
+<7>[  379.889495] [1387:adbd] fork [1824:adbd]
+<7>[  379.890646] [1824:adbd] set proc[1824] name: ->[sh] 
+<7>[  379.892680] [1824:sh] fork err at pid
+<7>[  379.892710] [1824:sh] fork [1825:sh]
+<7>[  379.893537] [1825:sh] set proc[1825] name: ->[cat] 
+<7>[  379.896512] [1825:cat] exit
+<7>[  379.896667] [1825:cat] sig 17 to [1824:sh]
+<7>[  379.896881] [1824:sh] exit
+<7>[  379.897000] [1824:sh] sig 1 to [1824:sh]
+<7>[  379.897018] [1824:sh] sig 17 to [1387:adbd]
+<7>[  379.918872] [1387:adbd] fork err at pid
+<7>[  379.918903] [1387:adbd] fork [1826:adbd]
+<7>[  379.920059] [1826:adbd] set proc[1826] name: ->[sh] 
+<7>[  379.922045] [1826:sh] fork err at pid
+<7>[  379.922076] [1826:sh] fork [1827:sh]
+<7>[  379.922892] [1827:sh] set proc[1827] name: ->[cat] 
+<7>[  379.926176] [1827:cat] exit
+<7>[  379.926333] [1827:cat] sig 17 to [1826:sh]
+<7>[  379.926540] [1826:sh] exit
+<7>[  379.926657] [1826:sh] sig 1 to [1826:sh]
+<7>[  379.926676] [1826:sh] sig 17 to [1387:adbd]
+<7>[  379.946707] [1387:adbd] fork err at pid
+<7>[  379.946738] [1387:adbd] fork [1828:adbd]
+<7>[  379.947996] [1828:adbd] set proc[1828] name: ->[sh] 
+<7>[  379.950003] [1828:sh] fork err at pid
+<7>[  379.950034] [1828:sh] fork [1829:sh]
+<7>[  379.950899] [1829:sh] set proc[1829] name: ->[cat] 
+<7>[  379.963084] [1829:cat] exit
+<7>[  379.963243] [1829:cat] sig 17 to [1828:sh]
+<7>[  379.963451] [1828:sh] exit
+<7>[  379.963570] [1828:sh] sig 1 to [1828:sh]
+<7>[  379.963589] [1828:sh] sig 17 to [1387:adbd]
+<7>[  379.985608] [1387:adbd] fork err at pid
+<7>[  379.985639] [1387:adbd] fork [1830:adbd]
+<7>[  379.986813] [1830:adbd] set proc[1830] name: ->[sh] 
+<7>[  379.988880] [1830:sh] fork err at pid
+<7>[  379.988912] [1830:sh] fork [1831:sh]
+<7>[  379.989730] [1831:sh] set proc[1831] name: ->[cat] 
+<7>[  380.001541] [1831:cat] exit
+<7>[  380.001703] [1831:cat] sig 17 to [1830:sh]
+<7>[  380.001908] [1830:sh] exit
+<7>[  380.002027] [1830:sh] sig 1 to [1830:sh]
+<7>[  380.002045] [1830:sh] sig 17 to [1387:adbd]
+<7>[  380.026707] [1387:adbd] fork err at pid
+<7>[  380.026739] [1387:adbd] fork [1832:adbd]
+<7>[  380.027947] [1832:adbd] set proc[1832] name: ->[sh] 
+<7>[  380.030099] [1832:sh] fork err at pid
+<7>[  380.030129] [1832:sh] fork [1833:sh]
+<7>[  380.030942] [1833:sh] set proc[1833] name: ->[cat] 
+<7>[  380.034405] [1833:cat] exit
+<7>[  380.034559] [1833:cat] sig 17 to [1832:sh]
+<7>[  380.034777] [1832:sh] exit
+<7>[  380.034899] [1832:sh] sig 1 to [1832:sh]
+<7>[  380.034917] [1832:sh] sig 17 to [1387:adbd]
+<7>[  380.055033] [1387:adbd] fork err at pid
+<7>[  380.055062] [1387:adbd] fork [1834:adbd]
+<7>[  380.056223] [1834:adbd] set proc[1834] name: ->[sh] 
+<7>[  380.058421] [1834:sh] fork err at pid
+<7>[  380.058450] [1834:sh] fork [1835:sh]
+<7>[  380.059762] [1835:sh] set proc[1835] name: ->[cat] 
+<7>[  380.063578] [1835:cat] exit
+<7>[  380.063745] [1835:cat] sig 17 to [1834:sh]
+<7>[  380.063951] [1834:sh] exit
+<7>[  380.064069] [1834:sh] sig 1 to [1834:sh]
+<7>[  380.064088] [1834:sh] sig 17 to [1387:adbd]
+<7>[  380.085392] [1387:adbd] fork err at pid
+<7>[  380.085423] [1387:adbd] fork [1836:adbd]
+<7>[  380.086585] [1836:adbd] set proc[1836] name: ->[sh] 
+<7>[  380.089738] [1836:sh] fork err at pid
+<7>[  380.089769] [1836:sh] fork [1837:sh]
+<7>[  380.090654] [1837:sh] set proc[1837] name: ->[cat] 
+<7>[  380.094366] [1837:cat] exit
+<7>[  380.094521] [1837:cat] sig 17 to [1836:sh]
+<7>[  380.095148] [1836:sh] fork err at pid
+<7>[  380.095177] [1836:sh] fork [1838:sh]
+<7>[  380.096099] [1838:sh] set proc[1838] name: ->[cat] 
+<7>[  380.100207] [1838:cat] exit
+<7>[  380.100364] [1838:cat] sig 17 to [1836:sh]
+<7>[  380.100999] [1836:sh] fork err at pid
+<7>[  380.101029] [1836:sh] fork [1839:sh]
+<7>[  380.101950] [1839:sh] set proc[1839] name: ->[cat] 
+<7>[  380.105638] [1839:cat] exit
+<7>[  380.105796] [1839:cat] sig 17 to [1836:sh]
+<7>[  380.106367] [1836:sh] fork err at pid
+<7>[  380.106395] [1836:sh] fork [1840:sh]
+<7>[  380.107306] [1840:sh] set proc[1840] name: ->[cat] 
+<7>[  380.110602] [1840:cat] exit
+<7>[  380.110750] [1840:cat] sig 17 to [1836:sh]
+<7>[  380.111396] [1836:sh] fork err at pid
+<7>[  380.111423] [1836:sh] fork [1841:sh]
+<7>[  380.112704] [1841:sh] set proc[1841] name: ->[cat] 
+<7>[  380.116057] [1841:cat] exit
+<7>[  380.116209] [1841:cat] sig 17 to [1836:sh]
+<7>[  380.116781] [1836:sh] fork err at pid
+<7>[  380.116826] [1836:sh] fork [1842:sh]
+<7>[  380.117722] [1842:sh] set proc[1842] name: ->[cat] 
+<7>[  380.122292] [1842:cat] exit
+<7>[  380.122449] [1842:cat] sig 17 to [1836:sh]
+<7>[  380.123023] [1836:sh] exit
+<7>[  380.123157] [1836:sh] sig 1 to [1836:sh]
+<7>[  380.123176] [1836:sh] sig 17 to [1387:adbd]
+<7>[  380.148115] [1387:adbd] fork err at pid
+<7>[  380.148144] [1387:adbd] fork [1843:adbd]
+<7>[  380.149306] [1843:adbd] set proc[1843] name: ->[sh] 
+<7>[  380.151406] [1843:sh] fork err at pid
+<7>[  380.151438] [1843:sh] fork [1844:sh]
+<7>[  380.152295] [1844:sh] set proc[1844] name: ->[ls] 
+<7>[  380.154806] [1844:ls] exit
+<7>[  380.154957] [1844:ls] sig 17 to [1843:sh]
+<7>[  380.155372] [1843:sh] exit
+<7>[  380.155510] [1843:sh] sig 1 to [1843:sh]
+<7>[  380.155529] [1843:sh] sig 17 to [1387:adbd]
+<7>[  380.172826] [1387:adbd] fork err at pid
+<7>[  380.172856] [1387:adbd] fork [1845:adbd]
+<7>[  380.174027] [1845:adbd] set proc[1845] name: ->[sh] 
+<7>[  380.176041] [1845:sh] fork err at pid
+<7>[  380.176072] [1845:sh] fork [1846:sh]
+<7>[  380.176911] [1846:sh] set proc[1846] name: ->[dumpsys] 
+<7>[  380.186562] [1846:dumpsys] exit
+<7>[  380.186994] [1846:dumpsys] sig 17 to [1845:sh]
+<7>[  380.187500] [1845:sh] fork err at pid
+<7>[  380.187527] [1845:sh] fork [1847:sh]
+<7>[  380.188931] [1847:sh] set proc[1847] name: ->[cat] 
+<7>[  380.192614] [1847:cat] exit
+<7>[  380.192765] [1847:cat] sig 17 to [1845:sh]
+<7>[  380.192994] [1845:sh] exit
+<7>[  380.193131] [1845:sh] sig 1 to [1845:sh]
+<7>[  380.193151] [1845:sh] sig 17 to [1387:adbd]
+<7>[  380.216010] [1387:adbd] fork err at pid
+<7>[  380.216040] [1387:adbd] fork [1848:adbd]
+<7>[  380.217212] [1848:adbd] set proc[1848] name: ->[sh] 
+<7>[  380.219375] [1848:sh] fork err at pid
+<7>[  380.219405] [1848:sh] fork [1849:sh]
+<7>[  380.220261] [1849:sh] set proc[1849] name: ->[cat] 
+<7>[  380.223526] [1849:cat] exit
+<7>[  380.223679] [1849:cat] sig 17 to [1848:sh]
+<7>[  380.225200] [1848:sh] fork err at pid
+<7>[  380.225228] [1848:sh] fork [1850:sh]
+<7>[  380.226564] [1850:sh] set proc[1850] name: ->[cat] 
+<7>[  380.230035] [1850:cat] exit
+<7>[  380.230189] [1850:cat] sig 17 to [1848:sh]
+<7>[  380.230827] [1848:sh] fork err at pid
+<7>[  380.230856] [1848:sh] fork [1851:sh]
+<7>[  380.231780] [1851:sh] set proc[1851] name: ->[cat] 
+<7>[  380.235635] [1851:cat] exit
+<7>[  380.235788] [1851:cat] sig 17 to [1848:sh]
+<7>[  380.236418] [1848:sh] fork err at pid
+<7>[  380.236443] [1848:sh] fork [1852:sh]
+<7>[  380.237370] [1852:sh] set proc[1852] name: ->[cat] 
+<7>[  380.242892] [1852:cat] exit
+<7>[  380.243149] [1852:cat] sig 17 to [1848:sh]
+<7>[  380.243808] [1848:sh] fork err at pid
+<7>[  380.243837] [1848:sh] fork [1853:sh]
+<7>[  380.245787] [1853:sh] set proc[1853] name: ->[cat] 
+<7>[  380.251004] [1853:cat] exit
+<7>[  380.251273] [1853:cat] sig 17 to [1848:sh]
+<7>[  380.251926] [1848:sh] fork err at pid
+<7>[  380.251953] [1848:sh] fork [1854:sh]
+<7>[  380.254706] [1854:sh] set proc[1854] name: ->[cat] 
+<7>[  380.260049] [1854:cat] exit
+<7>[  380.260311] [1854:cat] sig 17 to [1848:sh]
+<7>[  380.260960] [1848:sh] fork err at pid
+<7>[  380.260986] [1848:sh] fork [1855:sh]
+<7>[  380.262908] [1855:sh] set proc[1855] name: ->[cat] 
+<7>[  380.268193] [1855:cat] exit
+<7>[  380.268454] [1855:cat] sig 17 to [1848:sh]
+<7>[  380.269089] [1848:sh] fork err at pid
+<7>[  380.269116] [1848:sh] fork [1856:sh]
+<7>[  380.271479] [1856:sh] set proc[1856] name: ->[cat] 
+<7>[  380.276970] [1856:cat] exit
+<7>[  380.277348] [1856:cat] sig 17 to [1848:sh]
+<7>[  380.278126] [1848:sh] fork err at pid
+<7>[  380.278152] [1848:sh] fork [1857:sh]
+<7>[  380.280198] [1857:sh] set proc[1857] name: ->[cat] 
+<7>[  380.285900] [1857:cat] exit
+<7>[  380.286222] [1857:cat] sig 17 to [1848:sh]
+<7>[  380.286868] [1848:sh] fork err at pid
+<7>[  380.286896] [1848:sh] fork [1858:sh]
+<7>[  380.289257] [1858:sh] set proc[1858] name: ->[cat] 
+<5>[  380.292885] [Power/Battery] [FGADC] 0,2273,0,7,3857,59,59,59,3418,3418,31,0,0,1000,0,3859,1000,41,41,2229,102,102
+<4>[  380.294178] 
+<4>[  380.294180]  cyz gFG_Is_Charging=0,gFG_current=2273,gFG_SW_CoulombCounter=0,gFG_columb=7,gFG_voltage=3857
+<4>[  380.295550] gFG_capacity_by_v=59,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  380.297024] cyzb: BMT_status.bat_charging_state=1
+<7>[  380.300078] [1858:cat] exit
+<7>[  380.300235] [1858:cat] sig 17 to [1848:sh]
+<7>[  380.300861] [1848:sh] fork err at pid
+<7>[  380.300887] [1848:sh] fork [1859:sh]
+<7>[  380.302972] [1859:sh] set proc[1859] name: ->[cat] 
+<7>[  380.309203] [1859:cat] exit
+<7>[  380.309482] [1859:cat] sig 17 to [1848:sh]
+<7>[  380.309723] [1848:sh] exit
+<7>[  380.309858] [1848:sh] sig 1 to [1848:sh]
+<7>[  380.309877] [1848:sh] sig 17 to [1387:adbd]
+<7>[  380.344528] [1387:adbd] fork err at pid
+<7>[  380.344568] [1387:adbd] fork [1860:adbd]
+<7>[  380.349001] [1860:adbd] set proc[1860] name: ->[sh] 
+<7>[  380.352289] [1860:sh] fork err at pid
+<7>[  380.352329] [1860:sh] fork [1861:sh]
+<7>[  380.353503] [1861:sh] set proc[1861] name: ->[ls] 
+<7>[  380.360592] [1861:ls] exit
+<7>[  380.360939] [1861:ls] sig 17 to [1860:sh]
+<7>[  380.361561] [1860:sh] fork err at pid
+<7>[  380.361593] [1860:sh] fork [1862:sh]
+<7>[  380.363741] [1862:sh] set proc[1862] name: ->[ls] 
+<7>[  380.369580] [1862:ls] exit
+<7>[  380.369909] [1862:ls] sig 17 to [1860:sh]
+<7>[  380.370499] [1860:sh] fork err at pid
+<7>[  380.370534] [1860:sh] fork [1863:sh]
+<7>[  380.373072] [1863:sh] set proc[1863] name: ->[dumpsys] 
+<7>[  380.411518] [1863:dumpsys] exit
+<7>[  380.412676] [1863:dumpsys] sig 17 to [1860:sh]
+<7>[  380.413150] [1860:sh] fork err at pid
+<7>[  380.413175] [1860:sh] fork [1864:sh]
+<7>[  380.418444] [1864:sh] set proc[1864] name: ->[dumpsys] 
+<7>[  380.429560] [1864:dumpsys] exit
+<7>[  380.429993] [1864:dumpsys] sig 17 to [1860:sh]
+<7>[  380.430218] [1860:sh] exit
+<7>[  380.430356] [1860:sh] sig 1 to [1860:sh]
+<7>[  380.430374] [1860:sh] sig 17 to [1387:adbd]
+<7>[  380.457731] [1387:adbd] fork err at pid
+<7>[  380.457761] [1387:adbd] fork [1865:adbd]
+<7>[  380.460261] [1865:adbd] set proc[1865] name: ->[sh] 
+<7>[  380.462987] [1865:sh] fork err at pid
+<7>[  380.463027] [1865:sh] fork [1866:sh]
+<7>[  380.468832] [1866:sh] set proc[1866] name: ->[dmesg] 
+<7>[  380.522269] [1866:dmesg] exit
+<7>[  380.522462] [1866:dmesg] sig 17 to [1865:sh]
+<7>[  380.522713] [1865:sh] exit
+<7>[  380.522854] [1865:sh] sig 1 to [1865:sh]
+<7>[  380.522874] [1865:sh] sig 17 to [1387:adbd]
+<7>[  380.557545] [1387:adbd] fork err at pid
+<7>[  380.557582] [1387:adbd] fork [1867:adbd]
+<7>[  380.559516] [1867:adbd] set proc[1867] name: ->[sh] 
+<7>[  380.562749] [1867:sh] fork err at pid
+<7>[  380.562783] [1867:sh] fork [1868:sh]
+<7>[  380.563774] [1868:sh] set proc[1868] name: ->[logcat] 
+<7>[  380.728150] [1868:logcat] exit
+<7>[  380.728411] [1868:logcat] sig 17 to [1867:sh]
+<7>[  380.728626] [1867:sh] exit
+<7>[  380.728767] [1867:sh] sig 1 to [1867:sh]
+<7>[  380.728786] [1867:sh] sig 17 to [1387:adbd]
+<7>[  382.896042] WQ_WARN: cpu:0, proc:kworker/0:1, dur: 18220000 > 8ms
+<7>[  382.896064] work: tpd_esd_check_func+0x0/0x18c
+<5>[  383.287142] [Power/Alarm] alarm_timer_triggered type 2 at 383.259011795 (1)
+<5>[  383.288746] [Power/Alarm] alarm 2 set 1800.000000000
+<5>[  383.297468] [Power/Alarm] alarm wait (0x0)
+<7>[  383.342255] [1:init] fork err at pid
+<7>[  383.342283] [1:init] fork [1869:init]
+<7>[  383.343115] [1869:init] set proc[1869] name: ->[uuid] 
+<7>[  383.345150] [1869:uuid] exit
+<7>[  383.345287] [1869:uuid] sig 17 to [1:init]
+<4>[  387.307826] 2010-01-01 00:06:30.680224 UTC; android time 2010-01-01 00:06:30.680224
+<7>[  387.558885] [295:kworker/0:3] exit
+<7>[  387.914812] WQ_WARN: cpu:0, proc:kworker/0:1, dur: 16991308 > 8ms
+<7>[  387.914834] work: tpd_esd_check_func+0x0/0x18c
+<4>[  388.195409] [vibrator]vibrator_enable: vibrator start: 0 
+<7>[  388.196676] [515:Binder Thread #] fork err at pid
+<7>[  388.196705] [515:Binder Thread #] fork [1870:Binder Thread #]
+<7>[  388.196764] [1870:Binder Thread #] set proc[1870] name: ->[Thread-142] 
+<4>[  388.207962] [vibrator]vibrator_enable: vibrator cust timer: 0 
+<4>[  388.208695] [vibrator]vibrator_enable: vibrator start: 10 
+<4>[  388.209400] [vibrator]vibr_Enable 
+<6>[  388.209822] [Power/PMIC] [dct_pmic_VIBR_enable] 1
+<4>[  388.218718] [vibrator]vibrator_timer_func: vibrator will disable 
+<4>[  388.221525] [vibrator]vibr_Disable 
+<6>[  388.221977] [Power/PMIC] [dct_pmic_VIBR_enable] 0
+<7>[  388.229290] WQ_WARN: cpu:0, proc:kworker/0:1, dur: 8626461 > 8ms
+<7>[  388.229317] work: hwmsen_work_func+0x0/0x47c
+<7>[  388.230691] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9154538 > 8ms
+<7>[  388.230725] work: update_vibrator+0x0/0x30
+<7>[  388.242579] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 8884000 > 8ms
+<7>[  388.242671] work: MISRWrapper+0x0/0x18 [pvrsrvkm]
+<4>[  388.242938] [vibrator]vibrator_enable: vibrator cust timer: 0 
+<4>[  388.243666] [vibrator]vibrator_enable: vibrator start: 30 
+<4>[  388.244424] [vibrator]vibr_Enable 
+<6>[  388.244858] [Power/PMIC] [dct_pmic_VIBR_enable] 1
+<4>[  388.273694] [vibrator]vibrator_timer_func: vibrator will disable 
+<7>[  388.275435] [1870:Thread-142] exit
+<4>[  388.275519] [vibrator]vibr_Disable 
+<6>[  388.275954] [Power/PMIC] [dct_pmic_VIBR_enable] 0
+<7>[  388.347968] [2:kthreadd] fork err at pid
+<7>[  388.347996] [2:kthreadd] fork [1871:kthreadd]
+<7>[  388.348275] [1:init] fork err at pid
+<7>[  388.348299] [1:init] fork [1872:init]
+<7>[  388.348587] [976:Binder Thread #] fork err at pid
+<7>[  388.348614] [976:Binder Thread #] fork [1873:Binder Thread #]
+<7>[  388.353736] [1872:init] set proc[1872] name: ->[uuid] 
+<7>[  388.357112] [1873:Binder Thread #] set proc[1873] name: ->[Thread-143] 
+<7>[  388.362519] [1872:uuid] exit
+<7>[  388.362715] [1872:uuid] sig 17 to [1:init]
+<7>[  388.368155] [1873:Thread-143] exit
+<7>[  388.447909] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9670077 > 8ms
+<7>[  388.447946] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  388.479530] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 8783154 > 8ms
+<7>[  388.479565] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  388.496623] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9142154 > 8ms
+<7>[  388.496662] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<5>[  390.284706] [Power/Battery] [FGADC] 0,816,0,7,3856,59,59,59,3418,3418,18,0,0,1000,0,3857,1000,41,41,800,102,102
+<4>[  390.285971] 
+<4>[  390.285974]  cyz gFG_Is_Charging=0,gFG_current=816,gFG_SW_CoulombCounter=0,gFG_columb=7,gFG_voltage=3856
+<4>[  390.287337] gFG_capacity_by_v=59,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  390.288849] cyzb: BMT_status.bat_charging_state=1
+<7>[  392.936221] WQ_WARN: cpu:0, proc:kworker/0:0, dur: 18391923 > 8ms
+<7>[  392.936245] work: tpd_esd_check_func+0x0/0x18c
+<7>[  393.368432] [1:init] fork err at pid
+<7>[  393.368464] [1:init] fork [1874:init]
+<7>[  393.369434] [1874:init] set proc[1874] name: ->[uuid] 
+<7>[  393.371727] [1874:uuid] exit
+<7>[  393.371903] [1874:uuid] sig 17 to [1:init]
+<7>[  393.962937] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9709462 > 8ms
+<7>[  393.963013] work: MISRWrapper+0x0/0x18 [pvrsrvkm]
+<7>[  394.040697] [246:Binder Thread #] fork err at pid
+<7>[  394.040727] [246:Binder Thread #] fork [1875:Binder Thread #]
+<7>[  394.067944] [1875:Binder Thread #] set proc[1875] name: ->[Thread-144] 
+<7>[  394.081786] [1875:Thread-144] exit
+<7>[  394.896416] WQ_WARN: cpu:0, proc:kworker/0:0, dur: 8573077 > 8ms
+<7>[  394.896449] work: hwmsen_work_func+0x0/0x47c
+<7>[  395.100108] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 8627385 > 8ms
+<7>[  395.100141] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  397.957285] WQ_WARN: cpu:0, proc:kworker/0:0, dur: 19433693 > 8ms
+<7>[  397.957314] work: tpd_esd_check_func+0x0/0x18c
+<7>[  398.377473] [1:init] fork err at pid
+<7>[  398.377502] [1:init] fork [1876:init]
+<7>[  398.378422] [1876:init] set proc[1876] name: ->[uuid] 
+<7>[  398.380495] [1876:uuid] exit
+<7>[  398.380664] [1876:uuid] sig 17 to [1:init]
+<7>[  399.039816] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 13244462 > 8ms
+<7>[  399.039859] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  399.107193] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9750462 > 8ms
+<7>[  399.107233] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  399.140705] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9451000 > 8ms
+<7>[  399.140747] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  399.174322] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9252769 > 8ms
+<7>[  399.174358] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  399.207930] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9002385 > 8ms
+<7>[  399.207972] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  399.241462] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 8525230 > 8ms
+<7>[  399.241504] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<5>[  400.284790] [Power/Battery] [FGADC] 0,347,0,6,3854,59,59,59,3418,3418,8,0,0,1000,0,3856,1000,41,41,341,102,102
+<4>[  400.286043] 
+<4>[  400.286046]  cyz gFG_Is_Charging=0,gFG_current=347,gFG_SW_CoulombCounter=0,gFG_columb=6,gFG_voltage=3854
+<4>[  400.287408] gFG_capacity_by_v=59,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  400.288940] cyzb: BMT_status.bat_charging_state=1
+<7>[  402.974827] WQ_WARN: cpu:0, proc:kworker/0:0, dur: 17011692 > 8ms
+<7>[  402.974849] work: tpd_esd_check_func+0x0/0x18c
+<7>[  403.381726] [1:init] fork err at pid
+<7>[  403.381756] [1:init] fork [1877:init]
+<7>[  403.382581] [1877:init] set proc[1877] name: ->[uuid] 
+<7>[  403.384621] [1877:uuid] exit
+<7>[  403.384772] [1877:uuid] sig 17 to [1:init]
+<4>[  405.859517] [vibrator]vibrator_enable: vibrator start: 0 
+<7>[  405.860968] [515:Binder Thread #] fork err at pid
+<7>[  405.860996] [515:Binder Thread #] fork [1878:Binder Thread #]
+<7>[  405.861071] [1878:Binder Thread #] set proc[1878] name: ->[Thread-145] 
+<4>[  405.871679] [vibrator]vibrator_enable: vibrator cust timer: 0 
+<4>[  405.872425] [vibrator]vibrator_enable: vibrator start: 10 
+<4>[  405.873130] [vibrator]vibr_Enable 
+<6>[  405.873553] [Power/PMIC] [dct_pmic_VIBR_enable] 1
+<4>[  405.882439] [vibrator]vibrator_timer_func: vibrator will disable 
+<4>[  405.883243] [vibrator]vibr_Disable 
+<6>[  405.883673] [Power/PMIC] [dct_pmic_VIBR_enable] 0
+<7>[  405.894622] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 10230923 > 8ms
+<7>[  405.894657] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<4>[  405.904024] [vibrator]vibrator_enable: vibrator cust timer: 0 
+<4>[  405.904753] [vibrator]vibrator_enable: vibrator start: 30 
+<4>[  405.905527] [vibrator]vibr_Enable 
+<6>[  405.905949] [Power/PMIC] [dct_pmic_VIBR_enable] 1
+<7>[  405.914004] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 12637923 > 8ms
+<7>[  405.914039] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<4>[  405.934777] [vibrator]vibrator_timer_func: vibrator will disable 
+<4>[  405.937208] [vibrator]vibr_Disable 
+<6>[  405.937661] [Power/PMIC] [dct_pmic_VIBR_enable] 0
+<7>[  405.938388] [1878:Thread-145] exit
+<7>[  405.938487] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 15120615 > 8ms
+<7>[  405.938533] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  405.938578] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 10949616 > 8ms
+<7>[  405.938642] work: MISRWrapper+0x0/0x18 [pvrsrvkm]
+<7>[  405.982976] [975:Binder Thread #] fork err at pid
+<7>[  405.983006] [975:Binder Thread #] fork [1879:Binder Thread #]
+<7>[  405.989489] [1879:Binder Thread #] set proc[1879] name: ->[Thread-146] 
+<7>[  406.007984] [1879:Thread-146] exit
+<7>[  406.067932] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9041615 > 8ms
+<7>[  406.067976] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  406.175231] [564:ndroid.settings] fork err at pid
+<7>[  406.175268] [564:ndroid.settings] fork [1880:ndroid.settings]
+<7>[  406.304069] [1880:ndroid.settings] exit
+<4>[  407.317842] 2010-01-01 00:06:50.690238 UTC; android time 2010-01-01 00:06:50.690238
+<7>[  407.996280] WQ_WARN: cpu:0, proc:kworker/0:0, dur: 18435461 > 8ms
+<7>[  407.996302] work: tpd_esd_check_func+0x0/0x18c
+<7>[  408.761869] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 8522538 > 8ms
+<7>[  408.761907] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<4>[  408.823989] [vibrator]vibrator_enable: vibrator start: 0 
+<7>[  408.825518] [975:Binder Thread #] fork err at pid
+<7>[  408.825554] [975:Binder Thread #] fork [1881:Binder Thread #]
+<7>[  408.825701] [1881:Binder Thread #] set proc[1881] name: ->[Thread-147] 
+<4>[  408.831360] [vibrator]vibrator_enable: vibrator cust timer: 0 
+<4>[  408.832095] [vibrator]vibrator_enable: vibrator start: 10 
+<4>[  408.837613] [vibrator]vibr_Enable 
+<6>[  408.838114] [Power/PMIC] [dct_pmic_VIBR_enable] 1
+<4>[  408.842111] [vibrator]vibrator_timer_func: vibrator will disable 
+<4>[  408.842895] [vibrator]vibr_Disable 
+<6>[  408.843323] [Power/PMIC] [dct_pmic_VIBR_enable] 0
+<4>[  408.868607] [vibrator]vibrator_enable: vibrator cust timer: 0 
+<4>[  408.869338] [vibrator]vibrator_enable: vibrator start: 30 
+<4>[  408.870098] [vibrator]vibr_Enable 
+<6>[  408.870518] [Power/PMIC] [dct_pmic_VIBR_enable] 1
+<4>[  408.899363] [vibrator]vibrator_timer_func: vibrator will disable 
+<4>[  408.900160] [vibrator]vibr_Disable 
+<6>[  408.900593] [Power/PMIC] [dct_pmic_VIBR_enable] 0
+<7>[  408.901462] [1881:Thread-147] exit
+<7>[  408.928131] [1:init] fork err at pid
+<7>[  408.928167] [1:init] fork [1882:init]
+<7>[  408.933498] [1882:init] set proc[1882] name: ->[uuid] 
+<7>[  408.935897] [1882:uuid] exit
+<7>[  408.936065] [1882:uuid] sig 17 to [1:init]
+<5>[  410.286502] [Power/Battery] [FGADC] 0,70,0,6,3854,59,59,59,3418,3418,2,0,0,1000,0,3854,1000,41,41,69,102,102
+<4>[  410.287734] 
+<4>[  410.287736]  cyz gFG_Is_Charging=0,gFG_current=70,gFG_SW_CoulombCounter=0,gFG_columb=6,gFG_voltage=3854
+<4>[  410.289110] gFG_capacity_by_v=59,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  410.290579] cyzb: BMT_status.bat_charging_state=1
+<4>[  411.712261] [vibrator]vibrator_enable: vibrator start: 0 
+<7>[  411.714689] [992:Binder Thread #] fork err at pid
+<7>[  411.714718] [992:Binder Thread #] fork [1883:Binder Thread #]
+<7>[  411.714767] [1883:Binder Thread #] set proc[1883] name: ->[Thread-148] 
+<4>[  411.724148] [vibrator]vibrator_enable: vibrator cust timer: 0 
+<4>[  411.724885] [vibrator]vibrator_enable: vibrator start: 10 
+<4>[  411.725593] [vibrator]vibr_Enable 
+<6>[  411.726015] [Power/PMIC] [dct_pmic_VIBR_enable] 1
+<4>[  411.734909] [vibrator]vibrator_timer_func: vibrator will disable 
+<4>[  411.735711] [vibrator]vibr_Disable 
+<6>[  411.736141] [Power/PMIC] [dct_pmic_VIBR_enable] 0
+<4>[  411.756501] [vibrator]vibrator_enable: vibrator cust timer: 0 
+<4>[  411.757230] [vibrator]vibrator_enable: vibrator start: 30 
+<4>[  411.758098] [vibrator]vibr_Enable 
+<6>[  411.758536] [Power/PMIC] [dct_pmic_VIBR_enable] 1
+<7>[  411.761087] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9026385 > 8ms
+<7>[  411.761121] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  411.777496] [282:InputDispatcher] fork err at pid
+<7>[  411.777530] [282:InputDispatcher] fork [1884:InputDispatcher]
+<7>[  411.778638] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9318385 > 8ms
+<7>[  411.778673] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<4>[  411.787252] [vibrator]vibrator_timer_func: vibrator will disable 
+<4>[  411.788081] [vibrator]vibr_Disable 
+<7>[  411.789307] [1883:Thread-148] exit
+<6>[  411.789470] [Power/PMIC] [dct_pmic_VIBR_enable] 0
+<7>[  411.789549] [1884:InputDispatcher] set proc[1884] name: ->[executeAppTrans] 
+<7>[  411.792383] [1884:executeAppTrans] exit
+<7>[  411.811556] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 8763154 > 8ms
+<7>[  411.811591] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  412.297892] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 8426308 > 8ms
+<7>[  412.297928] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  412.330956] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 8473231 > 8ms
+<7>[  412.330992] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  412.347690] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9229616 > 8ms
+<7>[  412.347725] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  412.364856] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9037923 > 8ms
+<7>[  412.364894] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  413.018418] [2:kthreadd] fork err at pid
+<7>[  413.018448] [2:kthreadd] fork [1885:kthreadd]
+<7>[  413.020632] WQ_WARN: cpu:0, proc:kworker/0:0, dur: 22781693 > 8ms
+<7>[  413.020659] work: tpd_esd_check_func+0x0/0x18c
+<7>[  413.938274] [1:init] fork err at pid
+<7>[  413.938316] [1:init] fork [1886:init]
+<7>[  413.940817] [1886:init] set proc[1886] name: ->[uuid] 
+<7>[  413.943893] [1886:uuid] exit
+<7>[  413.944080] [1886:uuid] sig 17 to [1:init]
+<4>[  415.200136] [vibrator]vibrator_enable: vibrator start: 0 
+<7>[  415.201383] [976:Binder Thread #] fork err at pid
+<7>[  415.201411] [976:Binder Thread #] fork [1887:Binder Thread #]
+<7>[  415.201517] [1887:Binder Thread #] set proc[1887] name: ->[Thread-150] 
+<4>[  415.208176] [vibrator]vibrator_enable: vibrator cust timer: 0 
+<4>[  415.208905] [vibrator]vibrator_enable: vibrator start: 10 
+<4>[  415.209608] [vibrator]vibr_Enable 
+<6>[  415.210026] [Power/PMIC] [dct_pmic_VIBR_enable] 1
+<4>[  415.218916] [vibrator]vibrator_timer_func: vibrator will disable 
+<4>[  415.219691] [vibrator]vibr_Disable 
+<6>[  415.220121] [Power/PMIC] [dct_pmic_VIBR_enable] 0
+<4>[  415.240473] [vibrator]vibrator_enable: vibrator cust timer: 0 
+<4>[  415.241218] [vibrator]vibrator_enable: vibrator start: 30 
+<4>[  415.241927] [vibrator]vibr_Enable 
+<6>[  415.242350] [Power/PMIC] [dct_pmic_VIBR_enable] 1
+<4>[  415.271221] [vibrator]vibrator_timer_func: vibrator will disable 
+<4>[  415.272132] [vibrator]vibr_Disable 
+<6>[  415.272586] [Power/PMIC] [dct_pmic_VIBR_enable] 0
+<7>[  415.273880] [1887:Thread-150] exit
+<7>[  415.800804] [1387:adbd] fork err at pid
+<7>[  415.800843] [1387:adbd] fork [1888:adbd]
+<7>[  415.802314] [1888:adbd] set proc[1888] name: ->[sh] 
+<7>[  415.805184] [1888:sh] fork err at pid
+<7>[  415.805219] [1888:sh] fork [1889:sh]
+<7>[  415.806232] [1889:sh] set proc[1889] name: ->[cat] 
+<7>[  415.811144] [1889:cat] exit
+<7>[  415.811320] [1889:cat] sig 17 to [1888:sh]
+<7>[  415.811584] [1888:sh] exit
+<7>[  415.811773] [1888:sh] sig 1 to [1888:sh]
+<7>[  415.811793] [1888:sh] sig 17 to [1387:adbd]
+<7>[  415.831922] [1387:adbd] fork err at pid
+<7>[  415.831955] [1387:adbd] fork [1890:adbd]
+<7>[  415.833334] [1890:adbd] set proc[1890] name: ->[sh] 
+<7>[  415.835556] [1890:sh] fork err at pid
+<7>[  415.835587] [1890:sh] fork [1891:sh]
+<7>[  415.836698] [1891:sh] set proc[1891] name: ->[cat] 
+<5>[  415.840006] [Sound] +AudDrv_Read_Procmem
+<5>[  415.845724] [Sound] +AudDrv_Read_Procmem
+<5>[  415.849102] [Sound] +AudDrv_Read_Procmem
+<7>[  415.855054] [1891:cat] exit
+<7>[  415.855221] [1891:cat] sig 17 to [1890:sh]
+<7>[  415.855718] [1890:sh] fork err at pid
+<7>[  415.855743] [1890:sh] fork [1892:sh]
+<7>[  415.856914] [1892:sh] set proc[1892] name: ->[dumpsys] 
+<7>[  415.865942] [1892:dumpsys] exit
+<7>[  415.866746] [1892:dumpsys] sig 17 to [1890:sh]
+<7>[  415.867184] [1890:sh] fork err at pid
+<7>[  415.867209] [1890:sh] fork [1893:sh]
+<7>[  415.868491] [1893:sh] set proc[1893] name: ->[dumpsys] 
+<7>[  415.877370] [1893:dumpsys] exit
+<7>[  415.877937] [1893:dumpsys] sig 17 to [1890:sh]
+<7>[  415.878172] [1890:sh] exit
+<7>[  415.878296] [1890:sh] sig 1 to [1890:sh]
+<7>[  415.878315] [1890:sh] sig 17 to [1387:adbd]
+<5>[  416.628149] [Power/Alarm] alarm_timer_triggered type 3 at 416.600020798 (1)
+<5>[  416.629745] [Power/Alarm] alarm 3 set 900.000000000
+<5>[  416.634354] [Power/Alarm] alarm 3 set 476.600000000
+<5>[  416.636617] [Power/Alarm] alarm wait (0x0)
+<7>[  417.907716] [1387:adbd] fork err at pid
+<7>[  417.907759] [1387:adbd] fork [1894:adbd]
+<7>[  417.909476] [1894:adbd] set proc[1894] name: ->[sh] 
+<7>[  417.912020] [1894:sh] fork err at pid
+<7>[  417.912063] [1894:sh] fork [1895:sh]
+<7>[  417.913162] [1895:sh] set proc[1895] name: ->[cat] 
+<7>[  417.922691] [1895:cat] exit
+<7>[  417.922902] [1895:cat] sig 17 to [1894:sh]
+<7>[  417.923167] [1894:sh] exit
+<7>[  417.923366] [1894:sh] sig 1 to [1894:sh]
+<7>[  417.923390] [1894:sh] sig 17 to [1387:adbd]
+<7>[  417.946126] [1387:adbd] fork err at pid
+<7>[  417.946171] [1387:adbd] fork [1896:adbd]
+<7>[  417.948081] [1896:adbd] set proc[1896] name: ->[sh] 
+<7>[  417.950466] [1896:sh] fork err at pid
+<7>[  417.950500] [1896:sh] fork [1897:sh]
+<7>[  417.951656] [1897:sh] set proc[1897] name: ->[cat] 
+<5>[  417.954442] [Sound] +AudDrv_Read_Procmem
+<5>[  417.960090] [Sound] +AudDrv_Read_Procmem
+<5>[  417.963759] [Sound] +AudDrv_Read_Procmem
+<7>[  417.970984] [1897:cat] exit
+<7>[  417.971177] [1897:cat] sig 17 to [1896:sh]
+<7>[  417.971428] [1896:sh] exit
+<7>[  417.971564] [1896:sh] sig 1 to [1896:sh]
+<7>[  417.971584] [1896:sh] sig 17 to [1387:adbd]
+<7>[  417.992516] [1387:adbd] fork err at pid
+<7>[  417.992549] [1387:adbd] fork [1898:adbd]
+<7>[  417.993913] [1898:adbd] set proc[1898] name: ->[sh] 
+<7>[  417.996278] [1898:sh] fork err at pid
+<7>[  417.996311] [1898:sh] fork [1899:sh]
+<7>[  417.997170] [1899:sh] set proc[1899] name: ->[cat] 
+<7>[  418.001442] [1899:cat] exit
+<7>[  418.001608] [1899:cat] sig 17 to [1898:sh]
+<7>[  418.001831] [1898:sh] exit
+<7>[  418.001951] [1898:sh] sig 1 to [1898:sh]
+<7>[  418.001971] [1898:sh] sig 17 to [1387:adbd]
+<7>[  418.022308] [1387:adbd] fork err at pid
+<7>[  418.022336] [1387:adbd] fork [1900:adbd]
+<7>[  418.023519] [1900:adbd] set proc[1900] name: ->[sh] 
+<7>[  418.025553] [1900:sh] fork err at pid
+<7>[  418.025587] [1900:sh] fork [1901:sh]
+<7>[  418.026416] [1901:sh] set proc[1901] name: ->[cat] 
+<7>[  418.029928] [1901:cat] exit
+<7>[  418.030093] [1901:cat] sig 17 to [1900:sh]
+<7>[  418.030299] [1900:sh] exit
+<7>[  418.030419] [1900:sh] sig 1 to [1900:sh]
+<7>[  418.030436] [1900:sh] sig 17 to [1387:adbd]
+<7>[  418.045215] WQ_WARN: cpu:0, proc:kworker/0:3, dur: 17343154 > 8ms
+<7>[  418.045237] work: tpd_esd_check_func+0x0/0x18c
+<7>[  418.052275] [1387:adbd] fork err at pid
+<7>[  418.052304] [1387:adbd] fork [1902:adbd]
+<7>[  418.053477] [1902:adbd] set proc[1902] name: ->[sh] 
+<7>[  418.055482] [1902:sh] fork err at pid
+<7>[  418.055513] [1902:sh] fork [1903:sh]
+<7>[  418.056325] [1903:sh] set proc[1903] name: ->[cat] 
+<7>[  418.064061] [1903:cat] exit
+<7>[  418.064253] [1903:cat] sig 17 to [1902:sh]
+<7>[  418.064462] [1902:sh] exit
+<7>[  418.064583] [1902:sh] sig 1 to [1902:sh]
+<7>[  418.064602] [1902:sh] sig 17 to [1387:adbd]
+<7>[  418.084439] [1387:adbd] fork err at pid
+<7>[  418.084468] [1387:adbd] fork [1904:adbd]
+<7>[  418.085621] [1904:adbd] set proc[1904] name: ->[sh] 
+<7>[  418.087619] [1904:sh] fork err at pid
+<7>[  418.087650] [1904:sh] fork [1905:sh]
+<7>[  418.088529] [1905:sh] set proc[1905] name: ->[cat] 
+<7>[  418.092361] [1905:cat] exit
+<7>[  418.092539] [1905:cat] sig 17 to [1904:sh]
+<7>[  418.092747] [1904:sh] exit
+<7>[  418.092870] [1904:sh] sig 1 to [1904:sh]
+<7>[  418.092889] [1904:sh] sig 17 to [1387:adbd]
+<7>[  418.112341] [1387:adbd] fork err at pid
+<7>[  418.112370] [1387:adbd] fork [1906:adbd]
+<7>[  418.113578] [1906:adbd] set proc[1906] name: ->[sh] 
+<7>[  418.115570] [1906:sh] fork err at pid
+<7>[  418.115601] [1906:sh] fork [1907:sh]
+<7>[  418.116427] [1907:sh] set proc[1907] name: ->[cat] 
+<7>[  418.120199] [1907:cat] exit
+<7>[  418.120353] [1907:cat] sig 17 to [1906:sh]
+<7>[  418.120559] [1906:sh] exit
+<7>[  418.120677] [1906:sh] sig 1 to [1906:sh]
+<7>[  418.120696] [1906:sh] sig 17 to [1387:adbd]
+<7>[  418.140826] [1387:adbd] fork err at pid
+<7>[  418.140855] [1387:adbd] fork [1908:adbd]
+<7>[  418.142010] [1908:adbd] set proc[1908] name: ->[sh] 
+<7>[  418.144006] [1908:sh] fork err at pid
+<7>[  418.144035] [1908:sh] fork [1909:sh]
+<7>[  418.144850] [1909:sh] set proc[1909] name: ->[cat] 
+<7>[  418.147935] [1909:cat] exit
+<7>[  418.148092] [1909:cat] sig 17 to [1908:sh]
+<7>[  418.148293] [1908:sh] exit
+<7>[  418.148414] [1908:sh] sig 1 to [1908:sh]
+<7>[  418.148433] [1908:sh] sig 17 to [1387:adbd]
+<7>[  418.168753] [1387:adbd] fork err at pid
+<7>[  418.168782] [1387:adbd] fork [1910:adbd]
+<7>[  418.169932] [1910:adbd] set proc[1910] name: ->[sh] 
+<7>[  418.171931] [1910:sh] fork err at pid
+<7>[  418.171962] [1910:sh] fork [1911:sh]
+<7>[  418.172780] [1911:sh] set proc[1911] name: ->[cat] 
+<7>[  418.175814] [1911:cat] exit
+<7>[  418.175964] [1911:cat] sig 17 to [1910:sh]
+<7>[  418.176176] [1910:sh] exit
+<7>[  418.176294] [1910:sh] sig 1 to [1910:sh]
+<7>[  418.176312] [1910:sh] sig 17 to [1387:adbd]
+<7>[  418.196131] [1387:adbd] fork err at pid
+<7>[  418.196160] [1387:adbd] fork [1912:adbd]
+<7>[  418.197313] [1912:adbd] set proc[1912] name: ->[sh] 
+<7>[  418.199526] [1912:sh] fork err at pid
+<7>[  418.199555] [1912:sh] fork [1913:sh]
+<7>[  418.200374] [1913:sh] set proc[1913] name: ->[cat] 
+<7>[  418.203873] [1913:cat] exit
+<7>[  418.204025] [1913:cat] sig 17 to [1912:sh]
+<7>[  418.204228] [1912:sh] exit
+<7>[  418.204346] [1912:sh] sig 1 to [1912:sh]
+<7>[  418.204366] [1912:sh] sig 17 to [1387:adbd]
+<7>[  418.226647] [1387:adbd] fork err at pid
+<7>[  418.226677] [1387:adbd] fork [1914:adbd]
+<7>[  418.227900] [1914:adbd] set proc[1914] name: ->[sh] 
+<7>[  418.229911] [1914:sh] fork err at pid
+<7>[  418.229941] [1914:sh] fork [1915:sh]
+<7>[  418.230761] [1915:sh] set proc[1915] name: ->[cat] 
+<7>[  418.234891] [1915:cat] exit
+<7>[  418.235044] [1915:cat] sig 17 to [1914:sh]
+<7>[  418.235247] [1914:sh] exit
+<7>[  418.235367] [1914:sh] sig 1 to [1914:sh]
+<7>[  418.235387] [1914:sh] sig 17 to [1387:adbd]
+<7>[  418.255215] [1387:adbd] fork err at pid
+<7>[  418.255244] [1387:adbd] fork [1916:adbd]
+<7>[  418.256411] [1916:adbd] set proc[1916] name: ->[sh] 
+<7>[  418.258495] [1916:sh] fork err at pid
+<7>[  418.258526] [1916:sh] fork [1917:sh]
+<7>[  418.259342] [1917:sh] set proc[1917] name: ->[cat] 
+<7>[  418.262329] [1917:cat] exit
+<7>[  418.262481] [1917:cat] sig 17 to [1916:sh]
+<7>[  418.262688] [1916:sh] exit
+<7>[  418.262804] [1916:sh] sig 1 to [1916:sh]
+<7>[  418.262822] [1916:sh] sig 17 to [1387:adbd]
+<7>[  418.286933] [1387:adbd] fork err at pid
+<7>[  418.286963] [1387:adbd] fork [1918:adbd]
+<7>[  418.288192] [1918:adbd] set proc[1918] name: ->[sh] 
+<7>[  418.290266] [1918:sh] fork err at pid
+<7>[  418.290296] [1918:sh] fork [1919:sh]
+<7>[  418.291315] [1919:sh] set proc[1919] name: ->[cat] 
+<7>[  418.297505] [1919:cat] exit
+<7>[  418.297657] [1919:cat] sig 17 to [1918:sh]
+<7>[  418.297983] [1918:sh] exit
+<7>[  418.298134] [1918:sh] sig 1 to [1918:sh]
+<7>[  418.298154] [1918:sh] sig 17 to [1387:adbd]
+<7>[  418.320780] [1387:adbd] fork err at pid
+<7>[  418.320810] [1387:adbd] fork [1920:adbd]
+<7>[  418.323994] [1920:adbd] set proc[1920] name: ->[sh] 
+<7>[  418.326037] [1920:sh] fork err at pid
+<7>[  418.326067] [1920:sh] fork [1921:sh]
+<7>[  418.326882] [1921:sh] set proc[1921] name: ->[cat] 
+<7>[  418.339895] [1921:cat] exit
+<7>[  418.340050] [1921:cat] sig 17 to [1920:sh]
+<7>[  418.340254] [1920:sh] exit
+<7>[  418.340372] [1920:sh] sig 1 to [1920:sh]
+<7>[  418.340390] [1920:sh] sig 17 to [1387:adbd]
+<7>[  418.361983] [1387:adbd] fork err at pid
+<7>[  418.362015] [1387:adbd] fork [1922:adbd]
+<7>[  418.368601] [1922:adbd] set proc[1922] name: ->[sh] 
+<7>[  418.374176] [1922:sh] fork err at pid
+<7>[  418.374210] [1922:sh] fork [1923:sh]
+<7>[  418.378870] [1923:sh] set proc[1923] name: ->[cat] 
+<7>[  418.401427] [1923:cat] exit
+<7>[  418.401587] [1923:cat] sig 17 to [1922:sh]
+<7>[  418.401826] [1922:sh] exit
+<7>[  418.401947] [1922:sh] sig 1 to [1922:sh]
+<7>[  418.401966] [1922:sh] sig 17 to [1387:adbd]
+<7>[  418.430346] [1387:adbd] fork err at pid
+<7>[  418.430382] [1387:adbd] fork [1924:adbd]
+<7>[  418.431879] [1924:adbd] set proc[1924] name: ->[sh] 
+<7>[  418.434147] [1924:sh] fork err at pid
+<7>[  418.434184] [1924:sh] fork [1925:sh]
+<7>[  418.435164] [1925:sh] set proc[1925] name: ->[cat] 
+<7>[  418.451172] [1925:cat] exit
+<7>[  418.451403] [1925:cat] sig 17 to [1924:sh]
+<7>[  418.451657] [1924:sh] exit
+<7>[  418.451799] [1924:sh] sig 1 to [1924:sh]
+<7>[  418.451839] [1924:sh] sig 17 to [1387:adbd]
+<7>[  418.472541] [1387:adbd] fork err at pid
+<7>[  418.472575] [1387:adbd] fork [1926:adbd]
+<7>[  418.473980] [1926:adbd] set proc[1926] name: ->[sh] 
+<7>[  418.476260] [1926:sh] fork err at pid
+<7>[  418.476299] [1926:sh] fork [1927:sh]
+<7>[  418.477284] [1927:sh] set proc[1927] name: ->[cat] 
+<7>[  418.491697] [1927:cat] exit
+<7>[  418.491882] [1927:cat] sig 17 to [1926:sh]
+<7>[  418.492143] [1926:sh] exit
+<7>[  418.492287] [1926:sh] sig 1 to [1926:sh]
+<7>[  418.492308] [1926:sh] sig 17 to [1387:adbd]
+<7>[  418.513094] [1387:adbd] fork err at pid
+<7>[  418.513133] [1387:adbd] fork [1928:adbd]
+<7>[  418.515023] [1928:adbd] set proc[1928] name: ->[sh] 
+<7>[  418.518825] [1928:sh] fork err at pid
+<7>[  418.518859] [1928:sh] fork [1929:sh]
+<7>[  418.519907] [1929:sh] set proc[1929] name: ->[cat] 
+<7>[  418.530642] [1929:cat] exit
+<7>[  418.530840] [1929:cat] sig 17 to [1928:sh]
+<7>[  418.531697] [1928:sh] fork err at pid
+<7>[  418.531731] [1928:sh] fork [1930:sh]
+<7>[  418.533541] [1930:sh] set proc[1930] name: ->[cat] 
+<7>[  418.538222] [1930:cat] exit
+<7>[  418.538405] [1930:cat] sig 17 to [1928:sh]
+<7>[  418.539206] [1928:sh] fork err at pid
+<7>[  418.539240] [1928:sh] fork [1931:sh]
+<7>[  418.541421] [1931:sh] set proc[1931] name: ->[cat] 
+<7>[  418.553145] [1931:cat] exit
+<7>[  418.553338] [1931:cat] sig 17 to [1928:sh]
+<7>[  418.554093] [1928:sh] fork err at pid
+<7>[  418.554124] [1928:sh] fork [1932:sh]
+<7>[  418.555955] [1932:sh] set proc[1932] name: ->[cat] 
+<7>[  418.560205] [1932:cat] exit
+<7>[  418.560416] [1932:cat] sig 17 to [1928:sh]
+<7>[  418.561242] [1928:sh] fork err at pid
+<7>[  418.561279] [1928:sh] fork [1933:sh]
+<7>[  418.563074] [1933:sh] set proc[1933] name: ->[cat] 
+<7>[  418.567387] [1933:cat] exit
+<7>[  418.573612] [1933:cat] sig 17 to [1928:sh]
+<7>[  418.574347] [1928:sh] fork err at pid
+<7>[  418.574380] [1928:sh] fork [1934:sh]
+<7>[  418.576179] [1934:sh] set proc[1934] name: ->[cat] 
+<7>[  418.580840] [1934:cat] exit
+<7>[  418.581036] [1934:cat] sig 17 to [1928:sh]
+<7>[  418.581766] [1928:sh] exit
+<7>[  418.581935] [1928:sh] sig 1 to [1928:sh]
+<7>[  418.581960] [1928:sh] sig 17 to [1387:adbd]
+<7>[  418.611233] [1387:adbd] fork err at pid
+<7>[  418.611267] [1387:adbd] fork [1935:adbd]
+<7>[  418.612709] [1935:adbd] set proc[1935] name: ->[sh] 
+<7>[  418.620711] [1935:sh] fork err at pid
+<7>[  418.620745] [1935:sh] fork [1936:sh]
+<7>[  418.621884] [1936:sh] set proc[1936] name: ->[ls] 
+<7>[  418.624931] [1936:ls] exit
+<7>[  418.625107] [1936:ls] sig 17 to [1935:sh]
+<7>[  418.625603] [1935:sh] exit
+<7>[  418.625768] [1935:sh] sig 1 to [1935:sh]
+<7>[  418.625793] [1935:sh] sig 17 to [1387:adbd]
+<7>[  418.646544] [1387:adbd] fork err at pid
+<7>[  418.646583] [1387:adbd] fork [1937:adbd]
+<7>[  418.648235] [1937:adbd] set proc[1937] name: ->[sh] 
+<7>[  418.650956] [1937:sh] fork err at pid
+<7>[  418.650992] [1937:sh] fork [1938:sh]
+<7>[  418.651955] [1938:sh] set proc[1938] name: ->[dumpsys] 
+<7>[  418.666806] [1938:dumpsys] exit
+<7>[  418.668301] [1938:dumpsys] sig 17 to [1937:sh]
+<7>[  418.668926] [1937:sh] fork err at pid
+<7>[  418.668961] [1937:sh] fork [1939:sh]
+<7>[  418.670531] [1939:sh] set proc[1939] name: ->[cat] 
+<7>[  418.674874] [1939:cat] exit
+<7>[  418.675065] [1939:cat] sig 17 to [1937:sh]
+<7>[  418.675347] [1937:sh] exit
+<7>[  418.675492] [1937:sh] sig 1 to [1937:sh]
+<7>[  418.675515] [1937:sh] sig 17 to [1387:adbd]
+<7>[  418.698601] [1387:adbd] fork err at pid
+<7>[  418.698641] [1387:adbd] fork [1940:adbd]
+<7>[  418.700282] [1940:adbd] set proc[1940] name: ->[sh] 
+<7>[  418.702793] [1940:sh] fork err at pid
+<7>[  418.702833] [1940:sh] fork [1941:sh]
+<7>[  418.703851] [1941:sh] set proc[1941] name: ->[cat] 
+<7>[  418.712339] [1941:cat] exit
+<7>[  418.712535] [1941:cat] sig 17 to [1940:sh]
+<7>[  418.714454] [1940:sh] fork err at pid
+<7>[  418.714494] [1940:sh] fork [1942:sh]
+<7>[  418.716306] [1942:sh] set proc[1942] name: ->[cat] 
+<7>[  418.721508] [1942:cat] exit
+<7>[  418.721681] [1942:cat] sig 17 to [1940:sh]
+<7>[  418.722446] [1940:sh] fork err at pid
+<7>[  418.722483] [1940:sh] fork [1943:sh]
+<7>[  418.729066] [1943:sh] set proc[1943] name: ->[cat] 
+<7>[  418.733452] [1943:cat] exit
+<7>[  418.733647] [1943:cat] sig 17 to [1940:sh]
+<7>[  418.734532] [1940:sh] fork err at pid
+<7>[  418.734568] [1940:sh] fork [1944:sh]
+<7>[  418.736201] [1944:sh] set proc[1944] name: ->[cat] 
+<7>[  418.740282] [1944:cat] exit
+<7>[  418.740462] [1944:cat] sig 17 to [1940:sh]
+<7>[  418.741235] [1940:sh] fork err at pid
+<7>[  418.741267] [1940:sh] fork [1945:sh]
+<7>[  418.747550] [1945:sh] set proc[1945] name: ->[cat] 
+<7>[  418.751452] [1945:cat] exit
+<7>[  418.751628] [1945:cat] sig 17 to [1940:sh]
+<7>[  418.752407] [1940:sh] fork err at pid
+<7>[  418.752433] [1940:sh] fork [1946:sh]
+<7>[  418.754211] [1946:sh] set proc[1946] name: ->[cat] 
+<7>[  418.758398] [1946:cat] exit
+<7>[  418.758586] [1946:cat] sig 17 to [1940:sh]
+<7>[  418.759365] [1940:sh] fork err at pid
+<7>[  418.759398] [1940:sh] fork [1947:sh]
+<7>[  418.761074] [1947:sh] set proc[1947] name: ->[cat] 
+<7>[  418.770076] [1947:cat] exit
+<7>[  418.770247] [1947:cat] sig 17 to [1940:sh]
+<7>[  418.770967] [1940:sh] fork err at pid
+<7>[  418.770998] [1940:sh] fork [1948:sh]
+<7>[  418.772690] [1948:sh] set proc[1948] name: ->[cat] 
+<7>[  418.776928] [1948:cat] exit
+<7>[  418.777107] [1948:cat] sig 17 to [1940:sh]
+<7>[  418.778046] [1940:sh] fork err at pid
+<7>[  418.778080] [1940:sh] fork [1949:sh]
+<7>[  418.780696] [1949:sh] set proc[1949] name: ->[cat] 
+<7>[  418.785092] [1949:cat] exit
+<7>[  418.786784] [1949:cat] sig 17 to [1940:sh]
+<7>[  418.787574] [1940:sh] fork err at pid
+<7>[  418.787606] [1940:sh] fork [1950:sh]
+<7>[  418.789245] [1950:sh] set proc[1950] name: ->[cat] 
+<7>[  418.793173] [1950:cat] exit
+<7>[  418.793343] [1950:cat] sig 17 to [1940:sh]
+<7>[  418.794098] [1940:sh] fork err at pid
+<7>[  418.794133] [1940:sh] fork [1951:sh]
+<7>[  418.796020] [1951:sh] set proc[1951] name: ->[cat] 
+<7>[  418.800537] [1951:cat] exit
+<7>[  418.800740] [1951:cat] sig 17 to [1940:sh]
+<7>[  418.801060] [1940:sh] exit
+<7>[  418.801218] [1940:sh] sig 1 to [1940:sh]
+<7>[  418.801262] [1940:sh] sig 17 to [1387:adbd]
+<7>[  418.830952] [1387:adbd] fork err at pid
+<7>[  418.830982] [1387:adbd] fork [1952:adbd]
+<7>[  418.832169] [1952:adbd] set proc[1952] name: ->[sh] 
+<7>[  418.834964] [1952:sh] fork err at pid
+<7>[  418.834994] [1952:sh] fork [1953:sh]
+<7>[  418.835845] [1953:sh] set proc[1953] name: ->[ls] 
+<7>[  418.841865] [1953:ls] exit
+<7>[  418.842026] [1953:ls] sig 17 to [1952:sh]
+<7>[  418.842468] [1952:sh] fork err at pid
+<7>[  418.842497] [1952:sh] fork [1954:sh]
+<7>[  418.843810] [1954:sh] set proc[1954] name: ->[ls] 
+<7>[  418.847231] [1954:ls] exit
+<7>[  418.847390] [1954:ls] sig 17 to [1952:sh]
+<7>[  418.847923] [1952:sh] fork err at pid
+<7>[  418.847948] [1952:sh] fork [1955:sh]
+<7>[  418.848817] [1955:sh] set proc[1955] name: ->[dumpsys] 
+<7>[  418.857555] [1955:dumpsys] exit
+<7>[  418.858099] [1955:dumpsys] sig 17 to [1952:sh]
+<7>[  418.858539] [1952:sh] fork err at pid
+<7>[  418.858566] [1952:sh] fork [1956:sh]
+<7>[  418.859726] [1956:sh] set proc[1956] name: ->[dumpsys] 
+<7>[  418.867285] [1956:dumpsys] exit
+<7>[  418.867714] [1956:dumpsys] sig 17 to [1952:sh]
+<7>[  418.868005] [1952:sh] exit
+<7>[  418.868142] [1952:sh] sig 1 to [1952:sh]
+<7>[  418.868162] [1952:sh] sig 17 to [1387:adbd]
+<7>[  418.887992] [1387:adbd] fork err at pid
+<7>[  418.888021] [1387:adbd] fork [1957:adbd]
+<7>[  418.889160] [1957:adbd] set proc[1957] name: ->[sh] 
+<7>[  418.891159] [1957:sh] fork err at pid
+<7>[  418.891189] [1957:sh] fork [1958:sh]
+<7>[  418.892007] [1958:sh] set proc[1958] name: ->[dmesg] 

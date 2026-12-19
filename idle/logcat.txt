@@ -1,0 +1,800 @@
+--------- beginning of /dev/log/system
+--------- beginning of /dev/log/main
+I/hdmi    (  235): [HDMI] JNI com.mediatek.hdmi.HDMINative.enableHDMIPOWER(0)
+D/Sensors (  235): hwm__set_delay: Set delay 66667000 ns
+I/ActivityManager(  235): goingToSleep
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=ActivityManager-Sleep
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xbfd018
+V/ActivityManager(  235): Activity idle: null
+V/ActivityManager(  235): Stopping ActivityRecord{413005a8 com.android.settings/.Settings}: nowVisible=false waitingVisible=false finishing=false
+V/ActivityManager(  235): Ready to stop: ActivityRecord{413005a8 com.android.settings/.Settings}
+V/ActivityManager(  235): Broadcast: Intent { act=android.intent.action.SCREEN_OFF flg=0x40000010 } ordered=true
+V/ActivityManager(  235): Activity stopped: token=Token{41425338 ActivityRecord{413005a8 com.android.settings/.Settings}}
+V/ActivityManager(  235): Activity slept: token=Token{41425338 ActivityRecord{413005a8 com.android.settings/.Settings}}
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=ActivityManager-Sleep total_time=54ms
+V/ActivityManager(  235): Activity slept: token=Token{4136fc80 ActivityRecord{4137e8c8 com.android.systemui/.usb.UsbStorageActivity}}
+D/ConnectivityService(  235): received intent ==> android.intent.action.SCREEN_OFF
+V/AudioFlinger(  102): setParameters(): io 0, keyvalue screen_state=off, tid 102, calling tid 235
+V/ActivityManager(  235): Activity slept: token=Token{416c6ad8 ActivityRecord{41325440 com.android.launcher/com.android.launcher2.Launcher}}
+D/AudioYusuHardware(  102): +setParameters(): screen_state=off 
+E/AudioYusuHardware(  102): setParameters still have param.size() = 1
+D/AudioYusuHardware(  102): -setParameters() 
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=RILJ
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=RILJ
+V/Provider/Setting(  484): invalidate [system]: current 21 != cached 5
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey radio.data.stall.recovery.action
+D/Settings/Provide(  235): lookupValue, table system cache.fullyMatchesDisk() radio.data.stall.recovery.action
+V/Provider/Setting(  484): invalidate [secure]: current 18 != cached 17
+D/Settings/Provide(  235): lookupValue, table secure cache.containsKey data_stall_alarm_non_aggressive_delay_in_ms
+D/Settings/Provide(  235): lookupValue, table secure cache.fullyMatchesDisk() data_stall_alarm_non_aggressive_delay_in_ms
+V/AlarmManager(  235): set: Alarm{41639d80 type 2 com.android.phone}
+V/AlarmManager(  235): Adding alarm Alarm{41639d80 type 2 com.android.phone} at 1
+V/AlarmManager(  235): alarms: 3 type: 2
+V/AlarmManager(  235): 0: Jan 01 12:03:38 am android
+V/AlarmManager(  235): 1: Jan 01 12:09:33 am com.android.phone
+V/AlarmManager(  235): 2: Jan 01 12:30:00 am com.google.android.apps.maps
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=RILJ total_time=24ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xb561e0
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=RILJ total_time=22ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x874ae0
+V/AlarmManager(  235): set: Alarm{413e5710 type 2 com.android.phone}
+V/AlarmManager(  235): Adding alarm Alarm{413e5710 type 2 com.android.phone} at 1
+V/AlarmManager(  235): alarms: 3 type: 2
+V/AlarmManager(  235): 0: Jan 01 12:03:38 am android
+V/AlarmManager(  235): 1: Jan 01 12:09:33 am com.android.phone
+V/AlarmManager(  235): 2: Jan 01 12:30:00 am com.google.android.apps.maps
+D/Launcher( 1064): PagedView, invalidatePageData: currentPage = 0,immediateAndOnly = false,mIsDataReady = true,mContentIsRefreshable = true,mScrollX = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncPages: mNumWidgetPages = 4,mNumAppsPages = 2,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, cancelAllTasks: mRunningTasks size = 0
+D/Launcher( 1064): PagedView, setCurrentPage: currentPage = 0,mCurrentPage = 1,mScrollX = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, loadAssociatedPages: page = 0, immediateAndOnly = false,mContentIsRefreshable = true,mDirtyPageContent = [true, true, true, true, true, true]
+D/Launcher( 1064): PagedView, loadAssociatedPages: 0/4,page = 0,count = 6
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncAppsPageItems: page = 0,immediate = false,numCells = 24,startIndex = 0,endIndex = 24,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewCellLayout, removeAllViewsOnPage: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@414b6e40,this = com.android.launcher2.PagedViewCellLayout@414b6ba8
+D/Launcher( 1064): PagedViewCellLayout, destroyHardwareLayers: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@414b6e40,this = com.android.launcher2.PagedViewCellLayout@414b6ba8
+D/Launcher( 1064): PagedViewCellLayout, (PagedViewCellLayoutChildren)destroyHardwareLayout
+D/Launcher( 1064): PagedViewCellLayout, createHardwareLayers: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@414b6e40,this = com.android.launcher2.PagedViewCellLayout@414b6ba8
+D/Launcher( 1064): PagedViewCellLayout, (PagedViewCellLayoutChildren)createHardwareLayer
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncAppsPageItems: page = 1,immediate = false,numCells = 24,startIndex = 24,endIndex = 29,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewCellLayout, removeAllViewsOnPage: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@414b6830,this = com.android.launcher2.PagedViewCellLayout@414b6598
+D/Launcher( 1064): PagedViewCellLayout, destroyHardwareLayers: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@414b6830,this = com.android.launcher2.PagedViewCellLayout@414b6598
+D/Launcher( 1064): PagedViewCellLayout, (PagedViewCellLayoutChildren)destroyHardwareLayout
+D/Launcher( 1064): PagedViewCellLayout, createHardwareLayers: mChildren = com.android.launcher2.PagedViewCellLayoutChildren@414b6830,this = com.android.launcher2.PagedViewCellLayout@414b6598
+D/Launcher( 1064): PagedViewCellLayout, (PagedViewCellLayoutChildren)createHardwareLayer
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncWidgetPageItems: page = 0,immediate = false,numItemsPerPage = 6,cellWidth = 252,contentHeight = 798,cellHeight = 230,offset = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{415845b0 com.android.browser.ShortcutActivity p=0 o=0 m=0x108000}
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{41584c48 com.android.contacts.ContactShortcut p=0 o=0 m=0x108000}
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncWidgetPageItems: page = 1,immediate = false,numItemsPerPage = 6,cellWidth = 252,contentHeight = 798,cellHeight = 230,offset = 6,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{41585330 alias.DialShortcut p=0 o=0 m=0x108000}
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{415859f0 alias.MessageShortcut p=0 o=0 m=0x108000}
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{415860b8 com.google.googlenav.appwidget.gohome.GoHomeCreateShortcutActivityAlias p=0 o=0 m=0x108000}
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, syncWidgetPageItems: page = 2,immediate = false,numItemsPerPage = 6,cellWidth = 252,contentHeight = 798,cellHeight = 230,offset = 12,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWidgetLayout, (PagedViewWidget)applyFromResolveInfo info = ResolveInfo{41586878 com.google.android.music.PlaylistShortcutActivity p=0 o=0 m=0x108000}
+D/Launcher( 1064): PagedView, [--Case Watcher--]invalidatePageData: currentPage = 0,immediateAndOnly = false,mScrollX = 0
+D/Launcher( 1064): PagedView, getPageNearestToCenterOfScreen: minDistanceFromScreenCenterIndex = 0,mScrollX = 0
+D/Launcher( 1064): PagedView, (PagedView)snapToPage whichPage = 0, delta = 0, duration = 250,mNextPage = -1,mUnboundedScrollX = 0,mDeferScrollUpdate = false,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, updateCurrentTab: currentPage = 0,mCurrentPage = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, snapToPage: whichPage = 0,delta = 0,duration = 250,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, setCurrentPage: currentPage = 2,mCurrentPage = 2,mScrollX = 1034,this = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): PagedView, Scroll to new page without moving pages: newCurrentPage = 2,newX = 1276,mScrollX = 1034
+D/Launcher( 1064): PagedView, setCurrentPage: currentPage = 2,mCurrentPage = 2,mScrollX = 1034,this = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): Launcher.AppsCustomizeTabHost, onLauncherTransitionEnd: toWorkspace = true
+D/Launcher( 1064): Launcher.SearchDropTargetBar, (SearchDropTargetBar)showSearchBar animated = false
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=sleep_broadcast total_time=288ms
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:id
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=10312
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:uname -a; cat /proc/version /proc/cpuinfo /proc/cmdline /proc/modules /proc/iomem /proc/devices; getprop ro.hardware; getprop ro.product.model; getprop ro.build.fingerprint
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=10180
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/kallsyms
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=10064
+V/ADB_SERVICES( 1387): service_to_fd() name=sync:
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:ls -l /proc /proc/driver /sys/kernel/debug /dev /sys/class /sys/bus/platform/devices /sys/bus/i2c/devices /sys/bus/sdio/devices; ls -l /proc/clkmgr /proc/pvr /proc/mtk_pmic_cmd
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=10064
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/mounts; ls -l /sys/kernel/debug
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9940
+V/ADB_SERVICES( 1387): service_to_fd() name=sync:
+V/AlarmManager(  235): Checking for alarms... rtc=1262304222191, elapsed=218790
+V/AlarmManager(  235): Checking active alarm when=218790 Alarm{415ae770 type 2 android}
+V/AlarmManager(  235): Alarm triggering: Alarm{415ae770 type 2 android}
+V/AlarmManager(  235): Checking active alarm when=573922 Alarm{413e5710 type 2 com.android.phone}
+V/AlarmManager(  235): Native set alarm :Alarm{413e5710 type 2 com.android.phone}
+I/AlarmManager(  235): reset poweroff alarm none
+V/AlarmManager(  235): sending alarm Alarm{415ae770 type 2 android}
+V/ActivityManager(  235): Broadcast: Intent { act=com.android.internal.policy.impl.PhoneWindowManager.DELAYED_KEYGUARD flg=0x14 (has extras) } ordered=true
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=AlarmManager
+D/KeyguardViewMediator(  235): received DELAYED_KEYGUARD_ACTION with seq = 1, mDelayedShowingSequence = 1
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+D/Settings/Provide(  235): lookupValue, table secure cache.containsKey lockscreen.password_type
+D/Settings/Provide(  235): lookupValue, table secure cache.fullyMatchesDisk() lockscreen.password_type
+D/Settings/Provide(  235): lookupValue, table secure cache.containsKey lockscreen.password_type_alternate
+D/Settings/Provide(  235): lookupValue, table secure cache.fullyMatchesDisk() lockscreen.password_type_alternate
+D/Settings/Provide(  235): lookupValue, table secure cache.containsKey lock_pattern_autolock
+D/Settings/Provide(  235): lookupValue, table secure cache.fullyMatchesDisk() lock_pattern_autolock
+D/Settings/Provide(  235): lookupValue, table secure cache.containsKey lockscreen.disabled
+D/Settings/Provide(  235): lookupValue, table secure cache.fullyMatchesDisk() lockscreen.disabled
+I/KeyguardViewMediator(  235): lockedOrMissing is false, requireSim=true, provisioned=true, keyguardisable=false
+D/KeyguardViewMediator(  235): doKeyguard: showing the lock screen
+D/KeyguardViewMediator(  235): showLocked
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=show keyguard
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=AlarmManager total_time=5ms
+D/KeyguardViewMediator(  235): handleShow
+D/KeyguardViewMediator(  235): handleShow, count=2
+D/KeyguardViewManager(  235): show(); mKeyguardView==null
+D/KeyguardViewManager(  235): Rotation sensor for lock screen On!
+D/KeyguardViewManager(  235): keyguard view is null, creating it...
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+D/Settings/Provide(  235): lookupValue, table secure cache.containsKey lockscreen.lockedoutpermanently
+D/Settings/Provide(  235): lookupValue, table secure cache.fullyMatchesDisk() lockscreen.lockedoutpermanently
+I/LockPatternKeyguardView(  235): getUnlockMode, Mode=Pattern
+I/LockPatternKeyguardView(  235): isSecure, Pattern, secure=false
+V/LockPatternKeyguardView(  235): **** UPDATE SCREEN: mode=LockScreen last mode=LockScreen, force = false
+I/LockPatternKeyguardView(  235): recreateLockScreen
+V/LockScreen(  235): Creation orientation = 1
+I/LockScreen(  235): we will initialize the LockScreen single portrait layout
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey time_12_24
+D/Settings/Provide(  235): lookupValue, table system cache.fullyMatchesDisk() time_12_24
+I/MultiWaveView(  235): internalSetTargetResources, i=0, drawable=android.graphics.drawable.StateListDrawable@413aeb98
+I/MultiWaveView(  235): internalSetTargetResources, i=1, drawable=null
+I/MultiWaveView(  235): internalSetTargetResources, i=2, drawable=android.graphics.drawable.StateListDrawable@4167c290
+I/MultiWaveView(  235): internalSetTargetResources, i=3, drawable=null
+I/MultiWaveView(  235): updateTargetPositions, i=0, isValid=true
+I/MultiWaveView(  235): updateTargetPositions, i=0, xPosition=182.0, yPosition=0.0, angle=-0.0, mOuterRadius=182.0, mWaveCenterY=0.0, mWaveCenterX=0.0
+I/MultiWaveView(  235): updateTargetPositions, i=1, isValid=false
+I/MultiWaveView(  235): updateTargetPositions, i=1, xPosition=1.1144286E-14, yPosition=-182.0, angle=-1.5707963267948966, mOuterRadius=182.0, mWaveCenterY=0.0, mWaveCenterX=0.0
+I/MultiWaveView(  235): updateTargetPositions, i=2, isValid=true
+I/MultiWaveView(  235): updateTargetPositions, i=2, xPosition=-182.0, yPosition=-2.2288573E-14, angle=-3.141592653589793, mOuterRadius=182.0, mWaveCenterY=0.0, mWaveCenterX=0.0
+I/MultiWaveView(  235): updateTargetPositions, i=3, isValid=false
+I/MultiWaveView(  235): updateTargetPositions, i=3, xPosition=-3.3432858E-14, yPosition=182.0, angle=-4.71238898038469, mOuterRadius=182.0, mWaveCenterY=0.0, mWaveCenterX=0.0
+V/MultiWaveView(  235): targetIcon0.isValid() = true
+V/MultiWaveView(  235): targetIcon1.isValid() = false
+V/MultiWaveView(  235): this.getWidth() = 0
+V/TransportControlView(  235): Create TCV com.android.internal.widget.TransportControlView@418e3a20
+V/KeyguardStatusView(  235): KeyguardStatusViewManager()
+V/KeyguardStatusView(  235): updateStatusLines(false)
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey next_alarm_formatted
+D/Settings/Provide(  235): lookupValue, table secure cache.containsKey lock_screen_owner_info_enabled
+D/Settings/Provide(  235): lookupValue, table secure cache.fullyMatchesDisk() lock_screen_owner_info_enabled
+D/Settings/Provide(  235): lookupValue, table secure cache.containsKey lock_screen_owner_info
+D/Settings/Provide(  235): lookupValue, table secure cache.fullyMatchesDisk() lock_screen_owner_info
+I/KeyguardStatusView(  235): mSIMOneMissing=false,mSIMTwoMissing=false
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=null, mCarrierGeminiText=null
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey date_format
+D/Settings/Provide(  235): lookupValue, table system cache.fullyMatchesDisk() date_format
+I/KeyguardStatusView(  235): refreshDate, s=1/1/2010
+I/KeyguardStatusView(  235): querySIMIcon , phoneAppAlive=true, simdId=1
+I/KeyguardUpdateMonitor(  235): getOptrDrawableBySlot, xxslot=1
+I/TelephonyProvider(  484): initDatabaseIfNeeded begin content://telephony/siminfo
+I/TelephonyProvider(  484): initDatabaseIfNeeded end content://telephony/siminfo
+D/IPCThreadState(  484): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x80a7f8
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xc35790
+I/KeyguardUpdateMonitor(  235): getOptrDrawableBySlotId, return null
+V/KeyguardStatusView(  235): updateStatusLines(false)
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xc042e8
+I/KeyguardStatusView(  235): mSIMOneMissing=false,mSIMTwoMissing=false
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=null, mCarrierGeminiText=No service
+D/KeyguardStatusView(  235): updateCarrierTextWithSimStatus(), simState = null, simId=1, plmn=No service, spn=null, mUnlockDisabledDueToSimState=false
+V/KeyguardStatusView(  235): updateStatusLines(false)
+I/KeyguardStatusView(  235): mSIMOneMissing=false,mSIMTwoMissing=false
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=null, mCarrierGeminiText=No service
+I/KeyguardStatusView(  235): querySIMIcon , phoneAppAlive=true, simdId=0
+I/KeyguardUpdateMonitor(  235): getOptrDrawableBySlot, xxslot=0
+I/TelephonyProvider(  484): initDatabaseIfNeeded begin content://telephony/siminfo
+I/TelephonyProvider(  484): initDatabaseIfNeeded end content://telephony/siminfo
+D/IPCThreadState(  484): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x81dfc0
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xcbd540
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xc042e8
+I/KeyguardUpdateMonitor(  235): getOptrDrawableBySlotId, return null
+V/KeyguardStatusView(  235): updateStatusLines(false)
+I/KeyguardStatusView(  235): mSIMOneMissing=false,mSIMTwoMissing=false
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=No service, mCarrierGeminiText=No service
+D/KeyguardStatusView(  235): updateCarrierTextWithSimStatus(), simState = null, simId=0, plmn=No service, spn=null, mUnlockDisabledDueToSimState=false
+V/KeyguardStatusView(  235): updateStatusLines(false)
+I/KeyguardStatusView(  235): mSIMOneMissing=false,mSIMTwoMissing=false
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=No service, mCarrierGeminiText=No service
+I/KeyguardStatusView(  235): mSimStateCallback, account=false
+I/KeyguardStatusView(  235): querySIMIcon , phoneAppAlive=true, simdId=0
+I/KeyguardUpdateMonitor(  235): getOptrDrawableBySlot, xxslot=0
+I/TelephonyProvider(  484): initDatabaseIfNeeded begin content://telephony/siminfo
+I/TelephonyProvider(  484): initDatabaseIfNeeded end content://telephony/siminfo
+D/IPCThreadState(  484): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x7ff8f8
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xaf90a0
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xc042e8
+I/KeyguardUpdateMonitor(  235): getOptrDrawableBySlotId, return null
+V/KeyguardStatusView(  235): updateStatusLines(false)
+I/KeyguardStatusView(  235): mSIMOneMissing=true,mSIMTwoMissing=false
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=No SIM card|No service, mCarrierGeminiText=No service
+D/KeyguardStatusView(  235): updateCarrierTextWithSimStatus(), simState = ABSENT, simId=0, plmn=No service, spn=null, mUnlockDisabledDueToSimState=false
+V/KeyguardStatusView(  235): updateStatusLines(false)
+I/KeyguardStatusView(  235): mSIMOneMissing=true,mSIMTwoMissing=false
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=No SIM card|No service, mCarrierGeminiText=No service
+I/KeyguardStatusView(  235): mSimStateCallback, account=false
+I/KeyguardStatusView(  235): querySIMIcon , phoneAppAlive=true, simdId=1
+I/KeyguardUpdateMonitor(  235): getOptrDrawableBySlot, xxslot=1
+I/TelephonyProvider(  484): initDatabaseIfNeeded begin content://telephony/siminfo
+I/TelephonyProvider(  484): initDatabaseIfNeeded end content://telephony/siminfo
+D/IPCThreadState(  484): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8c9b60
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8a2168
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xc042e8
+I/KeyguardUpdateMonitor(  235): getOptrDrawableBySlotId, return null
+V/KeyguardStatusView(  235): updateStatusLines(false)
+I/KeyguardStatusView(  235): mSIMOneMissing=true,mSIMTwoMissing=true
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=No SIM card|No service, mCarrierGeminiText=No SIM card|No service
+D/KeyguardStatusView(  235): updateCarrierTextWithSimStatus(), simState = ABSENT, simId=1, plmn=No service, spn=null, mUnlockDisabledDueToSimState=true
+V/KeyguardStatusView(  235): updateStatusLines(false)
+I/KeyguardStatusView(  235): mSIMOneMissing=true,mSIMTwoMissing=true
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=No SIM card|No service, mCarrierGeminiText=No SIM card|No service
+I/KeyguardStatusView(  235): updateEmergencyCallButtonState, phoneState=0, showIfCapable=true, mEmergencyCallButtonEnabledInScreen=false, mUnlockDisabledDueToSimState=true
+I/KeyguardStatusView(  235): updateEmergencyCallButton, isVoiceCapable=true
+I/KeyguardStatusView(  235): updateEmergencyCallButtonState, phoneState=0, showIfCapable=true, mEmergencyCallButtonEnabledInScreen=false, mUnlockDisabledDueToSimState=true
+I/KeyguardStatusView(  235): updateEmergencyCallButton, isVoiceCapable=true
+V/KeyguardStatusView(  235): updateStatusLines(true)
+I/KeyguardStatusView(  235): mSIMOneMissing=true,mSIMTwoMissing=true
+I/KeyguardStatusView(  235): updateCarrierText, mCarrierText=No SIM card|No service, mCarrierGeminiText=No SIM card|No service
+I/KeyguardStatusView(  235): refreshDate, s=1/1/2010
+I/MultiWaveView(  235): internalSetTargetResources, i=0, drawable=android.graphics.drawable.StateListDrawable@417bf438
+I/MultiWaveView(  235): internalSetTargetResources, i=1, drawable=null
+I/MultiWaveView(  235): internalSetTargetResources, i=2, drawable=android.graphics.drawable.StateListDrawable@415f1ef8
+I/MultiWaveView(  235): internalSetTargetResources, i=3, drawable=null
+I/MultiWaveView(  235): updateTargetPositions, i=0, isValid=true
+I/MultiWaveView(  235): updateTargetPositions, i=0, xPosition=182.0, yPosition=0.0, angle=-0.0, mOuterRadius=182.0, mWaveCenterY=0.0, mWaveCenterX=0.0
+I/MultiWaveView(  235): updateTargetPositions, i=1, isValid=false
+I/MultiWaveView(  235): updateTargetPositions, i=1, xPosition=1.1144286E-14, yPosition=-182.0, angle=-1.5707963267948966, mOuterRadius=182.0, mWaveCenterY=0.0, mWaveCenterX=0.0
+I/MultiWaveView(  235): updateTargetPositions, i=2, isValid=true
+I/MultiWaveView(  235): updateTargetPositions, i=2, xPosition=-182.0, yPosition=-2.2288573E-14, angle=-3.141592653589793, mOuterRadius=182.0, mWaveCenterY=0.0, mWaveCenterX=0.0
+I/MultiWaveView(  235): updateTargetPositions, i=3, isValid=false
+I/MultiWaveView(  235): updateTargetPositions, i=3, xPosition=-3.3432858E-14, yPosition=182.0, angle=-4.71238898038469, mOuterRadius=182.0, mWaveCenterY=0.0, mWaveCenterX=0.0
+V/MultiWaveView(  235): targetIcon0.isValid() = true
+V/MultiWaveView(  235): targetIcon1.isValid() = false
+V/MultiWaveView(  235): this.getWidth() = 0
+V/LockScreen(  235): *** LockScreen accel is off
+W/LockPatternKeyguardView(  235): no unlock screen when trying to enable fallback
+D/KeyguardViewMediator(  235): adjustUserActivityLocked mShowing: true mHidden: false
+D/PowerManagerService(  235): enableUserActivity false
+D/PowerManagerService(  235): setTimeoutLocked now=218935 timeoutOverride=-1 nextState=0 when=225935
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+D/KeyguardViewMediator(  235): adjustStatusBarLocked: mShowing=true mHidden=false isSecure=true --> flags=0x1090000
+I/TabletStatusBar(  401): DISABLE_EXPAND: yes
+D/StatusBarManager(  235): StatusBarManager disable what =17367040, mToken is android.os.Binder@414daef0 mContext.getPackageName() = android
+V/ActivityManager(  235): Broadcast: Intent { act=android.intent.action.CLOSE_SYSTEM_DIALOGS flg=0x40000010 (has extras) } ordered=false
+D/Launcher( 1064): Launcher, Close system dialogs: intent = Intent { act=android.intent.action.CLOSE_SYSTEM_DIALOGS flg=0x40000010 (has extras) }
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=show keyguard total_time=142ms
+I/MultiWaveView(  235): onMeasure, viewWidth=600, viewHeight=350
+I/MultiWaveView(  235): onMeasure, viewWidth=600, viewHeight=350
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:1, duration:42.318000, fps:0.023630
+V/WindowManager(  235): Changing focus from Window{41667680 com.android.settings/com.android.settings.Settings paused=false} to Window{4136a438 Keyguard paused=false}
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/WindowManager(  235): Gaining focus: Window{4136a438 Keyguard paused=false}
+I/MultiWaveView(  235): onLayout, changed=true,left=0, top=0, right=600, bottom=350, mHorizontalOffset=0.0, mVerticalOffset=60.0
+I/MultiWaveView(  235): onLayout, newWaveCenterX=300.0, newWaveCenterY=242.0, mWaveCenterX=0.0, mWaveCenterY=0.0
+I/MultiWaveView(  235): hideTargets animate=falsemBlockHideTargetsAfterHitAndBeforeRelease = false
+I/MultiWaveView(  235): updateTargetPositions, i=0, isValid=true
+I/MultiWaveView(  235): updateTargetPositions, i=0, xPosition=482.0, yPosition=242.0, angle=-0.0, mOuterRadius=182.0, mWaveCenterY=242.0, mWaveCenterX=300.0
+I/MultiWaveView(  235): updateTargetPositions, i=1, isValid=false
+I/MultiWaveView(  235): updateTargetPositions, i=1, xPosition=300.0, yPosition=60.0, angle=-1.5707963267948966, mOuterRadius=182.0, mWaveCenterY=242.0, mWaveCenterX=300.0
+I/MultiWaveView(  235): updateTargetPositions, i=2, isValid=true
+I/MultiWaveView(  235): updateTargetPositions, i=2, xPosition=118.0, yPosition=242.0, angle=-3.141592653589793, mOuterRadius=182.0, mWaveCenterY=242.0, mWaveCenterX=300.0
+I/MultiWaveView(  235): updateTargetPositions, i=3, isValid=false
+I/MultiWaveView(  235): updateTargetPositions, i=3, xPosition=300.0, yPosition=424.0, angle=-4.71238898038469, mOuterRadius=182.0, mWaveCenterY=242.0, mWaveCenterX=300.0
+V/MultiWaveView(  235): targetIcon0.isValid() = true
+V/MultiWaveView(  235): targetIcon1.isValid() = false
+V/MultiWaveView(  235): this.getWidth() = 600
+D/View    (  235):   + com.android.internal.policy.impl.KeyguardViewManager$KeyguardViewHost@415b0848
+D/View    (  235):       frame={0, 0, 600, 976} scroll={0, 0} 
+D/View    (  235):       mMeasureWidth=600 mMeasureHeight=976
+D/Debug   (  235):       Contents of WM.LayoutParams{(0,0)(fillxfill) sim=#10 ty=2004 fl=#11120800 pfl=0x2 fmt=-3 wanim=0x10301da or=4}:
+D/Debug   (  235): ViewGroup.LayoutParams={ width=match-parent, height=match-parent }
+D/Debug   (  235): WindowManager.LayoutParams={title=Keyguard}
+D/View    (  235):       flags={}
+D/View    (  235):       privateFlags={HAS_BOUNDS}
+D/View    (  235):       displayList={java displayList=android.view.GLES20DisplayList@418efe58,  native DisplayList=0x7263a0}
+D/View    (  235):       mFocused
+D/View    (  235):       {
+D/View    (  235):       + com.android.internal.policy.impl.LockPatternKeyguardView@415534a8 (id=16908833)
+D/View    (  235):           frame={0, 0, 600, 976} scroll={0, 0} 
+D/View    (  235):           mMeasureWidth=600 mMeasureHeight=976
+D/View    (  235):           ViewGroup.LayoutParams={ width=match-parent, height=match-parent }
+D/View    (  235):           flags={TAKES_FOCUS}
+D/View    (  235):           privateFlags={HAS_BOUNDS}
+D/View    (  235):           mFocused
+D/View    (  235):           {
+D/View    (  235):           + com.android.internal.policy.impl.LockScreen@41824ce0
+D/View    (  235):                FOCUSED
+D/View    (  235):               frame={0, 0, 600, 976} scroll={0, 0} 
+D/View    (  235):               mMeasureWidth=600 mMeasureHeight=976
+D/View    (  235):               ViewGroup.LayoutParams={ width=match-parent, height=match-parent }
+D/View    (  235):               flags={TAKES_FOCUS}
+D/View    (  235):               privateFlags={FOCUSED HAS_BOUNDS DRAWN}
+D/View    (  235):               {
+D/View    (  235):               + android.widget.GridLayout@4138fd50
+D/View    (  235):                   frame={0, 0, 600, 976} scroll={0, 0} 
+D/View    (  235):                   mMeasureWidth=600 mMeasureHeight=976
+D/View    (  235):                   LinearLayout.LayoutParams={width=match-parent, height=match-parent weight=0.0}
+D/View    (  235):                   flags={}
+D/View    (  235):                   privateFlags={HAS_BOUNDS}
+D/View    (  235):                   {
+D/View    (  235):                   + com.android.internal.widget.DigitalClock@4130b6b0 (id=16908388)
+D/View    (  235):                       frame={347, 22, 558, 77} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=211 mMeasureHeight=55
+D/View    (  235):                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={HAS_BOUNDS}
+D/View    (  235):                       {
+D/View    (  235):                       + android.widget.TextView@41640750 (id=16908949)
+D/View    (  235):                           frame={0, 0, 211, 55} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=211 mMeasureHeight=55
+D/View    (  235):                           ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                           flags={INVISIBLE}
+D/View    (  235):                           privateFlags={HAS_BOUNDS DRAWN}
+D/View    (  235):                           frame={0, 0, 211, 55} scroll={0, 0} mText="12:03" mLayout width=1048576 height=55
+D/View    (  235):                       + android.widget.TextView@418d2640 (id=16908950)
+D/View    (  235):                           frame={0, 0, 211, 55} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=211 mMeasureHeight=55
+D/View    (  235):                           ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                           flags={}
+D/View    (  235):                           privateFlags={HAS_BOUNDS}
+D/View    (  235):                           frame={0, 0, 211, 55} scroll={0, 0} mText="12:03" mLayout width=1048576 height=55
+D/View    (  235):                       }
+D/View    (  235):                   + android.widget.LinearLayout@4136f238
+D/View    (  235):                       frame={498, 89, 558, 108} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=60 mMeasureHeight=19
+D/View    (  235):                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={HAS_BOUNDS}
+D/View    (  235):                       {
+D/View    (  235):                       + android.widget.TextView@415072c8 (id=16908387)
+D/View    (  235):                           frame={0, 0, 60, 19} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=60 mMeasureHeight=19
+D/View    (  235):                           LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=0.0}
+D/View    (  235):                           flags={}
+D/View    (  235):                           privateFlags={SELECTED HAS_BOUNDS}
+D/View    (  235):                           frame={0, 0, 60, 19} scroll={0, 0} mText="1/1/2010" mLayout width=1048576 height=19
+D/View    (  235):                       + android.widget.TextView@415240e8 (id=16908951)
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=0.0}
+D/View    (  235):                           flags={GONE}
+D/View    (  235):                           privateFlags={SELECTED DRAWN}
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} mText="" 
+D/View    (  235):                       }
+D/View    (  235):                   + android.widget.TextView@4188fa78 (id=16908952)
+D/View    (  235):                       frame={468, 108, 558, 127} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=90 mMeasureHeight=19
+D/View    (  235):                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={SELECTED HAS_BOUNDS DRAWN}
+D/View    (  235):                       frame={468, 108, 558, 127} scroll={0, 0} mText="Charging, 59%" mLayout width=1048576 height=19
+D/View    (  235):                   + android.widget.Space@413c0ea0
+D/View    (  235):                       frame={0, 127, 600, 543} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=600 mMeasureHeight=416
+D/View    (  235):                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                       flags={INVISIBLE}
+D/View    (  235):                       privateFlags={HAS_BOUNDS DRAWN}
+D/View    (  235):                   + android.widget.Button@412fd7a8 (id=16908928)
+D/View    (  235):                       frame={419, 547, 584, 595} scroll={0, 0} 
+D/View    (  235):                       padding={4, 0, 4, 0}
+D/View    (  235):                       mMeasureWidth=165 mMeasureHeight=48
+D/View    (  235):                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={HAS_BOUNDS DRAWN}
+D/View    (  235):                       frame={419, 547, 584, 595} scroll={0, 0} mText="Emergency call" mLayout width=121 height=25
+D/View    (  235):                   + android.widget.RelativeLayout@4151a948
+D/View    (  235):                       frame={0, 595, 600, 945} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=600 mMeasureHeight=350
+D/View    (  235):                       ViewGroup.LayoutParams={ width=match-parent, height=350 }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={HAS_BOUNDS}
+D/View    (  235):                       {
+D/View    (  235):                       + com.android.internal.widget.multiwaveview.MultiWaveView@413b7058 (id=16908954)
+D/View    (  235):                           frame={0, 0, 600, 350} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=600 mMeasureHeight=350
+D/View    (  235):                           ViewGroup.LayoutParams={ width=match-parent, height=match-parent }
+D/View    (  235):                           flags={}
+D/View    (  235):                           privateFlags={HAS_BOUNDS}
+D/View    (  235):                       }
+D/View    (  235):                   + android.widget.LinearLayout@413828a0
+D/View    (  235):                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=600 mMeasureHeight=19
+D/View    (  235):                       ViewGroup.LayoutParams={ width=match-parent, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={}
+D/View    (  235):                       {
+D/View    (  235):                       + android.widget.TextView@4147cff8 (id=16908953)
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=145 mMeasureHeight=19
+D/View    (  235):                           LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=0.0}
+D/View    (  235):                           flags={}
+D/View    (  235):                           privateFlags={SELECTED DRAWN}
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} mText="No SIM card|No service" mLayout width=1048576 height=19
+D/View    (  235):                       + android.widget.TextView@413264d0 (id=16908964)
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=0.0}
+D/View    (  235):                           flags={GONE}
+D/View    (  235):                           privateFlags={DRAWN}
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} mText="|" 
+D/View    (  235):                       + android.widget.TextView@414a7d10 (id=16908965)
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=0.0}
+D/View    (  235):                           flags={GONE}
+D/View    (  235):                           privateFlags={SELECTED DRAWN}
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} mText="No SIM card|No service" 
+D/View    (  235):                       }
+D/View    (  235):                   + android.widget.LinearLayout@413b54e8
+D/View    (  235):                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                       mMeasureWidth=600 mMeasureHeight=0
+D/View    (  235):                       ViewGroup.LayoutParams={ width=match-parent, height=wrap-content }
+D/View    (  235):                       flags={}
+D/View    (  235):                       privateFlags={}
+D/View    (  235):                       {
+D/View    (  235):                       + android.widget.Button@41501438 (id=16908928)
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           padding={4, 0, 4, 0}
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           LinearLayout.LayoutParams={width=0, height=wrap-content weight=1.0}
+D/View    (  235):                           flags={TAKES_FOCUS GONE}
+D/View    (  235):                           privateFlags={DRAWN}
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} mText="Emergency call" 
+D/View    (  235):                       }
+D/View    (  235):                   + com.android.internal.widget.TransportControlView@418e3a20 (id=16908959)
+D/View    (  235):                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                       padding={32, 22, 32, 42}
+D/View    (  235):                       mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                       ViewGroup.LayoutParams={ width=0, height=0 }
+D/View    (  235):                       flags={GONE}
+D/View    (  235):                       privateFlags={DRAWN}
+D/View    (  235):                       {
+D/View    (  235):                       + android.widget.FrameLayout@4168e500
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           ViewGroup.LayoutParams={ width=match-parent, height=match-parent }
+D/View    (  235):                           flags={}
+D/View    (  235):                           privateFlags={}
+D/View    (  235):                           {
+D/View    (  235):                           + android.widget.ImageView@41310a20 (id=16908982)
+D/View    (  235):                               frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                               mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                               ViewGroup.LayoutParams={ width=match-parent, height=match-parent }
+D/View    (  235):                               flags={}
+D/View    (  235):                               privateFlags={}
+D/View    (  235):                           }
+D/View    (  235):                       + android.widget.LinearLayout@416265b0
+D/View    (  235):                           frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                           mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                           ViewGroup.LayoutParams={ width=match-parent, height=wrap-content }
+D/View    (  235):                           flags={}
+D/View    (  235):                           privateFlags={}
+D/View    (  235):                           {
+D/View    (  235):                           + android.widget.TextView@416a6d50 (id=16908310)
+D/View    (  235):                               frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                               mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                               LinearLayout.LayoutParams={width=match-parent, height=wrap-content weight=0.0}
+D/View    (  235):                               flags={}
+D/View    (  235):                               privateFlags={SELECTED}
+D/View    (  235):                               frame={0, 0, 0, 0} scroll={0, 0} mText="" 
+D/View    (  235):                           + android.widget.LinearLayout@417c5330
+D/View    (  235):                               frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                               mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                               LinearLayout.LayoutParams={width=match-parent, height=wrap-content weight=0.0}
+D/View    (  235):                               flags={}
+D/View    (  235):                               privateFlags={}
+D/View    (  235):                               {
+D/View    (  235):                               + android.widget.FrameLayout@4178b5e8
+D/View    (  235):                                   frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                   mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                   LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=1.0}
+D/View    (  235):                                   flags={}
+D/View    (  235):                                   privateFlags={}
+D/View    (  235):                                   {
+D/View    (  235):                                   + android.widget.ImageView@413284f8 (id=16908983)
+D/View    (  235):                                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                       padding={10, 10, 10, 10}
+D/View    (  235):                                       mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                                       flags={}
+D/View    (  235):                                       privateFlags={}
+D/View    (  235):                                   }
+D/View    (  235):                               + android.widget.FrameLayout@417e7de0
+D/View    (  235):                                   frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                   mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                   LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=1.0}
+D/View    (  235):                                   flags={}
+D/View    (  235):                                   privateFlags={}
+D/View    (  235):                                   {
+D/View    (  235):                                   + android.widget.ImageView@413803d8 (id=16908984)
+D/View    (  235):                                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                       padding={10, 10, 10, 10}
+D/View    (  235):                                       mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                                       flags={}
+D/View    (  235):                                       privateFlags={}
+D/View    (  235):                                   }
+D/View    (  235):                               + android.widget.FrameLayout@417fc268
+D/View    (  235):                                   frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                   mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                   LinearLayout.LayoutParams={width=wrap-content, height=wrap-content weight=1.0}
+D/View    (  235):                                   flags={}
+D/View    (  235):                                   privateFlags={}
+D/View    (  235):                                   {
+D/View    (  235):                                   + android.widget.ImageView@413a5fe0 (id=16908985)
+D/View    (  235):                                       frame={0, 0, 0, 0} scroll={0, 0} 
+D/View    (  235):                                       padding={10, 10, 10, 10}
+D/View    (  235):                                       mMeasureWidth=0 mMeasureHeight=0
+D/View    (  235):                                       ViewGroup.LayoutParams={ width=wrap-content, height=wrap-content }
+D/View    (  235):                                       flags={}
+D/View    (  235):                                       privateFlags={}
+D/View    (  235):                                   }
+D/View    (  235):                               }
+D/View    (  235):                           }
+D/View    (  235):                       }
+D/View    (  235):                   }
+D/View    (  235):               }
+D/View    (  235):           }
+D/View    (  235):       }
+V/MultiWaveView(  235): Outer Radius = 182.0
+V/MultiWaveView(  235): HitRadius = 60.0
+V/MultiWaveView(  235): SnapMargin = 20.0
+V/MultiWaveView(  235): FeedbackCount = 3
+V/MultiWaveView(  235): VibrationDuration = 20
+V/MultiWaveView(  235): TapRadius = 61.0
+V/MultiWaveView(  235): WaveCenterX = 300.0
+V/MultiWaveView(  235): WaveCenterY = 242.0
+V/MultiWaveView(  235): HorizontalOffset = 0.0
+V/MultiWaveView(  235): VerticalOffset = 60.0
+D/KeyguardUpdateMonitor(  235): handleClockVisibilityChanged()
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+D/KeyguardViewMediator(  235): adjustStatusBarLocked: mShowing=true mHidden=false isSecure=true --> flags=0x1090000
+D/StatusBarManager(  235): StatusBarManager disable what =17367040, mToken is android.os.Binder@414daef0 mContext.getPackageName() = android
+I/TabletStatusBar(  401): DISABLE_CLOCK: yes
+V/WallpaperService(  454): Visibility change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 1
+I/InputDispatcher(  235): setInputWindows
+D/KeyguardUpdateMonitor(  235): handleClockVisibilityChanged()
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+D/KeyguardUpdateMonitor(  235): mSimState = ABSENT
+D/KeyguardUpdateMonitor(  235): mSim2State = ABSENT
+D/KeyguardViewMediator(  235): adjustStatusBarLocked: mShowing=true mHidden=false isSecure=true --> flags=0x1090000
+D/StatusBarManager(  235): StatusBarManager disable what =17367040, mToken is android.os.Binder@414daef0 mContext.getPackageName() = android
+D/KeyguardViewMediator(  235): handleKeyguardDoneDrawing
+V/ActivityManager(  235): Broadcast: Intent { act=android.intent.action.SEND flg=0x10 } ordered=false
+D/PowerManagerService(  235): KeyguardDoneDrawReceiver onReceive DONE_DRAW
+D/PowerManagerService(  235): wakelock list dump: mLocks.size=0:
+I/power   (  235): *** set_screen_state 0
+W/PowerManagerService(  235): setScreenState:false
+D/SurfaceFlinger(   98): About to give-up screen, flinger = 0x30b740
+V/ActivityManager(  235): Broadcast sticky: Intent { act=android.intent.action.BATTERY_CHANGED flg=0x60000010 (has extras) } ordered=false
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.BATTERY_CHANGED
+D/KeyguardUpdateMonitor(  235): ACTION_BATTERY_CHANGED, pluggedInStatus=2, batteryLevel=59
+D/UsbDeviceManager(  235): onReceive - ACTION_BATTERY_CHANGED - plugType: 2, mSettingUsbCharging: false, mConnected: true
+D/KeyguardUpdateMonitor(  235): handleBatteryUpdate
+D/PowerUI (  401): Intent start() ret = false mHideLowBDialog= true
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mStateReceiver.onReceive(android.intent.action.BATTERY_CHANGED)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mHandler.handleMessage(9)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] updateBatteryState
+D/PowerManagerService(  235): user activity timeout timed out nextState=0
+D/PowerManagerService(  235): setPowerState: mPowerState=0x0 newState=0x0 noChangeLights=false reason=3
+V/AlarmManager(  235): Checking for alarms... rtc=1262304231603, elapsed=228202
+V/AlarmManager(  235): Checking active alarm when=228202 Alarm{41326be8 type 3 android}
+V/AlarmManager(  235): Alarm triggering: Alarm{41326be8 type 3 android}
+V/AlarmManager(  235): Checking active alarm when=236599 Alarm{414ca1b8 type 3 android}
+V/AlarmManager(  235): Native set alarm :Alarm{414ca1b8 type 3 android}
+I/AlarmManager(  235): reset poweroff alarm none
+V/AlarmManager(  235): sending alarm Alarm{41326be8 type 3 android}
+V/ActivityManager(  235): Broadcast: Intent { act=com.android.server.NetworkTimeUpdateService.action.POLL flg=0x14 (has extras) } ordered=true
+D/NetworkTimeUpdateService(  235): System time = 1262304231608
+D/NetworkTimeUpdateService(  235): Before Ntp fetch
+D/libc-netbsd(  235): getaddrinfo: cn.pool.ntp.org  return error = 0x8 >>
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=AlarmManager
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=AlarmManager total_time=1ms
+D/libc-netbsd(   93): res_queryN name = cn.pool.ntp.org, class = 1, type = 28
+D/libc-netbsd(   93): res_queryN name = cn.pool.ntp.org, class = 1, type = 1
+D/libc-netbsd(   93): res_queryN name = cn.pool.ntp.org., class = 1, type = 28
+D/libc-netbsd(   93): res_queryN name = cn.pool.ntp.org., class = 1, type = 1
+D/libc-netbsd(   93): getaddrinfo: cn.pool.ntp.org  return error = 0x7 >>
+D/libc-netbsd(  235): res_queryN name = cn.pool.ntp.org, class = 1, type = 28
+D/libc-netbsd(  235): res_queryN name = cn.pool.ntp.org, class = 1, type = 1
+D/libc-netbsd(  235): res_queryN name = cn.pool.ntp.org., class = 1, type = 28
+D/libc-netbsd(  235): res_queryN name = cn.pool.ntp.org., class = 1, type = 1
+D/libc-netbsd(  235): getaddrinfo: cn.pool.ntp.org  return error = 0x7 >>
+I/System.out(  235): [CDS]close[48268]
+V/AlarmManager(  235): set: Alarm{414e2aa0 type 3 android}
+V/AlarmManager(  235): Adding alarm Alarm{414e2aa0 type 3 android} at 2
+V/AlarmManager(  235): alarms: 3 type: 3
+V/AlarmManager(  235): 0: Jan 01 12:03:56 am android
+V/AlarmManager(  235): 1: Jan 01 12:15:00 am android
+V/AlarmManager(  235): 2: Jan 02 12:03:48 am android
+V/ActivityManager(  235): Broadcast sticky: Intent { act=android.intent.action.BATTERY_CHANGED flg=0x60000010 (has extras) } ordered=false
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.BATTERY_CHANGED
+D/KeyguardUpdateMonitor(  235): ACTION_BATTERY_CHANGED, pluggedInStatus=2, batteryLevel=59
+D/UsbDeviceManager(  235): onReceive - ACTION_BATTERY_CHANGED - plugType: 2, mSettingUsbCharging: false, mConnected: true
+D/KeyguardUpdateMonitor(  235): handleBatteryUpdate
+D/PowerUI (  401): Intent start() ret = false mHideLowBDialog= true
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mStateReceiver.onReceive(android.intent.action.BATTERY_CHANGED)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mHandler.handleMessage(9)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] updateBatteryState
+V/AlarmManager(  235): Checking for alarms... rtc=1262304240000, elapsed=236600
+V/AlarmManager(  235): Checking active alarm when=236599 Alarm{414ca1b8 type 3 android}
+V/AlarmManager(  235): Alarm triggering: Alarm{414ca1b8 type 3 android}
+V/AlarmManager(  235): Checking active alarm when=900000 Alarm{417f3ef8 type 3 android}
+V/AlarmManager(  235): Native set alarm :Alarm{417f3ef8 type 3 android}
+I/AlarmManager(  235): reset poweroff alarm none
+V/AlarmManager(  235): sending alarm Alarm{414ca1b8 type 3 android}
+V/ActivityManager(  235): Broadcast: Intent { act=android.intent.action.TIME_TICK flg=0x40000014 (has extras) } ordered=true
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=AlarmManager
+V/AlarmManager(  235): set: Alarm{41425578 type 3 android}
+V/AlarmManager(  235): Adding alarm Alarm{41425578 type 3 android} at 0
+V/AlarmManager(  235): alarms: 3 type: 3
+V/AlarmManager(  235): 0: Jan 01 12:04:56 am android
+V/AlarmManager(  235): 1: Jan 01 12:15:00 am android
+V/AlarmManager(  235): 2: Jan 02 12:03:48 am android
+V/AlarmManager(  235): Native set alarm :Alarm{41425578 type 3 android}
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.TIME_TICK
+D/KeyguardUpdateMonitor(  235): handleTimeUpdate
+I/KeyguardStatusView(  235): refreshDate, s=1/1/2010
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=AlarmManager total_time=35ms
+D/KeyguardViewMediator(  235): handleKeyguardDoneDrawing
+V/ActivityManager(  235): Broadcast: Intent { act=android.intent.action.SEND flg=0x10 } ordered=false
+D/PowerManagerService(  235): KeyguardDoneDrawReceiver onReceive DONE_DRAW
+D/KeyguardViewMediator(  235): handleKeyguardDoneDrawing
+V/ActivityManager(  235): Broadcast: Intent { act=android.intent.action.SEND flg=0x10 } ordered=false
+D/PowerManagerService(  235): KeyguardDoneDrawReceiver onReceive DONE_DRAW
+V/ActivityManager(  235): Broadcast sticky: Intent { act=android.intent.action.BATTERY_CHANGED flg=0x60000010 (has extras) } ordered=false
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.BATTERY_CHANGED
+D/KeyguardUpdateMonitor(  235): ACTION_BATTERY_CHANGED, pluggedInStatus=2, batteryLevel=59
+D/UsbDeviceManager(  235): onReceive - ACTION_BATTERY_CHANGED - plugType: 2, mSettingUsbCharging: false, mConnected: true
+D/KeyguardUpdateMonitor(  235): handleBatteryUpdate
+D/PowerUI (  401): Intent start() ret = false mHideLowBDialog= true
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mStateReceiver.onReceive(android.intent.action.BATTERY_CHANGED)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mHandler.handleMessage(9)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] updateBatteryState
+V/ADB_SERVICES( 1387): service_to_fd() name=sync:
+V/ActivityManager(  235): Broadcast sticky: Intent { act=android.intent.action.BATTERY_CHANGED flg=0x60000010 (has extras) } ordered=false
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.BATTERY_CHANGED
+D/KeyguardUpdateMonitor(  235): ACTION_BATTERY_CHANGED, pluggedInStatus=2, batteryLevel=59
+D/UsbDeviceManager(  235): onReceive - ACTION_BATTERY_CHANGED - plugType: 2, mSettingUsbCharging: false, mConnected: true
+D/KeyguardUpdateMonitor(  235): handleBatteryUpdate
+D/PowerUI (  401): Intent start() ret = false mHideLowBDialog= true
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mStateReceiver.onReceive(android.intent.action.BATTERY_CHANGED)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mHandler.handleMessage(9)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] updateBatteryState
+V/ActivityManager(  235): Broadcast sticky: Intent { act=android.intent.action.BATTERY_CHANGED flg=0x60000010 (has extras) } ordered=false
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.BATTERY_CHANGED
+D/KeyguardUpdateMonitor(  235): ACTION_BATTERY_CHANGED, pluggedInStatus=2, batteryLevel=59
+D/UsbDeviceManager(  235): onReceive - ACTION_BATTERY_CHANGED - plugType: 2, mSettingUsbCharging: false, mConnected: true
+D/KeyguardUpdateMonitor(  235): handleBatteryUpdate
+D/PowerUI (  401): Intent start() ret = false mHideLowBDialog= true
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mStateReceiver.onReceive(android.intent.action.BATTERY_CHANGED)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mHandler.handleMessage(9)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] updateBatteryState
+V/ActivityManager(  235): Broadcast sticky: Intent { act=android.intent.action.BATTERY_CHANGED flg=0x60000010 (has extras) } ordered=false
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.BATTERY_CHANGED
+D/KeyguardUpdateMonitor(  235): ACTION_BATTERY_CHANGED, pluggedInStatus=2, batteryLevel=59
+D/UsbDeviceManager(  235): onReceive - ACTION_BATTERY_CHANGED - plugType: 2, mSettingUsbCharging: false, mConnected: true
+D/KeyguardUpdateMonitor(  235): handleBatteryUpdate
+D/PowerUI (  401): Intent start() ret = false mHideLowBDialog= true
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mStateReceiver.onReceive(android.intent.action.BATTERY_CHANGED)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mHandler.handleMessage(9)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] updateBatteryState
+V/ActivityManager(  235): Broadcast sticky: Intent { act=android.intent.action.BATTERY_CHANGED flg=0x60000010 (has extras) } ordered=false
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.BATTERY_CHANGED
+D/KeyguardUpdateMonitor(  235): ACTION_BATTERY_CHANGED, pluggedInStatus=2, batteryLevel=59
+D/UsbDeviceManager(  235): onReceive - ACTION_BATTERY_CHANGED - plugType: 2, mSettingUsbCharging: false, mConnected: true
+D/KeyguardUpdateMonitor(  235): handleBatteryUpdate
+D/PowerUI (  401): Intent start() ret = false mHideLowBDialog= true
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mStateReceiver.onReceive(android.intent.action.BATTERY_CHANGED)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mHandler.handleMessage(9)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] updateBatteryState
+V/ActivityManager(  235): Broadcast sticky: Intent { act=android.intent.action.BATTERY_CHANGED flg=0x60000010 (has extras) } ordered=false
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.BATTERY_CHANGED
+D/KeyguardUpdateMonitor(  235): ACTION_BATTERY_CHANGED, pluggedInStatus=2, batteryLevel=59
+D/UsbDeviceManager(  235): onReceive - ACTION_BATTERY_CHANGED - plugType: 2, mSettingUsbCharging: false, mConnected: true
+D/KeyguardUpdateMonitor(  235): handleBatteryUpdate
+D/PowerUI (  401): Intent start() ret = false mHideLowBDialog= true
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mStateReceiver.onReceive(android.intent.action.BATTERY_CHANGED)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mHandler.handleMessage(9)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] updateBatteryState
+V/AlarmManager(  235): Checking for alarms... rtc=1262304300000, elapsed=296599
+V/AlarmManager(  235): Checking active alarm when=296599 Alarm{41425578 type 3 android}
+V/AlarmManager(  235): Alarm triggering: Alarm{41425578 type 3 android}
+V/AlarmManager(  235): Checking active alarm when=900000 Alarm{417f3ef8 type 3 android}
+V/AlarmManager(  235): Native set alarm :Alarm{417f3ef8 type 3 android}
+I/AlarmManager(  235): reset poweroff alarm none
+V/AlarmManager(  235): sending alarm Alarm{41425578 type 3 android}
+V/ActivityManager(  235): Broadcast: Intent { act=android.intent.action.TIME_TICK flg=0x40000014 (has extras) } ordered=true
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=AlarmManager
+V/AlarmManager(  235): set: Alarm{41989ca8 type 3 android}
+V/AlarmManager(  235): Adding alarm Alarm{41989ca8 type 3 android} at 0
+V/AlarmManager(  235): alarms: 3 type: 3
+V/AlarmManager(  235): 0: Jan 01 12:05:56 am android
+V/AlarmManager(  235): 1: Jan 01 12:15:00 am android
+V/AlarmManager(  235): 2: Jan 02 12:03:48 am android
+V/AlarmManager(  235): Native set alarm :Alarm{41989ca8 type 3 android}
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.TIME_TICK
+D/KeyguardUpdateMonitor(  235): handleTimeUpdate
+I/KeyguardStatusView(  235): refreshDate, s=1/1/2010
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=AlarmManager total_time=29ms
+D/KeyguardViewMediator(  235): handleKeyguardDoneDrawing
+V/ActivityManager(  235): Broadcast: Intent { act=android.intent.action.SEND flg=0x10 } ordered=false
+D/PowerManagerService(  235): KeyguardDoneDrawReceiver onReceive DONE_DRAW
+D/KeyguardViewMediator(  235): handleKeyguardDoneDrawing
+V/ActivityManager(  235): Broadcast: Intent { act=android.intent.action.SEND flg=0x10 } ordered=false
+D/PowerManagerService(  235): KeyguardDoneDrawReceiver onReceive DONE_DRAW
+D/dalvikvm(  235): GC_CONCURRENT freed 1200K, 23% free 10724K/13831K, paused 3ms+5ms
+V/ActivityManager(  235): Broadcast sticky: Intent { act=android.intent.action.BATTERY_CHANGED flg=0x60000010 (has extras) } ordered=false
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.BATTERY_CHANGED
+D/KeyguardUpdateMonitor(  235): ACTION_BATTERY_CHANGED, pluggedInStatus=2, batteryLevel=59
+D/UsbDeviceManager(  235): onReceive - ACTION_BATTERY_CHANGED - plugType: 2, mSettingUsbCharging: false, mConnected: true
+D/KeyguardUpdateMonitor(  235): handleBatteryUpdate
+D/PowerUI (  401): Intent start() ret = false mHideLowBDialog= true
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mStateReceiver.onReceive(android.intent.action.BATTERY_CHANGED)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mHandler.handleMessage(9)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] updateBatteryState
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4684
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/audio; dumpsys media.audio_flinger; dumpsys media.audio_policy
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4676
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4436
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/audio
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4444
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/sysram
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4428
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/sysram_flag
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4444
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/clkmgr/detail
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4436
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/clkmgr/dump
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4428
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/version
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4452
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/nodes
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4444
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/queue
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4436
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/gpt_stat
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4428
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4444
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4436
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/stat
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4428
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/timer_list
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4452
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/wakelocks
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4428
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/driver/rtc
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4420
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/meminfo
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4436
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:for f in /sys/class/power_supply/*/uevent /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_frequencies /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor /sys/devices/system/cpu/cpu0/cpufreq/stats/time_in_state /sys/devices/system/cpu/cpu0/cpuidle/state*/name /sys/devices/system/cpu/cpu0/cpuidle/state*/time /sys/devices/system/cpu/cpu0/cpuidle/state*/usage /sys/class/thermal/thermal_zone*/temp /sys/class/regulator/*/microvolts /sys/class/regulator/*/name /sys/class/backlight/*/actual_brightness; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4428
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:ls -l /sys/kernel/debug; for f in /sys/kernel/debug/clk/clk_summary /sys/kernel/debug/regulator/regulator_summary /sys/kernel/debug/wakeup_sources /sys/kernel/debug/gpio; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4420
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:dumpsys SurfaceFlinger; cat /proc/pvr/version /proc/pvr/nodes /proc/pvr/queue
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4420
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/partitions; for f in /sys/block/mmcblk*/device/type /sys/block/mmcblk*/device/name /sys/block/mmcblk*/device/manfid /sys/block/mmcblk*/stat; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4420
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:ls -l /dev/stp* /dev/ttyMT* /dev/kd_camera* /dev/mt6575-isp; ls -l /sys/bus/sdio/devices /sys/class/bluetooth; dumpsys media.camera; dumpsys bluetooth
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4436
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:dmesg
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4420
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:logcat -d -t 800
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4436

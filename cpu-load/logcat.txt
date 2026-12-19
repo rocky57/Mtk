@@ -1,0 +1,811 @@
+--------- beginning of /dev/log/system
+--------- beginning of /dev/log/main
+D/Launcher( 1064): PagedViewWidgetLayout, onGlobalLayout: mFirstLayout = true,mNeedLayout = false
+D/Launcher( 1064): PagedViewWidgetLayout, onGlobalLayout: mFirstLayout = true,mNeedLayout = false
+D/Launcher( 1064): PagedViewWidgetLayout, onGlobalLayout: mFirstLayout = true,mNeedLayout = false
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1454,screenCenter = 1966,mOverScrollX = 1454,pageCount = 5,mLeft = 0,mRight = 1024,this = com.android.launcher2.Workspace@41511300
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1024,screenCenter = 1536,mOverScrollX = 1024,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, onSyncWidgetPageItems: page = 0,layout = com.android.launcher2.PagedViewGridLayout@415e7fb0,count = 6,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewGridLayout, cretaeHardwareLayer: this = com.android.launcher2.PagedViewGridLayout@415e7fb0
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1024,screenCenter = 1536,mOverScrollX = 1024,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/dalvikvm( 1064): GC_FOR_ALLOC freed 1193K, 41% free 10152K/17095K, paused 35ms
+D/dalvikvm( 1064): GC_CONCURRENT freed 333K, 31% free 11800K/17095K, paused 2ms+4ms
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, onSyncWidgetPageItems: page = 2,layout = com.android.launcher2.PagedViewGridLayout@418017f8,count = 6,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewGridLayout, cretaeHardwareLayer: this = com.android.launcher2.PagedViewGridLayout@418017f8
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1024,screenCenter = 1536,mOverScrollX = 1024,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/dalvikvm( 1064): GC_CONCURRENT freed 1730K, 31% free 11961K/17095K, paused 2ms+4ms
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, onSyncWidgetPageItems: page = 1,layout = com.android.launcher2.PagedViewGridLayout@415e71f8,count = 6,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewGridLayout, cretaeHardwareLayer: this = com.android.launcher2.PagedViewGridLayout@415e71f8
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1024,screenCenter = 1536,mOverScrollX = 1024,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Down:499381
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/PowerManagerService(  235): userActivity mLastEventTime=497457 time=499381 mUserActivityAllowed=true mUserState=0x7 mWakeLockState=0x0 mProximitySensorActive=false mProximitySensorEnabed=false timeoutOverride=-1 force=false
+D/PowerManagerService(  235): reactivateScreenLocksLocked mProxIgnoredBecauseScreenTurnedOff=false
+D/PowerManagerService(  235): setPowerState: mPowerState=0x7 newState=0x7 noChangeLights=false reason=2
+D/PowerManagerService(  235): setTimeoutLocked now=499381 timeoutOverride=-1 nextState=3 when=505381
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 0,x = 468.5524,y = 283.90244
+D/Launcher( 1064): Launcher.DragLayer, handleTouchDown: x = 468,y = 283,intercept = true,mXDown = 0,mYDown = 0
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 0,mDragging = false,dragLayerX = 468,dragLayerY = 283
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=468.5524, y[0]=215.90244, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499381, downTime=499381, deviceId=1, source=0x1002 },mScrollX = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=468.5524, y[0]=215.90244, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499381, downTime=499381, deviceId=1, source=0x1002 },action = 0,mTouchState = ,mIsDragging = false,mIsDragEnabled = false,mScrollX = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=468.5524, y[0]=215.90244, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499381, downTime=499381, deviceId=1, source=0x1002 },mScrollX = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, onInterceptTouchEvent touch down: finishedScrolling = true,mScrollX = 1024,xDist = 0,mTouchState = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=468.5524, y[0]=215.90244, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499381, downTime=499381, deviceId=1, source=0x1002 },mScrollX = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=468.5524, y[0]=215.90244, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499381, downTime=499381, deviceId=1, source=0x1002 },action = 0,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, Touch down: mDownMotionX = 468.5524,mTouchState = 0,mCurrentPage = 1,mScrollX = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 4.2ms since event, 3.9ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 471.96005,y = 284.4878
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 471,dragLayerY = 284
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=471.96005, y[0]=216.4878, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499394, downTime=499381, deviceId=1, source=0x1002 },mScrollX = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=471.96005, y[0]=216.4878, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499394, downTime=499381, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 1.8ms since event, 1.7ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 477.07153,y = 285.65854
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 477,dragLayerY = 285
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=477.07153, y[0]=217.65854, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499407, downTime=499381, deviceId=1, source=0x1002 },mScrollX = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=477.07153, y[0]=217.65854, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499407, downTime=499381, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 1.8ms since event, 1.6ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 482.183,y = 286.82925
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 482,dragLayerY = 286
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=482.183, y[0]=218.82925, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499421, downTime=499381, deviceId=1, source=0x1002 },mScrollX = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=482.183, y[0]=218.82925, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499421, downTime=499381, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 2.4ms since event, 2.2ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 492.40598,y = 288.0
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 492,dragLayerY = 288
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=492.40598, y[0]=220.0, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499434, downTime=499381, deviceId=1, source=0x1002 },mScrollX = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=492.40598, y[0]=220.0, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499434, downTime=499381, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 1.8ms since event, 1.6ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 504.33276,y = 289.17072
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 504,dragLayerY = 289
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=504.33276, y[0]=221.17072, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499448, downTime=499381, deviceId=1, source=0x1002 },mScrollX = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=504.33276, y[0]=221.17072, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499448, downTime=499381, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, Touch move scroll: x = 504.33276,deltaX = -11.926788,mTotalMotionX = 35.780365,mLastMotionX = 504.33276,mCurrentPage = 1,mTouchX = 1013.0,mLastMotionX = 504.33276,mScrollX = 1013
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 2.3ms since event, 2.1ms since dispatch, handled=true
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1013,screenCenter = 1525,mOverScrollX = 1013,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 516.2595,y = 290.34146
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 516,dragLayerY = 290
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=516.2595, y[0]=222.34146, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499461, downTime=499381, deviceId=1, source=0x1002 },mScrollX = 1013,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=516.2595, y[0]=222.34146, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499461, downTime=499381, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 1013,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, Touch move scroll: x = 516.2595,deltaX = -12.853546,mTotalMotionX = 48.63391,mLastMotionX = 516.2595,mCurrentPage = 1,mTouchX = 1001.0,mLastMotionX = 516.2595,mScrollX = 1001
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 64.1ms since event, 63.9ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1001,screenCenter = 1513,mOverScrollX = 1001,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:10, duration:1.518000, fps:6.585690
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 592.93176,y = 296.1951
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 592,dragLayerY = 296
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=592.93176, y[0]=228.1951, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=3, eventTime=499515, downTime=499381, deviceId=1, source=0x1002 },mScrollX = 1001,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=592.93176, y[0]=228.1951, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=3, eventTime=499515, downTime=499381, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 1001,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, Touch move scroll: x = 592.93176,deltaX = -77.52576,mTotalMotionX = 126.15967,mLastMotionX = 592.93176,mCurrentPage = 1,mTouchX = 924.0,mLastMotionX = 592.93176,mScrollX = 924
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 77.9ms since event, 26.9ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 638.93506,y = 302.04877
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 638,dragLayerY = 302
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=638.93506, y[0]=234.04877, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=1, eventTime=499542, downTime=499381, deviceId=1, source=0x1002 },mScrollX = 924,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=638.93506, y[0]=234.04877, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=1, eventTime=499542, downTime=499381, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 924,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, Touch move scroll: x = 638.93506,deltaX = -46.529053,mTotalMotionX = 172.68872,mLastMotionX = 638.93506,mCurrentPage = 1,mTouchX = 878.0,mLastMotionX = 638.93506,mScrollX = 878
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 28.5ms since event, 4.2ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 878,screenCenter = 1390,mOverScrollX = 878,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 666.1963,y = 304.39023
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 666,dragLayerY = 304
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=666.1963, y[0]=236.39023, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499555, downTime=499381, deviceId=1, source=0x1002 },mScrollX = 878,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=666.1963, y[0]=236.39023, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499555, downTime=499381, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 878,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, Touch move scroll: x = 666.1963,deltaX = -27.790283,mTotalMotionX = 200.479,mLastMotionX = 666.1963,mCurrentPage = 1,mTouchX = 851.0,mLastMotionX = 666.1963,mScrollX = 851
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 10.7ms since event, 8.5ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 851,screenCenter = 1363,mOverScrollX = 851,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Up:499587
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 691.7537,y = 305.56097
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 691,dragLayerY = 305
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=691.7537, y[0]=237.56097, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499568, downTime=499381, deviceId=1, source=0x1002 },mScrollX = 851,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=691.7537, y[0]=237.56097, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499568, downTime=499381, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 851,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, Touch move scroll: x = 691.7537,deltaX = -26.347717,mTotalMotionX = 226.82672,mLastMotionX = 691.7537,mCurrentPage = 1,mTouchX = 825.0,mLastMotionX = 691.7537,mScrollX = 825
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 22.6ms since event, 22.3ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 825,screenCenter = 1337,mOverScrollX = 825,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 1,x = 691.7537,y = 305.56097
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 1,mDragging = false,dragLayerX = 691,dragLayerY = 305
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_UP, id[0]=0, x[0]=691.7537, y[0]=237.56097, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499587, downTime=499381, deviceId=1, source=0x1002 },mScrollX = 825,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_UP, id[0]=0, x[0]=691.7537, y[0]=237.56097, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=499587, downTime=499381, deviceId=1, source=0x1002 },action = 1,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 825,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Input   ( 1064): m =8
+D/Input   ( 1064): xvelocity before =2174.632080
+D/Input   ( 1064): yvelocity before =207.518707
+D/Input   ( 1064): 2 x[m-1]=533.297852
+D/Input   ( 1064): 2 x[0]=691.753723
+D/Input   ( 1064): 2 x[m-1]-x[0]=-158.455872
+D/Input   ( 1064): 2 y[m-1]=223.512177
+D/Input   ( 1064): 2 y[0]=237.560974
+D/Input   ( 1064): 2 y[m-1]-y[0]=-14.048798
+D/Input   ( 1064): xvelocity=2174.632080
+D/Input   ( 1064): yvelocity=207.518707
+D/Input   ( 1064):  fwq outVx=2174.632080
+D/Input   ( 1064):  fwq outVy=207.518707
+D/Launcher( 1064): PagedView, Touch up scroll: x = 691.7537,deltaX = 223,mTotalMotionX = 227.17444,mLastMotionX = 691.7537,velocityX = 2174,mCurrentPage = 1,pageWidth = 1024,isFling = true,isSignificantMove = false,mScrollX = 825
+D/Launcher( 1064): PagedView, 1 finalPage = 0,mCurrentPage = 1,velocityX = 2174
+D/Launcher( 1064): PagedView, snapToPage.getChildOffset(): 0,measured width = 1024, 1024,newX = 0,mUnboundedScrollX = 825,halfScreenSize = 512
+D/Launcher( 1064): PagedView, snapToPageWithVelocity: velocity = 2200,whichPage = 0,duration = 366,delta = -825,mScrollX = 825,mUnboundedScrollX = 825,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, (PagedView)snapToPage whichPage = 0, delta = -825, duration = 366,mNextPage = -1,mUnboundedScrollX = 825,mDeferScrollUpdate = false,mScrollX = 825,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, updateCurrentTab: currentPage = 0,mCurrentPage = 1,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, snapToPage: whichPage = 0,delta = -825,duration = 366,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 25.3ms since event, 21.4ms since dispatch, handled=true
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 803,screenCenter = 1315,mOverScrollX = 803,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 632,screenCenter = 1144,mOverScrollX = 632,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 463,screenCenter = 975,mOverScrollX = 463,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 337,screenCenter = 849,mOverScrollX = 337,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 236,screenCenter = 748,mOverScrollX = 236,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 161,screenCenter = 673,mOverScrollX = 161,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 106,screenCenter = 618,mOverScrollX = 106,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 66,screenCenter = 578,mOverScrollX = 66,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 40,screenCenter = 552,mOverScrollX = 40,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 23,screenCenter = 535,mOverScrollX = 23,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 12,screenCenter = 524,mOverScrollX = 12,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 6,screenCenter = 518,mOverScrollX = 6,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 3,screenCenter = 515,mOverScrollX = 3,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1,screenCenter = 513,mOverScrollX = 1,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 512,mOverScrollX = 0,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 512,mOverScrollX = 0,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 512,mOverScrollX = 0,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 512,mOverScrollX = 0,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 512,mOverScrollX = 0,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, loadAssociatedPages: page = 0, immediateAndOnly = false,mContentIsRefreshable = true,mDirtyPageContent = [false, false, false, false, false, true]
+D/Launcher( 1064): PagedView, loadAssociatedPages: 0/4,page = 0,count = 6
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 512,mOverScrollX = 0,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 512,mOverScrollX = 0,pageCount = 6,mLeft = 0,mRight = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+V/ActivityManager(  235): Broadcast sticky: Intent { act=android.intent.action.BATTERY_CHANGED flg=0x60000010 (has extras) } ordered=false
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.BATTERY_CHANGED
+D/KeyguardUpdateMonitor(  235): ACTION_BATTERY_CHANGED, pluggedInStatus=2, batteryLevel=59
+D/UsbDeviceManager(  235): onReceive - ACTION_BATTERY_CHANGED - plugType: 2, mSettingUsbCharging: false, mConnected: true
+D/KeyguardUpdateMonitor(  235): handleBatteryUpdate
+D/PowerUI (  401): Intent start() ret = false mHideLowBDialog= true
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mStateReceiver.onReceive(android.intent.action.BATTERY_CHANGED)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mHandler.handleMessage(9)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] updateBatteryState
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Down:501967
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 0,x = 581.005,y = 233.56097
+D/Launcher( 1064): Launcher.DragLayer, handleTouchDown: x = 581,y = 233,intercept = true,mXDown = 0,mYDown = 0
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 0,mDragging = false,dragLayerX = 581,dragLayerY = 233
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=581.005, y[0]=165.56097, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=501967, downTime=501967, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=581.005, y[0]=165.56097, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=501967, downTime=501967, deviceId=1, source=0x1002 },action = 0,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=581.005, y[0]=165.56097, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=501967, downTime=501967, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, onInterceptTouchEvent touch down: finishedScrolling = true,mScrollX = 0,xDist = 0,mTouchState = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/PowerManagerService(  235): userActivity mLastEventTime=499381 time=501967 mUserActivityAllowed=true mUserState=0x7 mWakeLockState=0x0 mProximitySensorActive=false mProximitySensorEnabed=false timeoutOverride=-1 force=false
+D/PowerManagerService(  235): reactivateScreenLocksLocked mProxIgnoredBecauseScreenTurnedOff=false
+D/PowerManagerService(  235): setPowerState: mPowerState=0x7 newState=0x7 noChangeLights=false reason=2
+D/PowerManagerService(  235): setTimeoutLocked now=501967 timeoutOverride=-1 nextState=3 when=507967
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouch: v = com.android.launcher2.PagedViewIcon@41802ed8, event = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=51.005005, y[0]=34.560974, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=501967, downTime=501967, deviceId=1, source=0x1002 },this = com.android.launcher2.AppsCustomizePagedView@415bba18
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 5.3ms since event, 4.9ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 581.005,y = 234.7317
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 581,dragLayerY = 234
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=581.005, y[0]=166.7317, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=502035, downTime=501967, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=581.005, y[0]=166.7317, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=502035, downTime=501967, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=581.005, y[0]=166.7317, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=502035, downTime=501967, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouch: v = com.android.launcher2.PagedViewIcon@41802ed8, event = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=51.005005, y[0]=35.731705, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=502035, downTime=501967, deviceId=1, source=0x1002 },this = com.android.launcher2.AppsCustomizePagedView@415bba18
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 3.0ms since event, 2.8ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 582.7088,y = 235.90244
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 582,dragLayerY = 235
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=582.7088, y[0]=167.90244, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=502056, downTime=501967, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=582.7088, y[0]=167.90244, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=502056, downTime=501967, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=582.7088, y[0]=167.90244, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=502056, downTime=501967, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouch: v = com.android.launcher2.PagedViewIcon@41802ed8, event = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=52.7088, y[0]=36.902435, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=502056, downTime=501967, deviceId=1, source=0x1002 },this = com.android.launcher2.AppsCustomizePagedView@415bba18
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 2.3ms since event, 2.1ms since dispatch, handled=true
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Up:502075
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 1,x = 582.7088,y = 235.90244
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 1,mDragging = false,dragLayerX = 582,dragLayerY = 235
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_UP, id[0]=0, x[0]=582.7088, y[0]=167.90244, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=502075, downTime=501967, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_UP, id[0]=0, x[0]=582.7088, y[0]=167.90244, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=502075, downTime=501967, deviceId=1, source=0x1002 },action = 1,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_UP, id[0]=0, x[0]=582.7088, y[0]=167.90244, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=502075, downTime=501967, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, onInterceptTouchEvent ACTION_UP: mTouchState = 0,mScrollX = 0,child width = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouch: v = com.android.launcher2.PagedViewIcon@41802ed8, event = MotionEvent { action=ACTION_UP, id[0]=0, x[0]=52.7088, y[0]=36.902435, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=502075, downTime=501967, deviceId=1, source=0x1002 },this = com.android.launcher2.AppsCustomizePagedView@415bba18
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 3.3ms since event, 3.1ms since dispatch, handled=true
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, onClick: v = com.android.launcher2.PagedViewIcon@41802ed8, v.getTag() = ApplicationInfo(title=Flash Player Settings)
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:26, duration:2.586000, fps:10.053053
+D/Launcher( 1064): Launcher, startActivitySafely: intent = Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.adobe.flashplayer/.SettingsManager } tag = ApplicationInfo(title=Flash Player Settings)
+I/ActivityManager(  235): START {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.adobe.flashplayer/.SettingsManager} from pid 1064
+I/InputDispatcher(  235): setInputWindows
+D/dalvikvm(  235): GC_FOR_ALLOC freed 924K, 22% free 10798K/13831K, paused 64ms
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=ActivityManager-Launch
+I/InputDispatcher(  235): setInputWindows
+D/Launcher( 1064): Launcher, (Launcher)onPause.
+I/ActivityManager(  235): Start proc com.adobe.flashplayer for activity com.adobe.flashplayer/.SettingsManager: pid=2263 uid=10000 gids={}
+I/InputDispatcher(  235): setInputWindows
+I/dalvikvm( 2263): Turning on JNI app bug workarounds for target SDK version 5...
+V/ActivityManager(  235): Binding process pid 2263 to record ProcessRecord{416019b8 2263:com.adobe.flashplayer/10000}
+V/ActivityManager(  235): New death recipient com.android.server.am.ActivityManagerService$AppDeathRecipient@418f7108 for thread android.os.BinderProxy@418cc3d8
+V/ActivityManager(  235): New app record ProcessRecord{416019b8 2263:com.adobe.flashplayer/10000} thread=android.os.BinderProxy@418cc3d8 pid=2263
+D/PowerManagerService(  235): setKeyboardVisibility: false
+V/ActivityManager(  235): Launching: ActivityRecord{41691388 com.adobe.flashplayer/.SettingsManager}
+V/WindowManager(  235): Changing focus from Window{41382638 com.android.launcher/com.android.launcher2.Launcher paused=false} to null
+I/InputDispatcher(  235): setInputWindows
+I/WindowManager(  235): Losing focus: Window{41382638 com.android.launcher/com.android.launcher2.Launcher paused=false}
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+D/ConnectivityService(  235): getActiveNetworkInfo:null
+I/InputDispatcher(  235): setInputWindows
+D/OpenGLRenderer( 1064): Flushing caches (mode 0)
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+V/WindowManager(  235): Changing focus from null to Window{4137eab8 Flash Player Settings paused=false}
+I/InputDispatcher(  235): setInputWindows
+I/WindowManager(  235): Gaining focus: Window{4137eab8 Flash Player Settings paused=false}
+I/InputDispatcher(  235): setInputWindows
+V/TabletStatusBar(  401): setLightsOn(true)
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+D/libEGL  ( 2263): loaded /system/lib/egl/libGLES_android.so
+D/libEGL  ( 2263): loaded /vendor/lib/egl/libEGL_mtk.so
+D/libEGL  ( 2263): loaded /vendor/lib/egl/libGLESv1_CM_mtk.so
+I/InputDispatcher(  235): setInputWindows
+D/libEGL  ( 2263): loaded /vendor/lib/egl/libGLESv2_mtk.so
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+D/OpenGLRenderer( 2263): Enabling debug mode 0
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/ActivityManager(  235): [AppLaunch] Displayed com.adobe.flashplayer/.SettingsManager: +717ms
+D/ActivityManager(  235): AP_PROF:AppLaunch_LaunchTime:com.adobe.flashplayer/.SettingsManager:717:503051
+V/ActivityManager(  235): Stopping ActivityRecord{41325440 com.android.launcher/com.android.launcher2.Launcher}: nowVisible=true waitingVisible=true finishing=false
+I/InputDispatcher(  235): channel '414f7db8 Starting com.adobe.flashplayer (server)' ~ abortBrokenDispatchCycle - notify=false
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+V/ActivityManager(  235): Activity idle: Token{4195dea0 ActivityRecord{41691388 com.adobe.flashplayer/.SettingsManager}}
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=ActivityManager-Launch total_time=744ms
+V/ActivityManager(  235): Stopping ActivityRecord{41325440 com.android.launcher/com.android.launcher2.Launcher}: nowVisible=true waitingVisible=false finishing=false
+V/ActivityManager(  235): Ready to stop: ActivityRecord{41325440 com.android.launcher/com.android.launcher2.Launcher}
+I/InputDispatcher(  235): setInputWindows
+D/Launcher( 1064): Launcher, (Launcher)onSaveInstanceState outState = Bundle[{launcher.state=1, apps_customize_currentIndex=12, apps_customize_currentTab=APPS, android:viewHierarchyState=Bundle[{android:focusedViewId=2131099683, android:views=android.util.SparseArray@4147b070}], launcher.current_screen=2}]
+D/Launcher( 1064): Launcher, (Launcher)onStop.
+V/ActivityManager(  235): Activity stopped: token=Token{416c6ad8 ActivityRecord{41325440 com.android.launcher/com.android.launcher2.Launcher}}
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:40, duration:1.001000, fps:39.954811
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Down:504877
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ prepareDispatchCycle - flags=0x00000101, xOffset=-222.000000, yOffset=-166.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/PowerManagerService(  235): userActivity mLastEventTime=501967 time=504877 mUserActivityAllowed=true mUserState=0x7 mWakeLockState=0x0 mProximitySensorActive=false mProximitySensorEnabed=false timeoutOverride=-1 force=false
+D/PowerManagerService(  235): reactivateScreenLocksLocked mProxIgnoredBecauseScreenTurnedOff=false
+D/PowerManagerService(  235): setPowerState: mPowerState=0x7 newState=0x7 noChangeLights=false reason=2
+D/PowerManagerService(  235): setTimeoutLocked now=504877 timeoutOverride=-1 nextState=3 when=510877
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ finishDispatchCycle - 2.6ms since event, 2.3ms since dispatch, handled=false
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ prepareDispatchCycle - flags=0x00000101, xOffset=-222.000000, yOffset=-166.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ finishDispatchCycle - 0.7ms since event, 0.5ms since dispatch, handled=false
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ prepareDispatchCycle - flags=0x00000101, xOffset=-222.000000, yOffset=-166.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ finishDispatchCycle - 0.6ms since event, 0.5ms since dispatch, handled=false
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ prepareDispatchCycle - flags=0x00000101, xOffset=-222.000000, yOffset=-166.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ finishDispatchCycle - 0.9ms since event, 0.7ms since dispatch, handled=false
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ prepareDispatchCycle - flags=0x00000101, xOffset=-222.000000, yOffset=-166.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ finishDispatchCycle - 0.6ms since event, 0.5ms since dispatch, handled=false
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Up:504988
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ prepareDispatchCycle - flags=0x00000101, xOffset=-222.000000, yOffset=-166.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ finishDispatchCycle - 0.6ms since event, 0.4ms since dispatch, handled=false
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Down:505730
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ prepareDispatchCycle - flags=0x00000101, xOffset=-222.000000, yOffset=-166.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/PowerManagerService(  235): userActivity mLastEventTime=504877 time=505730 mUserActivityAllowed=true mUserState=0x7 mWakeLockState=0x0 mProximitySensorActive=false mProximitySensorEnabed=false timeoutOverride=-1 force=false
+D/PowerManagerService(  235): reactivateScreenLocksLocked mProxIgnoredBecauseScreenTurnedOff=false
+D/PowerManagerService(  235): setPowerState: mPowerState=0x7 newState=0x7 noChangeLights=false reason=2
+D/PowerManagerService(  235): setTimeoutLocked now=505730 timeoutOverride=-1 nextState=3 when=511730
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ finishDispatchCycle - 2.5ms since event, 2.2ms since dispatch, handled=true
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:29, duration:2.610000, fps:11.108312
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Up:505843
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ prepareDispatchCycle - flags=0x00000101, xOffset=-222.000000, yOffset=-166.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ finishDispatchCycle - 0.9ms since event, 0.7ms since dispatch, handled=true
+V/Provider/Setting( 2263): invalidate [system]: current 26 != cached 0
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey sound_effects_enabled
+I/InputDispatcher(  235): setInputWindows
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=ActivityManager-Launch
+D/PowerManagerService(  235): setKeyboardVisibility: false
+V/WindowManager(  235): Changing focus from Window{4137eab8 Flash Player Settings paused=true} to null
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/WindowManager(  235): Losing focus: Window{4137eab8 Flash Player Settings paused=true}
+D/Launcher( 1064): Launcher, (Launcher)onStart.
+D/Launcher( 1064): Launcher, (Launcher)onResume: mRestoring = false,mOnResumeNeedsLoad = false
+I/InputDispatcher(  235): setInputWindows
+D/Launcher( 1064): Launcher.AppsCustomizeTabHost, onResume: visibility = 0
+D/Launcher.AppsCustomizeTabHost( 1064): AppsCustomizeTabHost.onResume mAppsCustomizePane.mOverScrollX = 0, mAppsCustomizePane.mScroller.getCurrX() = 0
+I/InputDispatcher(  235): setInputWindows
+V/WindowManager(  235): Changing focus from null to Window{41382638 com.android.launcher/com.android.launcher2.Launcher paused=false}
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/WindowManager(  235): Gaining focus: Window{41382638 com.android.launcher/com.android.launcher2.Launcher paused=false}
+I/InputDispatcher(  235): channel '4137eab8 Flash Player Settings (server)' ~ abortBrokenDispatchCycle - notify=false
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+W/InputManagerService(  235): Window already focused, ignoring focus gain of: com.android.internal.view.IInputMethodClient$Stub$Proxy@4167eb10
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+D/OpenGLRenderer( 2263): Flushing caches (mode 0)
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+V/ActivityManager(  235): Activity idle: Token{416c6ad8 ActivityRecord{41325440 com.android.launcher/com.android.launcher2.Launcher}}
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=ActivityManager-Launch total_time=286ms
+V/ActivityManager(  235): Stopping ActivityRecord{41691388 com.adobe.flashplayer/.SettingsManager}: nowVisible=false waitingVisible=true finishing=true
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xc7ee78
+I/InputDispatcher(  235): setInputWindows
+V/ActivityManager(  235): Activity idle: null
+V/ActivityManager(  235): Stopping ActivityRecord{41691388 com.adobe.flashplayer/.SettingsManager}: nowVisible=true waitingVisible=false finishing=true
+V/ActivityManager(  235): Ready to stop: ActivityRecord{41691388 com.adobe.flashplayer/.SettingsManager}
+I/ActivityManager(  235): No longer want com.android.providers.calendar (pid 1220): hidden #16
+D/OpenGLRenderer( 2263): Flushing caches (mode 1)
+D/IPCThreadState(  235): [DN #5] BR_DEAD_BINDER cookie 0xbe1910
+V/ActivityManager(  235): Death received in com.android.server.am.ActivityManagerService$AppDeathRecipient@4147b028 for thread android.os.BinderProxy@418a0180
+V/ActivityManager(  235): Dying app: ProcessRecord{4160b7d8 1220:com.android.providers.calendar/10007}, pid: 1220, thread: android.os.BinderProxy@418a0180
+V/ActivityManager(  235): Removing app ProcessRecord{4160b7d8 0:com.android.providers.calendar/10007} from list [ActivityRecord{4137e8c8 com.android.systemui/.usb.UsbStorageActivity}, ActivityRecord{4176bdc8 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity}, ActivityRecord{4134d8c0 com.android.settings/.Settings}, ActivityRecord{415bdb38 com.android.camera/.Camera}, ActivityRecord{41325440 com.android.launcher/com.android.launcher2.Launcher}] with 5 entries
+V/ActivityManager(  235): Record #4 ActivityRecord{41325440 com.android.launcher/com.android.launcher2.Launcher}: app=ProcessRecord{4149d188 1064:com.android.launcher/10030}
+V/ActivityManager(  235): Record #3 ActivityRecord{415bdb38 com.android.camera/.Camera}: app=ProcessRecord{41624e10 2093:com.android.camera/10008}
+V/ActivityManager(  235): Record #2 ActivityRecord{4134d8c0 com.android.settings/.Settings}: app=ProcessRecord{41533e30 564:com.android.settings/1000}
+V/ActivityManager(  235): Record #1 ActivityRecord{4176bdc8 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity}: app=ProcessRecord{41328f60 1559:com.google.android.music:ui/10043}
+V/ActivityManager(  235): Record #0 ActivityRecord{4137e8c8 com.android.systemui/.usb.UsbStorageActivity}: app=ProcessRecord{41418518 401:com.android.systemui/1000}
+V/ActivityManager(  235): Removing app ProcessRecord{4160b7d8 0:com.android.providers.calendar/10007} from list [] with 0 entries
+V/ActivityManager(  235): Removing app ProcessRecord{4160b7d8 0:com.android.providers.calendar/10007} from list [] with 0 entries
+V/ActivityManager(  235): Removing app ProcessRecord{4160b7d8 0:com.android.providers.calendar/10007} from list [] with 0 entries
+V/ActivityManager(  235): Removing app ProcessRecord{4160b7d8 0:com.android.providers.calendar/10007} from list [] with 0 entries
+V/ActivityManager(  235): Removing this entry?!
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xbe1910
+I/InputDispatcher(  235): channel '414253a8 com.adobe.flashplayer/com.adobe.flashplayer.SettingsManager (server)' ~ abortBrokenDispatchCycle - notify=false
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xde4638
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+V/ActivityManager(  235): Broadcast sticky: Intent { act=android.intent.action.BATTERY_CHANGED flg=0x60000010 (has extras) } ordered=false
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.BATTERY_CHANGED
+D/KeyguardUpdateMonitor(  235): ACTION_BATTERY_CHANGED, pluggedInStatus=2, batteryLevel=59
+D/UsbDeviceManager(  235): onReceive - ACTION_BATTERY_CHANGED - plugType: 2, mSettingUsbCharging: false, mConnected: true
+D/KeyguardUpdateMonitor(  235): handleBatteryUpdate
+D/PowerUI (  401): Intent start() ret = false mHideLowBDialog= true
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mStateReceiver.onReceive(android.intent.action.BATTERY_CHANGED)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mHandler.handleMessage(9)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] updateBatteryState
+D/PowerManagerService(  235): user activity timeout timed out nextState=3
+D/PowerManagerService(  235): setPowerState: mPowerState=0x7 newState=0x3 noChangeLights=false reason=3
+D/PowerManagerService(  235): setPowerState: mPowerState=7 newState=3 noChangeLights=false
+D/PowerManagerService(  235):   oldKeyboardBright=false newKeyboardBright=false
+D/PowerManagerService(  235):   oldScreenBright=true newScreenBright=true
+D/PowerManagerService(  235):   oldButtonBright=true newButtonBright=false
+D/PowerManagerService(  235):   oldScreenOn=true newScreenOn=true
+D/PowerManagerService(  235):   oldBatteryLow=false newBatteryLow=false
+D/PowerManagerService(  235): offMask=0x4 dimMask=0x0 onMask=0x0 difference=0x4 realDifference=0x4 forceState=0x0
+I/PowerManagerService(  235): Setting brightess off: 4
+D/PowerManagerService(  235): setTimeoutLocked now=511737 timeoutOverride=-1 nextState=1 when=558737
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Down:520446
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 0,x = 575.8935,y = 459.51218
+D/Launcher( 1064): Launcher.DragLayer, handleTouchDown: x = 575,y = 459,intercept = true,mXDown = 0,mYDown = 0
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 0,mDragging = false,dragLayerX = 575,dragLayerY = 459
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=575.8935, y[0]=391.51218, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=520446, downTime=520446, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=575.8935, y[0]=391.51218, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=520446, downTime=520446, deviceId=1, source=0x1002 },action = 0,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=575.8935, y[0]=391.51218, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=520446, downTime=520446, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, onInterceptTouchEvent touch down: finishedScrolling = true,mScrollX = 0,xDist = 0,mTouchState = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouch: v = com.android.launcher2.PagedViewIcon@417ec338, event = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=45.893494, y[0]=38.512177, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=520446, downTime=520446, deviceId=1, source=0x1002 },this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/PowerManagerService(  235): userActivity mLastEventTime=505730 time=520446 mUserActivityAllowed=true mUserState=0x3 mWakeLockState=0x0 mProximitySensorActive=false mProximitySensorEnabed=false timeoutOverride=-1 force=false
+D/PowerManagerService(  235): reactivateScreenLocksLocked mProxIgnoredBecauseScreenTurnedOff=false
+D/PowerManagerService(  235): setPowerState: mPowerState=0x3 newState=0x3 noChangeLights=false reason=2
+D/PowerManagerService(  235): setTimeoutLocked now=520446 timeoutOverride=-1 nextState=3 when=526446
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 3.7ms since event, 3.3ms since dispatch, handled=true
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Up:520505
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 1,x = 575.8935,y = 459.51218
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 1,mDragging = false,dragLayerX = 575,dragLayerY = 459
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_UP, id[0]=0, x[0]=575.8935, y[0]=391.51218, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=520505, downTime=520446, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_UP, id[0]=0, x[0]=575.8935, y[0]=391.51218, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=520505, downTime=520446, deviceId=1, source=0x1002 },action = 1,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_UP, id[0]=0, x[0]=575.8935, y[0]=391.51218, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=520505, downTime=520446, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedView, onInterceptTouchEvent ACTION_UP: mTouchState = 0,mScrollX = 0,child width = 1024,this = com.android.launcher2.AppsCustomizePagedView@415bba18
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouch: v = com.android.launcher2.PagedViewIcon@417ec338, event = MotionEvent { action=ACTION_UP, id[0]=0, x[0]=45.893494, y[0]=38.512177, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=520505, downTime=520446, deviceId=1, source=0x1002 },this = com.android.launcher2.AppsCustomizePagedView@415bba18
+I/InputDispatcher(  235): channel '41382638 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 2.5ms since event, 2.3ms since dispatch, handled=true
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, onClick: v = com.android.launcher2.PagedViewIcon@417ec338, v.getTag() = ApplicationInfo(title=Places)
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:46, duration:14.821000, fps:3.103508
+D/Launcher( 1064): Launcher, startActivitySafely: intent = Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.google.android.apps.maps/com.google.android.maps.PlacesActivity } tag = ApplicationInfo(title=Places)
+I/ActivityManager(  235): START {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.google.android.apps.maps/com.google.android.maps.PlacesActivity} from pid 1064
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=ActivityManager-Launch
+I/InputDispatcher(  235): setInputWindows
+D/Launcher( 1064): Launcher, (Launcher)onPause.
+D/PowerManagerService(  235): setKeyboardVisibility: false
+V/ActivityManager(  235): Launching: ActivityRecord{4132b698 com.google.android.apps.maps/com.google.android.maps.PlacesActivity}
+V/WindowManager(  235): Changing focus from Window{41382638 com.android.launcher/com.android.launcher2.Launcher paused=true} to null
+I/InputDispatcher(  235): setInputWindows
+I/WindowManager(  235): Losing focus: Window{41382638 com.android.launcher/com.android.launcher2.Launcher paused=true}
+I/InputDispatcher(  235): setInputWindows
+I/ActivityManager(  235): START {act=android.intent.action.MAIN dat=places://places flg=0x800000 cmp=com.google.android.apps.maps/com.google.android.maps.MapsActivity} from pid 1327
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=ActivityManager-Launch
+I/InputDispatcher(  235): setInputWindows
+V/ActivityManager(  235): Enqueueing pending finish: ActivityRecord{4132b698 com.google.android.apps.maps/com.google.android.maps.PlacesActivity}
+D/PowerManagerService(  235): setKeyboardVisibility: false
+V/ActivityManager(  235): Launching: ActivityRecord{41367368 com.google.android.apps.maps/com.google.android.maps.MapsActivity}
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+D/Maps    ( 1327): Build: 6000300
+V/Provider/Setting( 1327): invalidate [secure]: current 19 != cached 17
+D/Settings/Provide(  235): lookupValue, table secure cache.containsKey logging_id2
+D/Settings/Provide(  235): lookupValue, table secure cache.fullyMatchesDisk() logging_id2
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+D/IPCThreadState(  549): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x892e38
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xbe2578
+D/OpenGLRenderer( 1064): Flushing caches (mode 1)
+D/Launcher( 1064): (Launcher)onTrimMemory level = 20
+D/OpenGLRenderer( 1064): Flushing caches (mode 0)
+D/ConnectivityService(  235): getActiveNetworkInfo:null
+D/IPCThreadState(  549): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x806ec0
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf247d8
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+D/dalvikvm( 1327): GC_CONCURRENT freed 806K, 11% free 7768K/8647K, paused 2ms+2ms
+V/WindowManager(  235): Changing focus from null to Window{417cce38 com.google.android.apps.maps/com.google.android.maps.MapsActivity paused=false}
+I/InputDispatcher(  235): setInputWindows
+I/WindowManager(  235): Gaining focus: Window{417cce38 com.google.android.apps.maps/com.google.android.maps.MapsActivity paused=false}
+V/NFC     ( 1327): this device does not have NFC support
+V/Provider/Setting( 1327): invalidate [system]: current 26 != cached 5
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey time_12_24
+D/Settings/Provide(  235): lookupValue, table system cache.fullyMatchesDisk() time_12_24
+D/IPCThreadState(  549): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8b74e0
+D/IPCThreadState(  549): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8b7520
+I/InputDispatcher(  235): setInputWindows
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+D/IPCThreadState( 1327): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x8cd0d8
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+D/libc-netbsd(   93): res_queryN name = mobilemaps.clients.google.com, class = 1, type = 28
+D/libc-netbsd(   93): res_queryN name = mobilemaps.clients.google.com, class = 1, type = 1
+D/libc-netbsd(   93): res_queryN name = mobilemaps.clients.google.com., class = 1, type = 28
+D/libc-netbsd(   93): res_queryN name = mobilemaps.clients.google.com., class = 1, type = 1
+D/libc-netbsd(   93): getaddrinfo: mobilemaps.clients.google.com  return error = 0x7 >>
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:8, duration:1.026000, fps:7.789884
+D/libc-netbsd( 1327): res_queryN name = mobilemaps.clients.google.com, class = 1, type = 28
+D/libc-netbsd( 1327): res_queryN name = mobilemaps.clients.google.com, class = 1, type = 1
+D/libc-netbsd( 1327): res_queryN name = mobilemaps.clients.google.com., class = 1, type = 28
+D/libc-netbsd( 1327): res_queryN name = mobilemaps.clients.google.com., class = 1, type = 1
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x7 >>
+D/libEGL  ( 1327): loaded /system/lib/egl/libGLES_android.so
+D/libEGL  ( 1327): loaded /vendor/lib/egl/libEGL_mtk.so
+D/libEGL  ( 1327): loaded /vendor/lib/egl/libGLESv1_CM_mtk.so
+D/libEGL  ( 1327): loaded /vendor/lib/egl/libGLESv2_mtk.so
+D/OpenGLRenderer( 1327): Enabling debug mode 0
+D/IPCThreadState( 1327): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x847378
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/ActivityManager(  235): [AppLaunch] Displayed com.google.android.apps.maps/com.google.android.maps.MapsActivity: +1s193ms (total +1s225ms)
+D/ActivityManager(  235): AP_PROF:AppLaunch_LaunchTime:com.google.android.apps.maps/com.google.android.maps.MapsActivity:1193:521911
+V/ActivityManager(  235): Stopping ActivityRecord{41325440 com.android.launcher/com.android.launcher2.Launcher}: nowVisible=true waitingVisible=true finishing=false
+I/InputDispatcher(  235): channel '41795f80 Starting com.google.android.apps.maps (server)' ~ abortBrokenDispatchCycle - notify=false
+I/InputDispatcher(  235): setInputWindows
+V/ActivityManager(  235): Activity idle: Token{41351eb0 ActivityRecord{41367368 com.google.android.apps.maps/com.google.android.maps.MapsActivity}}
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=ActivityManager-Launch total_time=1243ms
+V/ActivityManager(  235): Stopping ActivityRecord{41325440 com.android.launcher/com.android.launcher2.Launcher}: nowVisible=true waitingVisible=false finishing=false
+V/ActivityManager(  235): Ready to stop: ActivityRecord{41325440 com.android.launcher/com.android.launcher2.Launcher}
+D/Launcher( 1064): Launcher, (Launcher)onSaveInstanceState outState = Bundle[{launcher.state=1, apps_customize_currentIndex=12, apps_customize_currentTab=APPS, android:viewHierarchyState=Bundle[{android:focusedViewId=2131099683, android:views=android.util.SparseArray@41572f60}], launcher.current_screen=2}]
+D/Launcher( 1064): Launcher, (Launcher)onStop.
+I/InputDispatcher(  235): setInputWindows
+V/ActivityManager(  235): Activity stopped: token=Token{416c6ad8 ActivityRecord{41325440 com.android.launcher/com.android.launcher2.Launcher}}
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:28, duration:1.026000, fps:27.270222
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:30, duration:1.020000, fps:29.400990
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5072
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/audio; dumpsys media.audio_flinger; dumpsys media.audio_policy
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5064
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:30, duration:1.016000, fps:29.526480
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:30, duration:1.011000, fps:29.651823
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4956
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/audio
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4700
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/sysram
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4692
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/sysram_flag
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4700
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/clkmgr/detail
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4692
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/clkmgr/dump
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4684
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/version
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4708
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/nodes
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4700
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/queue
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4692
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/gpt_stat
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4684
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4700
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4692
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/stat
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4684
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/timer_list
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4700
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/wakelocks
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4668
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/driver/rtc
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4684
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/meminfo
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4676
+D/PowerManagerService(  235): user activity timeout timed out nextState=3
+D/PowerManagerService(  235): setPowerState: mPowerState=0x3 newState=0x3 noChangeLights=false reason=3
+D/PowerManagerService(  235): setTimeoutLocked now=526450 timeoutOverride=-1 nextState=1 when=573450
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:for f in /sys/class/power_supply/*/uevent /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_frequencies /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor /sys/devices/system/cpu/cpu0/cpufreq/stats/time_in_state /sys/devices/system/cpu/cpu0/cpuidle/state*/name /sys/devices/system/cpu/cpu0/cpuidle/state*/time /sys/devices/system/cpu/cpu0/cpuidle/state*/usage /sys/class/thermal/thermal_zone*/temp /sys/class/regulator/*/microvolts /sys/class/regulator/*/name /sys/class/backlight/*/actual_brightness; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4668
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:ls -l /sys/kernel/debug; for f in /sys/kernel/debug/clk/clk_summary /sys/kernel/debug/regulator/regulator_summary /sys/kernel/debug/wakeup_sources /sys/kernel/debug/gpio; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4684
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:dumpsys SurfaceFlinger; cat /proc/pvr/version /proc/pvr/nodes /proc/pvr/queue
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4676
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/partitions; for f in /sys/block/mmcblk*/device/type /sys/block/mmcblk*/device/name /sys/block/mmcblk*/device/manfid /sys/block/mmcblk*/stat; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4668
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:30, duration:1.018000, fps:29.459574
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:ls -l /dev/stp* /dev/ttyMT* /dev/kd_camera* /dev/mt6575-isp; ls -l /sys/bus/sdio/devices /sys/class/bluetooth; dumpsys media.camera; dumpsys bluetooth
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4684
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+D/BluetoothService(  235): [API] isDiscovering() : 
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+D/BluetoothHeadset(  235): Proxy object connected
+V/BluetoothInputDevice(  235): Bind to Bluetooth HID Service
+V/BluetoothInputDevice(  235): onServiceConnected
+D/BluetoothPan(  235): Start bind to Bluetooth PAN Service, mService: android.bluetooth.IBluetoothPan$Stub$Proxy@419a17e8
+D/BluetoothHeadset(  235): getConnectedDevices()
+D/BluetoothHeadset(  235): getDevicesMatchingStates()
+D/BluetoothInputDevice(  235): getConnectedDevices()
+D/[BT][HID][BluetoothHidService](  497): getCurrentDevices
+D/BluetoothService(  235): [API] listBonds()
+V/[BT][HID][BluetoothHidService](  497): getCurrentDevices:deviceList.size=0
+E/JavaBinder(  235): *** Uncaught remote exception!  (Exceptions are not yet supported across processes.)
+E/JavaBinder(  235): java.lang.UnsupportedOperationException
+E/JavaBinder(  235): 	at java.util.Collections$UnmodifiableCollection.clear(Collections.java:936)
+E/JavaBinder(  235): 	at android.server.BluetoothService.dumpInputDeviceProfile(BluetoothService.java:2007)
+E/JavaBinder(  235): 	at android.server.BluetoothService.dump(BluetoothService.java:1938)
+E/JavaBinder(  235): 	at android.os.Binder.dump(Binder.java:251)
+E/JavaBinder(  235): 	at android.os.Binder.onTransact(Binder.java:223)
+E/JavaBinder(  235): 	at android.bluetooth.IBluetooth$Stub.onTransact(IBluetooth.java:930)
+E/JavaBinder(  235): 	at android.os.Binder.execTransact(Binder.java:338)
+E/JavaBinder(  235): 	at dalvik.system.NativeStart.run(Native Method)
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:dmesg
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4684
+D/libc-netbsd( 1327): getaddrinfo: mobilemaps.clients.google.com  return error = 0x8 >>
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:logcat -d -t 800
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4552

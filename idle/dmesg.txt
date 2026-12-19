@@ -1,0 +1,1151 @@
+[Power/PMIC] [hwPowerOn] 0,NOP,0
+<5>[  153.403956] [Power/PMIC] [hwPowerOn] acquire powerId:6 index:0 mod_name: VUSB_LDO
+<5>[  153.404886] [Power/PMIC] [6] PMU LDO Enable
+<6>[  153.405417] [Power/PMIC] [hwPowerOn] enable 6 by VUSB_LDO 
+<6>[  153.405428] [Power/PMIC] [pmic_ldo_enable] Receive powerId 6, action is 1
+<6>[  153.405440] [Power/PMIC] [dct_pmic_VUSB_enable] 1
+<5>[  153.405586] [Power/PMIC] [hw_charger_type_detection] enable VUSB and UPLL before connect
+<5>[  153.640408] [Power/PMIC] mt_charger_type_detection : step C : Standard USB Host!!
+<6>[  153.642063] [Power/PMIC] [hwPowerDown] 0,VUSB_LDO,1
+<5>[  153.642076] [Power/PMIC] [hwPowerDown] powerId:6 index:0 mod_name: VUSB_LDO
+<5>[  153.642941] [Power/PMIC] [6] PMU LDO Disable
+<6>[  153.643483] [Power/PMIC] [hwPowerDown] disable 6 by VUSB_LDO 
+<6>[  153.643494] [Power/PMIC] [pmic_ldo_enable] Receive powerId 6, action is 0
+<6>[  153.643505] [Power/PMIC] [dct_pmic_VUSB_enable] 0
+<5>[  153.643640] [Power/PMIC] [hw_charger_type_detection] disable VUSB and UPLL before disconnect
+<5>[  153.644679] [Power/PMIC] mt_charger_type_detection : SW workaround for USB
+<5>[  153.645972] [Power/PMIC] [Bank0] Reg[0x33]=0xf
+<5>[  153.646581] [Power/PMIC] [Bank0] Reg[0x34]=0x80
+<5>[  153.647160] [Power/Battery] [BAT_thread] CHR_Type_num = 1
+<0>[  153.647865] [MUSB]mt_usb_connect 298: [MUSB] USB is ready for connect
+<0>[  153.648660] [MUSB]musb_start 620: start, is_host=0 is_active=0
+<4>[  153.649385] musb_platform_enable, 0, 0
+<4>[  153.649903] enable(1), count(1)
+<4>[  153.650281] [MUSB]:access musb_readl function when usb clock is off 0xA4
+<4>[  153.651118] enable(0), count(0)
+<4>[  153.651557] enable(1), count(1)
+<4>[  153.651935] [MUSB]:access musb_writel function when usb clock is off 0xA4
+<4>[  153.652782] enable(0), count(0)
+<6>[  153.653229] [Power/PMIC] [hwPowerOn] 0,NOP,0
+<5>[  153.653240] [Power/PMIC] [hwPowerOn] acquire powerId:6 index:0 mod_name: VUSB_LDO
+<5>[  153.654170] [Power/PMIC] [6] PMU LDO Enable
+<6>[  153.654701] [Power/PMIC] [hwPowerOn] enable 6 by VUSB_LDO 
+<6>[  153.654711] [Power/PMIC] [pmic_ldo_enable] Receive powerId 6, action is 1
+<6>[  153.654722] [Power/PMIC] [dct_pmic_VUSB_enable] 1
+<4>[  153.654866] musb_platform_enable, enable VUSB and UPLL before connect
+<4>[  153.665696] enable(1), count(1)
+<4>[  153.666939] usb recovery success
+<0>[  153.667331] [MUSB]musb_start 670: enabled
+<0>[  153.667870] [MUSB]mt_usb_connect 309: USB connect
+<7>[  153.748371] [1:init] fork err at pid
+<7>[  153.748402] [1:init] fork [1413:init]
+<7>[  153.772284] [1413:init] set proc[1413] name: ->[uuid] 
+<0>[  153.793422] [LED]red:255
+<4>[  153.793732] mt65xx_leds_set_cust: set brightness, name:red, mode:3, level:255
+<0>[  153.794630] [LED]PMIC#4:255
+<6>[  153.794972] [Power/PMIC] [hwBacklightISINKTuning]...........
+<6>[  153.795374] [Power/PMIC] [hwPWMsetting]...........
+<6>[  153.795763] [Power/PMIC] [hwBacklightISINKTurnOn]...........
+<7>[  153.799811] [1413:uuid] exit
+<7>[  153.799957] [1413:uuid] sig 17 to [1:init]
+<5>[  153.974404] [Power/Battery] [BATTERY] BAT_SetUSBState Success! Set 0
+<5>[  153.975212] [Power/Battery] [BATTERY] BAT_SetUSBState Success! Set 1
+<4>[  153.976003] ep in list 1
+<4>[  153.976321] ep out list 1
+<4>[  153.976644] ep in list 2
+<4>[  153.976958] ep out list 2
+<4>[  153.977284] [MUSB]ep0 fifo flush!
+<6>[  153.977724] [Power/Battery] [FGADC] FGADC_Reset_SW_Parameter : Start 
+<6>[  153.978928] [Power/Battery] #
+<6>[  153.978936] [Power/Battery] [FGADC] FGADC_Reset_SW_Parameter : Done 
+<6>[  153.978946] [Power/Battery] [FGADC] Update DOD0(41) by 41 
+<5>[  154.019628] [Power/Battery] [FGADC] 0,5007,0,0,3864,61,59,59,3418,3418,117,0,0,1000,0,3863,1000,41,41,4909,102,102
+<4>[  154.020922] 
+<4>[  154.020925]  cyz gFG_Is_Charging=0,gFG_current=5007,gFG_SW_CoulombCounter=0,gFG_columb=0,gFG_voltage=3864
+<4>[  154.022298] gFG_capacity_by_v=61,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  154.023771] cyzb: BMT_status.bat_charging_state=1
+<5>[  154.039049] [Power/PMIC] [mt_charger_type_detection] Got data !!, 1, 1
+<7>[  154.039866] [USB20] android_work: is_hwconnected=1 
+<6>[  154.039933] android_work: sent uevent USB_STATE=CONNECTED
+<5>[  154.044307] [Power/Battery] [BATTERY] BAT_SetUSBState Success! Set 1
+<4>[  154.045111] ep in list 1
+<4>[  154.045421] ep out list 1
+<4>[  154.045745] ep in list 2
+<4>[  154.046059] ep out list 2
+<4>[  154.046385] [MUSB]ep0 fifo flush!
+<6>[  154.127340] android_usb gadget: high speed config #1: android
+<7>[  154.127358] [42:bat_thread_kthr] sig 10 to [58:file-storage]
+<0>[  154.127386] [MUSB]musb_gadget_enable 1384: mt_usb periph: enabled ep3in-bulk for bulk IN, dma, maxpacket 512
+<0>[  154.128610] [MUSB]musb_gadget_enable 1384: mt_usb periph: enabled ep3out-bulk for bulk OUT, dma, maxpacket 512
+<5>[  154.129867] [Power/Battery] [BATTERY] BAT_SetUSBState Success! Set 2
+<0>[  154.130749] [MUSB]musb_gadget_enable 1384: mt_usb periph: enabled ep2in-bulk for bulk IN, dma, maxpacket 512
+<0>[  154.131972] [MUSB]musb_gadget_enable 1384: mt_usb periph: enabled ep2out-bulk for bulk OUT, dma, maxpacket 512
+<5>[  154.133336] [Power/PMIC] [mt_charger_type_detection] Got data !!, 1, 1
+<7>[  154.134171] [USB20] android_work: is_hwconnected=1 
+<6>[  154.134241] android_work: sent uevent USB_STATE=CONFIGURED
+<6>[  154.157005] [Power/Battery] [FGADC] FGADC_Reset_SW_Parameter : Start 
+<6>[  154.168403] [Power/Battery] #
+<6>[  154.168416] [Power/Battery] [FGADC] FGADC_Reset_SW_Parameter : Done 
+<6>[  154.168427] [Power/Battery] [FGADC] Update DOD0(41) by 41 
+<5>[  154.210003] [Power/Battery] [FGADC] 0,2342,0,0,3864,61,59,59,3418,3418,55,0,0,1000,0,3864,1000,41,41,2297,102,102
+<4>[  154.211296] 
+<4>[  154.211299]  cyz gFG_Is_Charging=0,gFG_current=2342,gFG_SW_CoulombCounter=0,gFG_columb=0,gFG_voltage=3864
+<4>[  154.212668] gFG_capacity_by_v=61,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  154.214143] cyzb: BMT_status.bat_charging_state=1
+<7>[  154.669478] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 10142000 > 8ms
+<7>[  154.669513] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.685987] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 10260693 > 8ms
+<7>[  154.686024] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.702779] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9370384 > 8ms
+<7>[  154.702814] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.719480] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9735769 > 8ms
+<7>[  154.719514] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.736214] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9779846 > 8ms
+<7>[  154.736248] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.753004] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9834539 > 8ms
+<7>[  154.753040] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.769731] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9753153 > 8ms
+<7>[  154.769765] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.786496] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9825385 > 8ms
+<7>[  154.786531] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.803267] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9762692 > 8ms
+<7>[  154.803302] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.820019] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9654077 > 8ms
+<7>[  154.820053] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.836781] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9812308 > 8ms
+<7>[  154.836815] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.853546] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9806154 > 8ms
+<7>[  154.853580] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.870332] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9834462 > 8ms
+<7>[  154.870366] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.887072] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9766538 > 8ms
+<7>[  154.887107] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.903828] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9801538 > 8ms
+<7>[  154.903863] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.920583] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9805923 > 8ms
+<7>[  154.920618] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.937350] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9813923 > 8ms
+<7>[  154.937384] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.954107] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9824615 > 8ms
+<7>[  154.954142] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.970847] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9910154 > 8ms
+<7>[  154.970886] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  154.987595] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 10648077 > 8ms
+<7>[  154.987623] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  157.695928] WQ_WARN: cpu:0, proc:kworker/0:2, dur: 18112385 > 8ms
+<7>[  157.695949] work: tpd_esd_check_func+0x0/0x18c
+<7>[  158.805484] [1:init] fork err at pid
+<7>[  158.805513] [1:init] fork [1414:init]
+<7>[  158.806348] [1414:init] set proc[1414] name: ->[uuid] 
+<7>[  158.808542] [1414:uuid] exit
+<7>[  158.808675] [1414:uuid] sig 17 to [1:init]
+<7>[  159.647522] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9261769 > 8ms
+<7>[  159.647557] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.664115] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9671692 > 8ms
+<7>[  159.664150] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.680854] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9632077 > 8ms
+<7>[  159.680889] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.697618] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9764462 > 8ms
+<7>[  159.697652] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.714386] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9810307 > 8ms
+<7>[  159.714420] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.731176] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9844077 > 8ms
+<7>[  159.731210] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.747927] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9723462 > 8ms
+<7>[  159.747962] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.764711] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9826769 > 8ms
+<7>[  159.764746] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.781415] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9732461 > 8ms
+<7>[  159.781449] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.798193] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9685615 > 8ms
+<7>[  159.798227] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.814948] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9785846 > 8ms
+<7>[  159.814981] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.831708] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9835693 > 8ms
+<7>[  159.831744] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.848464] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9783385 > 8ms
+<7>[  159.848500] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.865230] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9561846 > 8ms
+<7>[  159.865263] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.881997] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9809615 > 8ms
+<7>[  159.882031] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.898765] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9832923 > 8ms
+<7>[  159.898799] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.915516] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9826923 > 8ms
+<7>[  159.915551] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.932249] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9928615 > 8ms
+<7>[  159.932286] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  159.949005] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 10651846 > 8ms
+<7>[  159.949032] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<5>[  160.238652] [Power/Battery] [FGADC] 0,128,0,0,3864,61,59,59,3418,3418,3,0,0,1000,0,3864,1000,41,41,126,102,102
+<4>[  160.239904] 
+<4>[  160.239907]  cyz gFG_Is_Charging=0,gFG_current=128,gFG_SW_CoulombCounter=0,gFG_columb=0,gFG_voltage=3864
+<4>[  160.241269] gFG_capacity_by_v=61,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  160.242743] cyzb: BMT_status.bat_charging_state=1
+<7>[  162.714892] WQ_WARN: cpu:0, proc:kworker/0:2, dur: 17072077 > 8ms
+<7>[  162.714915] work: tpd_esd_check_func+0x0/0x18c
+<7>[  163.814185] [1:init] fork err at pid
+<7>[  163.814214] [1:init] fork [1415:init]
+<7>[  163.815070] [1415:init] set proc[1415] name: ->[uuid] 
+<7>[  163.817098] [1415:uuid] exit
+<7>[  163.817245] [1415:uuid] sig 17 to [1:init]
+<7>[  164.642423] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9272385 > 8ms
+<7>[  164.642458] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.659042] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9253230 > 8ms
+<7>[  164.659077] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.675805] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9786693 > 8ms
+<7>[  164.675839] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.692547] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9775692 > 8ms
+<7>[  164.692581] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.709335] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9858308 > 8ms
+<7>[  164.709370] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.726072] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9767846 > 8ms
+<7>[  164.726106] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.742830] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9811076 > 8ms
+<7>[  164.742865] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.759600] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9788769 > 8ms
+<7>[  164.759634] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.776355] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9792154 > 8ms
+<7>[  164.776390] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.793114] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9811153 > 8ms
+<7>[  164.793149] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.809878] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9814923 > 8ms
+<7>[  164.809913] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.826634] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9807692 > 8ms
+<7>[  164.826669] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.843391] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9661538 > 8ms
+<7>[  164.843425] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.860169] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9802615 > 8ms
+<7>[  164.860202] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.876927] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9763846 > 8ms
+<7>[  164.876961] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.893718] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9856230 > 8ms
+<7>[  164.893753] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.910453] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9766769 > 8ms
+<7>[  164.910487] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.927175] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9905539 > 8ms
+<7>[  164.927214] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  164.943923] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 10666000 > 8ms
+<7>[  164.943952] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<4>[  167.197829] 2010-01-01 00:02:50.570226 UTC; android time 2010-01-01 00:02:50.570226
+<7>[  167.734807] WQ_WARN: cpu:0, proc:kworker/0:2, dur: 16989077 > 8ms
+<7>[  167.734830] work: tpd_esd_check_func+0x0/0x18c
+<5>[  168.219141] [Power/Alarm] alarm_timer_triggered type 3 at 168.191011398 (1)
+<5>[  168.220622] [Power/Alarm] alarm 3 set 176.600000000
+<7>[  168.225138] [154:netd] fork err at pid
+<7>[  168.225166] [154:netd] fork [1416:netd]
+<5>[  168.226135] [Power/Alarm] alarm wait (0x0)
+<7>[  168.232266] [1416:netd] exit
+<7>[  168.822763] [1:init] fork err at pid
+<7>[  168.822792] [1:init] fork [1417:init]
+<7>[  168.823631] [1417:init] set proc[1417] name: ->[uuid] 
+<7>[  168.825688] [1417:uuid] exit
+<7>[  168.825839] [1417:uuid] sig 17 to [1:init]
+<7>[  169.318730] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 13543384 > 8ms
+<7>[  169.318766] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.335524] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9864847 > 8ms
+<7>[  169.335560] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.352242] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9770307 > 8ms
+<7>[  169.352277] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.369018] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9823461 > 8ms
+<7>[  169.369052] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.385762] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9796077 > 8ms
+<7>[  169.385797] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.402539] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9684462 > 8ms
+<7>[  169.402575] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.419299] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9801923 > 8ms
+<7>[  169.419333] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.436047] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9809461 > 8ms
+<7>[  169.436081] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.452840] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9852923 > 8ms
+<7>[  169.452874] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.469588] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9773231 > 8ms
+<7>[  169.469623] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.486330] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9793153 > 8ms
+<7>[  169.486364] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.503111] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9784385 > 8ms
+<7>[  169.503146] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.519866] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9490154 > 8ms
+<7>[  169.519901] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.536617] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9791923 > 8ms
+<7>[  169.536652] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.553391] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9818693 > 8ms
+<7>[  169.553426] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.570171] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9808769 > 8ms
+<7>[  169.570204] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.586900] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9777000 > 8ms
+<7>[  169.586935] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.603677] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9805923 > 8ms
+<7>[  169.603711] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.612261] [401:ndroid.systemui] fork err at pid
+<7>[  169.612289] [401:ndroid.systemui] fork [1418:ndroid.systemui]
+<7>[  169.620430] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9784000 > 8ms
+<7>[  169.620462] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.637351] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9857538 > 8ms
+<7>[  169.637386] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.644925] [1418:ndroid.systemui] exit
+<7>[  169.653921] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 9245462 > 8ms
+<7>[  169.653960] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  169.670682] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 10557000 > 8ms
+<7>[  169.670721] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<5>[  170.241112] [Power/Battery] [FGADC] 0,594,0,0,3864,61,59,59,3418,3418,13,0,0,1000,0,3864,1000,41,41,583,102,102
+<4>[  170.242375] 
+<4>[  170.242378]  cyz gFG_Is_Charging=0,gFG_current=594,gFG_SW_CoulombCounter=0,gFG_columb=0,gFG_voltage=3864
+<4>[  170.243740] gFG_capacity_by_v=61,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  170.245213] cyzb: BMT_status.bat_charging_state=1
+<7>[  172.755957] WQ_WARN: cpu:0, proc:kworker/0:2, dur: 18141461 > 8ms
+<7>[  172.755979] work: tpd_esd_check_func+0x0/0x18c
+<7>[  172.885549] [1387:adbd] fork err at pid
+<7>[  172.885575] [1387:adbd] fork [1419:adbd]
+<7>[  172.885977] [1419:adbd] exit
+<7>[  173.828031] [1:init] fork err at pid
+<7>[  173.828059] [1:init] fork [1420:init]
+<7>[  173.828983] [1420:init] set proc[1420] name: ->[uuid] 
+<7>[  173.831526] [1420:uuid] exit
+<7>[  173.831676] [1420:uuid] sig 17 to [1:init]
+<5>[  176.628139] [Power/Alarm] alarm_timer_triggered type 3 at 176.600011090 (1)
+<5>[  176.629781] [Power/Alarm] alarm 3 set 228.202000000
+<5>[  176.641610] [Power/Alarm] alarm wait (0x0)
+<7>[  177.774797] WQ_WARN: cpu:0, proc:kworker/0:2, dur: 16986462 > 8ms
+<7>[  177.774819] work: tpd_esd_check_func+0x0/0x18c
+<7>[  178.837197] [1:init] fork err at pid
+<7>[  178.837228] [1:init] fork [1421:init]
+<7>[  178.838114] [1421:init] set proc[1421] name: ->[uuid] 
+<7>[  178.840131] [1421:uuid] exit
+<7>[  178.840266] [1421:uuid] sig 17 to [1:init]
+<5>[  180.243318] [Power/Battery] [FGADC] 1,15,0,0,3864,61,59,59,3418,3418,0,0,0,1000,0,3864,1000,41,41,15,102,102
+<4>[  180.244549] 
+<4>[  180.244551]  cyz gFG_Is_Charging=1,gFG_current=15,gFG_SW_CoulombCounter=0,gFG_columb=0,gFG_voltage=3864
+<4>[  180.245903] gFG_capacity_by_v=61,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  180.247376] cyzb: BMT_status.bat_charging_state=1
+<7>[  182.794829] WQ_WARN: cpu:0, proc:kworker/0:2, dur: 17010846 > 8ms
+<7>[  182.794850] work: tpd_esd_check_func+0x0/0x18c
+<7>[  183.845773] [1:init] fork err at pid
+<7>[  183.845802] [1:init] fork [1422:init]
+<7>[  183.846650] [1422:init] set proc[1422] name: ->[uuid] 
+<7>[  183.849357] [1422:uuid] exit
+<7>[  183.849499] [1422:uuid] sig 17 to [1:init]
+<4>[  187.207837] 2010-01-01 00:03:10.580234 UTC; android time 2010-01-01 00:03:10.580234
+<7>[  187.815988] WQ_WARN: cpu:0, proc:kworker/0:2, dur: 18170154 > 8ms
+<7>[  187.816011] work: tpd_esd_check_func+0x0/0x18c
+<7>[  188.855010] [1:init] fork err at pid
+<7>[  188.855038] [1:init] fork [1423:init]
+<7>[  188.855877] [1423:init] set proc[1423] name: ->[uuid] 
+<7>[  188.858010] [1423:uuid] exit
+<7>[  188.858144] [1423:uuid] sig 17 to [1:init]
+<5>[  190.245161] [Power/Battery] [FGADC] 0,26,0,0,3864,61,59,59,3418,3418,10,0,0,1000,0,3864,1000,41,41,26,102,102
+<4>[  190.246403] 
+<4>[  190.246406]  cyz gFG_Is_Charging=0,gFG_current=26,gFG_SW_CoulombCounter=0,gFG_columb=0,gFG_voltage=3864
+<4>[  190.247761] gFG_capacity_by_v=61,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  190.249259] cyzb: BMT_status.bat_charging_state=1
+<7>[  192.834870] WQ_WARN: cpu:0, proc:kworker/0:2, dur: 17057615 > 8ms
+<7>[  192.834893] work: tpd_esd_check_func+0x0/0x18c
+<7>[  193.863657] [1:init] fork err at pid
+<7>[  193.863688] [1:init] fork [1424:init]
+<7>[  193.864532] [1424:init] set proc[1424] name: ->[uuid] 
+<7>[  193.866576] [1424:uuid] exit
+<7>[  193.866725] [1424:uuid] sig 17 to [1:init]
+<7>[  197.856323] WQ_WARN: cpu:0, proc:kworker/0:2, dur: 18500770 > 8ms
+<7>[  197.856345] work: tpd_esd_check_func+0x0/0x18c
+<7>[  198.872259] [1:init] fork err at pid
+<7>[  198.872287] [1:init] fork [1425:init]
+<7>[  198.873138] [1425:init] set proc[1425] name: ->[uuid] 
+<7>[  198.875179] [1425:uuid] exit
+<7>[  198.875332] [1425:uuid] sig 17 to [1:init]
+<5>[  200.246518] [Power/Battery] [FGADC] 0,30,0,0,3863,60,59,59,3418,3418,1,0,0,1000,0,3864,1000,41,41,30,102,102
+<4>[  200.247749] 
+<4>[  200.247752]  cyz gFG_Is_Charging=0,gFG_current=30,gFG_SW_CoulombCounter=0,gFG_columb=0,gFG_voltage=3863
+<4>[  200.249158] gFG_capacity_by_v=60,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  200.250649] cyzb: BMT_status.bat_charging_state=1
+<7>[  202.875927] WQ_WARN: cpu:0, proc:kworker/0:2, dur: 18110154 > 8ms
+<7>[  202.875950] work: tpd_esd_check_func+0x0/0x18c
+<7>[  203.880849] [1:init] fork err at pid
+<7>[  203.880876] [1:init] fork [1426:init]
+<7>[  203.881719] [1426:init] set proc[1426] name: ->[uuid] 
+<7>[  203.883791] [1426:uuid] exit
+<7>[  203.883943] [1426:uuid] sig 17 to [1:init]
+<0>[  206.806153] [LED]Set Backlight directly 20 at time 4294957974
+<4>[  206.806867] mt65xx_leds_set_cust: set brightness, name:lcd-backlight, mode:1, level:20
+<0>[  206.807940] [LED]backlight_set_pwm: src duty is 5
+<0>[  206.808521] [LED]backlight_set_pwm:duty is 2
+<0>[  206.809047] [LED]backlight_set_pwm:clk_src/div/high/low is 2011
+<4>[  207.217817] 2010-01-01 00:03:30.590216 UTC; android time 2010-01-01 00:03:30.590216
+<7>[  207.894848] WQ_WARN: cpu:0, proc:kworker/0:2, dur: 17025615 > 8ms
+<7>[  207.894870] work: tpd_esd_check_func+0x0/0x18c
+<7>[  208.889463] [1:init] fork err at pid
+<7>[  208.889491] [1:init] fork [1427:init]
+<7>[  208.890322] [1427:init] set proc[1427] name: ->[uuid] 
+<7>[  208.892367] [1427:uuid] exit
+<7>[  208.892518] [1427:uuid] sig 17 to [1:init]
+<5>[  210.248381] [Power/Battery] [FGADC] 1,760,0,0,3863,60,59,59,3418,3418,-17,0,0,1000,0,3863,1000,41,41,746,102,102
+<4>[  210.249980] 
+<4>[  210.249983]  cyz gFG_Is_Charging=1,gFG_current=760,gFG_SW_CoulombCounter=0,gFG_columb=0,gFG_voltage=3863
+<4>[  210.251342] gFG_capacity_by_v=60,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  210.252816] cyzb: BMT_status.bat_charging_state=1
+<7>[  212.914827] WQ_WARN: cpu:0, proc:kworker/0:2, dur: 17013077 > 8ms
+<7>[  212.914850] work: tpd_esd_check_func+0x0/0x18c
+<7>[  213.814096] [269:ScreenOffThread] fork err at pid
+<7>[  213.814126] [269:ScreenOffThread] fork [1428:ScreenOffThread]
+<7>[  213.814203] [1428:ScreenOffThread] set proc[1428] name: ->[Thread-135] 
+<0>[  213.814419] [LED]Set Backlight directly 0 at time 4294958675
+<4>[  213.815126] mt65xx_leds_set_cust: set brightness, name:lcd-backlight, mode:1, level:0
+<5>[  213.819729] [Power/Alarm] alarm 2 set 218.790000000
+<4>[  213.820784] [hdmi]hdmi_ioctl,#1165 cmd=MTK_HDMI_POWER_ENABLE, arg=0x00000000
+<4>[  213.821716] [hdmi]hdmi_print_power_state,#346 hdmi state:  STANDBY
+<4>[  213.828046] [hdmi] hdmi_power_off
+<4>[  213.828457] [hdmi]hdmi_print_power_state,#346 hdmi state:  STANDBY
+<4>[  213.839587] [hdmi]hdmi_dpi_power_switch,#806 DPI clock:0
+<4>[  213.840237] [hdmi]hdmi_dpi_power_switch,#808 return in 808
+<7>[  213.841280] [1428:Thread-135] exit
+<4>[  213.845559] <HWMSEN> update_workqueue_polling_rate
+<4>[  213.846147] <HWMSEN> set old fastest sensor delay as workqueue base time=200
+<4>[  213.847027] <HWMSEN> sensor(0), flag(0)
+<4>[  213.847864] <HWMSEN> ioctl delay handle=0,delay =66
+<4>[  213.848469] <HWMSEN> update_workqueue_polling_rate
+<4>[  213.849059] <HWMSEN> set new workqueue base time=66
+<7>[  213.865134] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 8432539 > 8ms
+<7>[  213.865210] work: MISRWrapper+0x0/0x18 [pvrsrvkm]
+<7>[  213.893867] [529:Binder Thread #] fork err at pid
+<7>[  213.893896] [529:Binder Thread #] fork [1429:Binder Thread #]
+<7>[  213.894563] [1429:Binder Thread #] set proc[1429] name: ->[Thread-136] 
+<7>[  213.899456] [1:init] fork err at pid
+<7>[  213.899488] [1:init] fork [1430:init]
+<4>[  213.905773] [vibrator]vibrator_enable: vibrator start: 0 
+<7>[  213.913929] [1429:Thread-136] exit
+<7>[  213.930754] [484:m.android.phone] fork err at pid
+<7>[  213.930784] [484:m.android.phone] fork [1431:m.android.phone]
+<7>[  213.933150] [1430:init] set proc[1430] name: ->[uuid] 
+<7>[  213.935184] [1430:uuid] exit
+<7>[  213.935320] [1430:uuid] sig 17 to [1:init]
+<7>[  213.935649] [1431:m.android.phone] set proc[1431] name: ->[Thread-130] 
+<7>[  213.944543] [484:m.android.phone] fork err at pid
+<7>[  213.944573] [484:m.android.phone] fork [1432:m.android.phone]
+<7>[  213.948909] [1431:Thread-130] exit
+<7>[  213.949004] [1432:m.android.phone] set proc[1432] name: ->[Thread-131] 
+<7>[  213.962750] [1432:Thread-131] exit
+<7>[  216.970057] [1387:adbd] fork err at pid
+<7>[  216.970088] [1387:adbd] fork [1433:adbd]
+<7>[  216.971267] [1433:adbd] set proc[1433] name: ->[sh] 
+<7>[  216.973308] [1433:sh] fork err at pid
+<7>[  216.973339] [1433:sh] fork [1434:sh]
+<7>[  216.974161] [1434:sh] set proc[1434] name: ->[id] 
+<7>[  216.977100] [1434:id] exit
+<7>[  216.977274] [1434:id] sig 17 to [1433:sh]
+<7>[  216.977482] [1433:sh] exit
+<7>[  216.977611] [1433:sh] sig 1 to [1433:sh]
+<7>[  216.977629] [1433:sh] sig 17 to [1387:adbd]
+<7>[  217.000141] [1387:adbd] fork err at pid
+<7>[  217.000172] [1387:adbd] fork [1435:adbd]
+<7>[  217.001315] [1435:adbd] set proc[1435] name: ->[sh] 
+<7>[  217.003977] [1435:sh] fork err at pid
+<7>[  217.004007] [1435:sh] fork [1436:sh]
+<7>[  217.004884] [1436:sh] set proc[1436] name: ->[cat] 
+<7>[  217.014916] [1436:cat] exit
+<7>[  217.015073] [1436:cat] sig 17 to [1435:sh]
+<7>[  217.015595] [1435:sh] fork err at pid
+<7>[  217.015623] [1435:sh] fork [1437:sh]
+<7>[  217.016548] [1437:sh] set proc[1437] name: ->[getprop] 
+<7>[  217.019974] [1437:getprop] exit
+<7>[  217.020130] [1437:getprop] sig 17 to [1435:sh]
+<7>[  217.020541] [1435:sh] fork err at pid
+<7>[  217.020566] [1435:sh] fork [1438:sh]
+<7>[  217.021439] [1438:sh] set proc[1438] name: ->[getprop] 
+<7>[  217.024947] [1438:getprop] exit
+<7>[  217.025106] [1438:getprop] sig 17 to [1435:sh]
+<7>[  217.025529] [1435:sh] fork err at pid
+<7>[  217.025556] [1435:sh] fork [1439:sh]
+<7>[  217.026424] [1439:sh] set proc[1439] name: ->[getprop] 
+<7>[  217.029801] [1439:getprop] exit
+<7>[  217.029957] [1439:getprop] sig 17 to [1435:sh]
+<7>[  217.030175] [1435:sh] exit
+<7>[  217.030294] [1435:sh] sig 1 to [1435:sh]
+<7>[  217.030313] [1435:sh] sig 17 to [1387:adbd]
+<7>[  217.050328] [1387:adbd] fork err at pid
+<7>[  217.050358] [1387:adbd] fork [1440:adbd]
+<7>[  217.051493] [1440:adbd] set proc[1440] name: ->[sh] 
+<7>[  217.053493] [1440:sh] fork err at pid
+<7>[  217.053525] [1440:sh] fork [1441:sh]
+<7>[  217.054341] [1441:sh] set proc[1441] name: ->[cat] 
+<7>[  217.935250] WQ_WARN: cpu:0, proc:kworker/0:2, dur: 17433846 > 8ms
+<7>[  217.935271] work: tpd_esd_check_func+0x0/0x18c
+<7>[  218.097913] [1441:cat] exit
+<7>[  218.098072] [1441:cat] sig 17 to [1440:sh]
+<7>[  218.098324] [1440:sh] exit
+<7>[  218.098448] [1440:sh] sig 1 to [1440:sh]
+<7>[  218.098467] [1440:sh] sig 17 to [1387:adbd]
+<7>[  218.127932] [1387:adbd] fork err at pid
+<7>[  218.127958] [1387:adbd] fork [1442:adbd]
+<7>[  218.136553] [1442:adbd] exit
+<7>[  218.156227] [1387:adbd] fork err at pid
+<7>[  218.156254] [1387:adbd] fork [1443:adbd]
+<7>[  218.157416] [1443:adbd] set proc[1443] name: ->[sh] 
+<7>[  218.159588] [1443:sh] fork err at pid
+<7>[  218.159619] [1443:sh] fork [1444:sh]
+<7>[  218.160452] [1444:sh] set proc[1444] name: ->[ls] 
+<7>[  218.210228] [1444:ls] exit
+<7>[  218.210392] [1444:ls] sig 17 to [1443:sh]
+<7>[  218.210834] [1443:sh] fork err at pid
+<7>[  218.210862] [1443:sh] fork [1445:sh]
+<7>[  218.211742] [1445:sh] set proc[1445] name: ->[ls] 
+<7>[  218.218877] [1445:ls] exit
+<7>[  218.219038] [1445:ls] sig 17 to [1443:sh]
+<7>[  218.219293] [1443:sh] exit
+<7>[  218.219415] [1443:sh] sig 1 to [1443:sh]
+<7>[  218.219434] [1443:sh] sig 17 to [1387:adbd]
+<7>[  218.244428] [1387:adbd] fork err at pid
+<7>[  218.244457] [1387:adbd] fork [1446:adbd]
+<7>[  218.245608] [1446:adbd] set proc[1446] name: ->[sh] 
+<7>[  218.247611] [1446:sh] fork err at pid
+<7>[  218.247641] [1446:sh] fork [1447:sh]
+<7>[  218.248514] [1447:sh] set proc[1447] name: ->[cat] 
+<7>[  218.252155] [1447:cat] exit
+<7>[  218.252309] [1447:cat] sig 17 to [1446:sh]
+<7>[  218.252842] [1446:sh] fork err at pid
+<7>[  218.252868] [1446:sh] fork [1448:sh]
+<7>[  218.254269] [1448:sh] set proc[1448] name: ->[ls] 
+<7>[  218.257257] [1448:ls] exit
+<7>[  218.257410] [1448:ls] sig 17 to [1446:sh]
+<7>[  218.257619] [1446:sh] exit
+<7>[  218.257749] [1446:sh] sig 1 to [1446:sh]
+<7>[  218.257768] [1446:sh] sig 17 to [1387:adbd]
+<7>[  218.417902] [1387:adbd] fork err at pid
+<7>[  218.417928] [1387:adbd] fork [1449:adbd]
+<5>[  218.818139] [Power/Alarm] alarm_timer_triggered type 2 at 218.790009786 (1)
+<5>[  218.819596] [Power/Alarm] alarm 2 set 573.922000000
+<5>[  218.821262] [Power/Alarm] alarm wait (0x0)
+<7>[  218.938110] [1:init] fork err at pid
+<7>[  218.938141] [1:init] fork [1450:init]
+<7>[  218.945554] [1450:init] set proc[1450] name: ->[uuid] 
+<7>[  218.953990] [1450:uuid] exit
+<7>[  218.954139] [1450:uuid] sig 17 to [1:init]
+<7>[  219.022157] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 14187923 > 8ms
+<7>[  219.022192] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  219.050338] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9479538 > 8ms
+<7>[  219.050374] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  219.100588] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 8985769 > 8ms
+<7>[  219.100624] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  219.117349] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 8780385 > 8ms
+<7>[  219.117389] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<6>[  219.170558] [request_suspend_state]: sleep (0->3) at 219152765246 (2010-01-01 00:03:42.542946783 UTC)
+<6>[  219.170573] [request_suspend_state]: sys_sync_work_queue early_sys_sync_work
+<6>[  219.170597] [request_suspend_state]: suspend_work_queue early_suspend_work
+<6>[  219.170812] [sys_sync work] start
+<4>[  219.170902] 
+<4>[  219.170905]  cyzo :FUNC=musb_id_pin_work_suspend,mt_get_gpio_in(GPIO141)=1,otg_id_plugin_flag=0
+<6>[  219.172181] [early_suspend]: early_suspend_count = 14, forbid_id = 0x0
+<6>[  219.172218] [early_suspend]: handlers 0: [thermal_early_suspend], level: 50
+<5>[  219.172234] [Power/Thermal] [thermal_early_suspend]: enter early suspend
+<6>[  219.173127] [early_suspend]: handlers 1: [wlan_early_suspend], level: 50
+<5>[  219.173139] [wlan] *********wlan_early_suspend************
+<5>[  219.173809] [wlan] *********wlanEarlySuspend************
+<5>[  219.174470] [wlan] ip is not avaliable.
+<6>[  219.174956] [early_suspend]: handlers 2: [FDVT_early_suspend], level: 51
+<4>[  219.174963] [MT6575FDVT] [FDVT_DEBUG] FDVT_suspend
+<6>[  219.175558] [early_suspend]: handlers 3: [kpd_early_suspend], level: 51
+<4>[  219.175566] kpd: early suspend!! (1)
+<6>[  219.176006] [early_suspend]: handlers 4: [stop_drawing_early_suspend], level: 100
+<7>[  219.177016] [2:kthreadd] fork err at pid
+<7>[  219.177044] [2:kthreadd] fork [1451:kthreadd]
+<6>[  219.184462] [early_suspend]: handlers 5: [hwmsen_early_suspend], level: 149
+<4>[  219.184476] <HWMSEN> hwmsen_early_suspend
+<4>[  219.184967] <HWMSEN>  hwmsen_early_suspend ok------->hwm_obj->early_suspend=1 
+<6>[  219.192346] [early_suspend]: handlers 6: [bma250_early_suspend], level: 149
+<6>[  219.192359] [Gsensor] bma250_early_suspend
+<6>[  219.192366] [Gsensor] Sensor power status is newest!
+<6>[  219.192390] [early_suspend]: handlers 7: [MT6575_VCodec_early_suspend], level: 149
+<3>[  219.192408] [VDO_LOG] MT6575_VCodec_early_suspend, tid = 28, PWR_USER = 0
+<6>[  219.193270] [early_suspend]: handlers 8: [mtkfb_early_suspend], level: 150
+<6>[  219.268885] [sys_sync work] done
+<7>[  219.268908] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 98096615 > 8ms
+<7>[  219.268929] work: early_sys_sync+0x0/0x44
+<5>[  219.297964] [Power/clkmgr] [mm_power_finish]: disable subsys MM1 for mipi 0
+<5>[  219.298824] [Power/clkmgr] [disable_subsys]: backup larb0/1/2 if needed
+<5>[  219.299646] [Power/clkmgr] [larb_backup]: start to backup larb 0
+<5>[  219.300394] [MAU] [INFO]: mau_clock_disable() larb_idx=0
+<5>[  219.301103] [Power/clkmgr] [larb_backup]: start to backup larb 1
+<5>[  219.301838] [MAU] [INFO]: mau_clock_disable() larb_idx=1
+<5>[  219.302537] [Power/clkmgr] [larb_backup]: start to backup larb 2
+<5>[  219.303272] [MAU] [INFO]: mau_clock_disable() larb_idx=2
+<6>[  219.306130] [early_suspend]: handlers 9: [mau_early_suspend], level: 150
+<5>[  219.306146] [MAU] [INFO]: mau_early_suspend() clock monitor enabled skip early suspend
+<6>[  219.308023] [early_suspend]: handlers 10: [MTK_M4U_early_suspend], level: 150
+<6>[  219.308045] [early_suspend]: handlers 11: [tpd_suspend], level: 151
+<6>[  219.308491] [early_suspend]: handlers 12: [MTKLFBEarlySuspendHandler], level: 151
+<6>[  219.308510] [early_suspend]: handlers 13: [mtk_cpufreq_early_suspend], level: 350
+<6>[  219.308519] [early_suspend]: wake_unlock(main)
+<6>[  219.308531] active wake lock battery wakelock
+<6>[  219.308538] active wake lock USB suspend lock
+<7>[  219.308553] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 137655384 > 8ms
+<7>[  219.308570] work: early_suspend+0x0/0x1a0
+<5>[  219.335059] [Power/clkmgr] [mm_power_finish]: disable subsys MM2 for clock 174 now
+<5>[  219.336000] [Power/clkmgr] [mm_power_finish]: clr MM way_en
+<5>[  219.336686] [Power/clkmgr] [mm_power_finish]: disable mmsys clksrc for subsys 5
+<5>[  220.252667] [Power/Battery] [FGADC] 1,3250,0,0,3863,60,59,59,3418,3418,-73,0,0,1000,0,3863,1000,41,41,3187,102,102
+<4>[  220.254022] 
+<4>[  220.254025]  cyz gFG_Is_Charging=1,gFG_current=3250,gFG_SW_CoulombCounter=0,gFG_columb=0,gFG_voltage=3863
+<4>[  220.255842] gFG_capacity_by_v=60,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  220.257325] cyzb: BMT_status.bat_charging_state=1
+<7>[  223.959645] [1:init] fork err at pid
+<7>[  223.959672] [1:init] fork [1452:init]
+<7>[  223.960512] [1452:init] set proc[1452] name: ->[uuid] 
+<7>[  223.962733] [1452:uuid] exit
+<7>[  223.962885] [1452:uuid] sig 17 to [1:init]
+<4>[  227.227836] 2010-01-01 00:03:50.600232 UTC; android time 2010-01-01 00:03:50.600232
+<5>[  228.230139] [Power/Alarm] alarm_timer_triggered type 3 at 228.202008632 (1)
+<5>[  228.231814] [Power/Alarm] alarm 3 set 236.599000000
+<7>[  228.236588] [154:netd] fork err at pid
+<7>[  228.236615] [154:netd] fork [1453:netd]
+<5>[  228.238339] [Power/Alarm] alarm wait (0x0)
+<7>[  228.247585] [1453:netd] exit
+<7>[  228.968047] [1:init] fork err at pid
+<7>[  228.968075] [1:init] fork [1454:init]
+<7>[  228.970351] [1454:init] set proc[1454] name: ->[uuid] 
+<7>[  228.972537] [1454:uuid] exit
+<7>[  228.972760] [1454:uuid] sig 17 to [1:init]
+<5>[  230.253959] [Power/Battery] [FGADC] 1,3231,0,0,3862,60,59,59,3418,3418,-72,0,0,1000,0,3863,1000,41,41,3168,102,102
+<4>[  230.255254] 
+<4>[  230.255257]  cyz gFG_Is_Charging=1,gFG_current=3231,gFG_SW_CoulombCounter=0,gFG_columb=0,gFG_voltage=3862
+<4>[  230.256737] gFG_capacity_by_v=60,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  230.258240] cyzb: BMT_status.bat_charging_state=1
+<7>[  233.978307] [1:init] fork err at pid
+<7>[  233.978337] [1:init] fork [1455:init]
+<7>[  233.979527] [1455:init] set proc[1455] name: ->[uuid] 
+<7>[  233.981741] [1455:uuid] exit
+<7>[  233.981891] [1455:uuid] sig 17 to [1:init]
+<5>[  236.627143] [Power/Alarm] alarm_timer_triggered type 3 at 236.599012479 (1)
+<5>[  236.628618] [Power/Alarm] alarm 3 set 900.000000000
+<5>[  236.633083] [Power/Alarm] alarm 3 set 296.599000000
+<5>[  236.642272] [Power/clkmgr] [mm_power_prepare]: enable mmsys clksrc for clock 174
+<5>[  236.643209] [Power/clkmgr] [mm_power_prepare]: set MM way_en
+<5>[  236.643902] [Power/clkmgr] [mm_power_prepare]: subsys MM2 is OFF now, enable it first for clock 174
+<5>[  236.645525] [Power/Alarm] alarm wait (0x0)
+<5>[  236.804293] [Power/clkmgr] [mm_power_finish]: disable subsys MM2 for clock 174 now
+<5>[  236.805234] [Power/clkmgr] [mm_power_finish]: clr MM way_en
+<5>[  236.805921] [Power/clkmgr] [mm_power_finish]: disable mmsys clksrc for subsys 5
+<7>[  238.987523] [1:init] fork err at pid
+<7>[  238.987554] [1:init] fork [1456:init]
+<7>[  238.991315] [1456:init] set proc[1456] name: ->[uuid] 
+<7>[  238.993456] [1456:uuid] exit
+<7>[  238.993608] [1456:uuid] sig 17 to [1:init]
+<5>[  240.258296] [Power/Battery] [FGADC] 1,2736,0,1,3862,60,59,59,3418,3418,-61,0,0,1000,0,3862,1000,41,41,2683,102,102
+<4>[  240.259629] 
+<4>[  240.259632]  cyz gFG_Is_Charging=1,gFG_current=2736,gFG_SW_CoulombCounter=0,gFG_columb=1,gFG_voltage=3862
+<4>[  240.261010] gFG_capacity_by_v=60,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  240.262524] cyzb: BMT_status.bat_charging_state=1
+<7>[  243.999199] [1:init] fork err at pid
+<7>[  243.999228] [1:init] fork [1457:init]
+<7>[  244.000132] [1457:init] set proc[1457] name: ->[uuid] 
+<7>[  244.002691] [1457:uuid] exit
+<7>[  244.002847] [1457:uuid] sig 17 to [1:init]
+<4>[  247.237839] 2010-01-01 00:04:10.610234 UTC; android time 2010-01-01 00:04:10.610234
+<7>[  249.008049] [1:init] fork err at pid
+<7>[  249.008081] [1:init] fork [1458:init]
+<7>[  249.008929] [1458:init] set proc[1458] name: ->[uuid] 
+<7>[  249.011137] [1458:uuid] exit
+<7>[  249.011290] [1458:uuid] sig 17 to [1:init]
+<7>[  250.207140] [1449:adbd] exit
+<7>[  250.233200] [1387:adbd] fork err at pid
+<7>[  250.233226] [1387:adbd] fork [1459:adbd]
+<5>[  250.257976] [Power/Battery] [FGADC] 1,3197,0,2,3862,60,59,59,3418,3418,-72,0,0,1000,0,3862,1000,41,41,3135,102,102
+<4>[  250.259274] 
+<4>[  250.259276]  cyz gFG_Is_Charging=1,gFG_current=3197,gFG_SW_CoulombCounter=0,gFG_columb=2,gFG_voltage=3862
+<4>[  250.260721] gFG_capacity_by_v=60,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  250.262206] cyzb: BMT_status.bat_charging_state=1
+<7>[  254.016869] [1:init] fork err at pid
+<7>[  254.016897] [1:init] fork [1460:init]
+<7>[  254.017853] [1460:init] set proc[1460] name: ->[uuid] 
+<7>[  254.020401] [1460:uuid] exit
+<7>[  254.020542] [1460:uuid] sig 17 to [1:init]
+<7>[  258.025039] [1:init] fork err at pid
+<7>[  258.025067] [1:init] fork [1461:init]
+<7>[  258.025963] [1461:init] set proc[1461] name: ->[uuid] 
+<7>[  258.028242] [1461:uuid] exit
+<7>[  258.028377] [1461:uuid] sig 17 to [1:init]
+<5>[  260.260104] [Power/Battery] [FGADC] 1,3289,0,2,3862,60,59,59,3418,3418,-74,0,0,1000,0,3862,1000,41,41,3225,102,102
+<4>[  260.261683] 
+<4>[  260.261687]  cyz gFG_Is_Charging=1,gFG_current=3289,gFG_SW_CoulombCounter=0,gFG_columb=2,gFG_voltage=3862
+<4>[  260.263124] gFG_capacity_by_v=60,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  260.264609] cyzb: BMT_status.bat_charging_state=1
+<7>[  263.033913] [1:init] fork err at pid
+<7>[  263.033941] [1:init] fork [1462:init]
+<7>[  263.034867] [1462:init] set proc[1462] name: ->[uuid] 
+<7>[  263.037381] [1462:uuid] exit
+<7>[  263.037532] [1462:uuid] sig 17 to [1:init]
+<4>[  267.247835] 2010-01-01 00:04:30.620230 UTC; android time 2010-01-01 00:04:30.620230
+<7>[  268.043159] [1:init] fork err at pid
+<7>[  268.043187] [1:init] fork [1463:init]
+<7>[  268.044038] [1463:init] set proc[1463] name: ->[uuid] 
+<7>[  268.046219] [1463:uuid] exit
+<7>[  268.046371] [1463:uuid] sig 17 to [1:init]
+<5>[  270.263503] [Power/Battery] [FGADC] 1,2784,0,3,3862,60,59,59,3418,3418,-63,0,0,1000,0,3862,1000,41,41,2730,102,102
+<4>[  270.264855] 
+<4>[  270.264858]  cyz gFG_Is_Charging=1,gFG_current=2784,gFG_SW_CoulombCounter=0,gFG_columb=3,gFG_voltage=3862
+<4>[  270.266481] gFG_capacity_by_v=60,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  270.268021] cyzb: BMT_status.bat_charging_state=1
+<7>[  273.051912] [1:init] fork err at pid
+<7>[  273.051941] [1:init] fork [1464:init]
+<7>[  273.052781] [1464:init] set proc[1464] name: ->[uuid] 
+<7>[  273.055035] [1464:uuid] exit
+<7>[  273.055189] [1464:uuid] sig 17 to [1:init]
+<7>[  278.060761] [1:init] fork err at pid
+<7>[  278.060788] [1:init] fork [1465:init]
+<7>[  278.062654] [1465:init] set proc[1465] name: ->[uuid] 
+<7>[  278.065260] [1465:uuid] exit
+<7>[  278.065416] [1465:uuid] sig 17 to [1:init]
+<5>[  280.264310] [Power/Battery] [FGADC] 1,3231,0,4,3861,60,59,59,3418,3418,-72,0,0,1000,0,3862,1000,41,41,3168,102,102
+<4>[  280.265643] 
+<4>[  280.265646]  cyz gFG_Is_Charging=1,gFG_current=3231,gFG_SW_CoulombCounter=0,gFG_columb=4,gFG_voltage=3861
+<4>[  280.267024] gFG_capacity_by_v=60,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  280.268569] cyzb: BMT_status.bat_charging_state=1
+<7>[  282.209309] [1459:adbd] exit
+<7>[  283.070907] [1:init] fork err at pid
+<7>[  283.070936] [1:init] fork [1466:init]
+<7>[  283.071758] [1466:init] set proc[1466] name: ->[uuid] 
+<7>[  283.073760] [1466:uuid] exit
+<7>[  283.073909] [1466:uuid] sig 17 to [1:init]
+<4>[  287.257853] 2010-01-01 00:04:50.630250 UTC; android time 2010-01-01 00:04:50.630250
+<7>[  288.079439] [1:init] fork err at pid
+<7>[  288.079468] [1:init] fork [1467:init]
+<7>[  288.080303] [1467:init] set proc[1467] name: ->[uuid] 
+<7>[  288.082310] [1467:uuid] exit
+<7>[  288.082465] [1467:uuid] sig 17 to [1:init]
+<5>[  290.263860] [Power/Battery] [FGADC] 1,3352,0,5,3861,60,59,59,3418,3418,-75,0,0,1000,0,3861,1000,41,41,3287,102,102
+<4>[  290.265157] 
+<4>[  290.265160]  cyz gFG_Is_Charging=1,gFG_current=3352,gFG_SW_CoulombCounter=0,gFG_columb=5,gFG_voltage=3861
+<4>[  290.266532] gFG_capacity_by_v=60,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  290.268031] cyzb: BMT_status.bat_charging_state=1
+<7>[  293.087995] [1:init] fork err at pid
+<7>[  293.088026] [1:init] fork [1468:init]
+<7>[  293.088857] [1468:init] set proc[1468] name: ->[uuid] 
+<7>[  293.090977] [1468:uuid] exit
+<7>[  293.091129] [1468:uuid] sig 17 to [1:init]
+<5>[  296.627141] [Power/Alarm] alarm_timer_triggered type 3 at 296.599012289 (1)
+<5>[  296.628683] [Power/Alarm] alarm 3 set 900.000000000
+<5>[  296.633147] [Power/Alarm] alarm 3 set 356.600000000
+<5>[  296.639572] [Power/clkmgr] [mm_power_prepare]: enable mmsys clksrc for clock 174
+<5>[  296.640510] [Power/clkmgr] [mm_power_prepare]: set MM way_en
+<5>[  296.641202] [Power/clkmgr] [mm_power_prepare]: subsys MM2 is OFF now, enable it first for clock 174
+<5>[  296.644273] [Power/Alarm] alarm wait (0x0)
+<5>[  296.786556] [Power/clkmgr] [mm_power_finish]: disable subsys MM2 for clock 174 now
+<5>[  296.787498] [Power/clkmgr] [mm_power_finish]: clr MM way_en
+<5>[  296.788185] [Power/clkmgr] [mm_power_finish]: disable mmsys clksrc for subsys 5
+<7>[  298.095054] [1:init] fork err at pid
+<7>[  298.095083] [1:init] fork [1469:init]
+<7>[  298.095937] [1469:init] set proc[1469] name: ->[uuid] 
+<7>[  298.098186] [1469:uuid] exit
+<7>[  298.098327] [1469:uuid] sig 17 to [1:init]
+<5>[  300.265768] [Power/Battery] [FGADC] 1,3377,0,6,3861,60,59,59,3418,3418,-76,0,0,1000,0,3861,1000,41,41,3311,102,102
+<4>[  300.267066] 
+<4>[  300.267069]  cyz gFG_Is_Charging=1,gFG_current=3377,gFG_SW_CoulombCounter=0,gFG_columb=6,gFG_voltage=3861
+<4>[  300.268466] gFG_capacity_by_v=60,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  300.269935] cyzb: BMT_status.bat_charging_state=1
+<7>[  302.065235] [1387:adbd] fork err at pid
+<7>[  302.065265] [1387:adbd] fork [1470:adbd]
+<7>[  302.066465] [1470:adbd] set proc[1470] name: ->[sh] 
+<7>[  302.068710] [1470:sh] fork err at pid
+<7>[  302.068740] [1470:sh] fork [1471:sh]
+<7>[  302.069555] [1471:sh] set proc[1471] name: ->[cat] 
+<7>[  302.073814] [1471:cat] exit
+<7>[  302.073963] [1471:cat] sig 17 to [1470:sh]
+<7>[  302.074166] [1470:sh] exit
+<7>[  302.074289] [1470:sh] sig 1 to [1470:sh]
+<7>[  302.074308] [1470:sh] sig 17 to [1387:adbd]
+<7>[  302.092988] [1387:adbd] fork err at pid
+<7>[  302.093016] [1387:adbd] fork [1472:adbd]
+<7>[  302.094177] [1472:adbd] set proc[1472] name: ->[sh] 
+<7>[  302.096191] [1472:sh] fork err at pid
+<7>[  302.096221] [1472:sh] fork [1473:sh]
+<7>[  302.097020] [1473:sh] set proc[1473] name: ->[cat] 
+<5>[  302.099783] [Power/clkmgr] [mm_power_prepare]: enable mmsys clksrc for clock 178
+<5>[  302.100721] [Power/clkmgr] [mm_power_prepare]: set MM way_en
+<5>[  302.101418] [Sound] +AudDrv_Read_Procmem
+<5>[  302.106815] [Power/clkmgr] [mm_power_finish]: clr MM way_en
+<5>[  302.107498] [Power/clkmgr] [mm_power_finish]: disable mmsys clksrc for clock 178
+<5>[  302.108493] [Power/clkmgr] [mm_power_prepare]: enable mmsys clksrc for clock 178
+<5>[  302.109425] [Power/clkmgr] [mm_power_prepare]: set MM way_en
+<5>[  302.110118] [Sound] +AudDrv_Read_Procmem
+<5>[  302.115513] [Power/clkmgr] [mm_power_finish]: clr MM way_en
+<5>[  302.116195] [Power/clkmgr] [mm_power_finish]: disable mmsys clksrc for clock 178
+<5>[  302.120134] [Power/clkmgr] [mm_power_prepare]: enable mmsys clksrc for clock 178
+<5>[  302.121069] [Power/clkmgr] [mm_power_prepare]: set MM way_en
+<5>[  302.121786] [Sound] +AudDrv_Read_Procmem
+<5>[  302.127457] [Power/clkmgr] [mm_power_finish]: clr MM way_en
+<5>[  302.128141] [Power/clkmgr] [mm_power_finish]: disable mmsys clksrc for clock 178
+<7>[  302.129215] [1473:cat] exit
+<7>[  302.129592] [1473:cat] sig 17 to [1472:sh]
+<7>[  302.130112] [1472:sh] fork err at pid
+<7>[  302.130141] [1472:sh] fork [1474:sh]
+<7>[  302.132481] [1474:sh] set proc[1474] name: ->[dumpsys] 
+<7>[  302.151077] [1474:dumpsys] exit
+<7>[  302.151627] [1474:dumpsys] sig 17 to [1472:sh]
+<7>[  302.152042] [1472:sh] fork err at pid
+<7>[  302.152069] [1472:sh] fork [1475:sh]
+<7>[  302.153196] [1475:sh] set proc[1475] name: ->[dumpsys] 
+<7>[  302.161831] [1475:dumpsys] exit
+<7>[  302.162250] [1475:dumpsys] sig 17 to [1472:sh]
+<7>[  302.162505] [1472:sh] exit
+<7>[  302.162632] [1472:sh] sig 1 to [1472:sh]
+<7>[  302.162652] [1472:sh] sig 17 to [1387:adbd]
+<7>[  303.103814] [1:init] fork err at pid
+<7>[  303.103841] [1:init] fork [1476:init]
+<7>[  303.104665] [1476:init] set proc[1476] name: ->[uuid] 
+<7>[  303.106687] [1476:uuid] exit
+<7>[  303.106840] [1476:uuid] sig 17 to [1:init]
+<7>[  304.188047] [1387:adbd] fork err at pid
+<7>[  304.188076] [1387:adbd] fork [1477:adbd]
+<7>[  304.189219] [1477:adbd] set proc[1477] name: ->[sh] 
+<7>[  304.191219] [1477:sh] fork err at pid
+<7>[  304.191248] [1477:sh] fork [1478:sh]
+<7>[  304.192058] [1478:sh] set proc[1478] name: ->[cat] 
+<7>[  304.196315] [1478:cat] exit
+<7>[  304.196470] [1478:cat] sig 17 to [1477:sh]
+<7>[  304.196670] [1477:sh] exit
+<7>[  304.196787] [1477:sh] sig 1 to [1477:sh]
+<7>[  304.196806] [1477:sh] sig 17 to [1387:adbd]
+<7>[  304.221469] [1387:adbd] fork err at pid
+<7>[  304.221498] [1387:adbd] fork [1479:adbd]
+<7>[  304.222645] [1479:adbd] set proc[1479] name: ->[sh] 
+<7>[  304.224649] [1479:sh] fork err at pid
+<7>[  304.224678] [1479:sh] fork [1480:sh]
+<7>[  304.225489] [1480:sh] set proc[1480] name: ->[cat] 
+<5>[  304.228055] [Power/clkmgr] [mm_power_prepare]: enable mmsys clksrc for clock 178
+<5>[  304.228992] [Power/clkmgr] [mm_power_prepare]: set MM way_en
+<5>[  304.229689] [Sound] +AudDrv_Read_Procmem
+<5>[  304.235071] [Power/clkmgr] [mm_power_finish]: clr MM way_en
+<5>[  304.235752] [Power/clkmgr] [mm_power_finish]: disable mmsys clksrc for clock 178
+<5>[  304.236678] [Power/clkmgr] [mm_power_prepare]: enable mmsys clksrc for clock 178
+<5>[  304.237615] [Power/clkmgr] [mm_power_prepare]: set MM way_en
+<5>[  304.238361] [Sound] +AudDrv_Read_Procmem
+<5>[  304.243767] [Power/clkmgr] [mm_power_finish]: clr MM way_en
+<5>[  304.244449] [Power/clkmgr] [mm_power_finish]: disable mmsys clksrc for clock 178
+<5>[  304.248382] [Power/clkmgr] [mm_power_prepare]: enable mmsys clksrc for clock 178
+<5>[  304.249318] [Power/clkmgr] [mm_power_prepare]: set MM way_en
+<5>[  304.250029] [Sound] +AudDrv_Read_Procmem
+<5>[  304.255718] [Power/clkmgr] [mm_power_finish]: clr MM way_en
+<5>[  304.256401] [Power/clkmgr] [mm_power_finish]: disable mmsys clksrc for clock 178
+<7>[  304.257443] [1480:cat] exit
+<7>[  304.257851] [1480:cat] sig 17 to [1479:sh]
+<7>[  304.258056] [1479:sh] exit
+<7>[  304.258193] [1479:sh] sig 1 to [1479:sh]
+<7>[  304.258212] [1479:sh] sig 17 to [1387:adbd]
+<7>[  304.276061] [1387:adbd] fork err at pid
+<7>[  304.276090] [1387:adbd] fork [1481:adbd]
+<7>[  304.277227] [1481:adbd] set proc[1481] name: ->[sh] 
+<7>[  304.279341] [1481:sh] fork err at pid
+<7>[  304.279371] [1481:sh] fork [1482:sh]
+<7>[  304.280175] [1482:sh] set proc[1482] name: ->[cat] 
+<7>[  304.283619] [1482:cat] exit
+<7>[  304.283770] [1482:cat] sig 17 to [1481:sh]
+<7>[  304.283991] [1481:sh] exit
+<7>[  304.284110] [1481:sh] sig 1 to [1481:sh]
+<7>[  304.284128] [1481:sh] sig 17 to [1387:adbd]
+<7>[  304.304976] [1387:adbd] fork err at pid
+<7>[  304.305006] [1387:adbd] fork [1483:adbd]
+<7>[  304.306131] [1483:adbd] set proc[1483] name: ->[sh] 
+<7>[  304.308203] [1483:sh] fork err at pid
+<7>[  304.308233] [1483:sh] fork [1484:sh]
+<7>[  304.309054] [1484:sh] set proc[1484] name: ->[cat] 
+<7>[  304.312148] [1484:cat] exit
+<7>[  304.312300] [1484:cat] sig 17 to [1483:sh]
+<7>[  304.312505] [1483:sh] exit
+<7>[  304.312625] [1483:sh] sig 1 to [1483:sh]
+<7>[  304.312643] [1483:sh] sig 17 to [1387:adbd]
+<7>[  304.334761] [1387:adbd] fork err at pid
+<7>[  304.334791] [1387:adbd] fork [1485:adbd]
+<7>[  304.335923] [1485:adbd] set proc[1485] name: ->[sh] 
+<7>[  304.337974] [1485:sh] fork err at pid
+<7>[  304.338004] [1485:sh] fork [1486:sh]
+<7>[  304.338820] [1486:sh] set proc[1486] name: ->[cat] 
+<7>[  304.345842] [1486:cat] exit
+<7>[  304.345995] [1486:cat] sig 17 to [1485:sh]
+<7>[  304.346201] [1485:sh] exit
+<7>[  304.346320] [1485:sh] sig 1 to [1485:sh]
+<7>[  304.346337] [1485:sh] sig 17 to [1387:adbd]
+<7>[  304.365058] [1387:adbd] fork err at pid
+<7>[  304.365088] [1387:adbd] fork [1487:adbd]
+<7>[  304.366369] [1487:adbd] set proc[1487] name: ->[sh] 
+<7>[  304.368449] [1487:sh] fork err at pid
+<7>[  304.368477] [1487:sh] fork [1488:sh]
+<7>[  304.369283] [1488:sh] set proc[1488] name: ->[cat] 
+<7>[  304.374873] [1488:cat] exit
+<7>[  304.375032] [1488:cat] sig 17 to [1487:sh]
+<7>[  304.375238] [1487:sh] exit
+<7>[  304.375356] [1487:sh] sig 1 to [1487:sh]
+<7>[  304.375374] [1487:sh] sig 17 to [1387:adbd]
+<7>[  304.395284] [1387:adbd] fork err at pid
+<7>[  304.395314] [1387:adbd] fork [1489:adbd]
+<7>[  304.396465] [1489:adbd] set proc[1489] name: ->[sh] 
+<7>[  304.398524] [1489:sh] fork err at pid
+<7>[  304.398555] [1489:sh] fork [1490:sh]
+<7>[  304.399370] [1490:sh] set proc[1490] name: ->[cat] 
+<7>[  304.402462] [1490:cat] exit
+<7>[  304.402616] [1490:cat] sig 17 to [1489:sh]
+<7>[  304.402815] [1489:sh] exit
+<7>[  304.402932] [1489:sh] sig 1 to [1489:sh]
+<7>[  304.402951] [1489:sh] sig 17 to [1387:adbd]
+<7>[  304.423962] [1387:adbd] fork err at pid
+<7>[  304.423992] [1387:adbd] fork [1491:adbd]
+<7>[  304.425143] [1491:adbd] set proc[1491] name: ->[sh] 
+<7>[  304.427157] [1491:sh] fork err at pid
+<7>[  304.427188] [1491:sh] fork [1492:sh]
+<7>[  304.428065] [1492:sh] set proc[1492] name: ->[cat] 
+<7>[  304.431127] [1492:cat] exit
+<7>[  304.431283] [1492:cat] sig 17 to [1491:sh]
+<7>[  304.431488] [1491:sh] exit
+<7>[  304.431608] [1491:sh] sig 1 to [1491:sh]
+<7>[  304.431626] [1491:sh] sig 17 to [1387:adbd]
+<7>[  304.452164] [1387:adbd] fork err at pid
+<7>[  304.452194] [1387:adbd] fork [1493:adbd]
+<7>[  304.453352] [1493:adbd] set proc[1493] name: ->[sh] 
+<7>[  304.455344] [1493:sh] fork err at pid
+<7>[  304.455375] [1493:sh] fork [1494:sh]
+<7>[  304.456184] [1494:sh] set proc[1494] name: ->[cat] 
+<7>[  304.459306] [1494:cat] exit
+<7>[  304.459457] [1494:cat] sig 17 to [1493:sh]
+<7>[  304.459658] [1493:sh] exit
+<7>[  304.459777] [1493:sh] sig 1 to [1493:sh]
+<7>[  304.459795] [1493:sh] sig 17 to [1387:adbd]
+<7>[  304.480422] [1387:adbd] fork err at pid
+<7>[  304.480451] [1387:adbd] fork [1495:adbd]
+<7>[  304.481593] [1495:adbd] set proc[1495] name: ->[sh] 
+<7>[  304.483591] [1495:sh] fork err at pid
+<7>[  304.483621] [1495:sh] fork [1496:sh]
+<7>[  304.484442] [1496:sh] set proc[1496] name: ->[cat] 
+<7>[  304.487594] [1496:cat] exit
+<7>[  304.487744] [1496:cat] sig 17 to [1495:sh]
+<7>[  304.488031] [1495:sh] exit
+<7>[  304.488168] [1495:sh] sig 1 to [1495:sh]
+<7>[  304.488188] [1495:sh] sig 17 to [1387:adbd]
+<7>[  304.508610] [1387:adbd] fork err at pid
+<7>[  304.508640] [1387:adbd] fork [1497:adbd]
+<7>[  304.509793] [1497:adbd] set proc[1497] name: ->[sh] 
+<7>[  304.511800] [1497:sh] fork err at pid
+<7>[  304.511829] [1497:sh] fork [1498:sh]
+<7>[  304.512634] [1498:sh] set proc[1498] name: ->[cat] 
+<7>[  304.516741] [1498:cat] exit
+<7>[  304.516896] [1498:cat] sig 17 to [1497:sh]
+<7>[  304.517108] [1497:sh] exit
+<7>[  304.517228] [1497:sh] sig 1 to [1497:sh]
+<7>[  304.517247] [1497:sh] sig 17 to [1387:adbd]
+<7>[  304.537355] [1387:adbd] fork err at pid
+<7>[  304.537383] [1387:adbd] fork [1499:adbd]
+<7>[  304.538575] [1499:adbd] set proc[1499] name: ->[sh] 
+<7>[  304.540573] [1499:sh] fork err at pid
+<7>[  304.540602] [1499:sh] fork [1500:sh]
+<7>[  304.541410] [1500:sh] set proc[1500] name: ->[cat] 
+<7>[  304.544361] [1500:cat] exit
+<7>[  304.544518] [1500:cat] sig 17 to [1499:sh]
+<7>[  304.544722] [1499:sh] exit
+<7>[  304.544841] [1499:sh] sig 1 to [1499:sh]
+<7>[  304.544859] [1499:sh] sig 17 to [1387:adbd]
+<7>[  304.565138] [1387:adbd] fork err at pid
+<7>[  304.565167] [1387:adbd] fork [1501:adbd]
+<7>[  304.566317] [1501:adbd] set proc[1501] name: ->[sh] 
+<7>[  304.568395] [1501:sh] fork err at pid
+<7>[  304.568426] [1501:sh] fork [1502:sh]
+<7>[  304.569241] [1502:sh] set proc[1502] name: ->[cat] 
+<7>[  304.572511] [1502:cat] exit
+<7>[  304.572664] [1502:cat] sig 17 to [1501:sh]
+<7>[  304.572871] [1501:sh] exit
+<7>[  304.572989] [1501:sh] sig 1 to [1501:sh]
+<7>[  304.573008] [1501:sh] sig 17 to [1387:adbd]
+<7>[  304.595530] [1387:adbd] fork err at pid
+<7>[  304.595560] [1387:adbd] fork [1503:adbd]
+<7>[  304.596705] [1503:adbd] set proc[1503] name: ->[sh] 
+<7>[  304.598773] [1503:sh] fork err at pid
+<7>[  304.598804] [1503:sh] fork [1504:sh]
+<7>[  304.599612] [1504:sh] set proc[1504] name: ->[cat] 
+<7>[  304.609133] [1504:cat] exit
+<7>[  304.609288] [1504:cat] sig 17 to [1503:sh]
+<7>[  304.609500] [1503:sh] exit
+<7>[  304.609664] [1503:sh] sig 1 to [1503:sh]
+<7>[  304.609684] [1503:sh] sig 17 to [1387:adbd]
+<7>[  304.631831] [1387:adbd] fork err at pid
+<7>[  304.631860] [1387:adbd] fork [1505:adbd]
+<7>[  304.633011] [1505:adbd] set proc[1505] name: ->[sh] 
+<7>[  304.634995] [1505:sh] fork err at pid
+<7>[  304.635026] [1505:sh] fork [1506:sh]
+<7>[  304.635836] [1506:sh] set proc[1506] name: ->[cat] 
+<7>[  304.645998] [1506:cat] exit
+<7>[  304.646155] [1506:cat] sig 17 to [1505:sh]
+<7>[  304.646363] [1505:sh] exit
+<7>[  304.646518] [1505:sh] sig 1 to [1505:sh]
+<7>[  304.646537] [1505:sh] sig 17 to [1387:adbd]
+<7>[  304.666205] [1387:adbd] fork err at pid
+<7>[  304.666234] [1387:adbd] fork [1507:adbd]
+<7>[  304.667384] [1507:adbd] set proc[1507] name: ->[sh] 
+<7>[  304.669454] [1507:sh] fork err at pid
+<7>[  304.669484] [1507:sh] fork [1508:sh]
+<7>[  304.670303] [1508:sh] set proc[1508] name: ->[cat] 
+<7>[  304.673753] [1508:cat] exit
+<7>[  304.673904] [1508:cat] sig 17 to [1507:sh]
+<7>[  304.674119] [1507:sh] exit
+<7>[  304.674241] [1507:sh] sig 1 to [1507:sh]
+<7>[  304.674260] [1507:sh] sig 17 to [1387:adbd]
+<7>[  304.694415] [1387:adbd] fork err at pid
+<7>[  304.694446] [1387:adbd] fork [1509:adbd]
+<7>[  304.695598] [1509:adbd] set proc[1509] name: ->[sh] 
+<7>[  304.697603] [1509:sh] fork err at pid
+<7>[  304.697633] [1509:sh] fork [1510:sh]
+<7>[  304.698512] [1510:sh] set proc[1510] name: ->[cat] 
+<7>[  304.702324] [1510:cat] exit
+<7>[  304.702489] [1510:cat] sig 17 to [1509:sh]
+<7>[  304.702693] [1509:sh] exit
+<7>[  304.702813] [1509:sh] sig 1 to [1509:sh]
+<7>[  304.702831] [1509:sh] sig 17 to [1387:adbd]
+<7>[  304.723368] [1387:adbd] fork err at pid
+<7>[  304.723397] [1387:adbd] fork [1511:adbd]
+<7>[  304.724563] [1511:adbd] set proc[1511] name: ->[sh] 
+<7>[  304.727654] [1511:sh] fork err at pid
+<7>[  304.727683] [1511:sh] fork [1512:sh]
+<7>[  304.728615] [1512:sh] set proc[1512] name: ->[cat] 
+<7>[  304.731874] [1512:cat] exit
+<7>[  304.732430] [1512:cat] sig 17 to [1511:sh]
+<7>[  304.733052] [1511:sh] fork err at pid
+<7>[  304.733081] [1511:sh] fork [1513:sh]
+<7>[  304.733978] [1513:sh] set proc[1513] name: ->[cat] 
+<7>[  304.738028] [1513:cat] exit
+<7>[  304.738180] [1513:cat] sig 17 to [1511:sh]
+<7>[  304.738802] [1511:sh] fork err at pid
+<7>[  304.738830] [1511:sh] fork [1514:sh]
+<7>[  304.739730] [1514:sh] set proc[1514] name: ->[cat] 
+<7>[  304.743397] [1514:cat] exit
+<7>[  304.743553] [1514:cat] sig 17 to [1511:sh]
+<7>[  304.744131] [1511:sh] fork err at pid
+<7>[  304.744159] [1511:sh] fork [1515:sh]
+<7>[  304.745064] [1515:sh] set proc[1515] name: ->[cat] 
+<7>[  304.748332] [1515:cat] exit
+<7>[  304.748872] [1515:cat] sig 17 to [1511:sh]
+<7>[  304.749489] [1511:sh] fork err at pid
+<7>[  304.749518] [1511:sh] fork [1516:sh]
+<7>[  304.750429] [1516:sh] set proc[1516] name: ->[cat] 
+<7>[  304.753601] [1516:cat] exit
+<7>[  304.753746] [1516:cat] sig 17 to [1511:sh]
+<7>[  304.754342] [1511:sh] fork err at pid
+<7>[  304.754370] [1511:sh] fork [1517:sh]
+<7>[  304.755627] [1517:sh] set proc[1517] name: ->[cat] 
+<7>[  304.759174] [1517:cat] exit
+<7>[  304.759328] [1517:cat] sig 17 to [1511:sh]
+<7>[  304.759873] [1511:sh] exit
+<7>[  304.760023] [1511:sh] sig 1 to [1511:sh]
+<7>[  304.760042] [1511:sh] sig 17 to [1387:adbd]
+<7>[  304.782799] [1387:adbd] fork err at pid
+<7>[  304.782828] [1387:adbd] fork [1518:adbd]
+<7>[  304.783971] [1518:adbd] set proc[1518] name: ->[sh] 
+<7>[  304.786077] [1518:sh] fork err at pid
+<7>[  304.786106] [1518:sh] fork [1519:sh]
+<7>[  304.786947] [1519:sh] set proc[1519] name: ->[ls] 
+<7>[  304.789610] [1519:ls] exit
+<7>[  304.789756] [1519:ls] sig 17 to [1518:sh]
+<7>[  304.790169] [1518:sh] exit
+<7>[  304.790304] [1518:sh] sig 1 to [1518:sh]
+<7>[  304.790324] [1518:sh] sig 17 to [1387:adbd]
+<7>[  304.807660] [1387:adbd] fork err at pid
+<7>[  304.807689] [1387:adbd] fork [1520:adbd]
+<7>[  304.808908] [1520:adbd] set proc[1520] name: ->[sh] 
+<7>[  304.810915] [1520:sh] fork err at pid
+<7>[  304.810945] [1520:sh] fork [1521:sh]
+<7>[  304.811751] [1521:sh] set proc[1521] name: ->[dumpsys] 
+<7>[  304.821024] [1521:dumpsys] exit
+<7>[  304.821445] [1521:dumpsys] sig 17 to [1520:sh]
+<7>[  304.821949] [1520:sh] fork err at pid
+<7>[  304.821977] [1520:sh] fork [1522:sh]
+<7>[  304.823367] [1522:sh] set proc[1522] name: ->[cat] 
+<7>[  304.826921] [1522:cat] exit
+<7>[  304.827072] [1522:cat] sig 17 to [1520:sh]
+<7>[  304.827278] [1520:sh] exit
+<7>[  304.827428] [1520:sh] sig 1 to [1520:sh]
+<7>[  304.827448] [1520:sh] sig 17 to [1387:adbd]
+<7>[  304.850765] [1387:adbd] fork err at pid
+<7>[  304.850795] [1387:adbd] fork [1523:adbd]
+<7>[  304.851927] [1523:adbd] set proc[1523] name: ->[sh] 
+<7>[  304.854007] [1523:sh] fork err at pid
+<7>[  304.854037] [1523:sh] fork [1524:sh]
+<7>[  304.854876] [1524:sh] set proc[1524] name: ->[cat] 
+<7>[  304.858207] [1524:cat] exit
+<7>[  304.858358] [1524:cat] sig 17 to [1523:sh]
+<7>[  304.860019] [1523:sh] fork err at pid
+<7>[  304.860049] [1523:sh] fork [1525:sh]
+<7>[  304.861372] [1525:sh] set proc[1525] name: ->[cat] 
+<7>[  304.864745] [1525:cat] exit
+<7>[  304.864897] [1525:cat] sig 17 to [1523:sh]
+<7>[  304.865529] [1523:sh] fork err at pid
+<7>[  304.865556] [1523:sh] fork [1526:sh]
+<7>[  304.866461] [1526:sh] set proc[1526] name: ->[cat] 
+<7>[  304.870276] [1526:cat] exit
+<7>[  304.870426] [1526:cat] sig 17 to [1523:sh]
+<7>[  304.871047] [1523:sh] fork err at pid
+<7>[  304.871075] [1523:sh] fork [1527:sh]
+<7>[  304.871993] [1527:sh] set proc[1527] name: ->[cat] 
+<7>[  304.875601] [1527:cat] exit
+<7>[  304.875754] [1527:cat] sig 17 to [1523:sh]
+<7>[  304.876393] [1523:sh] fork err at pid
+<7>[  304.876420] [1523:sh] fork [1528:sh]
+<7>[  304.877434] [1528:sh] set proc[1528] name: ->[cat] 
+<7>[  304.880765] [1528:cat] exit
+<7>[  304.881314] [1528:cat] sig 17 to [1523:sh]
+<7>[  304.881941] [1523:sh] fork err at pid
+<7>[  304.881967] [1523:sh] fork [1529:sh]
+<7>[  304.882898] [1529:sh] set proc[1529] name: ->[cat] 
+<7>[  304.886123] [1529:cat] exit
+<7>[  304.886272] [1529:cat] sig 17 to [1523:sh]
+<7>[  304.886919] [1523:sh] fork err at pid
+<7>[  304.886949] [1523:sh] fork [1530:sh]
+<7>[  304.888328] [1530:sh] set proc[1530] name: ->[cat] 
+<7>[  304.891729] [1530:cat] exit
+<7>[  304.891883] [1530:cat] sig 17 to [1523:sh]
+<7>[  304.892496] [1523:sh] fork err at pid
+<7>[  304.892541] [1523:sh] fork [1531:sh]
+<7>[  304.893440] [1531:sh] set proc[1531] name: ->[cat] 
+<7>[  304.897160] [1531:cat] exit
+<7>[  304.897310] [1531:cat] sig 17 to [1523:sh]
+<7>[  304.898026] [1523:sh] fork err at pid
+<7>[  304.898052] [1523:sh] fork [1532:sh]
+<7>[  304.898953] [1532:sh] set proc[1532] name: ->[cat] 
+<7>[  304.902674] [1532:cat] exit
+<7>[  304.902825] [1532:cat] sig 17 to [1523:sh]
+<7>[  304.903437] [1523:sh] fork err at pid
+<7>[  304.903462] [1523:sh] fork [1533:sh]
+<7>[  304.904376] [1533:sh] set proc[1533] name: ->[cat] 
+<7>[  304.908169] [1533:cat] exit
+<7>[  304.908324] [1533:cat] sig 17 to [1523:sh]
+<7>[  304.908926] [1523:sh] fork err at pid
+<7>[  304.908953] [1523:sh] fork [1534:sh]
+<7>[  304.909873] [1534:sh] set proc[1534] name: ->[cat] 
+<7>[  304.913172] [1534:cat] exit
+<7>[  304.913320] [1534:cat] sig 17 to [1523:sh]
+<7>[  304.913548] [1523:sh] exit
+<7>[  304.913668] [1523:sh] sig 1 to [1523:sh]
+<7>[  304.913687] [1523:sh] sig 17 to [1387:adbd]
+<7>[  304.941645] [1387:adbd] fork err at pid
+<7>[  304.941674] [1387:adbd] fork [1535:adbd]
+<7>[  304.942796] [1535:adbd] set proc[1535] name: ->[sh] 
+<7>[  304.945477] [1535:sh] fork err at pid
+<7>[  304.945508] [1535:sh] fork [1536:sh]
+<7>[  304.946357] [1536:sh] set proc[1536] name: ->[ls] 
+<7>[  304.951839] [1536:ls] exit
+<7>[  304.952015] [1536:ls] sig 17 to [1535:sh]
+<7>[  304.952431] [1535:sh] fork err at pid
+<7>[  304.952457] [1535:sh] fork [1537:sh]
+<7>[  304.953742] [1537:sh] set proc[1537] name: ->[ls] 
+<7>[  304.957132] [1537:ls] exit
+<7>[  304.957290] [1537:ls] sig 17 to [1535:sh]
+<7>[  304.957741] [1535:sh] fork err at pid
+<7>[  304.957767] [1535:sh] fork [1538:sh]
+<7>[  304.958698] [1538:sh] set proc[1538] name: ->[dumpsys] 
+<7>[  304.969203] [1538:dumpsys] exit
+<7>[  304.969626] [1538:dumpsys] sig 17 to [1535:sh]
+<7>[  304.970064] [1535:sh] fork err at pid
+<7>[  304.970091] [1535:sh] fork [1539:sh]
+<7>[  304.971230] [1539:sh] set proc[1539] name: ->[dumpsys] 
+<7>[  304.978802] [1539:dumpsys] exit
+<7>[  304.979215] [1539:dumpsys] sig 17 to [1535:sh]
+<7>[  304.979437] [1535:sh] exit
+<7>[  304.979568] [1535:sh] sig 1 to [1535:sh]
+<7>[  304.979587] [1535:sh] sig 17 to [1387:adbd]
+<7>[  304.998396] [1387:adbd] fork err at pid
+<7>[  304.998426] [1387:adbd] fork [1540:adbd]
+<7>[  304.999594] [1540:adbd] set proc[1540] name: ->[sh] 
+<7>[  305.001648] [1540:sh] fork err at pid
+<7>[  305.001677] [1540:sh] fork [1541:sh]
+<7>[  305.002572] [1541:sh] set proc[1541] name: ->[dmesg] 

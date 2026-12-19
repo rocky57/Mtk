@@ -1,0 +1,802 @@
+--------- beginning of /dev/log/system
+--------- beginning of /dev/log/main
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ finishDispatchCycle - 2.3ms since event, 1.7ms since dispatch, handled=true
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.2500931, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.2500931,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 0,x = 388.09753,y = 604.8585
+D/Launcher( 1064): Launcher.DragLayer, handleTouchDown: x = 388,y = 604,intercept = true,mXDown = 0,mYDown = 0
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 0,mDragging = false,dragLayerX = 388,dragLayerY = 604
+D/Launcher( 1064): Launcher.Workspace, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=388.09753, y[0]=604.8585, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414269, downTime=414269, deviceId=1, source=0x1002 },mScrollX = 638
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=388.09753, y[0]=604.8585, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414269, downTime=414269, deviceId=1, source=0x1002 },mScrollX = 638,this = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): PagedView, onInterceptTouchEvent touch down: finishedScrolling = true,mScrollX = 638,xDist = 0,mTouchState = 0,this = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): Launcher.CellLayout, onInterceptTouchEvent: action = 0,mInterceptTouchListener = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): Launcher.Workspace, onTouch: v = com.android.launcher2.CellLayout@4138aca8, event = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=391.09753, y[0]=385.85852, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414269, downTime=414269, deviceId=1, source=0x1002 },mIsSwitchingState = false,mState = NORMAL,mScrollX = 638
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 13.3ms since event, 12.6ms since dispatch, handled=true
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 638,screenCenter = 938,mOverScrollX = 638,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ prepareDispatchCycle - flags=0x00000102, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+V/WallpaperService(  454): Delivering touch event: MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=387.51218, y[0]=603.1547, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x1, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414296, downTime=414269, deviceId=1, source=0x1002 }
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ finishDispatchCycle - 1.4ms since event, 1.1ms since dispatch, handled=true
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.25005502, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.25005502,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 387.51218,y = 603.1547
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 387,dragLayerY = 603
+D/Launcher( 1064): Launcher.Workspace, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=387.51218, y[0]=603.1547, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414296, downTime=414269, deviceId=1, source=0x1002 },mScrollX = 638
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=387.51218, y[0]=603.1547, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414296, downTime=414269, deviceId=1, source=0x1002 },mScrollX = 638,this = com.android.launcher2.Workspace@4135d1a8
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 19.2ms since event, 18.9ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ prepareDispatchCycle - flags=0x00000102, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+V/WallpaperService(  454): Delivering touch event: MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=386.34146, y[0]=603.1547, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x1, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414309, downTime=414269, deviceId=1, source=0x1002 }
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ finishDispatchCycle - 7.4ms since event, 1.3ms since dispatch, handled=true
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 638,screenCenter = 938,mOverScrollX = 638,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/PowerManagerService(  235): userActivity mLastEventTime=413815 time=414323 mUserActivityAllowed=true mUserState=0x7 mWakeLockState=0x0 mProximitySensorActive=false mProximitySensorEnabed=false timeoutOverride=-1 force=false
+D/PowerManagerService(  235): reactivateScreenLocksLocked mProxIgnoredBecauseScreenTurnedOff=false
+D/PowerManagerService(  235): setPowerState: mPowerState=0x7 newState=0x7 noChangeLights=false reason=2
+D/PowerManagerService(  235): setTimeoutLocked now=414323 timeoutOverride=-1 nextState=3 when=420323
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 386.34146,y = 603.1547
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 386,dragLayerY = 603
+D/Launcher( 1064): Launcher.Workspace, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=386.34146, y[0]=603.1547, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414309, downTime=414269, deviceId=1, source=0x1002 },mScrollX = 638
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=386.34146, y[0]=603.1547, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414309, downTime=414269, deviceId=1, source=0x1002 },mScrollX = 638,this = com.android.launcher2.Workspace@4135d1a8
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 20.9ms since event, 14.8ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ prepareDispatchCycle - flags=0x00000102, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+V/WallpaperService(  454): Delivering touch event: MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=383.4146, y[0]=601.4509, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x1, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414323, downTime=414269, deviceId=1, source=0x1002 }
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ finishDispatchCycle - 8.6ms since event, 1.3ms since dispatch, handled=true
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.25001377, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.25001377,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 383.4146,y = 601.4509
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 383,dragLayerY = 601
+D/Launcher( 1064): Launcher.Workspace, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=383.4146, y[0]=601.4509, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414323, downTime=414269, deviceId=1, source=0x1002 },mScrollX = 638
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=383.4146, y[0]=601.4509, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414323, downTime=414269, deviceId=1, source=0x1002 },mScrollX = 638,this = com.android.launcher2.Workspace@4135d1a8
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 15.2ms since event, 7.9ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ prepareDispatchCycle - flags=0x00000102, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+V/WallpaperService(  454): Delivering touch event: MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=378.7317, y[0]=599.7471, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x1, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414336, downTime=414269, deviceId=1, source=0x1002 }
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ finishDispatchCycle - 3.1ms since event, 1.0ms since dispatch, handled=true
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 638,screenCenter = 938,mOverScrollX = 638,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 378.7317,y = 599.7471
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 378,dragLayerY = 599
+D/Launcher( 1064): Launcher.Workspace, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=378.7317, y[0]=599.7471, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414336, downTime=414269, deviceId=1, source=0x1002 },mScrollX = 638
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=378.7317, y[0]=599.7471, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414336, downTime=414269, deviceId=1, source=0x1002 },mScrollX = 638,this = com.android.launcher2.Workspace@4135d1a8
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 25.9ms since event, 23.8ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ prepareDispatchCycle - flags=0x00000102, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ finishDispatchCycle - 14.5ms since event, 1.5ms since dispatch, handled=true
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+V/WallpaperService(  454): Delivering touch event: MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=365.26828, y[0]=598.0432, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x1, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414349, downTime=414269, deviceId=1, source=0x1002 }
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.25000688, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.25000688,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 365.26828,y = 598.0432
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 365,dragLayerY = 598
+D/Launcher( 1064): PagedView, Touch move scroll: x = 365.26828,deltaX = 13.463409,mTotalMotionX = 22.829254,mLastMotionX = 365.26828,mCurrentPage = 1,mTouchX = 651.0,mLastMotionX = 365.26828,mScrollX = 651
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 20.6ms since event, 7.6ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ prepareDispatchCycle - flags=0x00000102, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+V/WallpaperService(  454): Delivering touch event: MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=354.7317, y[0]=596.3394, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x1, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414363, downTime=414269, deviceId=1, source=0x1002 }
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ finishDispatchCycle - 8.0ms since event, 1.0ms since dispatch, handled=true
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 651,screenCenter = 951,mOverScrollX = 651,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 354.7317,y = 596.3394
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 354,dragLayerY = 596
+D/Launcher( 1064): PagedView, Touch move scroll: x = 354.7317,deltaX = 11.0,mTotalMotionX = 33.829254,mLastMotionX = 354.7317,mCurrentPage = 1,mTouchX = 662.0,mLastMotionX = 354.7317,mScrollX = 662
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 19.8ms since event, 12.9ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ prepareDispatchCycle - flags=0x00000102, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+V/WallpaperService(  454): Delivering touch event: MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=334.82925, y[0]=591.2279, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x1, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414376, downTime=414269, deviceId=1, source=0x1002 }
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ finishDispatchCycle - 7.2ms since event, 0.9ms since dispatch, handled=true
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.25370663, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.25370663,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 334.82925,y = 591.2279
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 334,dragLayerY = 591
+D/Launcher( 1064): PagedView, Touch move scroll: x = 334.82925,deltaX = 19.902435,mTotalMotionX = 53.73169,mLastMotionX = 334.82925,mCurrentPage = 1,mTouchX = 681.0,mLastMotionX = 334.82925,mScrollX = 681
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 11.3ms since event, 5.0ms since dispatch, handled=true
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 681,screenCenter = 981,mOverScrollX = 681,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ prepareDispatchCycle - flags=0x00000102, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+V/WallpaperService(  454): Delivering touch event: MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=310.82925, y[0]=586.11646, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x1, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414390, downTime=414269, deviceId=1, source=0x1002 }
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ finishDispatchCycle - 2.9ms since event, 2.5ms since dispatch, handled=true
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.25878456, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.25878456,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 310.82925,y = 586.11646
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 310,dragLayerY = 586
+D/Launcher( 1064): PagedView, Touch move scroll: x = 310.82925,deltaX = 24.902435,mTotalMotionX = 78.634125,mLastMotionX = 310.82925,mCurrentPage = 1,mTouchX = 705.0,mLastMotionX = 310.82925,mScrollX = 705
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 19.3ms since event, 18.9ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ prepareDispatchCycle - flags=0x00000102, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ finishDispatchCycle - 7.4ms since event, 0.6ms since dispatch, handled=true
+V/WallpaperService(  454): Delivering touch event: MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=283.90244, y[0]=581.005, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x1, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414402, downTime=414269, deviceId=1, source=0x1002 }
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 705,screenCenter = 1005,mOverScrollX = 705,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Up:414442
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 283.90244,y = 581.005
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 283,dragLayerY = 581
+D/Launcher( 1064): PagedView, Touch move scroll: x = 283.90244,deltaX = 27.829254,mTotalMotionX = 106.46338,mLastMotionX = 283.90244,mCurrentPage = 1,mTouchX = 732.0,mLastMotionX = 283.90244,mScrollX = 732
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 50.1ms since event, 43.2ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ prepareDispatchCycle - flags=0x00000102, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+V/WallpaperService(  454): Delivering touch event: MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=229.46341, y[0]=577.5973, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x1, edgeFlags=0x0, pointerCount=1, historySize=1, eventTime=414429, downTime=414269, deviceId=1, source=0x1002 }
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ finishDispatchCycle - 37.3ms since event, 1.1ms since dispatch, handled=true
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.26751924, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.26751924,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 229.46341,y = 577.5973
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 229,dragLayerY = 577
+D/Launcher( 1064): PagedView, Touch move scroll: x = 229.46341,deltaX = 55.26828,mTotalMotionX = 161.73166,mLastMotionX = 229.46341,mCurrentPage = 1,mTouchX = 787.0,mLastMotionX = 229.46341,mScrollX = 787
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 43.1ms since event, 6.9ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ prepareDispatchCycle - flags=0x00000102, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ startDispatchCycle
+V/WallpaperService(  454): Delivering touch event: MotionEvent { action=ACTION_UP, id[0]=0, x[0]=229.46341, y[0]=577.5973, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x1, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=414442, downTime=414269, deviceId=1, source=0x1002 }
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ finishDispatchCycle - 18.6ms since event, 1.1ms since dispatch, handled=true
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 787,screenCenter = 1087,mOverScrollX = 787,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 1,x = 229.46341,y = 577.5973
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 1,mDragging = false,dragLayerX = 229,dragLayerY = 577
+D/Input   ( 1064): m =8
+D/Input   ( 1064): xvelocity before =-2468.722900
+D/Input   ( 1064): yvelocity before =-269.130768
+D/Input   ( 1064): 1 x[m-1]=378.731689
+D/Input   ( 1064): 1 x[0]=229.463409
+D/Input   ( 1064): 1 x[m-1]-x[0]=149.268280
+D/Input   ( 1064): 1 y[m-1]=599.747070
+D/Input   ( 1064): 1 y[0]=577.597290
+D/Input   ( 1064): 1 y[m-1]-y[0]=22.149780
+D/Input   ( 1064): xvelocity=-2468.722900
+D/Input   ( 1064): yvelocity=-269.130768
+D/Input   ( 1064):  fwq outVx=-2468.722900
+D/Input   ( 1064):  fwq outVy=-269.130768
+D/Launcher( 1064): PagedView, Touch up scroll: x = 229.46341,deltaX = -158,mTotalMotionX = 161.99994,mLastMotionX = 229.46341,velocityX = -2468,mCurrentPage = 1,pageWidth = 606,isFling = true,isSignificantMove = false,mScrollX = 787
+D/Launcher( 1064): PagedView, 2 finalPage = 2,mCurrentPage = 1,velocityX = -2468
+D/Launcher( 1064): PagedView, snapToPage.getChildOffset(): 1273,measured width = 600, 606,newX = 1276,mUnboundedScrollX = 787,halfScreenSize = 300
+D/Launcher( 1064): PagedView, snapToPageWithVelocity: velocity = 2468,whichPage = 2,duration = 192,delta = 489,mScrollX = 787,mUnboundedScrollX = 787,this = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): PagedView, (PagedView)snapToPage whichPage = 2, delta = 489, duration = 192,mNextPage = -1,mUnboundedScrollX = 787,mDeferScrollUpdate = false,mScrollX = 787,this = com.android.launcher2.Workspace@4135d1a8
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 28.2ms since event, 10.7ms since dispatch, handled=true
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.298169, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.298169,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 836,screenCenter = 1136,mOverScrollX = 836,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1060,screenCenter = 1360,mOverScrollX = 1060,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.30686045, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.30686045,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1186,screenCenter = 1486,mOverScrollX = 1186,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.36850822, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.36850822,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1235,screenCenter = 1535,mOverScrollX = 1235,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.42536864, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.42536864,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1269,screenCenter = 1569,mOverScrollX = 1269,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.45198932, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.45198932,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1273,screenCenter = 1573,mOverScrollX = 1273,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.48594016, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.48594016,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1276,screenCenter = 1576,mOverScrollX = 1276,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.49033254, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.49033254,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1276,screenCenter = 1576,mOverScrollX = 1276,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.49758315, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.49758315,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): PagedView, loadAssociatedPages: page = 2, immediateAndOnly = false,mContentIsRefreshable = false,mDirtyPageContent = []
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1276,screenCenter = 1576,mOverScrollX = 1276,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.49840707, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.49840707,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1276,screenCenter = 1576,mOverScrollX = 1276,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.49949315, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.49949315,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.49972352, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.49972352,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1276,screenCenter = 1576,mOverScrollX = 1276,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:40, duration:1.015000, fps:39.392029
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.49989948, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.49989948,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1276,screenCenter = 1576,mOverScrollX = 1276,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.4999383, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.4999383,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1276,screenCenter = 1576,mOverScrollX = 1276,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.49998456, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.49998456,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1276,screenCenter = 1576,mOverScrollX = 1276,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.49999017, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.49999017,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1276,screenCenter = 1576,mOverScrollX = 1276,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+V/WallpaperService(  454): Dispatch wallpaper offsets: 0.5, 0.5
+V/WallpaperService(  454): Offsets change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0.5,0.5
+V/WallpaperService(  454): Reporting offsets change complete
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1276,screenCenter = 1576,mOverScrollX = 1276,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Down:415178
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ prepareDispatchCycle - flags=0x00000102, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/PowerManagerService(  235): userActivity mLastEventTime=414323 time=415178 mUserActivityAllowed=true mUserState=0x7 mWakeLockState=0x0 mProximitySensorActive=false mProximitySensorEnabed=false timeoutOverride=-1 force=false
+D/PowerManagerService(  235): reactivateScreenLocksLocked mProxIgnoredBecauseScreenTurnedOff=false
+D/PowerManagerService(  235): setPowerState: mPowerState=0x7 newState=0x7 noChangeLights=false reason=2
+D/PowerManagerService(  235): setTimeoutLocked now=415178 timeoutOverride=-1 nextState=3 when=421178
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ finishDispatchCycle - 1.8ms since event, 1.4ms since dispatch, handled=true
+V/WallpaperService(  454): Delivering touch event: MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=555.51215, y[0]=32.37271, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x1, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=415178, downTime=415178, deviceId=1, source=0x1002 }
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 0,x = 555.51215,y = 32.37271
+D/Launcher( 1064): Launcher.DragLayer, handleTouchDown: x = 555,y = 32,intercept = true,mXDown = 0,mYDown = 0
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 0,mDragging = false,dragLayerX = 555,dragLayerY = 32
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=*vibrator*
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 6.1ms since event, 5.6ms since dispatch, handled=true
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=*vibrator* total_time=72ms
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Up:415298
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ prepareDispatchCycle - flags=0x00000102, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+V/WallpaperService(  454): Delivering touch event: MotionEvent { action=ACTION_UP, id[0]=0, x[0]=555.51215, y[0]=32.37271, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x1, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=415298, downTime=415178, deviceId=1, source=0x1002 }
+I/InputDispatcher(  235): channel '417fea50 com.android.phasebeam.PhaseBeamWallpaper (server)' ~ finishDispatchCycle - 1.4ms since event, 1.2ms since dispatch, handled=true
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 1,x = 555.51215,y = 32.37271
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 1,mDragging = false,dragLayerX = 555,dragLayerY = 32
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 2.3ms since event, 2.1ms since dispatch, handled=true
+D/Launcher( 1064): Launcher, showAllApps: animated = true,mState = WORKSPACE,mCurrentBounds = Rect(-3, 219 - 603, 793)
+D/Launcher( 1064): PagedView, setCurrentPage: currentPage = 2,mCurrentPage = 2,mScrollX = 1276,this = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): PagedView, Scroll to new page without moving pages: newCurrentPage = 2,newX = 1034,mScrollX = 1276
+D/Launcher( 1064): PagedView, setCurrentPage: currentPage = 2,mCurrentPage = 2,mScrollX = 1276,this = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): PagedView, loadAssociatedPages: page = 0, immediateAndOnly = true,mContentIsRefreshable = true,mDirtyPageContent = [false, false, false, false, false, true]
+D/Launcher( 1064): PagedView, loadAssociatedPages: 0/4,page = 0,count = 6
+D/Launcher( 1064): Launcher.SearchDropTargetBar, (SearchDropTargetBar)hideSearchBar animated = true
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1034,screenCenter = 1334,mOverScrollX = 1034,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1034,screenCenter = 1334,mOverScrollX = 1034,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1034,screenCenter = 1334,mOverScrollX = 1034,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1034,screenCenter = 1334,mOverScrollX = 1034,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1034,screenCenter = 1334,mOverScrollX = 1034,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1034,screenCenter = 1334,mOverScrollX = 1034,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1034,screenCenter = 1334,mOverScrollX = 1034,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1034,screenCenter = 1334,mOverScrollX = 1034,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 1034,screenCenter = 1334,mOverScrollX = 1034,pageCount = 5,mLeft = 0,mRight = 600,this = com.android.launcher2.Workspace@4135d1a8
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:32, duration:1.020000, fps:31.342100
+D/Launcher( 1064): Launcher.AppsCustomizeTabHost, onLauncherTransitionEnd: toWorkspace = false
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, showAllAppsCling: mHasShownAllAppsCling = true
+D/Launcher( 1064): PagedView, loadAssociatedPages: page = 0, immediateAndOnly = false,mContentIsRefreshable = true,mDirtyPageContent = [false, false, false, false, false, true]
+D/Launcher( 1064): PagedView, loadAssociatedPages: 0/4,page = 0,count = 6
+V/WallpaperService(  454): Visibility change in com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0: 0
+V/WallpaperService(  454): onVisibilityChanged(false): com.android.phasebeam.PhaseBeamWallpaper$RenderScriptEngine@413056a0
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=6192
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/audio; dumpsys media.audio_flinger; dumpsys media.audio_policy
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5936
+V/AlarmManager(  235): Checking for alarms... rtc=1262304420001, elapsed=416600
+V/AlarmManager(  235): Checking active alarm when=416600 Alarm{41827998 type 3 android}
+V/AlarmManager(  235): Alarm triggering: Alarm{41827998 type 3 android}
+V/AlarmManager(  235): Checking active alarm when=900000 Alarm{417f3ef8 type 3 android}
+V/AlarmManager(  235): Native set alarm :Alarm{417f3ef8 type 3 android}
+I/AlarmManager(  235): reset poweroff alarm none
+V/AlarmManager(  235): sending alarm Alarm{41827998 type 3 android}
+V/ActivityManager(  235): Broadcast: Intent { act=android.intent.action.TIME_TICK flg=0x40000014 (has extras) } ordered=true
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=AlarmManager
+V/AlarmManager(  235): set: Alarm{417e7520 type 3 android}
+V/AlarmManager(  235): Adding alarm Alarm{417e7520 type 3 android} at 0
+V/AlarmManager(  235): alarms: 3 type: 3
+V/AlarmManager(  235): 0: Jan 01 12:07:56 am android
+V/AlarmManager(  235): 1: Jan 01 12:15:00 am android
+V/AlarmManager(  235): 2: Jan 02 12:03:48 am android
+V/AlarmManager(  235): Native set alarm :Alarm{417e7520 type 3 android}
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.TIME_TICK
+D/KeyguardUpdateMonitor(  235): handleTimeUpdate
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey time_12_24
+D/Settings/Provide(  235): lookupValue, table system cache.fullyMatchesDisk() time_12_24
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=AlarmManager total_time=21ms
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Down:417382
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/PowerManagerService(  235): userActivity mLastEventTime=415178 time=417382 mUserActivityAllowed=true mUserState=0x7 mWakeLockState=0x0 mProximitySensorActive=false mProximitySensorEnabed=false timeoutOverride=-1 force=false
+D/PowerManagerService(  235): reactivateScreenLocksLocked mProxIgnoredBecauseScreenTurnedOff=false
+D/PowerManagerService(  235): setPowerState: mPowerState=0x7 newState=0x7 noChangeLights=false reason=2
+D/PowerManagerService(  235): setTimeoutLocked now=417382 timeoutOverride=-1 nextState=3 when=423382
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 0,x = 181.46341,y = 523.0748
+D/Launcher( 1064): Launcher.DragLayer, handleTouchDown: x = 181,y = 523,intercept = true,mXDown = 0,mYDown = 0
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 0,mDragging = false,dragLayerX = 181,dragLayerY = 523
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=181.46341, y[0]=455.07483, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417382, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=181.46341, y[0]=455.07483, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417382, downTime=417382, deviceId=1, source=0x1002 },action = 0,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=181.46341, y[0]=455.07483, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417382, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, onInterceptTouchEvent touch down: finishedScrolling = true,mScrollX = 0,xDist = 0,mTouchState = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 4.0ms since event, 3.6ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 182.04877,y = 523.0748
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 182,dragLayerY = 523
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=182.04877, y[0]=455.07483, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417436, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=182.04877, y[0]=455.07483, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417436, downTime=417382, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=182.04877, y[0]=455.07483, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417436, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 2.4ms since event, 2.2ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 186.14633,y = 523.0748
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 186,dragLayerY = 523
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=186.14633, y[0]=455.07483, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417449, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=186.14633, y[0]=455.07483, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417449, downTime=417382, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=186.14633, y[0]=455.07483, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417449, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 2.7ms since event, 2.5ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 196.68292,y = 524.7787
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 196,dragLayerY = 524
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=196.68292, y[0]=456.7787, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417463, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=196.68292, y[0]=456.7787, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417463, downTime=417382, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=196.68292, y[0]=456.7787, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417463, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 2.4ms since event, 2.3ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 207.80487,y = 526.48254
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 207,dragLayerY = 526
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=207.80487, y[0]=458.48254, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417477, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=207.80487, y[0]=458.48254, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417477, downTime=417382, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=207.80487, y[0]=458.48254, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417477, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 2.0ms since event, 1.8ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 225.95122,y = 526.48254
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 225,dragLayerY = 526
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=225.95122, y[0]=458.48254, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417492, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=225.95122, y[0]=458.48254, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417492, downTime=417382, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, Touch move scroll: x = 225.95122,deltaX = -18.146347,mTotalMotionX = 44.48781,mLastMotionX = 225.95122,mCurrentPage = 0,mTouchX = -18.0,mLastMotionX = 225.95122,mScrollX = 0
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 2.9ms since event, 2.7ms since dispatch, handled=true
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 246,mOverScrollX = -54,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 246,mOverScrollX = -54,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:5, duration:1.759000, fps:2.841764
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 245.26828,y = 528.18634
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 245,dragLayerY = 528
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=245.26828, y[0]=460.18634, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417503, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=245.26828, y[0]=460.18634, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417503, downTime=417382, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, Touch move scroll: x = 245.26828,deltaX = -19.46341,mTotalMotionX = 63.951218,mLastMotionX = 245.26828,mCurrentPage = 0,mTouchX = -37.0,mLastMotionX = 245.26828,mScrollX = 0
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 19.1ms since event, 18.8ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 267.51218,y = 529.89014
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 267,dragLayerY = 529
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=267.51218, y[0]=461.89014, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417517, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=267.51218, y[0]=461.89014, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417517, downTime=417382, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, Touch move scroll: x = 267.51218,deltaX = -22.707306,mTotalMotionX = 86.65852,mLastMotionX = 267.51218,mCurrentPage = 0,mTouchX = -59.0,mLastMotionX = 267.51218,mScrollX = 0
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 8.2ms since event, 2.2ms since dispatch, handled=true
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 123,mOverScrollX = -177,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 293.85364,y = 531.594
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 293,dragLayerY = 531
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=293.85364, y[0]=463.594, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417530, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=293.85364, y[0]=463.594, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417530, downTime=417382, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, Touch move scroll: x = 293.85364,deltaX = -27.048767,mTotalMotionX = 113.70729,mLastMotionX = 293.85364,mCurrentPage = 0,mTouchX = -86.0,mLastMotionX = 293.85364,mScrollX = 0
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 21.2ms since event, 20.9ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 42,mOverScrollX = -258,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 324.29266,y = 535.00165
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 324,dragLayerY = 535
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=324.29266, y[0]=467.00165, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417543, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=324.29266, y[0]=467.00165, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417543, downTime=417382, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, Touch move scroll: x = 324.29266,deltaX = -30.487793,mTotalMotionX = 144.19508,mLastMotionX = 324.29266,mCurrentPage = 0,mTouchX = -116.0,mLastMotionX = 324.29266,mScrollX = 0
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 20.9ms since event, 13.2ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 355.90244,y = 540.11316
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 355,dragLayerY = 540
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=355.90244, y[0]=472.11316, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417557, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=355.90244, y[0]=472.11316, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417557, downTime=417382, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, Touch move scroll: x = 355.90244,deltaX = -32.097565,mTotalMotionX = 176.29265,mLastMotionX = 355.90244,mCurrentPage = 0,mTouchX = -148.0,mLastMotionX = 355.90244,mScrollX = 0
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 10.5ms since event, 2.7ms since dispatch, handled=true
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = -144,mOverScrollX = -444,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 387.51218,y = 546.92847
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 387,dragLayerY = 546
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=387.51218, y[0]=478.92847, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417570, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=387.51218, y[0]=478.92847, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417570, downTime=417382, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, Touch move scroll: x = 387.51218,deltaX = -31.707306,mTotalMotionX = 207.99995,mLastMotionX = 387.51218,mCurrentPage = 0,mTouchX = -179.0,mLastMotionX = 387.51218,mScrollX = 0
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 16.8ms since event, 16.5ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = -237,mOverScrollX = -537,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Up:417607
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 419.12195,y = 552.0399
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 419,dragLayerY = 552
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=419.12195, y[0]=484.03992, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417589, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=419.12195, y[0]=484.03992, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417589, downTime=417382, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, Touch move scroll: x = 419.12195,deltaX = -32.317078,mTotalMotionX = 240.31703,mLastMotionX = 419.12195,mCurrentPage = 0,mTouchX = -211.0,mLastMotionX = 419.12195,mScrollX = 0
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 27.1ms since event, 26.8ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = -300,mOverScrollX = -600,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 1,x = 419.12195,y = 552.0399
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 1,mDragging = false,dragLayerX = 419,dragLayerY = 552
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_UP, id[0]=0, x[0]=419.12195, y[0]=484.03992, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417607, downTime=417382, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_UP, id[0]=0, x[0]=419.12195, y[0]=484.03992, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=417607, downTime=417382, deviceId=1, source=0x1002 },action = 1,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Input   ( 1064): m =8
+D/Input   ( 1064): xvelocity before =2269.505859
+D/Input   ( 1064): yvelocity before =469.806641
+D/Input   ( 1064): 2 x[m-1]=225.951218
+D/Input   ( 1064): 2 x[0]=419.121948
+D/Input   ( 1064): 2 x[m-1]-x[0]=-193.170731
+D/Input   ( 1064): 2 y[m-1]=458.482544
+D/Input   ( 1064): 2 y[0]=484.039917
+D/Input   ( 1064): 2 y[m-1]-y[0]=-25.557373
+D/Input   ( 1064): xvelocity=2269.505859
+D/Input   ( 1064): yvelocity=469.806641
+D/Input   ( 1064):  fwq outVx=2269.505859
+D/Input   ( 1064):  fwq outVy=469.806641
+D/Launcher( 1064): PagedView, Touch up scroll: x = 419.12195,deltaX = 237,mTotalMotionX = 240.63411,mLastMotionX = 419.12195,velocityX = 2269,mCurrentPage = 0,pageWidth = 600,isFling = true,isSignificantMove = false,mScrollX = 0
+D/Launcher( 1064): PagedView, 3 mCurrentPage = 0,mScrollX = 0
+D/Launcher( 1064): PagedView, getPageNearestToCenterOfScreen: minDistanceFromScreenCenterIndex = 0,mScrollX = 0
+D/Launcher( 1064): PagedView, (PagedView)snapToPage whichPage = 0, delta = 211, duration = 250,mNextPage = -1,mUnboundedScrollX = -211,mDeferScrollUpdate = false,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, updateCurrentTab: currentPage = 0,mCurrentPage = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, snapToPage: whichPage = 0,delta = 211,duration = 250,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 23.6ms since event, 14.4ms since dispatch, handled=true
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = -300,mOverScrollX = -600,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = -117,mOverScrollX = -417,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 78,mOverScrollX = -222,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 132,mOverScrollX = -168,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 228,mOverScrollX = -72,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 252,mOverScrollX = -48,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 279,mOverScrollX = -21,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 294,mOverScrollX = -6,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 297,mOverScrollX = -3,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 297,mOverScrollX = -3,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 297,mOverScrollX = -3,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 297,mOverScrollX = -3,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 297,mOverScrollX = -3,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5944
+D/Launcher( 1064): PagedView, loadAssociatedPages: page = 0, immediateAndOnly = false,mContentIsRefreshable = true,mDirtyPageContent = [false, false, false, false, false, true]
+D/Launcher( 1064): PagedView, loadAssociatedPages: 0/4,page = 0,count = 6
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 297,mOverScrollX = -3,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 0,screenCenter = 297,mOverScrollX = -3,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/audio
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5812
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/sysram
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5804
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/sysram_flag
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5820
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/clkmgr/detail
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5812
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/clkmgr/dump
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5804
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/version
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5796
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/nodes
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5812
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/queue
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5804
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/gpt_stat
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5796
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5820
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5812
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Down:418260
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/PowerManagerService(  235): userActivity mLastEventTime=417382 time=418260 mUserActivityAllowed=true mUserState=0x7 mWakeLockState=0x0 mProximitySensorActive=false mProximitySensorEnabed=false timeoutOverride=-1 force=false
+D/PowerManagerService(  235): reactivateScreenLocksLocked mProxIgnoredBecauseScreenTurnedOff=false
+D/PowerManagerService(  235): setPowerState: mPowerState=0x7 newState=0x7 noChangeLights=false reason=2
+D/PowerManagerService(  235): setTimeoutLocked now=418260 timeoutOverride=-1 nextState=3 when=424260
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 0,x = 411.51218,y = 558.8552
+D/Launcher( 1064): Launcher.DragLayer, handleTouchDown: x = 411,y = 558,intercept = true,mXDown = 0,mYDown = 0
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 0,mDragging = false,dragLayerX = 411,dragLayerY = 558
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=411.51218, y[0]=490.85522, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418260, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=411.51218, y[0]=490.85522, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418260, downTime=418260, deviceId=1, source=0x1002 },action = 0,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_DOWN, id[0]=0, x[0]=411.51218, y[0]=490.85522, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418260, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, onInterceptTouchEvent touch down: finishedScrolling = true,mScrollX = 0,xDist = 0,mTouchState = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 3.7ms since event, 3.4ms since dispatch, handled=true
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/stat
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5804
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 411.51218,y = 560.5591
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 411,dragLayerY = 560
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=411.51218, y[0]=492.55908, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418274, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=411.51218, y[0]=492.55908, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418274, downTime=418260, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=411.51218, y[0]=492.55908, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418274, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 2.3ms since event, 2.1ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 408.0,y = 560.5591
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 408,dragLayerY = 560
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=408.0, y[0]=492.55908, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418288, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=408.0, y[0]=492.55908, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418288, downTime=418260, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=408.0, y[0]=492.55908, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418288, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 2.8ms since event, 2.6ms since dispatch, handled=true
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/timer_list
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5820
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 402.14633,y = 562.2629
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 402,dragLayerY = 562
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=402.14633, y[0]=494.26288, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418301, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=402.14633, y[0]=494.26288, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418301, downTime=418260, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=402.14633, y[0]=494.26288, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418301, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 3.3ms since event, 3.1ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 396.29266,y = 562.2629
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 396,dragLayerY = 562
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=396.29266, y[0]=494.26288, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418315, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=396.29266, y[0]=494.26288, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418315, downTime=418260, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=396.29266, y[0]=494.26288, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418315, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 2.2ms since event, 2.0ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 390.439,y = 563.9667
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 390,dragLayerY = 563
+D/Launcher( 1064): PagedViewWithDraggableItems, onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=390.439, y[0]=495.96667, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418327, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=390.439, y[0]=495.96667, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418327, downTime=418260, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, (PagedView)onInterceptTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=390.439, y[0]=495.96667, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418327, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 2.5ms since event, 2.3ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 382.2439,y = 563.9667
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 382,dragLayerY = 563
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=382.2439, y[0]=495.96667, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418341, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/wakelocks
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=5788
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=382.2439, y[0]=495.96667, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418341, downTime=418260, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, Touch move scroll: x = 382.2439,deltaX = 8.195099,mTotalMotionX = 29.26828,mLastMotionX = 382.2439,mCurrentPage = 0,mTouchX = 7.0,mLastMotionX = 382.2439,mScrollX = 7
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 4.1ms since event, 3.9ms since dispatch, handled=true
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 7,screenCenter = 307,mOverScrollX = 7,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 370.53656,y = 565.67053
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 370,dragLayerY = 565
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=370.53656, y[0]=497.67053, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418354, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 7,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=370.53656, y[0]=497.67053, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418354, downTime=418260, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 7,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, Touch move scroll: x = 370.53656,deltaX = 11.902435,mTotalMotionX = 41.170715,mLastMotionX = 370.53656,mCurrentPage = 0,mTouchX = 18.0,mLastMotionX = 370.53656,mScrollX = 18
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 43.3ms since event, 43.1ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 18,screenCenter = 318,mOverScrollX = 18,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/driver/rtc
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=3936
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 327.80487,y = 569.0782
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 327,dragLayerY = 569
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=327.80487, y[0]=501.0782, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=2, eventTime=418394, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 18,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=327.80487, y[0]=501.0782, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=2, eventTime=418394, downTime=418260, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 18,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, Touch move scroll: x = 327.80487,deltaX = 43.634125,mTotalMotionX = 84.80484,mLastMotionX = 327.80487,mCurrentPage = 0,mTouchX = 61.0,mLastMotionX = 327.80487,mScrollX = 61
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 54.2ms since event, 24.1ms since dispatch, handled=true
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 281.56097,y = 570.782
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 281,dragLayerY = 570
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=281.56097, y[0]=502.78198, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=1, eventTime=418420, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 61,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=281.56097, y[0]=502.78198, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=1, eventTime=418420, downTime=418260, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 61,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, Touch move scroll: x = 281.56097,deltaX = 46.87802,mTotalMotionX = 131.68286,mLastMotionX = 281.56097,mCurrentPage = 0,mTouchX = 107.0,mLastMotionX = 281.56097,mScrollX = 107
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 15.8ms since event, 1.9ms since dispatch, handled=true
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 107,screenCenter = 407,mOverScrollX = 107,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 257.56097,y = 570.782
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 257,dragLayerY = 570
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=257.56097, y[0]=502.78198, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418434, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 107,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=257.56097, y[0]=502.78198, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418434, downTime=418260, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 107,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, Touch move scroll: x = 257.56097,deltaX = 24.878021,mTotalMotionX = 156.56088,mLastMotionX = 257.56097,mCurrentPage = 0,mTouchX = 131.0,mLastMotionX = 257.56097,mScrollX = 131
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 8.1ms since event, 7.8ms since dispatch, handled=true
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 131,screenCenter = 431,mOverScrollX = 131,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/meminfo
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4300
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 2,x = 235.90244,y = 572.48584
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 2,mDragging = false,dragLayerX = 235,dragLayerY = 572
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=235.90244, y[0]=504.48584, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418447, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 131,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_MOVE, id[0]=0, x[0]=235.90244, y[0]=504.48584, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418447, downTime=418260, deviceId=1, source=0x1002 },action = 2,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 131,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, Touch move scroll: x = 235.90244,deltaX = 22.53656,mTotalMotionX = 179.09744,mLastMotionX = 235.90244,mCurrentPage = 0,mTouchX = 153.0,mLastMotionX = 235.90244,mScrollX = 153
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 17.1ms since event, 16.8ms since dispatch, handled=true
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Up:418465
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 153,screenCenter = 453,mOverScrollX = 153,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.DragLayer, onInterceptTouchEvent: action = 1,x = 235.90244,y = 572.48584
+D/Launcher( 1064): Launcher.DragController, onInterceptTouchEvent: action = 1,mDragging = false,dragLayerX = 235,dragLayerY = 572
+D/Launcher( 1064): PagedViewWithDraggableItems, onTouchEvent ev = MotionEvent { action=ACTION_UP, id[0]=0, x[0]=235.90244, y[0]=504.48584, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418465, downTime=418260, deviceId=1, source=0x1002 },mScrollX = 153,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedViewWithDraggableItems, handleTouchEvent: ev = MotionEvent { action=ACTION_UP, id[0]=0, x[0]=235.90244, y[0]=504.48584, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=418465, downTime=418260, deviceId=1, source=0x1002 },action = 1,mTouchState = ,mIsDragging = false,mIsDragEnabled = true,mScrollX = 153,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Input   ( 1064): m =8
+D/Input   ( 1064): xvelocity before =-2064.269043
+D/Input   ( 1064): yvelocity before =45.102276
+D/Input   ( 1064): 1 x[m-1]=370.536560
+D/Input   ( 1064): 1 x[0]=235.902435
+D/Input   ( 1064): 1 x[m-1]-x[0]=134.634125
+D/Input   ( 1064): 2 y[m-1]=497.670532
+D/Input   ( 1064): 2 y[0]=504.485840
+D/Input   ( 1064): 2 y[m-1]-y[0]=-6.815308
+D/Input   ( 1064): xvelocity=-2064.269043
+D/Input   ( 1064): yvelocity=45.102276
+D/Input   ( 1064):  fwq outVx=-2064.269043
+D/Input   ( 1064):  fwq outVy=45.102276
+D/Launcher( 1064): PagedView, Touch up scroll: x = 235.90244,deltaX = -175,mTotalMotionX = 179.634,mLastMotionX = 235.90244,velocityX = -2064,mCurrentPage = 0,pageWidth = 600,isFling = true,isSignificantMove = false,mScrollX = 153
+D/Launcher( 1064): PagedView, 2 finalPage = 1,mCurrentPage = 0,velocityX = -2064
+D/Launcher( 1064): PagedView, snapToPage.getChildOffset(): 600,measured width = 600, 600,newX = 600,mUnboundedScrollX = 153,halfScreenSize = 300
+D/Launcher( 1064): PagedView, snapToPageWithVelocity: velocity = 2200,whichPage = 1,duration = 213,delta = 447,mScrollX = 153,mUnboundedScrollX = 153,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, (PagedView)snapToPage whichPage = 1, delta = 447, duration = 213,mNextPage = -1,mUnboundedScrollX = 153,mDeferScrollUpdate = false,mScrollX = 153,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, updateCurrentTab: currentPage = 1,mCurrentPage = 0,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): Launcher.AppsCustomizePagedView, snapToPage: whichPage = 1,delta = 447,duration = 213,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/InputDispatcher(  235): channel '419b4fe8 com.android.launcher/com.android.launcher2.Launcher (server)' ~ finishDispatchCycle - 22.3ms since event, 22.0ms since dispatch, handled=true
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 163,screenCenter = 463,mOverScrollX = 163,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:for f in /sys/class/power_supply/*/uevent /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_frequencies /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor /sys/devices/system/cpu/cpu0/cpufreq/stats/time_in_state /sys/devices/system/cpu/cpu0/cpuidle/state*/name /sys/devices/system/cpu/cpu0/cpuidle/state*/time /sys/devices/system/cpu/cpu0/cpuidle/state*/usage /sys/class/thermal/thermal_zone*/temp /sys/class/regulator/*/microvolts /sys/class/regulator/*/name /sys/class/backlight/*/actual_brightness; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4292
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 334,screenCenter = 634,mOverScrollX = 334,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:27, duration:1.009000, fps:26.750645
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 451,screenCenter = 751,mOverScrollX = 451,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 525,screenCenter = 825,mOverScrollX = 525,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 565,screenCenter = 865,mOverScrollX = 565,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:ls -l /sys/kernel/debug; for f in /sys/kernel/debug/clk/clk_summary /sys/kernel/debug/regulator/regulator_summary /sys/kernel/debug/wakeup_sources /sys/kernel/debug/gpio; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4300
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 589,screenCenter = 889,mOverScrollX = 589,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 596,screenCenter = 896,mOverScrollX = 596,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:dumpsys SurfaceFlinger; cat /proc/pvr/version /proc/pvr/nodes /proc/pvr/queue
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4300
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 599,screenCenter = 899,mOverScrollX = 599,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 600,screenCenter = 900,mOverScrollX = 600,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/partitions; for f in /sys/block/mmcblk*/device/type /sys/block/mmcblk*/device/name /sys/block/mmcblk*/device/manfid /sys/block/mmcblk*/stat; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4292
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 600,screenCenter = 900,mOverScrollX = 600,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 600,screenCenter = 900,mOverScrollX = 600,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, loadAssociatedPages: page = 1, immediateAndOnly = false,mContentIsRefreshable = true,mDirtyPageContent = [false, false, false, false, false, true]
+D/Launcher( 1064): PagedView, loadAssociatedPages: 0/4,page = 1,count = 6
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 600,screenCenter = 900,mOverScrollX = 600,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+D/Launcher( 1064): PagedView, ------dispatchDraw: mScrollX = 600,screenCenter = 900,mOverScrollX = 600,pageCount = 6,mLeft = 0,mRight = 600,this = com.android.launcher2.AppsCustomizePagedView@413b5708
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:ls -l /dev/stp* /dev/ttyMT* /dev/kd_camera* /dev/mt6575-isp; ls -l /sys/bus/sdio/devices /sys/class/bluetooth; dumpsys media.camera; dumpsys bluetooth
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4308
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:dmesg
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4292
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:logcat -d -t 800
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=4308

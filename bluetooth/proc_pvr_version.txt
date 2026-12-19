@@ -1,0 +1,2 @@
+Version blaze_android_sgx_ogles1_ogles2_GPL sgxddk 18 1.8@789263 (release) mt6575
+System Version String: SGX revision = 1.1.0

@@ -1,0 +1,802 @@
+--------- beginning of /dev/log/system
+--------- beginning of /dev/log/main
+D/AudioYusuPolicyManager(  102): computeVolume stream = 9 index = 10 volInt = 66
+D/Bluetooth HSHFP(  484): [BT][HFG][Intent] action=android.media.VOLUME_CHANGED_ACTION, state=0
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ finishDispatchCycle - 12.8ms since event, 12.5ms since dispatch, handled=true
+I/InputDispatcher(  235): wait for the command to run!
+D/InputManager-JNI(  235): pokeUserActivity : eventType=1
+D/WindowManager(  235): interceptKeyTi keyCode=24 down=true repeatCount=7 keyguardOn=false mHomePressed=false canceled=false
+I/InputDispatcher(  235): findFocusedWindow finished: injectionResult=0, timeSpendWaitingForApplication=0.0ms
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ prepareDispatchCycle - flags=0x00000101, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=1
+D/AudioManager( 1559): adjustSuggestedStreamVolume: Direction = 1, streamType = 3
+V/AudioService(  235): getActiveStreamType: Forcing STREAM_MUSIC...
+D/AudioService(  235): adjustStreamVolume: StreamType = 3, oldIndex = 90
+D/AudioService(  235): adjustStreamVolume: MuteCount = 0.
+D/AudioService(  235): sendVolumeUpdate: StreamType = 3, oldIndex = 9, newIndex = 10
+V/ActivityManager(  235): Broadcast: Intent { act=android.media.VOLUME_CHANGED_ACTION flg=0x10 (has extras) } ordered=false
+D/VolumePanel(  235): onVolumeChanged(streamType: 3, flags: 17)
+D/VolumePanel(  235): onShowVolumeChanged(streamType: 3, flags: 17), index: 10
+D/Bluetooth HSHFP(  484): [BT][HFG][Intent] action=android.media.VOLUME_CHANGED_ACTION, state=0
+D/AudioYusuPolicyManager(  102): computeVolume stream = 3 index = 10 volInt = 76
+I/VolumePanel(  235): onProgressChanged, progress=10, fromUser=false
+D/AudioYusuPolicyManager(  102): computeVolume stream = 9 index = 12 volInt = 80
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ finishDispatchCycle - 13.0ms since event, 12.8ms since dispatch, handled=true
+I/InputDispatcher(  235): wait for the command to run!
+D/InputManager-JNI(  235): pokeUserActivity : eventType=1
+D/WindowManager(  235): interceptKeyTi keyCode=24 down=true repeatCount=8 keyguardOn=false mHomePressed=false canceled=false
+I/InputDispatcher(  235): findFocusedWindow finished: injectionResult=0, timeSpendWaitingForApplication=0.0ms
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ prepareDispatchCycle - flags=0x00000101, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=1
+D/AudioManager( 1559): adjustSuggestedStreamVolume: Direction = 1, streamType = 3
+V/AudioService(  235): getActiveStreamType: Forcing STREAM_MUSIC...
+D/AudioService(  235): adjustStreamVolume: StreamType = 3, oldIndex = 100
+D/AudioService(  235): adjustStreamVolume: MuteCount = 0.
+D/AudioService(  235): sendVolumeUpdate: StreamType = 3, oldIndex = 10, newIndex = 11
+D/VolumePanel(  235): onVolumeChanged(streamType: 3, flags: 17)
+D/VolumePanel(  235): onShowVolumeChanged(streamType: 3, flags: 17), index: 11
+I/VolumePanel(  235): onProgressChanged, progress=11, fromUser=false
+D/AudioYusuPolicyManager(  102): computeVolume stream = 3 index = 11 volInt = 84
+D/AudioYusuPolicyManager(  102): computeVolume stream = 9 index = 13 volInt = 86
+V/ActivityManager(  235): Broadcast: Intent { act=android.media.VOLUME_CHANGED_ACTION flg=0x10 (has extras) } ordered=false
+D/Bluetooth HSHFP(  484): [BT][HFG][Intent] action=android.media.VOLUME_CHANGED_ACTION, state=0
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ finishDispatchCycle - 14.6ms since event, 14.3ms since dispatch, handled=true
+I/InputDispatcher(  235): wait for the command to run!
+D/InputManager-JNI(  235): pokeUserActivity : eventType=1
+D/WindowManager(  235): interceptKeyTi keyCode=24 down=true repeatCount=9 keyguardOn=false mHomePressed=false canceled=false
+I/InputDispatcher(  235): findFocusedWindow finished: injectionResult=0, timeSpendWaitingForApplication=0.0ms
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ prepareDispatchCycle - flags=0x00000101, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=1
+D/AudioManager( 1559): adjustSuggestedStreamVolume: Direction = 1, streamType = 3
+V/AudioService(  235): getActiveStreamType: Forcing STREAM_MUSIC...
+D/AudioService(  235): adjustStreamVolume: StreamType = 3, oldIndex = 110
+D/AudioService(  235): adjustStreamVolume: MuteCount = 0.
+D/AudioService(  235): sendVolumeUpdate: StreamType = 3, oldIndex = 11, newIndex = 12
+V/ActivityManager(  235): Broadcast: Intent { act=android.media.VOLUME_CHANGED_ACTION flg=0x10 (has extras) } ordered=false
+D/VolumePanel(  235): onVolumeChanged(streamType: 3, flags: 17)
+D/VolumePanel(  235): onShowVolumeChanged(streamType: 3, flags: 17), index: 12
+D/Bluetooth HSHFP(  484): [BT][HFG][Intent] action=android.media.VOLUME_CHANGED_ACTION, state=0
+D/AudioYusuPolicyManager(  102): computeVolume stream = 3 index = 12 volInt = 92
+I/VolumePanel(  235): onProgressChanged, progress=12, fromUser=false
+D/AudioYusuPolicyManager(  102): computeVolume stream = 9 index = 14 volInt = 93
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ finishDispatchCycle - 13.1ms since event, 12.8ms since dispatch, handled=true
+I/InputDispatcher(  235): wait for the command to run!
+D/InputManager-JNI(  235): pokeUserActivity : eventType=1
+D/WindowManager(  235): interceptKeyTi keyCode=24 down=true repeatCount=10 keyguardOn=false mHomePressed=false canceled=false
+I/InputDispatcher(  235): findFocusedWindow finished: injectionResult=0, timeSpendWaitingForApplication=0.0ms
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ prepareDispatchCycle - flags=0x00000101, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=1
+D/AudioManager( 1559): adjustSuggestedStreamVolume: Direction = 1, streamType = 3
+V/AudioService(  235): getActiveStreamType: Forcing STREAM_MUSIC...
+D/AudioService(  235): adjustStreamVolume: StreamType = 3, oldIndex = 120
+D/AudioService(  235): adjustStreamVolume: MuteCount = 0.
+D/AudioService(  235): sendVolumeUpdate: StreamType = 3, oldIndex = 12, newIndex = 13
+V/ActivityManager(  235): Broadcast: Intent { act=android.media.VOLUME_CHANGED_ACTION flg=0x10 (has extras) } ordered=false
+D/VolumePanel(  235): onVolumeChanged(streamType: 3, flags: 17)
+D/VolumePanel(  235): onShowVolumeChanged(streamType: 3, flags: 17), index: 13
+D/AudioYusuPolicyManager(  102): computeVolume stream = 3 index = 13 volInt = 100
+I/VolumePanel(  235): onProgressChanged, progress=13, fromUser=false
+D/AudioYusuPolicyManager(  102): computeVolume stream = 9 index = 15 volInt = 100
+D/Bluetooth HSHFP(  484): [BT][HFG][Intent] action=android.media.VOLUME_CHANGED_ACTION, state=0
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ finishDispatchCycle - 14.0ms since event, 13.7ms since dispatch, handled=true
+I/InputDispatcher(  235): wait for the command to run!
+D/InputManager-JNI(  235): pokeUserActivity : eventType=1
+D/PowerManagerService(  235): userActivity mLastEventTime=362766 time=363270 mUserActivityAllowed=true mUserState=0x7 mWakeLockState=0x0 mProximitySensorActive=false mProximitySensorEnabed=false timeoutOverride=-1 force=false
+D/PowerManagerService(  235): reactivateScreenLocksLocked mProxIgnoredBecauseScreenTurnedOff=false
+D/PowerManagerService(  235): setPowerState: mPowerState=0x7 newState=0x7 noChangeLights=false reason=2
+D/PowerManagerService(  235): setTimeoutLocked now=363270 timeoutOverride=-1 nextState=3 when=369270
+D/WindowManager(  235): interceptKeyTi keyCode=24 down=true repeatCount=11 keyguardOn=false mHomePressed=false canceled=false
+I/InputDispatcher(  235): findFocusedWindow finished: injectionResult=0, timeSpendWaitingForApplication=0.0ms
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ prepareDispatchCycle - flags=0x00000101, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=1
+D/AudioManager( 1559): adjustSuggestedStreamVolume: Direction = 1, streamType = 3
+V/AudioService(  235): getActiveStreamType: Forcing STREAM_MUSIC...
+D/AudioService(  235): adjustStreamVolume: StreamType = 3, oldIndex = 130
+D/AudioService(  235): sendVolumeUpdate: StreamType = 3, oldIndex = 13, newIndex = 13
+V/ActivityManager(  235): Broadcast: Intent { act=android.media.VOLUME_CHANGED_ACTION flg=0x10 (has extras) } ordered=false
+D/VolumePanel(  235): onVolumeChanged(streamType: 3, flags: 17)
+D/VolumePanel(  235): onShowVolumeChanged(streamType: 3, flags: 17), index: 13
+D/Bluetooth HSHFP(  484): [BT][HFG][Intent] action=android.media.VOLUME_CHANGED_ACTION, state=0
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ finishDispatchCycle - 7.8ms since event, 7.0ms since dispatch, handled=true
+I/InputDispatcher(  235): wait for the command to run!
+D/InputManager-JNI(  235): pokeUserActivity : eventType=1
+D/WindowManager(  235): interceptKeyTi keyCode=24 down=true repeatCount=12 keyguardOn=false mHomePressed=false canceled=false
+I/InputDispatcher(  235): findFocusedWindow finished: injectionResult=0, timeSpendWaitingForApplication=0.0ms
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ prepareDispatchCycle - flags=0x00000101, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=1
+D/AudioManager( 1559): adjustSuggestedStreamVolume: Direction = 1, streamType = 3
+V/AudioService(  235): getActiveStreamType: Forcing STREAM_MUSIC...
+D/AudioService(  235): adjustStreamVolume: StreamType = 3, oldIndex = 130
+D/AudioService(  235): sendVolumeUpdate: StreamType = 3, oldIndex = 13, newIndex = 13
+V/ActivityManager(  235): Broadcast: Intent { act=android.media.VOLUME_CHANGED_ACTION flg=0x10 (has extras) } ordered=false
+D/VolumePanel(  235): onVolumeChanged(streamType: 3, flags: 17)
+D/VolumePanel(  235): onShowVolumeChanged(streamType: 3, flags: 17), index: 13
+D/Bluetooth HSHFP(  484): [BT][HFG][Intent] action=android.media.VOLUME_CHANGED_ACTION, state=0
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ finishDispatchCycle - 6.7ms since event, 6.4ms since dispatch, handled=true
+I/InputDispatcher(  235): wait for the command to run!
+D/InputManager-JNI(  235): pokeUserActivity : eventType=1
+D/WindowManager(  235): interceptKeyTi keyCode=24 down=true repeatCount=13 keyguardOn=false mHomePressed=false canceled=false
+I/InputDispatcher(  235): findFocusedWindow finished: injectionResult=0, timeSpendWaitingForApplication=0.0ms
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ prepareDispatchCycle - flags=0x00000101, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=1
+D/AudioManager( 1559): adjustSuggestedStreamVolume: Direction = 1, streamType = 3
+V/AudioService(  235): getActiveStreamType: Forcing STREAM_MUSIC...
+D/AudioService(  235): adjustStreamVolume: StreamType = 3, oldIndex = 130
+D/AudioService(  235): sendVolumeUpdate: StreamType = 3, oldIndex = 13, newIndex = 13
+V/ActivityManager(  235): Broadcast: Intent { act=android.media.VOLUME_CHANGED_ACTION flg=0x10 (has extras) } ordered=false
+D/VolumePanel(  235): onVolumeChanged(streamType: 3, flags: 17)
+D/VolumePanel(  235): onShowVolumeChanged(streamType: 3, flags: 17), index: 13
+D/Bluetooth HSHFP(  484): [BT][HFG][Intent] action=android.media.VOLUME_CHANGED_ACTION, state=0
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ finishDispatchCycle - 7.6ms since event, 7.3ms since dispatch, handled=true
+D/WindowManager(  235): interceptKeyTq keycode=24 screenIsOn=true keyguardActive=false policyFlags = #2000002 down =false canceled = false
+I/InputDispatcher(  235): wait for the command to run!
+D/InputManager-JNI(  235): pokeUserActivity : eventType=1
+D/WindowManager(  235): interceptKeyTi keyCode=24 down=false repeatCount=0 keyguardOn=false mHomePressed=false canceled=false
+I/InputDispatcher(  235): findFocusedWindow finished: injectionResult=0, timeSpendWaitingForApplication=0.0ms
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ prepareDispatchCycle - flags=0x00000101, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x0, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=1
+D/AudioManager( 1559): adjustSuggestedStreamVolume: Direction = 0, streamType = 3
+V/AudioService(  235): getActiveStreamType: Forcing STREAM_MUSIC...
+D/AudioService(  235): adjustStreamVolume: StreamType = 3, oldIndex = 130
+D/AudioService(  235): sendVolumeUpdate: StreamType = 3, oldIndex = 13, newIndex = 13
+V/ActivityManager(  235): Broadcast: Intent { act=android.media.VOLUME_CHANGED_ACTION flg=0x10 (has extras) } ordered=false
+D/VolumePanel(  235): onVolumeChanged(streamType: 3, flags: 0)
+D/Bluetooth HSHFP(  484): [BT][HFG][Intent] action=android.media.VOLUME_CHANGED_ACTION, state=0
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ finishDispatchCycle - 8.7ms since event, 6.8ms since dispatch, handled=true
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:15, duration:1.249000, fps:12.003909
+D/MtkOmxMp3Dec(  102): MP3 EOS received, TS=18964897
+D/OMXCodec(  102): OMXCodec::on_message EOS received!!!!
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:5, duration:1.249000, fps:4.000507
+D/Provider/Setting(  235): NameValueTable putString volume_music in content://settings/system value 13
+D/Settings/Provide(  235): isRedundantSetValue, oldValue2value13
+D/Settings/Provide(  235): table system size1024
+D/Settings/Provide(  235): table system rowId 94 size 1024
+D/Settings/Provide(  235): Cache populate volume_music 13
+V/Settings/Provide(  235): system <- value=13 name=volume_music
+V/Settings/Provide(  235): property: sys.settings_system_version=25
+V/Settings/Provide(  235): notifying: content://settings/system/volume_music
+D/Provider/Setting(  235): NameValueTable putString volume_music_last_audible in content://settings/system value 13
+D/Settings/Provide(  235): isRedundantSetValue, oldValue2value13
+D/PowerManagerService(  235): <<<<< setScreenBrightnessMode >>>>> mode=0
+D/PowerManagerService(  235): setScreenOffTimeouts mKeylightDelay=6000 mDimDelay=47000 mScreenOffDelay=7000 mDimScreen=true
+D/Settings/Provide(  235): table system size1024
+V/Provider/Setting( 1559): invalidate [system]: current 25 != cached 24
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey auto_caps
+D/Settings/Provide(  235): lookupValue, table system cache.fullyMatchesDisk() auto_caps
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey auto_replace
+D/Settings/Provide(  235): lookupValue, table system cache.fullyMatchesDisk() auto_replace
+D/Settings/Provide(  235): table system rowId 95 size 1024
+D/Settings/Provide(  235): Cache populate volume_music_last_audible 13
+V/Settings/Provide(  235): system <- value=13 name=volume_music_last_audible
+V/Settings/Provide(  235): property: sys.settings_system_version=26
+V/Settings/Provide(  235): notifying: content://settings/system/volume_music_last_audible
+D/PowerManagerService(  235): <<<<< setScreenBrightnessMode >>>>> mode=0
+D/PowerManagerService(  235): setScreenOffTimeouts mKeylightDelay=6000 mDimDelay=47000 mScreenOffDelay=7000 mDimScreen=true
+V/Provider/Setting( 1559): invalidate [system]: current 26 != cached 25
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey auto_punctuate
+D/Settings/Provide(  235): lookupValue, table system cache.fullyMatchesDisk() auto_punctuate
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey show_password
+D/Settings/Provide(  235): lookupValue, table system cache.fullyMatchesDisk() show_password
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey auto_caps
+D/Settings/Provide(  235): lookupValue, table system cache.fullyMatchesDisk() auto_caps
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey auto_replace
+D/Settings/Provide(  235): lookupValue, table system cache.fullyMatchesDisk() auto_replace
+D/AudioPlayer(  102): postEOSDelayUs =208 ms
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:5, duration:1.249000, fps:4.000819
+I/VolumePanel(  235): MSG_TIMEOUT, diaglog showing, remove it
+I/InputDispatcher(  235): channel '4168e500 Volume control (server)' ~ abortBrokenDispatchCycle - notify=false
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/AwesomePlayer(  102): report position / set AUDIO_AT_EOS
+I/AwesomePlayer(  102): audio is normal EOS, adjust video clock delta 1006245
+D/MediaPlayerService(  102): [1] notify (0x1a4bdf0, 2, 0, 0)
+D/MediaPlayerService(  102): client[1], msg:2, release_wake_lock
+D/NotifySender(  102): sendMessage::owner(0x1a3df20),msg(2)
+D/AudioSink(  102): stop
+V/NotifySender(  102): messgesize=0
+V/AudioFlinger(  102): stop(4098), calling thread 102
+V/AudioFlinger(  102): (> STOPPED) => STOPPED (4098) on thread 0x1a379d0
+D/AudioYusuPolicyManager(  102): stopOutput() output 1, stream 3, session 4
+D/AudioYusuPolicyManager(  102): setOutputDevice() output 1 prevDevice 2 device 0 force = 0
+D/AudioYusuPolicyManager(  102): setOutputDevice() setting same device 0 or null device for output 1
+D/AudioTrack(  102): audiotrack 0x1a48bb0 stop done
+W/AudioCache(  102): Battery track warning: refCount is already 0
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=com.google.android.music.LocalDevicePlayback.mWakeLock
+D/PowerManagerService(  235): releaseWakeLock flags=0x20000001 tag=android.media.MediaPlayer total_time=19214ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xdd8888
+I/InputDispatcher(  235): setInputWindows
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=com.google.android.music.LocalDevicePlayback.mAsyncWakeLock
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=com.google.android.music.LocalDevicePlayback.mWakeLock total_time=7ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x957af0
+V/ActivityManager(  235): Broadcast: Intent { act=com.android.music.playbackcomplete flg=0x10 (has extras) } ordered=false
+V/ActivityManager(  235): Broadcast: Intent { act=com.android.music.playstatechanged flg=0x10 (has extras) } ordered=false
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=com.google.android.music.LocalDevicePlayback.mAsyncWakeLock total_time=101ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xb6a1e0
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+V/AudioFlinger(  102): TrackBase::reset
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8796
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/audio; dumpsys media.audio_flinger; dumpsys media.audio_policy
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8788
+V/AudioFlinger(  102): Audio hardware entering standby, mixer 0x1a379d0, mSuspended 0
+D/AudioStreamHandler(  102): MinusSrcRunningNumber mSrcBlockRunningNum:0
+D/AudioStreamHandler(  102): GetSrcRunningNumber, mSrcBlockRunningNum:0
+D/AudioStreamHandler(  102): !! AudioStopRunning
+D/AudioYusuHardware(  102): EnableSpeaker (enable 1)
+D/AudioAMPControl(  102): setSpeaker::mode=0,prestate=1,state=1
+D/AudioYusuHardware(  102): EnableHeadPhone(enable=0) 
+D/AudioAMPControl(  102): setHeadphone::mode=0,prestate=0,state=0
+D/AudioAnalogAFE(  102): !!! AnalogAFE_Close pinmux=0 
+D/AudioYusuHardware(  102): ForceDisableHeadPhone
+D/AudioAMPControl(  102): setHeadphone::mode=0,prestate=0,state=0
+D/AudioYusuHardware(  102): ForceDisableSpeaker
+D/AudioAMPControl(  102): setSpeaker::mode=0,prestate=1,state=0
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x2
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x0
+E/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device with no devices
+D/AudioAfe(  102): !!! Afe_DL_Stop OpenMode=0
+D/AudioAfe(  102): Afe_DL_Stop, AFE_IRQ_CON, Disable interrupt 
+D/AudioAfe(  102): Afe_DL_Stop, sph_on:0, bgs_on:0, rec_on:0, vt_on:0 
+D/AudioAfe(  102): Afe_DL_Stop, AFE_DAC_CON0 (0x1001) 
+D/AudioAfe(  102): Afe_DL_Stop, AFE_DAC_CON0, Disable AFE_ON 
+D/AudioCompensationFilter(  102): AudioCompensationFilter::Stop()
+D/HeadphoneCompensationFilter(  102): HeadphoneCompensationFilter::Stop()
+V/AudioFlinger(  102): releaseWakeLock_l() AudioOut_1
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=AudioOut_1 total_time=20358ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xde2d18
+V/AudioFlinger(  102): MixerThread 0x1a379d0 TID 232 going to sleep
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Down:368819
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/PowerManagerService(  235): userActivity mLastEventTime=363270 time=368819 mUserActivityAllowed=true mUserState=0x7 mWakeLockState=0x0 mProximitySensorActive=false mProximitySensorEnabed=false timeoutOverride=-1 force=false
+D/PowerManagerService(  235): reactivateScreenLocksLocked mProxIgnoredBecauseScreenTurnedOff=false
+V/Provider/Setting(  235): invalidate [system]: current 26 != cached 24
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey hdmi_ison_status
+D/Settings/Provide(  235): lookupValue, table system cache.fullyMatchesDisk() hdmi_ison_status
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey hdmi_sleep_status
+D/PowerManagerService(  235): setPowerState: mPowerState=0x7 newState=0x7 noChangeLights=false reason=2
+D/PowerManagerService(  235): setTimeoutLocked now=368819 timeoutOverride=-1 nextState=3 when=374819
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ finishDispatchCycle - 4.1ms since event, 3.7ms since dispatch, handled=true
+D/InputReader(  235): AP_PROF:AppLaunch_dispatchPtr:Up:368839
+I/InputDispatcher(  235): dispatchEventToCurrentInputTargets - resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ prepareDispatchCycle - flags=0x00000105, xOffset=0.000000, yOffset=0.000000, scaleFactor=1.000000, pointerIds=0x80000000, resumeWithAppendedMotionSample=false
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ startDispatchCycle
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+D/InputManager-JNI(  235): pokeUserActivity : eventType=2
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:26, duration:2.443000, fps:10.640747
+I/InputDispatcher(  235): channel '413e4a88 com.google.android.music/com.android.music.activitymanagement.TopLevelActivity (server)' ~ finishDispatchCycle - 12.5ms since event, 12.3ms since dispatch, handled=true
+D/Settings/Provide(  235): lookupValue, table system cache.containsKey sound_effects_enabled
+I/AudioService(  235):   Remote Control   registerMediaButtonIntent() for PendingIntent{418901f8: PendingIntentRecord{419fa2b0 com.google.android.music broadcastIntent}}
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xc91340
+I/AudioService(  235):  AudioFocus  requestAudioFocus() from android.media.AudioManager@41495df8com.google.android.music.LocalDevicePlayback$4@4149d5e8
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=com.google.android.music.LocalDevicePlayback.mAsyncWakeLock
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer total_time=1ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xe55910
+V/ActivityManager(  235): Broadcast: Intent { act=com.android.music.playstatechanged flg=0x10 (has extras) } ordered=false
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer
+V/ActivityManager(  235): Broadcast: Intent { act=android.media.action.OPEN_AUDIO_EFFECT_CONTROL_SESSION flg=0x10 (has extras) } ordered=false
+V/MusicFXControlPanelReceiver( 1613): onReceive
+V/MusicFXControlPanelReceiver( 1613): Action: android.media.action.OPEN_AUDIO_EFFECT_CONTROL_SESSION
+V/MusicFXControlPanelReceiver( 1613): Package name: com.google.android.music
+V/MusicFXControlPanelReceiver( 1613): Audio session: 4
+V/MusicFXControlPanelEffect( 1613): openSession(android.app.ReceiverRestrictedContext@413043c0, com.google.android.music, 4)
+D/PowerManagerService(  235): acquireWakeLock flags=0x20000001 tag=android.media.MediaPlayer
+D/MediaPlayerService(  102): [1] start, acquire_wake_lock
+D/AwesomePlayer(  102): play
+D/AudioSink(  102): start
+D/AudioTrack(  102): audiotrack 0x1a48bb0 start
+V/AudioFlinger(  102): start(4098), calling thread 1282 session 4
+V/AudioFlinger(  102): ? => ACTIVE (4098) on thread 0x1a4b578
+D/AudioYusuPolicyManager(  102): startOutput() output 1, stream 3, session 4
+D/AudioYusuPolicyManager(  102): setOutputDevice() output 1 prevDevice 2 device 2 force = 0
+D/AudioYusuPolicyManager(  102): setOutputDevice() setting same device 2 or null device for output 1
+D/AudioYusuPolicyManager(  102): computeVolume stream = 3 index = 13 volInt = 100
+V/AudioFlinger(  102): mWaitWorkCV.broadcast
+V/AudioFlinger(  102): MixerThread 0x1a379d0 TID 232 waking up
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=AudioOut_1
+V/AudioFlinger(  102): acquireWakeLock_l() AudioOut_1 status 0
+V/AudioFlinger(  102): setParameters(): io 0, keyvalue AudioSetSampleRate=44100, tid 232, calling tid 102
+D/AudioYusuHardware(  102): +setParameters(): AudioSetSampleRate=44100 
+D/AudioStreamHandler(  102): AudioStreamHandler::SetOutputSamplerate samplerate = 44100
+D/AudioYusuHardware(  102): -setParameters() 
+D/AwesomePlayer(  102): seekTo_l
+D/AudioSink(  102): flush
+D/AudioTrack(  102): audiotrack 0x1a48bb0 flush
+V/AudioTrack(  102): sched_setscheduler ok, priority: 1
+D/MtkOmxAudioDecBase(  102): SendCommand cmd=OMX_CommandFlush
+D/MtkOmxAudioDecBase(  102): # Got general command (OMX_CommandFlush)
+D/MtkOmxAudioDecBase(  102): HandleFlush nPortIndex(0x0)
+D/MtkOmxAudioDecBase(  102): +FlushInputPort
+D/MtkOmxAudioDecBase(  102): --- ETBQ: 
+E/MtkOmxAudioDecBase(  102): FlushInputPort -> mNumPendingInput(0)
+D/MtkOmxAudioDecBase(  102): -FlushInputPort
+D/MtkOmxAudioDecBase(  102): SendCommand cmd=OMX_CommandFlush
+D/MtkOmxAudioDecBase(  102): # Got general command (OMX_CommandFlush)
+D/MtkOmxAudioDecBase(  102): HandleFlush nPortIndex(0x1)
+D/MtkOmxAudioDecBase(  102): +FlushOutputPort
+D/MtkOmxAudioDecBase(  102): --- FTBQ: 
+E/MtkOmxAudioDecBase(  102): FlushOutputPort -> mNumPendingOutput(0)
+D/MtkOmxAudioDecBase(  102): -FlushOutputPort -> mNumPendingOutput(0)
+D/MP3Extractor(  102): before getFramePos seekTimeUs=0
+D/TableOfContentThread(  102): getFramePos--TargetTimeUs=0,tableTimeUs=19225792,bMandatory =1
+D/TableOfContentThread(  102): getFramePos--mTocInterval=32,mEntryCount=23
+D/TableOfContentThread(  102): mEntryCount =23,start=0,end=22
+D/TableOfContentThread(  102): seek::curpos=45,nowTs=0
+D/MP3Extractor(  102): after seek mCurrentTimeUs=0,pActualPos=45
+V/AudioFlinger(  102): setParameters(): io 0, keyvalue AudioSetSampleRate=44100, tid 232, calling tid 102
+D/AudioYusuHardware(  102): +setParameters(): AudioSetSampleRate=44100 
+D/AudioStreamHandler(  102): AudioStreamHandler::SetOutputSamplerate samplerate = 44100
+D/AudioYusuHardware(  102): -setParameters() 
+D/MediaPlayerService(  102): [1] notify (0x1a4bdf0, 4, 0, 0)
+D/NotifySender(  102): sendMessage::owner(0x1a3df20),msg(4)
+V/NotifySender(  102): messgesize=0
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer total_time=72ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xe55910
+V/AudioFlinger(  102): setParameters(): io 0, keyvalue AudioSetSampleRate=44100, tid 232, calling tid 102
+D/AudioYusuHardware(  102): +setParameters(): AudioSetSampleRate=44100 
+D/AudioStreamHandler(  102): AudioStreamHandler::SetOutputSamplerate samplerate = 44100
+D/AudioYusuHardware(  102): -setParameters() 
+D/AudioYusuStreamOut(  102): AudioHw is standby
+D/AudioStreamHandler(  102): AddSrcRunningNumber mSrcBlockRunningNum:1
+D/AudioCompensationFilter(  102): AudioCompensationFilter workMode=5, Channel_Num=2, Sample_Rate=44100
+D/AudioCompensationFilter(  102): AudioCompensationFilter::Start() 
+D/HeadphoneCompensationFilter(  102): HeadphoneCompensationFilter workMode=4, Channel_Num=2, Sample_Rate=44100
+D/HeadphoneCompensationFilter(  102): HeadphoneCompensationFilter::Start() 
+D/AudioYusuStreamOut(  102): startAudioHw
+D/AudioStreamHandler(  102): +AudioStartRunning
+D/AudioYusuHardware(  102): setMasterVolume=1.000000, device=0x2, mMode:0
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x2
+D/AudioYusuVolumeController(  102): setMasterVolume mode=0, routes=2
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x2
+D/AudioYusuVolumeController(  102): routes = 2 
+D/AudioYusuVolumeController(  102): ::ApplyGain Setting_value=e
+D/AudioStreamHandler(  102): AudioStartRunning::Con1(0xe),Con2(0xe)
+D/AudioStreamHandler(  102): AudioStartRunning, +Afe_DL_Start
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x2
+D/AudioAnalogAFE(  102): !!! AnalogAFE_Open pinmux=0 
+D/AudioAnalogAFE(  102): AnalogAFE_ChangeMux pinmux=0 
+D/AudioAnalogAFE(  102): AnalogAFE_ChangeMux pinmux=0 
+D/AudioYusuHardware(  102): EnableSpeaker (enable 1)
+D/AudioAMPControl(  102): setSpeaker::mode=0,prestate=0,state=1
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf27318
+D/PowerManagerService(  235): releaseWakeLock flags=0x20000001 tag=android.media.MediaPlayer total_time=124ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xdd8888
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer
+D/MediaPlayerService(  102): [1] reset, release_wake_lock
+I/AwesomePlayer(  102): set flag for stopped
+D/AudioSink(  102): stop
+V/AudioFlinger(  102): stop(4098), calling thread 1282
+V/AudioFlinger(  102): (> STOPPED) => STOPPED (4098) on thread 0x1a379d0
+D/AudioYusuPolicyManager(  102): stopOutput() output 1, stream 3, session 4
+D/AudioYusuPolicyManager(  102): setOutputDevice() output 1 prevDevice 2 device 0 force = 0
+D/AudioYusuPolicyManager(  102): setOutputDevice() setting same device 0 or null device for output 1
+D/AudioTrack(  102): audiotrack 0x1a48bb0 stop done
+D/AudioSink(  102): close
+D/AudioTrack(  102): ~audioTrack 0x1a48bb0
+D/AudioTrack(  102): audiotrack 0x1a48bb0 stop done
+D/AudioYusuPolicyManager(  102): releaseOutput() 1
+V/AudioFlinger(  102): releasing 4 from 1282
+V/AudioFlinger(  102):  decremented refcount to 1
+D/MtkOmxAudioDecBase(  102): SendCommand cmd=OMX_CommandStateSet
+D/MtkOmxAudioDecBase(  102): set MTK_OMX_IDLE_PENDING
+D/MtkOmxAudioDecBase(  102): # Got general command (OMX_CommandStateSet)
+D/MtkOmxAudioDecBase(  102): Request [OMX_StateExecuting]-> [OMX_StateIdle]
+D/MtkOmxAudioDecBase(  102): +FlushInputPort
+D/MtkOmxAudioDecBase(  102): --- ETBQ: 
+D/MtkOmxAudioDecBase(  102): [9] - pBuffHead(0x01A45790)
+D/MtkOmxAudioDecBase(  102): [0] - pBuffHead(0x01A4C718)
+D/MtkOmxAudioDecBase(  102): [1] - pBuffHead(0x01A49338)
+D/MtkOmxAudioDecBase(  102): [2] - pBuffHead(0x01A49418)
+D/MtkOmxAudioDecBase(  102): [3] - pBuffHead(0x01A494F8)
+D/MtkOmxAudioDecBase(  102): [4] - pBuffHead(0x01A4B788)
+D/MtkOmxAudioDecBase(  102): [5] - pBuffHead(0x01A4B998)
+D/MtkOmxAudioDecBase(  102): [6] - pBuffHead(0x01A45330)
+D/MtkOmxAudioDecBase(  102): [7] - pBuffHead(0x01A453E0)
+D/MtkOmxAudioDecBase(  102): [8] - pBuffHead(0x01A454C0)
+E/MtkOmxAudioDecBase(  102): FlushInputPort -> mNumPendingInput(0)
+D/MtkOmxAudioDecBase(  102): -FlushInputPort
+D/MtkOmxAudioDecBase(  102): +FlushOutputPort
+D/MtkOmxAudioDecBase(  102): --- FTBQ: 
+D/MtkOmxAudioDecBase(  102): [1] - pBuffHead(0x01A45AF0)
+E/MtkOmxAudioDecBase(  102): FlushOutputPort -> mNumPendingOutput(0)
+D/MtkOmxAudioDecBase(  102): -FlushOutputPort -> mNumPendingOutput(0)
+D/MtkOmxAudioDecBase(  102): SendCommand cmd=OMX_CommandStateSet
+D/MtkOmxAudioDecBase(  102): set MTK_OMX_LOADED_PENDING
+D/MtkOmxAudioDecBase(  102): # Got general command (OMX_CommandStateSet)
+D/MtkOmxAudioDecBase(  102): Request [OMX_StateIdle]-> [OMX_StateLoaded]
+D/MtkOmxAudioDecBase(  102): wait on mInPortFreeDoneSem(0), mOutPortFreeDoneSem(0)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A45790)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A454C0)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A453E0)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A45330)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A4B998)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A4B788)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A494F8)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A49418)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A49338)
+D/MtkOmxAudioDecBase(  102): FreeBuffer input (0x01A4C718)
+D/MtkOmxAudioDecBase(  102): FreeBuffer all input buffers have been freed!!! signal mInPortFreeDoneSem(0)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A48430)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A482E0)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A48190)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A48040)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A4B7F0)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A45D90)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A45C40)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A45AF0)
+D/MtkOmxAudioDecBase(  102): FreeBuffer output (0x01A45928)
+D/MtkOmxAudioDecBase(  102): FreeBuffer all output buffers have been freed!!! signal mOutPortFreeDoneSem(0)
+D/TableOfContentThread(  102): stopTOCThread 0x1a430e8
+D/TableOfContentThread(  102): stopTOCThread pthread_join
+D/TableOfContentThread(  102): ~TableOfContentThread 0x1a430e8!
+D/TableOfContentThread(  102): stopTOCThread 0x1a430e8
+D/MtkOmxAudioDecBase(  102): GetState (mState=OMX_StateLoaded)
+D/MtkOmxCore(  102): Mtk_OMX_FreeHandle
+D/MtkOmxAudioDecBase(  102): +ComponentDeInit
+D/MtkOmxAudioDecBase(  102): MtkOmxAudioCommandThread terminated
+D/MtkOmxAudioDecBase(  102): MtkOmxAudioDecodeThread terminated pOmxAudioDec=0x01A43908
+D/MtkOmxAudioDecBase(  102): -ComponentDeInit
+D/MtkOmxAudioDecBase(  102): ~MtkOmxAudioDecBase this= 0x01A43908
+E/MtkOmxCore(  102): free_inst_handle dlclose(0xB0011F80), free(0x01A4390C)
+E/OMXCodec(  102): !@@!>> destroy tid (1382) 
+D/MediaPlayerService(  102): disconnect(1) from pid 1282
+I/AwesomePlayer(  102): set flag for stopped
+I/AwesomePlayer(  102): set flag for stopped
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer total_time=19ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xe55910
+I/AwesomePlayer(  102): set flag for stopped
+D/AudioSink(  102): close
+D/MediaPlayerService(  102): [1]~Client, release_wake_lock
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf28e80
+V/ActivityManager(  235): Broadcast: Intent { act=com.android.music.metachanged flg=0x10 (has extras) } ordered=false
+D/AudioYusuHardware(  102): EnableHeadPhone(enable=0) 
+D/AudioAMPControl(  102): setHeadphone::mode=0,prestate=0,state=0
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x2
+D/AudioStreamHandler(  102): AudioStartRunning mCurrentDevice = 0x2
+D/AudioAfe(  102): !!! Afe_DL_Start OpenMode=0 
+D/AudioAfe(  102): Afe_DL_Start AFE_MODE_DAC SR_index = 7 SR_index_mode = 9
+D/AudioAfe(  102): Afe_DL_Start, +AFE_DL_SRC2_1 (0x73000602) 
+D/AudioAfe(  102): Afe_DL_Start, -AFE_DL_SRC2_1 (0x73000602) 
+V/AudioFlinger(  102): acquiring 7 from 1282
+V/AudioFlinger(  102):  added new entry for 7
+V/AudioFlinger(  102): releasing 7 from 1282
+V/AudioFlinger(  102):  decremented refcount to 0
+V/AudioFlinger(  102): purging stale effects
+V/AudioFlinger(  102): acquiring 4 from 1282
+V/AudioFlinger(  102):  incremented refcount to 2
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer
+V/AudioFlinger(  102): releasing 4 from 1282
+V/AudioFlinger(  102):  decremented refcount to 1
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer total_time=3ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xe55910
+D/MediaPlaybackService( 1282): Event logging MUSIC_START_PLAYBACK_REQUESTED: [5, DEFAULT]/: local playback
+I/System.out( 1282): mediaplayer,uri---content://com.google.android.music.MusicContent/audio/5
+D/AudioStreamHandler(  102): -AudioStartRunning
+V/AudioFlinger(  102): remove track (4098) and delete from mixer
+V/ActivityManager(  235): Broadcast: Intent { act=com.android.media.ACTION_UPDATE_MUSIC_DURATION flg=0x10 (has extras) } ordered=false
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=com.google.android.music.LocalDevicePlayback.mAsyncWakeLock total_time=268ms
+V/AudioFlinger(  102): Yusu_Hardware_Callback set Yusu_Hardware_Fsync_Flag = 1
+V/AudioFlinger(  102): PlaybackThread::Track destructor
+V/AudioFlinger(  102): removeClient_l() pid 102, tid 232, calling tid 102
+V/AudioFlinger(  102): Audio hardware entering standby, mixer 0x1a379d0, mSuspended 0
+D/AudioStreamHandler(  102): MinusSrcRunningNumber mSrcBlockRunningNum:0
+D/AudioStreamHandler(  102): GetSrcRunningNumber, mSrcBlockRunningNum:0
+D/AudioStreamHandler(  102): !! AudioStopRunning
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf294b0
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xb6a1e0
+D/AudioYusuHardware(  102): EnableSpeaker (enable 1)
+D/AudioAMPControl(  102): setSpeaker::mode=0,prestate=1,state=1
+D/AudioYusuHardware(  102): EnableHeadPhone(enable=0) 
+D/AudioAMPControl(  102): setHeadphone::mode=0,prestate=0,state=0
+D/AudioAnalogAFE(  102): !!! AnalogAFE_Close pinmux=0 
+D/AudioYusuHardware(  102): ForceDisableHeadPhone
+D/AudioAMPControl(  102): setHeadphone::mode=0,prestate=0,state=0
+D/AudioYusuHardware(  102): ForceDisableSpeaker
+D/AudioAMPControl(  102): setSpeaker::mode=0,prestate=1,state=0
+V/MediaProvider/DrmHelper(  530): permitAccessDrm(1282) return false
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x2
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x0
+E/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device with no devices
+D/AudioAfe(  102): !!! Afe_DL_Stop OpenMode=0
+D/AudioAfe(  102): Afe_DL_Stop, AFE_IRQ_CON, Disable interrupt 
+D/AudioAfe(  102): Afe_DL_Stop, sph_on:0, bgs_on:0, rec_on:0, vt_on:0 
+D/AudioAfe(  102): Afe_DL_Stop, AFE_DAC_CON0 (0x1001) 
+D/AudioAfe(  102): Afe_DL_Stop, AFE_DAC_CON0, Disable AFE_ON 
+D/AudioCompensationFilter(  102): AudioCompensationFilter::Stop()
+D/HeadphoneCompensationFilter(  102): HeadphoneCompensationFilter::Stop()
+V/AudioFlinger(  102): releaseWakeLock_l() AudioOut_1
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=AudioOut_1 total_time=263ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xdaada0
+V/AudioFlinger(  102): MixerThread 0x1a379d0 TID 232 going to sleep
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf29710
+D/MediaPlayer( 1282): mPlayerID = 3
+D/MediaPlayerService(  102): setDataSource fd=27, offset=0, length=576460752303423487
+D/MediaPlayerService(  102): player type = 3
+E/AwesomePlayer(  102): @@[SF_PROPERTY]sf.video.jump.key.ms =-1
+E/AwesomePlayer(  102): @@[SF_PROPERTY]sf.video.force.display.cnt=0
+D/AwesomePlayer(  102): @@[SF_PROPERTY]sf.video.late.margin.ms = 250
+I/AwesomePlayer(  102): set flag for stopped
+D/AudioSink(  102): AudioOutput(4)
+D/MediaExtractor(  102): +MediaExtractor::Create
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onInitialize : 7200
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onSetOnInfoListener : add 7200
+V/DrmMtkPlugIn(  101): DrmMtkPlugIn::onInitialize : 7200
+V/DrmMtkPlugIn(  101): DrmMtkPlugIn::onSetOnInfoListener : 7200
+D/WVMDrmPlugIn(  101): onOpenDecryptSession: fd=11, offset=0, length=307453
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onOpenDecryptSession - not Widevine media
+V/DrmMtkPlugIn(  101): onOpenDecryptSession() ----> 7200, Start with file descryptor
+V/DrmMtkPlugIn/DrmUtil(  101): getPath: link [/proc/self/fd/11] -> path [/mnt/sdcard2/TabletOS-music/sample-15s.mp3]
+V/DrmMtkPlugIn(  101): canHandle() : ----> 7200, file path: /mnt/sdcard2/TabletOS-music/sample-15s.mp3 
+D/WVMDrmPlugIn(  101): WVMDrmPlugin::onTerminate : 7200
+V/DrmMtkPlugIn(  101): DrmMtkPlugIn::onTerminate : 7200
+D/MediaExtractor(  102): Autodetected media content as 'audio/mpeg' with confidence 0.20
+D/MediaExtractor(  102): -MediaExtractor::Create
+D/TableOfContentThread(  102): TableOfContentThread Construct !0x1a4b928
+D/MediaPlayerService(  102): setDataSource fd=27, offset=0, length=307453 done
+D/IPCThreadState( 1282): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0x943f18
+D/MediaPlayerService(  102): [3] prepareAsync
+D/MtkOmxCore(  102): Mtk_OMX_GetHandle (OMX.MTK.AUDIO.DECODER.MP3)
+E/MtkOmxCore(  102): comp_index(7), path(libMtkOmxMp3Dec.so)
+D/MtkOmxAudioDecBase(  102): MtkOmxAudioDecBase::MtkOmxAudioDecBase this= 0x01A43908
+D/MtkOmxAudioDecBase(  102): ComponentInit (OMX.MTK.AUDIO.DECODER.MP3)
+D/MtkOmxCore(  102): +++++ dump_inst_handle_pool +++++
+D/MtkOmxCore(  102): gCoreCompInstance[0].comp_module=0xB0011F80, comp_handle=0x01A4390C
+D/MtkOmxCore(  102): ----- dump_inst_handle_pool -----
+D/MtkOmxAudioDecBase(  102): SetCallbacks
+D/MtkOmxAudioDecBase(  102): SetParameter index(0x01000017)
+D/OMXCodec(  102): !@@!>> create tid (1720) OMXCodec mOMXLivesLocally=1, mIsVideoDecoder(0), mIsVideoEncoder(0), mime(audio/mpeg)
+D/MtkOmxAudioDecBase(  102): GetParameter (0x04000005)
+D/MtkOmxAudioDecBase(  102): SetParameter index(0x04000005)
+D/MtkOmxAudioDecBase(  102): GetParameter (0x02000001)
+D/MtkOmxAudioDecBase(  102): GetParameter (0x04000002)
+D/TableOfContentThread(  102): TableOfContentThread::startTOCThread 0x1a4b928
+D/MtkOmxAudioDecBase(  102): GetParameter (0x7F000008)
+I/OMXCodec(  102): mSupportsPartialFrames 0 err 0 
+D/MtkOmxAudioDecBase(  102): SendCommand cmd=OMX_CommandStateSet
+D/MtkOmxAudioDecBase(  102): set MTK_OMX_IDLE_PENDING
+D/MtkOmxAudioDecBase(  102): GetParameter (0x02000001)
+D/OMXCodec(  102): [OMX.MTK.AUDIO.DECODER.MP3] allocating 10 buffers of size 15000 on input port
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[0], pBuffHead(0x01A4BA40), pBuffer(0x41AB4000)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[1], pBuffHead(0x01A491C8), pBuffer(0x41AB7AA0)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[2], pBuffHead(0x01A43E90), pBuffer(0x41ABB540)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[3], pBuffHead(0x01A43F40), pBuffer(0x41ABEFE0)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[4], pBuffHead(0x01A49588), pBuffer(0x41AC2A80)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[5], pBuffHead(0x01A430E0), pBuffer(0x41AC6520)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[6], pBuffHead(0x01A4C790), pBuffer(0x41AC9FC0)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[7], pBuffHead(0x01A4B728), pBuffer(0x41ACDA60)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[8], pBuffHead(0x01A4B808), pBuffer(0x41AD1500)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x0), idx[9], pBuffHead(0x01A4B670), pBuffer(0x41AD4FA0)
+D/MtkOmxAudioDecBase(  102): signal mInPortAllocDoneSem (1)
+D/MtkOmxAudioDecBase(  102): input port populated
+D/MtkOmxAudioDecBase(  102): GetParameter (0x02000001)
+D/OMXCodec(  102): [OMX.MTK.AUDIO.DECODER.MP3] OMXCodec::allocateBuffersOnOutputPort:totalSize=414720
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[0], pBuffHead(0x01A49338), pBuffer(0x41B2E000)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[1], pBuffHead(0x01A494E8), pBuffer(0x41B39400)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[2], pBuffHead(0x01A48AE8), pBuffer(0x41B44800)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[3], pBuffHead(0x01A3DE98), pBuffer(0x41B4FC00)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[4], pBuffHead(0x01A3DFB0), pBuffer(0x41B5B000)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[5], pBuffHead(0x01A4AE70), pBuffer(0x41B66400)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[6], pBuffHead(0x01A4AFC0), pBuffer(0x41B71800)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[7], pBuffHead(0x01A4B110), pBuffer(0x41B7CC00)
+D/MtkOmxAudioDecBase(  102): UseBuffer port_idx(0x1), idx[8], pBuffHead(0x01A4B260), pBuffer(0x41B88000)
+D/MtkOmxAudioDecBase(  102): signal mOutPortAllocDoneSem (1)
+D/MtkOmxAudioDecBase(  102): output port populated
+D/TableOfContentThread(  102): TableOfContentThread::threadWrapper
+D/TableOfContentThread(  102): TableOfContentThread::threadEntry ,priority = 10,pid=102
+D/MtkOmxAudioDecBase(  102): MtkOmxAudioDecodeThread created pOmxAudioDec=0x01A43908, tid=1722
+D/MtkOmxAudioDecBase(  102): MtkOmxAudioCommandThread created pOmxAudioDec=0x01A43908
+D/MtkOmxAudioDecBase(  102): fdmax = 27
+D/MtkOmxAudioDecBase(  102): # Got general command (OMX_CommandStateSet)
+D/MtkOmxAudioDecBase(  102): Request [OMX_StateLoaded]-> [OMX_StateIdle]
+D/MtkOmxAudioDecBase(  102): wait on mInPortAllocDoneSem(1), mOutPortAllocDoneSem(1)!!
+D/MtkOmxAudioDecBase(  102): SendCommand cmd=OMX_CommandStateSet
+D/MtkOmxAudioDecBase(  102): # Got general command (OMX_CommandStateSet)
+D/MtkOmxAudioDecBase(  102): Request [OMX_StateIdle]-> [OMX_StateExecuting]
+D/MtkOmxAudioDecBase(  102): state changes to OMX_StateExecuting
+D/MediaPlayerService(  102): [3] notify (0x1a3db10, 5, 0, 0)
+D/MediaPlayerService(  102): client[3], msg:5, release_wake_lock
+D/NotifySender(  102): sendMessage::owner(0x1a47ea8),msg(5)
+V/NotifySender(  102): messgesize=0
+D/MediaPlayerService(  102): [3] notify (0x1a3db10, 1, 0, 0)
+D/NotifySender(  102): sendMessage::owner(0x1a47ea8),msg(1)
+V/NotifySender(  102): messgesize=0
+E/AwesomePlayer(  102): @@[SF_PROPERTY]sched_setscheduler ok..., priority:95
+V/ActivityManager(  235): Broadcast: Intent { act=android.media.action.OPEN_AUDIO_EFFECT_CONTROL_SESSION flg=0x10 (has extras) } ordered=false
+V/MusicFXControlPanelReceiver( 1613): onReceive
+V/MusicFXControlPanelReceiver( 1613): Action: android.media.action.OPEN_AUDIO_EFFECT_CONTROL_SESSION
+V/MusicFXControlPanelReceiver( 1613): Package name: com.google.android.music
+V/MusicFXControlPanelReceiver( 1613): Audio session: 4
+V/MusicFXControlPanelEffect( 1613): openSession(android.app.ReceiverRestrictedContext@413043c0, com.google.android.music, 4)
+I/AudioService(  235):   Remote Control   registerMediaButtonIntent() for PendingIntent{41631c18: PendingIntentRecord{419fa2b0 com.google.android.music broadcastIntent}}
+D/MP3Extractor(  102): For Seek Talbe :ERROR_END_OF_STREAM
+D/MediaPlayerService(  102): [3] notify (0x1a3db10, 300, 19225, 0)
+D/NotifySender(  102): sendMessage::owner(0x1a47ea8),msg(300)
+V/NotifySender(  102): messgesize=0
+D/MP3Extractor(  102): Seek Table :duration=19225792
+D/TableOfContentThread(  102): build TocTable process over--actual duration=19225792,mFrameNum=736,mEntryCount=23
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xc91340
+I/AudioService(  235):  AudioFocus  requestAudioFocus() from android.media.AudioManager@41495df8com.google.android.music.LocalDevicePlayback$4@4149d5e8
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=com.google.android.music.LocalDevicePlayback.mAsyncWakeLock
+I/MediaPlayer( 1282): Duration update (duration=19225)
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer total_time=146ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf29290
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer
+V/ActivityManager(  235): Broadcast: Intent { act=android.media.action.OPEN_AUDIO_EFFECT_CONTROL_SESSION flg=0x10 (has extras) } ordered=false
+V/MusicFXControlPanelReceiver( 1613): onReceive
+V/MusicFXControlPanelReceiver( 1613): Action: android.media.action.OPEN_AUDIO_EFFECT_CONTROL_SESSION
+V/MusicFXControlPanelReceiver( 1613): Package name: com.google.android.music
+V/MusicFXControlPanelReceiver( 1613): Audio session: 4
+V/MusicFXControlPanelEffect( 1613): openSession(android.app.ReceiverRestrictedContext@413043c0, com.google.android.music, 4)
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=com.google.android.music.LocalDevicePlayback.mAsyncWakeLock total_time=21ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xb6a1e0
+D/PowerManagerService(  235): acquireWakeLock flags=0x20000001 tag=android.media.MediaPlayer
+D/MediaPlayerService(  102): [3] start, acquire_wake_lock
+D/AwesomePlayer(  102): play
+D/AudioSink(  102): open(44100, 2, 1, 4, 4)
+D/AudioTrack(  102): audiotrack 0x1a3e158 set Type 3, rate 44100, fmt 1, chn 3, fcnt 12288, flag 0
+V/AudioFlinger(  102): createTrack()
+V/AudioFlinger(  102): createTrack() sessionId: 4
+V/AudioFlinger(  102): createTrack() lSessionId: 4
+V/AudioFlinger(  102): Track constructor name 4098, calling thread 1282
+V/AudioFlinger(  102): acquiring 4 from 1282
+V/AudioFlinger(  102):  incremented refcount to 2
+D/AudioSink(  102): start
+D/AudioTrack(  102): audiotrack 0x1a3e158 start
+V/AudioFlinger(  102): start(4098), calling thread 1282 session 4
+V/AudioFlinger(  102): ? => ACTIVE (4098) on thread 0x1a4ad20
+D/AudioYusuPolicyManager(  102): startOutput() output 1, stream 3, session 4
+D/AudioYusuPolicyManager(  102): setOutputDevice() output 1 prevDevice 2 device 2 force = 0
+D/AudioYusuPolicyManager(  102): setOutputDevice() setting same device 2 or null device for output 1
+D/AudioYusuPolicyManager(  102): computeVolume stream = 3 index = 13 volInt = 100
+V/AudioFlinger(  102): mWaitWorkCV.broadcast
+V/AudioFlinger(  102): MixerThread 0x1a379d0 TID 232 waking up
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=AudioOut_1
+V/AudioFlinger(  102): acquireWakeLock_l() AudioOut_1 status 0
+V/AudioFlinger(  102): setParameters(): io 0, keyvalue AudioSetSampleRate=44100, tid 232, calling tid 102
+D/AudioYusuHardware(  102): +setParameters(): AudioSetSampleRate=44100 
+D/AudioStreamHandler(  102): AudioStreamHandler::SetOutputSamplerate samplerate = 44100
+D/AudioYusuHardware(  102): -setParameters() 
+V/AudioTrack(  102): sched_setscheduler ok, priority: 1
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=com.google.android.music.player.AsyncMediaPlayer total_time=74ms
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xf29290
+V/AudioFlinger(  102): setParameters(): io 0, keyvalue AudioSetSampleRate=44100, tid 232, calling tid 102
+D/AudioYusuHardware(  102): +setParameters(): AudioSetSampleRate=44100 
+D/AudioStreamHandler(  102): AudioStreamHandler::SetOutputSamplerate samplerate = 44100
+D/AudioYusuHardware(  102): -setParameters() 
+D/AudioYusuStreamOut(  102): AudioHw is standby
+D/AudioStreamHandler(  102): AddSrcRunningNumber mSrcBlockRunningNum:1
+D/AudioCompensationFilter(  102): AudioCompensationFilter workMode=5, Channel_Num=2, Sample_Rate=44100
+D/AudioCompensationFilter(  102): AudioCompensationFilter::Start() 
+D/HeadphoneCompensationFilter(  102): HeadphoneCompensationFilter workMode=4, Channel_Num=2, Sample_Rate=44100
+D/HeadphoneCompensationFilter(  102): HeadphoneCompensationFilter::Start() 
+D/AudioYusuStreamOut(  102): startAudioHw
+D/AudioStreamHandler(  102): +AudioStartRunning
+D/AudioYusuHardware(  102): setMasterVolume=1.000000, device=0x2, mMode:0
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x2
+D/AudioYusuVolumeController(  102): setMasterVolume mode=0, routes=2
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x2
+D/AudioYusuVolumeController(  102): routes = 2 
+D/AudioYusuVolumeController(  102): ::ApplyGain Setting_value=e
+D/AudioStreamHandler(  102): AudioStartRunning::Con1(0xe),Con2(0xe)
+D/AudioStreamHandler(  102): AudioStartRunning, +Afe_DL_Start
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x2
+D/AudioAnalogAFE(  102): !!! AnalogAFE_Open pinmux=0 
+D/AudioAnalogAFE(  102): AnalogAFE_ChangeMux pinmux=0 
+D/AudioAnalogAFE(  102): AnalogAFE_ChangeMux pinmux=0 
+D/AudioYusuHardware(  102): EnableSpeaker (enable 1)
+D/AudioAMPControl(  102): setSpeaker::mode=0,prestate=0,state=1
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=9284
+D/AudioYusuHardware(  102): EnableHeadPhone(enable=0) 
+D/AudioAMPControl(  102): setHeadphone::mode=0,prestate=0,state=0
+D/AudioYusuHardware(  102): Audio_Find_Normal_Output_Device mRoutes=0x2
+D/AudioStreamHandler(  102): AudioStartRunning mCurrentDevice = 0x2
+D/AudioAfe(  102): !!! Afe_DL_Start OpenMode=0 
+D/AudioAfe(  102): Afe_DL_Start AFE_MODE_DAC SR_index = 7 SR_index_mode = 9
+D/AudioAfe(  102): Afe_DL_Start, +AFE_DL_SRC2_1 (0x73000602) 
+D/AudioAfe(  102): Afe_DL_Start, -AFE_DL_SRC2_1 (0x73000602) 
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/audio
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8904
+D/AudioStreamHandler(  102): -AudioStartRunning
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/sysram
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8896
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/sysram_flag
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8912
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/clkmgr/detail
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8904
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/clkmgr/dump
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8896
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/version
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8912
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/nodes
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8904
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/queue
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8896
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/gpt_stat
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8888
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8904
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8896
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/stat
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8888
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/timer_list
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8912
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/wakelocks
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8880
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/driver/rtc
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8872
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/meminfo
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8888
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:for f in /sys/class/power_supply/*/uevent /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_frequencies /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor /sys/devices/system/cpu/cpu0/cpufreq/stats/time_in_state /sys/devices/system/cpu/cpu0/cpuidle/state*/name /sys/devices/system/cpu/cpu0/cpuidle/state*/time /sys/devices/system/cpu/cpu0/cpuidle/state*/usage /sys/class/thermal/thermal_zone*/temp /sys/class/regulator/*/microvolts /sys/class/regulator/*/name /sys/class/backlight/*/actual_brightness; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8880
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:ls -l /sys/kernel/debug; for f in /sys/kernel/debug/clk/clk_summary /sys/kernel/debug/regulator/regulator_summary /sys/kernel/debug/wakeup_sources /sys/kernel/debug/gpio; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8872
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:dumpsys SurfaceFlinger; cat /proc/pvr/version /proc/pvr/nodes /proc/pvr/queue
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8872
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:12, duration:1.234000, fps:9.722598
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/partitions; for f in /sys/block/mmcblk*/device/type /sys/block/mmcblk*/device/name /sys/block/mmcblk*/device/manfid /sys/block/mmcblk*/stat; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8872
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:ls -l /dev/stp* /dev/ttyMT* /dev/kd_camera* /dev/mt6575-isp; ls -l /sys/bus/sdio/devices /sys/class/bluetooth; dumpsys media.camera; dumpsys bluetooth
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8888
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:dmesg
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8880
+V/ActivityManager(  235): Broadcast sticky: Intent { act=android.intent.action.BATTERY_CHANGED flg=0x60000010 (has extras) } ordered=false
+D/PowerUI (  401): Intent start() ret = false mHideLowBDialog= true
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mStateReceiver.onReceive(android.intent.action.BATTERY_CHANGED)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] mHandler.handleMessage(9)
+D/Bluetooth HS/HF(  484): [BT][HFG] [API] updateBatteryState
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.BATTERY_CHANGED
+D/KeyguardUpdateMonitor(  235): ACTION_BATTERY_CHANGED, pluggedInStatus=2, batteryLevel=59
+D/UsbDeviceManager(  235): onReceive - ACTION_BATTERY_CHANGED - plugType: 2, mSettingUsbCharging: false, mConnected: true
+D/KeyguardUpdateMonitor(  235): handleBatteryUpdate
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:logcat -d -t 800
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8888

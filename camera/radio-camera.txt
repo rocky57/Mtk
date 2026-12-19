@@ -1,0 +1,30 @@
+crw-rw-rw- root     root     192,   0 2010-01-01 00:00 stpbt
+crw-rw---- root     root     191,   0 2010-01-01 00:00 stpgps
+crw-rw---- system   system   190,   0 2010-01-01 00:00 stpwmt
+crw------- root     root     204, 209 2010-01-01 00:00 ttyMT0
+crw------- root     root     204, 210 2010-01-01 00:00 ttyMT1
+crw-rw-rw- system   system   204, 211 2010-01-01 00:00 ttyMT2
+crw------- root     root     204, 212 2010-01-01 00:00 ttyMT3
+crw------- root     root     245,   0 2010-01-01 00:00 kd_camera_flashlight
+crw------- root     root     236,   0 2010-01-01 00:00 kd_camera_hw
+crw-rw-rw- root     root     235,   0 2010-01-01 00:00 mt6575-isp
+/sys/class/bluetooth: No such file or directory
+Client[1] (0x1a6b980) PID: 2093
+mIsAirplaneSensitive = true
+mIsAirplaneToggleable = true
+Local address = 5C:E2:F4:06:1C:63
+Local name = ANDROID BT
+isDiscovering() = false
+
+--Known devices--
+60:35:73:FD:62:02 not bonded (0) CANAL PLUS BOX
+
+--ACL connected devices--
+
+--Headset Service--
+No headsets connected
+--Connected and Disconnected Headsets
+
+--Bluetooth Service- Input Device Profile
+No input devices connected
+Error dumping service info: (Unknown error: -74) bluetooth

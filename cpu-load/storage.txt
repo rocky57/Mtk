@@ -1,0 +1,32 @@
+major minor  #blocks  name
+
+ 179        0    3803264 mmcblk0
+ 179        1          1 mmcblk0p1
+ 179        2     524288 mmcblk0p2
+ 179        3     524288 mmcblk0p3
+ 179        4    2179312 mmcblk0p4
+ 179        5       5120 mmcblk0p5
+ 179        6     524288 mmcblk0p6
+ 179       16       1024 mmcblk0boot1
+ 179        8       1024 mmcblk0boot0
+ 179       24    7561216 mmcblk1
+/sys/block/mmcblk0/device/type
+MMC
+/sys/block/mmcblk1/device/type
+SD
+/sys/block/mmcblk0/device/name
+M4G1FB
+/sys/block/mmcblk1/device/name
+SB08G
+/sys/block/mmcblk0/device/manfid
+0x000015
+/sys/block/mmcblk1/device/manfid
+0x000002
+/sys/block/mmcblk0/stat
+    4375     8887   389913    28930     8645     7289   326460   154260        0    62380   183070
+/sys/block/mmcblk0boot0/stat
+       1        0        8        0        0        0        0        0        0        0        0
+/sys/block/mmcblk0boot1/stat
+       1        0        8        0        0        0        0        0        0        0        0
+/sys/block/mmcblk1/stat
+     121     2043    16946      790        1        0        1        0        0      760      790

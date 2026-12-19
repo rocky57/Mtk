@@ -1,0 +1,811 @@
+--------- beginning of /dev/log/system
+--------- beginning of /dev/log/main
+I/MDP     (   98): [MDP INFO](167): mHalMdp_UnRegisterLoopMemory():MVA Obj Delete:client id:0 0x46AAE000(VA) 0x02C40000(MVA) 0x00000001(M4U flag) 0x00000001(alloc MVA flag)
+I/SurfaceTexture(   98):     unregister MVA success, buf:0x327cc8, cnt:9
+I/SurfaceTexture(   98): [SurfaceView] [android::status_t android::SurfaceTexture::freeAuxSlot(android::SurfaceTexture::BufferSlot&)] 
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+W/SurfaceFlinger(   98): SurfaceView texture format needs conversion
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+W/MDP     (  102): [MDP W](2169): _SwTriggerWorkingByIndex(): dst_port2 drop 14 frame
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 7, fillCnt: 1, timeS = 1262304479, timeUs = 157399
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x4594e000) <-- frame buf(0x45689800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:4 E 
+I/InputDispatcher(  235): setInputWindows
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+I/InputDispatcher(  235): setInputWindows
+I/MDP     (   98): [MDP INFO](170): mHalMdp_RegisterLoopMemory(): client id:1 VA:0x47878008 size:0x258000 color:5 size:(1024x600) roi:(0 0 1024 600) rotate:0
+I/MDP     (   98): [MDP INFO](170): mHalMdp_RegisterLoopMemory():MVA Obj Create:client id:1 0x47878008(VA) 0x02C40008(MVA) 0x00000001(M4U flag) 0x00000001(alloc MVA flag)
+I/HWComposer(   98):     register MVA success, buf:0x336cb8, cnt:1
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+W/MDP     (  102): [MDP W](2169): _SwTriggerWorkingByIndex(): dst_port2 drop 15 frame
+I/InputDispatcher(  235): setInputWindows
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 0, fillCnt: 1, timeS = 1262304479, timeUs = 197389
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x459bf000) <-- frame buf(0x45376000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:5 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+I/InputDispatcher(  235): setInputWindows
+V/ActivityManager(  235): Activity idle: null
+V/ActivityManager(  235): Stopping ActivityRecord{414a9410 com.android.camera/.Camera}: nowVisible=true waitingVisible=false finishing=true
+V/ActivityManager(  235): Ready to stop: ActivityRecord{414a9410 com.android.camera/.Camera}
+D/ToneGenerator( 2093): ToneGenerator destructor
+D/ToneGenerator( 2093): stopTone
+D/ToneGenerator( 2093): stopTone done
+D/AudioTrack( 2093): ~audioTrack 0x9dd7c0
+D/AudioTrack( 2093): audiotrack 0x9dd7c0 stop done
+V/AudioFlinger(  102): releasing 12 from 2093
+V/AudioFlinger(  102):  decremented refcount to 0
+V/AudioFlinger(  102): purging stale effects
+D/AudioYusuPolicyManager(  102): releaseOutput() 1
+V/AudioFlinger(  102): remove track (4099) and delete from mixer
+V/AudioFlinger(  102): PlaybackThread::Track destructor
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xdaada0
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): channel '4178b5e8 com.android.camera/com.android.camera.Camera (server)' ~ abortBrokenDispatchCycle - notify=false
+D/IPCThreadState(  235): [DN #5] BR_CLEAR_DEATH_NOTIFICATION_DONE cookie 0xc36468
+I/InputDispatcher(  235): setInputWindows
+I/InputDispatcher(  235): setInputWindows
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+W/MDP     (  102): [MDP W](2169): _SwTriggerWorkingByIndex(): dst_port2 drop 16 frame
+I/MDP     (   98): [MDP INFO](170): mHalMdp_RegisterLoopMemory(): client id:1 VA:0x47B70008 size:0x258000 color:5 size:(1024x600) roi:(0 0 1024 600) rotate:0
+I/MDP     (   98): [MDP INFO](170): mHalMdp_RegisterLoopMemory():MVA Obj Create:client id:1 0x47B70008(VA) 0x02EC0008(MVA) 0x00000001(M4U flag) 0x00000001(alloc MVA flag)
+I/HWComposer(   98):     register MVA success, buf:0x336d10, cnt:2
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 1, fillCnt: 1, timeS = 1262304479, timeUs = 237370
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x45a30000) <-- frame buf(0x453e6800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:6 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+I/MDP     (   98): [MDP INFO](170): mHalMdp_RegisterLoopMemory(): client id:1 VA:0x47E4F008 size:0x258000 color:5 size:(1024x600) roi:(0 0 1024 600) rotate:0
+I/MDP     (   98): [MDP INFO](170): mHalMdp_RegisterLoopMemory():MVA Obj Create:client id:1 0x47E4F008(VA) 0x03140008(MVA) 0x00000001(M4U flag) 0x00000001(alloc MVA flag)
+I/HWComposer(   98):     register MVA success, buf:0x336d68, cnt:3
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+W/MDP     (  102): [MDP W](2169): _SwTriggerWorkingByIndex(): dst_port2 drop 17 frame
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 2, fillCnt: 1, timeS = 1262304479, timeUs = 277353
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x45aa1000) <-- frame buf(0x45457000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:7 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+W/MDP     (  102): [MDP W](2169): _SwTriggerWorkingByIndex(): dst_port2 drop 18 frame
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 3, fillCnt: 1, timeS = 1262304479, timeUs = 317333
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x42c89000) <-- frame buf(0x454c7800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:8 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+W/MDP     (  102): [MDP W](2169): _SwTriggerWorkingByIndex(): dst_port2 drop 19 frame
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 4, fillCnt: 1, timeS = 1262304479, timeUs = 357317
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x4402c000) <-- frame buf(0x45538000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:9 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+W/MDP     (  102): [MDP W](2169): _SwTriggerWorkingByIndex(): dst_port2 drop 20 frame
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 5, fillCnt: 1, timeS = 1262304479, timeUs = 397302
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x44ba3000) <-- frame buf(0x455a8800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:10 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8128
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+W/MDP     (  102): [MDP W](2169): _SwTriggerWorkingByIndex(): dst_port2 drop 21 frame
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 6, fillCnt: 1, timeS = 1262304479, timeUs = 437285
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x4594e000) <-- frame buf(0x45619000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:11 E 
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/audio; dumpsys media.audio_flinger; dumpsys media.audio_policy
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8128
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+W/MDP     (  102): [MDP W](2169): _SwTriggerWorkingByIndex(): dst_port2 drop 22 frame
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 7, fillCnt: 1, timeS = 1262304479, timeUs = 477271
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x459bf000) <-- frame buf(0x45689800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:12 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+W/MDP     (  102): [MDP W](2169): _SwTriggerWorkingByIndex(): dst_port2 drop 23 frame
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 0, fillCnt: 1, timeS = 1262304479, timeUs = 517252
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x45a30000) <-- frame buf(0x45376000), length(460800)
+D/scenario/mHalCam(  102): [preview]Current fps: 13 
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:13 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+W/MDP     (  102): [MDP W](2169): _SwTriggerWorkingByIndex(): dst_port2 drop 24 frame
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 1, fillCnt: 1, timeS = 1262304479, timeUs = 557236
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x45aa1000) <-- frame buf(0x453e6800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:14 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+W/MDP     (  102): [MDP W](2169): _SwTriggerWorkingByIndex(): dst_port2 drop 25 frame
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 2, fillCnt: 1, timeS = 1262304479, timeUs = 597222
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x42c89000) <-- frame buf(0x45457000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:15 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:39, duration:1.024000, fps:38.082424
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+W/MDP     (  102): [MDP W](2169): _SwTriggerWorkingByIndex(): dst_port2 drop 26 frame
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 3, fillCnt: 1, timeS = 1262304479, timeUs = 637202
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x4402c000) <-- frame buf(0x454c7800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:16 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+W/MDP     (  102): [MDP W](2169): _SwTriggerWorkingByIndex(): dst_port2 drop 27 frame
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 4, fillCnt: 1, timeS = 1262304479, timeUs = 716632
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x44ba3000) <-- frame buf(0x45538000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:17 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+W/MDP     (  102): [MDP W](2169): _SwTriggerWorkingByIndex(): dst_port2 drop 28 frame
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 5, fillCnt: 1, timeS = 1262304479, timeUs = 796056
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x4594e000) <-- frame buf(0x455a8800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:18 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+W/MDP     (  102): [MDP W](2169): _SwTriggerWorkingByIndex(): dst_port2 drop 29 frame
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 6, fillCnt: 1, timeS = 1262304479, timeUs = 875477
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x459bf000) <-- frame buf(0x45619000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:19 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+W/MDP     (  102): [MDP W](2169): _SwTriggerWorkingByIndex(): dst_port2 drop 30 frame
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 7, fillCnt: 1, timeS = 1262304479, timeUs = 954906
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x45a30000) <-- frame buf(0x45689800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:20 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+V/AlarmManager(  235): Checking for alarms... rtc=1262304480001, elapsed=476600
+V/AlarmManager(  235): Checking active alarm when=476600 Alarm{417e7520 type 3 android}
+V/AlarmManager(  235): Alarm triggering: Alarm{417e7520 type 3 android}
+V/AlarmManager(  235): Checking active alarm when=900000 Alarm{417f3ef8 type 3 android}
+V/AlarmManager(  235): Native set alarm :Alarm{417f3ef8 type 3 android}
+I/AlarmManager(  235): reset poweroff alarm none
+V/AlarmManager(  235): sending alarm Alarm{417e7520 type 3 android}
+V/ActivityManager(  235): Broadcast: Intent { act=android.intent.action.TIME_TICK flg=0x40000014 (has extras) } ordered=true
+D/PowerManagerService(  235): acquireWakeLock flags=0x1 tag=AlarmManager
+V/AlarmManager(  235): set: Alarm{41419800 type 3 android}
+V/AlarmManager(  235): Adding alarm Alarm{41419800 type 3 android} at 0
+V/AlarmManager(  235): alarms: 3 type: 3
+V/AlarmManager(  235): 0: Jan 01 12:08:56 am android
+V/AlarmManager(  235): 1: Jan 01 12:15:00 am android
+V/AlarmManager(  235): 2: Jan 02 12:03:48 am android
+V/AlarmManager(  235): Native set alarm :Alarm{41419800 type 3 android}
+D/KeyguardUpdateMonitor(  235): received broadcast android.intent.action.TIME_TICK
+D/KeyguardUpdateMonitor(  235): handleTimeUpdate
+D/PowerManagerService(  235): releaseWakeLock flags=0x1 tag=AlarmManager total_time=20ms
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 0, fillCnt: 1, timeS = 1262304480, timeUs = 34331
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x45aa1000) <-- frame buf(0x45376000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:21 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 1, fillCnt: 1, timeS = 1262304480, timeUs = 113754
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x42c89000) <-- frame buf(0x453e6800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:22 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 2, fillCnt: 1, timeS = 1262304480, timeUs = 193185
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x4402c000) <-- frame buf(0x45457000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:23 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 3, fillCnt: 1, timeS = 1262304480, timeUs = 272607
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x44ba3000) <-- frame buf(0x454c7800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:24 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 4, fillCnt: 1, timeS = 1262304480, timeUs = 352027
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x4594e000) <-- frame buf(0x45538000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:25 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 5, fillCnt: 1, timeS = 1262304480, timeUs = 431455
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x459bf000) <-- frame buf(0x455a8800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:26 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 6, fillCnt: 1, timeS = 1262304480, timeUs = 510884
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x45a30000) <-- frame buf(0x45619000), length(460800)
+D/scenario/mHalCam(  102): [preview]Current fps: 14 
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:27 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 7, fillCnt: 1, timeS = 1262304480, timeUs = 590305
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x45aa1000) <-- frame buf(0x45689800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:28 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 0, fillCnt: 1, timeS = 1262304480, timeUs = 669728
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x42c89000) <-- frame buf(0x45376000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:29 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:14, duration:1.072000, fps:13.051928
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 1, fillCnt: 1, timeS = 1262304480, timeUs = 749159
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x4402c000) <-- frame buf(0x453e6800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:30 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 2, fillCnt: 1, timeS = 1262304480, timeUs = 828579
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x44ba3000) <-- frame buf(0x45457000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:31 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 3, fillCnt: 1, timeS = 1262304480, timeUs = 908007
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x4594e000) <-- frame buf(0x454c7800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:32 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 4, fillCnt: 1, timeS = 1262304480, timeUs = 987435
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x459bf000) <-- frame buf(0x45538000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:33 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 5, fillCnt: 1, timeS = 1262304481, timeUs = 66853
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x45a30000) <-- frame buf(0x455a8800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:34 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 6, fillCnt: 1, timeS = 1262304481, timeUs = 146280
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x45aa1000) <-- frame buf(0x45619000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:35 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 7, fillCnt: 1, timeS = 1262304481, timeUs = 225710
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x42c89000) <-- frame buf(0x45689800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:36 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 0, fillCnt: 1, timeS = 1262304481, timeUs = 305133
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x4402c000) <-- frame buf(0x45376000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:37 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 1, fillCnt: 1, timeS = 1262304481, timeUs = 384556
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x44ba3000) <-- frame buf(0x453e6800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:38 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 2, fillCnt: 1, timeS = 1262304481, timeUs = 463986
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x4594e000) <-- frame buf(0x45457000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:39 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8128
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 3, fillCnt: 1, timeS = 1262304481, timeUs = 543413
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x459bf000) <-- frame buf(0x454c7800), length(460800)
+D/scenario/mHalCam(  102): [preview]Current fps: 13 
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:40 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/audio
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8120
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/sysram
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8112
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 4, fillCnt: 1, timeS = 1262304481, timeUs = 622859
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x45a30000) <-- frame buf(0x45538000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:41 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/sysram_flag
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8104
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/clkmgr/detail
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8120
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/clkmgr/dump
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8112
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 5, fillCnt: 1, timeS = 1262304481, timeUs = 702261
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x45aa1000) <-- frame buf(0x455a8800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:42 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+I/SurfaceFlinger(   98): [SurfaceFlinger] frames:13, duration:1.032000, fps:12.590589
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/version
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8096
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/nodes
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8112
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 6, fillCnt: 1, timeS = 1262304481, timeUs = 781685
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x42c89000) <-- frame buf(0x45619000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:43 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/pvr/queue
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8112
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/gpt_stat
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8104
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/interrupts
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8128
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 7, fillCnt: 1, timeS = 1262304481, timeUs = 861113
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x4402c000) <-- frame buf(0x45689800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:44 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/uptime
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8120
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/stat
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8112
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 0, fillCnt: 1, timeS = 1262304481, timeUs = 940537
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x44ba3000) <-- frame buf(0x45376000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:45 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/timer_list
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8128
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/wakelocks
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8096
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 1, fillCnt: 1, timeS = 1262304482, timeUs = 19962
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x4594e000) <-- frame buf(0x453e6800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:46 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/driver/rtc
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8088
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/meminfo
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8104
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:for f in /sys/class/power_supply/*/uevent /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq /sys/devices/system/cpu/cpu0/cpufreq/scaling_available_frequencies /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor /sys/devices/system/cpu/cpu0/cpufreq/stats/time_in_state /sys/devices/system/cpu/cpu0/cpuidle/state*/name /sys/devices/system/cpu/cpu0/cpuidle/state*/time /sys/devices/system/cpu/cpu0/cpuidle/state*/usage /sys/class/thermal/thermal_zone*/temp /sys/class/regulator/*/microvolts /sys/class/regulator/*/name /sys/class/backlight/*/actual_brightness; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8096
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 2, fillCnt: 1, timeS = 1262304482, timeUs = 99390
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x459bf000) <-- frame buf(0x45457000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:47 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:ls -l /sys/kernel/debug; for f in /sys/kernel/debug/clk/clk_summary /sys/kernel/debug/regulator/regulator_summary /sys/kernel/debug/wakeup_sources /sys/kernel/debug/gpio; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8104
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 3, fillCnt: 1, timeS = 1262304482, timeUs = 178813
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x45a30000) <-- frame buf(0x454c7800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:48 E 
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:dumpsys SurfaceFlinger; cat /proc/pvr/version /proc/pvr/nodes /proc/pvr/queue
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8096
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:cat /proc/partitions; for f in /sys/block/mmcblk*/device/type /sys/block/mmcblk*/device/name /sys/block/mmcblk*/device/manfid /sys/block/mmcblk*/stat; do if [ -f "$f" ]; then echo "$f"; cat "$f"; fi; done
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8088
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 4, fillCnt: 1, timeS = 1262304482, timeUs = 258240
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x45aa1000) <-- frame buf(0x45538000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:49 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:ls -l /dev/stp* /dev/ttyMT* /dev/kd_camera* /dev/mt6575-isp; ls -l /sys/bus/sdio/devices /sys/class/bluetooth; dumpsys media.camera; dumpsys bluetooth
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8104
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 5, fillCnt: 1, timeS = 1262304482, timeUs = 337665
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x42c89000) <-- frame buf(0x455a8800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:50 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+D/BluetoothService(  235): [API] isDiscovering() : 
+D/BluetoothEventLoop(  235): [API] isEventLoopRunning()
+D/BluetoothHeadset(  235): Proxy object connected
+V/BluetoothInputDevice(  235): Bind to Bluetooth HID Service
+V/BluetoothInputDevice(  235): onServiceConnected
+D/BluetoothPan(  235): Start bind to Bluetooth PAN Service, mService: android.bluetooth.IBluetoothPan$Stub$Proxy@419a17e8
+D/BluetoothHeadset(  235): getConnectedDevices()
+D/BluetoothHeadset(  235): getDevicesMatchingStates()
+D/BluetoothInputDevice(  235): getConnectedDevices()
+D/[BT][HID][BluetoothHidService](  497): getCurrentDevices
+D/BluetoothService(  235): [API] listBonds()
+V/[BT][HID][BluetoothHidService](  497): getCurrentDevices:deviceList.size=0
+E/JavaBinder(  235): *** Uncaught remote exception!  (Exceptions are not yet supported across processes.)
+E/JavaBinder(  235): java.lang.UnsupportedOperationException
+E/JavaBinder(  235): 	at java.util.Collections$UnmodifiableCollection.clear(Collections.java:936)
+E/JavaBinder(  235): 	at android.server.BluetoothService.dumpInputDeviceProfile(BluetoothService.java:2007)
+E/JavaBinder(  235): 	at android.server.BluetoothService.dump(BluetoothService.java:1938)
+E/JavaBinder(  235): 	at android.os.Binder.dump(Binder.java:251)
+E/JavaBinder(  235): 	at android.os.Binder.onTransact(Binder.java:223)
+E/JavaBinder(  235): 	at android.bluetooth.IBluetooth$Stub.onTransact(IBluetooth.java:930)
+E/JavaBinder(  235): 	at android.os.Binder.execTransact(Binder.java:338)
+E/JavaBinder(  235): 	at dalvik.system.NativeStart.run(Native Method)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:dmesg
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8104
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 6, fillCnt: 1, timeS = 1262304482, timeUs = 417093
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x4402c000) <-- frame buf(0x45619000), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:51 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 7, fillCnt: 1, timeS = 1262304482, timeUs = 496512
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x44ba3000) <-- frame buf(0x45689800), length(460800)
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:52 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)
+V/ADB_SERVICES( 1387): service_to_fd() name=shell:logcat -d -t 800
+V/ADB_SERVICES( 1387): read_meminfo() mem_free=8104
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc]  DISP hwIndex: 0, fillCnt: 1, timeS = 1262304482, timeUs = 575940
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] + frameType(0x10)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(0), (frameType, cookie, callback)=(0x10, 0x1a6beb8, 0x41a6bcd9)
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::onFrameCallback] + pCamFrame(0x44a7ce3c)
+V/MtkCam/MtkCamUtils(  102): [valueFor] (I420) HAL_PIXEL_FORMAT_I420 format selected
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] +
+D/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] disp buf(0x4594e000) <-- frame buf(0x45376000), length(460800)
+D/scenario/mHalCam(  102): [preview]Current fps: 13 
+D/scenario/mHalCam(  102): [mHalCamEISProc] GmvX = 0, GmvY = 0
+D/scenario/mHalCam(  102): [mHalCamPreviewProc] Brocast the preview frame in frameCnt:53 E 
+W/MtkCam/DisplayAdapter(  102): [TgtBufQue::putCommand] que size:1 with begin cmd::eID_DEQUE_WINDOW_ONE
+V/MtkCam/DisplayAdapter(  102): [PVWDisplayAdapter::postFrame] - ret(1)
+V/MtkCam/CamAdapter(  102): (ImgSensor)[BaseCamAdapter::sendFrameToObservers] i(1), (frameType, cookie, callback)=(0x10, 0x1a6d948, 0x41a6d8f9)

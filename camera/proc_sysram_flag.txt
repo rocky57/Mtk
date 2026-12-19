@@ -1,0 +1,6 @@
+
+[SYSRAM debug flag]
+=========================================
+g_u4SysramDbgFlag = 0xFFFFFFFF
+g_u4EnableUserGroupSize = 1
+g_u4EnableOverSizeFail = 1

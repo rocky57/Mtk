@@ -30,6 +30,20 @@ int main(void) {
  assert(pd10_aux_read_ok(0x36,9,1));
  for(unsigned int reg=3;reg<=6;reg++)assert(!pd10_aux_read_ok(0x36,reg,1));
  assert(!pd10_aux_read_ok(0x36,8,2));
+ /* Status mapping: CHG_EN=0 forces NOT_CHARGING; STATE 2..5 CHARGING, 6 FULL, 0/1/7 NOT_CHARGING. */
+ for(unsigned int st=0;st<16;st++)
+  assert(pd10_ncp1851_status(st<<4,0x11)==PD10_NCP_STATUS_NOT_CHARGING);
+ assert(pd10_ncp1851_status(0x04,0x51)==PD10_NCP_STATUS_NOT_CHARGING);
+ assert(pd10_ncp1851_status(0x19,0x51)==PD10_NCP_STATUS_NOT_CHARGING);
+ assert(pd10_ncp1851_status(0x29,0x51)==PD10_NCP_STATUS_CHARGING);
+ for(unsigned int st=3;st<=5;st++)
+  assert(pd10_ncp1851_status(st<<4,0x51)==PD10_NCP_STATUS_CHARGING);
+ assert(pd10_ncp1851_status(0x60,0x51)==PD10_NCP_STATUS_FULL);
+ assert(pd10_ncp1851_status(0x70,0x51)==PD10_NCP_STATUS_NOT_CHARGING);
+ for(unsigned int st=8;st<16;st++)
+  assert(pd10_ncp1851_status(st<<4,0x51)==PD10_NCP_STATUS_UNKNOWN);
+ assert(pd10_ncp1851_status(256,0x51)==PD10_NCP_STATUS_UNKNOWN);
+ assert(pd10_ncp1851_status(0x29,256)==PD10_NCP_STATUS_UNKNOWN);
  return 0;
 }
 """)

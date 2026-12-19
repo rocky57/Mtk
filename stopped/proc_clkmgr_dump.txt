@@ -1,0 +1,35 @@
+********** Clock Infomation Dump *********
+
+***** PERI_PDN0 *****
+clock[  2](0, 2): PERI0_PWM1 is on, count = 0
+clock[  3](0, 3): PERI0_PWM2 is on, count = 2
+clock[  4](0, 4): PERI0_PWM3 is on, count = 0
+clock[  5](0, 5): PERI0_PWM456 is on, count = 0
+clock[  6](0, 6): PERI0_PWM7 is on, count = 0
+clock[  9](0, 9): PERI0_USB1 is on, count = 1
+clock[ 11](0,11): PERI0_CCIF is on, count = 0
+clock[ 13](0,13): PERI0_APXGPT is on, count = 0
+clock[ 15](0,15): PERI0_MSDC0 is on, count = 1
+clock[ 22](0,22): PERI0_ACCDET is on, count = 1
+clock[ 27](0,27): PERI0_UART3 is on, count = 0
+clock[ 31](0,31): PERI0_AUXADC is on, count = 1
+
+***** PERI_PDN1 *****
+
+***** MM1_PDN0  *****
+clock[ 71](2, 7): MM10_SMI_LARB1_EMI is on, count = 3
+
+***** MM1_PDN1  *****
+clock[101](3, 5): MM11_LCD is on, count = 1
+
+***** MM1_PDN2  *****
+clock[132](4, 4): MM12_DPI is on, count = 1
+clock[135](4, 7): MM12_SMI_LARB1 is on, count = 3
+clock[136](4, 8): MM12_SMI_LARB0_LCD_EMI is on, count = 1
+
+***** MM2_PDN   *****
+
+***** AUDIO_PDN *****
+clock[194](6, 2): AUDIO_AFE is on, count = 0
+clock[197](6, 5): AUDIO_ADC is on, count = 0
+clock[198](6, 6): AUDIO_I2S is on, count = 0

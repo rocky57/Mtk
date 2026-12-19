@@ -1,0 +1,101 @@
+********** Detail Infomation Dump *********
+
+***** PERI_PDN0 *****
+
+***** PERI_PDN1 *****
+
+***** MM1_PDN0  *****
+clock[ 67](2, 3): MM10_SMI_LARB2_ACP_BUS, default on, count = 0
+			mod: m4u+VDEC_DMA, en_cnt=3, dis_cnt=3
+			mod: MAU, en_cnt=1, dis_cnt=1
+clock[ 68](2, 4): MM10_SMI_LARB2_260MHZ, default on, count = 0
+			mod: m4u+VDEC_DMA, en_cnt=3, dis_cnt=3
+			mod: MAU, en_cnt=1, dis_cnt=1
+clock[ 69](2, 5): MM10_SMI_LARB2_EMI, default on, count = 0
+			mod: m4u+VDEC_DMA, en_cnt=3, dis_cnt=3
+			mod: MAU, en_cnt=1, dis_cnt=1
+clock[ 70](2, 6): MM10_SMI_LARB2_ACP_BUS_EMI, default on, count = 0
+			mod: m4u+VDEC_DMA, en_cnt=3, dis_cnt=3
+			mod: MAU, en_cnt=1, dis_cnt=1
+clock[ 71](2, 7): MM10_SMI_LARB1_EMI, default on, count = 0
+			mod: LCD, en_cnt=2, dis_cnt=2
+			mod: clkmgr_LCD_101, en_cnt=2, dis_cnt=2
+			mod: clkmgr_DPI_132, en_cnt=2, dis_cnt=2
+			mod: clkmgr_DSI_133, en_cnt=1, dis_cnt=1
+			mod: m4u+MDP_RGB_ROT1, en_cnt=5, dis_cnt=5
+			mod: MAU, en_cnt=3, dis_cnt=3
+			mod: clkmgr_EIS_118, en_cnt=4, dis_cnt=4
+			mod: clkmgr_MDP_107, en_cnt=59, dis_cnt=59
+			mod: clkmgr_MDP_106, en_cnt=59, dis_cnt=59
+			mod: clkmgr_MDP_96, en_cnt=278, dis_cnt=278
+			mod: clkmgr_MDP_104, en_cnt=278, dis_cnt=278
+			mod: clkmgr_MDP_102, en_cnt=278, dis_cnt=278
+clock[ 72](2, 8): MM10_SMI_LARB0_EMI, default on, count = 0
+			mod: m4u+CAM_DEFECT, en_cnt=6, dis_cnt=6
+			mod: clkmgr_ISP_127, en_cnt=5, dis_cnt=5
+			mod: clkmgr_JPEG_123, en_cnt=9, dis_cnt=9
+			mod: MAU, en_cnt=3, dis_cnt=3
+			mod: clkmgr_FDVT_98, en_cnt=4, dis_cnt=4
+			mod: clkmgr_MDP_108, en_cnt=8, dis_cnt=8
+			mod: clkmgr_MDP_126, en_cnt=589, dis_cnt=589
+			mod: clkmgr_MDP_111, en_cnt=585, dis_cnt=585
+
+***** MM1_PDN1  *****
+
+***** MM1_PDN2  *****
+clock[134](4, 6): MM12_SMI_LARB2, default on, count = 0
+			mod: m4u+VDEC_DMA, en_cnt=3, dis_cnt=3
+			mod: MAU, en_cnt=1, dis_cnt=1
+clock[135](4, 7): MM12_SMI_LARB1, default on, count = 0
+			mod: LCD, en_cnt=2, dis_cnt=2
+			mod: clkmgr_LCD_101, en_cnt=2, dis_cnt=2
+			mod: clkmgr_DPI_132, en_cnt=2, dis_cnt=2
+			mod: clkmgr_DSI_133, en_cnt=1, dis_cnt=1
+			mod: m4u+MDP_RGB_ROT1, en_cnt=5, dis_cnt=5
+			mod: MAU, en_cnt=3, dis_cnt=3
+			mod: clkmgr_EIS_118, en_cnt=4, dis_cnt=4
+			mod: clkmgr_MDP_107, en_cnt=59, dis_cnt=59
+			mod: clkmgr_MDP_106, en_cnt=59, dis_cnt=59
+			mod: clkmgr_MDP_96, en_cnt=278, dis_cnt=278
+			mod: clkmgr_MDP_104, en_cnt=278, dis_cnt=278
+			mod: clkmgr_MDP_102, en_cnt=278, dis_cnt=278
+clock[136](4, 8): MM12_SMI_LARB0_LCD_EMI, default on, count = 0
+			mod: LCD, en_cnt=2, dis_cnt=2
+			mod: m4u+CAM_DEFECT, en_cnt=6, dis_cnt=6
+			mod: clkmgr_ISP_127, en_cnt=5, dis_cnt=5
+			mod: clkmgr_JPEG_123, en_cnt=9, dis_cnt=9
+			mod: MAU, en_cnt=3, dis_cnt=3
+			mod: clkmgr_FDVT_98, en_cnt=4, dis_cnt=4
+			mod: clkmgr_MDP_108, en_cnt=8, dis_cnt=8
+			mod: clkmgr_MDP_126, en_cnt=589, dis_cnt=589
+			mod: clkmgr_MDP_111, en_cnt=585, dis_cnt=585
+
+***** MM2_PDN   *****
+clock[160](5, 0): MM2_SMI_LARB3_FULL, default on, count = 0
+			mod: clkmgr_AUDIO_194, en_cnt=28, dis_cnt=28
+			mod: clkmgr_MFG_174, en_cnt=233, dis_cnt=233
+			mod: clkmgr_MFG_164, en_cnt=233, dis_cnt=233
+			mod: clkmgr_MFG_179, en_cnt=233, dis_cnt=233
+			mod: clkmgr_MFG_162, en_cnt=119, dis_cnt=121
+			mod: clkmgr_MFG_176, en_cnt=119, dis_cnt=121
+			mod: m4u+G2D, en_cnt=2, dis_cnt=2
+			mod: clkmgr_SYSRAM_162, en_cnt=5, dis_cnt=3
+			mod: clkmgr_SYSRAM_176, en_cnt=5, dis_cnt=3
+clock[177](5,17): MM2_SMI_LARB3_HALF, default on, count = 0
+			mod: clkmgr_AUDIO_194, en_cnt=28, dis_cnt=28
+			mod: clkmgr_MFG_174, en_cnt=233, dis_cnt=233
+			mod: clkmgr_MFG_164, en_cnt=233, dis_cnt=233
+			mod: clkmgr_MFG_179, en_cnt=233, dis_cnt=233
+			mod: clkmgr_MFG_162, en_cnt=119, dis_cnt=121
+			mod: clkmgr_MFG_176, en_cnt=119, dis_cnt=121
+			mod: m4u+G2D, en_cnt=2, dis_cnt=2
+			mod: clkmgr_SYSRAM_162, en_cnt=5, dis_cnt=3
+			mod: clkmgr_SYSRAM_176, en_cnt=5, dis_cnt=3
+
+***** AUDIO_PDN *****
+
+********** Detail Command *********
+enable  detail: echo enable  id > /proc/clkmgr/detail
+disable detail: echo disable id > /proc/clkmgr/detail
+enable  detail: echo enable  category mask > /proc/clkmgr/detail
+disable detail: ec/proc/clkmgr/detail: invalid length

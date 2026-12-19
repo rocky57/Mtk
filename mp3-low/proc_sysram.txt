@@ -1,0 +1,16 @@
+
+[SYSRAM Layout]
+u4AllocatedTbl = 0x00000001
+=========================================
+
+ [Mem Pool 0] (u4IndexTbl, u4UserCount)=(FFFFFFFE, 0)
+[Locked Time/jiffies] [Owner   Offset   Size  Index pCurrent pPrevious pNext]  [pid tgid] [Proc Name / Owner Name]
+------------ -------- -1	0x00000 0x18000  0    c064fcdc   (null)	  (null)
+
+ [Mem Pool 1] (u4IndexTbl, u4UserCount)=(FFFFFFFE, 0)
+[Locked Time/jiffies] [Owner   Offset   Size  Index pCurrent pPrevious pNext]  [pid tgid] [Proc Name / Owner Name]
+------------ -------- -1	0x00000 0x08000  0    c06502dc   (null)	  (null)
+
+ [Mem Pool 2] (u4IndexTbl, u4UserCount)=(FFFFFFFE, 0)
+[Locked Time/jiffies] [Owner   Offset   Size  Index pCurrent pPrevious pNext]  [pid tgid] [Proc Name / Owner Name]
+------------ -------- -1	0x00000 0x18000  0    c06508dc   (null)	  (null)

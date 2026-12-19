@@ -1,0 +1,1130 @@
+  466.523258] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  466.607011] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 13369539 > 8ms
+<7>[  466.607046] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  466.690699] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 22632846 > 8ms
+<7>[  466.690736] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  466.694020] [2093:.android.camera] fork err at pid
+<7>[  466.694058] [2093:.android.camera] fork [2134:.android.camera]
+<7>[  466.694131] [2134:.android.camera] set proc[2134] name: ->[Thread-167] 
+<7>[  466.695156] [2093:.android.camera] fork err at pid
+<7>[  466.695195] [2093:.android.camera] fork [2135:.android.camera]
+<7>[  466.714053] [2135:.android.camera] set proc[2135] name: ->[Thread-168] 
+<7>[  466.724333] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 8512846 > 8ms
+<7>[  466.724369] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  466.742497] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 10291923 > 8ms
+<7>[  466.742535] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  466.774534] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 20220385 > 8ms
+<7>[  466.774570] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  466.791493] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 8261385 > 8ms
+<7>[  466.791531] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  466.808199] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 8714923 > 8ms
+<7>[  466.808235] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  466.825069] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9952538 > 8ms
+<7>[  466.825105] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  466.841829] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 9210000 > 8ms
+<7>[  466.841866] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  466.875470] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 24081307 > 8ms
+<7>[  466.875507] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<6>[  466.876248] [xlog/jpeg] JPEG Decoder Initial and Lock
+<6>[  466.885778] [xlog/jpeg] JPEG Decoder Initial and Lock
+<6>[  466.889359] [xlog/jpeg] JPEG Decoder Initial and Lock
+<7>[  466.958976] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 19953539 > 8ms
+<7>[  466.959012] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  466.992608] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 8863462 > 8ms
+<7>[  466.992645] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  467.011310] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 11296000 > 8ms
+<7>[  467.011352] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  467.042765] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 21534154 > 8ms
+<7>[  467.042801] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  467.076385] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 8892077 > 8ms
+<7>[  467.076422] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  467.093193] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9481769 > 8ms
+<7>[  467.093231] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  467.143346] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 24731846 > 8ms
+<7>[  467.143381] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<3>[  467.173737] init: sys_prop: permission denied uid:10012  name:persist.mdp_msg
+<7>[  467.174846] [SYSRAM][LockOwner][Jpeg Codec][4096 bytes] succeed [Lock Time:  467.000150][0000414B]
+<7>[  467.174858] [SYSRAM][ALLOC_TIMEOUT][User: Jpeg Codec]alloc 4096 bytes successfully
+<6>[  467.174878] [xlog/jpeg] JPEG Decoder Configure Hardware
+<6>[  467.174889] [xlog/jpeg] JPEG Decoder src addr : 0x3000020
+<6>[  467.174898] [xlog/jpeg] JPEG Decoder src Size : 366496
+<6>[  467.174907] [xlog/jpeg] JPEG Decoder src format : 422
+<6>[  467.174916] [xlog/jpeg] JPEG Decoder mcu row : 100
+<6>[  467.174924] [xlog/jpeg] JPEG Decoder mcu column : 150
+<7>[  467.176939] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 9046308 > 8ms
+<7>[  467.176972] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<4>[  467.197243] [MDPK W]: MT6575_MDP_Flush(): FLUSH() by different process. owner:0, current = ( process, pid, tgid ) = ( thumbs thread, 584, 530 ) Rsc=0x00000000
+<7>[  467.199352] [SYSRAM][UnlockOwner][Jpeg Codec][4096 bytes]...[Lock Time:  467.000150][Lock Period:30000 usec]
+<7>[  467.199407] [SYSRAM][Free][User: Jpeg Codec]try to free
+<7>[  467.227067] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 20899000 > 8ms
+<7>[  467.227106] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  467.310923] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 22901462 > 8ms
+<7>[  467.310958] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<4>[  467.347927] 2010-01-01 00:07:50.720316 UTC; android time 2010-01-01 00:07:50.720316
+<7>[  467.361642] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 10316077 > 8ms
+<7>[  467.361682] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  467.394749] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 24766693 > 8ms
+<7>[  467.394783] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<6>[  467.464471] [xlog/jpeg] JPEG Decoder Initial and Lock
+<3>[  467.466461] init: sys_prop: permission denied uid:10008  name:persist.mdp_msg
+<7>[  467.467544] [SYSRAM][LockOwner][Jpeg Codec][4096 bytes] succeed [Lock Time:  467.000440][00004168]
+<7>[  467.467556] [SYSRAM][ALLOC_TIMEOUT][User: Jpeg Codec]alloc 4096 bytes successfully
+<6>[  467.467573] [xlog/jpeg] JPEG Decoder Configure Hardware
+<6>[  467.467582] [xlog/jpeg] JPEG Decoder src addr : 0x3000f80
+<6>[  467.467591] [xlog/jpeg] JPEG Decoder src Size : 78592
+<6>[  467.467600] [xlog/jpeg] JPEG Decoder src format : 420
+<6>[  467.467609] [xlog/jpeg] JPEG Decoder mcu row : 25
+<6>[  467.467617] [xlog/jpeg] JPEG Decoder mcu column : 19
+<4>[  467.473597] [MDPK W]: MT6575_MDP_Flush(): FLUSH() by different process. owner:0, current = ( process, pid, tgid ) = ( Thread-167, 2134, 2093 ) Rsc=0x00000000
+<7>[  467.475450] [SYSRAM][UnlockOwner][Jpeg Codec][4096 bytes]...[Lock Time:  467.000440][Lock Period:10000 usec]
+<7>[  467.475463] [SYSRAM][Free][User: Jpeg Codec]try to free
+<7>[  467.512412] [2134:Thread-167] exit
+<7>[  468.249969] WQ_WARN: cpu:0, proc:kworker/0:3, dur: 22142077 > 8ms
+<7>[  468.249992] work: tpd_esd_check_func+0x0/0x18c
+<7>[  468.468053] [1:init] fork err at pid
+<7>[  468.468083] [1:init] fork [2136:init]
+<7>[  468.468939] [2136:init] set proc[2136] name: ->[uuid] 
+<7>[  468.470973] [2136:uuid] exit
+<7>[  468.471110] [2136:uuid] sig 17 to [1:init]
+<7>[  470.075101] [ISP][mt_isp_ioctl]IspVdProcEn(0)
+<4>[  470.077962] concurrency scenario CON_SCE_CAM_PREVIEW OFF
+<4>[  470.078720] [hdmi]hdmi_ioctl,#1165 cmd=MTK_HDMI_FORCE_CLOSE, arg=0x00000000
+<4>[  470.080189] [hdmi]hdmi_print_power_state,#346 hdmi state:  STANDBY
+<4>[  470.080951] [hdmi]hdmi_ioctl,#1197 return in 1197
+<4>[  470.087915] <HWMSEN> ioctl delay handle=0,delay =66
+<4>[  470.089296] <HWMSEN> update_workqueue_polling_rate
+<4>[  470.089884] <HWMSEN> set old fastest sensor delay as workqueue base time=66
+<4>[  470.090751] <HWMSEN> update_workqueue_polling_rate,set delayCountSet=0 delay =66 handle=0
+<7>[  470.092138] [2135:Thread-168] exit
+<7>[  470.124172] [515:Binder Thread #] fork err at pid
+<7>[  470.124203] [515:Binder Thread #] fork [2137:Binder Thread #]
+<7>[  470.124252] [2137:Binder Thread #] set proc[2137] name: ->[Thread-159] 
+<7>[  470.139626] [2137:Thread-159] exit
+<7>[  470.151440] [2132:.android.camera] exit
+<7>[  470.155426] [2093:.android.camera] fork err at pid
+<7>[  470.155457] [2093:.android.camera] fork [2138:.android.camera]
+<7>[  470.155521] [2138:.android.camera] set proc[2138] name: ->[Thread-169] 
+<7>[  470.166805] [2131:Camera@Display] exit
+<7>[  470.167157] [2126:Camera@Preview] exit
+<7>[  470.167500] [2125:mHalCamMainHigh] exit
+<7>[  470.167658] [2127:Camera@CmdQue] exit
+<7>[  470.167930] [2128:CameraEventCall] exit
+<7>[  470.168326] [2124:mediaserver] exit
+<5>[  470.168588] [Power/PMIC] ../mediatek/platform/mt6575/kernel/core/mt6575_pm_ldo.c:hwPowerDown:147 powerId:9 (g_MT6575_BusHW.dwPowerCount[powerId] = 0)
+<6>[  470.170568] [kd_camera_hw]kdCISModulePowerOn: [CAMERA SENSOR] Fail to OFF CAMERA_POWER_VCAM_A2
+<7>[  470.170766] [ISP][mt_isp_release]
+<7>[  470.170993] [2123:mHalCamFDThread] exit
+<4>[  470.171374] [MT6575FDVT] [FDVT_DEBUG] FDVT_release
+<7>[  470.172110] [SYSRAM][UnlockOwner][EIS][184 bytes]...[Lock Time:  465.000100][Lock Period:5050000 usec]
+<7>[  470.172123] [SYSRAM][CheckClock]u4AllocatedTbl = 0x00000000, EnableClk = 0
+<7>[  470.172135] [SYSRAM][Free][User: EIS]try to free
+<6>[  470.172239] [KD_CAMERA_FLASHLIGHT]flashlight_release: [flashlight_release] E
+<4>[  470.172365] [hdmi]hdmi_ioctl,#1165 cmd=MTK_HDMI_FORCE_OPEN, arg=0x00000000
+<4>[  470.173212] [hdmi]hdmi_print_power_state,#346 hdmi state:  STANDBY
+<4>[  470.173981] [hdmi]hdmi_ioctl,#1226 return in 1226
+<7>[  470.180788] [SYSRAM][CheckClock]u4AllocatedTbl = 0x00000040, EnableClk = 1
+<7>[  470.183766] [SYSRAM][CheckClock]u4AllocatedTbl = 0x00000000, EnableClk = 0
+<4>[  470.188819] concurrency scenario CON_SCE_CAM_PREVIEW OFF
+<4>[  470.189575] [hdmi]hdmi_ioctl,#1165 cmd=MTK_HDMI_FORCE_CLOSE, arg=0x00000000
+<4>[  470.190432] [hdmi]hdmi_print_power_state,#346 hdmi state:  STANDBY
+<4>[  470.191200] [hdmi]hdmi_ioctl,#1197 return in 1197
+<6>[  470.192121] [KD_CAMERA_FLASHLIGHT]flashlight_open: [flashlight_open] E
+<6>[  470.192149] [KD_CAMERA_FLASHLIGHT]kdSetFlashlightDrv: [kdSetFlashlightDrv] flashlightIdx: 0 
+<6>[  470.192160] [KD_CAMERA_FLASHLIGHT]default_flashlight_open: [default_flashlight_open] E
+<7>[  470.192256] [ISP][mt_isp_open]
+<6>[  470.192500] [kd_sensorlist]kdSetDriver: [kdSetDriver] :2,1,ov7675yuv,32
+<4>[  470.192516] [OV7675GetResolution:1022]::para1=0x0,para1=0x0
+<4>[  470.192521] 
+<4>[  470.193397] [OV7675GetResolution:1022]::para1=0x1,para1=0x1
+<4>[  470.193402] 
+<6>[  470.195537] [Power/PMIC] [hwPowerOn] 0,kd_camera_hw,2
+<6>[  470.195554] [Power/PMIC] [hwPowerOn] 1,kd_camera_hw,2
+<6>[  470.195564] [Power/PMIC] [hwPowerOn] 2,NOP,2
+<5>[  470.195574] [Power/PMIC] [hwPowerOn] acquire powerId:8 index:2 mod_name: kd_camera_hw
+<6>[  470.196549] [Power/PMIC] [hwPowerOn] g_MT6575_BusHW.Power[powerId].dwPowerCount (3) > 1
+<6>[  470.196561] [Power/PMIC] [hwPowerOn] 0,kd_camera_hw,2
+<6>[  470.196570] [Power/PMIC] [hwPowerOn] 1,kd_camera_hw,2
+<6>[  470.196580] [Power/PMIC] [hwPowerOn] 2,NOP,2
+<5>[  470.196589] [Power/PMIC] [hwPowerOn] acquire powerId:19 index:2 mod_name: kd_camera_hw
+<6>[  470.197573] [Power/PMIC] [hwPowerOn] g_MT6575_BusHW.Power[powerId].dwPowerCount (3) > 1
+<6>[  470.226228] [kd_sensorlist]KD_IMGSENSOR_PROFILE: [kdModulePowerOn]Profile = 30696
+<4>[  470.226240] OV7675Open_start 
+<7>[  470.267050] [2093:.android.camera] sig 14 to [114:mtkbt]
+<4>[  470.281381] OV7675Open_end 
+<6>[  470.281738] [kd_sensorlist]KD_IMGSENSOR_PROFILE: [SensorOpen]Profile = 55515
+<4>[  470.282308] [OV7675GetResolution:1022]::para1=0x2,para1=0x2
+<4>[  470.282314] 
+<7>[  470.283364] [SYSRAM][LockOwner][EIS][184 bytes] succeed [Lock Time:  470.000260][00004282]
+<7>[  470.283376] [SYSRAM][CheckClock]u4AllocatedTbl = 0x00008000, EnableClk = 1
+<7>[  470.283405] [SYSRAM][ALLOC_TIMEOUT][User: EIS]alloc 184 bytes successfully
+<4>[  470.283558] [MT6575FDVT] [FDVT_DEBUG] FDVT_open
+<4>[  470.284125] [MT6575FDVT]  ioctl allocate mem ok
+<4>[  470.284704] [MT6575FDVT]  ioctl allocate mem ok
+<4>[  470.285262] [MT6575FDVT] [FDVT] FDVT_INIT_CMD
+<7>[  470.287019] [233:Binder Thread #] fork err at pid
+<7>[  470.287048] [233:Binder Thread #] fork [2139:Binder Thread #]
+<7>[  470.287305] [233:Binder Thread #] fork err at pid
+<7>[  470.287329] [233:Binder Thread #] fork [2140:Binder Thread #]
+<7>[  470.287599] [2139:Binder Thread #] set proc[2139] name: ->[mHalCamFDThread] 
+<7>[  470.293423] [2093:.android.camera] fork err at pid
+<7>[  470.293476] [2093:.android.camera] fork [2141:.android.camera]
+<7>[  470.293631] [2141:.android.camera] set proc[2141] name: ->[SharedPreferenc] 
+<7>[  470.294396] [233:Binder Thread #] fork err at pid
+<7>[  470.294422] [233:Binder Thread #] fork [2142:Binder Thread #]
+<7>[  470.294522] [2142:Binder Thread #] set proc[2142] name: ->[mHalCamMainHigh] 
+<7>[  470.298499] [233:Binder Thread #] fork err at pid
+<7>[  470.298528] [233:Binder Thread #] fork [2143:Binder Thread #]
+<7>[  470.298591] [2143:Binder Thread #] set proc[2143] name: ->[Camera@Preview] 
+<7>[  470.298802] [233:Binder Thread #] fork err at pid
+<7>[  470.298824] [233:Binder Thread #] fork [2144:Binder Thread #]
+<7>[  470.298937] [233:Binder Thread #] fork err at pid
+<7>[  470.298955] [233:Binder Thread #] fork [2145:Binder Thread #]
+<7>[  470.303342] [2138:Thread-169] exit
+<7>[  470.307119] [2093:.android.camera] fork err at pid
+<7>[  470.307148] [2093:.android.camera] fork [2146:.android.camera]
+<7>[  470.312018] [2145:Binder Thread #] set proc[2145] name: ->[CameraEventCall] 
+<7>[  470.312211] [2144:Binder Thread #] set proc[2144] name: ->[Camera@CmdQue] 
+<7>[  470.312464] [2146:.android.camera] set proc[2146] name: ->[Thread-170] 
+<7>[  470.315273] [2141:SharedPreferenc] exit
+<5>[  470.325325] [Power/Battery] [FGADC] 0,1683,0,5,3847,57,59,59,3418,3418,37,0,0,1000,0,3848,1000,41,41,1650,102,102
+<4>[  470.326610] 
+<4>[  470.326613]  cyz gFG_Is_Charging=0,gFG_current=1683,gFG_SW_CoulombCounter=0,gFG_columb=5,gFG_voltage=3847
+<4>[  470.328073] gFG_capacity_by_v=57,gFG_capacity_by_c=59,gFG_capacity_by_c_init=59,gFG_BATT_CAPACITY=3418,gFG_BATT_CAPACITY_aging=3418
+<4>[  470.329544] cyzb: BMT_status.bat_charging_state=1
+<4>[  470.455193] concurrency scenario CON_SCE_CAM_PREVIEW ON
+<4>[  470.455902] [hdmi]hdmi_ioctl,#1165 cmd=MTK_HDMI_FORCE_CLOSE, arg=0x00000000
+<4>[  470.456759] [hdmi]hdmi_print_power_state,#346 hdmi state:  STANDBY
+<4>[  470.457528] [hdmi]hdmi_ioctl,#1197 return in 1197
+<7>[  470.463741] [ISP][mt_isp_ioctl]RESET
+<7>[  470.463897] [ISP][mt_isp_reset_buf]hold_reg(0), BufAmount(0)
+<7>[  470.463906] [ISP][mt_isp_reset_buf]End
+<4>[  470.464979] [OV7675Control:1139]::para1=0x3,para1=0x3
+<4>[  470.464985] 
+<7>[  470.474591] [ISP][mt_isp_ioctl]IspVdCount reset
+<7>[  470.522323] [ISP][mt_isp_ioctl]IspVdProcEn(1)
+<4>[  470.522485] [OV7675_YUVSensorSetting], Cmd = 0x2, Para = 0x2
+<4>[  470.523183] [OV7675_YUVSensorSetting:1458]::para1=0x2,para1=0x2
+<4>[  470.523189] 
+<4>[  470.524193] [OV7675_YUVSensorSetting], Cmd = 0x16, Para = 0x4
+<4>[  470.524900] [OV7675_YUVSensorSetting:1458]::para1=0x16,para1=0x4
+<4>[  470.524905] 
+<4>[  470.525844] [OV7675_YUVSensorSetting], Cmd = 0x17, Para = 0x0
+<4>[  470.526551] [OV7675_YUVSensorSetting:1458]::para1=0x17,para1=0x0
+<4>[  470.526556] 
+<4>[  470.527500] [OV7675_YUVSensorSetting], Cmd = 0x13, Para = 0x0
+<4>[  470.528241] [OV7675_YUVSensorSetting:1458]::para1=0x13,para1=0x0
+<4>[  470.528247] 
+<4>[  470.529183] [OV7675_YUVSensorSetting], Cmd = 0x15, Para = 0x0
+<4>[  470.529889] [OV7675_YUVSensorSetting:1458]::para1=0x15,para1=0x0
+<4>[  470.529895] 
+<4>[  470.530834] [OV7675_YUVSensorSetting], Cmd = 0x18, Para = 0x1
+<4>[  470.531540] [OV7675_YUVSensorSetting:1458]::para1=0x18,para1=0x1
+<4>[  470.531545] 
+<4>[  470.533258] [OV7675_YUVSensorSetting], Cmd = 0x14, Para = 0x0
+<4>[  470.533965] [OV7675_YUVSensorSetting:1458]::para1=0x14,para1=0x0
+<4>[  470.533970] 
+<4>[  470.534930] [OV7675_YUVSensorSetting], Cmd = 0x12, Para = 0x0
+<4>[  470.535636] [OV7675_YUVSensorSetting:1458]::para1=0x12,para1=0x0
+<4>[  470.535641] 
+<4>[  470.536634] [OV7675_YUVSensorSetting], Cmd = 0x1c, Para = 0x0
+<4>[  470.537342] [OV7675_YUVSensorSetting:1458]::para1=0x1c,para1=0x0
+<4>[  470.537347] 
+<4>[  470.538334] [OV7675_YUVSensorSetting], Cmd = 0x1a, Para = 0x0
+<4>[  470.539068] [OV7675_YUVSensorSetting:1458]::para1=0x1a,para1=0x0
+<4>[  470.539074] 
+<4>[  470.540042] [OV7675_YUVSensorSetting], Cmd = 0x1b, Para = 0x0
+<4>[  470.540749] [OV7675_YUVSensorSetting:1458]::para1=0x1b,para1=0x0
+<4>[  470.540754] 
+<4>[  470.541701] [OV7675_YUVSensorSetting], Cmd = 0x19, Para = 0x0
+<4>[  470.542408] [OV7675_YUVSensorSetting:1458]::para1=0x19,para1=0x0
+<4>[  470.542413] 
+<4>[  470.543359] [OV7675_YUVSensorSetting], Cmd = 0x1d, Para = 0x0
+<4>[  470.544064] [OV7675_YUVSensorSetting:1458]::para1=0x1d,para1=0x0
+<4>[  470.544070] 
+<4>[  470.545018] [OV7675_YUVSensorSetting], Cmd = 0x6, Para = 0x0
+<4>[  470.545712] [OV7675_YUVSensorSetting:1458]::para1=0x6,para1=0x0
+<4>[  470.545718] 
+<4>[  470.546654] [OV7675_YUVSensorSetting], Cmd = 0x7, Para = 0x0
+<4>[  470.547349] [OV7675_YUVSensorSetting:1458]::para1=0x7,para1=0x0
+<4>[  470.547354] 
+<4>[  470.548428] [OV7675_YUVSensorSetting], Cmd = 0x0, Para = 0xfa0
+<4>[  470.549147] [OV7675_YUVSensorSetting:1458]::para1=0x0,para1=0xfa0
+<4>[  470.549152] 
+<4>[  470.550139] [OV7675_YUVSensorSetting], Cmd = 0xe, Para = 0x1
+<4>[  470.550834] [OV7675_YUVSensorSetting:1458]::para1=0xe,para1=0x1
+<4>[  470.550840] 
+<7>[  470.553066] [2146:Thread-170] exit
+<7>[  470.566668] WQ_WARN: cpu:0, proc:kworker/0:3, dur: 8804692 > 8ms
+<7>[  470.566694] work: hwmsen_work_func+0x0/0x47c
+<4>[  470.626185] [LCD Warning] mva = 0x2381008, buffer list is NULL
+<7>[  470.670451] [233:Binder Thread #] fork err at pid
+<7>[  470.670486] [233:Binder Thread #] fork [2147:Binder Thread #]
+<7>[  470.670758] [2147:Binder Thread #] set proc[2147] name: ->[Camera@Display] 
+<4>[  470.743146] <HWMSEN> ioctl delay handle=0,delay =66
+<4>[  470.744553] <HWMSEN> update_workqueue_polling_rate
+<4>[  470.745159] <HWMSEN> set old fastest sensor delay as workqueue base time=66
+<4>[  470.746017] <HWMSEN> update_workqueue_polling_rate,set delayCountSet=0 delay =66 handle=0
+<4>[  470.748884] <HWMSEN> ioctl delay handle=0,delay =66
+<4>[  470.750347] <HWMSEN> update_workqueue_polling_rate
+<4>[  470.750948] <HWMSEN> set old fastest sensor delay as workqueue base time=66
+<4>[  470.751811] <HWMSEN> update_workqueue_polling_rate,set delayCountSet=0 delay =66 handle=0
+<7>[  470.758788] [2093:.android.camera] fork err at pid
+<7>[  470.758825] [2093:.android.camera] fork [2148:.android.camera]
+<7>[  470.758888] [2148:.android.camera] set proc[2148] name: ->[Thread-172] 
+<7>[  470.759838] [2093:.android.camera] fork err at pid
+<7>[  470.759872] [2093:.android.camera] fork [2149:.android.camera]
+<7>[  470.762622] [2149:.android.camera] set proc[2149] name: ->[Thread-173] 
+<6>[  470.789972] [xlog/jpeg] JPEG Decoder Initial and Lock
+<3>[  470.890347] init: sys_prop: permission denied uid:10008  name:persist.mdp_msg
+<7>[  470.895204] [SYSRAM][LockOwner][Jpeg Codec][4096 bytes] succeed [Lock Time:  470.000870][000042BF]
+<7>[  470.895219] [SYSRAM][ALLOC_TIMEOUT][User: Jpeg Codec]alloc 4096 bytes successfully
+<6>[  470.895241] [xlog/jpeg] JPEG Decoder Configure Hardware
+<6>[  470.895251] [xlog/jpeg] JPEG Decoder src addr : 0x2040e80
+<6>[  470.895261] [xlog/jpeg] JPEG Decoder src Size : 82816
+<6>[  470.895270] [xlog/jpeg] JPEG Decoder src format : 420
+<6>[  470.895278] [xlog/jpeg] JPEG Decoder mcu row : 19
+<6>[  470.895287] [xlog/jpeg] JPEG Decoder mcu column : 25
+<4>[  470.899366] [MDPK W]: MT6575_MDP_Flush(): FLUSH() by different process. owner:0, current = ( process, pid, tgid ) = ( Thread-172, 2148, 2093 ) Rsc=0x00000000
+<7>[  470.905389] [SYSRAM][UnlockOwner][Jpeg Codec][4096 bytes]...[Lock Time:  470.000870][Lock Period:10000 usec]
+<7>[  470.905405] [SYSRAM][Free][User: Jpeg Codec]try to free
+<7>[  470.952296] [2093:.android.camera] fork err at pid
+<7>[  470.952332] [2093:.android.camera] fork [2150:.android.camera]
+<7>[  470.974623] [2148:Thread-172] exit
+<7>[  471.076838] [2150:.android.camera] exit
+<7>[  471.076906] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 15724462 > 8ms
+<7>[  471.076989] work: MISRWrapper+0x0/0x18 [pvrsrvkm]
+<7>[  471.249842] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 34111692 > 8ms
+<7>[  471.249877] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  471.283428] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 21462153 > 8ms
+<7>[  471.283463] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  471.334069] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 24222384 > 8ms
+<7>[  471.334104] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  473.200865] [ISP][mt_isp_ioctl]IspVdProcEn(0)
+<6>[  473.203291] [KD_CAMERA_FLASHLIGHT]default_flashlight_ioctl: [default_flashlight_ioctl]
+<4>[  473.203811] concurrency scenario CON_SCE_CAM_PREVIEW OFF
+<4>[  473.204541] [hdmi]hdmi_ioctl,#1165 cmd=MTK_HDMI_FORCE_CLOSE, arg=0x00000000
+<4>[  473.205397] [hdmi]hdmi_print_power_state,#346 hdmi state:  STANDBY
+<4>[  473.206166] [hdmi]hdmi_ioctl,#1197 return in 1197
+<4>[  473.211613] <HWMSEN> ioctl delay handle=0,delay =66
+<4>[  473.213024] <HWMSEN> update_workqueue_polling_rate
+<4>[  473.213616] <HWMSEN> set old fastest sensor delay as workqueue base time=66
+<4>[  473.214481] <HWMSEN> update_workqueue_polling_rate,set delayCountSet=0 delay =66 handle=0
+<7>[  473.215859] [2149:Thread-173] exit
+<7>[  473.226916] [496:Binder Thread #] fork err at pid
+<7>[  473.226945] [496:Binder Thread #] fork [2151:Binder Thread #]
+<7>[  473.226996] [2151:Binder Thread #] set proc[2151] name: ->[Thread-160] 
+<7>[  473.240150] [2151:Thread-160] exit
+<7>[  473.252385] [2093:.android.camera] fork err at pid
+<7>[  473.252419] [2093:.android.camera] fork [2152:.android.camera]
+<7>[  473.252475] [2152:.android.camera] set proc[2152] name: ->[Thread-174] 
+<7>[  473.262094] [2147:Camera@Display] exit
+<7>[  473.262507] [2143:Camera@Preview] exit
+<7>[  473.262908] [2142:mHalCamMainHigh] exit
+<7>[  473.263080] [2144:Camera@CmdQue] exit
+<7>[  473.263189] [2145:CameraEventCall] exit
+<7>[  473.263382] [2140:Binder Thread #] exit
+<4>[  473.263645] [OV7675Close:819]::para1=0x0,para1=0x0
+<4>[  473.263652] 
+<6>[  473.264450] [Power/PMIC] [hwPowerDown] 0,kd_camera_hw,3
+<5>[  473.264463] [Power/PMIC] [hwPowerDown] powerId:19 index:0 mod_name: kd_camera_hw
+<6>[  473.265382] [Power/PMIC] [hwPowerDown] g_MT6575_BusHW.Power[powerId].dwPowerCount (2) > 0
+<6>[  473.265394] [Power/PMIC] [hwPowerDown] 0,kd_camera_hw,3
+<5>[  473.265404] [Power/PMIC] [hwPowerDown] powerId:8 index:0 mod_name: kd_camera_hw
+<6>[  473.266312] [Power/PMIC] [hwPowerDown] g_MT6575_BusHW.Power[powerId].dwPowerCount (2) > 0
+<7>[  473.266483] [ISP][mt_isp_release]
+<7>[  473.266714] [2139:mHalCamFDThread] exit
+<4>[  473.267215] [MT6575FDVT] [FDVT_DEBUG] FDVT_release
+<7>[  473.268416] [SYSRAM][UnlockOwner][EIS][184 bytes]...[Lock Time:  470.000260][Lock Period:2990000 usec]
+<7>[  473.268430] [SYSRAM][CheckClock]u4AllocatedTbl = 0x00000000, EnableClk = 0
+<7>[  473.268442] [SYSRAM][Free][User: EIS]try to free
+<6>[  473.268512] [KD_CAMERA_FLASHLIGHT]default_flashlight_ioctl: [default_flashlight_ioctl]
+<6>[  473.268542] [KD_CAMERA_FLASHLIGHT]flashlight_release: [flashlight_release] E
+<6>[  473.268552] [KD_CAMERA_FLASHLIGHT]default_flashlight_release: [default_flashlight_release] E
+<4>[  473.268707] [hdmi]hdmi_ioctl,#1165 cmd=MTK_HDMI_FORCE_OPEN, arg=0x00000000
+<4>[  473.270893] [hdmi]hdmi_print_power_state,#346 hdmi state:  STANDBY
+<4>[  473.271652] [hdmi]hdmi_ioctl,#1226 return in 1226
+<7>[  473.279538] [SYSRAM][CheckClock]u4AllocatedTbl = 0x00000040, EnableClk = 1
+<7>[  473.281722] WQ_WARN: cpu:0, proc:kworker/0:3, dur: 23819539 > 8ms
+<7>[  473.281748] work: tpd_esd_check_func+0x0/0x18c
+<7>[  473.282506] [SYSRAM][CheckClock]u4AllocatedTbl = 0x00000000, EnableClk = 0
+<4>[  473.287087] concurrency scenario CON_SCE_CAM_PREVIEW OFF
+<4>[  473.287924] [hdmi]hdmi_ioctl,#1165 cmd=MTK_HDMI_FORCE_CLOSE, arg=0x00000000
+<4>[  473.288781] [hdmi]hdmi_print_power_state,#346 hdmi state:  STANDBY
+<4>[  473.289550] [hdmi]hdmi_ioctl,#1197 return in 1197
+<6>[  473.290375] [KD_CAMERA_FLASHLIGHT]flashlight_open: [flashlight_open] E
+<6>[  473.290398] [KD_CAMERA_FLASHLIGHT]kdSetFlashlightDrv: [kdSetFlashlightDrv] flashlightIdx: 1 
+<7>[  473.290471] [ISP][mt_isp_open]
+<6>[  473.290703] [kd_sensorlist]kdSetDriver: [kdSetDriver] :1,0,ov2659yuv,32
+<4>[  473.290715] [OV2659][OV2659GetResolution enter] :
+<4>[  473.290720]  [OV2659][OV2659GetInfo exit] :
+<4>[  473.291466]  [OV2659][OV2659FeatureControl]feature id=3003 
+<4>[  473.292588] [OV2659][OV2659FeatureControl]feature id=3002 
+<4>[  473.293290] [OV2659][OV2659GetResolution enter] :
+<4>[  473.293296]  [OV2659][OV2659GetInfo exit] :
+<4>[  473.294041]  [OV2659]OV2659GetInfo enter :
+<4>[  473.294578]  [OV2659]OV2659GetInfo exit :
+<4>[  473.295075]  [OV2659]OV2659GetInfo enter :
+<4>[  473.295583]  [OV2659]OV2659GetInfo exit :
+<4>[  473.296083]  [OV2659]OV2659GetInfo enter :
+<4>[  473.296583]  [OV2659]OV2659GetInfo exit :
+<4>[  473.297090]  
+<6>[  473.298813] [Power/PMIC] [hwPowerOn] 0,NOP,2
+<5>[  473.298836] [Power/PMIC] [hwPowerOn] acquire powerId:8 index:0 mod_name: kd_camera_hw
+<6>[  473.299816] [Power/PMIC] [hwPowerOn] g_MT6575_BusHW.Power[powerId].dwPowerCount (3) > 1
+<6>[  473.300824] [Power/PMIC] [hwPowerOn] 0,NOP,2
+<5>[  473.300833] [Power/PMIC] [hwPowerOn] acquire powerId:19 index:0 mod_name: kd_camera_hw
+<6>[  473.301817] [Power/PMIC] [hwPowerOn] g_MT6575_BusHW.Power[powerId].dwPowerCount (3) > 1
+<5>[  473.302825] [Power/PMIC] ../mediatek/platform/mt6575/kernel/core/mt6575_pm_ldo.c:hwPowerDown:147 powerId:9 (g_MT6575_BusHW.dwPowerCount[powerId] = 0)
+<5>[  473.304496] [Power/PMIC] ../mediatek/platform/mt6575/kernel/core/mt6575_pm_ldo.c:hwPowerDown:147 powerId:7 (g_MT6575_BusHW.dwPowerCount[powerId] = 0)
+<6>[  473.331845] [kd_sensorlist]KD_IMGSENSOR_PROFILE: [kdModulePowerOn]Profile = 33038
+<4>[  473.331857] [OV2659]OV2659Open enter :
+<4>[  473.331861]  OV2659 READ ID :2656OV2659 READ ID :2656OV2659 READ ID :2656[OV2659]OV2659Open exit :
+<4>[  473.382362]  
+<6>[  473.382826] [kd_sensorlist]KD_IMGSENSOR_PROFILE: [SensorOpen]Profile = 50987
+<4>[  473.383306] [OV2659]OV2659GetInfo enter :
+<4>[  473.383313]  [OV2659]OV2659GetInfo exit :
+<4>[  473.383974]  [OV2659][OV2659GetResolution enter] :
+<4>[  473.384478]  [OV2659][OV2659GetInfo exit] :
+<4>[  473.385068]  [OV2659][OV2659FeatureControl]feature id=3042 
+<7>[  473.386273] [SYSRAM][LockOwner][EIS][184 bytes] succeed [Lock Time:  473.000360][000043B8]
+<7>[  473.386285] [SYSRAM][CheckClock]u4AllocatedTbl = 0x00008000, EnableClk = 1
+<7>[  473.386313] [SYSRAM][ALLOC_TIMEOUT][User: EIS]alloc 184 bytes successfully
+<4>[  473.386452] [MT6575FDVT] [FDVT_DEBUG] FDVT_open
+<4>[  473.387030] [MT6575FDVT]  ioctl allocate mem ok
+<4>[  473.387585] [MT6575FDVT]  ioctl allocate mem ok
+<4>[  473.388205] [MT6575FDVT] [FDVT] FDVT_INIT_CMD
+<7>[  473.390076] [1347:Binder Thread #] fork err at pid
+<7>[  473.390106] [1347:Binder Thread #] fork [2153:Binder Thread #]
+<7>[  473.390370] [1347:Binder Thread #] fork err at pid
+<7>[  473.390392] [1347:Binder Thread #] fork [2154:Binder Thread #]
+<7>[  473.390451] [2153:Binder Thread #] set proc[2153] name: ->[mHalCamFDThread] 
+<7>[  473.390748] [1347:Binder Thread #] fork err at pid
+<7>[  473.390770] [1347:Binder Thread #] fork [2155:Binder Thread #]
+<7>[  473.390826] [2155:Binder Thread #] set proc[2155] name: ->[mHalCamMainHigh] 
+<4>[  473.391758] [OV2659][OV2659FeatureControl]feature id=3044 
+<4>[  473.392433] OV2659FeatureControl:default 
+<4>[  473.392948] [OV2659][OV2659FeatureControl]feature id=3045 
+<4>[  473.393619] OV2659FeatureControl:default 
+<7>[  473.395083] [1347:Binder Thread #] fork err at pid
+<7>[  473.395107] [1347:Binder Thread #] fork [2156:Binder Thread #]
+<7>[  473.395165] [2156:Binder Thread #] set proc[2156] name: ->[Camera@Preview] 
+<7>[  473.395382] [1347:Binder Thread #] fork err at pid
+<7>[  473.395401] [1347:Binder Thread #] fork [2157:Binder Thread #]
+<7>[  473.395479] [1347:Binder Thread #] fork err at pid
+<7>[  473.395497] [1347:Binder Thread #] fork [2158:Binder Thread #]
+<7>[  473.399099] [2152:Thread-174] exit
+<7>[  473.399368] [2093:.android.camera] fork err at pid
+<7>[  473.399394] [2093:.android.camera] fork [2159:.android.camera]
+<7>[  473.399458] [2158:Binder Thread #] set proc[2158] name: ->[CameraEventCall] 
+<7>[  473.399582] [2159:.android.camera] set proc[2159] name: ->[Thread-175] 
+<7>[  473.399638] [2157:Binder Thread #] set proc[2157] name: ->[Camera@CmdQue] 
+<4>[  473.430972] concurrency scenario CON_SCE_CAM_PREVIEW ON
+<4>[  473.431684] [hdmi]hdmi_ioctl,#1165 cmd=MTK_HDMI_FORCE_CLOSE, arg=0x00000000
+<4>[  473.432540] [hdmi]hdmi_print_power_state,#346 hdmi state:  STANDBY
+<4>[  473.433310] [hdmi]hdmi_ioctl,#1197 return in 1197
+<7>[  473.435713] [ISP][mt_isp_ioctl]RESET
+<7>[  473.435868] [ISP][mt_isp_reset_buf]hold_reg(0), BufAmount(0)
+<7>[  473.435877] [ISP][mt_isp_reset_buf]End
+<4>[  473.435904] [OV2659]OV2659GetInfo enter :
+<4>[  473.435908]  [OV2659]OV2659GetInfo exit :
+<4>[  473.436569]  [OV2659]OV2659GetInfo enter :
+<4>[  473.437072]  [OV2659]OV2659GetInfo exit :
+<4>[  473.437582]  [OV2659]OV2659Control enter :
+<4>[  473.444200]  [OV2659][OV2659Control]MSDK_SCENARIO_ID_CAMERA_ZSD :
+<4>[  473.444704]  [OV2659]OV2659Preview enter :
+<4>[  473.445470]  [OV2659]OV2659Preview exit :
+<4>[  473.474014]  [OV2659]OV2659Control exit :
+<4>[  473.474508]  [OV2659][OV2659FeatureControl]feature id=3003 
+<4>[  473.475531] [OV2659][OV2659FeatureControl]feature id=3002 
+<7>[  473.476315] [ISP][mt_isp_ioctl]IspVdCount reset
+<7>[  473.496060] [ISP][mt_isp_ioctl]IspVdProcEn(1)
+<4>[  473.496238] [OV2659][OV2659FeatureControl]feature id=3025 
+<4>[  473.496914] OV2659YUVSensorSetting:iCmd=2,iPara=2, 0 
+<4>[  473.497562] [OV2659][OV2659FeatureControl]feature id=3040 
+<4>[  473.498334] OV2659FeatureControl:default 
+<4>[  473.498842] [OV2659][OV2659FeatureControl]feature id=3025 
+<4>[  473.499899] OV2659YUVSensorSetting:iCmd=22,iPara=4, 0 
+<4>[  473.500580] [OV2659][OV2659FeatureControl]feature id=3025 
+<4>[  473.501253] OV2659YUVSensorSetting:iCmd=23,iPara=0, 0 
+<4>[  473.501914] [OV2659][OV2659FeatureControl]feature id=3025 
+<4>[  473.502587] OV2659YUVSensorSetting:iCmd=19,iPara=0, 0 
+<4>[  473.503239] [OV2659][OV2659FeatureControl]feature id=3025 
+<4>[  473.503911] OV2659YUVSensorSetting:iCmd=21,iPara=0, 0 
+<4>[  473.504560] Set EV:0
+<4>[  473.506077] [OV2659][OV2659FeatureControl]feature id=3025 
+<4>[  473.506751] OV2659YUVSensorSetting:iCmd=24,iPara=1, 0 
+<4>[  473.507389] Set AWB Mode:1
+<4>[  473.507725] OV2659_set_param_wb iPara=1, 1 
+<4>[  473.508834] [OV2659][OV2659FeatureControl]feature id=3025 
+<4>[  473.509508] OV2659YUVSensorSetting:iCmd=20,iPara=0, 0 
+<4>[  473.510181] [OV2659][OV2659FeatureControl]feature id=3025 
+<4>[  473.510854] OV2659YUVSensorSetting:iCmd=18,iPara=1, 0 
+<4>[  473.511492] Set AE Mode:1
+<4>[  473.512423] [OV2659][OV2659FeatureControl]feature id=3025 
+<4>[  473.513097] OV2659YUVSensorSetting:iCmd=28,iPara=0, 0 
+<4>[  473.513763] [OV2659][OV2659FeatureControl]feature id=3025 
+<4>[  473.514436] OV2659YUVSensorSetting:iCmd=26,iPara=0, 0 
+<4>[  473.515095] [OV2659][OV2659FeatureControl]feature id=3025 
+<4>[  473.515768] OV2659YUVSensorSetting:iCmd=27,iPara=0, 0 
+<4>[  473.516427] [OV2659][OV2659FeatureControl]feature id=3025 
+<4>[  473.517099] OV2659YUVSensorSetting:iCmd=25,iPara=0, 0 
+<4>[  473.517758] [OV2659][OV2659FeatureControl]feature id=3025 
+<4>[  473.518463] OV2659YUVSensorSetting:iCmd=29,iPara=0, 0 
+<4>[  473.519122] [OV2659][OV2659FeatureControl]feature id=3025 
+<4>[  473.519796] OV2659YUVSensorSetting:iCmd=6,iPara=0, 0 
+<4>[  473.520422] Night Mode:0
+<4>[  473.523187] [OV2659][OV2659FeatureControl]feature id=3025 
+<4>[  473.523861] OV2659YUVSensorSetting:iCmd=7,iPara=0, 0 
+<4>[  473.524488] Set Color Effect:0
+<4>[  473.525159] OV2659_set_param_effect iPara=0, -1041032016 
+<4>[  473.526147] [OV2659][OV2659FeatureControl]feature id=3025 
+<4>[  473.526821] OV2659YUVSensorSetting:iCmd=0,iPara=4000, 0 
+<4>[  473.527534] [OV2659][OV2659FeatureControl]feature id=3025 
+<4>[  473.528240] OV2659YUVSensorSetting:iCmd=14,iPara=1, 0 
+<7>[  473.530119] [2159:Thread-175] exit
+<4>[  473.572959] [LCD Warning] mva = 0x2641008, buffer list is NULL
+<7>[  473.616718] [1347:Binder Thread #] fork err at pid
+<7>[  473.616751] [1347:Binder Thread #] fork [2160:Binder Thread #]
+<7>[  473.617039] [2160:Binder Thread #] set proc[2160] name: ->[Camera@Display] 
+<7>[  473.628166] WQ_WARN: cpu:0, proc:kworker/0:3, dur: 10299000 > 8ms
+<7>[  473.628191] work: hwmsen_work_func+0x0/0x47c
+<4>[  473.677780] <HWMSEN> ioctl delay handle=0,delay =66
+<4>[  473.679246] <HWMSEN> update_workqueue_polling_rate
+<4>[  473.679836] <HWMSEN> set old fastest sensor delay as workqueue base time=66
+<4>[  473.684517] <HWMSEN> update_workqueue_polling_rate,set delayCountSet=0 delay =66 handle=0
+<4>[  473.686028] <HWMSEN> ioctl delay handle=0,delay =66
+<4>[  473.687435] <HWMSEN> update_workqueue_polling_rate
+<4>[  473.688115] <HWMSEN> set old fastest sensor delay as workqueue base time=66
+<4>[  473.689005] <HWMSEN> update_workqueue_polling_rate,set delayCountSet=0 delay =66 handle=0
+<7>[  473.692826] [2093:.android.camera] fork err at pid
+<7>[  473.692864] [2093:.android.camera] fork [2161:.android.camera]
+<7>[  473.692934] [2161:.android.camera] set proc[2161] name: ->[Thread-176] 
+<7>[  473.693825] [2093:.android.camera] fork err at pid
+<7>[  473.693859] [2093:.android.camera] fork [2162:.android.camera]
+<6>[  473.696360] [xlog/jpeg] JPEG Decoder Initial and Lock
+<7>[  473.696643] [2162:.android.camera] set proc[2162] name: ->[Thread-177] 
+<4>[  473.704195] [OV2659]OV2659GetInfo enter :
+<4>[  473.704203]  [OV2659]OV2659GetInfo exit :
+<4>[  473.704867]  
+<3>[  473.722407] init: sys_prop: permission denied uid:10008  name:persist.mdp_msg
+<7>[  473.723665] [1:init] fork err at pid
+<7>[  473.723700] [1:init] fork [2163:init]
+<7>[  473.724150] [SYSRAM][LockOwner][Jpeg Codec][4096 bytes] succeed [Lock Time:  473.000700][000043DA]
+<7>[  473.724166] [SYSRAM][ALLOC_TIMEOUT][User: Jpeg Codec]alloc 4096 bytes successfully
+<6>[  473.724190] [xlog/jpeg] JPEG Decoder Configure Hardware
+<6>[  473.724201] [xlog/jpeg] JPEG Decoder src addr : 0x1f00720
+<6>[  473.724211] [xlog/jpeg] JPEG Decoder src Size : 82816
+<6>[  473.724220] [xlog/jpeg] JPEG Decoder src format : 420
+<6>[  473.724228] [xlog/jpeg] JPEG Decoder mcu row : 19
+<6>[  473.724238] [xlog/jpeg] JPEG Decoder mcu column : 25
+<4>[  473.726680] [MDPK W]: MT6575_MDP_Flush(): FLUSH() by different process. owner:0, current = ( process, pid, tgid ) = ( Thread-176, 2161, 2093 ) Rsc=0x00000000
+<7>[  473.735920] [SYSRAM][UnlockOwner][Jpeg Codec][4096 bytes]...[Lock Time:  473.000700][Lock Period:10000 usec]
+<7>[  473.735936] [SYSRAM][Free][User: Jpeg Codec]try to free
+<7>[  473.738766] [2163:init] set proc[2163] name: ->[uuid] 
+<7>[  473.754865] [2163:uuid] exit
+<7>[  473.755038] [2163:uuid] sig 17 to [1:init]
+<7>[  473.784306] [2161:Thread-176] exit
+<7>[  473.842895] [2093:.android.camera] fork err at pid
+<7>[  473.842929] [2093:.android.camera] fork [2164:.android.camera]
+<7>[  473.998666] [2164:.android.camera] exit
+<7>[  473.998797] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 15953538 > 8ms
+<7>[  473.998884] work: MISRWrapper+0x0/0x18 [pvrsrvkm]
+<7>[  474.200026] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 21354307 > 8ms
+<7>[  474.200061] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  474.266845] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 20444231 > 8ms
+<7>[  474.266885] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  474.843109] [ISP][mt_isp_ioctl]IspVdProcEn(0)
+<4>[  474.846031] concurrency scenario CON_SCE_CAM_PREVIEW OFF
+<4>[  474.846750] [hdmi]hdmi_ioctl,#1165 cmd=MTK_HDMI_FORCE_CLOSE, arg=0x00000000
+<4>[  474.847607] [hdmi]hdmi_print_power_state,#346 hdmi state:  STANDBY
+<4>[  474.848420] [hdmi]hdmi_ioctl,#1197 return in 1197
+<4>[  474.853746] <HWMSEN> ioctl delay handle=0,delay =66
+<4>[  474.855132] <HWMSEN> update_workqueue_polling_rate
+<4>[  474.855720] <HWMSEN> set old fastest sensor delay as workqueue base time=66
+<4>[  474.856586] <HWMSEN> update_workqueue_polling_rate,set delayCountSet=0 delay =66 handle=0
+<7>[  474.858013] [2162:Thread-177] exit
+<7>[  474.869092] [976:Binder Thread #] fork err at pid
+<7>[  474.869121] [976:Binder Thread #] fork [2165:Binder Thread #]
+<7>[  474.869172] [2165:Binder Thread #] set proc[2165] name: ->[Thread-161] 
+<7>[  474.881701] [2165:Thread-161] exit
+<7>[  474.893431] [2093:.android.camera] fork err at pid
+<7>[  474.893462] [2093:.android.camera] fork [2166:.android.camera]
+<7>[  474.893519] [2166:.android.camera] set proc[2166] name: ->[Thread-178] 
+<7>[  474.903051] [2160:Camera@Display] exit
+<7>[  474.903381] [2156:Camera@Preview] exit
+<7>[  474.903682] [2155:mHalCamMainHigh] exit
+<7>[  474.903832] [2157:Camera@CmdQue] exit
+<7>[  474.903988] [2158:CameraEventCall] exit
+<7>[  474.904357] [2154:Binder Thread #] exit
+<5>[  474.904615] [Power/PMIC] ../mediatek/platform/mt6575/kernel/core/mt6575_pm_ldo.c:hwPowerDown:147 powerId:9 (g_MT6575_BusHW.dwPowerCount[powerId] = 0)
+<6>[  474.906288] [kd_camera_hw]kdCISModulePowerOn: [CAMERA SENSOR] Fail to OFF CAMERA_POWER_VCAM_A2
+<7>[  474.906456] [ISP][mt_isp_release]
+<7>[  474.906738] [2153:mHalCamFDThread] exit
+<4>[  474.907206] [MT6575FDVT] [FDVT_DEBUG] FDVT_release
+<7>[  474.908024] [SYSRAM][UnlockOwner][EIS][184 bytes]...[Lock Time:  473.000360][Lock Period:1530000 usec]
+<7>[  474.908038] [SYSRAM][CheckClock]u4AllocatedTbl = 0x00000000, EnableClk = 0
+<7>[  474.908051] [SYSRAM][Free][User: EIS]try to free
+<6>[  474.908230] [KD_CAMERA_FLASHLIGHT]flashlight_release: [flashlight_release] E
+<4>[  474.908543] [hdmi]hdmi_ioctl,#1165 cmd=MTK_HDMI_FORCE_OPEN, arg=0x00000000
+<4>[  474.909714] [hdmi]hdmi_print_power_state,#346 hdmi state:  STANDBY
+<4>[  474.910482] [hdmi]hdmi_ioctl,#1226 return in 1226
+<7>[  474.918043] [SYSRAM][CheckClock]u4AllocatedTbl = 0x00000040, EnableClk = 1
+<7>[  474.921096] [SYSRAM][CheckClock]u4AllocatedTbl = 0x00000000, EnableClk = 0
+<4>[  474.925468] concurrency scenario CON_SCE_CAM_PREVIEW OFF
+<4>[  474.926214] [hdmi]hdmi_ioctl,#1165 cmd=MTK_HDMI_FORCE_CLOSE, arg=0x00000000
+<4>[  474.927071] [hdmi]hdmi_print_power_state,#346 hdmi state:  STANDBY
+<4>[  474.927907] [hdmi]hdmi_ioctl,#1197 return in 1197
+<6>[  474.928998] [KD_CAMERA_FLASHLIGHT]flashlight_open: [flashlight_open] E
+<6>[  474.929028] [KD_CAMERA_FLASHLIGHT]kdSetFlashlightDrv: [kdSetFlashlightDrv] flashlightIdx: 0 
+<6>[  474.929039] [KD_CAMERA_FLASHLIGHT]default_flashlight_open: [default_flashlight_open] E
+<7>[  474.929134] [ISP][mt_isp_open]
+<6>[  474.929364] [kd_sensorlist]kdSetDriver: [kdSetDriver] :2,1,ov7675yuv,32
+<4>[  474.929380] [OV7675GetResolution:1022]::para1=0x3,para1=0x3
+<4>[  474.929385] 
+<4>[  474.930278] [OV7675GetResolution:1022]::para1=0x4,para1=0x4
+<4>[  474.930283] 
+<6>[  474.932396] [Power/PMIC] [hwPowerOn] 0,kd_camera_hw,3
+<6>[  474.932412] [Power/PMIC] [hwPowerOn] 1,kd_camera_hw,3
+<6>[  474.932423] [Power/PMIC] [hwPowerOn] 2,kd_camera_hw,3
+<6>[  474.932433] [Power/PMIC] [hwPowerOn] 3,NOP,3
+<5>[  474.932442] [Power/PMIC] [hwPowerOn] acquire powerId:8 index:3 mod_name: kd_camera_hw
+<6>[  474.933417] [Power/PMIC] [hwPowerOn] g_MT6575_BusHW.Power[powerId].dwPowerCount (4) > 1
+<6>[  474.933429] [Power/PMIC] [hwPowerOn] 0,kd_camera_hw,3
+<6>[  474.933438] [Power/PMIC] [hwPowerOn] 1,kd_camera_hw,3
+<6>[  474.933448] [Power/PMIC] [hwPowerOn] 2,kd_camera_hw,3
+<6>[  474.933457] [Power/PMIC] [hwPowerOn] 3,NOP,3
+<5>[  474.933466] [Power/PMIC] [hwPowerOn] acquire powerId:19 index:3 mod_name: kd_camera_hw
+<6>[  474.934450] [Power/PMIC] [hwPowerOn] g_MT6575_BusHW.Power[powerId].dwPowerCount (4) > 1
+<6>[  474.962988] [kd_sensorlist]KD_IMGSENSOR_PROFILE: [kdModulePowerOn]Profile = 30596
+<4>[  474.963000] OV7675Open_start 
+<4>[  475.017267] OV7675Open_end 
+<6>[  475.017612] [kd_sensorlist]KD_IMGSENSOR_PROFILE: [SensorOpen]Profile = 54631
+<4>[  475.018419] [OV7675GetResolution:1022]::para1=0x5,para1=0x5
+<4>[  475.018426] 
+<7>[  475.019466] [SYSRAM][LockOwner][EIS][184 bytes] succeed [Lock Time:  475.000000][0000445C]
+<7>[  475.019478] [SYSRAM][CheckClock]u4AllocatedTbl = 0x00008000, EnableClk = 1
+<7>[  475.019505] [SYSRAM][ALLOC_TIMEOUT][User: EIS]alloc 184 bytes successfully
+<4>[  475.019641] [MT6575FDVT] [FDVT_DEBUG] FDVT_open
+<4>[  475.020207] [MT6575FDVT]  ioctl allocate mem ok
+<4>[  475.020759] [MT6575FDVT]  ioctl allocate mem ok
+<4>[  475.021326] [MT6575FDVT] [FDVT] FDVT_INIT_CMD
+<7>[  475.023081] [102:mediaserver] fork err at pid
+<7>[  475.023110] [102:mediaserver] fork [2167:mediaserver]
+<7>[  475.023424] [102:mediaserver] fork err at pid
+<7>[  475.023448] [102:mediaserver] fork [2168:mediaserver]
+<7>[  475.023527] [2167:mediaserver] set proc[2167] name: ->[mHalCamFDThread] 
+<7>[  475.023810] [102:mediaserver] fork err at pid
+<7>[  475.023830] [102:mediaserver] fork [2169:mediaserver]
+<7>[  475.023889] [2169:mediaserver] set proc[2169] name: ->[mHalCamMainHigh] 
+<7>[  475.025808] [102:mediaserver] fork err at pid
+<7>[  475.025834] [102:mediaserver] fork [2170:mediaserver]
+<7>[  475.026319] [2170:mediaserver] set proc[2170] name: ->[Camera@Preview] 
+<7>[  475.026527] [102:mediaserver] fork err at pid
+<7>[  475.026551] [102:mediaserver] fork [2171:mediaserver]
+<7>[  475.026641] [102:mediaserver] fork err at pid
+<7>[  475.026659] [102:mediaserver] fork [2172:mediaserver]
+<7>[  475.029793] [2166:Thread-178] exit
+<7>[  475.038363] [2093:.android.camera] fork err at pid
+<7>[  475.038391] [2093:.android.camera] fork [2173:.android.camera]
+<7>[  475.038456] [2172:mediaserver] set proc[2172] name: ->[CameraEventCall] 
+<7>[  475.038582] [2173:.android.camera] set proc[2173] name: ->[Thread-179] 
+<7>[  475.038638] [2171:mediaserver] set proc[2171] name: ->[Camera@CmdQue] 
+<4>[  475.080081] concurrency scenario CON_SCE_CAM_PREVIEW ON
+<4>[  475.080793] [hdmi]hdmi_ioctl,#1165 cmd=MTK_HDMI_FORCE_CLOSE, arg=0x00000000
+<4>[  475.081650] [hdmi]hdmi_print_power_state,#346 hdmi state:  STANDBY
+<4>[  475.082418] [hdmi]hdmi_ioctl,#1197 return in 1197
+<7>[  475.084803] [ISP][mt_isp_ioctl]RESET
+<7>[  475.084961] [ISP][mt_isp_reset_buf]hold_reg(0), BufAmount(0)
+<7>[  475.084970] [ISP][mt_isp_reset_buf]End
+<4>[  475.085007] [OV7675Control:1139]::para1=0x3,para1=0x3
+<4>[  475.085012] 
+<7>[  475.087378] [ISP][mt_isp_ioctl]IspVdCount reset
+<7>[  475.119624] [ISP][mt_isp_ioctl]IspVdProcEn(1)
+<4>[  475.119785] [OV7675_YUVSensorSetting], Cmd = 0x2, Para = 0x2
+<4>[  475.120483] [OV7675_YUVSensorSetting:1458]::para1=0x2,para1=0x2
+<4>[  475.120489] 
+<4>[  475.121425] [OV7675_YUVSensorSetting], Cmd = 0x16, Para = 0x4
+<4>[  475.122131] [OV7675_YUVSensorSetting:1458]::para1=0x16,para1=0x4
+<4>[  475.122137] 
+<4>[  475.123076] [OV7675_YUVSensorSetting], Cmd = 0x17, Para = 0x0
+<4>[  475.123782] [OV7675_YUVSensorSetting:1458]::para1=0x17,para1=0x0
+<4>[  475.123788] 
+<4>[  475.124732] [OV7675_YUVSensorSetting], Cmd = 0x13, Para = 0x0
+<4>[  475.125438] [OV7675_YUVSensorSetting:1458]::para1=0x13,para1=0x0
+<4>[  475.125443] 
+<4>[  475.126382] [OV7675_YUVSensorSetting], Cmd = 0x15, Para = 0x0
+<4>[  475.127087] [OV7675_YUVSensorSetting:1458]::para1=0x15,para1=0x0
+<4>[  475.127093] 
+<4>[  475.128089] [OV7675_YUVSensorSetting], Cmd = 0x18, Para = 0x1
+<4>[  475.128796] [OV7675_YUVSensorSetting:1458]::para1=0x18,para1=0x1
+<4>[  475.128801] 
+<4>[  475.130570] [OV7675_YUVSensorSetting], Cmd = 0x14, Para = 0x0
+<4>[  475.131281] [OV7675_YUVSensorSetting:1458]::para1=0x14,para1=0x0
+<4>[  475.131287] 
+<4>[  475.132249] [OV7675_YUVSensorSetting], Cmd = 0x12, Para = 0x0
+<4>[  475.132956] [OV7675_YUVSensorSetting:1458]::para1=0x12,para1=0x0
+<4>[  475.132961] 
+<4>[  475.133978] [OV7675_YUVSensorSetting], Cmd = 0x1c, Para = 0x0
+<4>[  475.134686] [OV7675_YUVSensorSetting:1458]::para1=0x1c,para1=0x0
+<4>[  475.134691] 
+<4>[  475.135643] [OV7675_YUVSensorSetting], Cmd = 0x1a, Para = 0x0
+<4>[  475.136350] [OV7675_YUVSensorSetting:1458]::para1=0x1a,para1=0x0
+<4>[  475.136355] 
+<4>[  475.137301] [OV7675_YUVSensorSetting], Cmd = 0x1b, Para = 0x0
+<4>[  475.138101] [OV7675_YUVSensorSetting:1458]::para1=0x1b,para1=0x0
+<4>[  475.138107] 
+<4>[  475.139084] [OV7675_YUVSensorSetting], Cmd = 0x19, Para = 0x0
+<4>[  475.140189] [OV7675_YUVSensorSetting:1458]::para1=0x19,para1=0x0
+<4>[  475.140195] 
+<4>[  475.141180] [OV7675_YUVSensorSetting], Cmd = 0x1d, Para = 0x0
+<4>[  475.141942] [OV7675_YUVSensorSetting:1458]::para1=0x1d,para1=0x0
+<4>[  475.141948] 
+<4>[  475.142906] [OV7675_YUVSensorSetting], Cmd = 0x6, Para = 0x0
+<4>[  475.143601] [OV7675_YUVSensorSetting:1458]::para1=0x6,para1=0x0
+<4>[  475.143606] 
+<4>[  475.144544] [OV7675_YUVSensorSetting], Cmd = 0x7, Para = 0x0
+<4>[  475.145238] [OV7675_YUVSensorSetting:1458]::para1=0x7,para1=0x0
+<4>[  475.145243] 
+<4>[  475.146268] [OV7675_YUVSensorSetting], Cmd = 0x0, Para = 0xfa0
+<4>[  475.146991] [OV7675_YUVSensorSetting:1458]::para1=0x0,para1=0xfa0
+<4>[  475.146997] 
+<4>[  475.148032] [OV7675_YUVSensorSetting], Cmd = 0xe, Para = 0x1
+<4>[  475.148730] [OV7675_YUVSensorSetting:1458]::para1=0xe,para1=0x1
+<4>[  475.148735] 
+<7>[  475.156128] [2173:Thread-179] exit
+<4>[  475.223751] [LCD Warning] mva = 0x2281008, buffer list is NULL
+<7>[  475.268669] [102:mediaserver] fork err at pid
+<7>[  475.268708] [102:mediaserver] fork [2174:mediaserver]
+<7>[  475.268945] [2174:mediaserver] set proc[2174] name: ->[Camera@Display] 
+<4>[  475.331062] <HWMSEN> ioctl delay handle=0,delay =66
+<4>[  475.332486] <HWMSEN> update_workqueue_polling_rate
+<4>[  475.337096] <HWMSEN> set old fastest sensor delay as workqueue base time=66
+<4>[  475.338111] <HWMSEN> update_workqueue_polling_rate,set delayCountSet=0 delay =66 handle=0
+<4>[  475.339583] <HWMSEN> ioctl delay handle=0,delay =66
+<4>[  475.340991] <HWMSEN> update_workqueue_polling_rate
+<4>[  475.341579] <HWMSEN> set old fastest sensor delay as workqueue base time=66
+<4>[  475.342494] <HWMSEN> update_workqueue_polling_rate,set delayCountSet=0 delay =66 handle=0
+<7>[  475.346639] [2093:.android.camera] fork err at pid
+<7>[  475.346677] [2093:.android.camera] fork [2175:.android.camera]
+<7>[  475.346754] [2175:.android.camera] set proc[2175] name: ->[Thread-180] 
+<7>[  475.347643] [2093:.android.camera] fork err at pid
+<7>[  475.347679] [2093:.android.camera] fork [2176:.android.camera]
+<6>[  475.353523] [xlog/jpeg] JPEG Decoder Initial and Lock
+<7>[  475.355507] [2176:.android.camera] set proc[2176] name: ->[Thread-181] 
+<3>[  475.370814] init: sys_prop: permission denied uid:10008  name:persist.mdp_msg
+<7>[  475.371939] [SYSRAM][LockOwner][Jpeg Codec][4096 bytes] succeed [Lock Time:  475.000350][0000447F]
+<7>[  475.371951] [SYSRAM][ALLOC_TIMEOUT][User: Jpeg Codec]alloc 4096 bytes successfully
+<6>[  475.371992] [xlog/jpeg] JPEG Decoder Configure Hardware
+<6>[  475.372004] [xlog/jpeg] JPEG Decoder src addr : 0x1f00ca0
+<6>[  475.372013] [xlog/jpeg] JPEG Decoder src Size : 82816
+<6>[  475.372022] [xlog/jpeg] JPEG Decoder src format : 420
+<6>[  475.372031] [xlog/jpeg] JPEG Decoder mcu row : 19
+<6>[  475.372039] [xlog/jpeg] JPEG Decoder mcu column : 25
+<4>[  475.374419] [MDPK W]: MT6575_MDP_Flush(): FLUSH() by different process. owner:0, current = ( process, pid, tgid ) = ( Thread-180, 2175, 2093 ) Rsc=0x00000000
+<7>[  475.376283] [SYSRAM][UnlockOwner][Jpeg Codec][4096 bytes]...[Lock Time:  475.000350][Lock Period:0 usec]
+<7>[  475.376294] [SYSRAM][Free][User: Jpeg Codec]try to free
+<7>[  475.428116] [2175:Thread-180] exit
+<7>[  475.480133] [2093:.android.camera] fork err at pid
+<7>[  475.480170] [2093:.android.camera] fork [2177:.android.camera]
+<7>[  475.704683] [2177:.android.camera] exit
+<7>[  475.704752] WQ_WARN: cpu:1, proc:kworker/u:2, dur: 16068615 > 8ms
+<7>[  475.704837] work: MISRWrapper+0x0/0x18 [pvrsrvkm]
+<7>[  475.859321] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 26763231 > 8ms
+<7>[  475.859358] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  475.892741] WQ_WARN: cpu:1, proc:kworker/u:0, dur: 19906693 > 8ms
+<7>[  475.892775] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  475.943008] WQ_WARN: cpu:1, proc:kworker/u:1, dur: 40295231 > 8ms
+<7>[  475.943043] work: WorkQueueHandler+0x0/0x18 [mtklfb]
+<7>[  476.043356] [1387:adbd] fork err at pid
+<7>[  476.043384] [1387:adbd] fork [2178:adbd]
+<7>[  476.044815] [2178:adbd] set proc[2178] name: ->[sh] 
+<7>[  476.046882] [2178:sh] fork err at pid
+<7>[  476.046912] [2178:sh] fork [2179:sh]
+<7>[  476.047758] [2179:sh] set proc[2179] name: ->[cat] 
+<7>[  476.052238] [2179:cat] exit
+<7>[  476.052404] [2179:cat] sig 17 to [2178:sh]
+<7>[  476.052638] [2178:sh] exit
+<7>[  476.052815] [2178:sh] sig 1 to [2178:sh]
+<7>[  476.052835] [2178:sh] sig 17 to [1387:adbd]
+<7>[  476.072427] [1387:adbd] fork err at pid
+<7>[  476.072463] [1387:adbd] fork [2180:adbd]
+<7>[  476.076439] [2180:adbd] set proc[2180] name: ->[sh] 
+<7>[  476.079067] [2180:sh] fork err at pid
+<7>[  476.079098] [2180:sh] fork [2181:sh]
+<7>[  476.079942] [2181:sh] set proc[2181] name: ->[cat] 
+<5>[  476.082473] [Sound] +AudDrv_Read_Procmem
+<5>[  476.087968] [Sound] +AudDrv_Read_Procmem
+<5>[  476.091605] [Sound] +AudDrv_Read_Procmem
+<7>[  476.097119] [2181:cat] exit
+<7>[  476.097275] [2181:cat] sig 17 to [2180:sh]
+<7>[  476.097745] [2180:sh] fork err at pid
+<7>[  476.097774] [2180:sh] fork [2182:sh]
+<7>[  476.100194] [2182:sh] set proc[2182] name: ->[dumpsys] 
+<7>[  476.112583] [2182:dumpsys] exit
+<7>[  476.113065] [2182:dumpsys] sig 17 to [2180:sh]
+<7>[  476.114020] [2180:sh] fork err at pid
+<7>[  476.114048] [2180:sh] fork [2183:sh]
+<7>[  476.117653] [2183:sh] set proc[2183] name: ->[dumpsys] 
+<7>[  476.127057] [2183:dumpsys] exit
+<7>[  476.127544] [2183:dumpsys] sig 17 to [2180:sh]
+<7>[  476.127936] [2180:sh] exit
+<7>[  476.128090] [2180:sh] sig 1 to [2180:sh]
+<7>[  476.128113] [2180:sh] sig 17 to [1387:adbd]
+<5>[  476.628141] [Power/Alarm] alarm_timer_triggered type 3 at 476.600012339 (1)
+<5>[  476.629730] [Power/Alarm] alarm 3 set 900.000000000
+<5>[  476.634119] [Power/Alarm] alarm 3 set 536.600000000
+<5>[  476.636160] [Power/Alarm] alarm wait (0x0)
+<7>[  478.159327] [1387:adbd] fork err at pid
+<7>[  478.159356] [1387:adbd] fork [2184:adbd]
+<7>[  478.160619] [2184:adbd] set proc[2184] name: ->[sh] 
+<7>[  478.162673] [2184:sh] fork err at pid
+<7>[  478.162705] [2184:sh] fork [2185:sh]
+<7>[  478.163549] [2185:sh] set proc[2185] name: ->[cat] 
+<7>[  478.168012] [2185:cat] exit
+<7>[  478.168170] [2185:cat] sig 17 to [2184:sh]
+<7>[  478.168382] [2184:sh] exit
+<7>[  478.168512] [2184:sh] sig 1 to [2184:sh]
+<7>[  478.168530] [2184:sh] sig 17 to [1387:adbd]
+<7>[  478.191886] [1387:adbd] fork err at pid
+<7>[  478.191915] [1387:adbd] fork [2186:adbd]
+<7>[  478.193148] [2186:adbd] set proc[2186] name: ->[sh] 
+<7>[  478.195154] [2186:sh] fork err at pid
+<7>[  478.195185] [2186:sh] fork [2187:sh]
+<7>[  478.196018] [2187:sh] set proc[2187] name: ->[cat] 
+<5>[  478.199760] [Sound] +AudDrv_Read_Procmem
+<5>[  478.205147] [Sound] +AudDrv_Read_Procmem
+<5>[  478.208792] [Sound] +AudDrv_Read_Procmem
+<7>[  478.214301] [2187:cat] exit
+<7>[  478.214465] [2187:cat] sig 17 to [2186:sh]
+<7>[  478.214677] [2186:sh] exit
+<7>[  478.214799] [2186:sh] sig 1 to [2186:sh]
+<7>[  478.214818] [2186:sh] sig 17 to [1387:adbd]
+<7>[  478.236737] [1387:adbd] fork err at pid
+<7>[  478.236768] [1387:adbd] fork [2188:adbd]
+<7>[  478.238047] [2188:adbd] set proc[2188] name: ->[sh] 
+<7>[  478.240071] [2188:sh] fork err at pid
+<7>[  478.240101] [2188:sh] fork [2189:sh]
+<7>[  478.240951] [2189:sh] set proc[2189] name: ->[cat] 
+<7>[  478.244507] [2189:cat] exit
+<7>[  478.244661] [2189:cat] sig 17 to [2188:sh]
+<7>[  478.244885] [2188:sh] exit
+<7>[  478.245009] [2188:sh] sig 1 to [2188:sh]
+<7>[  478.245029] [2188:sh] sig 17 to [1387:adbd]
+<7>[  478.267554] [1387:adbd] fork err at pid
+<7>[  478.267588] [1387:adbd] fork [2190:adbd]
+<7>[  478.269095] [2190:adbd] set proc[2190] name: ->[sh] 
+<7>[  478.271273] [2190:sh] fork err at pid
+<7>[  478.271310] [2190:sh] fork [2191:sh]
+<7>[  478.272241] [2191:sh] set proc[2191] name: ->[cat] 
+<7>[  478.275429] [2191:cat] exit
+<7>[  478.275583] [2191:cat] sig 17 to [2190:sh]
+<7>[  478.275790] [2190:sh] exit
+<7>[  478.275910] [2190:sh] sig 1 to [2190:sh]
+<7>[  478.275929] [2190:sh] sig 17 to [1387:adbd]
+<7>[  478.296646] [1387:adbd] fork err at pid
+<7>[  478.296677] [1387:adbd] fork [2192:adbd]
+<7>[  478.298057] [2192:adbd] set proc[2192] name: ->[sh] 
+<7>[  478.300435] [2192:sh] fork err at pid
+<7>[  478.300464] [2192:sh] fork [2193:sh]
+<7>[  478.301466] [2193:sh] set proc[2193] name: ->[cat] 
+<7>[  478.306009] WQ_WARN: cpu:0, proc:kworker/0:3, dur: 18151923 > 8ms
+<7>[  478.306032] work: tpd_esd_check_func+0x0/0x18c
+<3>[  478.310405] proc_file_read: Apparent buffer overflow!
+<7>[  478.311258] [2193:cat] exit
+<7>[  478.311415] [2193:cat] sig 17 to [2192:sh]
+<7>[  478.311624] [2192:sh] exit
+<7>[  478.311744] [2192:sh] sig 1 to [2192:sh]
+<7>[  478.311764] [2192:sh] sig 17 to [1387:adbd]
+<7>[  478.336332] [1387:adbd] fork err at pid
+<7>[  478.336366] [1387:adbd] fork [2194:adbd]
+<7>[  478.337750] [2194:adbd] set proc[2194] name: ->[sh] 
+<7>[  478.342556] [2194:sh] fork err at pid
+<7>[  478.342590] [2194:sh] fork [2195:sh]
+<7>[  478.343837] [2195:sh] set proc[2195] name: ->[cat] 
+<7>[  478.348245] [2195:cat] exit
+<7>[  478.348419] [2195:cat] sig 17 to [2194:sh]
+<7>[  478.348658] [2194:sh] exit
+<7>[  478.348782] [2194:sh] sig 1 to [2194:sh]
+<7>[  478.348844] [2194:sh] sig 17 to [1387:adbd]
+<7>[  478.367771] [1387:adbd] fork err at pid
+<7>[  478.367916] [1387:adbd] fork [2196:adbd]
+<7>[  478.369110] [2196:adbd] set proc[2196] name: ->[sh] 
+<7>[  478.371118] [2196:sh] fork err at pid
+<7>[  478.371150] [2196:sh] fork [2197:sh]
+<7>[  478.371976] [2197:sh] set proc[2197] name: ->[cat] 
+<7>[  478.375042] [1:init] fork err at pid
+<7>[  478.375071] [1:init] fork [2198:init]
+<7>[  478.375422] [2197:cat] exit
+<7>[  478.375574] [2197:cat] sig 17 to [2196:sh]
+<7>[  478.375804] [2196:sh] exit
+<7>[  478.375926] [2196:sh] sig 1 to [2196:sh]
+<7>[  478.375945] [2196:sh] sig 17 to [1387:adbd]
+<7>[  478.376647] [2198:init] set proc[2198] name: ->[uuid] 
+<7>[  478.381147] [2198:uuid] exit
+<7>[  478.381294] [2198:uuid] sig 17 to [1:init]
+<7>[  478.395547] [1387:adbd] fork err at pid
+<7>[  478.395577] [1387:adbd] fork [2199:adbd]
+<7>[  478.396800] [2199:adbd] set proc[2199] name: ->[sh] 
+<7>[  478.398922] [2199:sh] fork err at pid
+<7>[  478.398951] [2199:sh] fork [2200:sh]
+<7>[  478.399783] [2200:sh] set proc[2200] name: ->[cat] 
+<7>[  478.402861] [2200:cat] exit
+<7>[  478.403017] [2200:cat] sig 17 to [2199:sh]
+<7>[  478.403228] [2199:sh] exit
+<7>[  478.403345] [2199:sh] sig 1 to [2199:sh]
+<7>[  478.403363] [2199:sh] sig 17 to [1387:adbd]
+<7>[  478.425711] [1387:adbd] fork err at pid
+<7>[  478.425741] [1387:adbd] fork [2201:adbd]
+<7>[  478.426954] [2201:adbd] set proc[2201] name: ->[sh] 
+<7>[  478.429028] [2201:sh] fork err at pid
+<7>[  478.429058] [2201:sh] fork [2202:sh]
+<7>[  478.429903] [2202:sh] set proc[2202] name: ->[cat] 
+<7>[  478.433027] [2202:cat] exit
+<7>[  478.433196] [2202:cat] sig 17 to [2201:sh]
+<7>[  478.433431] [2201:sh] exit
+<7>[  478.433564] [2201:sh] sig 1 to [2201:sh]
+<7>[  478.433584] [2201:sh] sig 17 to [1387:adbd]
+<7>[  478.457190] [1387:adbd] fork err at pid
+<7>[  478.457220] [1387:adbd] fork [2203:adbd]
+<7>[  478.458609] [2203:adbd] set proc[2203] name: ->[sh] 
+<7>[  478.460772] [2203:sh] fork err at pid
+<7>[  478.460802] [2203:sh] fork [2204:sh]
+<7>[  478.461638] [2204:sh] set proc[2204] name: ->[cat] 
+<7>[  478.464829] [2204:cat] exit
+<7>[  478.464986] [2204:cat] sig 17 to [2203:sh]
+<7>[  478.465192] [2203:sh] exit
+<7>[  478.465312] [2203:sh] sig 1 to [2203:sh]
+<7>[  478.465330] [2203:sh] sig 17 to [1387:adbd]
+<7>[  478.487962] [1387:adbd] fork err at pid
+<7>[  478.487991] [1387:adbd] fork [2205:adbd]
+<7>[  478.490481] [2205:adbd] set proc[2205] name: ->[sh] 
+<7>[  478.492604] [2205:sh] fork err at pid
+<7>[  478.492637] [2205:sh] fork [2206:sh]
+<7>[  478.495466] [2206:sh] set proc[2206] name: ->[cat] 
+<7>[  478.503951] [2206:cat] exit
+<7>[  478.504108] [2206:cat] sig 17 to [2205:sh]
+<7>[  478.504321] [2205:sh] exit
+<7>[  478.504441] [2205:sh] sig 1 to [2205:sh]
+<7>[  478.504460] [2205:sh] sig 17 to [1387:adbd]
+<7>[  478.524488] [1387:adbd] fork err at pid
+<7>[  478.524520] [1387:adbd] fork [2207:adbd]
+<7>[  478.525739] [2207:adbd] set proc[2207] name: ->[sh] 
+<7>[  478.527754] [2207:sh] fork err at pid
+<7>[  478.527843] [2207:sh] fork [2208:sh]
+<7>[  478.528695] [2208:sh] set proc[2208] name: ->[cat] 
+<7>[  478.531676] [2208:cat] exit
+<7>[  478.531828] [2208:cat] sig 17 to [2207:sh]
+<7>[  478.532035] [2207:sh] exit
+<7>[  478.532154] [2207:sh] sig 1 to [2207:sh]
+<7>[  478.532173] [2207:sh] sig 17 to [1387:adbd]
+<7>[  478.555414] [1387:adbd] fork err at pid
+<7>[  478.555444] [1387:adbd] fork [2209:adbd]
+<7>[  478.556660] [2209:adbd] set proc[2209] name: ->[sh] 
+<7>[  478.559805] [2209:sh] fork err at pid
+<7>[  478.559835] [2209:sh] fork [2210:sh]
+<7>[  478.560709] [2210:sh] set proc[2210] name: ->[cat] 
+<7>[  478.563997] [2210:cat] exit
+<7>[  478.564150] [2210:cat] sig 17 to [2209:sh]
+<7>[  478.564358] [2209:sh] exit
+<7>[  478.564472] [2209:sh] sig 1 to [2209:sh]
+<7>[  478.564491] [2209:sh] sig 17 to [1387:adbd]
+<7>[  478.585372] [1387:adbd] fork err at pid
+<7>[  478.585405] [1387:adbd] fork [2211:adbd]
+<7>[  478.586801] [2211:adbd] set proc[2211] name: ->[sh] 
+<7>[  478.589062] [2211:sh] fork err at pid
+<7>[  478.589097] [2211:sh] fork [2212:sh]
+<7>[  478.590033] [2212:sh] set proc[2212] name: ->[cat] 
+<7>[  478.600376] [2212:cat] exit
+<7>[  478.600538] [2212:cat] sig 17 to [2211:sh]
+<7>[  478.600744] [2211:sh] exit
+<7>[  478.600868] [2211:sh] sig 1 to [2211:sh]
+<7>[  478.600885] [2211:sh] sig 17 to [1387:adbd]
+<7>[  478.621608] [1387:adbd] fork err at pid
+<7>[  478.621638] [1387:adbd] fork [2213:adbd]
+<7>[  478.622865] [2213:adbd] set proc[2213] name: ->[sh] 
+<7>[  478.624887] [2213:sh] fork err at pid
+<7>[  478.624918] [2213:sh] fork [2214:sh]
+<7>[  478.625774] [2214:sh] set proc[2214] name: ->[cat] 
+<7>[  478.637000] [2214:cat] exit
+<7>[  478.637157] [2214:cat] sig 17 to [2213:sh]
+<7>[  478.637364] [2213:sh] exit
+<7>[  478.637487] [2213:sh] sig 1 to [2213:sh]
+<7>[  478.637505] [2213:sh] sig 17 to [1387:adbd]
+<7>[  478.660608] [1387:adbd] fork err at pid
+<7>[  478.660645] [1387:adbd] fork [2215:adbd]
+<7>[  478.662243] [2215:adbd] set proc[2215] name: ->[sh] 
+<7>[  478.664250] [2215:sh] fork err at pid
+<7>[  478.664283] [2215:sh] fork [2216:sh]
+<7>[  478.665124] [2216:sh] set proc[2216] name: ->[cat] 
+<7>[  478.668977] [2216:cat] exit
+<7>[  478.669149] [2216:cat] sig 17 to [2215:sh]
+<7>[  478.669399] [2215:sh] exit
+<7>[  478.669532] [2215:sh] sig 1 to [2215:sh]
+<7>[  478.669553] [2215:sh] sig 17 to [1387:adbd]
+<7>[  478.688742] [1387:adbd] fork err at pid
+<7>[  478.688772] [1387:adbd] fork [2217:adbd]
+<7>[  478.690000] [2217:adbd] set proc[2217] name: ->[sh] 
+<7>[  478.692003] [2217:sh] fork err at pid
+<7>[  478.692034] [2217:sh] fork [2218:sh]
+<7>[  478.692864] [2218:sh] set proc[2218] name: ->[cat] 
+<7>[  478.696702] [2218:cat] exit
+<7>[  478.696854] [2218:cat] sig 17 to [2217:sh]
+<7>[  478.697057] [2217:sh] exit
+<7>[  478.697174] [2217:sh] sig 1 to [2217:sh]
+<7>[  478.697192] [2217:sh] sig 17 to [1387:adbd]
+<7>[  478.718816] [1387:adbd] fork err at pid
+<7>[  478.718846] [1387:adbd] fork [2219:adbd]
+<7>[  478.720084] [2219:adbd] set proc[2219] name: ->[sh] 
+<7>[  478.723419] [2219:sh] fork err at pid
+<7>[  478.723450] [2219:sh] fork [2220:sh]
+<7>[  478.724362] [2220:sh] set proc[2220] name: ->[cat] 
+<7>[  478.729684] [2220:cat] exit
+<7>[  478.729846] [2220:cat] sig 17 to [2219:sh]
+<7>[  478.730550] [2219:sh] fork err at pid
+<7>[  478.730580] [2219:sh] fork [2221:sh]
+<7>[  478.733917] [2221:sh] set proc[2221] name: ->[cat] 
+<7>[  478.742002] [2221:cat] exit
+<7>[  478.742160] [2221:cat] sig 17 to [2219:sh]
+<7>[  478.742809] [2219:sh] fork err at pid
+<7>[  478.742837] [2219:sh] fork [2222:sh]
+<7>[  478.744195] [2222:sh] set proc[2222] name: ->[cat] 
+<7>[  478.747607] [2222:cat] exit
+<7>[  478.747760] [2222:cat] sig 17 to [2219:sh]
+<7>[  478.748413] [2219:sh] fork err at pid
+<7>[  478.748440] [2219:sh] fork [2223:sh]
+<7>[  478.749774] [2223:sh] set proc[2223] name: ->[cat] 
+<7>[  478.753343] [2223:cat] exit
+<7>[  478.753511] [2223:cat] sig 17 to [2219:sh]
+<7>[  478.754213] [2219:sh] fork err at pid
+<7>[  478.754243] [2219:sh] fork [2224:sh]
+<7>[  478.755765] [2224:sh] set proc[2224] name: ->[cat] 
+<7>[  478.759510] [2224:cat] exit
+<7>[  478.759664] [2224:cat] sig 17 to [2219:sh]
+<7>[  478.760259] [2219:sh] fork err at pid
+<7>[  478.760287] [2219:sh] fork [2225:sh]
+<7>[  478.761199] [2225:sh] set proc[2225] name: ->[cat] 
+<7>[  478.765003] [2225:cat] exit
+<7>[  478.765155] [2225:cat] sig 17 to [2219:sh]
+<7>[  478.765705] [2219:sh] exit
+<7>[  478.765859] [2219:sh] sig 1 to [2219:sh]
+<7>[  478.765878] [2219:sh] sig 17 to [1387:adbd]
+<7>[  478.789366] [1387:adbd] fork err at pid
+<7>[  478.789396] [1387:adbd] fork [2226:adbd]
+<7>[  478.790631] [2226:adbd] set proc[2226] name: ->[sh] 
+<7>[  478.792735] [2226:sh] fork err at pid
+<7>[  478.792766] [2226:sh] fork [2227:sh]
+<7>[  478.793645] [2227:sh] set proc[2227] name: ->[ls] 
+<7>[  478.796174] [2227:ls] exit
+<7>[  478.796320] [2227:ls] sig 17 to [2226:sh]
+<7>[  478.796734] [2226:sh] exit
+<7>[  478.796874] [2226:sh] sig 1 to [2226:sh]
+<7>[  478.796893] [2226:sh] sig 17 to [1387:adbd]
+<7>[  478.817286] [1387:adbd] fork err at pid
+<7>[  478.817321] [1387:adbd] fork [2228:adbd]
+<7>[  478.818762] [2228:adbd] set proc[2228] name: ->[sh] 
+<7>[  478.821673] [2228:sh] fork err at pid
+<7>[  478.821701] [2228:sh] fork [2229:sh]
+<7>[  478.822530] [2229:sh] set proc[2229] name: ->[dumpsys] 
+<7>[  478.831981] [2229:dumpsys] exit
+<7>[  478.832439] [2229:dumpsys] sig 17 to [2228:sh]
+<7>[  478.832925] [2228:sh] fork err at pid
+<7>[  478.832952] [2228:sh] fork [2230:sh]
+<7>[  478.834413] [2230:sh] set proc[2230] name: ->[cat] 
+<7>[  478.838416] [2230:cat] exit
+<7>[  478.838582] [2230:cat] sig 17 to [2228:sh]
+<7>[  478.838824] [2228:sh] exit
+<7>[  478.838950] [2228:sh] sig 1 to [2228:sh]
+<7>[  478.838969] [2228:sh] sig 17 to [1387:adbd]
+<7>[  478.861336] [1387:adbd] fork err at pid
+<7>[  478.861367] [1387:adbd] fork [2231:adbd]
+<7>[  478.862603] [2231:adbd] set proc[2231] name: ->[sh] 
+<7>[  478.864733] [2231:sh] fork err at pid
+<7>[  478.864765] [2231:sh] fork [2232:sh]
+<7>[  478.865634] [2232:sh] set proc[2232] name: ->[cat] 
+<7>[  478.869028] [2232:cat] exit
+<7>[  478.869183] [2232:cat] sig 17 to [2231:sh]
+<7>[  478.870754] [2231:sh] fork err at pid
+<7>[  478.870782] [2231:sh] fork [2233:sh]
+<7>[  478.872214] [2233:sh] set proc[2233] name: ->[cat] 
+<7>[  478.875636] [2233:cat] exit
+<7>[  478.875788] [2233:cat] sig 17 to [2231:sh]
+<7>[  478.876432] [2231:sh] fork err at pid
+<7>[  478.876461] [2231:sh] fork [2234:sh]
+<7>[  478.877890] [2234:sh] set proc[2234] name: ->[cat] 
+<7>[  478.881288] [2234:cat] exit
+<7>[  478.881441] [2234:cat] sig 17 to [2231:sh]
+<7>[  478.882091] [2231:sh] fork err at pid
+<7>[  478.882119] [2231:sh] fork [2235:sh]
+<7>[  478.883061] [2235:sh] set proc[2235] name: ->[cat] 
+<7>[  478.888351] [2235:cat] exit
+<7>[  478.888510] [2235:cat] sig 17 to [2231:sh]
+<7>[  478.889215] [2231:sh] fork err at pid
+<7>[  478.889245] [2231:sh] fork [2236:sh]
+<7>[  478.892781] [2236:sh] set proc[2236] name: ->[cat] 
+<7>[  478.899281] [2236:cat] exit
+<7>[  478.899455] [2236:cat] sig 17 to [2231:sh]
+<7>[  478.900450] [2231:sh] fork err at pid
+<7>[  478.900479] [2231:sh] fork [2237:sh]
+<7>[  478.901940] [2237:sh] set proc[2237] name: ->[cat] 
+<7>[  478.905707] [2237:cat] exit
+<7>[  478.905876] [2237:cat] sig 17 to [2231:sh]
+<7>[  478.906602] [2231:sh] fork err at pid
+<7>[  478.906631] [2231:sh] fork [2238:sh]
+<7>[  478.908329] [2238:sh] set proc[2238] name: ->[cat] 
+<7>[  478.912124] [2238:cat] exit
+<7>[  478.912277] [2238:cat] sig 17 to [2231:sh]
+<7>[  478.912887] [2231:sh] fork err at pid
+<7>[  478.912933] [2231:sh] fork [2239:sh]
+<7>[  478.913865] [2239:sh] set proc[2239] name: ->[cat] 
+<7>[  478.917645] [2239:cat] exit
+<7>[  478.917931] [2239:cat] sig 17 to [2231:sh]
+<7>[  478.918584] [2231:sh] fork err at pid
+<7>[  478.918612] [2231:sh] fork [2240:sh]
+<7>[  478.920823] [2240:sh] set proc[2240] name: ->[cat] 
+<7>[  478.924251] [2240:cat] exit
+<7>[  478.924406] [2240:cat] sig 17 to [2231:sh]
+<7>[  478.925023] [2231:sh] fork err at pid
+<7>[  478.925067] [2231:sh] fork [2241:sh]
+<7>[  478.926009] [2241:sh] set proc[2241] name: ->[cat] 
+<7>[  478.929898] [2241:cat] exit
+<7>[  478.930053] [2241:cat] sig 17 to [2231:sh]
+<7>[  478.930658] [2231:sh] fork err at pid
+<7>[  478.930687] [2231:sh] fork [2242:sh]
+<7>[  478.931640] [2242:sh] set proc[2242] name: ->[cat] 
+<7>[  478.935410] [2242:cat] exit
+<7>[  478.935600] [2242:cat] sig 17 to [2231:sh]
+<7>[  478.935839] [2231:sh] exit
+<7>[  478.935964] [2231:sh] sig 1 to [2231:sh]
+<7>[  478.935983] [2231:sh] sig 17 to [1387:adbd]
+<7>[  478.962294] [1387:adbd] fork err at pid
+<7>[  478.962325] [1387:adbd] fork [2243:adbd]
+<7>[  478.963556] [2243:adbd] set proc[2243] name: ->[sh] 
+<7>[  478.967611] [2243:sh] fork err at pid
+<7>[  478.967645] [2243:sh] fork [2244:sh]
+<7>[  478.968668] [2244:sh] set proc[2244] name: ->[ls] 
+<7>[  478.980757] [2244:ls] exit
+<7>[  478.980927] [2244:ls] sig 17 to [2243:sh]
+<7>[  478.981357] [2243:sh] fork err at pid
+<7>[  478.981383] [2243:sh] fork [2245:sh]
+<7>[  478.982280] [2245:sh] set proc[2245] name: ->[ls] 
+<7>[  478.985604] [2245:ls] exit
+<7>[  478.986239] [2245:ls] sig 17 to [2243:sh]
+<7>[  478.986757] [2243:sh] fork err at pid
+<7>[  478.986788] [2243:sh] fork [2246:sh]
+<7>[  478.987870] [2246:sh] set proc[2246] name: ->[dumpsys] 
+<7>[  478.996469] [2246:dumpsys] exit
+<7>[  478.996907] [2246:dumpsys] sig 17 to [2243:sh]
+<7>[  478.997349] [2243:sh] fork err at pid
+<7>[  478.997376] [2243:sh] fork [2247:sh]
+<7>[  478.998657] [2247:sh] set proc[2247] name: ->[dumpsys] 
+<7>[  479.017367] [2247:dumpsys] exit
+<7>[  479.018022] [2247:dumpsys] sig 17 to [2243:sh]
+<7>[  479.018272] [2243:sh] exit
+<7>[  479.018407] [2243:sh] sig 1 to [2243:sh]
+<7>[  479.018425] [2243:sh] sig 17 to [1387:adbd]
+<7>[  479.047430] [1387:adbd] fork err at pid
+<7>[  479.047463] [1387:adbd] fork [2248:adbd]
+<7>[  479.048866] [2248:adbd] set proc[2248] name: ->[sh] 
+<7>[  479.055382] [2248:sh] fork err at pid
+<7>[  479.055415] [2248:sh] fork [2249:sh]
+<7>[  479.056417] [2249:sh] set proc[2249] name: ->[dmesg] 

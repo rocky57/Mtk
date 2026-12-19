@@ -1,0 +1,193 @@
+Timer List Version: v0.6
+HRTIMER_MAX_CLOCK_BASES: 3
+now at 379936946948 nsecs
+
+cpu: 0
+ clock 0:
+  .base:       c0627710
+  .index:      0
+  .resolution: 1 nsecs
+  .get_time:   ktime_get
+  .offset:     0 nsecs
+active timers:
+ #0: <c0627c30>, tick_sched_timer, S:01
+ # expires at 379940000000-379940000000 nsecs [in 3053052 to 3053052 nsecs]
+ #1: <c06589b8>, sched_rt_period_timer, S:01
+ # expires at 380000000000-380000000000 nsecs [in 63053052 to 63053052 nsecs]
+ #2: <c314bf20>, hrtimer_wakeup, S:01
+ # expires at 380011156871-380011206871 nsecs [in 74209923 to 74259923 nsecs]
+ #3: <dcd9ba80>, hrtimer_wakeup, S:01
+ # expires at 380120101409-380120301406 nsecs [in 183154461 to 183354458 nsecs]
+ #4: <cbf0fe20>, hrtimer_wakeup, S:01
+ # expires at 380186531845-380186581845 nsecs [in 249584897 to 249634897 nsecs]
+ #5: <c06fb910>, charger_hv_detect_sw_workaround, S:01
+ # expires at 380334811486-380334811486 nsecs [in 397864538 to 397864538 nsecs]
+ #6: <c1759e20>, hrtimer_wakeup, S:01
+ # expires at 380387415383-380387465383 nsecs [in 450468435 to 450518435 nsecs]
+ #7: <c8e61ea0>, hrtimer_wakeup, S:01
+ # expires at 380434107640-380435107638 nsecs [in 497160692 to 498160690 nsecs]
+ #8: <dd08df20>, hrtimer_wakeup, S:01
+ # expires at 380812099563-380812149563 nsecs [in 875152615 to 875202615 nsecs]
+ #9: <dd02db28>, hrtimer_wakeup, S:01
+ # expires at 380834537178-380836537176 nsecs [in 897590230 to 899590228 nsecs]
+ #10: <d91f5ea0>, hrtimer_wakeup, S:01
+ # expires at 381286841178-381291810176 nsecs [in 1349894230 to 1354863228 nsecs]
+ #11: <d93bbe20>, hrtimer_wakeup, S:01
+ # expires at 381510568845-381510618845 nsecs [in 1573621897 to 1573671897 nsecs]
+ #12: <c06fb740>, pmic_thermal_throttling_detect, S:01
+ # expires at 381582848794-381582848794 nsecs [in 1645901846 to 1645901846 nsecs]
+ #13: <cf033e20>, hrtimer_wakeup, S:01
+ # expires at 381789470999-381789520999 nsecs [in 1852524051 to 1852574051 nsecs]
+ #14: <dd26df20>, hrtimer_wakeup, S:01
+ # expires at 382208192409-382208242409 nsecs [in 2271245461 to 2271295461 nsecs]
+ #15: <d5261ea0>, hrtimer_wakeup, S:01
+ # expires at 382231438717-382237437715 nsecs [in 2294491769 to 2300490767 nsecs]
+ #16: <c31c7e20>, hrtimer_wakeup, S:01
+ # expires at 382238009460-382238059460 nsecs [in 2301062512 to 2301112512 nsecs]
+ #17: <c1c97ea0>, hrtimer_wakeup, S:01
+ # expires at 382294711948-382300711946 nsecs [in 2357765000 to 2363764998 nsecs]
+ #18: <c8cf5e20>, hrtimer_wakeup, S:01
+ # expires at 382394298614-382394348614 nsecs [in 2457351666 to 2457401666 nsecs]
+ #19: <da5a1e20>, hrtimer_wakeup, S:01
+ # expires at 382667196537-382667246537 nsecs [in 2730249589 to 2730299589 nsecs]
+ #20: <d9a15e20>, hrtimer_wakeup, S:01
+ # expires at 383319973845-383320023845 nsecs [in 3383026897 to 3383076897 nsecs]
+ #21: <dda27b28>, hrtimer_wakeup, S:01
+ # expires at 383321866949-383326866946 nsecs [in 3384920001 to 3389919998 nsecs]
+ #22: <c8c71e20>, hrtimer_wakeup, S:01
+ # expires at 383732442768-383732492768 nsecs [in 3795495820 to 3795545820 nsecs]
+ #23: <c8389e20>, hrtimer_wakeup, S:01
+ # expires at 384449687229-384449737229 nsecs [in 4512740281 to 4512790281 nsecs]
+ #24: <d9a65e20>, hrtimer_wakeup, S:01
+ # expires at 384997483537-384997533537 nsecs [in 5060536589 to 5060586589 nsecs]
+ #25: <c934fe20>, hrtimer_wakeup, S:01
+ # expires at 385188748153-385188798153 nsecs [in 5251801205 to 5251851205 nsecs]
+ #26: <d935be20>, hrtimer_wakeup, S:01
+ # expires at 385676626922-385676676922 nsecs [in 5739679974 to 5739729974 nsecs]
+ #27: <ccc8be20>, hrtimer_wakeup, S:01
+ # expires at 385846093537-385846143537 nsecs [in 5909146589 to 5909196589 nsecs]
+ #28: <c0657740>, thermal_timer_func, S:01
+ # expires at 386030146486-386030146486 nsecs [in 6093199538 to 6093199538 nsecs]
+ #29: <ccd01e20>, hrtimer_wakeup, S:01
+ # expires at 386237836307-386237886307 nsecs [in 6300889359 to 6300939359 nsecs]
+ #30: <db129e20>, hrtimer_wakeup, S:01
+ # expires at 387013303613-387013353613 nsecs [in 7076356665 to 7076406665 nsecs]
+ #31: <db16be20>, hrtimer_wakeup, S:01
+ # expires at 387024745691-387024795691 nsecs [in 7087798743 to 7087848743 nsecs]
+ #32: <c2b5de20>, hrtimer_wakeup, S:01
+ # expires at 387046468229-387046518229 nsecs [in 7109521281 to 7109571281 nsecs]
+ #33: <d925de20>, hrtimer_wakeup, S:01
+ # expires at 387190425461-387190475461 nsecs [in 7253478513 to 7253528513 nsecs]
+ #34: <ced5be20>, hrtimer_wakeup, S:01
+ # expires at 387472768922-387472818922 nsecs [in 7535821974 to 7535871974 nsecs]
+ #35: <da5a3e20>, hrtimer_wakeup, S:01
+ # expires at 387757340307-387757390307 nsecs [in 7820393359 to 7820443359 nsecs]
+ #36: <c1ce1e20>, hrtimer_wakeup, S:01
+ # expires at 387914969229-387915019229 nsecs [in 7978022281 to 7978072281 nsecs]
+ #37: <d5109e20>, hrtimer_wakeup, S:01
+ # expires at 388111404922-388111454922 nsecs [in 8174457974 to 8174507974 nsecs]
+ #38: <cec85e20>, hrtimer_wakeup, S:01
+ # expires at 388179227460-388179277460 nsecs [in 8242280512 to 8242330512 nsecs]
+ #39: <cec5fe20>, hrtimer_wakeup, S:01
+ # expires at 388233255922-388233305922 nsecs [in 8296308974 to 8296358974 nsecs]
+ #40: <d9341e20>, hrtimer_wakeup, S:01
+ # expires at 388275884307-388275934307 nsecs [in 8338937359 to 8338987359 nsecs]
+ #41: <ceccfe20>, hrtimer_wakeup, S:01
+ # expires at 388282546383-388282596383 nsecs [in 8345599435 to 8345649435 nsecs]
+ #42: <cce61e20>, hrtimer_wakeup, S:01
+ # expires at 388748897998-388748947998 nsecs [in 8811951050 to 8812001050 nsecs]
+ #43: <d91cde20>, hrtimer_wakeup, S:01
+ # expires at 389305304307-389305354307 nsecs [in 9368357359 to 9368407359 nsecs]
+ #44: <c20a9e20>, hrtimer_wakeup, S:01
+ # expires at 389478402306-389478452306 nsecs [in 9541455358 to 9541505358 nsecs]
+ #45: <cbec1e20>, hrtimer_wakeup, S:01
+ # expires at 389494728999-389494778999 nsecs [in 9557782051 to 9557832051 nsecs]
+ #46: <cbf15e20>, hrtimer_wakeup, S:01
+ # expires at 389746955614-389747005614 nsecs [in 9810008666 to 9810058666 nsecs]
+ #47: <c2145e20>, hrtimer_wakeup, S:01
+ # expires at 389771433229-389771483229 nsecs [in 9834486281 to 9834536281 nsecs]
+ #48: <d91f9ea0>, hrtimer_wakeup, S:01
+ # expires at 405041390794-405066510792 nsecs [in 25104443846 to 25129563844 nsecs]
+ #49: <d513de20>, hrtimer_wakeup, S:01
+ # expires at 407874476922-407874526922 nsecs [in 27937529974 to 27937579974 nsecs]
+ #50: <dceefb28>, hrtimer_wakeup, S:01
+ # expires at 434372054486-434372054486 nsecs [in 54435107538 to 54435107538 nsecs]
+ #51: <dd023b28>, hrtimer_wakeup, S:01
+ # expires at 663027366236-663127366236 nsecs [in 283090419288 to 283190419288 nsecs]
+ #52: <dd2b3f20>, hrtimer_wakeup, S:01
+ # expires at 1008393324003-1008393374003 nsecs [in 628456377055 to 628456427055 nsecs]
+ #53: <dcb93f48>, hrtimer_wakeup, S:01
+ # expires at 1008904152311-1008904152311 nsecs [in 628967205363 to 628967205363 nsecs]
+ #54: <dcee1f20>, hrtimer_wakeup, S:01
+ # expires at 1009480363311-1009480413311 nsecs [in 629543416363 to 629543466363 nsecs]
+ #55: <d5239e20>, hrtimer_wakeup, S:01
+ # expires at 1800000679768-1800000729768 nsecs [in 1420063732820 to 1420063782820 nsecs]
+ #56: <dcb9ff20>, hrtimer_wakeup, S:01
+ # expires at 2008626940003-2008626990003 nsecs [in 1628689993055 to 1628690043055 nsecs]
+ #57: <d92d7e20>, hrtimer_wakeup, S:01
+ # expires at 86453729696845-86453729746845 nsecs [in 86073792749897 to 86073792799897 nsecs]
+ #58: <dcdedf20>, hrtimer_wakeup, S:01
+ # expires at 16777232247619080-16777232247669080 nsecs [in 16776852310672132 to 16776852310722132 nsecs]
+ #59: <d9165e20>, hrtimer_wakeup, S:01
+ # expires at 633437462017086657-633437462017136657 nsecs [in 633437082080139709 to 633437082080189709 nsecs]
+ #60: <d9167e20>, hrtimer_wakeup, S:01
+ # expires at 633437808082212215-633437808082262215 nsecs [in 633437428145265267 to 633437428145315267 nsecs]
+ clock 1:
+  .base:       c0627748
+  .index:      1
+  .resolution: 1 nsecs
+  .get_time:   ktime_get_real
+  .offset:     1262304003390184844 nsecs
+active timers:
+ #0: <c0678f08>, alarm_timer_triggered, S:01
+ # expires at 1262304386659529997-1262304386659529997 nsecs [in 1262304006722583049 to 1262304006722583049 nsecs]
+ #1: <c0678f58>, alarm_timer_triggered, S:01
+ # expires at 1262304420000529997-1262304420000529997 nsecs [in 1262304040063583049 to 1262304040063583049 nsecs]
+ #2: <c0678e68>, alarm_timer_triggered, S:01
+ # expires at 1262305863472000000-1262305863472000000 nsecs [in 1262305483535053052 to 1262305483535053052 nsecs]
+ #3: <c0678eb8>, alarm_timer_triggered, S:01
+ # expires at 1262390400000000000-1262390400000000000 nsecs [in 1262390020063053052 to 1262390020063053052 nsecs]
+ clock 2:
+  .base:       c0627780
+  .index:      2
+  .resolution: 1 nsecs
+  .get_time:   ktime_get_boottime
+  .offset:     0 nsecs
+active timers:
+  .expires_next   : 379940000000 nsecs
+  .hres_active    : 1
+  .nr_events      : 29312
+  .nr_retries     : 16
+  .nr_hangs       : 0
+  .max_hang_time  : 0 nsecs
+  .nohz_mode      : 2
+  .idle_tick      : 379520000000 nsecs
+  .tick_stopped   : 0
+  .idle_jiffies   : 7951
+  .idle_calls     : 259502
+  .idle_sleeps    : 174263
+  .idle_entrytime : 379928090332 nsecs
+  .idle_waketime  : 379526727409 nsecs
+  .idle_exittime  : 379526746255 nsecs
+  .idle_sleeptime : 262004879837 nsecs
+  .iowait_sleeptime: 20150080488 nsecs
+  .last_jiffies   : 7992
+  .next_jiffies   : 7993
+  .idle_expires   : 379530000000 nsecs
+jiffies: 7993
+
+
+Tick Device: mode:     1
+Per CPU device: 0
+Clock Event Device: mt6575-gpt
+ max_delta_ns:   330382104633
+ min_delta_ns:   1000
+ mult:           55834574
+ shift:          32
+ mode:           3
+ next_event:     379940000000 nsecs
+ set_next_event: mt6575_gpt_set_next_event
+ set_mode:       mt6575_gpt_set_mode
+ event_handler:  hrtimer_interrupt
+ retries:        0
+
