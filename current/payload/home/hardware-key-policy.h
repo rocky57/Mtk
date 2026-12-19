@@ -16,7 +16,7 @@ static inline enum hw_action hw_key_event(struct hw_key_policy *s,unsigned code,
   return HW_NONE;
  }
  if((code==KEY_VOLUMEUP||code==KEY_VOLUMEDOWN)&&(value==1||value==2)){
-  if(value==2&&now-s->volume_at<200)return HW_NONE;
+  if(value==2&&now-s->volume_at<75)return HW_NONE;
   s->volume_at=now;return code==KEY_VOLUMEUP?HW_UP:HW_DOWN;
  }
  return HW_NONE;

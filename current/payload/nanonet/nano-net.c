@@ -516,20 +516,20 @@ static const char *audio_test_name(enum audio_test_kind kind){
 static void audio_test_result(enum audio_test_kind kind,const char *state){
  char b[96];snprintf(b,sizeof b,"TEST=%s STATE=%s\n",audio_test_name(kind),state);atomic(run_dir,"audio-test-result.txt",b);
 }
-static int start_audio_command(int listener,const char*program,const char*command,const char*argument,pid_t*slot,const char*logname){
+static int start_audio_command(int listener,const char*program,const char*command,const char*argument,const char*argument2,pid_t*slot,const char*logname){
  if(*slot>0)return 0;char log[PATH_MAX];if(!path(log,sizeof log,run_dir,logname))return -1;
- pid_t p=fork();if(!p){if(listener>=0)close(listener);if(active_client>=0)close(active_client);int out=open(log,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW|O_CLOEXEC,0600);if(out>=0){dup2(out,STDOUT_FILENO);dup2(out,STDERR_FILENO);close(out);}if(argument)execl(program,program,command,argument,(char*)NULL);else execl(program,program,command,(char*)NULL);_exit(127);}
+ pid_t p=fork();if(!p){if(listener>=0)close(listener);if(active_client>=0)close(active_client);int out=open(log,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW|O_CLOEXEC,0600);if(out>=0){dup2(out,STDOUT_FILENO);dup2(out,STDERR_FILENO);close(out);}if(argument2)execl(program,program,command,argument,argument2,(char*)NULL);else if(argument)execl(program,program,command,argument,(char*)NULL);else execl(program,program,command,(char*)NULL);_exit(127);}
  if(p<0)return -1;*slot=p;return 0;
 }
-static int start_pcm_command(int listener,const char*command,const char*argument,pid_t*slot,const char*logname){
+static int start_pcm_command(int listener,const char*command,const char*argument,const char*argument2,pid_t*slot,const char*logname){
  char program[PATH_MAX];if(test_mode){if(!path(program,sizeof program,run_dir,"pd10-media-mock"))return -1;}else snprintf(program,sizeof program,"/bin/pd10-media");
- return start_audio_command(listener,program,command,argument,slot,logname);
+ return start_audio_command(listener,program,command,argument,argument2,slot,logname);
 }
 static int start_amplifier_test(int listener){
  char program[PATH_MAX];if(test_mode){if(!path(program,sizeof program,run_dir,"pd10-audio-control-mock"))return -1;}else snprintf(program,sizeof program,"/usr/bin/pd10-audio-control");
- return start_audio_command(listener,program,"tone",NULL,&test_tone_job,"audio-hardware-test.txt");
+ return start_audio_command(listener,program,"tone",NULL,NULL,&test_tone_job,"audio-hardware-test.txt");
 }
-static int start_pcm_tone(int listener,const char*command,pid_t*slot,const char*logname){return start_pcm_command(listener,command,NULL,slot,logname);}
+static int start_pcm_tone(int listener,const char*command,const char*volume,pid_t*slot,const char*logname){return start_pcm_command(listener,command,volume,NULL,slot,logname);}
 static void stop_alarm_tone(void){if(alarm_tone_job>0)kill(alarm_tone_job,SIGTERM);}
 static void alarm_pcm_priority(int on){char p[PATH_MAX];if(on){(void)atomic(run_dir,"alarm-pcm-priority","1\n");}else if(path(p,sizeof p,run_dir,"alarm-pcm-priority")){(void)unlink(p);}}
 /* A Cast acknowledgement is not proof of audible output. Keep local alarm
@@ -538,14 +538,15 @@ static void start_alarm_tone(int listener){
  if(!alarm_active||alarm_tone_job>0)return;
  alarm_retry_at=mono_time()+5;
  if(test_tone_job>0){test_tone_preempted=1;kill(test_tone_job,SIGTERM);}
+ char volume[4];snprintf(volume,sizeof volume,"%d",cfg.volume);
  if(cfg.source==3&&current_track()==cfg.track){
   char mp3[PATH_MAX];struct stat st;
   if(path(mp3,sizeof mp3,cache_dir,"music.mp3")&&!lstat(mp3,&st)&&S_ISREG(st.st_mode)&&st.st_size>0&&st.st_size<=MAXMP3&&
-     !start_pcm_command(listener,"alarm-mp3",mp3,&alarm_tone_job,"alarm-audio.txt")){
+     !start_pcm_command(listener,"alarm-mp3",volume,mp3,&alarm_tone_job,"alarm-audio.txt")){
    atomic(run_dir,"alarm-audio-status.txt","Offline SD MP3 alarm requested; audibility unverified\n");return;
   }
  }
- if(start_pcm_tone(listener,"alarm-tone",&alarm_tone_job,"alarm-audio.txt"))
+ if(start_pcm_tone(listener,"alarm-tone",volume,&alarm_tone_job,"alarm-audio.txt"))
   atomic(run_dir,"alarm-audio-status.txt","Built-in alarm tone could not start; retrying\n");
  else atomic(run_dir,"alarm-audio-status.txt","Built-in alarm tone requested; audibility unverified\n");
 }
@@ -843,7 +844,7 @@ static void audio_test_requests(int fd){
  if(matrix&&path(sample,sizeof sample,cache_dir,"music.mp3")&&
     !lstat(sample,&sample_stat)&&S_ISREG(sample_stat.st_mode)&&sample_stat.st_size>0&&sample_stat.st_size<=MAXMP3)
   mp3=sample;
- int rc=hardware?start_amplifier_test(fd):start_pcm_command(fd,command,mp3,&test_tone_job,test_log);
+ int rc=hardware?start_amplifier_test(fd):start_pcm_command(fd,command,mp3,NULL,&test_tone_job,test_log);
  if(rc){audio_test_result(kind,"FAILED");test_tone_kind=AUDIO_TEST_NONE;atomic(run_dir,"audio-test-status.txt",hardware?"Amplifier test could not start\n":"Sound test could not start\n");}
  else {audio_test_result(kind,"RUNNING");atomic(run_dir,"audio-test-status.txt",hardware?"Amplifier test running (500 ms); PCM and audibility unverified\n":left?"PCM left channel test running (3 s); audibility unverified\n":right?"PCM right channel test running (3 s); audibility unverified\n":late?"PCM C: SRC2 after AFE enable\n":settled?"PCM D: SRC2 after AFE + 200us\n":matrix?"Audio matrix running: D0/D3/D4/D5\n":selfmp3?"MP3 self-test running (44.1 kHz mono)\n":"Sound test running; audibility unverified\n");}
 }

@@ -20,7 +20,9 @@ po restarcie nie została potwierdzona sprzętowo. Błąd lub niepewność zapis
 jest widoczna na ekranie; Recovery nadal przechowuje konfigurację tylko w RAM,
 a trwałość w normalnym obrazie zależy od istniejącego zapisywalnego overlay.
 
-Źródłowy runtime pozostaje `current/payload/runtime-version` (`v32.20`).
-Nazwy wrappera i obrazu są odrębnymi metadanymi: `current/snapshot.json`
-zachowuje skrypt bazowy v32.6, a workflow może tworzyć tylko obraz po buildzie.
-Ta zmiana nie zmienia numerów ani nie publikuje artefaktów.
+Ustawienia dotykowe weszły w runtime `v32.20`. Obsługa poziomu głośności
+lokalnego alarmu i responsywność klawiszy zostały poprawione w `v32.21`;
+szczegóły i zakres dowodów opisuje
+[raport audio v32.21](UPDATE-AUDIO-v32.21.md). Nazwy wrappera i obrazu są
+odrębnymi metadanymi: `current/snapshot.json` zachowuje skrypt bazowy v32.6,
+a workflow może tworzyć tylko obraz po buildzie.

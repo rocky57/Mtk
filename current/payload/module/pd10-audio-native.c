@@ -541,13 +541,15 @@ static void arm_pcm_timer(struct audio *a)
  spin_unlock(&a->diag_lock);
  hrtimer_start(&a->poll, expires, HRTIMER_MODE_ABS);
 }
-static int amp_on_level(struct audio *a, unsigned int gain)
+static int amp_on_level_locked(struct audio *a, unsigned int gain)
 {
  int rc;
  if (gain > MAX_SPEAKER_GAIN) return -EINVAL;
- mutex_lock(&a->amp_lock);
  rc = amp_off_locked(a);
- if (rc) goto out;
+ if (rc) {
+  amp_off_locked(a);
+  goto out;
+ }
  /* GPL Speaker_Init / hwSPKClassDInit: class D, trim disabled, voice
   * bypass=1, receiver path=0. Gain4 is the original stock ceiling. */
  if ((rc = pmic_update(a, 0x46, 0x14, 0)) ||
@@ -566,6 +568,13 @@ static int amp_on_level(struct audio *a, unsigned int gain)
  WRITE_ONCE(a->amp_on, true);
  msleep(55);
 out:
+ return rc;
+}
+static int amp_on_level(struct audio *a, unsigned int gain)
+{
+ int rc;
+ mutex_lock(&a->amp_lock);
+ rc = amp_on_level_locked(a, gain);
  mutex_unlock(&a->amp_lock);
  return rc;
 }
@@ -1265,15 +1274,8 @@ static int volume_put(struct snd_kcontrol *k, struct snd_ctl_elem_value *v)
  if (gain == a->speaker_gain) goto out;
  mutex_lock(&a->amp_lock);
  audio_phase(a, "speaker-volume");
- if (a->amp_on) {
-  rc = pmic_update(a, 0x47, 7, gain);
-  if (!rc) rc = pmic_update(a, 0x4d, 7, gain);
-  if (rc) {
-   /* Do not leave mismatched channel gains playing after an I2C error. */
-   amp_off_locked(a);
-   WRITE_ONCE(a->fault, true);
-  }
- }
+ if (a->amp_on) rc = amp_on_level_locked(a, gain);
+ if (rc) WRITE_ONCE(a->fault, true);
  if (!rc) { a->speaker_gain = gain; rc = 1; }
  mutex_unlock(&a->amp_lock);
 out:

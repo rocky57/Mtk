@@ -1,11 +1,14 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Included by HOME after drawing and UI helpers. No raw PMIC writes. */
 #include <sound/asound.h>
+#include <sys/wait.h>
 #include "hardware-key-policy.h"
 #define HW_GAIN_FILE "/etc/pd10-speaker-gain"
 #define HW_BL "/sys/class/backlight/pd10-lcd/bl_power"
 static struct hw_key_policy hw_keys;
 static int hw_key_fd=-1,hw_blanked,hw_menu,hw_gain=-1,hw_restore_done,hw_drop;
+static pid_t hw_save_pid;
+static int hw_save_pending=-1;
 static uint64_t hw_retry,hw_gain_retry,hw_overlay_until;
 static unsigned hw_events;
 static char hw_hint[96];
@@ -68,8 +71,28 @@ static int hw_save_gain(int gain){
  fd=open("/etc",O_RDONLY|O_DIRECTORY|O_CLOEXEC);if(fd<0)return 0;
  ok=fsync(fd)==0;close(fd);return ok;
 }
-static int hw_alarm(void){return access("/run/pd10/alarm-pcm-priority",F_OK)==0;}
 static void hw_show(const char *s,uint64_t now){snprintf(hw_hint,sizeof hw_hint,"%s",s);hw_overlay_until=now+1800;}
+static void hw_save_start(int gain,uint64_t now){
+ pid_t child=fork();
+ if(child==0)_exit(hw_save_gain(gain)?0:1);
+ if(child<0){hw_show("Blad zapisu glosnosci",now);hw_log("volume-save-failed");return;}
+ hw_save_pid=child;
+}
+static int hw_save_poll(uint64_t now){
+ if(hw_save_pid<=0)return 0;
+ int status;pid_t result=waitpid(hw_save_pid,&status,WNOHANG);
+ if(result==0||(result<0&&errno==EINTR))return 0;
+ int saved=result==hw_save_pid&&WIFEXITED(status)&&WEXITSTATUS(status)==0;
+ hw_save_pid=0;
+ if(!saved){hw_show("Blad zapisu glosnosci",now);hw_log("volume-save-failed");}
+ if(hw_save_pending>=0){int next=hw_save_pending;hw_save_pending=-1;hw_save_start(next,now);return 1;}
+ return !saved;
+}
+static void hw_save_request(int gain,uint64_t now){
+ if(hw_save_pid>0){hw_save_pending=gain;return;}
+ hw_save_start(gain,now);
+}
+static int hw_alarm(void){return access("/run/pd10/alarm-pcm-priority",F_OK)==0;}
 static int hw_act(enum hw_action a,uint64_t now){
  if(a==HW_NONE)return 0;
  hw_events++;
@@ -80,8 +103,8 @@ static int hw_act(enum hw_action a,uint64_t now){
   int target=hw_gain_step(gain,a==HW_UP?1:-1);
   if(target!=gain&&!hw_control(target,&actual)){hw_show("Blad regulacji glosnosci",now);hw_log("volume-write-failed");return 1;}
   hw_gain=target;hw_restore_done=1;
-  int saved=target==gain?1:hw_save_gain(target);char label[96];
-  snprintf(label,sizeof label,"Glosnosc: %d/4%s",target,saved?"":" (bez zapisu)");hw_show(label,now);hw_log(saved?"volume":"volume-save-failed");return 1;
+  char label[96];snprintf(label,sizeof label,"Glosnosc: %d/4",target);
+  hw_show(label,now);hw_log("volume");if(target!=gain)hw_save_request(target,now);return 1;
  }
  if(a==HW_MENU){
   if(hw_blanked&&!hw_backlight(0)){hw_log("backlight-wake-failed");return 1;}
@@ -93,7 +116,7 @@ static int hw_act(enum hw_action a,uint64_t now){
  hw_log(hw_blanked?"display-off":"display-on");return 1;
 }
 static int hw_keys_tick(struct timespec t){
- uint64_t now=hw_msec(t);int dirty=0;
+ uint64_t now=hw_msec(t);int dirty=hw_save_poll(now);
  if(hw_key_fd<0&&now>=hw_retry){hw_retry=now+3000;hw_key_fd=hw_open_keys();
   if(hw_key_fd>=0){hw_keys=(struct hw_key_policy){0};hw_drop=0;hw_log("input-open");dirty=1;}}
  if(!hw_restore_done&&now>=hw_gain_retry&&!hw_alarm()){
