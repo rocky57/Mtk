@@ -300,7 +300,7 @@ with tempfile.TemporaryDirectory() as td:
  subprocess.run(['cc','-std=c99','-Wall','-Wextra','-Werror',str(p/'test-keypad.c'),'-o',str(exe)],check=True)
  subprocess.run([str(exe)],check=True)
 assert 'pd10-keypad' in extra and 'lab_load pd10-keypad' in i and 'mt6575-keypad' in d
-assert 'yecon,keycodes' not in d and 'interrupt-names = "rtc"' not in d
+assert 'yecon,keycodes = <114 115 ' in d and 'interrupt-names = "rtc"' not in d
 assert 'of_irq_get_byname(d->of_node,"rtc")' in clk and 'clear_bit(RTC_FEATURE_ALARM' in clk
 assert radio.index('devm_add_action_or_reset(d,pd10_clock_release,r->rtc)')<radio.index('devm_add_action_or_reset(d,pd10_radio_off,r)')
 print('PASS: keypad module wiring, conditional RTC alarm, radio release order')
