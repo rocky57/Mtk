@@ -61,7 +61,23 @@ int main(int argc,char **argv){
  char pending_path[PATH_MAX];assert(music_path(pending_path,sizeof pending_path,"alarm-settings-action"));
  assert(access(pending_path,F_OK)&&errno==ENOENT);
  alarm_settings_touch(900,40);assert(!alarm_settings_screen&&!alarm_settings_dirty);
- puts("PASS: native alarm settings touch, bounds, private mailbox, and ACK refresh");return 0;
+ /* Home-screen clock alarm badge updates via poll (including web-panel updates) */
+ char badge[96];
+ fixture("alarm-settings.txt","PD10ALARM 1 16 0 7 15 62 2 25\n");
+ assert(alarm_settings_poll());assert(!alarm_home_active()&&!alarm_home_badge(badge,sizeof badge,0));
+ fixture("alarm-settings.txt","PD10ALARM 1 17 1 7 15 62 2 25\n");
+ assert(alarm_settings_poll());assert(alarm_home_active()&&alarm_home_badge(badge,sizeof badge,0));
+ assert(!strcmp(badge,"BUDZIK 07:15 (PN-PT)"));
+ assert(alarm_home_badge(badge,sizeof badge,1)&&!strcmp(badge,"BUDZIK 07:15 (DRZEMKA)"));
+ fixture("alarm-settings.txt","PD10ALARM 1 18 1 8 0 127 2 25\n");
+ assert(alarm_settings_poll()&&alarm_home_badge(badge,sizeof badge,0)&&!strcmp(badge,"BUDZIK 08:00 (CODZIENNIE)"));
+ fixture("alarm-settings.txt","PD10ALARM 1 19 1 9 45 65 2 25\n");
+ assert(alarm_settings_poll()&&alarm_home_badge(badge,sizeof badge,0)&&!strcmp(badge,"BUDZIK 09:45 (WEEKEND)"));
+ fixture("alarm-settings.txt","PD10ALARM 1 20 1 6 5 10 2 25\n");
+ assert(alarm_settings_poll()&&alarm_home_badge(badge,sizeof badge,0)&&!strcmp(badge,"BUDZIK 06:05 (PN,ŚR)"));
+ render(1797246000,1); /* Day mode with active alarm badge */
+ render(1797289200,1); /* Night mode with active alarm badge */
+ puts("PASS: native alarm settings touch, bounds, private mailbox, home badge, and ACK refresh");return 0;
 }
 '''
 

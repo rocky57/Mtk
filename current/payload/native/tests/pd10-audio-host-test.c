@@ -577,11 +577,11 @@ static void assert_source_pcm_route(void)
  assert(host_afe[0x028/4]&BIT(17));
  assert(host_afe[0x030/4]&BIT(31));
  assert(host_afe[0x108/4]==0x83000603); /* complete 48k SRC setup, no inherited boot bits */
- assert(host_afe[0x10c/4]==0xf000ffff); /* conservative gain plus initialized low half */
+ assert(host_afe[0x10c/4]==0xffffffff); /* stock PD10 full SRC2 gain */
  /* Reserved AFE+0x100 must not be written. ABB FIFO is separate. */
  assert((host_abb[0x100/4]&0x8020)==0x8020);
  assert(!(host_afe[TOP_CONTROL/4]&TONE_ENABLE));
- assert(host_afe[0x168/4]==0x10); /* conservative gain, stale bits 15:8 cleared */
+ assert(host_afe[0x168/4]==0x1e); /* stock PD10 0 dB SDM gain, stale bits 15:8 cleared */
 }
 static size_t first_mmio_value(void *addr,u32 mask,u32 value)
 {
@@ -662,8 +662,8 @@ static void test_stock_pcm_initialization(void)
    assert(host_afe[0x030/4]==(incoming_conn4|BIT(31)));
    assert(a->undo_count<MAX_PROFILE_STEPS);
    assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_START)==0);
-   assert(a->active.src2==0x83000603 && a->active.src2_gain==0xf000ffff);
-   assert(a->active.sdm_gain==0x10 && a->active.conn4==(incoming_conn4|BIT(31)));
+   assert(a->active.src2==0x83000603 && a->active.src2_gain==0xffffffff);
+   assert(a->active.sdm_gain==0x1e && a->active.conn4==(incoming_conn4|BIT(31)));
    /* A separate user of another CONN4 field must survive masked undo. */
    host_afe[0x030/4]^=BIT(5);
    assert(pcm_trigger(&test_stream,SNDRV_PCM_TRIGGER_STOP)==0);

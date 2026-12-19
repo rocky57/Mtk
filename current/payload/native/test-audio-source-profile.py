@@ -105,7 +105,7 @@ int main(void)
         self.assertEqual(src & 0x0300063b, 0x03000603)
         self.assertNotIn(0x100, digital)
         self.assertEqual(digital[0x110], (0xffffffff, 0x08800000))
-        self.assertEqual(digital[0x168], (0xffffffff, 0x10))
+        self.assertEqual(digital[0x168], (0xffffffff, 0x1e))
 
     def test_stock_defaults_replace_dirty_bootloader_state(self):
         # Execute the compiled production tables against observed dirty Linux
@@ -135,8 +135,8 @@ int main(void)
             registers[key] = (old & ~mask) | value
             changed.add(key)
         self.assertEqual(registers[0, 0x108], 0x83000603)
-        self.assertEqual(registers[0, 0x10c], 0xf000ffff)
-        self.assertEqual(registers[0, 0x168], 0x10)
+        self.assertEqual(registers[0, 0x10c], 0xffffffff)
+        self.assertEqual(registers[0, 0x168], 0x1e)
         self.assertEqual(registers[0, 0x30], 0x80123456)
         self.assertEqual(registers[0, 0x24], 0x08000100)
         self.assertEqual(registers[0, 0x28], 0x00020080)
@@ -167,11 +167,10 @@ int main(void)
             self.assertEqual(digital[0x110], stock["AFE_DL_SDM_CON0"])
             self.assertEqual(digital[0x168] & ~0x3f,
                              stock["AFE_SDM_GAIN_STAGE"] & ~0x3f)
-            # Conservative gain is an explicit choice, not a byte-for-byte
-            # claim that the source profile is the captured Android profile.
-            self.assertEqual(digital[0x168] & 0x3f, 0x10)
+            # Digital AFE PCM gain matches the captured stock PD10 0 dB levels.
+            self.assertEqual(digital[0x168] & 0x3f, 0x1e)
             self.assertEqual(stock["AFE_SDM_GAIN_STAGE"] & 0x3f, 0x1e)
-            self.assertEqual(digital[0x10c] >> 16, 0xf000)
+            self.assertEqual(digital[0x10c] >> 16, 0xffff)
             self.assertEqual(stock["AFE_DL_SRC2_2"] >> 16, 0xffff)
 
     def test_pcm_and_tone_own_only_their_distinct_source_fields(self):

@@ -96,7 +96,7 @@ static const struct pd10_audio_step pd10_source_pcm[] = {
 	{ 0x014, PD10_AUDIO_BANK_AFE, 0x0018000f, 0x0008000a, 0 },
 	/* AFE+0x100 is reserved in the MT6575 GPL map. PD10 readback stays zero. */
 	{ 0x110, PD10_AUDIO_BANK_AFE, 0xffffffff, 0x08800000, 0 },
-	{ 0x168, PD10_AUDIO_BANK_AFE, 0xffffffff, 0x00000010, 0 },
+	{ 0x168, PD10_AUDIO_BANK_AFE, 0xffffffff, 0x0000001e, 0 },
 	{ 0x100, PD10_AUDIO_BANK_ABB, 0x00008020, 0x00008020, 0 },
 };
 /* Separate SRC2 from the route so bounded test devices can move its
@@ -109,7 +109,7 @@ static const struct pd10_audio_step pd10_source_pcm[] = {
  * gain 0xf000 and initialize the low half; its channel meaning is not assumed.
  */
 static const struct pd10_audio_step pd10_source_pcm_src2[] = {
-	{ 0x10c, PD10_AUDIO_BANK_AFE, 0xffffffff, 0xf000ffff, 0 },
+	{ 0x10c, PD10_AUDIO_BANK_AFE, 0xffffffff, 0xffffffff, 0 },
 	{ 0x108, PD10_AUDIO_BANK_AFE, 0xffffffff, 0x83000603, 0 },
 };
 

@@ -175,6 +175,7 @@ static void text_clip(int x,int y,const char*s,int scale,uint16_t c,int left,int
   x+=w;
  }
 }
+static int text_cols(const char *s){int n=0;while(*s){(void)utf8_next(&s);n++;}return n;}
 static void text(int x,int y,const char*s,int scale,uint16_t c){text_clip(x,y,s,scale,c,0,0,W,H);}
 static int text_wrap_clip(int x,int y,const char*s,int scale,uint16_t c,int columns,int max_lines,int clip_left,int clip_top,int clip_right,int clip_bottom){
  if(columns<1||max_lines<1||scale<1)return 0;
@@ -469,16 +470,27 @@ static void render(time_t now,int preview){
  if(photo_settings_screen){photo_settings_render();return;}
  if(music_screen){music_render();return;}
  if(wifi_screen){wifi_render(preview);return;}
- struct tm t; char stamp[64],date[64];localtime_r(&now,&t);
- int valid=clock_valid(now),night=photo_night(now);
+ struct tm t; char stamp[64],date[64],alarm_line[96];localtime_r(&now,&t);
+ int valid=clock_valid(now),night=photo_night(now),snoozed=!strncmp(net_alarm,"ALARM SNOOZED",13);
  uint16_t white=rgb(240,246,250),muted=rgb(161,187,203),mint=rgb(118,228,190),amber=rgb(231,169,112);
  background(night);
  if(!valid){strcpy(stamp,"--:--");strcpy(date,"Tap clock to set time");}else{strftime(stamp,sizeof(stamp),"%H:%M",&t);strftime(date,sizeof(date),"%a, %d %b %Y",&t);if(clock_estimated)snprintf(date,sizeof(date),"ESTIMATE - SET CLOCK");}
- if(night){text(42,32,"NANO HOME / NIGHT",2,muted);text(260,188,stamp,10,amber);text(330,360,date,2,muted);wifi_button(70,493,330,48,"PHOTO / TIME SETTINGS",0,1);wifi_button(420,493,230,48,"MUSIC",0,1);wifi_button(670,493,284,48,"BUDZIK",0,1);battery_badge(1);text(42,568,usb_label,1,muted);wifi_button(500,18,222,46,"WI-FI",0,1);return;}
+ if(night){
+  text(42,32,"NANO HOME / NIGHT",2,muted);text(260,188,stamp,10,amber);text(330,360,date,2,muted);
+  if(alarm_home_badge(alarm_line,sizeof alarm_line,snoozed)){
+   int aw=text_cols(alarm_line)*20,ax=(W-aw)/2;if(ax<42)ax=42;
+   text_clip(ax,418,alarm_line,2,amber,42,414,W-42,460);
+  }
+  wifi_button(70,493,330,48,"PHOTO / TIME SETTINGS",0,1);wifi_button(420,493,230,48,"MUSIC",0,1);wifi_button(670,493,284,48,"BUDZIK",0,1);battery_badge(1);text(42,568,usb_label,1,muted);wifi_button(500,18,222,46,"WI-FI",0,1);return;
+ }
  if(photo_mode&&have_photo)return;
  if(have_photo){panel(20,15,480,88,rgb(9,24,36),200);panel(20,103,552,203,rgb(9,24,36),155);}
  text(42,24,"TABLETOS",2,white);text(246,24,"NANO HOME",2,mint);text(426,35,runtime_revision,1,muted);wifi_button(500,18,222,46,wifi_data.state==W_IP?"WI-FI CONNECTED":"WI-FI / SETTINGS",wifi_data.state==W_IP,1);text(42,66,"PD10 / NATIVE FRAMEBUFFER",1,muted);text(335,66,usb_label,1,(!strcmp(usb_label,"USB: CONNECTED")||!strcmp(usb_label,"USB: SD RO + DEBUG")||!strcmp(usb_label,"USB: SD RW + DEBUG"))?mint:muted);text(630,66,sd_label,1,muted);battery_badge(0);
- text(40,108,stamp,9,white);text(46,275,date,2,white);
+ text(40,102,stamp,9,white);text(46,248,date,2,white);
+ if(alarm_home_badge(alarm_line,sizeof alarm_line,snoozed)){
+  rect(46,283,4,18,amber);
+  text_clip(58,283,alarm_line,1,amber,58,280,568,305);
+ }
  panel(588,108,390,182,rgb(13,28,44),212);rect(610,130,4,36,mint);text(628,128,"Weather",2,white);
  const char *description=weather_view,*space=strchr(weather_view,' ');
  if(weather_code>=0&&space&&(size_t)(space-weather_view)<32){
@@ -646,6 +658,8 @@ int main(int argc,char **argv){
      else if((hit(last_x,last_y,354,544,244,48)&&!night_visible)||(night_visible&&hit(last_x,last_y,70,493,330,48)))photo_settings_screen=1;
      else if((hit(last_x,last_y,614,544,180,48)&&!night_visible)||(night_visible&&hit(last_x,last_y,420,493,230,48)))music_open();
      else if((hit(last_x,last_y,810,544,182,48)&&!night_visible)||(night_visible&&hit(last_x,last_y,670,493,284,48)))alarm_settings_open();
+     else if(alarm_home_active()&&((!night_visible&&hit(last_x,last_y,40,278,528,30))||
+      (night_visible&&hit(last_x,last_y,180,412,664,52))))alarm_settings_open();
      else if((!night_visible&&hit(last_x,last_y,20,100,552,210))||
       (night_visible&&hit(last_x,last_y,240,178,560,245)))clock_open(now);
     }

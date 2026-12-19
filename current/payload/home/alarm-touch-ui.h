@@ -6,22 +6,58 @@ static unsigned long long alarm_settings_generation;
 static unsigned alarm_settings_serial;
 static int alarm_enabled,alarm_hour=6,alarm_minute=30,alarm_days=62,alarm_source=2,alarm_volume=25;
 static int alarm_base_enabled,alarm_base_hour=6,alarm_base_minute=30,alarm_base_days=62,alarm_base_source=2,alarm_base_volume=25;
+static int alarm_home_loaded,alarm_home_enabled,alarm_home_hour=6,alarm_home_minute=30,alarm_home_days=62;
 static time_t alarm_settings_deadline;
 static char alarm_settings_id[40],alarm_settings_status[128]="Odczyt ustawień budzika...";
 static const char *alarm_days_label[]={"NIEDZ","PON","WT","ŚR","CZW","PT","SOB"};
 static const char *alarm_sources[]={"Cast MP3 + lokalny","Cast radio + lokalny","Lokalny ton","Lokalny MP3 z SD"};
 
-static int alarm_snapshot_load(void){
- char body[160];unsigned long long generation;int enabled,hour,minute,days,source,volume,end=0;
- if(!music_read("alarm-settings.txt",body,sizeof body,NULL)){alarm_settings_loaded=0;return 0;}
+static int alarm_parse_snapshot(unsigned long long *generation,int *enabled,int *hour,int *minute,int *days,int *source,int *volume){
+ char body[160];int end=0;
+ if(!music_read("alarm-settings.txt",body,sizeof body,NULL))return 0;
  int fields=sscanf(body,"PD10ALARM 1 %llu %d %d %d %d %d %d %n",
-  &generation,&enabled,&hour,&minute,&days,&source,&volume,&end);
- if(fields!=7||strspn(body+end,"\r\n")!=strlen(body+end)||!generation||
-  (enabled!=0&&enabled!=1)||hour<0||hour>23||minute<0||minute>59||
-  days<1||days>127||source<0||source>3||volume<1||volume>70){alarm_settings_loaded=0;return 0;}
+  generation,enabled,hour,minute,days,source,volume,&end);
+ if(fields!=7||strspn(body+end,"\r\n")!=strlen(body+end)||!*generation||
+  (*enabled!=0&&*enabled!=1)||*hour<0||*hour>23||*minute<0||*minute>59||
+  *days<1||*days>127||*source<0||*source>3||*volume<1||*volume>70)return 0;
+ return 1;
+}
+static int alarm_home_refresh(void){
+ unsigned long long generation;int enabled,hour,minute,days,source,volume;
+ if(!alarm_parse_snapshot(&generation,&enabled,&hour,&minute,&days,&source,&volume))return 0;
+ int changed=!alarm_home_loaded||alarm_home_enabled!=enabled||alarm_home_hour!=hour||
+  alarm_home_minute!=minute||alarm_home_days!=days;
+ alarm_home_loaded=1;alarm_home_enabled=enabled;alarm_home_hour=hour;
+ alarm_home_minute=minute;alarm_home_days=days;
+ return changed;
+}
+static int alarm_home_active(void){return alarm_home_loaded&&alarm_home_enabled;}
+static int alarm_home_badge(char *out,size_t cap,int snoozed){
+ if(!out||!cap)return 0;
+ out[0]=0;
+ if(!alarm_home_active())return 0;
+ unsigned hh=(unsigned)alarm_home_hour%24U,mm=(unsigned)alarm_home_minute%60U;
+ if(snoozed){snprintf(out,cap,"BUDZIK %02u:%02u (DRZEMKA)",hh,mm);return 1;}
+ if(alarm_home_days==127){snprintf(out,cap,"BUDZIK %02u:%02u (CODZIENNIE)",hh,mm);return 1;}
+ if(alarm_home_days==62){snprintf(out,cap,"BUDZIK %02u:%02u (PN-PT)",hh,mm);return 1;}
+ if(alarm_home_days==65){snprintf(out,cap,"BUDZIK %02u:%02u (WEEKEND)",hh,mm);return 1;}
+ static const char *short_days[]={"ND","PN","WT","ŚR","CZ","PT","SB"};
+ char dlist[32]="";size_t used=0;
+ for(int i=0;i<7;i++){
+  if(!(alarm_home_days&(1<<i)))continue;
+  int n=snprintf(dlist+used,sizeof dlist-used,"%s%s",used?",":"",short_days[i]);
+  if(n>0&&(size_t)n<sizeof dlist-used)used+=(size_t)n;
+ }
+ snprintf(out,cap,"BUDZIK %02u:%02u (%.31s)",hh,mm,dlist);
+ return 1;
+}
+static int alarm_snapshot_load(void){
+ unsigned long long generation;int enabled,hour,minute,days,source,volume;
+ if(!alarm_parse_snapshot(&generation,&enabled,&hour,&minute,&days,&source,&volume)){alarm_settings_loaded=0;return 0;}
  alarm_settings_generation=generation;alarm_enabled=enabled;alarm_hour=hour;alarm_minute=minute;
  alarm_days=days;alarm_source=source;alarm_volume=volume;alarm_base_enabled=enabled;alarm_base_hour=hour;
  alarm_base_minute=minute;alarm_base_days=days;alarm_base_source=source;alarm_base_volume=volume;
+ alarm_home_loaded=1;alarm_home_enabled=enabled;alarm_home_hour=hour;alarm_home_minute=minute;alarm_home_days=days;
  alarm_settings_loaded=1;return 1;
 }
 static void alarm_settings_changed(void){
@@ -46,12 +82,13 @@ static void alarm_settings_remove_unclaimed(void){
  (void)unlink(target);
 }
 static int alarm_settings_poll(void){
- if(!alarm_settings_pending)return 0;
+ int changed=alarm_home_refresh();
+ if(!alarm_settings_pending)return changed;
  if(music_now()>=alarm_settings_deadline){alarm_settings_remove_unclaimed();alarm_settings_pending=0;snprintf(alarm_settings_status,sizeof alarm_settings_status,
   "Brak odpowiedzi usługi; zmiany pozostają lokalne");return 1;}
- char response[96],expected[64];if(!music_read("alarm-settings-response.txt",response,sizeof response,NULL))return 0;
+ char response[96],expected[64];if(!music_read("alarm-settings-response.txt",response,sizeof response,NULL))return changed;
  snprintf(expected,sizeof expected,"PD10ALARM 1 %s ",alarm_settings_id);
- if(strncmp(response,expected,strlen(expected)))return 0;
+ if(strncmp(response,expected,strlen(expected)))return changed;
  response[strcspn(response,"\r\n")]=0;const char *state=response+strlen(expected);
  alarm_settings_pending=0;
  if(!strcmp(state,"SAVED")){alarm_settings_dirty=0;snprintf(alarm_settings_status,sizeof alarm_settings_status,

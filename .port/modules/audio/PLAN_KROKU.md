@@ -1,4 +1,10 @@
 # Plan 1 kroku (audio)
-- Hipoteza: [do uzupełnienia przez diagnostykę]
-- Zakres: [konkretny plik/funkcja]
-- Zmiana: [1 mały krok]
+- Hipoteza: Nawet przy maksymalnej glosnosci sygnal PCM trafiajacy do wzmacniacza MT6329 (`speaker_gain=4`, jak w stock Android) jest tlumiony o ok. -9 dB (~2,85x ciszej dla budzika) do -18 dB (dla MP3) przez dwa celowe limity bring-upowe: (1) cyfrowy gain AFE w `pd10-audio-source-profile.h` (`AFE_SDM_GAIN_STAGE=0x10` zamiast zmierzonego w stock Android `mp3-low`/`mp3-high` `0x1e` = -5,5 dB oraz `AFE_DL_SRC2_2=0xf000ffff` zamiast `0xffffffff` = -0,56 dB, lacznie ~2,0x ciszej dla wszystkich zrodel), oraz (2) programowe `v/=4` (`-DPD10_NATIVE_AUDIO_TEST_VOLUME=1`) w `pd10-media.c` + limit `volume<=70`. Analogowe `AUDIO_CON1/2=0x0c0c/0x000c` i `MT6329 gain=4` sa juz na poziomie lub powyzej stock Androida (`0x000e`).
+- Zakres: `current/payload/module/pd10-audio-source-profile.h` (`pd10_source_pcm`, `pd10_source_pcm_src2`) i `current/payload/native/test-audio-source-profile.py`.
+- Zmiana: Krok 1 (wyrownanie cyfrowego toru AFE PCM do zmierzonych wartosci stockowego Androida PD10 — +6,0 dB / ~2x glosniej dla tonu, budzika i MP3, bez ruszania testu wzmacniacza ani `MT6329`):
+  1. W `pd10-audio-source-profile.h` zmienic w `pd10_source_pcm` `AFE_SDM_GAIN_STAGE` (`0x168`) z `0x00000010` na `0x0000001e` (0 dB jak w `mp3-low`/`mp3-high`).
+  2. W `pd10-audio-source-profile.h` zmienic w `pd10_source_pcm_src2` `AFE_DL_SRC2_2` (`0x10c`) z `0xf000ffff` na `0xffffffff` (pelna skala jak w `mp3-low`/`mp3-high`).
+  3. Zaktualizowac asercje w `test-audio-source-profile.py` (zgodnosc `0x168=0x1e` i `0x10c=0xffffffff` z fixture stock Androida; zachowac osobne bezpieczne tlumienie `attenuate` dla testu wzmacniacza w `pd10-audio-native.c`).
+- Weryfikacja:
+  1. Host: `python3 current/payload/native/test-audio-source-profile.py` (oraz `test-audio-driver.py` na Linux CI).
+  2. PD10: odsluch testu PCM, budzika (ton i MP3) oraz sprawdzenie braku przesterowania/trzaskow; jesli MP3 nadal bedzie za ciche, Krok 2 zajmie sie programowym `v/=4` (`PD10_NATIVE_AUDIO_TEST_VOLUME`) w `pd10-media.c`.
