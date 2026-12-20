@@ -578,9 +578,12 @@ unified_worker() {
  radio_worker >> "$LOG/radio-worker.txt" 2>&1 &
  lab_load pd10-camera-id
  if [ -d /sys/firmware/devicetree/base/gpu@c2060000 ]; then
+  note 'SGX STAGE4B: loading drm modules'
   [ ! -f /lib/pd10/drm_panel_orientation_quirks.ko ] || lab_load drm_panel_orientation_quirks
   [ ! -f /lib/pd10/drm.ko ] || lab_load drm
+  note 'SGX STAGE4B: loading pd10-sgx-probe'
   lab_load pd10-sgx-probe
+  note 'SGX STAGE4B: pd10-sgx-probe done'
   {
    printf 'SGX_PROBE_DT=PRESENT\n'
    if [ -d /sys/module/drm ]; then
@@ -595,7 +598,9 @@ unified_worker() {
     printf 'SGX_PROBE_SYSFS=ABSENT\n'
    fi
    if [ -x /bin/pd10-sgx-test ]; then
+    note 'SGX STAGE4B: running pd10-sgx-test'
     $BB timeout -s KILL 5 /bin/pd10-sgx-test || :
+    note 'SGX STAGE4B: pd10-sgx-test done'
    fi
    [ ! -r "$LOG/unified-load.txt" ] || $BB tail -n 20 "$LOG/unified-load.txt"
    $BB dmesg | $BB grep -E 'SGX531|c2060000|MM2' | $BB tail -n 30

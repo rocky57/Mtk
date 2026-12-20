@@ -749,8 +749,7 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 							s->s3b_evt_en_ok = (s->s3b_evt_en_read == PD10_SGX_EVT_SW_EVENT);
 							s->s3b_pds_pc_base = readl(sgx + SGX531_PDS_PC_BASE);
 							s->s3b_pds_pc_idle = (s->s3b_pds_pc_base == 0U);
-							s->s3b_bif_bank0 = readl(sgx + SGX531_BIF_BANK0);
-							s->s3b_use_base0 = readl(sgx + SGX531_USE_CODE_BASE0);
+							/* Skip USE/BIF-bank reads while CLKGATECTL=0 (gated USE stalls AXI). */
 							usleep_range(1000, 1500);
 							writel(0U, sgx + SGX531_EVT_ENABLE);
 							s->stage3b_ran = true;
