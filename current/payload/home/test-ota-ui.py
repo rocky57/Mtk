@@ -118,7 +118,18 @@ int main(int argc, char **argv) {
  assert(!ota_ui_pending);
  assert(strstr(ota_ui_hint, "Brak Wi-Fi") != NULL);
 
- /* 3. Timeout cleans up unclaimed mailbox file. */
+ /* 3. Tap FLASH RECOVERY (eMMC) button -> writes FLASH_RECOVERY request. */
+ ota_ui_touch(500, 410);
+ assert(ota_ui_pending);
+ assert(music_read("ota-action", req, sizeof req, NULL));
+ snprintf(expected, sizeof expected, "PD10OTA 1 %s FLASH_RECOVERY\n", ota_ui_id);
+ assert(!strcmp(req, expected));
+ snprintf(resp, sizeof resp, "PD10OTA 1 %s QUEUED\n", ota_ui_id);
+ write_file("ota-response.txt", resp);
+ assert(ota_ui_poll() == 1);
+ assert(!ota_ui_pending);
+
+ /* 4. Timeout cleans up unclaimed mailbox file. */
  ota_ui_touch(200, 340);
  assert(ota_ui_pending);
  ota_ui_deadline = music_now() - 1;
@@ -126,7 +137,7 @@ int main(int argc, char **argv) {
  assert(!ota_ui_pending);
  assert(!music_read("ota-action", req, sizeof req, NULL));
 
- /* 4. BACK button closes OTA screen. */
+ /* 5. BACK button closes OTA screen. */
  ota_ui_touch(900, 40);
  assert(!ota_screen);
  return 0;

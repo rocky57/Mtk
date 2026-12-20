@@ -65,7 +65,8 @@ static int ota_ui_send(const char *cmd) {
  ota_ui_pending = 1;
  ota_ui_deadline = music_now() + 15;
  snprintf(ota_ui_hint, sizeof ota_ui_hint, "%s",
-          !strcmp(cmd, "APPLY") ? "Wysłano żądanie instalacji OTA (RAM)..." : "Wysłano żądanie sprawdzenia GitHub...");
+          !strcmp(cmd, "FLASH_RECOVERY") ? "Wysłano żądanie zapisu RECOVERY (eMMC)..." :
+          !strcmp(cmd, "APPLY") ? "Wysłano żądanie aktualizacji UI (RAM)..." : "Wysłano żądanie sprawdzenia GitHub...");
  return 1;
 }
 
@@ -110,26 +111,28 @@ static void ota_ui_render(void) {
  uint16_t white = rgb(235, 246, 251), muted = rgb(157, 181, 198);
  uint16_t mint = rgb(120, 226, 188), warn = rgb(243, 181, 123);
  rect(0, 0, W, H, rgb(13, 25, 38));
- text(32, 20, "Aktualizacja OTA (GitHub / RAM)", 2, white);
+ text(32, 20, "Aktualizacja OTA (GitHub)", 2, white);
  wifi_button(850, 18, 142, 48, "BACK", 0, 2);
 
  rect(32, 92, 960, 200, rgb(20, 38, 54));
  text(52, 108, "Źródło: github.com/rocky57/Mtk (pd10-ota-latest)", 1, mint);
- text(52, 134, "Tryb bezpieczny: pobiera zweryfikowane SHA-256 moduły/binarki tylko do RAM.", 1, muted);
+ text(52, 134, "RAM: tylko UI. RECOVERY (eMMC): pełny obraz 6 MiB + podpis + readback SHA-256.", 1, muted);
  text(52, 166, "Status usługi:", 1, mint);
  text_wrap_clip(52, 192, ota_live_status, 1, white, 88, 3, 52, 188, 976, 276);
 
- wifi_button(32, 316, 464, 68, "SPRAWDŹ GITHUB", 0, 1);
- wifi_button(528, 316, 464, 68, "ZAINSTALUJ OTA (RAM)", ota_ui_pending, 1);
+ wifi_button(32, 316, 464, 58, "SPRAWDŹ GITHUB", 0, 1);
+ wifi_button(528, 316, 464, 58, "AKTUALIZUJ UI (RAM)", ota_ui_pending, 1);
+ wifi_button(32, 388, 960, 60, "ZAINSTALUJ PEŁNY RECOVERY (eMMC)", ota_ui_pending, 1);
 
- text_wrap_clip(32, 412, ota_ui_hint, 1, warn, 92, 2, 32, 408, 992, 464);
- text(32, 486, "Uwaga: zero zapisów na eMMC. Po restarcie tabletu wraca obraz z flasha.", 1, muted);
+ text_wrap_clip(32, 464, ota_ui_hint, 1, warn, 92, 2, 32, 460, 992, 514);
+ text(32, 528, "Bezpieczeństwo: BOOTIMG i ANDROID zablokowane w kernelu (tylko partycja RECOVERY).", 1, muted);
 }
 
 static void ota_ui_touch(int x, int y) {
  if (hit(x, y, 850, 18, 142, 48)) { ota_ui_close(); return; }
- if (hit(x, y, 32, 316, 464, 68)) { (void)ota_ui_send("CHECK"); return; }
- if (hit(x, y, 528, 316, 464, 68)) { (void)ota_ui_send("APPLY"); return; }
+ if (hit(x, y, 32, 316, 464, 58)) { (void)ota_ui_send("CHECK"); return; }
+ if (hit(x, y, 528, 316, 464, 58)) { (void)ota_ui_send("APPLY"); return; }
+ if (hit(x, y, 32, 388, 960, 60)) { (void)ota_ui_send("FLASH_RECOVERY"); return; }
 }
 
 #endif

@@ -32,4 +32,22 @@ static inline int pd10_emmc_write_ok_at(int enabled,int user,int blockaddr,int c
   return blocks<=scratch+PD10_PROBE_SECTORS-arg;
  return arg>=state&&arg<end&&blocks<=end-arg;
 }
+/* RECOVERY partition: legacy linear 0x013E0000..0x019E0000 (6 MiB).
+ * Relative to MBR (0x00600000): 0x00DE0000 / 512 = sector 28416, 12288 sectors.
+ * Strictly disjoint from PRELOADER/MBR/BOOTIMG (<28416) and ANDROID (>=96032). */
+#define PD10_RECOVERY_REL_SECTOR 28416U
+#define PD10_RECOVERY_SECTORS    12288U
+#define PD10_RECOVERY_END_REL    (PD10_RECOVERY_REL_SECTOR+PD10_RECOVERY_SECTORS)
+static inline int pd10_emmc_recovery_write_ok_at(int unlocked,int user,int blockaddr,int cache_off,
+ unsigned int capacity,unsigned int op,unsigned int arg,unsigned int blksz,
+ unsigned int blocks,int dma,unsigned int mbr_lba)
+{
+ unsigned int start,end;
+ if(!unlocked || !user || !blockaddr || !cache_off || !pd10_emmc_capacity_ok(capacity) || blksz!=512 || !blocks || blocks>32)return 0;
+ if(!((op==24&&blocks==1)||(op==25&&blocks>1&&dma)))return 0;
+ if(mbr_lba>PD10_SCATTER_MBR_BYTES/512U || PD10_RECOVERY_END_REL>capacity-mbr_lba)return 0;
+ start=mbr_lba+PD10_RECOVERY_REL_SECTOR;
+ end=mbr_lba+PD10_RECOVERY_END_REL;
+ return arg>=start&&arg<end&&blocks<=end-arg;
+}
 #endif

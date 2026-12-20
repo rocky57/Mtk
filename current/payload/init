@@ -7,7 +7,7 @@ if [ "${PD10_EMMC_BOOT:-0}" != 1 ]; then
  $BB mount -t sysfs sysfs /sys
  $BB mount -t devtmpfs devtmpfs /dev
 fi
-$BB mount -t tmpfs -o size=16m tmpfs /run
+$BB mount -t tmpfs -o size=24m tmpfs /run
 $BB mkdir -p /run/pd10/previous /mnt/logcard
 LOG=/run/pd10
 if [ "${PD10_EMMC_BOOT:-0}" = 1 ]; then

@@ -92,7 +92,7 @@ struct pd10_host {
  bool sdio;
  bool wmt_hold,host_added,emmc_wide;
  struct mutex wmt_lock;
- bool ext_seen,cache_active,write_failed,multi_started;
+ bool ext_seen,cache_active,write_failed,multi_started,ota_recovery_unlocked;
  bool reinit_cid_ok;
  struct mutex layout_lock;
  struct pd10_emmc_layout layout;
@@ -386,9 +386,13 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
  if(!h->sdio&&write&&d){
   struct mmc_card *card=h->mmc->card;
   if(card&&mmc_card_mmc(card)&&!strcmp(card->cid.prod_name,"M4G1FB")&&
-     !card->ext_csd.cache_ctrl&&pd10_emmc_write_ok_at(emmc_state_rw&&!h->write_failed&&h->layout.valid,
-       h->ext_seen&&!(h->part_config&7),mmc_card_is_blockaddr(card),!h->cache_active,
-       card->ext_csd.sectors,c->opcode,c->arg,d->blksz,d->blocks,!!h->dma_buf,h->layout.mbr_lba))rc=0;
+     !card->ext_csd.cache_ctrl&&(
+       pd10_emmc_write_ok_at(emmc_state_rw&&!h->write_failed&&h->layout.valid,
+         h->ext_seen&&!(h->part_config&7),mmc_card_is_blockaddr(card),!h->cache_active,
+         card->ext_csd.sectors,c->opcode,c->arg,d->blksz,d->blocks,!!h->dma_buf,h->layout.mbr_lba) ||
+       pd10_emmc_recovery_write_ok_at(READ_ONCE(h->ota_recovery_unlocked)&&!h->write_failed&&h->layout.valid,
+         h->ext_seen&&!(h->part_config&7),mmc_card_is_blockaddr(card),!h->cache_active,
+         card->ext_csd.sectors,c->opcode,c->arg,d->blksz,d->blocks,!!h->dma_buf,h->layout.mbr_lba)))rc=0;
  }
  if(h->sdio&&wlan_runtime){
   bool runtime_ok=pd10_sdio_runtime_ok(c->opcode,c->arg,!!d,write,d?d->blksz:0,d?d->blocks:0);
@@ -689,7 +693,7 @@ static void pd10_init_card(struct mmc_host *mmc,struct mmc_card *card)
   * core before EXT_CSD decoding, rather than retrying a blocked CMD6. */
  if(!h->sdio&&mmc_card_mmc(card))card->quirks|=MMC_QUIRK_BROKEN_HPI;
 }
-static int pd10_get_ro(struct mmc_host *mmc){struct pd10_host *h=mmc_priv(mmc);return h->sdio||!emmc_state_rw||h->write_failed;}
+static int pd10_get_ro(struct mmc_host *mmc){struct pd10_host *h=mmc_priv(mmc);return h->sdio||h->write_failed;} /* writes gated in exec_cmd */
 static const struct mmc_host_ops ops={.request=pd10_request,.set_ios=pd10_set_ios,.get_cd=pd10_get_cd,.get_ro=pd10_get_ro,.multi_io_quirk=pd10_read_quirk,.card_busy=pd10_card_busy,.init_card=pd10_init_card};
 static ssize_t emmc_layout_show(struct device *dev,struct device_attribute *attr,char *buf)
 {
@@ -707,6 +711,37 @@ static ssize_t emmc_layout_show(struct device *dev,struct device_attribute *attr
    layout.mbr_lba,layout.user_partition,generation);
 }
 static DEVICE_ATTR_RO(emmc_layout);
+static ssize_t ota_recovery_unlock_show(struct device *dev,struct device_attribute *attr,char *buf)
+{
+ struct mmc_host *mmc=dev_get_drvdata(dev);
+ struct pd10_host *h=mmc_priv(mmc);
+ return sysfs_emit(buf,"%u\n",READ_ONCE(h->ota_recovery_unlocked)?1U:0U);
+}
+static ssize_t ota_recovery_unlock_store(struct device *dev,struct device_attribute *attr,const char *buf,size_t len)
+{
+ struct mmc_host *mmc=dev_get_drvdata(dev);
+ struct pd10_host *h=mmc_priv(mmc);
+ if(h->sdio)return -EPERM;
+ if(sysfs_streq(buf,"LOCK")||sysfs_streq(buf,"0")){
+  WRITE_ONCE(h->ota_recovery_unlocked,false);
+  dev_info(dev,"PD10 eMMC OTA RECOVERY write gate locked\n");
+  return len;
+ }
+ if(sysfs_streq(buf,"UNLOCK-RECOVERY-OTA")){
+  mutex_lock(&h->layout_lock);
+  if(h->write_failed||!h->ext_seen||!h->layout.valid){
+   mutex_unlock(&h->layout_lock);
+   return -EPERM;
+  }
+  WRITE_ONCE(h->ota_recovery_unlocked,true);
+  mutex_unlock(&h->layout_lock);
+  dev_info(dev,"PD10 eMMC OTA RECOVERY write gate unlocked (sectors %u..%u)\n",
+    h->layout.mbr_lba+PD10_RECOVERY_REL_SECTOR,h->layout.mbr_lba+PD10_RECOVERY_END_REL-1U);
+  return len;
+ }
+ return -EINVAL;
+}
+static DEVICE_ATTR_RW(ota_recovery_unlock);
 static void pd10_clock_release(void *data)
 { clk_disable_unprepare(data); }
 /* The GPIO numbers and ordering come from the user's stock WMT module.
@@ -823,6 +858,8 @@ static int pd10_probe(struct platform_device *pdev)
  if(!h->sdio){
   rc=device_create_file(&pdev->dev,&dev_attr_emmc_layout);
   if(rc){mmc_remove_host(mmc);cancel_work_sync(&h->work);h->host_added=false;goto free;}
+  rc=device_create_file(&pdev->dev,&dev_attr_ota_recovery_unlock);
+  if(rc){device_remove_file(&pdev->dev,&dev_attr_emmc_layout);mmc_remove_host(mmc);cancel_work_sync(&h->work);h->host_added=false;goto free;}
  }
  return 0;
 free: platform_set_drvdata(pdev,NULL); dma_release(h); mmc_free_host(mmc); return rc;
@@ -836,7 +873,10 @@ static int pd10_remove(struct platform_device *pdev)
  struct mmc_host *mmc=platform_get_drvdata(pdev);
  struct pd10_host *h=mmc_priv(mmc);
  if(h->wmt_hold)device_remove_file(&pdev->dev,&dev_attr_wmt_start);
- if(!h->sdio)device_remove_file(&pdev->dev,&dev_attr_emmc_layout);
+ if(!h->sdio){
+  device_remove_file(&pdev->dev,&dev_attr_ota_recovery_unlock);
+  device_remove_file(&pdev->dev,&dev_attr_emmc_layout);
+ }
  if(h->host_added)mmc_remove_host(mmc);
  cancel_work_sync(&h->work); dma_release(h); mmc_free_host(mmc);
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6,11,0)

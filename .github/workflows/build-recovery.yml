@@ -177,7 +177,7 @@ jobs:
             gh release edit "$tag" --target "$GITHUB_SHA" --notes "$notes"
           fi
           assets=("$ota/pd10-ota-manifest.txt")
-          for f in pd10-sgx-probe.ko pd10-sgx-test nano-home nano-net; do
+          for f in pd10-sgx-probe.ko pd10-sgx-test nano-home nano-net recovery.img; do
             [[ -f "$ota/$f" ]] && assets+=("$ota/$f")
           done
           gh release upload "$tag" "${assets[@]}" --clobber

@@ -54,6 +54,10 @@ if [[ ${PD10_RECOVERY_PROFILE:-current} == current ]]; then
     sh=$(sha256sum "$out/ota/$f" | awk '{print $1}')
     printf 'FILE %s %s %s\n' "$f" "$sz" "$sh"
    done
+   cp "$src/$img" "$out/ota/recovery.img"
+   rsz=$(stat -c %s "$out/ota/recovery.img")
+   rsh=$(sha256sum "$out/ota/recovery.img" | awk '{print $1}')
+   printf 'IMAGE recovery.img %s %s\n' "$rsz" "$rsh"
   } > "$manifest"
  fi
 else
