@@ -1,10 +1,10 @@
 # Plan 1 kroku (gpu)
-- Hipoteza: Etap 4a+4b ZALICZONY na fizycznym PD10 (`PD10-USB-20261220-203214.log`, `BOOT_ID=4555bdc0`): `DRM_MODULE=LOADED`, `STAGE4B_DRM=1 DRM_MINOR=128`, `DRM_RENDER_NODES=1`, `DRM_RENDER_TEST=PASS ... BO1=00400000@021d5000 BO2=00401000@039e0000 PAGES=5->0`, brak zwiechy. Z dezasemblacji stockowego `libsrv_init.so` (`0x1778..0x1b00`) wynika, że `CLKGATECTL=0` wymusza `OFF` na subblokach, a aktywacja (`0x000aaa6a`/`0x002aaaaa`) odblokowuje PDS (`0x0AB8`/`0x0AC4`) i Event-DM USE (`0x0A48`) pod wyzwalacz `EUR_CR_EVENT_KICK` (`0x0AC0=1`).
+- Hipoteza: Na PD10 (`PD10-USB-20261220-221220.log`, L82) `CLKGATECTL=0x00055555` + `CLKGATECTL2=0x00001555` (14-bit) już odblokowały wszystkie 17 zegarów subbloków (`CLKGATESTATUS=00187fff`) bez zwiechy. Ze stockowego `libsrv_init.so` (`0x162c0`, `0x19b0..0x19dc`) i `pvrsrvkm.ko` (`0x176a8`) mamy zweryfikowany co do bitu pojedynczy rozkaz `PDS HALT = 0xaf000000`, inwalidację cache PDS (`0x0B30=0x100`) i wyzwalacz `EUR_CR_EVENT_KICK` (`0x0AC0=1`), więc możemy w jednym kroku połączyć korektę maski `0x00001555` (4c-2) z pierwszym prawdziwym kickiem PDS z DRAM przez BIF MMU (4d-1) bez zgadywania opkodów USSE.
 - Zakres: `current/payload/module/pd10-sgx-policy.h`, `current/payload/module/pd10-sgx-probe.c`, `current/payload/module/test-sgx-policy.py`.
-- Zmiana (Etap 4c — odblokowanie zegarów subbloków + pierwszy minimalny program PDS+USSE -> realne `IRQ=31` `SW_EVENT`):
-  1. W `pd10-sgx-probe.c` po Etapie 3b ustawić `CLKGATECTL=0x000aaa6a` i `CLKGATECTL2=0x002aaaaa`, potwierdzić bezpieczny zapis/odczyt `USE_CODE_BASE[15]` (`0x0A48`), `PDS_EXEC_BASE` (`0x0AB8`) i `EVENT_KICKER` (`0x0AC4`).
-  2. Zmapować w 2-poziomowym BIF MMU (`VA=0x00400000`/`0x00401000`) minimalny otwarty kod PDS (`DOUTU`+`HALT`) i USSE (ustawienie `SW_EVENT` + `END`), uzbroić `IRQ=31` z licznikiem `irq_sw_event`, wykonać kick `0x0AC0=1`, poczekać <=20 ms na przerwanie i posprzątać (`CLKGATECTL=0`, `SOFT_RESET`).
-  3. Zaraportować wynik w `sgx_info` (`STAGE4C_RAN`, `CLKGATE_OK`, `PDS_BASE_OK`, `USE_BASE_OK`, `SW_EVT_IRQ`, `BIF_FAULT_4C`).
+- Zmiana (połączony Etap 4c-2 + 4d-1):
+  1. Zostawić korektę `PD10_SGX_CLKGATECTL2_RUN = 0x00001555U` i warunek `s4c_clkstat != 0U`; dodać stałe `PD10_SGX_PDS_INST_HALT = 0xaf000000U`, `SGX531_PDS_INV = 0x0B30`, `SGX531_EVENT_KICK = 0x0AC0`.
+  2. Wypełnić zmapowaną w 2-poziomowym BIF MMU stronę `pg_cpu` (`VA=0x00400000`) instrukcjami `0xaf000000U` (`PDS HALT`), wykonać `wmb()` + `BIF INVALDC` + `PDS_INV (0x0B30=0x100)`.
+  3. Po potwierdzeniu zapisu/odczytu `USE15`/`PDS_EXEC`/`KICKER` i czystego `BIF_INT_STAT`, wykonać `writel(1U, sgx + SGX531_EVENT_KICK)`, odczekać do 2 ms i odczytać `PDS_PC` (`0x0B2C`), `BIF_INT_STAT`/`BIF_FAULT`, `EVENT_STATUS`, `BIF_MEM_REQ` oraz `MMSYS2+0x518` (idle), a potem czysto wygasić zegary i `SOFT_RESET`.
 - Weryfikacja:
-  1. Host: `test-sgx-policy.py` (kodowanie PDS/USSE + polityka `CLKGATECTL`, GCC i Clang).
-  2. PD10: `STAGE4C_RAN=1`, `CLKGATE_OK=1`, `SW_EVT_IRQ=1`, `BIF_FAULT_4C=0`, przy zachowanym `DRM_RENDER_TEST=PASS`.
+  1. Host: `test-sgx-policy.py` (GCC i Clang), `git diff --check`.
+  2. PD10: `CLKGATE_OK=1`, `USE15=03004010(1)`, `PDS_EXEC=00400000(1)`, `KICKER=00400000(1)`, `STAGE4D_KICK=1`, `BIF_4D` bez błędu (fault=0), `DRM_RENDER_TEST=PASS`.

@@ -41,8 +41,10 @@
 #define SGX531_USE_CODE_BASE0 0x0A0C
 #define SGX531_USE_CODE_BASE15 0x0A48 /* Event-DM USE code base (libsrv_init.so 0x1990) */
 #define SGX531_PDS_EXEC_BASE 0x0AB8 /* PDS execution heap base (libsrv_init.so 0x19b0) */
+#define SGX531_EVENT_KICK    0x0AC0 /* EUR_CR_EVENT_KICK (stock pvrsrvkm.ko 0x176a8) */
 #define SGX531_EVENT_KICKER  0x0AC4 /* Event-DM PDS program VA (libsrv_init.so 0x19d4) */
 #define SGX531_PDS_PC_BASE   0x0B2C /* RO debug EUR_CR_PDS_PC_BASE (stock pvrsrvkm.ko) */
+#define SGX531_PDS_INV       0x0B30 /* EUR_CR_PDS_INV_CSC (libsrv_init.so 0x19c0) */
 #define SGX531_BIF_CTRL      0x0C00
 #define SGX531_BIF_INT_STAT  0x0C04
 #define SGX531_BIF_FAULT     0x0C08
@@ -87,6 +89,8 @@ struct pd10_sgx_probe {
 	u32 s3b_evt_stat2, s3b_evt_en_read, s3b_pds_pc_base, s3b_bif_bank0, s3b_use_base0;
 	u32 s4c_clkgate1, s4c_clkgate2, s4c_clkstat;
 	u32 s4c_use_base15, s4c_pds_exec_base, s4c_event_kicker, s4c_bif_int;
+	u32 s4d_pds_pc_before, s4d_pds_pc_after, s4d_bif_int, s4d_bif_fault;
+	u32 s4d_evt_stat, s4d_mem_req, s4d_idle;
 	int irq, s3_irq_ret, drm_minor;
 	atomic_t irq_spurious;
 	enum pd10_sgx_mmio_gate gate;
@@ -96,6 +100,7 @@ struct pd10_sgx_probe {
 	bool stage3a_ran, s3_pd_ok, s3_inval_ok, s3_fault_zero, s3_irq_reg_ok;
 	bool stage3b_ran, s3b_bif_2lvl_ok, s3b_evt_en_ok, s3b_pds_pc_idle, drm_registered;
 	bool stage4c_ran, s4c_clkgate_ok, s4c_use15_ok, s4c_pds_base_ok, s4c_kicker_ok, s4c_bif_clean;
+	bool stage4d_ran, s4d_bif_clean, s4d_idle_ok;
 #if IS_ENABLED(CONFIG_DRM)
 	struct device *dev;
 	struct drm_device *drm;
@@ -452,7 +457,8 @@ static ssize_t sgx_info_show(struct device *dev, struct device_attribute *attr, 
 		"STAGE3A_RAN=%u BIF_PD_OK=%u BIF_DIR=%08x/%08x BIF_CTRL=%08x BIF_INT=%08x BIF_FAULT=%08x BIF_FAULT_ZERO=%u BIF_INVAL_OK=%u BIF_MEM_REQ=%08x EVENT_STAT=%08x IRQ_REG_OK=%u IRQ_RET=%d IRQ_SPURIOUS=%d\n"
 		"STAGE3B_RAN=%u BIF_2LVL_OK=%u EVT_STAT2=%08x EVT_EN=%08x EVT_EN_OK=%u PDS_PC=%08x PDS_PC_IDLE=%u BIF_BANK0=%08x USE_BASE0=%08x\n"
 		"STAGE4B_DRM=%u DRM_MINOR=%d\n"
-		"STAGE4C_RAN=%u CLKGATE_OK=%u CLKGATE=%08x/%08x/%08x USE15=%08x(%u) PDS_EXEC=%08x(%u) KICKER=%08x(%u) BIF_4C=%08x(%u)\n",
+		"STAGE4C_RAN=%u CLKGATE_OK=%u CLKGATE=%08x/%08x/%08x USE15=%08x(%u) PDS_EXEC=%08x(%u) KICKER=%08x(%u) BIF_4C=%08x(%u)\n"
+		"STAGE4D_KICK=%u PDS_PC=%08x->%08x BIF_4D=%08x/%08x(%u) EVT_4D=%08x MEMREQ=%08x IDLE_4D=%08x(%u)\n",
 		s->mmio_read, pd10_sgx_gate_name(s->gate), s->valid_id, s->core_id, s->core_rev,
 		s->clkgatectl, s->clkgatectl2, s->clkgatestatus, s->soft_reset,
 		s->bif_ctrl, s->bif_int_stat, s->irq,
@@ -478,7 +484,10 @@ static ssize_t sgx_info_show(struct device *dev, struct device_attribute *attr, 
 		s->drm_registered, s->drm_minor,
 		s->stage4c_ran, s->s4c_clkgate_ok, s->s4c_clkgate1, s->s4c_clkgate2, s->s4c_clkstat,
 		s->s4c_use_base15, s->s4c_use15_ok, s->s4c_pds_exec_base, s->s4c_pds_base_ok,
-		s->s4c_event_kicker, s->s4c_kicker_ok, s->s4c_bif_int, s->s4c_bif_clean);
+		s->s4c_event_kicker, s->s4c_kicker_ok, s->s4c_bif_int, s->s4c_bif_clean,
+		s->stage4d_ran, s->s4d_pds_pc_before, s->s4d_pds_pc_after,
+		s->s4d_bif_int, s->s4d_bif_fault, s->s4d_bif_clean,
+		s->s4d_evt_stat, s->s4d_mem_req, s->s4d_idle, s->s4d_idle_ok);
 }
 static DEVICE_ATTR_RO(sgx_info);
 
@@ -777,13 +786,25 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 								s->s4c_clkgate2 = readl(sgx + SGX531_CLKGATECTL2);
 								s->s4c_clkstat = readl(sgx + SGX531_CLKGATESTATUS);
 								s->s4c_clkgate_ok = (s->s4c_clkgate1 == PD10_SGX_CLKGATECTL_RUN &&
-										     s->s4c_clkgate2 == PD10_SGX_CLKGATECTL2_RUN);
+										     s->s4c_clkgate2 == PD10_SGX_CLKGATECTL2_RUN &&
+										     s->s4c_clkstat != 0U);
 
 								if (s->s4c_clkgate_ok) {
+									u32 *pds_code = pg_cpu;
+									int k;
+
+									for (k = 0; k < 16; k++)
+										pds_code[k] = PD10_SGX_PDS_INST_HALT;
+									wmb();
+									writel(PD10_SGX_BIF_CTRL_INVALDC, sgx + SGX531_BIF_CTRL);
+									writel(0U, sgx + SGX531_BIF_CTRL);
+									udelay(20);
+
 									s->s3b_bif_bank0 = readl(sgx + SGX531_BIF_BANK0);
 									s->s3b_use_base0 = readl(sgx + SGX531_USE_CODE_BASE0);
 									writel(use15_want, sgx + SGX531_USE_CODE_BASE15);
 									writel(PD10_SGX_PDS_TEST_VA, sgx + SGX531_PDS_EXEC_BASE);
+									writel(PD10_SGX_PDS_INV_CSC, sgx + SGX531_PDS_INV);
 									writel(PD10_SGX_PDS_TEST_VA, sgx + SGX531_EVENT_KICKER);
 									s->s4c_use_base15 = readl(sgx + SGX531_USE_CODE_BASE15);
 									s->s4c_pds_exec_base = readl(sgx + SGX531_PDS_EXEC_BASE);
@@ -793,6 +814,29 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 									s->s4c_kicker_ok = (s->s4c_event_kicker == PD10_SGX_PDS_TEST_VA);
 									s->s4c_bif_int = readl(sgx + SGX531_BIF_INT_STAT);
 									s->s4c_bif_clean = pd10_sgx_bif_fault_clean(s->s4c_bif_int);
+
+									/* Stage-4d-1: kick 1-instruction PDS HALT (0xaf000000) from DRAM
+									 * through our 2-level BIF MMU (VA=0x00400000 -> pg_dma). */
+									if (s->s4c_pds_base_ok && s->s4c_kicker_ok && s->s4c_bif_clean) {
+										s->s4d_pds_pc_before = readl(sgx + SGX531_PDS_PC_BASE);
+										writel(1U, sgx + SGX531_EVENT_KICK);
+										udelay(50);
+										for (poll = 0; poll < 200; poll++) {
+											s->s4d_idle = readl(mm2 + MMSYS2_MFG_IDLE);
+											if (s->s4d_idle & 1U) {
+												s->s4d_idle_ok = true;
+												break;
+											}
+											udelay(10);
+										}
+										s->s4d_pds_pc_after = readl(sgx + SGX531_PDS_PC_BASE);
+										s->s4d_bif_int = readl(sgx + SGX531_BIF_INT_STAT);
+										s->s4d_bif_fault = readl(sgx + SGX531_BIF_FAULT);
+										s->s4d_bif_clean = pd10_sgx_bif_fault_clean(s->s4d_bif_int);
+										s->s4d_evt_stat = readl(sgx + SGX531_EVENT_STATUS);
+										s->s4d_mem_req = readl(sgx + SGX531_BIF_MEM_REQ);
+										s->stage4d_ran = true;
+									}
 
 									/* Stock deinit order (libsrv_init.so 0x1ab8..0x1b00). */
 									writel(0U, sgx + SGX531_EVENT_KICKER);
@@ -880,7 +924,7 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 #endif
 
 	dev_info(dev,
-		 "SGX531 probe: read=%u gate=%s valid=%u ID=%08x REV=%08x CLK=%08x/%08x STA=%08x RST=%08x BIF=%08x/%08x IRQ=%d MM2=%08x->%08x->%08x CK504=%08x->%08x->%08x AP706C=%04x->%04x IDLE518=%08x LARB3=%08x/%08x/%08x GDC=%08x/%08x/%08x S2B=%u RST_OK=%u RST_BIF=%08x/%08x RST_IDLE=%u S3A=%u PD=%u INV=%u FLT0=%u IRQ_OK=%u SPUR=%d S3B=%u L2=%u EV=%u PDS=%u S4C=%u CG=%u U15=%u PB=%u KK=%u DRM=%u/%d\n",
+		 "SGX531 probe: read=%u gate=%s valid=%u ID=%08x REV=%08x CLK=%08x/%08x STA=%08x RST=%08x BIF=%08x/%08x IRQ=%d MM2=%08x->%08x->%08x CK504=%08x->%08x->%08x AP706C=%04x->%04x IDLE518=%08x LARB3=%08x/%08x/%08x GDC=%08x/%08x/%08x S2B=%u RST_OK=%u RST_BIF=%08x/%08x RST_IDLE=%u S3A=%u PD=%u INV=%u FLT0=%u IRQ_OK=%u SPUR=%d S3B=%u L2=%u EV=%u PDS=%u S4C=%u CG=%u U15=%u PB=%u KK=%u S4D=%u PC=%08x B4D=%u DRM=%u/%d\n",
 		 s->mmio_read, pd10_sgx_gate_name(s->gate), s->valid_id,
 		 s->core_id, s->core_rev,
 		 s->clkgatectl, s->clkgatectl2, s->clkgatestatus, s->soft_reset,
@@ -896,6 +940,7 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 		 s->s3_irq_reg_ok, atomic_read(&s->irq_spurious),
 		 s->stage3b_ran, s->s3b_bif_2lvl_ok, s->s3b_evt_en_ok, s->s3b_pds_pc_idle,
 		 s->stage4c_ran, s->s4c_clkgate_ok, s->s4c_use15_ok, s->s4c_pds_base_ok, s->s4c_kicker_ok,
+		 s->stage4d_ran, s->s4d_pds_pc_after, s->s4d_bif_clean,
 		 s->drm_registered, s->drm_minor);
 
 	platform_set_drvdata(pdev, s);
