@@ -319,8 +319,8 @@ export_audio_logs_impl() {
 klog_saved_signature=''
 klog_next_attempt=0
 klog_copy_count=0
-klog_large_files='kernel-boot.log pstore-previous.txt'
-klog_diag_files='runtime-revision.txt boot-timing.txt stages.txt module-load.txt unified.txt unified-load.txt unified-worker.txt driver-status.txt usb-storage.txt usb-storage-worker.txt sd-stage.txt sd-timing.txt radio-result.txt wmt-uart.txt wlan-status.txt home.txt emmc-state.txt rtc.txt rtc-raw.txt sgx-probe.txt'
+klog_large_files='pstore-previous.txt kernel-boot.log'
+klog_diag_files='runtime-revision.txt boot-timing.txt stages.txt module-load.txt unified.txt unified-load.txt unified-worker.txt driver-status.txt usb-storage.txt usb-storage-worker.txt sd-stage.txt sd-timing.txt radio-result.txt wmt-uart.txt wlan-status.txt smb-log-status.txt home.txt emmc-state.txt rtc.txt rtc-raw.txt sgx-probe.txt'
 klog_export_status() {
  [ "$($BB cat "$LOG/sd-kernel-export.txt" 2>/dev/null)" = "SD KERNEL LOG V1 $*" ] && return 0
  printf 'SD KERNEL LOG V1 %s\n' "$*" > "$LOG/sd-kernel-export.tmp" && $BB mv -f "$LOG/sd-kernel-export.tmp" "$LOG/sd-kernel-export.txt"
@@ -338,11 +338,14 @@ klog_boot_tag() {
 klog_file_limit() {
  case " $klog_large_files " in *" $1 "*) printf '262144\n';; *) printf '65536\n';; esac
 }
+klog_file_timeout() {
+ case " $klog_large_files " in *" $1 "*) printf '45\n';; *) printf '15\n';; esac
+}
 klog_log_signature() {
- local name limit content snapshot="$LOG/.sd-klog-snapshot"
+ local name limit sig snapshot="$LOG/.sd-klog-snapshot"
  [ ! -L "$snapshot" ] && { [ ! -e "$snapshot" ] || [ -d "$snapshot" ]; } &&
   (umask 077; $BB mkdir -p "$snapshot") || { klog_export_status 'WAIT RAM SNAPSHOT DIRECTORY INVALID'; return 1; }
- for name in $klog_large_files $klog_diag_files; do
+ for name in $klog_diag_files $klog_large_files; do
   [ ! -L "$snapshot/$name" ] && { [ ! -e "$snapshot/$name" ] || [ -f "$snapshot/$name" ]; } || {
    klog_export_status "WAIT INVALID RAM SNAPSHOT $name"; return 1;
   }
@@ -352,28 +355,29 @@ klog_log_signature() {
   fi
   [ -f "$LOG/$name" ] && [ ! -L "$LOG/$name" ] || { klog_export_status "WAIT INVALID RAM LOG $name"; return 1; }
   limit=$(klog_file_limit "$name")
-  content=$($BB timeout -s KILL 5 $BB head -c "$limit" "$LOG/$name" && printf '.') || {
-   klog_export_status "WAIT RAM LOG READ OR TIMEOUT $name"; return 1;
+  (umask 077; $BB timeout -s KILL 5 $BB head -c "$limit" "$LOG/$name" > "$snapshot/$name") || {
+   klog_export_status "WAIT RAM LOG READ OR SNAPSHOT FAILED $name"; return 1;
   }
-  (umask 077; printf '%s' "${content%.}" > "$snapshot/$name") || {
-   klog_export_status "WAIT RAM SNAPSHOT WRITE FAILED $name"; return 1;
+  sig=$($BB timeout -s KILL 5 $BB awk '{l=length($0); n+=l+1; c++; if (length(h)<2048) h=h substr($0,1,2048-length(h)) "\n"; t=(l>128)?substr($0,l-127):$0} END{printf "%d:%d:%s|%s", n+0, c+0, h, t}' "$snapshot/$name") || {
+   klog_export_status "WAIT RAM SNAPSHOT HASH FAILED $name"; return 1;
   }
-  printf '%s:%s:%s\n' "$name" "${#content}" "$content"
+  printf '%s:%s\n' "$name" "$sig"
  done
 }
 klog_copy_logs() {
- local name limit count=0 dest="$MP/PD10-Logs" boot_dest="$MP/PD10-Logs/boot-$boot_tag" snapshot="$LOG/.sd-klog-snapshot"
+ local name limit tmo count=0 dest="$MP/PD10-Logs" boot_dest="$MP/PD10-Logs/boot-$boot_tag" snapshot="$LOG/.sd-klog-snapshot"
  klog_copy_count=0
  [ ! -L "$dest" ] && [ ! -L "$boot_dest" ] || return 1
  audio_disconnected && audio_lun_empty && $BB timeout -s KILL 5 $BB mkdir -p "$boot_dest" || return 1
- for name in $klog_large_files $klog_diag_files; do
+ for name in $klog_diag_files $klog_large_files; do
   [ -e "$snapshot/$name" ] || [ -L "$snapshot/$name" ] || continue
   [ -f "$snapshot/$name" ] && [ ! -L "$snapshot/$name" ] || return 1
   [ ! -L "$boot_dest/$name" ] && { [ ! -e "$boot_dest/$name" ] || [ -f "$boot_dest/$name" ]; } &&
    [ ! -L "$boot_dest/$name.tmp" ] && { [ ! -e "$boot_dest/$name.tmp" ] || [ -f "$boot_dest/$name.tmp" ]; } || return 1
   audio_disconnected && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] || return 1
   limit=$(klog_file_limit "$name")
-  $BB timeout -s KILL 15 $BB sh -c '/bin/busybox head -c "$3" "$1" > "$2.tmp" && /bin/busybox mv -f "$2.tmp" "$2"' pd10 "$snapshot/$name" "$boot_dest/$name" "$limit" || return 1
+  tmo=$(klog_file_timeout "$name")
+  $BB timeout -s KILL "$tmo" $BB sh -c '/bin/busybox head -c "$3" "$1" > "$2.tmp" && /bin/busybox mv -f "$2.tmp" "$2"' pd10 "$snapshot/$name" "$boot_dest/$name" "$limit" || return 1
   count=$((count+1))
  done
  klog_copy_count=$count

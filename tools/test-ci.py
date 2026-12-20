@@ -15,6 +15,7 @@ for f in ('build-pd10.yml','build-recovery.yml'):
  assert 'PD10_AUDIO_NATIVE: source' in s, 'ARM CI must compile the active audio branch'
 rec=(r/'.github/workflows/build-recovery.yml').read_text();normal=(r/'.github/workflows/build-pd10.yml').read_text()
 assert 'recovery-artifact/*.img' in rec and 'PD10_IMAGE_MODE: recovery' in rec and '.pd10-recovery-cache-*' in rec
+assert 'PD10_BUILD_TAG=' in rec and 'PD10_BUILD_TAG=' in normal
 assert 'PD10_SGX_PROBE:' in rec and 'PD10_SGX_PROBE' not in normal
 assert '.pd10-v32-cache-*' in normal and 'out-v32.6-unified/' in normal
 for a in json.loads((r/'build-assets/manifest.json').read_text()):
@@ -29,8 +30,14 @@ with tempfile.TemporaryDirectory() as d:
  name='recovery-pd10-nano-v30.11-home-cpu-EXPERIMENTAL.img';shutil.copy2(image,out/name)
  (out/'SHA256SUMS').write_text(hashlib.sha256(image.read_bytes()).hexdigest()+'  '+name+'\n')
  env=dict(os.environ,MTK_CI_ROOT=d,PD10_RECOVERY_PROFILE='baseline')
+ env.pop('PD10_BUILD_TAG',None)
  subprocess.run(['bash',str(r/'tools/ci-recovery.sh')],env=env,check=True)
  assert [f.name for f in (t/'recovery-artifact').glob('*.img')]==[name]
+ env_tag=dict(env,PD10_BUILD_TAG='b99-abcdef1')
+ subprocess.run(['bash',str(r/'tools/ci-recovery.sh')],env=env_tag,check=True)
+ tagged=name[:-4]+'-b99-abcdef1.img'
+ assert [f.name for f in (t/'recovery-artifact').glob('*.img')]==[tagged]
+ assert tagged in (t/'recovery-artifact/SHA256SUMS').read_text()
  bad=t/'bad.img';bad.write_bytes(b'wrong');assert subprocess.run([sys.executable,str(r/'tools/verify-recovery.py'),str(bad),str(base)],capture_output=True).returncode
  with bad.open('wb') as f:f.truncate(6291457)
  assert subprocess.run([sys.executable,str(r/'tools/verify-recovery.py'),str(bad),str(base)],capture_output=True).returncode

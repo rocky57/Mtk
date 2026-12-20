@@ -112,7 +112,7 @@ jobs:
             mtk-v32-v2-${{ steps.base-cache.outputs.cache-primary-key }}-${{ hashFiles('current/payload/Dockerfile*', 'current/payload/build-*.sh', 'current/payload/enable-debian-sources.sh', 'current/payload/media/**', 'current/payload/network/build-wifi.sh', 'current/payload/network/wifi-service.sh', 'current/payload/network/test-wpa-config.py', 'tools/ci-images.sh') }}-
       - name: Incremental ARM build and verified SYSTEM packaging
         id: build
-        run: bash tools/ci-build.sh
+        run: PD10_BUILD_TAG="b${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:7}" bash tools/ci-build.sh
       - name: Check whether incremental tree is reusable
         id: cache-ready
         if: always()

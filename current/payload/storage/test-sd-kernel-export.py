@@ -17,6 +17,7 @@ printf '40faea46\n' > "$LOG/boot-id.txt"
 printf '[    0.000000] Linux 5.19 boot\n' > "$LOG/kernel-boot.log"
 printf '=== console-ramoops-0 ===\nprevious panic\n' > "$LOG/pstore-previous.txt"
 printf 'PD10-v32.6-unified: PID1 started\n' > "$LOG/stages.txt"
+printf 'SMB LOGS OK: uploaded 5 files\n' > "$LOG/smb-log-status.txt"
 printf 'SGX_PROBE_DT=PRESENT\nMMIO_READ=1\n' > "$LOG/sgx-probe.txt"
 printf 'SECRET' > "$LOG/spotify-token"
 printf 'SECRET' > "$LOG/nano-home.conf"
@@ -55,7 +56,7 @@ mock_bb() {
  sh)
      [ "$stage" = RW ] && [ "$(cat "$PARAM")" = 1 ] || return 1
      [ "$2" = -c ] && [ "$4" = pd10 ] || return 1
-     echo COPY >> "$events"
+     printf 'COPY %s\n' "${5##*/}" >> "$events"
      copy_command=$(printf '%s\n' "$3" | sed 's@/bin/busybox@"$PD10_TEST_BUSYBOX"@g') || return 1
      PD10_TEST_BUSYBOX="$root/busybox" sh -c "$copy_command" "$4" "$5" "$6" "$7" || return 1
      count=$((count+1)); if [ "$scenario" = replug ] && [ "$count" = 1 ]; then state=configured; link='READY=1 VBUS=3 DEVICE=1'; fi;;
@@ -97,9 +98,12 @@ with tempfile.TemporaryDirectory(prefix='pd10-klog-export-') as tmp:
             tag = 'unknown' if scenario == 'bad-boot-id' else '40faea46'
             dest = d / 'card/PD10-Logs' / f'boot-{tag}'
             assert events.count('MOUNT_RW') == (2 if scenario == 'growing' else 1), (scenario, events, status)
-            assert events.index('UNMOUNT_RO') < events.index('MOUNT_RW') < events.index('COPY') < events.index('SYNC') < events.index('UNMOUNT_RW') < events.index('LOCK') < events.index('MOUNT_RO'), events
+            copy_events = [e for e in events if e.startswith('COPY ')]
+            assert events.index('UNMOUNT_RO') < events.index('MOUNT_RW') < events.index(copy_events[0]) < events.index('SYNC') < events.index('UNMOUNT_RW') < events.index('LOCK') < events.index('MOUNT_RO'), events
+            assert copy_events.index('COPY sgx-probe.txt') < copy_events.index('COPY kernel-boot.log'), copy_events
+            assert copy_events.index('COPY smb-log-status.txt') < copy_events.index('COPY kernel-boot.log'), copy_events
             assert f'SAVED SD/PD10-Logs/boot-{tag}' in status, status
-            assert {x.name for x in dest.iterdir()} == {'kernel-boot.log', 'pstore-previous.txt', 'stages.txt', 'sgx-probe.txt'}
+            assert {x.name for x in dest.iterdir()} == {'kernel-boot.log', 'pstore-previous.txt', 'stages.txt', 'smb-log-status.txt', 'sgx-probe.txt'}
             assert (dest / 'pstore-previous.txt').read_text() == '=== console-ramoops-0 ===\nprevious panic\n'
             if scenario == 'bounded':
                 assert (dest / 'kernel-boot.log').read_bytes() == b'k' * 262144
@@ -109,7 +113,7 @@ with tempfile.TemporaryDirectory(prefix='pd10-klog-export-') as tmp:
             assert snapshot.stat().st_mode & 0o777 == 0o700
             assert all(x.stat().st_mode & 0o777 == 0o600 for x in snapshot.iterdir())
         elif scenario == 'replug':
-            assert 'COPY' in events and 'UNMOUNT_RW' in events and 'LOCK' in events and 'MOUNT_RO' not in events, events
+            assert any(e.startswith('COPY ') for e in events) and 'UNMOUNT_RW' in events and 'LOCK' in events and 'MOUNT_RO' not in events, events
             assert 'RETRY' in status, status
         else:
             assert 'MOUNT_RW' not in events or scenario == 'boot-dest-link', (scenario, events, status)

@@ -28,14 +28,19 @@ awk -v file="$img" '$2==file {n++} END{exit(n!=1)}' "$src/SHA256SUMS"
 python3 "$repo/tools/verify-recovery.py" "$src/$img" "$repo/history/Build-PD10-v29.2-Manjaro/payload/boot_format.py"
 [[ ! -e "$out" ]] || mv "$out" "$(mktemp -d "$root/.previous-recovery-XXXXXXXX")/artifact"
 mkdir "$out"
-cp "$src/$img" "$out/"
+out_img="$img"
+if [[ -n "${PD10_BUILD_TAG:-}" ]]; then
+ [[ "$PD10_BUILD_TAG" =~ ^[A-Za-z0-9._-]{1,32}$ ]] || { echo "Invalid PD10_BUILD_TAG: $PD10_BUILD_TAG" >&2; exit 2; }
+ out_img="${img%.img}-${PD10_BUILD_TAG}.img"
+fi
+cp "$src/$img" "$out/$out_img"
 if [[ ${PD10_RECOVERY_PROFILE:-current} == current ]]; then
  cp "$src/INSTALL-PL.txt" "$src/image-size-report.txt" "$src/audio-arm-build.txt" "$out/"
 else
- { echo 'UWAGA: wybrany historyczny obraz v30.11, nie v32.6.'; cat "$repo/current/payload/image/INSTALL-RECOVERY-PL.txt" | sed "s/v32.6/v30.11/g; s/recovery-pd10-nano-v30.11-home-EXPERIMENTAL.img/$img/g"; } > "$out/INSTALL-PL.txt"
+ { echo 'UWAGA: wybrany historyczny obraz v30.11, nie v32.6.'; cat "$repo/current/payload/image/INSTALL-RECOVERY-PL.txt" | sed "s/v32.6/v30.11/g; s/recovery-pd10-nano-v30.11-home-EXPERIMENTAL.img/$out_img/g"; } > "$out/INSTALL-PL.txt"
  printf 'Explicit v30.11 baseline image: %s / 6291456 bytes\n' "$(stat -c %s "$src/$img")" > "$out/image-size-report.txt"
 fi
-(cd "$out"; sha256sum "$img" INSTALL-PL.txt image-size-report.txt > SHA256SUMS; if [[ -f audio-arm-build.txt ]]; then sha256sum audio-arm-build.txt >> SHA256SUMS; fi; sha256sum -c SHA256SUMS)
+(cd "$out"; sha256sum "$out_img" INSTALL-PL.txt image-size-report.txt > SHA256SUMS; if [[ -f audio-arm-build.txt ]]; then sha256sum audio-arm-build.txt >> SHA256SUMS; fi; sha256sum -c SHA256SUMS)
 shopt -s nullglob
 images=("$out"/*.img); [[ ${#images[@]} == 1 ]]
-echo "PASS: one Recovery IMG: $out/$img"
+echo "PASS: one Recovery IMG: $out/$out_img"
