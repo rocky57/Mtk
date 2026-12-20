@@ -5,8 +5,11 @@
  * ONLY safe pre-reset SGX531 identity/clock/BIF registers (sgx531defs.h).
  * Never submits commands, never initializes DMA/MMU, and never claims 3D support.
  */
+#include <linux/atomic.h>
 #include <linux/clk.h>
 #include <linux/delay.h>
+#include <linux/dma-mapping.h>
+#include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/module.h>
 #include <linux/of.h>
@@ -19,8 +22,12 @@
 #define SGX531_CORE_ID       0x0020
 #define SGX531_CORE_REV      0x0024
 #define SGX531_SOFT_RESET    0x0080
+#define SGX531_EVENT_STATUS  0x012C
 #define SGX531_BIF_CTRL      0x0C00
 #define SGX531_BIF_INT_STAT  0x0C04
+#define SGX531_BIF_FAULT     0x0C08
+#define SGX531_BIF_DIR_BASE0 0x0C84
+#define SGX531_BIF_MEM_REQ   0x0CA8
 
 #define MMSYS2_MFG_CTL       0x0000 /* 0xc20c0400 */
 #define MMSYS2_MFG_CK_SEL    0x0104 /* 0xc20c0504 */
@@ -51,12 +58,24 @@ struct pd10_sgx_probe {
 	u32 clkgatectl, clkgatectl2, clkgatestatus;
 	u32 core_id, core_rev, soft_reset, bif_ctrl, bif_int_stat;
 	u32 post_rst_id, post_rst_rev, post_rst_soft_reset, post_rst_bif_ctrl, post_rst_bif_int, post_rst_idle;
-	int irq;
+	u32 s3_dir_base_written, s3_dir_base_read, s3_bif_ctrl, s3_bif_int, s3_bif_fault, s3_mem_req, s3_event_stat;
+	int irq, s3_irq_ret;
+	atomic_t irq_spurious;
 	enum pd10_sgx_mmio_gate gate;
 	bool mmsys2_present, mmsys2_enabled, mmsys2_504_enabled, apmixed_present;
 	bool larb3_present, larb3_m4u_bypass, gdc_present;
 	bool mmio_read, valid_id, stage2b_ran, post_rst_valid, post_rst_idle_ok;
+	bool stage3a_ran, s3_pd_ok, s3_inval_ok, s3_fault_zero, s3_irq_reg_ok;
 };
+
+static irqreturn_t pd10_sgx_probe_isr(int irq, void *data)
+{
+	struct pd10_sgx_probe *s = data;
+
+	atomic_inc(&s->irq_spurious);
+	disable_irq_nosync(irq);
+	return IRQ_HANDLED;
+}
 
 static const char *pd10_sgx_gate_name(enum pd10_sgx_mmio_gate gate)
 {
@@ -86,7 +105,8 @@ static ssize_t sgx_info_show(struct device *dev, struct device_attribute *attr, 
 		"LARB3_PRESENT=%u LARB3_STAT=%08x LARB3_CON=%08x LARB3_70=%08x LARB3_74=%08x LARB3_MMU=%08x LARB3_G3D_BYPASS=%u\n"
 		"GDC_PRESENT=%u GDC_00=%08x GDC_04=%08x GDC_08=%08x GDC_0C=%08x GDC_50=%08x GDC_5C=%08x\n"
 		"STAGE2B_RAN=%u LARB3_AFTER=%08x/%08x LARB3_RESTORED=%08x/%08x GDC_AFTER=%08x/%08x/%08x\n"
-		"POST_RST_VALID=%u POST_RST_ID=%08x POST_RST_REV=%08x POST_RST_SOFT=%08x POST_RST_BIF=%08x/%08x POST_RST_IDLE=%u/%08x\n",
+		"POST_RST_VALID=%u POST_RST_ID=%08x POST_RST_REV=%08x POST_RST_SOFT=%08x POST_RST_BIF=%08x/%08x POST_RST_IDLE=%u/%08x\n"
+		"STAGE3A_RAN=%u BIF_PD_OK=%u BIF_DIR=%08x/%08x BIF_CTRL=%08x BIF_INT=%08x BIF_FAULT=%08x BIF_FAULT_ZERO=%u BIF_INVAL_OK=%u BIF_MEM_REQ=%08x EVENT_STAT=%08x IRQ_REG_OK=%u IRQ_RET=%d IRQ_SPURIOUS=%d\n",
 		s->mmio_read, pd10_sgx_gate_name(s->gate), s->valid_id, s->core_id, s->core_rev,
 		s->clkgatectl, s->clkgatectl2, s->clkgatestatus, s->soft_reset,
 		s->bif_ctrl, s->bif_int_stat, s->irq,
@@ -101,7 +121,11 @@ static ssize_t sgx_info_show(struct device *dev, struct device_attribute *attr, 
 		s->larb3_70_restored, s->larb3_74_restored,
 		s->gdc_08_after, s->gdc_50_after, s->gdc_5c_after,
 		s->post_rst_valid, s->post_rst_id, s->post_rst_rev, s->post_rst_soft_reset,
-		s->post_rst_bif_ctrl, s->post_rst_bif_int, s->post_rst_idle_ok, s->post_rst_idle);
+		s->post_rst_bif_ctrl, s->post_rst_bif_int, s->post_rst_idle_ok, s->post_rst_idle,
+		s->stage3a_ran, s->s3_pd_ok, s->s3_dir_base_written, s->s3_dir_base_read,
+		s->s3_bif_ctrl, s->s3_bif_int, s->s3_bif_fault, s->s3_fault_zero,
+		s->s3_inval_ok, s->s3_mem_req, s->s3_event_stat,
+		s->s3_irq_reg_ok, s->s3_irq_ret, atomic_read(&s->irq_spurious));
 }
 static DEVICE_ATTR_RO(sgx_info);
 
@@ -283,6 +307,69 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 			s->post_rst_bif_int = readl(sgx + SGX531_BIF_INT_STAT);
 			s->post_rst_valid = pd10_sgx_id_valid(s->post_rst_id, s->post_rst_rev);
 
+			/* Stage-3a: BIF MMU page-directory + SGXResetInvalDC + idle IRQ check. */
+			if (s->post_rst_valid &&
+			    dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32)) == 0) {
+				dma_addr_t pd_dma = 0;
+				void *pd_cpu = dma_alloc_coherent(dev, 4096, &pd_dma, GFP_KERNEL);
+
+				if (pd_cpu && pd10_sgx_bif_dir_aligned((unsigned long long)pd_dma)) {
+					memset(pd_cpu, 0, 4096);
+					/* Stock SGXReset (pvrsrvkm.ko 0x17dd8..0x17e88) */
+					writel(PD10_SGX_SOFT_RESET_ALL, sgx + SGX531_SOFT_RESET);
+					udelay(100);
+					writel(0U, sgx + SGX531_BIF_CTRL);
+					writel(0U, sgx + SGX531_BIF_DIR_BASE0);
+					writel((u32)pd_dma, sgx + SGX531_BIF_DIR_BASE0);
+					udelay(20);
+					writel(0U, sgx + SGX531_SOFT_RESET);
+					udelay(20);
+
+					/* Stock SGXResetInvalDC (pvrsrvkm.ko 0x17d50..0x17da8) */
+					writel(PD10_SGX_BIF_CTRL_INVALDC, sgx + SGX531_BIF_CTRL);
+					writel(0U, sgx + SGX531_BIF_CTRL);
+					udelay(20);
+					for (poll = 0; poll < 100; poll++) {
+						s->s3_mem_req = readl(sgx + SGX531_BIF_MEM_REQ);
+						if ((s->s3_mem_req & PD10_SGX_BIF_MEM_REQ_MASK) == 0U) {
+							s->s3_inval_ok = true;
+							break;
+						}
+						udelay(10);
+					}
+
+					s->s3_dir_base_written = (u32)pd_dma;
+					s->s3_dir_base_read = readl(sgx + SGX531_BIF_DIR_BASE0);
+					s->s3_pd_ok = (s->s3_dir_base_read == s->s3_dir_base_written);
+					s->s3_bif_ctrl = readl(sgx + SGX531_BIF_CTRL);
+					s->s3_bif_int = readl(sgx + SGX531_BIF_INT_STAT);
+					s->s3_bif_fault = readl(sgx + SGX531_BIF_FAULT);
+					s->s3_fault_zero = pd10_sgx_bif_fault_clean(s->s3_bif_int);
+					s->s3_event_stat = readl(sgx + SGX531_EVENT_STATUS);
+
+					/* Verify IRQ 31 (SPI 88, LEVEL_LOW) stays silent while idle. */
+					if (s->irq > 0) {
+						s->s3_irq_ret = request_irq(s->irq, pd10_sgx_probe_isr,
+									    0, "pd10-sgx-probe", s);
+						if (s->s3_irq_ret == 0) {
+							s->s3_irq_reg_ok = true;
+							usleep_range(2000, 3000);
+							free_irq(s->irq, s);
+						}
+					}
+
+					/* Cleanly clear BIF page directory before freeing DMA page. */
+					writel(PD10_SGX_SOFT_RESET_ALL, sgx + SGX531_SOFT_RESET);
+					udelay(50);
+					writel(0U, sgx + SGX531_BIF_DIR_BASE0);
+					writel(0U, sgx + SGX531_SOFT_RESET);
+					udelay(20);
+					s->stage3a_ran = true;
+				}
+				if (pd_cpu)
+					dma_free_coherent(dev, 4096, pd_cpu, pd_dma);
+			}
+
 			/* Stock DisableSGXClocks idle check + GDC flush (0x13fbc..0x13fec). */
 			for (poll = 0; poll < 100; poll++) {
 				s->post_rst_idle = readl(mm2 + MMSYS2_MFG_IDLE);
@@ -326,7 +413,7 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 	clk_bulk_disable_unprepare(ARRAY_SIZE(clks), clks);
 
 	dev_info(dev,
-		 "SGX531 probe: read=%u gate=%s valid=%u ID=%08x REV=%08x CLK=%08x/%08x STA=%08x RST=%08x BIF=%08x/%08x IRQ=%d MM2=%08x->%08x->%08x CK504=%08x->%08x->%08x AP706C=%04x->%04x IDLE518=%08x LARB3=%08x/%08x/%08x GDC=%08x/%08x/%08x S2B=%u RST_OK=%u RST_BIF=%08x/%08x RST_IDLE=%u\n",
+		 "SGX531 probe: read=%u gate=%s valid=%u ID=%08x REV=%08x CLK=%08x/%08x STA=%08x RST=%08x BIF=%08x/%08x IRQ=%d MM2=%08x->%08x->%08x CK504=%08x->%08x->%08x AP706C=%04x->%04x IDLE518=%08x LARB3=%08x/%08x/%08x GDC=%08x/%08x/%08x S2B=%u RST_OK=%u RST_BIF=%08x/%08x RST_IDLE=%u S3A=%u PD=%u INV=%u FLT0=%u IRQ_OK=%u SPUR=%d\n",
 		 s->mmio_read, pd10_sgx_gate_name(s->gate), s->valid_id,
 		 s->core_id, s->core_rev,
 		 s->clkgatectl, s->clkgatectl2, s->clkgatestatus, s->soft_reset,
@@ -337,7 +424,9 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 		 s->larb3_70, s->larb3_74, s->larb3_mmu_en,
 		 s->gdc_08, s->gdc_50, s->gdc_5c,
 		 s->stage2b_ran, s->post_rst_valid,
-		 s->post_rst_bif_ctrl, s->post_rst_bif_int, s->post_rst_idle_ok);
+		 s->post_rst_bif_ctrl, s->post_rst_bif_int, s->post_rst_idle_ok,
+		 s->stage3a_ran, s->s3_pd_ok, s->s3_inval_ok, s->s3_fault_zero,
+		 s->s3_irq_reg_ok, atomic_read(&s->irq_spurious));
 
 	platform_set_drvdata(pdev, s);
 	ret = devm_device_add_group(dev, &pd10_sgx_group);

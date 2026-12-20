@@ -65,4 +65,20 @@ static inline int pd10_sgx_stage2b_ready(
 	       gdc_present && pd10_sgx_larb3_m4u_bypass(larb3_mmu_en) &&
 	       (mmsys2_518 & 0x1U) != 0U;
 }
+
+#define PD10_SGX_BIF_CTRL_INVALDC  0x00000008U
+#define PD10_SGX_BIF_FAULT_MASK    0x00003fffU
+#define PD10_SGX_BIF_MEM_REQ_MASK  0x000000ffU
+
+/* BIF Page Directory base must be nonzero, 32-bit, and 4 KiB aligned. */
+static inline int pd10_sgx_bif_dir_aligned(unsigned long long addr)
+{
+	return addr != 0ULL && addr <= 0xfffff000ULL && (addr & 0xfffULL) == 0ULL;
+}
+
+/* Bits [13:0] of EUR_CR_BIF_INT_STAT indicate BIF page/bus faults (0 = clean). */
+static inline int pd10_sgx_bif_fault_clean(unsigned int bif_int_stat)
+{
+	return (bif_int_stat & PD10_SGX_BIF_FAULT_MASK) == 0U;
+}
 #endif

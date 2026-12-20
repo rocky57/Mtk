@@ -57,6 +57,17 @@ int main(void) {
     assert(!pd10_sgx_stage2b_ready(PD10_SGX_MMIO_OK, 1, 1, 0, 0x0U, 0x1U));
     assert(!pd10_sgx_stage2b_ready(PD10_SGX_MMIO_OK, 1, 1, 1, 0x1U, 0x1U));
     assert(!pd10_sgx_stage2b_ready(PD10_SGX_MMIO_OK, 1, 1, 1, 0x0U, 0x0U));
+
+    /* Stage-3a guards: 4 KiB 32-bit BIF page-directory alignment and fault mask. */
+    assert(!pd10_sgx_bif_dir_aligned(0ULL));
+    assert(!pd10_sgx_bif_dir_aligned(0x1001ULL));
+    assert(!pd10_sgx_bif_dir_aligned(0x100000000ULL));
+    assert(pd10_sgx_bif_dir_aligned(0x12345000ULL));
+    assert(pd10_sgx_bif_dir_aligned(0xfffff000ULL));
+    assert(pd10_sgx_bif_fault_clean(0x0U));
+    assert(pd10_sgx_bif_fault_clean(0x00008000U));
+    assert(!pd10_sgx_bif_fault_clean(0x00000001U));
+    assert(!pd10_sgx_bif_fault_clean(0x00003fffU));
     return 0;
 }
 """)
@@ -97,5 +108,10 @@ int main(void) {
     assert 'writel(0' not in probe_src.split('LARB3_MMU_EN')[0].splitlines()[-1]
     assert 'LARB3_MMU_EN' not in '\n'.join(l for l in probe_src.splitlines() if 'writel(' in l), \
         'Stage-2b must never modify shared SMI_LARB3+0x200 (M4U)'
+    assert 'pd10_sgx_bif_dir_aligned(' in probe_src
+    assert 'pd10_sgx_bif_fault_clean(' in probe_src
+    assert 'disable_irq_nosync(irq)' in probe_src
+    assert 'free_irq(s->irq, s)' in probe_src
+    assert 'dma_free_coherent(dev, 4096, pd_cpu, pd_dma)' in probe_src
 
 print('PASS: SGX531 MMIO clock/bridge gate policy and unified.dts opt-in preprocessing')
