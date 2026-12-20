@@ -60,12 +60,14 @@ def parse_cpio(data):
                 if k in entries: check(stat.S_ISDIR(entries[k][0]),'non-directory ancestor: '+k)
     return entries
 
-def expected_tree(data, system_id):
+def expected_tree(data, system_id, allow_slim_sgx=False):
     entries=parse_cpio(data)
     for n in ('dev','proc','sys','run','tmp','mnt','etc','bin','lib','sbin'):
         if n not in entries: entries[n]=(stat.S_IFDIR|(0o1777 if n=='tmp' else 0o755),b'',None)
         check(stat.S_ISDIR(entries[n][0]),'required mount directory is not a directory: '+n)
-    for n in ('init','bin/busybox','bin/nano-home','bin/pd10-media','bin/wpa_supplicant','lib/pd10/wlan_mt6620.ko'):
+    required=('init','bin/busybox','bin/nano-home','bin/wpa_supplicant','lib/pd10/wlan_mt6620.ko')
+    required+=('bin/pd10-sgx-test','lib/pd10/drm.ko') if allow_slim_sgx else ('bin/pd10-media',)
+    for n in required:
         check(n in entries and stat.S_ISREG(entries[n][0]),'missing full system file: '+n)
     check('etc/pd10-system-id' not in entries,'unexpected existing system marker')
     entries['etc/pd10-system-id']=(stat.S_IFREG|0o444,(system_id+'\n').encode(),None)

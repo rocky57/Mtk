@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import os, subprocess, tempfile
+import os, subprocess, sys, tempfile
 from pathlib import Path
 
 P = Path(__file__).resolve().parent
@@ -151,6 +151,54 @@ int main(void) {
     sgx_test_bin = tmp / 'pd10-sgx-test'
     subprocess.run(
         [cc, '-std=c99', '-Os', '-Wall', '-Wextra', '-Werror', str(PAYLOAD / 'gpu/pd10-sgx-test.c'), '-o', str(sgx_test_bin)],
+        check=True,
+    )
+
+    # Verify cache/preflight.py --archive accepts slim SGX Recovery CPIO (without
+    # bin/pd10-media, with bin/pd10-sgx-test + lib/pd10/drm.ko) ONLY when
+    # PD10_SGX_RECOVERY_SLIM=1, while default eMMC still strictly requires bin/pd10-media.
+    def _newc(entries):
+        out = bytearray()
+        for idx, (name, body) in enumerate(entries, start=1):
+            nb = name.encode('ascii') + b'\0'
+            hdr = (
+                f'070701{idx:08x}{0o100755:08x}{0:08x}{0:08x}{1:08x}{0:08x}'
+                f'{len(body):08x}{0:08x}{0:08x}{0:08x}{0:08x}{len(nb):08x}{0:08x}'
+            ).encode('ascii')
+            out.extend(hdr + nb)
+            out.extend(b'\0' * ((-len(out)) & 3))
+            out.extend(body)
+            out.extend(b'\0' * ((-len(out)) & 3))
+        trailer = b'TRAILER!!!\0'
+        thdr = (
+            f'070701{0:08x}{0:08x}{0:08x}{0:08x}{1:08x}{0:08x}'
+            f'{0:08x}{0:08x}{0:08x}{0:08x}{0:08x}{len(trailer):08x}{0:08x}'
+        ).encode('ascii')
+        out.extend(thdr + trailer)
+        out.extend(b'\0' * ((-len(out)) & 3))
+        return bytes(out)
+
+    slim_cpio = tmp / 'slim-sgx.cpio'
+    slim_cpio.write_bytes(_newc([
+        ('init', b'#!/bin/sh\n'),
+        ('bin/busybox', b'bb'),
+        ('bin/nano-home', b'nh'),
+        ('bin/wpa_supplicant', b'wpa'),
+        ('lib/pd10/wlan_mt6620.ko', b'wlan'),
+        ('bin/pd10-sgx-test', b'sgxtest'),
+        ('lib/pd10/drm.ko', b'drmko'),
+    ]))
+    preflight = PAYLOAD / 'cache/preflight.py'
+    env_default = {k: v for k, v in os.environ.items() if k != 'PD10_SGX_RECOVERY_SLIM'}
+    env_slim = dict(env_default, PD10_SGX_RECOVERY_SLIM='1')
+    assert subprocess.run(
+        [sys.executable, str(preflight), '--archive', str(slim_cpio)],
+        env=env_default,
+        capture_output=True,
+    ).returncode != 0, 'Default preflight unexpectedly accepted CPIO without bin/pd10-media'
+    subprocess.run(
+        [sys.executable, str(preflight), '--archive', str(slim_cpio)],
+        env=env_slim,
         check=True,
     )
 

@@ -6,7 +6,7 @@ p=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('system',p/'emmc/make-system.py')
 m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 if len(sys.argv)==3 and sys.argv[1]=='--archive':
-    archive=Path(sys.argv[2]);data=archive.read_bytes();entries=m.expected_tree(data,hashlib.sha256(data).hexdigest())
+    archive=Path(sys.argv[2]);data=archive.read_bytes();entries=m.expected_tree(data,hashlib.sha256(data).hexdigest(),allow_slim_sgx=(os.environ.get('PD10_SGX_RECOVERY_SLIM')=='1'))
     with tempfile.TemporaryDirectory(prefix='.pd10-tree-',dir=archive.parent) as tmp:
         root=Path(tmp)/'root';root.mkdir();m.materialize(entries,root);m.verify_tree(entries,root)
     print('PASS: full rootfs CPIO is packable before zImage build');sys.exit(0)
