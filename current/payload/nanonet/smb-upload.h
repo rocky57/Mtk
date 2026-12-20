@@ -25,7 +25,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define SMB_DEFAULT_SHARE "\\\\pliki.local\\Dane\\PD10\\Logs"
+#define SMB_DEFAULT_SHARE "\\\\pliki\\Dane\\PD10\\Logs"
 #define SMB_MAX_LARGE_LOG 262144U
 #define SMB_MAX_SMALL_LOG 65536U
 #define SMB_CHUNK_BYTES   8192U
@@ -445,10 +445,14 @@ static int smb_mdns_resolve(const char *host, const char *bind_ip, char out_ip[1
   close(fd); return 0;
  }
  int found = 0;
- for (int i = 0; i < 8 && !found; i++) {
+ for (int i = 0; i < 10 && !found; i++) {
   if (i == 2) {
    /* Second query asks for standard multicast reply (QM) for strict responders. */
    q[pos - 2] = 0x00;
+   (void)sendto(fd, q, pos, 0, (struct sockaddr *)&dst, sizeof dst);
+  } else if (i == 5) {
+   /* Third query retries unicast-response (QU) in case Wi-Fi dropped earlier packets. */
+   q[pos - 2] = 0x80;
    (void)sendto(fd, q, pos, 0, (struct sockaddr *)&dst, sizeof dst);
   }
   struct pollfd pf[2];
@@ -468,23 +472,81 @@ static int smb_mdns_resolve(const char *host, const char *bind_ip, char out_ip[1
  return found;
 }
 
-static int smb_tcp_connect(const char *host, const char *port, const char *bind_ip,
+static int smb_mdns_cache_load(const char *run_dir, const char *host, char out_ip[16]) {
+ if (!run_dir || !*run_dir || !host || !*host) return 0;
+ char p[PATH_MAX], line[160] = "", chost[128] = "", cip[32] = "";
+ if (snprintf(p, sizeof p, "%s/smb-mdns-cache.txt", run_dir) >= (int)sizeof p) return 0;
+ int fd = open(p, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+ if (fd < 0) return 0;
+ struct stat st;
+ ssize_t n = (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size < (off_t)sizeof line)
+  ? read(fd, line, sizeof line - 1) : -1;
+ close(fd);
+ if (n <= 0) return 0;
+ line[n] = 0;
+ struct in_addr ia;
+ if (sscanf(line, "%127s %31s", chost, cip) == 2 && !strcasecmp(chost, host) &&
+     strlen(cip) < 16 && inet_pton(AF_INET, cip, &ia) == 1) {
+  memcpy(out_ip, cip, strlen(cip) + 1);
+  return 1;
+ }
+ return 0;
+}
+
+static void smb_mdns_cache_save(const char *run_dir, const char *host, const char *ip) {
+ if (!run_dir || !*run_dir || !host || !*host || !ip || !*ip) return;
+ char p[PATH_MAX], tmp[PATH_MAX], body[160];
+ int bn = snprintf(body, sizeof body, "%.120s %.15s\n", host, ip);
+ if (bn <= 0 || (size_t)bn >= sizeof body) return;
+ if (snprintf(p, sizeof p, "%s/smb-mdns-cache.txt", run_dir) >= (int)sizeof p ||
+     snprintf(tmp, sizeof tmp, "%s/.smb-mdns-cache.XXXXXX", run_dir) >= (int)sizeof tmp) return;
+ int fd = mkstemp(tmp);
+ if (fd < 0) return;
+ int ok = fchmod(fd, 0600) == 0 && write(fd, body, (size_t)bn) == bn;
+ if (close(fd)) ok = 0;
+ if (!ok || rename(tmp, p)) (void)unlink(tmp);
+}
+
+static void smb_mdns_cache_clear(const char *run_dir) {
+ if (!run_dir || !*run_dir) return;
+ char p[PATH_MAX];
+ if (snprintf(p, sizeof p, "%s/smb-mdns-cache.txt", run_dir) < (int)sizeof p) (void)unlink(p);
+}
+
+static int smb_tcp_connect(const char *run_dir, const char *host, const char *port, const char *bind_ip,
  int *dns_failed, char resolved_out[16]) {
  char resolved[16] = "";
  const char *target_host = host;
  struct in_addr ia;
+ int is_ip = inet_pton(AF_INET, host, &ia) == 1;
+ int used_cache = 0;
  if (dns_failed) *dns_failed = 0;
  if (resolved_out) resolved_out[0] = 0;
- if (inet_pton(AF_INET, host, &ia) != 1 && smb_ends_local(host)) {
+ if (!is_ip && smb_ends_local(host)) {
   if (smb_mdns_resolve(host, bind_ip, resolved)) {
    target_host = resolved;
+   if (resolved_out) memcpy(resolved_out, resolved, 16);
+  } else if (smb_mdns_cache_load(run_dir, host, resolved)) {
+   target_host = resolved; used_cache = 1;
    if (resolved_out) memcpy(resolved_out, resolved, 16);
   }
  }
  struct addrinfo h = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM}, *r = NULL;
  if (getaddrinfo(target_host, port, &h, &r)) {
-  if (dns_failed) *dns_failed = 1;
-  return -1;
+  /* For bare LAN names (e.g. "pliki"), fall back to "<host>.local" mDNS and cache. */
+  if (!is_ip && !strchr(host, '.')) {
+   char local_name[136];
+   if (snprintf(local_name, sizeof local_name, "%.120s.local", host) < (int)sizeof local_name &&
+       (smb_mdns_resolve(local_name, bind_ip, resolved) ||
+        (used_cache = smb_mdns_cache_load(run_dir, host, resolved)))) {
+    target_host = resolved;
+    if (resolved_out) memcpy(resolved_out, resolved, 16);
+   }
+  }
+  if (target_host == host || getaddrinfo(target_host, port, &h, &r)) {
+   if (dns_failed) *dns_failed = 1;
+   return -1;
+  }
  }
  int fd = -1;
  for (struct addrinfo *a = r; a; a = a->ai_next) {
@@ -509,15 +571,26 @@ static int smb_tcp_connect(const char *host, const char *port, const char *bind_
    struct timeval tv = {.tv_sec = 12, .tv_usec = 0};
    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+   if (!is_ip && resolved_out && resolved_out[0]) smb_mdns_cache_save(run_dir, host, resolved_out);
    break;
   }
   close(fd); fd = -1;
  }
  freeaddrinfo(r);
+ if (fd < 0 && used_cache) smb_mdns_cache_clear(run_dir);
  return fd;
 }
 
-/* ---- Minimal SMB2 client session ---- */
+/* ---- Minimal SMB2 client session (MS-SMB2 2.2.1.2 command codes) ---- */
+#define SMB2_CMD_NEGOTIATE       0x0000U
+#define SMB2_CMD_SESSION_SETUP   0x0001U
+#define SMB2_CMD_LOGOFF          0x0002U
+#define SMB2_CMD_TREE_CONNECT    0x0003U
+#define SMB2_CMD_TREE_DISCONNECT 0x0004U
+#define SMB2_CMD_CREATE          0x0005U
+#define SMB2_CMD_CLOSE           0x0006U
+#define SMB2_CMD_WRITE           0x0009U
+
 struct smb2_conn {
  int fd;
  uint64_t msg_id;
@@ -525,6 +598,9 @@ struct smb2_conn {
  uint32_t tree_id;
  uint32_t max_write;
  uint32_t last_status;
+ uint16_t dialect;
+ uint16_t sec_mode;
+ uint16_t sess_flags;
  int last_errno;
  const char *last_op;
  size_t last_off;
@@ -564,7 +640,7 @@ static int smb2_rpc(struct smb2_conn *c, uint16_t cmd, const unsigned char *body
  wire[3] = (unsigned char)(total & 0xff);
  wire[4] = 0xfe; wire[5] = 'S'; wire[6] = 'M'; wire[7] = 'B';
  smb_put16(wire + 8, 64);
- smb_put16(wire + 10, cmd == 0x0000 ? 0 : 1); /* CreditCharge */
+ smb_put16(wire + 10, (cmd == SMB2_CMD_NEGOTIATE || c->dialect == 0x0202U) ? 0 : 1); /* CreditCharge */
  smb_put16(wire + 16, cmd);
  smb_put16(wire + 18, 16); /* CreditRequest */
  smb_put64(wire + 28, c->msg_id++);
@@ -657,7 +733,9 @@ static int smb2_negotiate(struct smb2_conn *c) {
  smb_put16(body + 38, 0x0210);
  smb_put16(body + 40, 0x0300);
  size_t rlen = 0; uint32_t st = 1;
- if (smb2_rpc(c, 0x0000, body, sizeof body, resp, sizeof resp, &rlen, &st) || st != 0 || rlen < 128) return -1;
+ if (smb2_rpc(c, SMB2_CMD_NEGOTIATE, body, sizeof body, resp, sizeof resp, &rlen, &st) || st != 0 || rlen < 128) return -1;
+ c->sec_mode = smb_get16(resp + 64 + 2);
+ c->dialect = smb_get16(resp + 64 + 4);
  uint32_t mw = smb_get32(resp + 64 + 36);
  c->max_write = (mw >= 4096 && mw < SMB_CHUNK_BYTES) ? mw : SMB_CHUNK_BYTES;
  return 0;
@@ -680,7 +758,7 @@ static int smb2_session_setup(struct smb2_conn *c, const char *user, const char 
  smb_put16(body + 14, (uint16_t)slen);
  memcpy(body + 24, sec, slen);
  size_t rlen = 0; uint32_t st = 1;
- if (smb2_rpc(c, 0x0001, body, 24 + slen, resp, sizeof resp, &rlen, &st)) return -1;
+ if (smb2_rpc(c, SMB2_CMD_SESSION_SETUP, body, 24 + slen, resp, sizeof resp, &rlen, &st)) return -1;
  c->session_id = smb_get64(resp + 40);
  if (st == 0) return 0;
  if (st != 0xC0000016U || rlen < 72) return -1;
@@ -794,7 +872,8 @@ static int smb2_session_setup(struct smb2_conn *c, const char *user, const char 
  smb_put16(body + 14, (uint16_t)slen);
  memcpy(body + 24, sec, slen);
  smb_zero(sec, sizeof sec);
- if (smb2_rpc(c, 0x0001, body, 24 + slen, resp, sizeof resp, &rlen, &st)) return -1;
+ if (smb2_rpc(c, SMB2_CMD_SESSION_SETUP, body, 24 + slen, resp, sizeof resp, &rlen, &st)) return -1;
+ if (st == 0 && rlen >= 68) c->sess_flags = smb_get16(resp + 64 + 2);
  return st == 0 ? 0 : -1;
 }
 
@@ -810,7 +889,7 @@ static int smb2_tree_connect(struct smb2_conn *c, const char *host, const char *
  smb_put16(body + 6, (uint16_t)ulen);
  memcpy(body + 8, u16, ulen);
  size_t rlen = 0; uint32_t st = 1;
- if (smb2_rpc(c, 0x0003, body, 8 + ulen, resp, sizeof resp, &rlen, &st) || st != 0) return -1;
+ if (smb2_rpc(c, SMB2_CMD_TREE_CONNECT, body, 8 + ulen, resp, sizeof resp, &rlen, &st) || st != 0) return -1;
  c->tree_id = smb_get32(resp + 36);
  return 0;
 }
@@ -821,7 +900,7 @@ static int smb2_close(struct smb2_conn *c, const unsigned char fid[16]) {
  smb_put16(body + 0, 24);
  memcpy(body + 8, fid, 16);
  size_t rlen = 0; uint32_t st = 1;
- return smb2_rpc(c, 0x0006, body, sizeof body, resp, sizeof resp, &rlen, &st) || st != 0 ? -1 : 0;
+ return smb2_rpc(c, SMB2_CMD_CLOSE, body, sizeof body, resp, sizeof resp, &rlen, &st) || st != 0 ? -1 : 0;
 }
 
 static int smb2_create(struct smb2_conn *c, const char *relpath, int is_dir, unsigned char fid[16]) {
@@ -841,7 +920,7 @@ static int smb2_create(struct smb2_conn *c, const char *relpath, int is_dir, uns
  size_t blen = 56 + (ulen ? ulen : 1);
  if (!ulen) body[56] = 0;
  size_t rlen = 0; uint32_t st = 1;
- if (smb2_rpc(c, 0x0005, body, blen, resp, sizeof resp, &rlen, &st)) return -1;
+ if (smb2_rpc(c, SMB2_CMD_CREATE, body, blen, resp, sizeof resp, &rlen, &st)) return -1;
  if (st != 0 || rlen < 64 + 80) return -1;
  memcpy(fid, resp + 64 + 64, 16);
  return 0;
@@ -898,7 +977,7 @@ static int smb2_put_file(struct smb2_conn *c, const char *remote_path, const uns
   memcpy(pdu + 16, fid, 16);
   memcpy(pdu + 48, data + off, chunk);
   size_t rlen = 0; uint32_t st = 1;
-  if (smb2_rpc(c, 0x0008, pdu, 48 + chunk, resp, sizeof resp, &rlen, &st) || st != 0 || rlen < 72) {
+  if (smb2_rpc(c, SMB2_CMD_WRITE, pdu, 48 + chunk, resp, sizeof resp, &rlen, &st) || st != 0 || rlen < 72) {
    save_st = c->last_status;
    save_err = c->last_errno;
    save_op = (c->last_op && !strcmp(c->last_op, "ntstatus")) ? "write" : c->last_op;
@@ -930,8 +1009,8 @@ static void smb2_disconnect(struct smb2_conn *c) {
  unsigned char body[4], resp[256];
  memset(body, 0, sizeof body);
  smb_put16(body + 0, 4);
- if (c->tree_id) (void)smb2_rpc(c, 0x0004, body, sizeof body, resp, sizeof resp, NULL, NULL);
- if (c->session_id) (void)smb2_rpc(c, 0x0002, body, sizeof body, resp, sizeof resp, NULL, NULL);
+ if (c->tree_id) (void)smb2_rpc(c, SMB2_CMD_TREE_DISCONNECT, body, sizeof body, resp, sizeof resp, NULL, NULL);
+ if (c->session_id) (void)smb2_rpc(c, SMB2_CMD_LOGOFF, body, sizeof body, resp, sizeof resp, NULL, NULL);
  if (c->fd >= 0) { close(c->fd); c->fd = -1; }
 }
 
@@ -1000,8 +1079,9 @@ static int smb_upload_logs(const char *run_dir, const char *bind_ip,
 
  struct smb2_conn c = {.fd = -1, .max_write = SMB_CHUNK_BYTES, .last_status = 0};
  int dns_failed = 0;
+ int has_user = (user && *user) ? 1 : 0;
  char resolved_ip[16] = "";
- c.fd = smb_tcp_connect(t.host, t.port, bind_ip, &dns_failed, resolved_ip);
+ c.fd = smb_tcp_connect(run_dir, t.host, t.port, bind_ip, &dns_failed, resolved_ip);
  if (c.fd < 0) {
   if (dns_failed)
    snprintf(status_out, status_cap, "SMB LOGS RETRY: mDNS/DNS lookup failed (%.120s)\n", t.host);
@@ -1018,14 +1098,18 @@ static int smb_upload_logs(const char *run_dir, const char *bind_ip,
  }
  if (smb2_session_setup(&c, user, pass)) {
   uint32_t err = c.last_status;
+  uint16_t dial = c.dialect, sec = c.sec_mode;
   smb2_disconnect(&c);
-  snprintf(status_out, status_cap, "SMB LOGS ERROR: SMB auth failed (%.100s st=%08x)\n", t.host, err);
+  snprintf(status_out, status_cap, "SMB LOGS ERROR: SMB auth failed (%.80s st=%08x dial=%04x sec=%02x user=%d)\n",
+   t.host, err, (unsigned)dial, (unsigned)(sec & 0xffU), has_user);
   return -1;
  }
  if (smb2_tree_connect(&c, t.host, t.share)) {
   uint32_t err = c.last_status;
+  uint16_t dial = c.dialect, sec = c.sec_mode, sf = c.sess_flags;
   smb2_disconnect(&c);
-  snprintf(status_out, status_cap, "SMB LOGS ERROR: share unavailable (%.80s\\%.63s st=%08x)\n", t.host, t.share, err);
+  snprintf(status_out, status_cap, "SMB LOGS ERROR: share unavailable (%.60s\\%.50s st=%08x dial=%04x sec=%02x sf=%04x user=%d)\n",
+   t.host, t.share, err, (unsigned)dial, (unsigned)(sec & 0xffU), (unsigned)sf, has_user);
   return -1;
  }
  if (smb2_mkdir_p(&c, remote_dir)) {

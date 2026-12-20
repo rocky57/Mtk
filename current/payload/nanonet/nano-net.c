@@ -560,7 +560,7 @@ static void panel_view(int fd,int code,const char*notice,const struct config*vie
  show_file(f,run_dir,"smb-log-status.txt",256);
  fputs("</pre>",f);
  input_num(f,"Automatyczna wysyłka po połączeniu Wi-Fi (0/1)","smb_enabled",view->smb_enabled,0,1);
- input(f,"Udział SMB (UNC, np. \\\\pliki.local\\Dane\\PD10\\Logs)","smb_share",view->smb_share,255);
+ input(f,"Udział SMB (UNC, np. \\\\pliki\\Dane\\PD10\\Logs)","smb_share",view->smb_share,255);
  input(f,"Użytkownik SMB (opcjonalnie; puste = Gość)","smb_user",view->smb_user,64);
  int smb_has_secret=smb_pass_has();
  fputs("<label>",f);escape_html(f,smb_has_secret?"Hasło SMB (zapisane; puste = zachowaj)":"Hasło SMB (opcjonalne)");

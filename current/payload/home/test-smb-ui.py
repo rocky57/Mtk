@@ -95,8 +95,8 @@ int main(int argc,char **argv){
  assert(smb_log_screen && !smb_ui_loaded);
  smb_log_touch(450,335);
  assert(!smb_ui_edit && strstr(smb_ui_status,"Czekam na usługę nano-net"));
- fixture("smb-settings.txt","PD10SMB 2 7 1 0\n\\\\pliki.local\\Dane\\PD10\\Logs\n\n");
- fixture("smb-log-status.txt","SMB LOGS OK: 5 files -> \\\\pliki.local\\Dane\\PD10\\Logs\\boot-deadbeef\n");
+ fixture("smb-settings.txt","PD10SMB 2 7 1 0\n\\\\pliki\\Dane\\PD10\\Logs\n\n");
+ fixture("smb-log-status.txt","SMB LOGS OK: 5 files -> \\\\pliki\\Dane\\PD10\\Logs\\boot-deadbeef\n");
  assert(smb_ui_poll());
  assert(smb_ui_loaded && strstr(smb_ui_status,"gotowe"));
  smb_log_close();
@@ -215,7 +215,7 @@ int main(int argc,char **argv){
  smb_log_touch(500,540); /* SAVE */
  assert(smb_ui_pending==1);
  assert(music_read("smb-settings-action",req,sizeof req,&st));
- assert(strstr(req," SAVE 8 0 2\n\\\\pliki.local\\Dane\\PD10\\Logs\na\n\n"));
+ assert(strstr(req," SAVE 8 0 2\n\\\\pliki\\Dane\\PD10\\Logs\na\n\n"));
  smb_ui_deadline=music_now()-1;
  assert(smb_ui_poll());
  assert(!smb_ui_pending && smb_ui_dirty && strstr(smb_ui_status,"Brak odpowiedzi"));

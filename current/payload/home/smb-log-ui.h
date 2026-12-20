@@ -5,7 +5,7 @@
 #ifndef NANO_SMB_LOG_UI_H
 #define NANO_SMB_LOG_UI_H
 
-#define SMB_UI_DEFAULT_SHARE "\\\\pliki.local\\Dane\\PD10\\Logs"
+#define SMB_UI_DEFAULT_SHARE "\\\\pliki\\Dane\\PD10\\Logs"
 
 static int smb_log_screen,smb_ui_loaded,smb_ui_dirty,smb_ui_pending,smb_ui_pending_upload;
 static int smb_ui_edit,smb_field,smb_keys,smb_reveal;
@@ -227,7 +227,7 @@ static void smb_log_render(void){
   rect(0,0,W,72,dark);text(32,18,"Edycja udziału SMB",2,white);
   wifi_button(850,14,142,46,"WRÓĆ",0,2);
   rect(32,82,960,44,smb_field==0?active_field:field);
-  char share_line[128];snprintf(share_line,sizeof share_line,"Udział: %.82s",smb_edit_share[0]?smb_tail_view(smb_edit_share,82):"(wpisz np. \\\\pliki.local\\Dane\\PD10\\Logs)");
+  char share_line[128];snprintf(share_line,sizeof share_line,"Udział: %.82s",smb_edit_share[0]?smb_tail_view(smb_edit_share,82):"(wpisz np. \\\\pliki\\Dane\\PD10\\Logs)");
   text_clip(44,95,share_line,1,smb_edit_share[0]?white:muted,34,82,988,126);
   rect(32,136,468,44,smb_field==1?active_field:field);
   char user_line[96];snprintf(user_line,sizeof user_line,"Użytkownik: %.32s",smb_edit_user[0]?smb_tail_view(smb_edit_user,32):"(Gość)");
@@ -263,7 +263,7 @@ static void smb_log_render(void){
  wifi_button(32,314,304,54,smb_ui_enabled?"AUTO-WYSYŁKA: WŁ.":"AUTO-WYSYŁKA: WYŁ.",smb_ui_enabled,1);
  wifi_button(356,314,304,54,"EDYTUJ UDZIAŁ / HASŁO",0,1);
  wifi_button(680,314,312,54,"WYŚLIJ LOGI TERAZ",!smb_ui_pending&&smb_ui_share[0],1);
- wifi_button(32,384,466,52,"DOMYŚLNY: pliki.local\\Dane\\PD10\\Logs",0,1);
+ wifi_button(32,384,466,52,"DOMYŚLNY: pliki\\Dane\\PD10\\Logs",0,1);
  wifi_button(518,384,228,52,"USUŃ HASŁO SMB",smb_pass_mode==2,1);
  wifi_button(766,384,226,52,"ODŚWIEŻ STAN",0,1);
  text_wrap_clip(32,456,smb_ui_status,1,smb_ui_dirty?warn:muted,94,2,32,450,992,504);

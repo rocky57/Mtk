@@ -63,11 +63,14 @@ static int test_crypto_and_unc(void) {
  /* UNC parser tests */
  struct smb_target t;
  assert(smb_parse_unc(SMB_DEFAULT_SHARE, &t));
- assert(!strcmp(t.host, "pliki.local"));
+ assert(!strcmp(t.host, "pliki"));
  assert(!strcmp(t.port, "445"));
  assert(!strcmp(t.share, "Dane"));
  assert(!strcmp(t.subpath, "PD10\\Logs"));
- assert(!strcmp(t.canonical, "\\\\pliki.local\\Dane\\PD10\\Logs"));
+ assert(!strcmp(t.canonical, "\\\\pliki\\Dane\\PD10\\Logs"));
+
+ assert(smb_parse_unc("\\\\pliki.local\\Dane\\PD10\\Logs", &t));
+ assert(!strcmp(t.host, "pliki.local"));
 
  assert(smb_parse_unc("//127.0.0.1:4445/Logs/PD10/Sub/", &t));
  assert(!strcmp(t.host, "127.0.0.1"));
@@ -100,6 +103,16 @@ static int test_crypto_and_unc(void) {
 int main(int argc, char **argv) {
  if (argc == 2 && !strcmp(argv[1], "--unit")) {
   return test_crypto_and_unc();
+ }
+ if (argc == 3 && !strcmp(argv[1], "--cache-test")) {
+  char ip[16] = "";
+  assert(!smb_mdns_cache_load(argv[2], "pliki", ip));
+  smb_mdns_cache_save(argv[2], "pliki", "192.168.1.50");
+  assert(smb_mdns_cache_load(argv[2], "pliki", ip) && !strcmp(ip, "192.168.1.50"));
+  assert(!smb_mdns_cache_load(argv[2], "other", ip));
+  smb_mdns_cache_clear(argv[2]);
+  assert(!smb_mdns_cache_load(argv[2], "pliki", ip));
+  return 0;
  }
  if (argc == 3 && !strcmp(argv[1], "--sig")) {
   int count = 0;
@@ -187,12 +200,15 @@ class MockSMB2Server:
     """Minimal real TCP SMB2 server supporting Guest and verified NTLMv2 auth."""
 
     def __init__(self, expected_share: str, expected_user: str = '', expected_pass: str = '',
-                 expected_domain: str = '', fail_write_status: int = 0):
+                 expected_domain: str = '', fail_write_status: int = 0,
+                 session_flags: int = 0, fail_tree_status: int = 0):
         self.expected_share = expected_share
         self.expected_user = expected_user
         self.expected_pass = expected_pass
         self.expected_domain = expected_domain
         self.fail_write_status = fail_write_status
+        self.session_flags = session_flags
+        self.fail_tree_status = fail_tree_status
         self.challenge = b'\x11\x22\x33\x44\x55\x66\x77\x88'
         self.dirs = set()
         self.files = {}
@@ -323,7 +339,7 @@ class MockSMB2Server:
                         ok = verify_ntlmv2(ntlm, self.challenge, self.expected_user, self.expected_pass, self.expected_domain)
                     if ok:
                         stage = 2
-                        resp = struct.pack('<HHHH', 9, 0, 0, 0)
+                        resp = struct.pack('<HHHH', 9, self.session_flags, 0, 0)
                         self._send_smb2(conn, cmd, msg_id, 0, session_id, 0, resp)
                     else:
                         resp = struct.pack('<HHHH', 9, 0, 0, 0)
@@ -333,6 +349,9 @@ class MockSMB2Server:
                     self._send_smb2(conn, cmd, msg_id, 0xC000006D, session_id, 0, struct.pack('<HHHH', 9, 0, 0, 0))
                     return
             elif cmd == 0x0003:  # TREE_CONNECT
+                if self.fail_tree_status:
+                    self._send_smb2(conn, cmd, msg_id, self.fail_tree_status, session_id, 0, struct.pack('<HHI', 9, 0, 0))
+                    return
                 poff = struct.unpack_from('<H', body, 4)[0]
                 plen = struct.unpack_from('<H', body, 6)[0]
                 share_path = pdu[poff:poff + plen].decode('utf-16le')
@@ -361,7 +380,10 @@ class MockSMB2Server:
                 struct.pack_into('<H', resp, 0, 89)
                 resp[64:80] = fid
                 self._send_smb2(conn, cmd, msg_id, 0, session_id, tree_id, bytes(resp))
-            elif cmd == 0x0008:  # WRITE
+            elif cmd == 0x0008:  # READ (never valid for upload; real servers deny on write-only handle)
+                self.errors.append('Client sent SMB2 READ (0x0008) instead of SMB2 WRITE (0x0009)')
+                self._send_smb2(conn, cmd, msg_id, 0xC0000022, session_id, tree_id, struct.pack('<HHI', 9, 0, 0))
+            elif cmd == 0x0009:  # WRITE (MS-SMB2 2.2.21 / 2.2.22)
                 if self.fail_write_status:
                     self._send_smb2(conn, cmd, msg_id, self.fail_write_status, session_id, tree_id, struct.pack('<HHI', 9, 0, 0))
                     continue
@@ -376,7 +398,7 @@ class MockSMB2Server:
                 if len(buf) < offset + len(chunk):
                     buf.extend(b'\x00' * (offset + len(chunk) - len(buf)))
                 buf[offset:offset + len(chunk)] = chunk
-                resp = struct.pack('<HHIHH', 17, 0, len(chunk), 0, 0)
+                resp = struct.pack('<HHIIHH', 17, 0, len(chunk), 0, 0, 0)
                 self._send_smb2(conn, cmd, msg_id, 0, session_id, tree_id, resp)
             elif cmd == 0x0006:  # CLOSE
                 fid = body[8:24]
@@ -402,8 +424,9 @@ def main():
         subprocess.run([*cc, '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
                         '-I', str(P), str(src), '-o', str(exe)], check=True, timeout=60)
 
-        # 1. Crypto RFC vectors + UNC parser
+        # 1. Crypto RFC vectors + UNC parser + mDNS cache
         subprocess.run([str(exe), '--unit'], check=True, timeout=10)
+        subprocess.run([str(exe), '--cache-test', str(root)], check=True, timeout=10)
 
         # 2. Prepare synthetic /run/pd10 with whitelisted logs, large log (>64 KiB),
         #    secrets that MUST be excluded, and a symlink that MUST be ignored.
@@ -509,6 +532,15 @@ def main():
             out = res.stdout.strip()
             assert 'RC=-1 COUNT=0 STATUS=SMB LOGS RETRY: write ' in out, out
             assert 'op=write st=c0000022' in out, out
+
+        # 10. TREE_CONNECT 0xC0000022 reports dialect/sec_mode/session_flags/user without leaking secrets
+        with MockSMB2Server('Dane', session_flags=0x0001, fail_tree_status=0xC0000022) as srv:
+            unc = f'\\\\127.0.0.1:{srv.port}\\Dane\\PD10\\Logs'
+            res = subprocess.run([str(exe), '--upload', str(run_dir), unc, '', ''],
+                                 check=True, capture_output=True, text=True, timeout=15)
+            out = res.stdout.strip()
+            assert 'SMB LOGS ERROR: share unavailable' in out, out
+            assert 'st=c0000022 dial=0210 sec=00 sf=0001 user=0' in out, out
 
     print('PASS: SMB2 uploader (MD4/MD5/HMAC-MD5, UNC, Guest, NTLMv2, chunking, secret/symlink filter)')
 
