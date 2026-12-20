@@ -3,6 +3,13 @@ import lzma,sys,os
 from pathlib import Path
 from prepare import names,replace,extra
 w=Path(sys.argv[1]);p=w/'patch-v31.2-unified';base=w/'patch-v30.11/ramdisk'
+stripped_dir=Path(os.environ['PD10_STRIPPED_KO_DIR']) if os.environ.get('PD10_STRIPPED_KO_DIR') else None
+slim_sgx=os.environ.get('PD10_SGX_RECOVERY_SLIM')=='1'
+def ko_bytes(src):
+ if stripped_dir:
+  cand=stripped_dir/src.name
+  if cand.is_file():return cand.read_bytes()
+ return src.read_bytes()
 def entries(data):
  pos=0
  while data[pos:pos+6] in (b'070701',b'070702'):
@@ -20,21 +27,26 @@ for f in ([Path(sys.argv[2])] if len(sys.argv)>2 else (w/'linux/usr').glob('init
   if n=='pd10-mt6620-hif' and os.environ.get('PD10_WLAN_NATIVE')=='1':
    assert 'lib/pd10/pd10-mt6620-hif.ko' not in a;continue
   src=(p/'module' if n in replace or n in extra else base)/(n+'.ko')
-  assert a.get('lib/pd10/'+n+'.ko')==src.read_bytes(),n
+  assert a.get('lib/pd10/'+n+'.ko')==ko_bytes(src),n
  if os.environ.get('PD10_AUDIO_NATIVE')=='1':
-  assert a['lib/pd10/pd10-audio-native.ko']==(p/'module/pd10-audio-native.ko').read_bytes()
+  assert a['lib/pd10/pd10-audio-native.ko']==ko_bytes(p/'module/pd10-audio-native.ko')
   assert a['usr/bin/pd10-audio-control']==(p/'pd10-audio-control').read_bytes()
  if os.environ.get('PD10_SGX_PROBE')=='1':
-  assert a['lib/pd10/drm.ko']==(w/'linux/drivers/gpu/drm/drm.ko').read_bytes()
+  assert a['lib/pd10/drm.ko']==ko_bytes(w/'linux/drivers/gpu/drm/drm.ko')
   q=w/'linux/drivers/gpu/drm/drm_panel_orientation_quirks.ko'
-  if q.is_file():assert a['lib/pd10/drm_panel_orientation_quirks.ko']==q.read_bytes()
+  if q.is_file():assert a['lib/pd10/drm_panel_orientation_quirks.ko']==ko_bytes(q)
+  assert a['bin/pd10-sgx-test']==(p/'pd10-sgx-test').read_bytes()
  else:
-  assert 'lib/pd10/drm.ko' not in a
+  assert 'lib/pd10/drm.ko' not in a and 'bin/pd10-sgx-test' not in a
  if os.environ.get('PD10_WLAN_NATIVE')=='1':
   assert a['bin/pd10-wmt']==(p/'pd10-wmt').read_bytes()
-  assert a['lib/pd10/wlan_mt6620.ko']==(p/'native/wlan_mt6620.ko').read_bytes()
-  for fw in ('WIFI_RAM_CODE','WIFI_RAM_CODE_E6','WMT.cfg','mt6620_patch_e3_hdr.bin','mt6620_patch_e6_hdr.bin'):
+  assert a['lib/pd10/wlan_mt6620.ko']==ko_bytes(p/'native/wlan_mt6620.ko')
+  fw_list=('WIFI_RAM_CODE','WMT.cfg','mt6620_patch_e3_hdr.bin') if slim_sgx else ('WIFI_RAM_CODE','WIFI_RAM_CODE_E6','WMT.cfg','mt6620_patch_e3_hdr.bin','mt6620_patch_e6_hdr.bin')
+  for fw in fw_list:
    assert a['lib/firmware/'+fw]==(p/'stock-firmware'/fw).read_bytes()
+  if slim_sgx:
+   for fw in ('WIFI_RAM_CODE_E6','mt6620_patch_e6_hdr.bin'):
+    assert 'lib/firmware/'+fw not in a
   for fw in ('regulatory.db','regulatory.db.p7s'):
    assert a['lib/firmware/'+fw]==(Path('/opt/pd10-wlan-armhf')/fw).read_bytes()
   nv=p/'native/pd10-wifi-nvram.bin'
@@ -43,7 +55,8 @@ for f in ([Path(sys.argv[2])] if len(sys.argv)>2 else (w/'linux/usr').glob('init
  assert a['init']==(p/'init').read_bytes() and a['bin/nano-home']==(p/'nano-home').read_bytes()
  assert a['bin/pd10-usb-storage.sh']==(p/'usb-storage.sh').read_bytes()
  assert a['bin/pd10-media-worker.sh']==(p/'media-worker.sh').read_bytes()
- assert a['bin/pd10-media']==(p/'pd10-media').read_bytes()
+ if slim_sgx:assert 'bin/pd10-media' not in a
+ else:assert a['bin/pd10-media']==(p/'pd10-media').read_bytes()
  assert a['bin/nano-net']==(p/'nano-net').read_bytes()
  assert a['etc/ssl/certs/ca-certificates.crt']==Path('/etc/ssl/certs/ca-certificates.crt').read_bytes()
  assert a['bin/pd10-driver-status.sh']==(p/'gpu/pd10-driver-status.sh').read_bytes()

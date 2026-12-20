@@ -12,9 +12,20 @@
 #include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/slab.h>
+#include <linux/version.h>
 #include "pd10-sgx-policy.h"
+#if IS_ENABLED(CONFIG_DRM)
+#include <drm/drm_drv.h>
+#include <drm/drm_file.h>
+#include <drm/drm_gem.h>
+#include <drm/drm_ioctl.h>
+#include <drm/drm_mm.h>
+#include "pd10-sgx-uapi.h"
+#endif
 
 #define SGX531_CLKGATECTL    0x0000
 #define SGX531_CLKGATECTL2   0x0004
@@ -27,12 +38,18 @@
 #define SGX531_EVENT_STATUS  0x012C
 #define SGX531_EVT_ENABLE    0x0130
 #define SGX531_EVT_CLEAR     0x0134
+#define SGX531_USE_CODE_BASE0 0x0A0C
 #define SGX531_PDS_PC_BASE   0x0B2C /* RO debug EUR_CR_PDS_PC_BASE (stock pvrsrvkm.ko) */
 #define SGX531_BIF_CTRL      0x0C00
 #define SGX531_BIF_INT_STAT  0x0C04
 #define SGX531_BIF_FAULT     0x0C08
 #define SGX531_BIF_DIR_BASE0 0x0C84
 #define SGX531_BIF_MEM_REQ   0x0CA8
+#define SGX531_BIF_BANK0     0x0D00
+
+#define PD10_SGX_VA_START    0x00400000ULL
+#define PD10_SGX_VA_SIZE     0x0ec00000ULL /* 0x00400000..0x0effffff inside 28-bit BIF */
+#define PD10_SGX_BO_MAX_SIZE (4U * 1024U * 1024U)
 
 #define MMSYS2_MFG_CTL       0x0000 /* 0xc20c0400 */
 #define MMSYS2_MFG_CK_SEL    0x0104 /* 0xc20c0504 */
@@ -64,16 +81,329 @@ struct pd10_sgx_probe {
 	u32 core_id, core_rev, soft_reset, bif_ctrl, bif_int_stat;
 	u32 post_rst_id, post_rst_rev, post_rst_soft_reset, post_rst_bif_ctrl, post_rst_bif_int, post_rst_idle;
 	u32 s3_dir_base_written, s3_dir_base_read, s3_bif_ctrl, s3_bif_int, s3_bif_fault, s3_mem_req, s3_event_stat;
-	u32 s3b_evt_stat2, s3b_evt_en_read, s3b_pds_pc_base;
-	int irq, s3_irq_ret;
+	u32 s3b_evt_stat2, s3b_evt_en_read, s3b_pds_pc_base, s3b_bif_bank0, s3b_use_base0;
+	int irq, s3_irq_ret, drm_minor;
 	atomic_t irq_spurious;
 	enum pd10_sgx_mmio_gate gate;
 	bool mmsys2_present, mmsys2_enabled, mmsys2_504_enabled, apmixed_present;
 	bool larb3_present, larb3_m4u_bypass, gdc_present;
 	bool mmio_read, valid_id, stage2b_ran, post_rst_valid, post_rst_idle_ok;
 	bool stage3a_ran, s3_pd_ok, s3_inval_ok, s3_fault_zero, s3_irq_reg_ok;
-	bool stage3b_ran, s3b_bif_2lvl_ok, s3b_evt_en_ok, s3b_pds_pc_idle;
+	bool stage3b_ran, s3b_bif_2lvl_ok, s3b_evt_en_ok, s3b_pds_pc_idle, drm_registered;
+#if IS_ENABLED(CONFIG_DRM)
+	struct device *dev;
+	struct drm_device *drm;
+	struct mutex mmu_lock;
+	struct drm_mm mm;
+	bool mm_ready;
+	u32 *mmu_pd_cpu;
+	dma_addr_t mmu_pd_dma;
+	u32 *mmu_pt_cpu[64];
+	dma_addr_t mmu_pt_dma[64];
+	u16 mmu_pt_refs[64];
+	u32 mmu_alloc_pages;
+#endif
 };
+
+#if IS_ENABLED(CONFIG_DRM)
+struct pd10_sgx_bo {
+	struct drm_gem_object base;
+	struct drm_mm_node node;
+	void *cpu_addr;
+	dma_addr_t dma_addr;
+	size_t size;
+	bool mapped;
+};
+
+static int pd10_sgx_mmu_map_bo(struct pd10_sgx_probe *s, struct pd10_sgx_bo *bo)
+{
+	u32 pages = (u32)(bo->size >> 12);
+	u32 i;
+	int ret = 0;
+
+	mutex_lock(&s->mmu_lock);
+	ret = drm_mm_insert_node_generic(&s->mm, &bo->node, bo->size, 4096U, 0,
+					 DRM_MM_INSERT_BEST);
+	if (ret) {
+		mutex_unlock(&s->mmu_lock);
+		return ret;
+	}
+
+	for (i = 0; i < pages; i++) {
+		u32 va = (u32)bo->node.start + (i << 12);
+		u32 pd_i = pd10_sgx_bif_pd_index(va);
+		u32 pt_i = pd10_sgx_bif_pt_index(va);
+		dma_addr_t pa = bo->dma_addr + ((dma_addr_t)i << 12);
+		u32 pte = pd10_sgx_bif_entry((unsigned long long)pa);
+
+		if (!pte) {
+			ret = -EFAULT;
+			break;
+		}
+		if (!s->mmu_pt_cpu[pd_i]) {
+			dma_addr_t pt_dma = 0;
+			u32 *pt_cpu = dma_alloc_coherent(s->dev, 4096U, &pt_dma, GFP_KERNEL);
+			u32 pde;
+
+			if (!pt_cpu || !pd10_sgx_bif_dir_aligned((unsigned long long)pt_dma)) {
+				if (pt_cpu)
+					dma_free_coherent(s->dev, 4096U, pt_cpu, pt_dma);
+				ret = -ENOMEM;
+				break;
+			}
+			memset(pt_cpu, 0, 4096U);
+			pde = pd10_sgx_bif_entry((unsigned long long)pt_dma);
+			s->mmu_pt_cpu[pd_i] = pt_cpu;
+			s->mmu_pt_dma[pd_i] = pt_dma;
+			s->mmu_pd_cpu[pd_i] = pde;
+		}
+		s->mmu_pt_cpu[pd_i][pt_i] = pte;
+		s->mmu_pt_refs[pd_i]++;
+	}
+
+	if (ret) {
+		while (i > 0) {
+			u32 va, pd_i, pt_i;
+
+			i--;
+			va = (u32)bo->node.start + (i << 12);
+			pd_i = pd10_sgx_bif_pd_index(va);
+			pt_i = pd10_sgx_bif_pt_index(va);
+			if (s->mmu_pt_cpu[pd_i]) {
+				s->mmu_pt_cpu[pd_i][pt_i] = 0U;
+				if (s->mmu_pt_refs[pd_i] > 0)
+					s->mmu_pt_refs[pd_i]--;
+				if (s->mmu_pt_refs[pd_i] == 0) {
+					s->mmu_pd_cpu[pd_i] = 0U;
+					dma_free_coherent(s->dev, 4096U,
+							  s->mmu_pt_cpu[pd_i],
+							  s->mmu_pt_dma[pd_i]);
+					s->mmu_pt_cpu[pd_i] = NULL;
+					s->mmu_pt_dma[pd_i] = 0;
+				}
+			}
+		}
+		drm_mm_remove_node(&bo->node);
+		mutex_unlock(&s->mmu_lock);
+		return ret;
+	}
+
+	wmb();
+	bo->mapped = true;
+	s->mmu_alloc_pages += pages;
+	mutex_unlock(&s->mmu_lock);
+	return 0;
+}
+
+static void pd10_sgx_mmu_unmap_bo(struct pd10_sgx_probe *s, struct pd10_sgx_bo *bo)
+{
+	u32 pages = (u32)(bo->size >> 12);
+	u32 i;
+
+	if (!bo->mapped)
+		return;
+	mutex_lock(&s->mmu_lock);
+	for (i = 0; i < pages; i++) {
+		u32 va = (u32)bo->node.start + (i << 12);
+		u32 pd_i = pd10_sgx_bif_pd_index(va);
+		u32 pt_i = pd10_sgx_bif_pt_index(va);
+
+		if (s->mmu_pt_cpu[pd_i]) {
+			s->mmu_pt_cpu[pd_i][pt_i] = 0U;
+			if (s->mmu_pt_refs[pd_i] > 0)
+				s->mmu_pt_refs[pd_i]--;
+			if (s->mmu_pt_refs[pd_i] == 0) {
+				s->mmu_pd_cpu[pd_i] = 0U;
+				dma_free_coherent(s->dev, 4096U,
+						  s->mmu_pt_cpu[pd_i],
+						  s->mmu_pt_dma[pd_i]);
+				s->mmu_pt_cpu[pd_i] = NULL;
+				s->mmu_pt_dma[pd_i] = 0;
+			}
+		}
+	}
+	wmb();
+	drm_mm_remove_node(&bo->node);
+	if (s->mmu_alloc_pages >= pages)
+		s->mmu_alloc_pages -= pages;
+	else
+		s->mmu_alloc_pages = 0U;
+	bo->mapped = false;
+	mutex_unlock(&s->mmu_lock);
+}
+
+static void pd10_sgx_bo_free(struct drm_gem_object *obj)
+{
+	struct pd10_sgx_bo *bo = container_of(obj, struct pd10_sgx_bo, base);
+	struct pd10_sgx_probe *s = obj->dev->dev_private;
+
+	pd10_sgx_mmu_unmap_bo(s, bo);
+	if (bo->cpu_addr)
+		dma_free_coherent(s->dev, bo->size, bo->cpu_addr, bo->dma_addr);
+	drm_gem_object_release(obj);
+	kfree(bo);
+}
+
+static const struct drm_gem_object_funcs pd10_sgx_gem_funcs = {
+	.free = pd10_sgx_bo_free,
+};
+
+static int pd10_sgx_ioctl_get_param(struct drm_device *drm, void *data,
+				    struct drm_file *file)
+{
+	struct pd10_sgx_probe *s = drm->dev_private;
+	struct drm_pd10_sgx_param *p = data;
+
+	memset(p, 0, sizeof(*p));
+	p->core_id = s->core_id;
+	p->core_rev = s->core_rev;
+	p->bif_va_bits = 28U;
+	p->irq = (s->irq > 0) ? (u32)s->irq : 0U;
+	p->stage3b_ok = (s->stage3b_ran && s->s3b_bif_2lvl_ok && s->s3b_evt_en_ok) ? 1U : 0U;
+	p->bif_pd_dma = (u32)s->mmu_pd_dma;
+	p->bif_bank0 = s->s3b_bif_bank0;
+	p->use_code_base0 = s->s3b_use_base0;
+	mutex_lock(&s->mmu_lock);
+	p->mm_alloc_pages = s->mmu_alloc_pages;
+	mutex_unlock(&s->mmu_lock);
+	return 0;
+}
+
+static int pd10_sgx_ioctl_bo_create(struct drm_device *drm, void *data,
+				    struct drm_file *file)
+{
+	struct pd10_sgx_probe *s = drm->dev_private;
+	struct drm_pd10_sgx_bo_create *args = data;
+	struct pd10_sgx_bo *bo;
+	size_t size;
+	int ret;
+
+	if (args->flags != 0U || args->size == 0U || args->size > PD10_SGX_BO_MAX_SIZE)
+		return -EINVAL;
+	size = ALIGN(args->size, 4096U);
+	if (size == 0U || size > PD10_SGX_BO_MAX_SIZE)
+		return -EINVAL;
+
+	bo = kzalloc(sizeof(*bo), GFP_KERNEL);
+	if (!bo)
+		return -ENOMEM;
+
+	bo->size = size;
+	bo->base.funcs = &pd10_sgx_gem_funcs;
+	drm_gem_private_object_init(drm, &bo->base, size);
+
+	bo->cpu_addr = dma_alloc_coherent(s->dev, size, &bo->dma_addr, GFP_KERNEL);
+	if (!bo->cpu_addr || !pd10_sgx_bif_dir_aligned((unsigned long long)bo->dma_addr) ||
+	    ((unsigned long long)bo->dma_addr + size - 1ULL) > 0xffffffffULL) {
+		drm_gem_object_put(&bo->base);
+		return -ENOMEM;
+	}
+	memset(bo->cpu_addr, 0, size);
+
+	ret = pd10_sgx_mmu_map_bo(s, bo);
+	if (ret) {
+		drm_gem_object_put(&bo->base);
+		return ret;
+	}
+
+	ret = drm_gem_handle_create(file, &bo->base, &args->handle);
+	if (ret) {
+		drm_gem_object_put(&bo->base);
+		return ret;
+	}
+
+	args->gpu_va = (u32)bo->node.start;
+	args->dma_addr = (u32)bo->dma_addr;
+	args->actual_size = (u32)size;
+	drm_gem_object_put(&bo->base);
+	return 0;
+}
+
+static const struct drm_ioctl_desc pd10_sgx_ioctls[] = {
+	DRM_IOCTL_DEF_DRV(PD10_SGX_GET_PARAM, pd10_sgx_ioctl_get_param, DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_CREATE, pd10_sgx_ioctl_bo_create, DRM_RENDER_ALLOW),
+};
+
+DEFINE_DRM_GEM_FOPS(pd10_sgx_drm_fops);
+
+static const struct drm_driver pd10_sgx_drm_driver = {
+	.driver_features = DRIVER_GEM | DRIVER_RENDER,
+	.ioctls = pd10_sgx_ioctls,
+	.num_ioctls = ARRAY_SIZE(pd10_sgx_ioctls),
+	.fops = &pd10_sgx_drm_fops,
+	.name = "pd10-sgx",
+	.desc = "MT6575 PowerVR SGX531 DRM render node",
+	.date = "20261220",
+	.major = 0,
+	.minor = 1,
+	.patchlevel = 0,
+};
+
+static void pd10_sgx_drm_teardown(struct pd10_sgx_probe *s)
+{
+	int i;
+
+	if (s->drm_registered && s->drm) {
+		drm_dev_unregister(s->drm);
+		s->drm_registered = false;
+	}
+	if (s->drm) {
+		drm_dev_put(s->drm);
+		s->drm = NULL;
+	}
+	if (s->mm_ready) {
+		drm_mm_takedown(&s->mm);
+		s->mm_ready = false;
+	}
+	for (i = 0; i < 64; i++) {
+		if (s->mmu_pt_cpu[i]) {
+			dma_free_coherent(s->dev, 4096U, s->mmu_pt_cpu[i], s->mmu_pt_dma[i]);
+			s->mmu_pt_cpu[i] = NULL;
+			s->mmu_pt_dma[i] = 0;
+		}
+	}
+	if (s->mmu_pd_cpu) {
+		dma_free_coherent(s->dev, 4096U, s->mmu_pd_cpu, s->mmu_pd_dma);
+		s->mmu_pd_cpu = NULL;
+		s->mmu_pd_dma = 0;
+	}
+}
+
+static int pd10_sgx_drm_setup(struct pd10_sgx_probe *s, struct device *dev)
+{
+	struct drm_device *drm;
+	int ret;
+
+	s->dev = dev;
+	mutex_init(&s->mmu_lock);
+	s->mmu_pd_cpu = dma_alloc_coherent(dev, 4096U, &s->mmu_pd_dma, GFP_KERNEL);
+	if (!s->mmu_pd_cpu || !pd10_sgx_bif_dir_aligned((unsigned long long)s->mmu_pd_dma)) {
+		pd10_sgx_drm_teardown(s);
+		return -ENOMEM;
+	}
+	memset(s->mmu_pd_cpu, 0, 4096U);
+	drm_mm_init(&s->mm, PD10_SGX_VA_START, PD10_SGX_VA_SIZE);
+	s->mm_ready = true;
+
+	drm = drm_dev_alloc(&pd10_sgx_drm_driver, dev);
+	if (IS_ERR(drm)) {
+		ret = PTR_ERR(drm);
+		pd10_sgx_drm_teardown(s);
+		return ret;
+	}
+	drm->dev_private = s;
+	s->drm = drm;
+
+	ret = drm_dev_register(drm, 0);
+	if (ret) {
+		pd10_sgx_drm_teardown(s);
+		return ret;
+	}
+	s->drm_registered = true;
+	s->drm_minor = drm->render ? drm->render->index : -1;
+	return 0;
+}
+#endif
 
 static irqreturn_t pd10_sgx_probe_isr(int irq, void *data)
 {
@@ -114,7 +444,8 @@ static ssize_t sgx_info_show(struct device *dev, struct device_attribute *attr, 
 		"STAGE2B_RAN=%u LARB3_AFTER=%08x/%08x LARB3_RESTORED=%08x/%08x GDC_AFTER=%08x/%08x/%08x\n"
 		"POST_RST_VALID=%u POST_RST_ID=%08x POST_RST_REV=%08x POST_RST_SOFT=%08x POST_RST_BIF=%08x/%08x POST_RST_IDLE=%u/%08x\n"
 		"STAGE3A_RAN=%u BIF_PD_OK=%u BIF_DIR=%08x/%08x BIF_CTRL=%08x BIF_INT=%08x BIF_FAULT=%08x BIF_FAULT_ZERO=%u BIF_INVAL_OK=%u BIF_MEM_REQ=%08x EVENT_STAT=%08x IRQ_REG_OK=%u IRQ_RET=%d IRQ_SPURIOUS=%d\n"
-		"STAGE3B_RAN=%u BIF_2LVL_OK=%u EVT_STAT2=%08x EVT_EN=%08x EVT_EN_OK=%u PDS_PC=%08x PDS_PC_IDLE=%u\n",
+		"STAGE3B_RAN=%u BIF_2LVL_OK=%u EVT_STAT2=%08x EVT_EN=%08x EVT_EN_OK=%u PDS_PC=%08x PDS_PC_IDLE=%u BIF_BANK0=%08x USE_BASE0=%08x\n"
+		"STAGE4B_DRM=%u DRM_MINOR=%d\n",
 		s->mmio_read, pd10_sgx_gate_name(s->gate), s->valid_id, s->core_id, s->core_rev,
 		s->clkgatectl, s->clkgatectl2, s->clkgatestatus, s->soft_reset,
 		s->bif_ctrl, s->bif_int_stat, s->irq,
@@ -136,7 +467,8 @@ static ssize_t sgx_info_show(struct device *dev, struct device_attribute *attr, 
 		s->s3_irq_reg_ok, s->s3_irq_ret, atomic_read(&s->irq_spurious),
 		s->stage3b_ran, s->s3b_bif_2lvl_ok, s->s3b_evt_stat2,
 		s->s3b_evt_en_read, s->s3b_evt_en_ok,
-		s->s3b_pds_pc_base, s->s3b_pds_pc_idle);
+		s->s3b_pds_pc_base, s->s3b_pds_pc_idle, s->s3b_bif_bank0, s->s3b_use_base0,
+		s->drm_registered, s->drm_minor);
 }
 static DEVICE_ATTR_RO(sgx_info);
 
@@ -417,6 +749,8 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 							s->s3b_evt_en_ok = (s->s3b_evt_en_read == PD10_SGX_EVT_SW_EVENT);
 							s->s3b_pds_pc_base = readl(sgx + SGX531_PDS_PC_BASE);
 							s->s3b_pds_pc_idle = (s->s3b_pds_pc_base == 0U);
+							s->s3b_bif_bank0 = readl(sgx + SGX531_BIF_BANK0);
+							s->s3b_use_base0 = readl(sgx + SGX531_USE_CODE_BASE0);
 							usleep_range(1000, 1500);
 							writel(0U, sgx + SGX531_EVT_ENABLE);
 							s->stage3b_ran = true;
@@ -486,8 +820,17 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 
 	clk_bulk_disable_unprepare(ARRAY_SIZE(clks), clks);
 
+	s->drm_minor = -1;
+#if IS_ENABLED(CONFIG_DRM)
+	if (s->stage3b_ran && s->s3b_bif_2lvl_ok) {
+		ret = pd10_sgx_drm_setup(s, dev);
+		if (ret)
+			dev_warn(dev, "SGX531 DRM render node setup failed: %d\n", ret);
+	}
+#endif
+
 	dev_info(dev,
-		 "SGX531 probe: read=%u gate=%s valid=%u ID=%08x REV=%08x CLK=%08x/%08x STA=%08x RST=%08x BIF=%08x/%08x IRQ=%d MM2=%08x->%08x->%08x CK504=%08x->%08x->%08x AP706C=%04x->%04x IDLE518=%08x LARB3=%08x/%08x/%08x GDC=%08x/%08x/%08x S2B=%u RST_OK=%u RST_BIF=%08x/%08x RST_IDLE=%u S3A=%u PD=%u INV=%u FLT0=%u IRQ_OK=%u SPUR=%d S3B=%u L2=%u EV=%u PDS=%u\n",
+		 "SGX531 probe: read=%u gate=%s valid=%u ID=%08x REV=%08x CLK=%08x/%08x STA=%08x RST=%08x BIF=%08x/%08x IRQ=%d MM2=%08x->%08x->%08x CK504=%08x->%08x->%08x AP706C=%04x->%04x IDLE518=%08x LARB3=%08x/%08x/%08x GDC=%08x/%08x/%08x S2B=%u RST_OK=%u RST_BIF=%08x/%08x RST_IDLE=%u S3A=%u PD=%u INV=%u FLT0=%u IRQ_OK=%u SPUR=%d S3B=%u L2=%u EV=%u PDS=%u DRM=%u/%d\n",
 		 s->mmio_read, pd10_sgx_gate_name(s->gate), s->valid_id,
 		 s->core_id, s->core_rev,
 		 s->clkgatectl, s->clkgatectl2, s->clkgatestatus, s->soft_reset,
@@ -501,7 +844,8 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 		 s->post_rst_bif_ctrl, s->post_rst_bif_int, s->post_rst_idle_ok,
 		 s->stage3a_ran, s->s3_pd_ok, s->s3_inval_ok, s->s3_fault_zero,
 		 s->s3_irq_reg_ok, atomic_read(&s->irq_spurious),
-		 s->stage3b_ran, s->s3b_bif_2lvl_ok, s->s3b_evt_en_ok, s->s3b_pds_pc_idle);
+		 s->stage3b_ran, s->s3b_bif_2lvl_ok, s->s3b_evt_en_ok, s->s3b_pds_pc_idle,
+		 s->drm_registered, s->drm_minor);
 
 	platform_set_drvdata(pdev, s);
 	ret = devm_device_add_group(dev, &pd10_sgx_group);
@@ -511,6 +855,29 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 	return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+static void pd10_sgx_probe_remove(struct platform_device *pdev)
+{
+#if IS_ENABLED(CONFIG_DRM)
+	struct pd10_sgx_probe *s = platform_get_drvdata(pdev);
+
+	if (s)
+		pd10_sgx_drm_teardown(s);
+#endif
+}
+#else
+static int pd10_sgx_probe_remove(struct platform_device *pdev)
+{
+#if IS_ENABLED(CONFIG_DRM)
+	struct pd10_sgx_probe *s = platform_get_drvdata(pdev);
+
+	if (s)
+		pd10_sgx_drm_teardown(s);
+#endif
+	return 0;
+}
+#endif
+
 static const struct of_device_id pd10_sgx_probe_ids[] = {
 	{ .compatible = "yecon,pd10-sgx-probe" },
 	{ }
@@ -519,6 +886,7 @@ MODULE_DEVICE_TABLE(of, pd10_sgx_probe_ids);
 
 static struct platform_driver pd10_sgx_probe_drv = {
 	.probe = pd10_sgx_probe_fn,
+	.remove = pd10_sgx_probe_remove,
 	.driver = {
 		.name = "pd10-sgx-probe",
 		.of_match_table = pd10_sgx_probe_ids,

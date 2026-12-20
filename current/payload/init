@@ -594,6 +594,9 @@ unified_worker() {
    else
     printf 'SGX_PROBE_SYSFS=ABSENT\n'
    fi
+   if [ -x /bin/pd10-sgx-test ]; then
+    $BB timeout -s KILL 5 /bin/pd10-sgx-test || :
+   fi
    [ ! -r "$LOG/unified-load.txt" ] || $BB tail -n 20 "$LOG/unified-load.txt"
    $BB dmesg | $BB grep -E 'SGX531|c2060000|MM2' | $BB tail -n 30
   } > "$LOG/sgx-probe.tmp" 2>&1 && $BB mv -f "$LOG/sgx-probe.tmp" "$LOG/sgx-probe.txt" || $BB rm -f "$LOG/sgx-probe.tmp"

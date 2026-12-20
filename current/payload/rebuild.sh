@@ -52,6 +52,8 @@ dtsflags=(); [[ "$usb_speed" != high ]] || dtsflags+=(-DPD10_USB_HIGH_SPEED=1)
 [[ ${PD10_WDT_ENABLE:-0} == 0 ]] || dtsflags+=(-DPD10_WDT_ENABLE=1)
 if [[ ${PD10_WMT_BT_TEST:-0} == 1 && ${PD10_WMT_UART:-0} != 1 ]]; then echo 'BT HCI test requires WMT UART' >&2; exit 2; fi
 export PD10_SGX_PROBE=${PD10_SGX_PROBE:-0}
+export PD10_SGX_RECOVERY_SLIM=0
+if [[ "$image_mode" == recovery && "$PD10_SGX_PROBE" == 1 ]]; then export PD10_SGX_RECOVERY_SLIM=1; fi
 for opt in PD10_MSDC_DMA PD10_BMA_ACTIVE PD10_WMT_UART PD10_EMMC_WIDE PD10_WMT_BT_TEST PD10_EMMC_DMA PD10_BT_ENABLE PD10_SGX_PROBE; do
  value=${!opt:-0}; [[ "$value" == 0 || "$value" == 1 ]]
  [[ "$value" == 0 ]] || dtsflags+=("-D$opt=1")
@@ -123,7 +125,7 @@ if [[ ${PD10_WMT_UART:-0} == 1 ]]; then
  for opt in SERIAL_8250 SERIAL_8250_MT6577; do linux/scripts/config --file "$desired" --enable "$opt"; done
 fi
 if [[ ${PD10_SGX_PROBE:-0} == 1 ]]; then
- linux/scripts/config --file "$desired" --module DRM --disable DRM_FBDEV_EMULATION --disable DRM_KMS_HELPER --disable DRM_LEGACY --disable DRM_DEBUG_MM --disable DRM_LOAD_EDID_FIRMWARE
+ linux/scripts/config --file "$desired" --module DRM --disable DRM_FBDEV_EMULATION --disable DRM_KMS_HELPER --disable DRM_LEGACY --disable DRM_DEBUG_MM --disable DRM_LOAD_EDID_FIRMWARE --disable DRM_DP_AUX_CHARDEV --disable DRM_DP_CEC --disable DRM_DEBUG_FS
 fi
 # Linux 5.19 usr/Kconfig explicitly supports compressing the raw built-in
 # initramfs together with the kernel, avoiding nested XZ's 1 MiB dictionary.
@@ -196,6 +198,11 @@ if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then
  pd10_cached_binary "$p/pd10-audio-control" "$PD10_CACHE_KEY" "$p/native/pd10-audio-control.c" "$p/media/pd10-audio-diagnostics.h" -- arm-linux-gnueabihf-gcc -static -Os -s -std=c11 -Wall -Wextra -Werror "$p/native/pd10-audio-control.c" -o "$p/pd10-audio-control"
  arm-linux-gnueabihf-readelf -h "$p/pd10-audio-control" | grep -Eq 'Machine:.*ARM'
  if arm-linux-gnueabihf-readelf -l "$p/pd10-audio-control" | grep -q INTERP; then echo 'Audio control client not static' >&2; exit 1; fi
+fi
+if [[ ${PD10_SGX_PROBE:-0} == 1 ]]; then
+ pd10_cached_binary "$p/pd10-sgx-test" "$PD10_CACHE_KEY" "$p/gpu/pd10-sgx-test.c" "$p/module/pd10-sgx-uapi.h" -- arm-linux-gnueabihf-gcc -static -Os -s -std=c99 -Wall -Wextra -Werror "$p/gpu/pd10-sgx-test.c" -o "$p/pd10-sgx-test"
+ arm-linux-gnueabihf-readelf -h "$p/pd10-sgx-test" | grep -Eq 'Machine:.*ARM'
+ if arm-linux-gnueabihf-readelf -l "$p/pd10-sgx-test" | grep -q INTERP; then echo 'SGX test not static' >&2; exit 1; fi
 fi
 make -C linux -j"$jobs" M="$p/module" modules
 audio_build_report="$p/native/audio-arm-build.txt"
@@ -274,9 +281,28 @@ python3 "$p/verify-usb-dt.py" "$p/unified.compiled.dts" "$usb_speed"
 # Build the full runtime once, using precisely the previous manifest and
 # Linux's own newc generator. Keep it outside the boot image.
 test -x linux/usr/gen_init_cpio
-linux/usr/gen_init_cpio -t 0 "$p/unified-rootfs.list" > "$stage/system-rootfs.cpio"
+cpio_list="$p/unified-rootfs.list"
+stripped_ko_dir=''
+if [[ "${PD10_SGX_RECOVERY_SLIM:-0}" == 1 ]]; then
+ stripped_ko_dir="$stage/stripped-ko"
+ rm -rf "$stripped_ko_dir"; mkdir -p "$stripped_ko_dir"
+ cpio_list="$stage/recovery-rootfs.list"
+ : > "$cpio_list"
+ while IFS= read -r line; do
+  if [[ "$line" == file\ /lib/pd10/*.ko\ * ]]; then
+   read -r _ dst src mode uid gid <<< "$line"
+   base_ko=${src##*/}
+   cp "$src" "$stripped_ko_dir/$base_ko"
+   arm-linux-gnueabihf-strip --strip-unneeded "$stripped_ko_dir/$base_ko"
+   printf 'file %s %s %s %s %s\n' "$dst" "$stripped_ko_dir/$base_ko" "$mode" "$uid" "$gid" >> "$cpio_list"
+  else
+   printf '%s\n' "$line" >> "$cpio_list"
+  fi
+ done < "$p/unified-rootfs.list"
+fi
+linux/usr/gen_init_cpio -t 0 "$cpio_list" > "$stage/system-rootfs.cpio"
 python3 "$p/cache/normalize-cpio.py" "$stage/system-rootfs.cpio"
-python3 "$p/verify.py" /work "$stage/system-rootfs.cpio"
+PD10_STRIPPED_KO_DIR="$stripped_ko_dir" python3 "$p/verify.py" /work "$stage/system-rootfs.cpio"
 python3 "$p/cache/preflight.py" --archive "$stage/system-rootfs.cpio"
 if [[ "$image_mode" == recovery ]]; then
  # Embed the complete verified runtime and retain the original PID1, not the eMMC stage0.

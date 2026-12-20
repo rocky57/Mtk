@@ -134,9 +134,24 @@ int main(void) {
     rebuild_src = (PAYLOAD / 'rebuild.sh').read_text(encoding='utf-8')
     assert '--module DRM --disable DRM_FBDEV_EMULATION' in rebuild_src
     assert "grep -qx 'CONFIG_DRM=m' linux/.config" in rebuild_src
+    assert 'arm-linux-gnueabihf-strip --strip-unneeded' in rebuild_src
+    assert 'PD10_SGX_RECOVERY_SLIM=1' in rebuild_src
     init_src = (PAYLOAD / 'init').read_text(encoding='utf-8')
     assert 'lab_load drm' in init_src and 'DRM_MODULE=LOADED' in init_src
+    assert '/bin/pd10-sgx-test' in init_src
     prep_src = (PAYLOAD / 'prepare.py').read_text(encoding='utf-8')
     assert 'sgx_drm=False' in prep_src and 'drivers/gpu/drm/drm.ko' in prep_src
+    assert 'slim_sgx_recovery=False' in prep_src
+    assert 'DRM_IOCTL_DEF_DRV(PD10_SGX_GET_PARAM' in probe_src
+    assert 'DRM_IOCTL_DEF_DRV(PD10_SGX_BO_CREATE' in probe_src
+    assert 'DRM_RENDER_ALLOW' in probe_src
+    assert 'drm_mm_init(&s->mm' in probe_src
+
+    # Verify userspace DRM self-test compiles cleanly under strict C99.
+    sgx_test_bin = tmp / 'pd10-sgx-test'
+    subprocess.run(
+        [cc, '-std=c99', '-Os', '-Wall', '-Wextra', '-Werror', str(PAYLOAD / 'gpu/pd10-sgx-test.c'), '-o', str(sgx_test_bin)],
+        check=True,
+    )
 
 print('PASS: SGX531 MMIO clock/bridge gate policy and unified.dts opt-in preprocessing')

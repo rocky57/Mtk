@@ -10,7 +10,7 @@ old='/work/patch-v30.11'
 def require(v,msg):
  if not v:raise SystemExit(msg)
 def sha(f):return hashlib.sha256(f.read_bytes()).hexdigest()
-def prepare(w,network=False,native_audio=False,native_wlan=False,sgx_drm=False):
+def prepare(w,network=False,native_audio=False,native_wlan=False,sgx_drm=False,slim_sgx_recovery=False):
  for f in (p/'fixture').iterdir():
   path=w/('patch-v30.11' if f.name=='init' else 'linux/drivers/clk/mediatek' if f.name=='clk-mt6575-pd10.c' else 'linux/drivers/input/touchscreen' if f.name=='pd10-gt827.c' else 'linux/drivers/i2c/busses' if f.name=='i2c-mt6575-pd10.c' else 'linux/arch/arm/boot/dts')/f.name
   require(path.is_file() and sha(path)==sha(f),'Expected exact v30.11 source: '+str(path))
@@ -23,7 +23,8 @@ def prepare(w,network=False,native_audio=False,native_wlan=False,sgx_drm=False):
   if n in replace:edits[a]=f'file /lib/pd10/{n}.ko {target}/module/{n}.ko 0644 0 0'
  for a,b in edits.items():
   require(orig.count(a)==1,'Unexpected rootfs entry: '+a);orig=orig.replace(a,b)
- result=orig.rstrip('\n')+'\n'+f'file /bin/pd10-usb-storage.sh {target}/usb-storage.sh 0755 0 0\nfile /bin/pd10-media-worker.sh {target}/media-worker.sh 0755 0 0\nfile /bin/pd10-media {target}/pd10-media 0755 0 0\n'+''.join(f'file /lib/pd10/{n}.ko {target}/module/{n}.ko 0644 0 0\n' for n in extra)
+ media_entry='' if slim_sgx_recovery else f'file /bin/pd10-media {target}/pd10-media 0755 0 0\n'
+ result=orig.rstrip('\n')+'\n'+f'file /bin/pd10-usb-storage.sh {target}/usb-storage.sh 0755 0 0\nfile /bin/pd10-media-worker.sh {target}/media-worker.sh 0755 0 0\n'+media_entry+''.join(f'file /lib/pd10/{n}.ko {target}/module/{n}.ko 0644 0 0\n' for n in extra)
  for d in ('/etc','/etc/ssl','/etc/ssl/certs'):
   if not any(x.startswith('dir '+d+' ') for x in result.splitlines()):result+=f'dir {d} 0755 0 0\n'
  require(not any(len(x.split())>1 and x.split()[1] in ('/bin/nano-net','/etc/ssl/certs/ca-certificates.crt','/etc/pd10-runtime-version') for x in result.splitlines()),'Duplicate Nano runtime rootfs entry')
@@ -47,7 +48,8 @@ def prepare(w,network=False,native_audio=False,native_wlan=False,sgx_drm=False):
   # This is the original recovered firmware. A native vendor driver must
   # use request_firmware() and the ROM image appropriate for PD10 ECO2.
   if not any(x.startswith('dir /lib/firmware ') for x in result.splitlines()):result+='dir /lib/firmware 0755 0 0\n'
-  for fw in ('WIFI_RAM_CODE','WIFI_RAM_CODE_E6','WMT.cfg','mt6620_patch_e3_hdr.bin','mt6620_patch_e6_hdr.bin'):
+  fw_list=('WIFI_RAM_CODE','WMT.cfg','mt6620_patch_e3_hdr.bin') if slim_sgx_recovery else ('WIFI_RAM_CODE','WIFI_RAM_CODE_E6','WMT.cfg','mt6620_patch_e3_hdr.bin','mt6620_patch_e6_hdr.bin')
+  for fw in fw_list:
    result+=f'file /lib/firmware/{fw} {target}/stock-firmware/{fw} 0644 0 0\n'
   for fw in ('regulatory.db','regulatory.db.p7s'):
    result+=f'file /lib/firmware/{fw} /opt/pd10-wlan-armhf/{fw} 0644 0 0\n'
@@ -66,5 +68,8 @@ def prepare(w,network=False,native_audio=False,native_wlan=False,sgx_drm=False):
     dst='/lib/pd10/'+Path(rel).name
     require(not any(len(x.split())>1 and x.split()[1]==dst for x in result.splitlines()),'Duplicate DRM entry '+dst)
     result+=f'file {dst} /work/linux/{rel} 0644 0 0\n'
+  dst='/bin/pd10-sgx-test'
+  require(not any(len(x.split())>1 and x.split()[1]==dst for x in result.splitlines()),'Duplicate SGX test entry '+dst)
+  result+=f'file {dst} {target}/pd10-sgx-test 0755 0 0\n'
  return result
-if __name__=='__main__':print(prepare(Path(sys.argv[1]),os.environ.get('PD10_WLAN_STACK')=='1',os.environ.get('PD10_AUDIO_NATIVE')=='1',os.environ.get('PD10_WLAN_NATIVE')=='1',os.environ.get('PD10_SGX_PROBE')=='1'),end='')
+if __name__=='__main__':print(prepare(Path(sys.argv[1]),os.environ.get('PD10_WLAN_STACK')=='1',os.environ.get('PD10_AUDIO_NATIVE')=='1',os.environ.get('PD10_WLAN_NATIVE')=='1',os.environ.get('PD10_SGX_PROBE')=='1',os.environ.get('PD10_SGX_RECOVERY_SLIM')=='1'),end='')
