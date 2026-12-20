@@ -281,7 +281,6 @@ python3 "$p/verify-usb-dt.py" "$p/unified.compiled.dts" "$usb_speed"
 # Build the full runtime once, using precisely the previous manifest and
 # Linux's own newc generator. Keep it outside the boot image.
 test -x linux/usr/gen_init_cpio
-cpio_list="$p/unified-rootfs.list"
 stripped_ko_dir=''
 if [[ "${PD10_SGX_RECOVERY_SLIM:-0}" == 1 ]]; then
  stripped_ko_dir="$stage/stripped-ko"
@@ -299,8 +298,10 @@ if [[ "${PD10_SGX_RECOVERY_SLIM:-0}" == 1 ]]; then
    printf '%s\n' "$line" >> "$cpio_list"
   fi
  done < "$p/unified-rootfs.list"
+ linux/usr/gen_init_cpio -t 0 "$cpio_list" > "$stage/system-rootfs.cpio"
+else
+ linux/usr/gen_init_cpio -t 0 "$p/unified-rootfs.list" > "$stage/system-rootfs.cpio"
 fi
-linux/usr/gen_init_cpio -t 0 "$cpio_list" > "$stage/system-rootfs.cpio"
 python3 "$p/cache/normalize-cpio.py" "$stage/system-rootfs.cpio"
 PD10_STRIPPED_KO_DIR="$stripped_ko_dir" python3 "$p/verify.py" /work "$stage/system-rootfs.cpio"
 python3 "$p/cache/preflight.py" --archive "$stage/system-rootfs.cpio"
