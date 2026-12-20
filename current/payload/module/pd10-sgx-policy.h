@@ -124,6 +124,10 @@ static inline unsigned int pd10_sgx_bif_entry(unsigned long long dma_addr)
 #define PD10_SGX_USE_NOP_END_LO   0x00000000U /* verified in stock libsrv_init.so 0x162a4 */
 #define PD10_SGX_USE_NOP_END_HI   0xf8000080U /* verified in stock libsrv_init.so 0x162a8 */
 #define PD10_SGX_PDS_INV_CSC      0x00000100U /* EUR_CR_PDS_INV_CSC (libsrv_init.so 0x19c0) */
+#define PD10_SGX_DMS_G1           0x00208200U /* 0x0A74 (libsrv_init.so 0x18c0/0x1844) */
+#define PD10_SGX_MNE_CTRL         0x00000100U /* 0x04E8 (libsrv_init.so 0x18d4) */
+#define PD10_SGX_EDM_CTRL         0x00013c01U /* 0x0A70 (libsrv_init.so 0x1a04/0x1848) */
+#define PD10_SGX_DMS_CTRL         0x2204f00fU /* 0x0A58 DMS enable (libsrv_init.so 0x1a14/0x184c) */
 
 static inline unsigned int pd10_sgx_use_code_base(unsigned int va, unsigned int dm_bits)
 {

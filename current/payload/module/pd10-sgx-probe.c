@@ -38,12 +38,16 @@
 #define SGX531_EVENT_STATUS  0x012C
 #define SGX531_EVT_ENABLE    0x0130
 #define SGX531_EVT_CLEAR     0x0134
+#define SGX531_MNE_CTRL      0x04E8 /* libsrv_init.so 0x18d4 */
 #define SGX531_EDM_MASK      0x0804 /* libsrv_init.so 0x1908 */
 #define SGX531_USE_G0        0x0A00 /* libsrv_init.so 0x1920 */
 #define SGX531_USE_CODE_BASE0 0x0A0C
 #define SGX531_USE_CODE_BASE15 0x0A48 /* Event-DM USE code base (libsrv_init.so 0x1990) */
+#define SGX531_DMS_CTRL      0x0A58 /* DMS slot enable (libsrv_init.so 0x1a14, deinit 0x1a74) */
 #define SGX531_EDM_ADDR      0x0A68 /* libsrv_init.so 0x19e4 */
 #define SGX531_EDM_DSIZE     0x0A6C /* libsrv_init.so 0x19f4 */
+#define SGX531_EDM_CTRL      0x0A70 /* libsrv_init.so 0x1a04, deinit 0x1aa8 */
+#define SGX531_DMS_G1        0x0A74 /* libsrv_init.so 0x18c0 */
 #define SGX531_PDS_EXEC_BASE 0x0AB8 /* PDS execution heap base (libsrv_init.so 0x19b0) */
 #define SGX531_PDS_KICK_SZ   0x0ABC /* libsrv_init.so 0x18f4 */
 #define SGX531_EVENT_KICK    0x0AC0 /* EUR_CR_EVENT_KICK (stock pvrsrvkm.ko 0x176a8) */
@@ -837,16 +841,20 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 									s->s4c_bif_int = readl(sgx + SGX531_BIF_INT_STAT);
 									s->s4c_bif_clean = pd10_sgx_bif_fault_clean(s->s4c_bif_int);
 
-									/* Stage-4d-2: program EDM registers (libsrv_init.so 0x18f4..0x19fc),
-									 * switch to AUTO clock-gating so MFG_IDLE reports true idle, then run:
-									 * Kick 1 (mapped VA=0x00400000 PDS HALT) -> expect fault=0 + IDLE=1,
-									 * Kick 2 (unmapped VA=0x00800000) -> expect BIF_FAULT=0x00800000. */
+									/* Stage-4e-2: program full stock DMS/EDM enable sequence (libsrv_init.so
+									 * 0x18c0..0x1a1c), switch to AUTO clock-gating, then run:
+									 * Kick 1 (VA=0x00400000 DOUTU+HALT -> VA=0x00401000 USSE NOP.END),
+									 * Kick 2 (EDM_ADDR=0x00400000 -> unmapped 0x00800000 BIF fetch proof). */
 									if (s->s4c_pds_base_ok && s->s4c_kicker_ok && s->s4c_bif_clean) {
+										writel(PD10_SGX_DMS_G1, sgx + SGX531_DMS_G1);
+										writel(PD10_SGX_MNE_CTRL, sgx + SGX531_MNE_CTRL);
 										writel(0x00000040U, sgx + SGX531_PDS_KICK_SZ);
 										writel(0x0000ffffU, sgx + SGX531_EDM_MASK);
 										writel(0x0007c000U, sgx + SGX531_USE_G0);
 										writel(0U, sgx + SGX531_EDM_ADDR);
 										writel(1U, sgx + SGX531_EDM_DSIZE);
+										writel(PD10_SGX_EDM_CTRL, sgx + SGX531_EDM_CTRL);
+										writel(PD10_SGX_DMS_CTRL, sgx + SGX531_DMS_CTRL);
 										writel(PD10_SGX_CLKGATECTL_AUTO, sgx + SGX531_CLKGATECTL);
 										writel(PD10_SGX_CLKGATECTL2_AUTO, sgx + SGX531_CLKGATECTL2);
 										udelay(20);
@@ -881,8 +889,11 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 											(!pd10_sgx_bif_fault_clean(s->s4d_probe_bif_int) &&
 											 s->s4d_probe_bif_fault == PD10_SGX_PDS_UNMAPPED_VA);
 
+										/* Stock SGXDeinitialise order (libsrv_init.so 0x1a74..0x1ab8). */
+										writel(0U, sgx + SGX531_DMS_CTRL);
 										writel(0U, sgx + SGX531_EDM_ADDR);
 										writel(0U, sgx + SGX531_EDM_DSIZE);
+										writel(0U, sgx + SGX531_EDM_CTRL);
 										s->stage4d_ran = true;
 									}
 
