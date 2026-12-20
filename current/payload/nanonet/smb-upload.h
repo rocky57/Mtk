@@ -13,6 +13,7 @@
 #include <limits.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -27,7 +28,7 @@
 #define SMB_DEFAULT_SHARE "\\\\pliki.local\\Dane\\PD10\\Logs"
 #define SMB_MAX_LARGE_LOG 262144U
 #define SMB_MAX_SMALL_LOG 65536U
-#define SMB_CHUNK_BYTES   32768U
+#define SMB_CHUNK_BYTES   8192U
 
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
@@ -74,8 +75,9 @@ static int smb_log_entry(size_t idx, const char **name_out, size_t *max_out) {
  };
  size_t nlarge = sizeof large / sizeof *large;
  size_t nsmall = sizeof small / sizeof *small;
- if (idx < nlarge) { *name_out = large[idx]; *max_out = SMB_MAX_LARGE_LOG; return 1; }
- if (idx - nlarge < nsmall) { *name_out = small[idx - nlarge]; *max_out = SMB_MAX_SMALL_LOG; return 1; }
+ /* Upload small diagnostic logs first so a large kernel-boot.log never blocks them. */
+ if (idx < nsmall) { *name_out = small[idx]; *max_out = SMB_MAX_SMALL_LOG; return 1; }
+ if (idx - nsmall < nlarge) { *name_out = large[idx - nsmall]; *max_out = SMB_MAX_LARGE_LOG; return 1; }
  return 0;
 }
 
@@ -502,7 +504,9 @@ static int smb_tcp_connect(const char *host, const char *port, const char *bind_
   }
   if (!x) {
    fcntl(fd, F_SETFL, flags);
-   struct timeval tv = {.tv_sec = 6, .tv_usec = 0};
+   int one = 1;
+   (void)setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
+   struct timeval tv = {.tv_sec = 12, .tv_usec = 0};
    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
    break;
@@ -521,15 +525,23 @@ struct smb2_conn {
  uint32_t tree_id;
  uint32_t max_write;
  uint32_t last_status;
+ int last_errno;
+ const char *last_op;
+ size_t last_off;
+ size_t last_len;
 };
 
-static int smb_io_all(int fd, void *buf, size_t n, int wr) {
+static int smb_io_all(int fd, void *buf, size_t n, int wr, int *err_out) {
  size_t off = 0;
+ if (err_out) *err_out = 0;
  while (off < n) {
   ssize_t r = wr ? send(fd, (const char *)buf + off, n - off, MSG_NOSIGNAL)
                  : recv(fd, (char *)buf + off, n - off, 0);
   if (r < 0 && errno == EINTR) continue;
-  if (r <= 0) return -1;
+  if (r <= 0) {
+   if (err_out) *err_out = (r < 0) ? errno : 0;
+   return -1;
+  }
   off += (size_t)r;
  }
  return 0;
@@ -538,37 +550,52 @@ static int smb_io_all(int fd, void *buf, size_t n, int wr) {
 static int smb2_rpc(struct smb2_conn *c, uint16_t cmd, const unsigned char *body, size_t blen,
  unsigned char *resp, size_t rcap, size_t *rlen, uint32_t *status_out) {
  c->last_status = 0xFFFFFFFFU;
+ c->last_errno = 0;
+ c->last_op = "send";
  size_t total = 64 + blen;
- unsigned char hdr[68];
- memset(hdr, 0, sizeof hdr);
- hdr[0] = 0;
- hdr[1] = (unsigned char)((total >> 16) & 0xff);
- hdr[2] = (unsigned char)((total >> 8) & 0xff);
- hdr[3] = (unsigned char)(total & 0xff);
- hdr[4] = 0xfe; hdr[5] = 'S'; hdr[6] = 'M'; hdr[7] = 'B';
- smb_put16(hdr + 8, 64);
- smb_put16(hdr + 10, cmd == 0x0000 ? 0 : 1); /* CreditCharge */
- smb_put16(hdr + 16, cmd);
- smb_put16(hdr + 18, 16); /* CreditRequest */
- smb_put64(hdr + 28, c->msg_id++);
- smb_put32(hdr + 40, c->tree_id);
- smb_put64(hdr + 44, c->session_id);
- if (smb_io_all(c->fd, hdr, 68, 1) || (blen && smb_io_all(c->fd, (void *)body, blen, 1))) return -1;
+ size_t wire_len = 68 + blen;
+ unsigned char fast[2048];
+ unsigned char *wire = wire_len <= sizeof fast ? fast : malloc(wire_len);
+ if (!wire) { c->last_op = "oom"; return -1; }
+ memset(wire, 0, 68);
+ wire[0] = 0;
+ wire[1] = (unsigned char)((total >> 16) & 0xff);
+ wire[2] = (unsigned char)((total >> 8) & 0xff);
+ wire[3] = (unsigned char)(total & 0xff);
+ wire[4] = 0xfe; wire[5] = 'S'; wire[6] = 'M'; wire[7] = 'B';
+ smb_put16(wire + 8, 64);
+ smb_put16(wire + 10, cmd == 0x0000 ? 0 : 1); /* CreditCharge */
+ smb_put16(wire + 16, cmd);
+ smb_put16(wire + 18, 16); /* CreditRequest */
+ smb_put64(wire + 28, c->msg_id++);
+ smb_put32(wire + 40, c->tree_id);
+ smb_put64(wire + 44, c->session_id);
+ if (blen) memcpy(wire + 68, body, blen);
+ int io_rc = smb_io_all(c->fd, wire, wire_len, 1, &c->last_errno);
+ if (wire != fast) free(wire);
+ if (io_rc) return -1;
 
  for (int tries = 0; tries < 4; tries++) {
   unsigned char nb[4];
-  if (smb_io_all(c->fd, nb, 4, 0)) return -1;
+  c->last_op = "recv-hdr";
+  if (smb_io_all(c->fd, nb, 4, 0, &c->last_errno)) return -1;
   size_t len = ((size_t)nb[1] << 16) | ((size_t)nb[2] << 8) | nb[3];
-  if (len < 64 || len > rcap) return -1;
-  if (smb_io_all(c->fd, resp, len, 0)) return -1;
-  if (resp[0] != 0xfe || resp[1] != 'S' || resp[2] != 'M' || resp[3] != 'B') return -1;
+  if (len < 64 || len > rcap) { c->last_op = "bad-len"; return -1; }
+  c->last_op = "recv-body";
+  if (smb_io_all(c->fd, resp, len, 0, &c->last_errno)) return -1;
+  if (resp[0] != 0xfe || resp[1] != 'S' || resp[2] != 'M' || resp[3] != 'B') {
+   c->last_op = "bad-magic";
+   return -1;
+  }
   uint32_t st = smb_get32(resp + 8);
   if (st == 0x00000103U) continue; /* STATUS_PENDING */
   c->last_status = st;
+  c->last_op = "ntstatus";
   if (rlen) *rlen = len;
   if (status_out) *status_out = st;
   return 0;
  }
+ c->last_op = "pending-to";
  return -1;
 }
 
@@ -844,13 +871,22 @@ static int smb2_mkdir_p(struct smb2_conn *c, const char *dir_path) {
 
 static int smb2_put_file(struct smb2_conn *c, const char *remote_path, const unsigned char *data, size_t len) {
  unsigned char fid[16];
- if (smb2_create(c, remote_path, 0, fid)) return -1;
+ c->last_off = 0;
+ c->last_len = len;
+ if (smb2_create(c, remote_path, 0, fid)) {
+  if (c->last_op && !strcmp(c->last_op, "ntstatus")) c->last_op = "create";
+  return -1;
+ }
  unsigned char *pdu = malloc(48 + SMB_CHUNK_BYTES);
  unsigned char resp[512];
- if (!pdu) { (void)smb2_close(c, fid); return -1; }
+ if (!pdu) { (void)smb2_close(c, fid); c->last_op = "oom"; return -1; }
  size_t off = 0;
  int ok = 1;
+ uint32_t save_st = 0;
+ int save_err = 0;
+ const char *save_op = "write";
  while (off < len) {
+  c->last_off = off;
   size_t chunk = len - off;
   if (chunk > c->max_write) chunk = c->max_write;
   if (chunk > SMB_CHUNK_BYTES) chunk = SMB_CHUNK_BYTES;
@@ -863,14 +899,30 @@ static int smb2_put_file(struct smb2_conn *c, const char *remote_path, const uns
   memcpy(pdu + 48, data + off, chunk);
   size_t rlen = 0; uint32_t st = 1;
   if (smb2_rpc(c, 0x0008, pdu, 48 + chunk, resp, sizeof resp, &rlen, &st) || st != 0 || rlen < 72) {
+   save_st = c->last_status;
+   save_err = c->last_errno;
+   save_op = (c->last_op && !strcmp(c->last_op, "ntstatus")) ? "write" : c->last_op;
    ok = 0; break;
   }
   uint32_t wrote = smb_get32(resp + 64 + 4);
-  if (!wrote || wrote > chunk) { ok = 0; break; }
+  if (!wrote || wrote > chunk) {
+   save_st = st; save_err = 0; save_op = "short";
+   ok = 0; break;
+  }
   off += wrote;
  }
  free(pdu);
- if (smb2_close(c, fid)) ok = 0;
+ if (smb2_close(c, fid) && ok) {
+  if (c->last_op && !strcmp(c->last_op, "ntstatus")) c->last_op = "close";
+  ok = 0;
+ } else if (!ok) {
+  /* Preserve original WRITE failure diagnostics across cleanup smb2_close(). */
+  c->last_status = save_st;
+  c->last_errno = save_err;
+  c->last_op = save_op;
+  c->last_off = off;
+  c->last_len = len;
+ }
  return ok ? 0 : -1;
 }
 
@@ -918,7 +970,7 @@ static uint64_t smb_logs_signature(const char *run_dir, int *file_count) {
  size_t lmax = 0;
  for (size_t i = 0; smb_log_entry(i, &lname, &lmax); i++) {
   ssize_t n = smb_read_log(run_dir, lname, buf, lmax);
-  if (n >= 0) {
+  if (n > 0) {
    count++;
    h = smb_fnv1a(h, (const unsigned char *)lname, strlen(lname) + 1);
    h = smb_fnv1a(h, buf, (size_t)n);
@@ -991,20 +1043,30 @@ static int smb_upload_logs(const char *run_dir, const char *bind_ip,
  }
  int count = 0, failed = 0;
  uint32_t write_err = 0;
+ int write_errno = 0;
+ size_t fail_off = 0, fail_len = 0;
+ const char *fail_name = "", *fail_op = "?";
  const char *lname = NULL;
  size_t lmax = 0;
  for (size_t i = 0; smb_log_entry(i, &lname, &lmax); i++) {
   ssize_t n = smb_read_log(run_dir, lname, buf, lmax);
-  if (n < 0) continue;
+  if (n <= 0) continue;
   char rp[384];
   snprintf(rp, sizeof rp, "%s\\%s", remote_dir, lname);
-  if (smb2_put_file(&c, rp, buf, (size_t)n)) { failed = 1; write_err = c.last_status; break; }
+  if (smb2_put_file(&c, rp, buf, (size_t)n)) {
+   failed = 1; write_err = c.last_status; write_errno = c.last_errno;
+   fail_name = lname; fail_op = c.last_op ? c.last_op : "?";
+   fail_off = c.last_off; fail_len = c.last_len;
+   break;
+  }
   count++;
  }
  free(buf);
  smb2_disconnect(&c);
  if (failed) {
-  snprintf(status_out, status_cap, "SMB LOGS RETRY: write failed after %d files (st=%08x)\n", count, write_err);
+  snprintf(status_out, status_cap,
+   "SMB LOGS RETRY: write %.40s failed at %zu/%zu (op=%.12s st=%08x err=%d after %d files)\n",
+   fail_name, fail_off, fail_len, fail_op, write_err, write_errno, count);
   return -1;
  }
  if (!count) {

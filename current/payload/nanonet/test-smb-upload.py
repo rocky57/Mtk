@@ -186,11 +186,13 @@ def verify_ntlmv2(type3: bytes, challenge: bytes, expected_user: str, expected_p
 class MockSMB2Server:
     """Minimal real TCP SMB2 server supporting Guest and verified NTLMv2 auth."""
 
-    def __init__(self, expected_share: str, expected_user: str = '', expected_pass: str = '', expected_domain: str = ''):
+    def __init__(self, expected_share: str, expected_user: str = '', expected_pass: str = '',
+                 expected_domain: str = '', fail_write_status: int = 0):
         self.expected_share = expected_share
         self.expected_user = expected_user
         self.expected_pass = expected_pass
         self.expected_domain = expected_domain
+        self.fail_write_status = fail_write_status
         self.challenge = b'\x11\x22\x33\x44\x55\x66\x77\x88'
         self.dirs = set()
         self.files = {}
@@ -360,6 +362,9 @@ class MockSMB2Server:
                 resp[64:80] = fid
                 self._send_smb2(conn, cmd, msg_id, 0, session_id, tree_id, bytes(resp))
             elif cmd == 0x0008:  # WRITE
+                if self.fail_write_status:
+                    self._send_smb2(conn, cmd, msg_id, self.fail_write_status, session_id, tree_id, struct.pack('<HHI', 9, 0, 0))
+                    continue
                 doff = struct.unpack_from('<H', body, 2)[0]
                 dlen = struct.unpack_from('<I', body, 4)[0]
                 offset = struct.unpack_from('<Q', body, 8)[0]
@@ -411,6 +416,8 @@ def main():
         (run_dir / 'pstore-previous.txt').write_text('=== prev oops ===\npanic trace\n', encoding='utf-8')
         (run_dir / 'power.txt').write_text('VBAT=4120 mV CHG=1\n', encoding='utf-8')
         (run_dir / 'audio-test.txt').write_text('PCM_OK\n', encoding='utf-8')
+        # Empty 0-byte RAM log MUST be skipped (never creates empty files on share)
+        (run_dir / 'module-load.txt').write_bytes(b'')
         # Forbidden secret files & symlink
         (run_dir / 'nano-home.conf').write_text('ics=https://calendar.google.com/secret\n', encoding='utf-8')
         (run_dir / 'pd10-smb-secret').write_text('pass=TOPSECRET\n', encoding='utf-8')
@@ -493,6 +500,15 @@ def main():
         res = subprocess.run([str(exe), '--upload', str(run_dir), '\\\\nonexistent-pd10-host.invalid\\Dane\\Logs', '', ''],
                              check=True, capture_output=True, text=True, timeout=15)
         assert 'RC=-1 COUNT=0 STATUS=SMB LOGS RETRY: mDNS/DNS lookup failed' in res.stdout, res.stdout
+
+        # 9. WRITE failure NTSTATUS must be preserved across cleanup smb2_close()
+        with MockSMB2Server('Dane', fail_write_status=0xC0000022) as srv:
+            unc = f'\\\\127.0.0.1:{srv.port}\\Dane\\PD10\\Logs'
+            res = subprocess.run([str(exe), '--upload', str(run_dir), unc, '', ''],
+                                 check=True, capture_output=True, text=True, timeout=15)
+            out = res.stdout.strip()
+            assert 'RC=-1 COUNT=0 STATUS=SMB LOGS RETRY: write ' in out, out
+            assert 'op=write st=c0000022' in out, out
 
     print('PASS: SMB2 uploader (MD4/MD5/HMAC-MD5, UNC, Guest, NTLMv2, chunking, secret/symlink filter)')
 

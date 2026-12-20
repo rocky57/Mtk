@@ -669,7 +669,7 @@ static int smb_start_upload(int listener,int manual){
  pid_t child=fork();
  if(child==0){
   if(listener>=0)close(listener);if(active_client>=0)close(active_client);
-  signal(SIGALRM,SIG_DFL);alarm(45);
+  signal(SIGALRM,SIG_DFL);alarm(90);
   char pass[129]="",st[384]="";
   (void)smb_pass_load(pass,sizeof pass);
   int rc=smb_upload_logs(run_dir,myip,cfg.smb_share,cfg.smb_user,pass,st,sizeof st,NULL);
