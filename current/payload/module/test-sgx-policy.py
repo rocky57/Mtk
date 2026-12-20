@@ -68,6 +68,17 @@ int main(void) {
     assert(pd10_sgx_bif_fault_clean(0x00008000U));
     assert(!pd10_sgx_bif_fault_clean(0x00000001U));
     assert(!pd10_sgx_bif_fault_clean(0x00003fffU));
+
+    /* Stage-3b guards: 28-bit BIF 2-level PD/PT indexing and valid entry encoding. */
+    assert(pd10_sgx_bif_pd_index(0x00000000U) == 0U);
+    assert(pd10_sgx_bif_pd_index(PD10_SGX_BIF_TEST_VA) == 1U);
+    assert(pd10_sgx_bif_pd_index(0x0ffff000U) == 63U);
+    assert(pd10_sgx_bif_pt_index(PD10_SGX_BIF_TEST_VA) == 0U);
+    assert(pd10_sgx_bif_pt_index(0x00401000U) == 1U);
+    assert(pd10_sgx_bif_pt_index(0x007ff000U) == 1023U);
+    assert(pd10_sgx_bif_entry(0ULL) == 0U);
+    assert(pd10_sgx_bif_entry(0x1001ULL) == 0U);
+    assert(pd10_sgx_bif_entry(0x025b6000ULL) == 0x025b6001U);
     return 0;
 }
 """)
@@ -113,5 +124,11 @@ int main(void) {
     assert 'disable_irq_nosync(irq)' in probe_src
     assert 'free_irq(s->irq, s)' in probe_src
     assert 'dma_free_coherent(dev, 4096, pd_cpu, pd_dma)' in probe_src
+    assert 'pd10_sgx_bif_pd_index(' in probe_src
+    assert 'pd10_sgx_bif_pt_index(' in probe_src
+    assert 'pd10_sgx_bif_entry(' in probe_src
+    assert 'SGX531_PDS_EXEC_BASE' in probe_src
+    assert 'dma_free_coherent(dev, 4096, pt_cpu, pt_dma)' in probe_src
+    assert 'dma_free_coherent(dev, 4096, pg_cpu, pg_dma)' in probe_src
 
 print('PASS: SGX531 MMIO clock/bridge gate policy and unified.dts opt-in preprocessing')

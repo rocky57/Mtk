@@ -81,4 +81,26 @@ static inline int pd10_sgx_bif_fault_clean(unsigned int bif_int_stat)
 {
 	return (bif_int_stat & PD10_SGX_BIF_FAULT_MASK) == 0U;
 }
+
+#define PD10_SGX_BIF_PTE_VALID     0x00000001U
+#define PD10_SGX_BIF_TEST_VA       0x00400000U
+#define PD10_SGX_EVT_SW_EVENT      0x00004000U
+
+/* 28-bit SGX531 BIF MMU indexing (stock pvrsrvkm.ko SGXReset 0x17ec4, MMU_MapPage 0x191d4). */
+static inline unsigned int pd10_sgx_bif_pd_index(unsigned int va)
+{
+	return (va >> 22) & 0x3fU;
+}
+
+static inline unsigned int pd10_sgx_bif_pt_index(unsigned int va)
+{
+	return (va >> 12) & 0x3ffU;
+}
+
+static inline unsigned int pd10_sgx_bif_entry(unsigned long long dma_addr)
+{
+	if (!pd10_sgx_bif_dir_aligned(dma_addr))
+		return 0U;
+	return ((unsigned int)dma_addr & 0xfffff000U) | PD10_SGX_BIF_PTE_VALID;
+}
 #endif
