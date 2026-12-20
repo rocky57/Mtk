@@ -27,7 +27,7 @@
 #define SGX531_EVENT_STATUS  0x012C
 #define SGX531_EVT_ENABLE    0x0130
 #define SGX531_EVT_CLEAR     0x0134
-#define SGX531_PDS_EXEC_BASE 0x0B2C
+#define SGX531_PDS_PC_BASE   0x0B2C /* RO debug EUR_CR_PDS_PC_BASE (stock pvrsrvkm.ko) */
 #define SGX531_BIF_CTRL      0x0C00
 #define SGX531_BIF_INT_STAT  0x0C04
 #define SGX531_BIF_FAULT     0x0C08
@@ -64,7 +64,7 @@ struct pd10_sgx_probe {
 	u32 core_id, core_rev, soft_reset, bif_ctrl, bif_int_stat;
 	u32 post_rst_id, post_rst_rev, post_rst_soft_reset, post_rst_bif_ctrl, post_rst_bif_int, post_rst_idle;
 	u32 s3_dir_base_written, s3_dir_base_read, s3_bif_ctrl, s3_bif_int, s3_bif_fault, s3_mem_req, s3_event_stat;
-	u32 s3b_evt_stat2, s3b_evt_en_read, s3b_pds_base_read;
+	u32 s3b_evt_stat2, s3b_evt_en_read, s3b_pds_pc_base;
 	int irq, s3_irq_ret;
 	atomic_t irq_spurious;
 	enum pd10_sgx_mmio_gate gate;
@@ -72,7 +72,7 @@ struct pd10_sgx_probe {
 	bool larb3_present, larb3_m4u_bypass, gdc_present;
 	bool mmio_read, valid_id, stage2b_ran, post_rst_valid, post_rst_idle_ok;
 	bool stage3a_ran, s3_pd_ok, s3_inval_ok, s3_fault_zero, s3_irq_reg_ok;
-	bool stage3b_ran, s3b_bif_2lvl_ok, s3b_evt_en_ok, s3b_pds_base_ok;
+	bool stage3b_ran, s3b_bif_2lvl_ok, s3b_evt_en_ok, s3b_pds_pc_idle;
 };
 
 static irqreturn_t pd10_sgx_probe_isr(int irq, void *data)
@@ -114,7 +114,7 @@ static ssize_t sgx_info_show(struct device *dev, struct device_attribute *attr, 
 		"STAGE2B_RAN=%u LARB3_AFTER=%08x/%08x LARB3_RESTORED=%08x/%08x GDC_AFTER=%08x/%08x/%08x\n"
 		"POST_RST_VALID=%u POST_RST_ID=%08x POST_RST_REV=%08x POST_RST_SOFT=%08x POST_RST_BIF=%08x/%08x POST_RST_IDLE=%u/%08x\n"
 		"STAGE3A_RAN=%u BIF_PD_OK=%u BIF_DIR=%08x/%08x BIF_CTRL=%08x BIF_INT=%08x BIF_FAULT=%08x BIF_FAULT_ZERO=%u BIF_INVAL_OK=%u BIF_MEM_REQ=%08x EVENT_STAT=%08x IRQ_REG_OK=%u IRQ_RET=%d IRQ_SPURIOUS=%d\n"
-		"STAGE3B_RAN=%u BIF_2LVL_OK=%u EVT_STAT2=%08x EVT_EN=%08x EVT_EN_OK=%u PDS_BASE=%08x PDS_BASE_OK=%u\n",
+		"STAGE3B_RAN=%u BIF_2LVL_OK=%u EVT_STAT2=%08x EVT_EN=%08x EVT_EN_OK=%u PDS_PC=%08x PDS_PC_IDLE=%u\n",
 		s->mmio_read, pd10_sgx_gate_name(s->gate), s->valid_id, s->core_id, s->core_rev,
 		s->clkgatectl, s->clkgatectl2, s->clkgatestatus, s->soft_reset,
 		s->bif_ctrl, s->bif_int_stat, s->irq,
@@ -136,7 +136,7 @@ static ssize_t sgx_info_show(struct device *dev, struct device_attribute *attr, 
 		s->s3_irq_reg_ok, s->s3_irq_ret, atomic_read(&s->irq_spurious),
 		s->stage3b_ran, s->s3b_bif_2lvl_ok, s->s3b_evt_stat2,
 		s->s3b_evt_en_read, s->s3b_evt_en_ok,
-		s->s3b_pds_base_read, s->s3b_pds_base_ok);
+		s->s3b_pds_pc_base, s->s3b_pds_pc_idle);
 }
 static DEVICE_ATTR_RO(sgx_info);
 
@@ -411,16 +411,14 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 							writel(ev2, sgx + SGX531_EVT_CLEAR2);
 							s->s3b_evt_stat2 = readl(sgx + SGX531_EVENT_STATUS2);
 
-							/* Verify EVENT_HOST_ENABLE (SW_EVENT) and PDS_EXEC_BASE readback. */
+							/* Verify EVENT_HOST_ENABLE (SW_EVENT) readback and RO PDS_PC_BASE idle. */
 							writel(PD10_SGX_EVT_SW_EVENT, sgx + SGX531_EVT_ENABLE);
 							s->s3b_evt_en_read = readl(sgx + SGX531_EVT_ENABLE);
 							s->s3b_evt_en_ok = (s->s3b_evt_en_read == PD10_SGX_EVT_SW_EVENT);
-							writel(PD10_SGX_BIF_TEST_VA, sgx + SGX531_PDS_EXEC_BASE);
-							s->s3b_pds_base_read = readl(sgx + SGX531_PDS_EXEC_BASE);
-							s->s3b_pds_base_ok = (s->s3b_pds_base_read == PD10_SGX_BIF_TEST_VA);
+							s->s3b_pds_pc_base = readl(sgx + SGX531_PDS_PC_BASE);
+							s->s3b_pds_pc_idle = (s->s3b_pds_pc_base == 0U);
 							usleep_range(1000, 1500);
 							writel(0U, sgx + SGX531_EVT_ENABLE);
-							writel(0U, sgx + SGX531_PDS_EXEC_BASE);
 							s->stage3b_ran = true;
 						}
 					}
@@ -503,7 +501,7 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 		 s->post_rst_bif_ctrl, s->post_rst_bif_int, s->post_rst_idle_ok,
 		 s->stage3a_ran, s->s3_pd_ok, s->s3_inval_ok, s->s3_fault_zero,
 		 s->s3_irq_reg_ok, atomic_read(&s->irq_spurious),
-		 s->stage3b_ran, s->s3b_bif_2lvl_ok, s->s3b_evt_en_ok, s->s3b_pds_base_ok);
+		 s->stage3b_ran, s->s3b_bif_2lvl_ok, s->s3b_evt_en_ok, s->s3b_pds_pc_idle);
 
 	platform_set_drvdata(pdev, s);
 	ret = devm_device_add_group(dev, &pd10_sgx_group);

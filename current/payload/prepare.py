@@ -10,7 +10,7 @@ old='/work/patch-v30.11'
 def require(v,msg):
  if not v:raise SystemExit(msg)
 def sha(f):return hashlib.sha256(f.read_bytes()).hexdigest()
-def prepare(w,network=False,native_audio=False,native_wlan=False):
+def prepare(w,network=False,native_audio=False,native_wlan=False,sgx_drm=False):
  for f in (p/'fixture').iterdir():
   path=w/('patch-v30.11' if f.name=='init' else 'linux/drivers/clk/mediatek' if f.name=='clk-mt6575-pd10.c' else 'linux/drivers/input/touchscreen' if f.name=='pd10-gt827.c' else 'linux/drivers/i2c/busses' if f.name=='i2c-mt6575-pd10.c' else 'linux/arch/arm/boot/dts')/f.name
   require(path.is_file() and sha(path)==sha(f),'Expected exact v30.11 source: '+str(path))
@@ -59,5 +59,12 @@ def prepare(w,network=False,native_audio=False,native_wlan=False):
   for dst,(src,mode) in entries.items():
    require(not any(len(x.split())>1 and x.split()[1]==dst for x in result.splitlines()),'Duplicate network entry '+dst)
    result+=f'file {dst} {src} {mode} 0 0\n'
+ if sgx_drm:
+  drm_mods=('drivers/gpu/drm/drm_panel_orientation_quirks.ko','drivers/gpu/drm/drm.ko')
+  for rel in drm_mods:
+   if (w/'linux'/rel).is_file():
+    dst='/lib/pd10/'+Path(rel).name
+    require(not any(len(x.split())>1 and x.split()[1]==dst for x in result.splitlines()),'Duplicate DRM entry '+dst)
+    result+=f'file {dst} /work/linux/{rel} 0644 0 0\n'
  return result
-if __name__=='__main__':print(prepare(Path(sys.argv[1]),os.environ.get('PD10_WLAN_STACK')=='1',os.environ.get('PD10_AUDIO_NATIVE')=='1',os.environ.get('PD10_WLAN_NATIVE')=='1'),end='')
+if __name__=='__main__':print(prepare(Path(sys.argv[1]),os.environ.get('PD10_WLAN_STACK')=='1',os.environ.get('PD10_AUDIO_NATIVE')=='1',os.environ.get('PD10_WLAN_NATIVE')=='1',os.environ.get('PD10_SGX_PROBE')=='1'),end='')

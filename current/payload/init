@@ -578,9 +578,16 @@ unified_worker() {
  radio_worker >> "$LOG/radio-worker.txt" 2>&1 &
  lab_load pd10-camera-id
  if [ -d /sys/firmware/devicetree/base/gpu@c2060000 ]; then
+  [ ! -f /lib/pd10/drm_panel_orientation_quirks.ko ] || lab_load drm_panel_orientation_quirks
+  [ ! -f /lib/pd10/drm.ko ] || lab_load drm
   lab_load pd10-sgx-probe
   {
    printf 'SGX_PROBE_DT=PRESENT\n'
+   if [ -d /sys/module/drm ]; then
+    printf 'DRM_MODULE=LOADED\n'
+   else
+    printf 'DRM_MODULE=ABSENT\n'
+   fi
    if [ -r /sys/bus/platform/devices/c2060000.gpu/sgx_info ]; then
     printf 'SGX_PROBE_SYSFS=PRESENT\n'
     $BB cat /sys/bus/platform/devices/c2060000.gpu/sgx_info

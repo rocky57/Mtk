@@ -24,6 +24,12 @@ for f in ([Path(sys.argv[2])] if len(sys.argv)>2 else (w/'linux/usr').glob('init
  if os.environ.get('PD10_AUDIO_NATIVE')=='1':
   assert a['lib/pd10/pd10-audio-native.ko']==(p/'module/pd10-audio-native.ko').read_bytes()
   assert a['usr/bin/pd10-audio-control']==(p/'pd10-audio-control').read_bytes()
+ if os.environ.get('PD10_SGX_PROBE')=='1':
+  assert a['lib/pd10/drm.ko']==(w/'linux/drivers/gpu/drm/drm.ko').read_bytes()
+  q=w/'linux/drivers/gpu/drm/drm_panel_orientation_quirks.ko'
+  if q.is_file():assert a['lib/pd10/drm_panel_orientation_quirks.ko']==q.read_bytes()
+ else:
+  assert 'lib/pd10/drm.ko' not in a
  if os.environ.get('PD10_WLAN_NATIVE')=='1':
   assert a['bin/pd10-wmt']==(p/'pd10-wmt').read_bytes()
   assert a['lib/pd10/wlan_mt6620.ko']==(p/'native/wlan_mt6620.ko').read_bytes()

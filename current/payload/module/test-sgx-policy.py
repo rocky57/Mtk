@@ -127,8 +127,16 @@ int main(void) {
     assert 'pd10_sgx_bif_pd_index(' in probe_src
     assert 'pd10_sgx_bif_pt_index(' in probe_src
     assert 'pd10_sgx_bif_entry(' in probe_src
-    assert 'SGX531_PDS_EXEC_BASE' in probe_src
+    assert 'SGX531_PDS_PC_BASE' in probe_src
     assert 'dma_free_coherent(dev, 4096, pt_cpu, pt_dma)' in probe_src
     assert 'dma_free_coherent(dev, 4096, pg_cpu, pg_dma)' in probe_src
+
+    rebuild_src = (PAYLOAD / 'rebuild.sh').read_text(encoding='utf-8')
+    assert '--module DRM --disable DRM_FBDEV_EMULATION' in rebuild_src
+    assert "grep -qx 'CONFIG_DRM=m' linux/.config" in rebuild_src
+    init_src = (PAYLOAD / 'init').read_text(encoding='utf-8')
+    assert 'lab_load drm' in init_src and 'DRM_MODULE=LOADED' in init_src
+    prep_src = (PAYLOAD / 'prepare.py').read_text(encoding='utf-8')
+    assert 'sgx_drm=False' in prep_src and 'drivers/gpu/drm/drm.ko' in prep_src
 
 print('PASS: SGX531 MMIO clock/bridge gate policy and unified.dts opt-in preprocessing')
