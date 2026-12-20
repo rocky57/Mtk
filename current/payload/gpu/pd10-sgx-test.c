@@ -2,6 +2,7 @@
 /* Minimal static DRM render-node self-test for MT6575 SGX531 Stage-4b.
  * Verifies /dev/dri/renderD128 VERSION, GET_PARAM, GEM BO_CREATE (28-bit BIF VA),
  * and GEM_CLOSE cleanup without claiming 3D OpenGL ES rendering. */
+#define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
