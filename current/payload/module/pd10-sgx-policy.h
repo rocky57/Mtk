@@ -103,4 +103,20 @@ static inline unsigned int pd10_sgx_bif_entry(unsigned long long dma_addr)
 		return 0U;
 	return ((unsigned int)dma_addr & 0xfffff000U) | PD10_SGX_BIF_PTE_VALID;
 }
+
+/* Stage-4c SGX531 rev 1.1.0 clock-gate and Event-DM register encoding
+ * (bitfields verified from stock PD10 libsrv_init.so 0x1778..0x1b00:
+ *  AUTO=0x000aaa6a/0x002aaaaa -> FORCE_ON=0x00055555/0x00155555 on exact same fields). */
+#define PD10_SGX_CLKGATECTL_RUN   0x00055555U
+#define PD10_SGX_CLKGATECTL2_RUN  0x00155555U
+#define PD10_SGX_USE_DM_EVENT     0x03000000U /* bits [25:24] = 3 (DM_EVENT) */
+#define PD10_SGX_PDS_TEST_VA      0x00400000U
+#define PD10_SGX_USE_TEST_VA      0x00401000U
+
+static inline unsigned int pd10_sgx_use_code_base(unsigned int va, unsigned int dm_bits)
+{
+	if (va == 0U || (va & 0xffU) != 0U || va >= 0x10000000U)
+		return 0U;
+	return ((va >> 8) & 0x00ffffffU) | (dm_bits & 0x03000000U);
+}
 #endif

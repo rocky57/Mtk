@@ -79,6 +79,10 @@ int main(void) {
     assert(pd10_sgx_bif_entry(0ULL) == 0U);
     assert(pd10_sgx_bif_entry(0x1001ULL) == 0U);
     assert(pd10_sgx_bif_entry(0x025b6000ULL) == 0x025b6001U);
+    assert(pd10_sgx_use_code_base(PD10_SGX_USE_TEST_VA, PD10_SGX_USE_DM_EVENT) == 0x03004010U);
+    assert(pd10_sgx_use_code_base(0U, PD10_SGX_USE_DM_EVENT) == 0U);
+    assert(pd10_sgx_use_code_base(0x00401004U, PD10_SGX_USE_DM_EVENT) == 0U);
+    assert(pd10_sgx_use_code_base(0x10000000U, PD10_SGX_USE_DM_EVENT) == 0U);
     return 0;
 }
 """)
@@ -146,6 +150,8 @@ int main(void) {
     assert 'DRM_IOCTL_DEF_DRV(PD10_SGX_BO_CREATE' in probe_src
     assert 'DRM_RENDER_ALLOW' in probe_src
     assert 'drm_mm_init(&s->mm' in probe_src
+    assert 'PD10_SGX_CLKGATECTL_RUN' in probe_src
+    assert 'SGX531_USE_CODE_BASE15' in probe_src and 'SGX531_PDS_EXEC_BASE' in probe_src and 'SGX531_EVENT_KICKER' in probe_src
 
     # Verify userspace DRM self-test compiles cleanly under strict C99.
     sgx_test_bin = tmp / 'pd10-sgx-test'
