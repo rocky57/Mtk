@@ -33,6 +33,7 @@
 #include <unistd.h>
 #include "tls.h"
 #include "smb-upload.h"
+#include "ota-github.h"
 #ifdef NANO_MBEDTLS
 #include <mbedtls/version.h>
 #include <mbedtls/sha256.h>
@@ -542,7 +543,7 @@ static void panel_view(int fd,int code,const char*notice,const struct config*vie
  escape_html(f,runtime_version);
  fputs("</h1><p>Panel HTTP tylko w zaufanej sieci lokalnej. PIN zmienia się po restarcie. Bez dostępu z Internetu.</p><section><h2>Status</h2><pre>",f);
  if(notice){fputs("</pre><p role=status>",f);escape_html(f,notice);fputs("</p><pre>",f);}
- show_file(f,run_dir,"net-status.txt",512);show_file(f,run_dir,"rtc.txt",128);show_file(f,run_dir,"net-calendar.txt",1024);show_file(f,run_dir,"net-weather.txt",128);show_file(f,run_dir,"cast-status.txt",256);show_file(f,run_dir,"alarm-status.txt",256);show_file(f,run_dir,"spotify-status.txt",512);show_file(f,run_dir,"spotify-worker.txt",64);show_file(f,run_dir,"spotify-playback.txt",2048);show_file(f,run_dir,"cast-cache.txt",256);show_file(f,run_dir,"sd-audio-export.txt",512);show_file(f,run_dir,"sd-kernel-export.txt",256);show_file(f,run_dir,"smb-log-status.txt",256);show_file(f,run_dir,"sd-benchmark.txt",128);show_file(f,run_dir,"emmc-benchmark.txt",128);show_file(f,run_dir,"boot-timing.txt",8192);
+ show_file(f,run_dir,"net-status.txt",512);show_file(f,run_dir,"rtc.txt",128);show_file(f,run_dir,"net-calendar.txt",1024);show_file(f,run_dir,"net-weather.txt",128);show_file(f,run_dir,"cast-status.txt",256);show_file(f,run_dir,"alarm-status.txt",256);show_file(f,run_dir,"spotify-status.txt",512);show_file(f,run_dir,"spotify-worker.txt",64);show_file(f,run_dir,"spotify-playback.txt",2048);show_file(f,run_dir,"cast-cache.txt",256);show_file(f,run_dir,"sd-audio-export.txt",512);show_file(f,run_dir,"sd-kernel-export.txt",256);show_file(f,run_dir,"smb-log-status.txt",256);show_file(f,run_dir,"ota-status.txt",256);show_file(f,run_dir,"sd-benchmark.txt",128);show_file(f,run_dir,"emmc-benchmark.txt",128);show_file(f,run_dir,"boot-timing.txt",8192);
  fputs("</pre></section><form method=post action=/action><input type=hidden name=csrf value=\"",f);fputs(secret,f);fputs("\"><section><h2>Chromecast i muzyka</h2><p>Wykryte odbiorniki:</p><pre>",f);show_file(f,run_dir,"cast-devices.txt",4096);fputs("</pre>",f);
  input(f,"IP głośnika lub grupy (z listy)","cast",view->cast,15);input_num(f,"Numer MP3 z karty (1-128)","track",view->track,1,128);input_num(f,"Głośność % (maks. 70)","volume",view->volume,1,70);input(f,"Radio MP3, URL http/https","radio",view->radio,767);button(f,"discover","Szukaj Cast");button(f,"mp3","Odtwórz MP3");button(f,"radio","Radio");button(f,"pause","Pauza");button(f,"play","Wznów");button(f,"stop","Stop");button(f,"volume","Ustaw głośność");
  fputs("<p>MP3 jest kopiowany do RAM przez właściciela SD (maks. 16 MiB/utwór). Google Cast i Spotify Connect to osobne systemy.</p></section><section><h2>Spotify Connect</h2><p>Steruje wyłącznie istniejącymi sesjami Spotify Connect. Nie przesyła Spotify bezpośrednio do PD10 ani nie uruchamia dowolnych odbiorników Google Cast. Wymaga konta Premium do sterowania odtwarzaniem. Podaj Client ID ze swojej aplikacji Spotify Developer Dashboard. Zarejestruj dokładnie adres pokazany niżej w ustawieniach tej samej aplikacji (Settings / Redirect URIs), zapisz ustawienia w Spotify, a następnie utwórz link. Po zatwierdzeniu dostępu przeglądarka może pokazać błąd połączenia z 127.0.0.1. Skopiuj pełny adres z paska przeglądarki wraz z code i state i wklej go poniżej, nie udostępniaj go innym. Token jest osobnym plikiem 0600 w /etc na trwałym overlay eMMC; nie jest eksportowany. W Recovery zapis jest nietrwały.</p>",f);
@@ -568,7 +569,12 @@ static void panel_view(int fd,int code,const char*notice,const struct config*vie
  button(f,"smb_upload","Wyślij logi teraz");
  if(smb_has_secret)button(f,"smb_clear_pass","Usuń hasło SMB");
  else fputs("<button type=button disabled>Brak hasła SMB</button>",f);
- fputs("<p>Hasło SMB jest zapisywane osobno w pliku 0600 (/etc/pd10-smb-secret) i nigdy nie jest eksportowane ani pokazywane w HTML.</p></section>",f);
+ fputs("<p>Hasło SMB jest zapisywane osobno w pliku 0600 (/etc/pd10-smb-secret) i nigdy nie jest eksportowane ani pokazywane w HTML.</p></section><section><h2>Aktualizacja OTA (RAM / GitHub)</h2><p>Pobiera z GitHub Releases (rocky57/Mtk, tag pd10-ota-latest) wyłącznie zweryfikowane sumą SHA-256 moduły/binarki do RAM (/run/pd10/ota). Zero zapisów na eMMC — po restarcie wraca obraz z flasha.</p><pre>",f);
+ show_file(f,run_dir,"ota-status.txt",256);
+ fputs("</pre>",f);
+ button(f,"ota_check","Sprawdź GitHub OTA");
+ button(f,"ota_apply","Zainstaluj aktualizację (RAM)");
+ fputs("</section>",f);
  button(f,"save","Zapisz ustawienia");button(f,"bench","Benchmark SD/eMMC (odczyt)");fputs("</form><p><a href=/boot-log>Pobierz log startu</a> | <a href=/config>Eksport ustawień (zawiera prywatny URL ICS!)</a>. Recovery: zapisz jako nano-home.conf na SD, aby zachować po restarcie. eMMC: ustawienia w trwałym overlay, jeżeli jest aktywny.</p></html>",f);fclose(f);
 }
 static void panel(int fd){panel_view(fd,200,NULL,&cfg);}
@@ -576,7 +582,7 @@ static int current_track(void){char b[32];int n;return line(cache_dir,"track",b,
 static int media_url(char*b,size_t n,int radio){if(radio){if(!url_ok(cfg.radio))return 0;snprintf(b,n,"%s",cfg.radio);return 1;}if(current_track()!=cfg.track)return 0;char p[PATH_MAX];struct stat st;if(!path(p,sizeof p,cache_dir,"music.mp3")||lstat(p,&st)||!S_ISREG(st.st_mode)||st.st_size<=0||st.st_size>MAXMP3)return 0;int x=snprintf(b,n,"http://%s:%u/media/%s",myip,webport,media_token);return x>0&&(size_t)x<n;}
 static int range(const char*s,uint64_t size,uint64_t*start,uint64_t*end){if(!s[0]){*start=0;*end=size-1;return 0;}if(strncmp(s,"bytes=",6)||strchr(s,','))return -1;const char*p=s+6;char*e;errno=0;if(*p=='-'){uint64_t k=strtoull(p+1,&e,10);if(errno||e==p+1||*e||!k)return -1;if(k>size)k=size;*start=size-k;*end=size-1;return 1;}if(!isdigit((unsigned char)*p))return -1;uint64_t a=strtoull(p,&e,10);if(errno||*e!='-'||a>=size)return -1;p=e+1;uint64_t b=size-1;if(*p){if(!isdigit((unsigned char)*p))return -1;errno=0;b=strtoull(p,&e,10);if(errno||*e||b<a)return -1;if(b>=size)b=size-1;}*start=a;*end=b;return 1;}
 static void serve_mp3(int fd,const char*request,int head){char p[PATH_MAX],r[128]="",h[512];if(!path(p,sizeof p,cache_dir,"music.mp3")){reply(fd,404,"Not Found",NULL,"No MP3");return;}int f=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);struct stat st;if(f<0||fstat(f,&st)||!S_ISREG(st.st_mode)||st.st_size<=0||st.st_size>MAXMP3||current_track()!=served_track){if(f>=0)close(f);reply(fd,404,"Not Found",NULL,"MP3 not ready");return;}(void)hdr(request,"Range",r,sizeof r);uint64_t a,b,size=(uint64_t)st.st_size;int k=range(r,size,&a,&b);if(k<0){char ext[128];snprintf(ext,sizeof ext,"Content-Range: bytes */%llu\r\n",(unsigned long long)size);reply(fd,416,"Range Not Satisfiable",ext,"Invalid range");close(f);return;}uint64_t remain=b-a+1;char ext[128]="";if(k)snprintf(ext,sizeof ext,"Content-Range: bytes %llu-%llu/%llu\r\n",(unsigned long long)a,(unsigned long long)b,(unsigned long long)size);int n=snprintf(h,sizeof h,"HTTP/1.1 %s\r\nConnection: close\r\nContent-Type: audio/mpeg\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %llu\r\n%s\r\n",k?"206 Partial Content":"200 OK",(unsigned long long)remain,ext);if(n<0||(size_t)n>=sizeof h||send_all(fd,h,(size_t)n)||head||lseek(f,(off_t)a,SEEK_SET)<0){close(f);return;}char buf[8192];while(remain){ssize_t z=read(f,buf,remain>sizeof buf?sizeof buf:(size_t)remain);if(z<=0||send_all(fd,buf,(size_t)z))break;remain-=(uint64_t)z;}close(f);}
-static int active_client=-1;static pid_t cast_job=0,sync_job=0,agenda_job=0,alarm_tone_job=0,test_tone_job=0,spotify_job=0,alarm_config_job=0,smb_upload_job=0,smb_config_job=0;static struct config alarm_config_pending,smb_config_pending;static char alarm_config_request_id[40],smb_config_request_id[40];static uint64_t smb_last_sig=0,smb_pending_sig=0;static time_t next_smb_upload=0;static int want_smb_upload=0;static int media_jobs=0,alarm_active=0,alarm_key=-1,alarm_cast_pending=0,alarm_remote_requested=0;static time_t snooze_at=0,alarm_retry_at=0;static int want_sync=1;static time_t mono_time(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return t.tv_sec;}
+static int active_client=-1;static pid_t cast_job=0,sync_job=0,agenda_job=0,alarm_tone_job=0,test_tone_job=0,spotify_job=0,alarm_config_job=0,smb_upload_job=0,smb_config_job=0,ota_job=0;static int ota_job_apply=0;static struct config alarm_config_pending,smb_config_pending;static char alarm_config_request_id[40],smb_config_request_id[40];static uint64_t smb_last_sig=0,smb_pending_sig=0;static time_t next_smb_upload=0;static int want_smb_upload=0;static int media_jobs=0,alarm_active=0,alarm_key=-1,alarm_cast_pending=0,alarm_remote_requested=0;static time_t snooze_at=0,alarm_retry_at=0;static int want_sync=1;static time_t mono_time(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return t.tv_sec;}
 enum audio_test_kind { AUDIO_TEST_NONE, AUDIO_TEST_PCM, AUDIO_TEST_AMPLIFIER, AUDIO_TEST_PCM_LEFT, AUDIO_TEST_PCM_RIGHT, AUDIO_TEST_PCM_LATE, AUDIO_TEST_PCM_SETTLED, AUDIO_TEST_MATRIX, AUDIO_TEST_MP3 };
 static enum audio_test_kind test_tone_kind=AUDIO_TEST_NONE;
 static int test_tone_preempted=0;
@@ -681,6 +687,31 @@ static int smb_start_upload(int listener,int manual){
  smb_upload_job=child;
  return 0;
 }
+static void ota_action_response(const char*id,const char*result){
+ char body[96];
+ snprintf(body,sizeof body,"PD10OTA 1 %s %s\n",id&&*id?id:"-",result);
+ (void)atomic(run_dir,"ota-response.txt",body);
+}
+static int ota_start_worker(int listener,int apply){
+ if(ota_job>0)return -2;
+ if(!myip[0]){atomic(run_dir,"ota-status.txt","OTA OFFLINE: connect Wi-Fi first\n");return -1;}
+ atomic(run_dir,"ota-status.txt",apply?"OTA RUNNING: downloading and verifying GitHub bundle...\n":"OTA RUNNING: checking GitHub manifest...\n");
+ pid_t child=fork();
+ if(child==0){
+  if(listener>=0)close(listener);
+  if(active_client>=0)close(active_client);
+  alarm(90);
+  const char *base=test_mode?getenv("PD10_OTA_TEST_URL"):NULL;
+  const char *root=test_mode?getenv("PD10_OTA_TEST_ROOT"):NULL;
+  char st[256]="";
+  int rc=ota_github_run(run_dir,root,base,apply,test_mode,test_mode,st,sizeof st);
+  atomic(run_dir,"ota-status.txt",st[0]?st:(rc==0?"OTA OK\n":"OTA FAIL\n"));
+  _exit(rc==0?0:1);
+ }
+ if(child<0){atomic(run_dir,"ota-status.txt","OTA FAIL: worker could not start\n");return -1;}
+ ota_job=child;ota_job_apply=apply;
+ return 0;
+}
 static void reap(void){int st;pid_t p;while((p=waitpid(-1,&st,WNOHANG))>0){
  if(p==cast_job){cast_job=0;int ok=WIFEXITED(st)&&WEXITSTATUS(st)==0;if(!ok)atomic(run_dir,"cast-status.txt","CAST failed or timed out\n");if(alarm_cast_pending){alarm_cast_pending=0;if(alarm_active&&!ok&&!alarm_tone_job)alarm_retry_at=mono_time();}}
  else if(p==alarm_config_job){
@@ -699,6 +730,16 @@ static void reap(void){int st;pid_t p;while((p=waitpid(-1,&st,WNOHANG))>0){
    smb_settings_response(smb_config_request_id,code==0?"SAVED":"UNCERTAIN");
   }else smb_settings_response(smb_config_request_id,"FAILED");
   memset(&smb_config_pending,0,sizeof smb_config_pending);smb_config_request_id[0]=0;
+ }
+ else if(p==ota_job){
+  int was_apply=ota_job_apply;ota_job=0;ota_job_apply=0;
+  int ok=WIFEXITED(st)&&WEXITSTATUS(st)==0;
+  if(!WIFEXITED(st))atomic(run_dir,"ota-status.txt","OTA FAIL: worker timed out or stopped\n");
+  if(was_apply){
+   if(cfg.smb_enabled&&cfg.smb_share[0])want_smb_upload=1;
+   char marker[PATH_MAX];
+   if(ok&&!test_mode&&path(marker,sizeof marker,run_dir,"ota/restart-net")&&access(marker,F_OK)==0)dying=1;
+  }
  }
  else if(p==smb_upload_job){
   smb_upload_job=0;int ok=WIFEXITED(st)&&WEXITSTATUS(st)==0;
@@ -874,6 +915,39 @@ static void smb_settings_action(int listener){
  if(child<0){smb_settings_response(id,"FAILED");return;}
  smb_config_pending=next;snprintf(smb_config_request_id,sizeof smb_config_request_id,"%s",id);smb_config_job=child;
 }
+static int ota_action_claim(char*body,size_t cap){
+ char src[PATH_MAX],claimed[PATH_MAX];struct stat st;
+ if(!path(src,sizeof src,run_dir,"ota-action")||
+    !path(claimed,sizeof claimed,run_dir,"ota-action.reading"))return 0;
+ if(lstat(src,&st))return errno==ENOENT?0:-1;
+ if(lstat(claimed,&st)==0||errno!=ENOENT||rename(src,claimed))return -1;
+ int fd=open(claimed,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+ if(fd<0){unlink(claimed);return -1;}
+ int ok=!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_uid==geteuid()&&
+  (st.st_mode&07777)==0600&&st.st_size>0&&(uintmax_t)st.st_size<cap;
+ size_t used=0;
+ while(ok&&used<(size_t)st.st_size){ssize_t n=read(fd,body+used,(size_t)st.st_size-used);
+  if(n<0&&errno==EINTR)continue;if(n<=0){ok=0;break;}used+=(size_t)n;}
+ char extra;ssize_t n=-1;if(ok){do{n=read(fd,&extra,1);}while(n<0&&errno==EINTR);ok=n==0;}
+ close(fd);unlink(claimed);if(!ok)return -1;body[used]=0;
+ if(memchr(body,0,used))return -1;
+ return 1;
+}
+static void ota_local_action(int listener){
+ char body[128],id[40]="",cmd[16]="";int pos=0;
+ int claimed=ota_action_claim(body,sizeof body);
+ if(claimed<=0)return;
+ char *nl=strchr(body,'\n');if(nl){if(nl[1])return;*nl=0;}
+ if(sscanf(body,"PD10OTA 1 %39s %15s%n",id,cmd,&pos)!=2||body[pos]||!alarm_action_token(id))return;
+ int apply=-1;
+ if(!strcmp(cmd,"CHECK"))apply=0;
+ else if(!strcmp(cmd,"APPLY"))apply=1;
+ else {ota_action_response(id,"FAILED");return;}
+ if(!myip[0]){ota_action_response(id,"OFFLINE");atomic(run_dir,"ota-status.txt","OTA OFFLINE: connect Wi-Fi first\n");return;}
+ if(ota_job>0){ota_action_response(id,"BUSY");return;}
+ int rc=ota_start_worker(listener,apply);
+ ota_action_response(id,rc==0?"QUEUED":rc==-2?"BUSY":"FAILED");
+}
 
 static void export_config(int fd){int x=dup(fd);if(x<0)return;FILE*f=fdopen(x,"w");if(!f){close(x);return;}fputs("HTTP/1.1 200 OK\r\nConnection: close\r\nCache-Control: no-store\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=nano-home.conf\r\n\r\n",f);fprintf(f,"cast=%s\nics=%s\nradio=%s\nlat=%s\nlon=%s\nspotify_client=%s\nspotify_redirect=%s\nspotify_device=%s\nspotify_uri=%s\nspotify_query=%s\nsmb_enabled=%d\nsmb_share=%s\nsmb_user=%s\nhour=%d\nminute=%d\ndays=%d\nvolume=%d\nalarm=%d\nsource=%d\ntrack=%d\ncast_music_volume=%d\n",cfg.cast,cfg.ics,cfg.radio,cfg.lat,cfg.lon,cfg.spotify_client,cfg.spotify_redirect,cfg.spotify_device,cfg.spotify_uri,cfg.spotify_query,cfg.smb_enabled,cfg.smb_share,cfg.smb_user,cfg.hour,cfg.minute,cfg.days,cfg.volume,cfg.alarm,cfg.source,cfg.track,cfg.cast_music_volume);fclose(f);}
 
@@ -921,7 +995,7 @@ static int apply_form(char*body,char*action,size_t n,struct config*draft,const c
  if(!(seen&2U)){if(n<5){smb_zero(smb_pass_new,sizeof smb_pass_new);return 403;}strcpy(action,"save");}
  if(!strcmp(action,"save")&&*callback&&**callback)strcpy(action,"spotify_callback");
  if(!strcmp(action,"spotify_callback")&&(!*callback||!**callback))invalid="Paste the full Spotify redirect callback URL.";
- const char*valid[]={"save","sync","discover","mp3","radio","pause","play","stop","volume","snooze","clearics","bench","smb_upload","smb_clear_pass","spotify_auth","spotify_callback","spotify_disconnect","spotify_devices","spotify_playlists","spotify_saved","spotify_search","spotify_select","spotify_transfer","spotify_play","spotify_pause","spotify_next","spotify_previous","spotify_state"};
+ const char*valid[]={"save","sync","discover","mp3","radio","pause","play","stop","volume","snooze","clearics","bench","smb_upload","smb_clear_pass","ota_check","ota_apply","spotify_auth","spotify_callback","spotify_disconnect","spotify_devices","spotify_playlists","spotify_saved","spotify_search","spotify_select","spotify_transfer","spotify_play","spotify_pause","spotify_next","spotify_previous","spotify_state"};
  int ok=0;for(size_t i=0;i<sizeof valid/sizeof *valid;i++)if(!strcmp(action,valid[i]))ok=1;
  if(!ok&&!invalid)invalid="Invalid action";
  /* An unchanged speaker from a previous WLAN must not prevent unrelated
@@ -993,7 +1067,7 @@ static void handle(int fd,int listener,const char*peer){char buf[16385],method[8
  if(get&&!strcmp(target,"/boot-log")){char p[PATH_MAX],log[8193];if(!path(p,sizeof p,run_dir,"boot-timing.txt")){reply(fd,404,"Not Found",NULL,"No boot log");return;}int f=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);struct stat st;if(f<0||fstat(f,&st)||!S_ISREG(st.st_mode)){if(f>=0)close(f);reply(fd,404,"Not Found",NULL,"No boot log");return;}ssize_t got=read(f,log,sizeof log-1);close(f);if(got<0){reply(fd,500,"Internal Server Error",NULL,"Cannot read boot log");return;}log[got]=0;reply(fd,200,"OK","Content-Disposition: attachment; filename=PD10-boot.log\r\n",log);return;}if(get&&!strcmp(target,"/config")){export_config(fd);return;}if(!post||strcmp(target,"/action")){reply(fd,404,"Not Found",NULL,"Not found");return;}
  if(hdr(buf,"Origin",v,sizeof v)){char origin[80];snprintf(origin,sizeof origin,"http://%s",expected);if(strcmp(v,origin)){reply(fd,403,"Forbidden",NULL,"Origin denied");return;}}
  if(!hdr(buf,"Content-Type",v,sizeof v)||strncasecmp(v,"application/x-www-form-urlencoded",33)||!hdr(buf,"Content-Length",v,sizeof v)){reply(fd,400,"Bad Request",NULL,"Expected form");return;}int length;if(!number(v,1,8192,&length)||header+(size_t)length>=sizeof buf){reply(fd,413,"Payload Too Large",NULL,"Form too large");return;}while(n<header+(size_t)length){ssize_t z=recv_until(fd,buf+n,header+(size_t)length-n,deadline);if(z<=0)return;n+=(size_t)z;}buf[header+(size_t)length]=0;if(memchr(buf+header,0,(size_t)length)){reply(fd,400,"Bad Request",NULL,"Invalid body");return;}char action[24];struct config draft;const char*message=NULL,*callback=NULL;int form=apply_form(buf+header,action,sizeof action,&draft,&message,&callback);if(form){smb_zero(buf+header,(size_t)length);if(form==403)panel_view(fd,403,message,&cfg);else panel_view(fd,form,message,&draft);return;}
- if(!strcmp(action,"bench")){atomic(run_dir,"sd-benchmark.txt","SD queued until local ownership\n");atomic(run_dir,"emmc-benchmark.txt","eMMC queued\n");atomic(run_dir,"sd-benchmark-request","1\n");atomic(run_dir,"emmc-benchmark-request","1\n");}else if(!strcmp(action,"smb_upload")){if(smb_start_upload(listener,1)!=0&&smb_upload_job>0)want_smb_upload=1;}else if(!strcmp(action,"sync")||!strcmp(action,"clearics"))want_sync=1;else if(!strcmp(action,"discover"))schedule_sync(listener,1);else if(!strcmp(action,"mp3")||!strcmp(action,"radio"))start_cast(listener,"load",!strcmp(action,"radio"),0);else if(!strcmp(action,"stop")||!strcmp(action,"snooze")){if(music_job.active&&music_job.cast)music_native_cancel("Music request stopped by user.\n");int stop_remote=!alarm_active||alarm_remote_requested;if(!strcmp(action,"snooze")&&alarm_active){snooze_at=mono_time()+300;atomic(run_dir,"alarm-status.txt","ALARM SNOOZED 5 min\n");}else{snooze_at=0;atomic(run_dir,"alarm-status.txt","ALARM STOPPED\n");}alarm_active=0;alarm_cast_pending=0;alarm_retry_at=0;stop_alarm_tone();alarm_pcm_priority(0);alarm_remote_requested=0;if(stop_remote)start_cast(listener,"stop",0,0);}else if(!strcmp(action,"pause")||!strcmp(action,"play")||!strcmp(action,"volume"))start_cast(listener,action,0,0);
+ if(!strcmp(action,"bench")){atomic(run_dir,"sd-benchmark.txt","SD queued until local ownership\n");atomic(run_dir,"emmc-benchmark.txt","eMMC queued\n");atomic(run_dir,"sd-benchmark-request","1\n");atomic(run_dir,"emmc-benchmark-request","1\n");}else if(!strcmp(action,"smb_upload")){if(smb_start_upload(listener,1)!=0&&smb_upload_job>0)want_smb_upload=1;}else if(!strcmp(action,"ota_check")||!strcmp(action,"ota_apply")){(void)ota_start_worker(listener,!strcmp(action,"ota_apply"));}else if(!strcmp(action,"sync")||!strcmp(action,"clearics"))want_sync=1;else if(!strcmp(action,"discover"))schedule_sync(listener,1);else if(!strcmp(action,"mp3")||!strcmp(action,"radio"))start_cast(listener,"load",!strcmp(action,"radio"),0);else if(!strcmp(action,"stop")||!strcmp(action,"snooze")){if(music_job.active&&music_job.cast)music_native_cancel("Music request stopped by user.\n");int stop_remote=!alarm_active||alarm_remote_requested;if(!strcmp(action,"snooze")&&alarm_active){snooze_at=mono_time()+300;atomic(run_dir,"alarm-status.txt","ALARM SNOOZED 5 min\n");}else{snooze_at=0;atomic(run_dir,"alarm-status.txt","ALARM STOPPED\n");}alarm_active=0;alarm_cast_pending=0;alarm_retry_at=0;stop_alarm_tone();alarm_pcm_priority(0);alarm_remote_requested=0;if(stop_remote)start_cast(listener,"stop",0,0);}else if(!strcmp(action,"pause")||!strcmp(action,"play")||!strcmp(action,"volume"))start_cast(listener,action,0,0);
  else if(!strncmp(action,"spotify_",8)){
   if(!strcmp(action,"spotify_auth")||!strcmp(action,"spotify_disconnect")){
    (void)spotify_action(action);
@@ -1073,7 +1147,7 @@ static void audio_test_requests(int fd){
  if(rc){audio_test_result(kind,"FAILED");test_tone_kind=AUDIO_TEST_NONE;atomic(run_dir,"audio-test-status.txt",hardware?"Amplifier test could not start\n":"Sound test could not start\n");}
  else {audio_test_result(kind,"RUNNING");atomic(run_dir,"audio-test-status.txt",hardware?"Amplifier test running (500 ms); PCM and audibility unverified\n":left?"PCM left channel test running (3 s); audibility unverified\n":right?"PCM right channel test running (3 s); audibility unverified\n":late?"PCM C: SRC2 after AFE enable\n":settled?"PCM D: SRC2 after AFE + 200us\n":matrix?"Audio matrix running: D0/D3/D4/D5\n":selfmp3?"MP3 self-test running (44.1 kHz mono)\n":"Sound test running; audibility unverified\n");}
 }
-static void offline_actions(int fd){local_music_action(fd);audio_test_requests(fd);alarm_settings_action(fd);smb_settings_action(fd);char p[PATH_MAX];
+static void offline_actions(int fd){local_music_action(fd);audio_test_requests(fd);alarm_settings_action(fd);smb_settings_action(fd);ota_local_action(fd);char p[PATH_MAX];
  if(path(p,sizeof p,run_dir,"alarm-snooze")&&unlink(p)==0&&alarm_active){
   snooze_at=mono_time()+300;alarm_active=0;alarm_cast_pending=0;alarm_retry_at=0;
   stop_alarm_tone();alarm_pcm_priority(0);atomic(run_dir,"alarm-status.txt","ALARM SNOOZED 5 min\n");
@@ -1087,7 +1161,7 @@ static int daemon_run(void){
   alarm_config_generation=generation?generation:1;
   if(random_bytes(&generation,sizeof generation))return 1;
   smb_config_generation=generation?generation:1;
- }load_runtime_version();(void)alarm_config_publish();(void)smb_settings_publish();atomic(run_dir,"smb-log-status.txt",cfg.smb_enabled?"SMB LOGS IDLE: waiting for Wi-Fi\n":"SMB LOGS OFF: disabled in settings\n");music_native_clear();alarm_pcm_priority(0);atomic(run_dir,"spotify-worker.txt","IDLE\n");music_message("Music controls ready.\n");
+ }load_runtime_version();(void)alarm_config_publish();(void)smb_settings_publish();atomic(run_dir,"smb-log-status.txt",cfg.smb_enabled?"SMB LOGS IDLE: waiting for Wi-Fi\n":"SMB LOGS OFF: disabled in settings\n");atomic(run_dir,"ota-status.txt","OTA IDLE: GitHub rocky57/Mtk (pd10-ota-latest)\n");music_native_clear();alarm_pcm_priority(0);atomic(run_dir,"spotify-worker.txt","IDLE\n");music_message("Music controls ready.\n");
  char weather[256];if(read_bounded(run_dir,"net-weather.txt",weather,sizeof weather)<0&&reset_weather_state())status("Weather status initialization failed\n");
  if(!cfg.ics[0]&&clear_google_cache())status("Google calendar cache cleanup failed\n");
  agenda_refresh();char track[16];snprintf(track,sizeof track,"%d\n",cfg.track);atomic(run_dir,"cast-track",track);screen_info();
@@ -1102,7 +1176,7 @@ static int daemon_run(void){
   alarm_tick(fd);offline_actions(fd);if(fd<0){sleep(1);continue;}
   struct pollfd p={fd,POLLIN,0};if(poll(&p,1,1000)>0&&(p.revents&POLLIN)){struct sockaddr_in a;socklen_t z=sizeof a;int c=accept4(fd,(void*)&a,&z,SOCK_CLOEXEC);if(c>=0){char peer[16]="";inet_ntop(AF_INET,&a.sin_addr,peer,sizeof peer);active_client=c;handle(c,fd,peer);active_client=-1;close(c);}}
  }
- if(fd>=0)close(fd);cancel_cast();stop_alarm_tone();alarm_pcm_priority(0);if(spotify_job>0){kill(spotify_job,SIGKILL);while(waitpid(spotify_job,NULL,0)<0&&errno==EINTR){}spotify_job=0;}if(alarm_config_job>0){kill(alarm_config_job,SIGKILL);while(waitpid(alarm_config_job,NULL,0)<0&&errno==EINTR){}alarm_config_job=0;}if(smb_config_job>0){kill(smb_config_job,SIGKILL);while(waitpid(smb_config_job,NULL,0)<0&&errno==EINTR){}smb_config_job=0;}if(smb_upload_job>0){kill(smb_upload_job,SIGKILL);while(waitpid(smb_upload_job,NULL,0)<0&&errno==EINTR){}smb_upload_job=0;}if(test_tone_job>0)kill(test_tone_job,SIGTERM);if(sync_job>0)kill(sync_job,SIGKILL);if(agenda_job>0)kill(agenda_job,SIGKILL);return 0;
+ if(fd>=0)close(fd);cancel_cast();stop_alarm_tone();alarm_pcm_priority(0);if(spotify_job>0){kill(spotify_job,SIGKILL);while(waitpid(spotify_job,NULL,0)<0&&errno==EINTR){}spotify_job=0;}if(alarm_config_job>0){kill(alarm_config_job,SIGKILL);while(waitpid(alarm_config_job,NULL,0)<0&&errno==EINTR){}alarm_config_job=0;}if(smb_config_job>0){kill(smb_config_job,SIGKILL);while(waitpid(smb_config_job,NULL,0)<0&&errno==EINTR){}smb_config_job=0;}if(smb_upload_job>0){kill(smb_upload_job,SIGKILL);while(waitpid(smb_upload_job,NULL,0)<0&&errno==EINTR){}smb_upload_job=0;}if(ota_job>0){kill(ota_job,SIGKILL);while(waitpid(ota_job,NULL,0)<0&&errno==EINTR){}ota_job=0;}if(test_tone_job>0)kill(test_tone_job,SIGTERM);if(sync_job>0)kill(sync_job,SIGKILL);if(agenda_job>0)kill(agenda_job,SIGKILL);return 0;
 }
 #ifndef NANO_LIBRARY
 int main(int argc,char**argv){umask(077);setenv("TZ",TZ_WARSAW,1);tzset();signal(SIGPIPE,SIG_IGN);signal(SIGTERM,stop);signal(SIGINT,stop);if(argc==4&&!strcmp(argv[1],"--bench")&&(!strcmp(argv[3],"SD")||!strcmp(argv[3],"eMMC")))return bench_read(argv[2],argv[3]);if(argc!=1){

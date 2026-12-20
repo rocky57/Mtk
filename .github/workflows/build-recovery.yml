@@ -25,7 +25,7 @@ on:
         options: [current, baseline]
         default: current
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: mtk-pd10-recovery-${{ github.ref_name }}
   cancel-in-progress: false
@@ -162,6 +162,25 @@ jobs:
             /home/runner/.cache/mtk-pd10-ci/recovery-artifact/audio-arm-build.txt
           if-no-files-found: error
           retention-days: 7
+      - name: Publish GitHub Hot-OTA bundle (pd10-ota-latest)
+        if: steps.build.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && env.PD10_RECOVERY_PROFILE == 'current'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ota="$MTK_CI_ROOT/recovery-artifact/ota"
+          test -s "$ota/pd10-ota-manifest.txt"
+          tag=pd10-ota-latest
+          notes="Rolling RAM-only Hot-OTA bundle (Option B) from commit ${GITHUB_SHA:0:7} (build b${GITHUB_RUN_NUMBER})."
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "PD10 Hot-OTA (latest main)" --notes "$notes"
+          else
+            gh release edit "$tag" --target "$GITHUB_SHA" --notes "$notes"
+          fi
+          assets=("$ota/pd10-ota-manifest.txt")
+          for f in pd10-sgx-probe.ko pd10-sgx-test nano-home nano-net; do
+            [[ -f "$ota/$f" ]] && assets+=("$ota/$f")
+          done
+          gh release upload "$tag" "${assets[@]}" --clobber
       - name: Upload build logs even on failure
         if: always()
         uses: actions/upload-artifact@v4

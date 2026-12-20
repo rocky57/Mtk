@@ -409,6 +409,17 @@ if [[ "$image_mode" == recovery ]]; then
  cp "$audio_build_report" "$stage/recovery-release/"
  cp linux/.config "$stage/recovery-release/kernel.config"
  cp "$p/image/INSTALL-RECOVERY-PL.txt" "$stage/recovery-release/INSTALL-PL.txt"
+ mkdir "$stage/recovery-release/ota"
+ if [[ -n "$stripped_ko_dir" && -f "$stripped_ko_dir/pd10-sgx-probe.ko" ]]; then
+  cp "$stripped_ko_dir/pd10-sgx-probe.ko" "$stage/recovery-release/ota/pd10-sgx-probe.ko"
+ elif [[ -f "$p/module/pd10-sgx-probe.ko" ]]; then
+  cp "$p/module/pd10-sgx-probe.ko" "$stage/recovery-release/ota/pd10-sgx-probe.ko"
+ fi
+ [[ ! -f "$p/pd10-sgx-test" ]] || cp "$p/pd10-sgx-test" "$stage/recovery-release/ota/pd10-sgx-test"
+ cp "$p/nano-home" "$stage/recovery-release/ota/nano-home"
+ cp "$p/nano-net" "$stage/recovery-release/ota/nano-net"
+ make -s -C linux kernelrelease > "$stage/recovery-release/ota/kernelrelease.txt"
+ printf '%s\n' "$runtime_revision" > "$stage/recovery-release/ota/runtime-version.txt"
  (cd "$stage/recovery-release"; sha256sum *.img image-size-report.txt audio-arm-build.txt kernel.config INSTALL-PL.txt > SHA256SUMS; sha256sum -c SHA256SUMS)
  dest=/work/out-v32.6-recovery
  cmp /work/.pd10-v32-baseline.config "$base/kernel.config"

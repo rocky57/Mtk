@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Host regression tests for current/payload/home/ota-ui.h (and nano-home.c on Linux)."""
+import os
+from pathlib import Path
+import platform
+import shlex
+import subprocess
+import tempfile
+
+P = Path(__file__).resolve().parent
+
+STANDALONE_STUBS = r'''
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+#define W 1024
+#define H 600
+static const char *music_run_dir = "/run/pd10";
+static uint16_t rgb(unsigned r,unsigned g,unsigned b){return (uint16_t)(((r>>3)<<11)|((g>>2)<<5)|(b>>3));}
+static void rect(int x,int y,int w,int h,uint16_t c){(void)x;(void)y;(void)w;(void)h;(void)c;}
+static void text(int x,int y,const char *s,int sc,uint16_t c){(void)x;(void)y;(void)s;(void)sc;(void)c;}
+static int text_wrap_clip(int x,int y,const char *s,int sc,uint16_t c,int cols,int rows,int x0,int y0,int x1,int y1){
+ (void)x;(void)y;(void)s;(void)sc;(void)c;(void)cols;(void)rows;(void)x0;(void)y0;(void)x1;(void)y1;return 1;
+}
+static int hit(int x,int y,int bx,int by,int bw,int bh){return x>=bx&&x<bx+bw&&y>=by&&y<by+bh;}
+static void wifi_button(int x,int y,int w,int h,const char *label,int active,int scale){
+ (void)x;(void)y;(void)w;(void)h;(void)label;(void)active;(void)scale;
+}
+static time_t music_now(void){struct timespec t;return clock_gettime(CLOCK_MONOTONIC,&t)?0:t.tv_sec;}
+static int music_path(char *out,size_t cap,const char *name){
+ int n=snprintf(out,cap,"%s/%s",music_run_dir,name);return n>0&&(size_t)n<cap;
+}
+static int music_read(const char *name,char *out,size_t cap,struct stat *st_out){
+ char p[PATH_MAX];if(!music_path(p,sizeof p,name))return 0;
+ int fd=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);if(fd<0)return 0;
+ struct stat st;if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size<0||(uintmax_t)st.st_size>=cap){close(fd);return 0;}
+ size_t used=0,want=(size_t)st.st_size;
+ while(used<want){ssize_t r=read(fd,out+used,want-used);if(r<0&&errno==EINTR)continue;if(r<=0){close(fd);return 0;}used+=(size_t)r;}
+ close(fd);out[used]=0;if(st_out)*st_out=st;return 1;
+}
+#include "ota-ui.h"
+'''
+
+LINUX_PREFIX = r'''
+#define main nano_home_production_main
+#include "nano-home.c"
+#undef main
+#define TEST_FULL_NANO_HOME 1
+'''
+
+COMMON_TESTS = r'''
+#include <assert.h>
+
+static void write_file(const char *name, const char *body) {
+ char p[PATH_MAX]; assert(music_path(p, sizeof p, name));
+ int fd = open(p, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600); assert(fd >= 0);
+ size_t n = strlen(body), off = 0;
+ while (off < n) { ssize_t w = write(fd, body + off, n - off); assert(w > 0); off += (size_t)w; }
+ assert(close(fd) == 0);
+}
+
+int main(int argc, char **argv) {
+ assert(argc == 2);
+ music_run_dir = argv[1];
+
+#ifdef TEST_FULL_NANO_HOME
+ photo_settings_screen = 1;
+ photo_settings_touch(120, 480, 100, 1000);
+ assert(!photo_settings_screen && ota_screen);
+#else
+ ota_ui_open();
+ assert(ota_screen);
+#endif
+ ota_ui_render();
+
+ /* 1. Tap CHECK button -> writes 0600 mailbox request, rejects overlapping tap. */
+ ota_ui_touch(200, 340);
+ assert(ota_ui_pending);
+ char req[128] = "";
+ struct stat st;
+ assert(music_read("ota-action", req, sizeof req, &st));
+ assert((st.st_mode & 07777) == 0600);
+ char expected[128];
+ snprintf(expected, sizeof expected, "PD10OTA 1 %s CHECK\n", ota_ui_id);
+ assert(!strcmp(req, expected));
+
+ /* Overlapping APPLY tap while pending must not overwrite mailbox. */
+ ota_ui_touch(700, 340);
+ assert(music_read("ota-action", req, sizeof req, NULL));
+ assert(!strcmp(req, expected));
+
+ /* Service responds QUEUED and updates ota-status.txt. */
+ char resp[128];
+ snprintf(resp, sizeof resp, "PD10OTA 1 %s QUEUED\n", ota_ui_id);
+ write_file("ota-response.txt", resp);
+ write_file("ota-status.txt", "OTA AVAILABLE: b55-1234567 (v32.21) 1/4 (pd10-sgx-probe.ko) kernel=OK\n");
+ assert(ota_ui_poll() == 1);
+ assert(!ota_ui_pending);
+ assert(strstr(ota_live_status, "OTA AVAILABLE: b55-1234567") != NULL);
+
+ /* 2. Tap APPLY button -> writes APPLY request, handles OFFLINE cleanly. */
+ ota_ui_touch(700, 340);
+ assert(ota_ui_pending);
+ assert(music_read("ota-action", req, sizeof req, NULL));
+ snprintf(expected, sizeof expected, "PD10OTA 1 %s APPLY\n", ota_ui_id);
+ assert(!strcmp(req, expected));
+ snprintf(resp, sizeof resp, "PD10OTA 1 %s OFFLINE\n", ota_ui_id);
+ write_file("ota-response.txt", resp);
+ assert(ota_ui_poll() == 1);
+ assert(!ota_ui_pending);
+ assert(strstr(ota_ui_hint, "Brak Wi-Fi") != NULL);
+
+ /* 3. Timeout cleans up unclaimed mailbox file. */
+ ota_ui_touch(200, 340);
+ assert(ota_ui_pending);
+ ota_ui_deadline = music_now() - 1;
+ assert(ota_ui_poll() == 1);
+ assert(!ota_ui_pending);
+ assert(!music_read("ota-action", req, sizeof req, NULL));
+
+ /* 4. BACK button closes OTA screen. */
+ ota_ui_touch(900, 40);
+ assert(!ota_screen);
+ return 0;
+}
+'''
+
+
+def main() -> None:
+    cc = shlex.split(os.environ.get('CC', 'cc'))
+    full_linux = platform.system() == 'Linux'
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        src = tmp / 'ota_ui_test.c'
+        exe = tmp / 'ota_ui_test'
+        run_dir = tmp / 'run'
+        run_dir.mkdir()
+        code = (LINUX_PREFIX if full_linux else STANDALONE_STUBS) + COMMON_TESTS
+        src.write_text(code, encoding='utf-8')
+        flags = ['-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-misleading-indentation', '-I', str(P)]
+        if full_linux:
+            flags.extend(['-DNANO_HOST_TEST', '-DNANO_BUILD_EPOCH=1796860000'])
+        subprocess.run([*cc, *flags, str(src), '-o', str(exe)], check=True)
+        subprocess.run([str(exe), str(run_dir)], check=True)
+    mode = 'full nano-home.c' if full_linux else 'standalone ota-ui.h'
+    print(f'PASS: OTA touchscreen UI mailbox, hit-tests, timeout cleanup ({mode})')
+
+
+if __name__ == '__main__':
+    main()

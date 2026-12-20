@@ -7,7 +7,7 @@ if [ "${PD10_EMMC_BOOT:-0}" != 1 ]; then
  $BB mount -t sysfs sysfs /sys
  $BB mount -t devtmpfs devtmpfs /dev
 fi
-$BB mount -t tmpfs -o size=12m tmpfs /run
+$BB mount -t tmpfs -o size=16m tmpfs /run
 $BB mkdir -p /run/pd10/previous /mnt/logcard
 LOG=/run/pd10
 if [ "${PD10_EMMC_BOOT:-0}" = 1 ]; then
@@ -102,7 +102,14 @@ start_home() {
    note 'HOME: native framebuffer; touch and RAM-staged SD photos'
    case " $($BB cat /proc/cmdline) " in *' pd10.mode=home-cpu '*) export NANO_CPU_ONLY=1;; esac
    # RTC read by PID1; manual clock setting available in HOME. No NTP yet.
-   TZ='CET-1CEST,M3.5.0,M10.5.0/3' /bin/nano-home 2>> "$LOG/home.txt" || note 'HOME renderer exited; back to console'
+   while :; do
+    home_bin=/bin/nano-home
+    [ ! -x /run/pd10/ota/nano-home ] || home_bin=/run/pd10/ota/nano-home
+    TZ='CET-1CEST,M3.5.0,M10.5.0/3' "$home_bin" 2>> "$LOG/home.txt" || note 'HOME renderer exited; back to console'
+    [ -f /run/pd10/ota/restart-home ] || break
+    $BB rm -f /run/pd10/ota/restart-home
+    note 'HOME restarting into RAM OTA binary'
+   done
    ;;
  esac
 }
@@ -273,7 +280,14 @@ $BB mount -t tmpfs -o size=6m,nosuid,nodev,noexec tmpfs "$SLIDES" || note 'slide
 $BB mkdir -p /run/pd10-net
 if $BB mount -t tmpfs -o size=36m,nosuid,nodev,noexec,mode=0700 tmpfs /run/pd10-net; then
  : > /run/pd10-net/.active
- /bin/nano-net >> "$LOG/nanonet-worker.txt" 2>&1 &
+ ( while :; do
+    net_bin=/bin/nano-net
+    [ ! -x /run/pd10/ota/nano-net ] || net_bin=/run/pd10/ota/nano-net
+    "$net_bin" >> "$LOG/nanonet-worker.txt" 2>&1
+    [ -f /run/pd10/ota/restart-net ] || break
+    $BB rm -f /run/pd10/ota/restart-net
+    note 'NANONET restarting into RAM OTA binary'
+   done ) &
  # Independent read-only eMMC probe; identify the same controller as the
  # existing runtime diagnostic, never touch boot/RPMB or write data.
  ( while :; do

@@ -60,6 +60,19 @@ def read_head(path: Path, max_lines: int = 25) -> str:
     return "\n".join(path.read_text(encoding="utf-8", errors="replace").splitlines()[:max_lines])
 
 
+def find_latest_smb_boot(smb_dir: Path) -> Path | None:
+    try:
+        boots = [
+            p for p in smb_dir.glob("boot-*")
+            if p.is_dir() and not p.is_symlink() and (p / "kernel-boot.log").is_file()
+        ]
+    except OSError:
+        return None
+    if not boots:
+        return None
+    return max(boots, key=lambda p: (p / "kernel-boot.log").stat().st_mtime)
+
+
 def find_latest_usb_log(downloads_dir: Path) -> Path | None:
     try:
         candidates = [
@@ -73,27 +86,38 @@ def find_latest_usb_log(downloads_dir: Path) -> Path | None:
     return max(candidates, key=lambda p: p.stat().st_mtime)
 
 
+def pick_latest_log(mod_dir: Path, mod_name: str, smb_dir: Path, downloads_dir: Path) -> tuple[Path, str, Path | None]:
+    smb_boot = find_latest_smb_boot(smb_dir)
+    usb_log = find_latest_usb_log(downloads_dir)
+    smb_log = (smb_boot / "kernel-boot.log") if smb_boot is not None else None
+    smb_mtime = smb_log.stat().st_mtime if smb_log is not None else -1.0
+    usb_mtime = usb_log.stat().st_mtime if usb_log is not None else -1.0
+    if smb_log is not None and smb_mtime >= usb_mtime:
+        extra = (smb_boot / "sgx-probe.txt") if mod_name == "gpu" and (smb_boot / "sgx-probe.txt").is_file() else None
+        return smb_log, f"{smb_log} (najnowszy SMB {smb_boot.name})", extra
+    if usb_log is not None:
+        return usb_log, f"{usb_log} (najnowszy PD10-USB-*.log)", None
+    fallback = mod_dir / "boot.log"
+    return fallback, f"{fallback} (fallback; brak dostepu do {smb_dir} i {downloads_dir}/PD10-USB-*.log)", None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Uniwersalny triaz dla dowolnego modulu kernela.")
     parser.add_argument("--module", required=True, help="Nazwa modulu, np. audio, gpu, gps, wifi")
-    parser.add_argument("--log", type=Path, help="Opcjonalna sciezka do logu (domyslnie najnowszy ~/Downloads/PD10-USB-*.log, fallback .port/modules/<mod>/boot.log)")
+    parser.add_argument("--log", type=Path, help="Opcjonalna sciezka do logu (domyslnie najnowszy z /Volumes/Dane/PD10/Logs/boot-* lub ~/Downloads/PD10-USB-*.log)")
+    parser.add_argument("--smb-dir", type=Path, default=Path("/Volumes/Dane/PD10/Logs"), help="Katalog udzialu sieciowego SMB z podkatalogami boot-*")
     parser.add_argument("--downloads-dir", type=Path, default=Path.home() / "Downloads", help="Katalog z logami PD10-USB-*.log")
     parser.add_argument("--symptom", type=str, default="", help="Krotki objaw (np. dzwiek, brak fixu GPS, artefakty)")
     parser.add_argument("--max-diff-lines", type=int, default=120, help="Maks. liczba linii git diff")
     args = parser.parse_args()
 
     mod_dir = Path(".port/modules") / args.module
+    extra_probe: Path | None = None
     if args.log:
         log_path = args.log
         log_source = str(log_path)
     else:
-        latest = find_latest_usb_log(args.downloads_dir)
-        if latest is not None:
-            log_path = latest
-            log_source = f"{latest} (najnowszy PD10-USB-*.log)"
-        else:
-            log_path = mod_dir / "boot.log"
-            log_source = f"{log_path} (fallback; brak dostepu do {args.downloads_dir}/PD10-USB-*.log)"
+        log_path, log_source, extra_probe = pick_latest_log(mod_dir, args.module, args.smb_dir, args.downloads_dir)
     pattern = load_module_keywords(mod_dir, args.module)
 
     last_commit = run_cmd(["git", "log", "-n", "1", "--oneline"]).strip()
@@ -109,6 +133,8 @@ def main() -> None:
         print(f"\n=== OBJAW ===\n{args.symptom}")
     print(f"\n=== STATUS ({mod_dir}/STATUS.md) ===\n{read_head(mod_dir / 'STATUS.md', 20)}")
     print(f"\n=== PLAN KROKU ({mod_dir}/PLAN_KROKU.md) ===\n{read_head(mod_dir / 'PLAN_KROKU.md', 20)}")
+    if extra_probe is not None:
+        print(f"\n=== PROBE ({extra_probe}) ===\n{read_head(extra_probe, 25)}")
     print(f"\n=== WYCIETE LOGI ({log_source}) ===\n{extract_snippets(log_path, pattern)}")
     print(f"\n=== GIT DIFF ===\n{diff_text}")
 

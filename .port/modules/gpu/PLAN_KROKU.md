@@ -1,10 +1,8 @@
-# Plan 1 kroku (gpu)
-- Hipoteza: W `PD10-USB-20261220-223941.log` (`BOOT_ID=f170b3ff`, L71–75) **Etap 4c-2 ZALICZONY w 100%**: `CLKGATE_OK=1` (`00055555/00001555/00187fff`), `USE_BASE0=00d1a5e2` (bez zwiechy AXI!), `USE15=03004010(1)`, `PDS_EXEC=00400000(1)`, `KICKER=00400000(1)`, `BIF_4C=00008000(1)`, `DRM_RENDER_TEST=PASS`. Przy `STAGE4D_KICK=1` `BIF_4D` było czyste (`00008000/00000000`), ale `PDS_PC=00000000->00000000` i `IDLE_4D=0` (bo `FORCE_ON` trzyma `MMSYS2+0x518=0`) nie rozstrzygają, czy PDS wykonał `HALT` w ~5 ns, czy czekał na rejestry EDM (`0x0ABC`/`0x0A68`/`0x0A6C`/`0x0A00` z `libsrv_init.so`).
+# Plan 1 kroku: gpu (Etap 4e — PDS DOUTU -> pierwszy minimalny shader USSE NOP.END + test EDM_ADDR unmapped)
+- Hipoteza: W `boot-c87b0018` (`v32.21`) rejestry EDM odblokowały prawdziwy fetch PDS z DRAM (`PDS_PC=00000000->00000004`, `BIF_4D=00008000/00000000(1)`), a Kick 2 nie wywołał faultu tylko dlatego, że `EVENT_KICK` czyta offset z `0x0A68` (`EDM_ADDR` względem `PDS_EXEC_BASE`), nie z `0x0AC4`.
 - Zakres: `current/payload/module/pd10-sgx-policy.h`, `current/payload/module/pd10-sgx-probe.c`, `current/payload/module/test-sgx-policy.py`.
-- Zmiana (Etap 4d-2 — jednoznaczny dowód sprzętowego fetchu PDS z DRAM przez BIF MMU):
-  1. W `pd10-sgx-probe.c` zaprogramować brakujące rejestry EDM ze stockowego `libsrv_init.so` (`0x0ABC=0x40`, `0x0804=0xffff`, `0x0A00=0x7c000`, `0x0A68=0`, `0x0A6C=1`) i użyć `CLKGATECTL=AUTO` (`0x000aaa6a`/`0x00002aaa`) po weryfikacji 4c, aby sprawdzić realny `IDLE_4D=1`.
-  2. Wykonać Kick 1 na zmapowane `VA=0x00400000` (`PDS HALT=0xaf000000`) -> musi być `BIF_4D=0` (brak page faultu) + `IDLE_4D=1`.
-  3. Zaraz po nim wykonać kontrolowany Kick 2 na **niezmapowane** `VA=0x00800000` -> jeśli `BIF_FAULT_PROBE == 0x00800000` (realny BIF page fault z PDS), mamy 100% dowód fetchu instrukcji GPU z DRAM przez BIF+LARB3+GDC; potem natychmiast `SOFT_RESET` i czyszczenie rejestrów.
-- Weryfikacja:
-  1. Host: `test-sgx-policy.py` (GCC i Clang), `git diff --check`.
-  2. PD10: `STAGE4D_KICK=1` (Kick 1: `BIF_4D` fault=0, `IDLE_4D=1`), `PROBE_FAULT=00800000` (Kick 2 potwierdza żywy fetch PDS przez BIF), `POST_RST_IDLE=1`, `DRM_RENDER_TEST=PASS`.
+- Zmiana 1 (2. strona DMA pod USSE): zmapuj w 2-poziomowym BIF MMU drugą stronę 4 KiB pod `VA=0x00401000` (`PT[1]`) i zapisz tam zweryfikowaną 64-bitową instrukcję USSE `NOP.END` (`w0=0x00000000`, `w1=0xf8000080`, `libsrv_init.so 0x162a4`).
+- Zmiana 2 (Kick 1 — `PDS DOUTU` -> USSE): na stronie PDS (`VA=0x00400000`) zapisz zweryfikowany 24-bajtowy program ze stockowego `libsrv_init.so 0x162b0` (`DOUTU0=0x0020000f`, `DOUTU1=0x04000000`, `DOUTU2=0x00000001`, `0x07000305` `DOUTU`, `0xaf000000` `HALT`) i uruchom `EVENT_KICK=1` — sprawdź czy `PDS_PC` przesunie się dalej niż `0x00000004` przy zerowym BIF fault.
+- Zmiana 3 (Kick 2 — falsyfikowalny `EDM_ADDR`): ustaw `SGX531_EDM_ADDR=0x00400000` (`PDS_EXEC_BASE + EDM_ADDR = 0x00800000`, niezmapowane `PD[2]`), wyślij `PDS_INV` + `EVENT_KICK=1`, odczytaj `PROBE_FAULT` i natychmiast wykonaj `SOFT_RESET`.
+- Weryfikacja lokalna: `test-sgx-policy.py` (cc + clang), `test-recovery-mode.py`, `check-driver-manifest.py`, `git diff --check`.
+- Weryfikacja na PD10: `BIF_4D=00008000/00000000(1)`, przesunięty `PDS_PC` po `DOUTU+HALT`, `PROBE_FAULT=.../00800000(1)` z `EDM_ADDR`, `POST_RST_IDLE=1`, `DRM_RENDER_TEST=PASS`, zero zawieszenia.

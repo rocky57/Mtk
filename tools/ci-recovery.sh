@@ -36,6 +36,26 @@ fi
 cp "$src/$img" "$out/$out_img"
 if [[ ${PD10_RECOVERY_PROFILE:-current} == current ]]; then
  cp "$src/INSTALL-PL.txt" "$src/image-size-report.txt" "$src/audio-arm-build.txt" "$out/"
+ if [[ -d "$src/ota" ]]; then
+  mkdir -p "$out/ota"
+  ota_build="${PD10_BUILD_TAG:-local}"
+  ota_runtime=$(tr -d '\r\n' < "$src/ota/runtime-version.txt")
+  ota_kernel=$(tr -d '\r\n' < "$src/ota/kernelrelease.txt")
+  manifest="$out/ota/pd10-ota-manifest.txt"
+  {
+   printf 'PD10OTA 1\n'
+   printf 'BUILD=%s\n' "$ota_build"
+   printf 'RUNTIME=%s\n' "$ota_runtime"
+   printf 'KERNEL=%s\n' "$ota_kernel"
+   for f in pd10-sgx-probe.ko pd10-sgx-test nano-home nano-net; do
+    [[ -f "$src/ota/$f" ]] || continue
+    cp "$src/ota/$f" "$out/ota/$f"
+    sz=$(stat -c %s "$out/ota/$f")
+    sh=$(sha256sum "$out/ota/$f" | awk '{print $1}')
+    printf 'FILE %s %s %s\n' "$f" "$sz" "$sh"
+   done
+  } > "$manifest"
+ fi
 else
  { echo 'UWAGA: wybrany historyczny obraz v30.11, nie v32.6.'; cat "$repo/current/payload/image/INSTALL-RECOVERY-PL.txt" | sed "s/v32.6/v30.11/g; s/recovery-pd10-nano-v30.11-home-EXPERIMENTAL.img/$out_img/g"; } > "$out/INSTALL-PL.txt"
  printf 'Explicit v30.11 baseline image: %s / 6291456 bytes\n' "$(stat -c %s "$src/$img")" > "$out/image-size-report.txt"

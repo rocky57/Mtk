@@ -679,9 +679,9 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 			/* Stage-3a: BIF MMU page-directory + SGXResetInvalDC + idle IRQ check. */
 			if (s->post_rst_valid &&
 			    dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32)) == 0) {
-				dma_addr_t pd_dma = 0, pt_dma = 0, pg_dma = 0;
+				dma_addr_t pd_dma = 0, pt_dma = 0, pg_dma = 0, use_dma = 0;
 				void *pd_cpu = dma_alloc_coherent(dev, 4096, &pd_dma, GFP_KERNEL);
-				void *pt_cpu = NULL, *pg_cpu = NULL;
+				void *pt_cpu = NULL, *pg_cpu = NULL, *use_cpu = NULL;
 
 				if (pd_cpu && pd10_sgx_bif_dir_aligned((unsigned long long)pd_dma)) {
 					memset(pd_cpu, 0, 4096);
@@ -729,20 +729,25 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 					if (s->s3_pd_ok && s->s3_inval_ok && s->s3_fault_zero) {
 						pt_cpu = dma_alloc_coherent(dev, 4096, &pt_dma, GFP_KERNEL);
 						pg_cpu = dma_alloc_coherent(dev, 4096, &pg_dma, GFP_KERNEL);
-						if (pt_cpu && pg_cpu &&
+						use_cpu = dma_alloc_coherent(dev, 4096, &use_dma, GFP_KERNEL);
+						if (pt_cpu && pg_cpu && use_cpu &&
 						    pd10_sgx_bif_dir_aligned((unsigned long long)pt_dma) &&
-						    pd10_sgx_bif_dir_aligned((unsigned long long)pg_dma)) {
+						    pd10_sgx_bif_dir_aligned((unsigned long long)pg_dma) &&
+						    pd10_sgx_bif_dir_aligned((unsigned long long)use_dma)) {
 							u32 *pd_tbl = pd_cpu;
 							u32 *pt_tbl = pt_cpu;
 							u32 pde = pd10_sgx_bif_entry((unsigned long long)pt_dma);
 							u32 pte = pd10_sgx_bif_entry((unsigned long long)pg_dma);
+							u32 use_pte = pd10_sgx_bif_entry((unsigned long long)use_dma);
 							u32 ev1, ev2, bif_int2;
 							bool inval2_ok = false;
 
 							memset(pt_cpu, 0, 4096);
 							memset(pg_cpu, 0, 4096);
+							memset(use_cpu, 0, 4096);
 							pd_tbl[pd10_sgx_bif_pd_index(PD10_SGX_BIF_TEST_VA)] = pde;
 							pt_tbl[pd10_sgx_bif_pt_index(PD10_SGX_BIF_TEST_VA)] = pte;
+							pt_tbl[pd10_sgx_bif_pt_index(PD10_SGX_USE_TEST_VA)] = use_pte;
 							wmb();
 
 							writel(PD10_SGX_BIF_CTRL_INVALDC, sgx + SGX531_BIF_CTRL);
@@ -798,10 +803,20 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 
 								if (s->s4c_clkgate_ok) {
 									u32 *pds_code = pg_cpu;
+									u32 *use_code = use_cpu;
 									int k;
 
-									for (k = 0; k < 16; k++)
-										pds_code[k] = PD10_SGX_PDS_INST_HALT;
+									/* Stage-4e: 24-byte PDS DOUTU+HALT (libsrv_init.so 0x162b0)
+									 * launching minimal 64-bit USSE NOP.END (0x162a4) at VA=0x00401000. */
+									pds_code[0] = PD10_SGX_PDS_DOUTU0_EVT;
+									pds_code[1] = PD10_SGX_PDS_DOUTU1_EVT;
+									pds_code[2] = PD10_SGX_PDS_DOUTU2_EVT;
+									pds_code[3] = PD10_SGX_PDS_INST_DOUTU;
+									pds_code[4] = PD10_SGX_PDS_INST_HALT;
+									for (k = 0; k < 8; k++) {
+										use_code[k * 2] = PD10_SGX_USE_NOP_END_LO;
+										use_code[k * 2 + 1] = PD10_SGX_USE_NOP_END_HI;
+									}
 									wmb();
 									writel(PD10_SGX_BIF_CTRL_INVALDC, sgx + SGX531_BIF_CTRL);
 									writel(0U, sgx + SGX531_BIF_CTRL);
@@ -854,7 +869,8 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 										s->s4d_evt_stat = readl(sgx + SGX531_EVENT_STATUS);
 										s->s4d_mem_req = readl(sgx + SGX531_BIF_MEM_REQ);
 
-										/* Kick 2: unmapped VA probe to prove live BIF fetch by PDS. */
+										/* Kick 2: shift EDM_ADDR to unmapped PD[2] (0x00800000) for BIF fetch proof. */
+										writel(PD10_SGX_EDM_UNMAPPED_OFF, sgx + SGX531_EDM_ADDR);
 										writel(PD10_SGX_PDS_UNMAPPED_VA, sgx + SGX531_EVENT_KICKER);
 										writel(PD10_SGX_PDS_INV_CSC, sgx + SGX531_PDS_INV);
 										writel(1U, sgx + SGX531_EVENT_KICK);
@@ -894,6 +910,8 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 					writel(0U, sgx + SGX531_BIF_DIR_BASE0);
 					writel(0U, sgx + SGX531_SOFT_RESET);
 					udelay(20);
+					if (use_cpu)
+						dma_free_coherent(dev, 4096, use_cpu, use_dma);
 					if (pg_cpu)
 						dma_free_coherent(dev, 4096, pg_cpu, pg_dma);
 					if (pt_cpu)

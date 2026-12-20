@@ -115,7 +115,14 @@ static inline unsigned int pd10_sgx_bif_entry(unsigned long long dma_addr)
 #define PD10_SGX_PDS_TEST_VA      0x00400000U
 #define PD10_SGX_USE_TEST_VA      0x00401000U
 #define PD10_SGX_PDS_UNMAPPED_VA  0x00800000U /* unmapped PD index 2 for BIF fetch proof */
+#define PD10_SGX_EDM_UNMAPPED_OFF (PD10_SGX_PDS_UNMAPPED_VA - PD10_SGX_PDS_TEST_VA)
+#define PD10_SGX_PDS_DOUTU0_EVT   0x0020000fU /* DM_EVENT | USE_CODE_BASE[15] + 0 (libsrv_init.so 0x878) */
+#define PD10_SGX_PDS_DOUTU1_EVT   0x04000000U /* stock libsrv_init.so 0x1120 */
+#define PD10_SGX_PDS_DOUTU2_EVT   0x00000001U /* 1 USSE task instance (libsrv_init.so 0x1294) */
+#define PD10_SGX_PDS_INST_DOUTU   0x07000305U /* verified in stock libsrv_init.so 0x162bc */
 #define PD10_SGX_PDS_INST_HALT    0xaf000000U /* verified in stock libsrv_init.so 0x162c0 */
+#define PD10_SGX_USE_NOP_END_LO   0x00000000U /* verified in stock libsrv_init.so 0x162a4 */
+#define PD10_SGX_USE_NOP_END_HI   0xf8000080U /* verified in stock libsrv_init.so 0x162a8 */
 #define PD10_SGX_PDS_INV_CSC      0x00000100U /* EUR_CR_PDS_INV_CSC (libsrv_init.so 0x19c0) */
 
 static inline unsigned int pd10_sgx_use_code_base(unsigned int va, unsigned int dm_bits)
