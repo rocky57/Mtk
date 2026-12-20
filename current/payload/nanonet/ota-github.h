@@ -194,6 +194,13 @@ static int ota_hex64_ok(const char *s) {
  return 1;
 }
 
+static int ota_copy_str(char *dst, size_t cap, const char *src) {
+ size_t n = strlen(src);
+ if (!cap || n >= cap) return -1;
+ memcpy(dst, src, n + 1U);
+ return 0;
+}
+
 static int ota_parse_manifest(const char *text, size_t len, struct ota_manifest *m) {
  memset(m, 0, sizeof *m);
  if (!text || !len || len > OTA_MAX_MANIFEST || memchr(text, 0, len)) return -1;
@@ -214,13 +221,13 @@ static int ota_parse_manifest(const char *text, size_t len, struct ota_manifest 
   }
   if (!strncmp(line, "BUILD=", 6)) {
    if (m->build[0] || !ota_safe_token(line + 6, sizeof m->build - 1)) return -1;
-   snprintf(m->build, sizeof m->build, "%s", line + 6);
+   if (ota_copy_str(m->build, sizeof m->build, line + 6) != 0) return -1;
   } else if (!strncmp(line, "RUNTIME=", 8)) {
    if (m->runtime[0] || !ota_safe_token(line + 8, sizeof m->runtime - 1)) return -1;
-   snprintf(m->runtime, sizeof m->runtime, "%s", line + 8);
+   if (ota_copy_str(m->runtime, sizeof m->runtime, line + 8) != 0) return -1;
   } else if (!strncmp(line, "KERNEL=", 7)) {
    if (m->kernel[0] || !ota_safe_token(line + 7, sizeof m->kernel - 1)) return -1;
-   snprintf(m->kernel, sizeof m->kernel, "%s", line + 7);
+   if (ota_copy_str(m->kernel, sizeof m->kernel, line + 7) != 0) return -1;
   } else if (!strncmp(line, "FILE ", 5)) {
    if (m->count >= OTA_MAX_ITEMS) return -1;
    char fname[32], fsha[68];
@@ -233,7 +240,7 @@ static int ota_parse_manifest(const char *text, size_t len, struct ota_manifest 
    for (size_t i = 0; i < m->count; i++)
     if (!strcmp(m->files[i].name, fname)) return -1;
    struct ota_entry *e = &m->files[m->count++];
-   snprintf(e->name, sizeof e->name, "%s", fname);
+   if (ota_copy_str(e->name, sizeof e->name, fname) != 0) return -1;
    e->size = (uint32_t)fsize;
    memcpy(e->sha256, fsha, 65);
   } else {
@@ -285,13 +292,13 @@ static int ota_parse_url(const char *raw, struct ota_url *u, int allow_local) {
   }
   if (pnum < 1 || pnum > 65535) return -1;
   if (!allow_local && pnum != 443) return -1;
-  snprintf(u->port, sizeof u->port, "%lu", pnum);
+  snprintf(u->port, sizeof u->port, "%u", (unsigned)pnum);
  } else {
   snprintf(u->port, sizeof u->port, "%s", u->is_https ? "443" : "80");
  }
  if (!ota_host_allowed(hp, allow_local)) return -1;
  if (!u->is_https && strcmp(hp, "127.0.0.1") != 0) return -1;
- snprintf(u->host, sizeof u->host, "%s", hp);
+ if (ota_copy_str(u->host, sizeof u->host, hp) != 0) return -1;
  size_t ulen = strlen(slash);
  if (ulen == 0 || ulen >= sizeof u->uri || strstr(slash, "..")) return -1;
  for (size_t i = 0; i < ulen; i++) {
@@ -549,7 +556,10 @@ out:
 static int ota_http_fetch(const char *start_url, struct ota_sink *sink,
                           int allow_local, char *err_out, size_t err_cap) {
  char current[1200];
- snprintf(current, sizeof current, "%s", start_url);
+ if (ota_copy_str(current, sizeof current, start_url) != 0) {
+  snprintf(err_out, err_cap, "URL too long");
+  return -1;
+ }
  for (int hop = 0; hop <= OTA_MAX_REDIRECTS; hop++) {
   struct ota_url u;
   if (ota_parse_url(current, &u, allow_local) != 0) {
@@ -571,7 +581,7 @@ static int ota_http_fetch(const char *start_url, struct ota_sink *sink,
   if (rc == 1) {
    if (!next_url[0]) { snprintf(err_out, err_cap, "empty redirect"); return -1; }
    if (hop == OTA_MAX_REDIRECTS) { snprintf(err_out, err_cap, "too many redirects"); return -1; }
-   snprintf(current, sizeof current, "%s", next_url);
+   if (ota_copy_str(current, sizeof current, next_url) != 0) { snprintf(err_out, err_cap, "redirect too long"); return -1; }
    continue;
   }
   if (code) snprintf(err_out, err_cap, "HTTP %d", code);
@@ -715,7 +725,7 @@ static int ota_github_run(const char *run_dir, const char *sys_root,
  }
  struct utsname un;
  char cur_kernel[96] = "unknown";
- if (uname(&un) == 0 && un.release[0]) snprintf(cur_kernel, sizeof cur_kernel, "%s", un.release);
+ if (uname(&un) == 0 && un.release[0]) (void)ota_copy_str(cur_kernel, sizeof cur_kernel, un.release);
  int kernel_match = (strcmp(cur_kernel, m.kernel) == 0);
  char ota_dir[PATH_MAX];
  if (ota_join2(ota_dir, sizeof ota_dir, run_dir, "ota") != 0) {

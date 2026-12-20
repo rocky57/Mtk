@@ -44,7 +44,7 @@ static int ota_ui_send(const char *cmd) {
   return 0;
  }
  snprintf(ota_ui_id, sizeof ota_ui_id, "u%lu-%u", (unsigned long)getpid(), ++ota_ui_serial);
- int n = snprintf(body, sizeof body, "PD10OTA 1 %s %s\n", ota_ui_id, cmd);
+ int n = snprintf(body, sizeof body, "PD10OTA 1 %.39s %.15s\n", ota_ui_id, cmd);
  if (n <= 0 || (size_t)n >= sizeof body) return 0;
  int fd = mkstemp(tmp), ok = fd >= 0;
  if (ok) {
