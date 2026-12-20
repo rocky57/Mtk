@@ -109,9 +109,12 @@ static inline unsigned int pd10_sgx_bif_entry(unsigned long long dma_addr)
  *  bringing CLKGATESTATUS from 0x00000000 to 0x00187fff). */
 #define PD10_SGX_CLKGATECTL_RUN   0x00055555U
 #define PD10_SGX_CLKGATECTL2_RUN  0x00001555U
+#define PD10_SGX_CLKGATECTL_AUTO  0x000aaa6aU /* stock libsrv_init.so 0x1778 */
+#define PD10_SGX_CLKGATECTL2_AUTO 0x00002aaaU /* stock libsrv_init.so 0x177c (14-bit) */
 #define PD10_SGX_USE_DM_EVENT     0x03000000U /* bits [25:24] = 3 (DM_EVENT) */
 #define PD10_SGX_PDS_TEST_VA      0x00400000U
 #define PD10_SGX_USE_TEST_VA      0x00401000U
+#define PD10_SGX_PDS_UNMAPPED_VA  0x00800000U /* unmapped PD index 2 for BIF fetch proof */
 #define PD10_SGX_PDS_INST_HALT    0xaf000000U /* verified in stock libsrv_init.so 0x162c0 */
 #define PD10_SGX_PDS_INV_CSC      0x00000100U /* EUR_CR_PDS_INV_CSC (libsrv_init.so 0x19c0) */
 
