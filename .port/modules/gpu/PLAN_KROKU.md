@@ -1,6 +1,7 @@
-# Plan 1 kroku: gpu (naprawa błędu kompilacji ARM `pt_cpu[1]` -> `pt_tbl[...]` w `pd10-sgx-probe.c:928`)
-- Hipoteza: W [pd10-sgx-probe.c](current/payload/module/pd10-sgx-probe.c#L928) użyto `pt_cpu[1] = 0U;` na wskaźniku typu `void *pt_cpu` zamiast będącego już w zasięgu `u32 *pt_tbl` z linii 764, przez co ARM GCC zgłosił `invalid use of void expression`.
-- Zakres: `current/payload/module/pd10-sgx-probe.c` (linia 928).
-- Zmiana: zamienić `pt_cpu[1] = 0U;` na `pt_tbl[pd10_sgx_bif_pt_index(PD10_SGX_USE_TEST_VA)] = 0U;`.
-- Weryfikacja lokalna: `test-sgx-policy.py` (`cc` + `clang`), `git diff --check`.
-- Weryfikacja CI: kompilacja ARM `pd10-sgx-probe.o` w `build-recovery.yml` przechodzi bez błędów.
+# Plan 1 kroku: gpu (Etap 4f-3 — rozdzielenie 4-bajtowego `EVENT_KICKER` `0x0AC4` od `pds_code[0]` pod `0x00400000`)
+- Hipoteza: W `boot-a2707a9a` test `USE_FAULT=00008000/00000000(0)` (przy trafionym `PROBE_FAULT=00800000(1)`) dowiódł, że PDS wykonał `0x00400000`, ale `DOUTU` nie uruchomił USSE pod `0x00401000`. Analiza stockowego `libsrv_init.so` (`0xbe8..0xc20`, string `0x167cd`: `kernel CCB event kicker`) wykazała, że rejestr `0x0AC4` (`EUR_CR_EVENT_KICKER`) wskazuje na osobny **4-bajtowy bufor kickera**, a NIE na kod PDS (`0x0A68` `EDM_ADDR`). Ustawienie obu na `0x00400000` nadpisywało `pds_code[0]` (`0x0020000f` = `DOUTU0` z `DM_EVENT | USE_BASE15`) przed jego wykonaniem!
+- Zakres: `current/payload/module/pd10-sgx-policy.h`, `current/payload/module/pd10-sgx-probe.c`, `current/payload/module/test-sgx-policy.py`.
+- Zmiana 1 (`pd10-sgx-policy.h`): dodać osobny adres `PD10_SGX_EVENT_KICKER_VA 0x00400f00U` (osobny 4-bajtowy slot w zmapowanej stronie `PT[0]`, bez kolizji z `pds_code[0..4]` pod `0x00400000`).
+- Zmiana 2 (`pd10-sgx-probe.c`): ustawić `SGX531_EVENT_KICKER` na `PD10_SGX_EVENT_KICKER_VA` (`0x00400f00`), zostawić `EDM_ADDR=0` (`0x00400000`) dla kodu PDS, wyzerować śmieciowe `USE_CODE_BASE0..14` oraz zalogować `PDS_W0` (czy `pds_code[0]` pozostał `0020000f`) i `KICK_VAL` (`pg_cpu[0xf00/4]` po Kick 1).
+- Weryfikacja lokalna: `test-sgx-policy.py` (`cc` + `clang`), `test-recovery-mode.py`, `git diff --check`.
+- Weryfikacja na PD10 (przez szybkie OTA + nowe szybkie Wi-Fi!): `STAGE4F_USSE=1 IRQ_SW_HITS=1 IRQ_EVT=00004000 USE_FAULT=.../00401000(1) PDS_W0=0020000f`.

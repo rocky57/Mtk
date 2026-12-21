@@ -86,6 +86,7 @@ int main(void) {
     assert(PD10_SGX_PDS_UNMAPPED_VA == 0x00800000U);
     assert(PD10_SGX_EDM_UNMAPPED_OFF == 0x00400000U);
     assert(pd10_sgx_bif_pd_index(PD10_SGX_PDS_UNMAPPED_VA) == 2U);
+    assert(PD10_SGX_EVENT_KICKER_VA == 0x00400f00U);
     assert(pd10_sgx_bif_pt_index(PD10_SGX_USE_TEST_VA) == 1U);
     assert(PD10_SGX_PDS_DOUTU0_EVT == 0x0020000fU);
     assert(PD10_SGX_PDS_DOUTU1_EVT == 0x04000000U);
@@ -181,7 +182,7 @@ int main(void) {
     assert 'PD10_SGX_CLKGATECTL_AUTO' in probe_src and 'PD10_SGX_PDS_UNMAPPED_VA' in probe_src and 'SGX531_EDM_ADDR' in probe_src
     assert 'PD10_SGX_PDS_INST_DOUTU' in probe_src and 'PD10_SGX_USE_NOP_END_HI' in probe_src and 'PD10_SGX_EDM_UNMAPPED_OFF' in probe_src
     assert 'SGX531_DMS_CTRL' in probe_src and 'PD10_SGX_DMS_CTRL' in probe_src and 'SGX531_EDM_CTRL' in probe_src
-    assert 'PD10_SGX_USE_LIMM_SW_LO' in probe_src and 'PD10_SGX_USE_STR_EVT_LO' in probe_src and 'STAGE4F_USSE=' in probe_src and 'USE_FAULT=' in probe_src and 'PD10_SGX_EVT_CLEAR_SW' in probe_src
+    assert 'PD10_SGX_USE_LIMM_SW_LO' in probe_src and 'PD10_SGX_USE_STR_EVT_LO' in probe_src and 'STAGE4F_USSE=' in probe_src and 'USE_FAULT=' in probe_src and 'PD10_SGX_EVT_CLEAR_SW' in probe_src and 'PD10_SGX_EVENT_KICKER_VA' in probe_src and 'PDS_W0=' in probe_src
 
     # Verify userspace DRM self-test compiles cleanly under strict C99.
     sgx_test_bin = tmp / 'pd10-sgx-test'

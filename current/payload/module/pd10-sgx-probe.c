@@ -107,7 +107,7 @@ struct pd10_sgx_probe {
 	u32 s4d_pds_pc_before, s4d_pds_pc_after, s4d_bif_int, s4d_bif_fault;
 	u32 s4d_evt_stat, s4d_mem_req, s4d_idle;
 	u32 s4d_probe_bif_int, s4d_probe_bif_fault, s4f_irq_evt;
-	u32 s4f_use_bif_int, s4f_use_bif_fault;
+	u32 s4f_use_bif_int, s4f_use_bif_fault, s4f_pds_w0, s4f_kick_val;
 	void __iomem *sgx_base;
 	int irq, s3_irq_ret, drm_minor;
 	atomic_t irq_spurious, irq_sw_hits;
@@ -488,7 +488,7 @@ static ssize_t sgx_info_show(struct device *dev, struct device_attribute *attr, 
 		"STAGE4B_DRM=%u DRM_MINOR=%d\n"
 		"STAGE4C_RAN=%u CLKGATE_OK=%u CLKGATE=%08x/%08x/%08x USE15=%08x(%u) PDS_EXEC=%08x(%u) KICKER=%08x(%u) BIF_4C=%08x(%u)\n"
 		"STAGE4D_KICK=%u PDS_PC=%08x->%08x BIF_4D=%08x/%08x(%u) EVT_4D=%08x MEMREQ=%08x IDLE_4D=%08x(%u) PROBE_FAULT=%08x/%08x(%u)\n"
-		"STAGE4F_USSE=%u IRQ_SW_HITS=%d IRQ_EVT=%08x USE_FAULT=%08x/%08x(%u)\n",
+		"STAGE4F_USSE=%u IRQ_SW_HITS=%d IRQ_EVT=%08x USE_FAULT=%08x/%08x(%u) PDS_W0=%08x KICK_VAL=%08x\n",
 		s->mmio_read, pd10_sgx_gate_name(s->gate), s->valid_id, s->core_id, s->core_rev,
 		s->clkgatectl, s->clkgatectl2, s->clkgatestatus, s->soft_reset,
 		s->bif_ctrl, s->bif_int_stat, s->irq,
@@ -520,7 +520,8 @@ static ssize_t sgx_info_show(struct device *dev, struct device_attribute *attr, 
 		s->s4d_evt_stat, s->s4d_mem_req, s->s4d_idle, s->s4d_idle_ok,
 		s->s4d_probe_bif_int, s->s4d_probe_bif_fault, s->s4d_probe_fault_hit,
 		s->stage4f_ran, atomic_read(&s->irq_sw_hits), s->s4f_irq_evt,
-		s->s4f_use_bif_int, s->s4f_use_bif_fault, s->s4f_use_fault_hit);
+		s->s4f_use_bif_int, s->s4f_use_bif_fault, s->s4f_use_fault_hit,
+		s->s4f_pds_w0, s->s4f_kick_val);
 }
 static DEVICE_ATTR_RO(sgx_info);
 
@@ -855,16 +856,18 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 
 									s->s3b_bif_bank0 = readl(sgx + SGX531_BIF_BANK0);
 									s->s3b_use_base0 = readl(sgx + SGX531_USE_CODE_BASE0);
+									for (k = 0; k < 15; k++)
+										writel(0U, sgx + SGX531_USE_CODE_BASE0 + (k * 4));
 									writel(use15_want, sgx + SGX531_USE_CODE_BASE15);
 									writel(PD10_SGX_PDS_TEST_VA, sgx + SGX531_PDS_EXEC_BASE);
 									writel(PD10_SGX_PDS_INV_CSC, sgx + SGX531_PDS_INV);
-									writel(PD10_SGX_PDS_TEST_VA, sgx + SGX531_EVENT_KICKER);
+									writel(PD10_SGX_EVENT_KICKER_VA, sgx + SGX531_EVENT_KICKER);
 									s->s4c_use_base15 = readl(sgx + SGX531_USE_CODE_BASE15);
 									s->s4c_pds_exec_base = readl(sgx + SGX531_PDS_EXEC_BASE);
 									s->s4c_event_kicker = readl(sgx + SGX531_EVENT_KICKER);
 									s->s4c_use15_ok = (s->s4c_use_base15 == use15_want);
 									s->s4c_pds_base_ok = (s->s4c_pds_exec_base == PD10_SGX_PDS_TEST_VA);
-									s->s4c_kicker_ok = (s->s4c_event_kicker == PD10_SGX_PDS_TEST_VA);
+									s->s4c_kicker_ok = (s->s4c_event_kicker == PD10_SGX_EVENT_KICKER_VA);
 									s->s4c_bif_int = readl(sgx + SGX531_BIF_INT_STAT);
 									s->s4c_bif_clean = pd10_sgx_bif_fault_clean(s->s4c_bif_int);
 
@@ -918,6 +921,9 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 										s->s4d_bif_clean = pd10_sgx_bif_fault_clean(s->s4d_bif_int);
 										s->s4d_evt_stat = readl(sgx + SGX531_EVENT_STATUS);
 										s->s4d_mem_req = readl(sgx + SGX531_BIF_MEM_REQ);
+										rmb();
+										s->s4f_pds_w0 = pds_code[0];
+										s->s4f_kick_val = pds_code[(PD10_SGX_EVENT_KICKER_VA - PD10_SGX_PDS_TEST_VA) / 4U];
 										writel(0U, sgx + SGX531_EVT_ENABLE);
 										writel(0xffffffffU, sgx + SGX531_EVT_CLEAR);
 										(void)readl(sgx + SGX531_EVT_ENABLE);

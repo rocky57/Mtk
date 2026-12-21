@@ -113,6 +113,7 @@ static inline unsigned int pd10_sgx_bif_entry(unsigned long long dma_addr)
 #define PD10_SGX_CLKGATECTL2_AUTO 0x00002aaaU /* stock libsrv_init.so 0x177c (14-bit) */
 #define PD10_SGX_USE_DM_EVENT     0x03000000U /* bits [25:24] = 3 (DM_EVENT) */
 #define PD10_SGX_PDS_TEST_VA      0x00400000U
+#define PD10_SGX_EVENT_KICKER_VA  0x00400f00U /* 4B kernel CCB event kicker (libsrv_init.so 0xbe8/0x19d4) */
 #define PD10_SGX_USE_TEST_VA      0x00401000U
 #define PD10_SGX_PDS_UNMAPPED_VA  0x00800000U /* unmapped PD index 2 for BIF fetch proof */
 #define PD10_SGX_EDM_UNMAPPED_OFF (PD10_SGX_PDS_UNMAPPED_VA - PD10_SGX_PDS_TEST_VA)
