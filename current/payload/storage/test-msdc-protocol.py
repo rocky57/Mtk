@@ -88,7 +88,9 @@ struct pd10_host {
 static unsigned long clock_tick;
 static ktime_t ktime_get(void) { return ++clock_tick; }
 #define ktime_add_ms(a,b) ((a)+(b))
+#define ktime_add_us(a,b) ((a)+(b))
 #define ktime_before(a,b) ((a)<(b))
+#define __iomem
 static unsigned mode,consumed,total,idle_seen;
 static u32 fake_read(uintptr_t reg) {
  if(reg==INT) {
@@ -103,6 +105,7 @@ static u32 fake_read(uintptr_t reg) {
  return 0;
 }
 static u32 rd(struct pd10_host *h,unsigned r) {(void)h;return fake_read(r);}
+static u32 readl(void *p) {return fake_read((uintptr_t)p);}
 static void wr(struct pd10_host *h,unsigned r,u32 v) {(void)h;(void)v;if(r==TX)consumed+=4;}
 static u8 readb(void *p) {(void)p;consumed++;return 0x5a;}
 static void writeb(u8 v,void *p) {(void)p;(void)v;consumed++;}
@@ -328,6 +331,7 @@ static u32 fake_read(uintptr_t reg) {
  return regs[reg/4];
 }
 static u32 rd(struct pd10_host *h,unsigned r) {(void)h;return fake_read(r);}
+static u32 readl(void *p) {return fake_read((uintptr_t)p);}
 static void wr(struct pd10_host *h,unsigned r,u32 v) {
  if(r==INT) {
   if((scenario==5 || scenario==8 || scenario==SC_STOP_OOR_CMD_CRC) && (v&CMDCRC) && !h->first_failure.phase)clear_before_capture=true;
@@ -501,7 +505,10 @@ with tempfile.TemporaryDirectory() as td:
     tmp = Path(td)
     for driver in ('pd10-msdc-pio.c', 'pd10-extra-mmc.c'):
         source = (ROOT / 'module' / driver).read_text()
-        unit = COMMON + function(source, 'response_type') + function(source, 'pio_transfer')
+        unit = COMMON + function(source, 'response_type')
+        if driver == 'pd10-extra-mmc.c':
+            unit += function(source, 'pd10_poll_fast')
+        unit += function(source, 'pio_transfer')
         unit += GEOMETRY_TEST + PIO_TEST
         if driver == 'pd10-extra-mmc.c':
             unit += function(source, 'pd10_invalidate_ext_csd')

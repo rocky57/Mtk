@@ -43,7 +43,7 @@ int main(void){
    uint64_t end=(uint64_t)rstarts[a]+n;
    int valid_range=rstarts[a]>=rstart&&end<=rend;
    int valid=(flags&15)==15 && caps[c]==7634944 && mbr<=12288 && rend<=caps[c] && n>0&&n<=32 &&
-    ((op==24&&n==1)||(op==25&&n>1&&(flags&16)))&&valid_range;
+    ((op==24&&n==1)||(op==25&&n>1&&((flags&16)||n<=16)))&&valid_range;
    assert(!!pd10_emmc_recovery_write_ok_at(flags&1,flags&2,flags&4,flags&8,caps[c],op,rstarts[a],512,n,flags&16,mbr)==!!valid);checks++;
   }
  }
@@ -54,5 +54,8 @@ int main(void){
  assert(!pd10_emmc_recovery_write_ok_at(1,1,1,1,7634944,24,28416,512,1,0,7936));
  assert(pd10_emmc_recovery_write_ok_at(1,1,1,1,7634944,24,7936+28416,512,1,0,7936));
  assert(pd10_emmc_recovery_write_ok_at(1,1,1,1,7634944,24,7936+40703,512,1,0,7936));
+ assert(pd10_emmc_recovery_write_ok_at(1,1,1,1,7634944,25,7936+28416,512,16,0,7936));
+ assert(!pd10_emmc_recovery_write_ok_at(1,1,1,1,7634944,25,7936+28416,512,17,0,7936));
+ assert(!pd10_emmc_recovery_write_ok_at(0,1,1,1,7634944,25,7936+28416,512,16,0,7936));
  printf("PASS: %lu combinations of dynamic raw-sector mapping, write bounds, RECOVERY OTA gate, opcode, size, DMA, cache, card and authorization\n",checks);return 0;
 }

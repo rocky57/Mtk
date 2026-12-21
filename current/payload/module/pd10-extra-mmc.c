@@ -266,6 +266,23 @@ static int response_type(struct mmc_command *c)
  if (!(c->flags&MMC_RSP_CRC)) return 3;
  return 1;
 }
+/* MT6575 lacks hrtimers (CONFIG_HZ=100 -> 10 ms per usleep_range). Busy-poll
+ * briefly with cond_resched() before falling back to sleeping poll. */
+static int pd10_poll_fast(void __iomem *reg,u32 mask,bool any_set,u32 *out,unsigned int busy_us,unsigned int timeout_us)
+{
+ ktime_t end=ktime_add_us(ktime_get(),timeout_us);
+ unsigned int waited=0;
+ u32 v;
+ for(;;){
+  v=readl(reg);
+  if(any_set?!!(v&mask):!(v&mask)){*out=v;return 0;}
+  if(!ktime_before(ktime_get(),end)){*out=v;return -ETIMEDOUT;}
+  if(waited<busy_us){
+   udelay(5);waited+=5;
+   if((waited%100U)==0)cond_resched();
+  }else usleep_range(50,100);
+ }
+}
 static int pio_transfer(struct pd10_host *h,struct mmc_data *d)
 {
  unsigned int n=d->blksz*d->blocks, pos=0, avail, k, before;
@@ -305,8 +322,8 @@ static int pio_transfer(struct pd10_host *h,struct mmc_data *d)
   if (pos==n && done) {
    /* Wait for FIFO drain and card DAT0 programming busy, not just
     * controller XFER_COMPL. Sleep so UI and serial remain runnable. */
-   if(write && readl_poll_timeout(h->base+FIFO,v,!((v>>16)&255),50,1000000))return -ETIMEDOUT;
-   if((h->sdio||d->blocks==1)&&readl_poll_timeout(h->base+STS,v,!(v&BIT(0)),50,1000000))return -ETIMEDOUT;
+   if(write && pd10_poll_fast(h->base+FIFO,255U<<16,false,&v,2000,1000000))return -ETIMEDOUT;
+   if((h->sdio||d->blocks==1)&&pd10_poll_fast(h->base+STS,BIT(0),false,&v,2000,1000000))return -ETIMEDOUT;
    /* Re-read after the final FIFO access and idle wait. The earlier
     * sample can miss a late CRC/timeout while those bytes complete. */
    st=rd(h,INT);
@@ -317,7 +334,7 @@ static int pio_transfer(struct pd10_host *h,struct mmc_data *d)
    return 0;
   }
   if (done && pos<n && !avail) return -EIO;
-  if(pos==before || pos==n){if(!h->sdio&&h->hz>PD10_SAFE_HZ&&pos<n){udelay(2);cond_resched();}else usleep_range(30,60);}else cond_resched();
+  if(pos==before || pos==n){if(!h->sdio){udelay(2);cond_resched();}else usleep_range(30,60);}else cond_resched();
  }
  return -ETIMEDOUT;
 }
@@ -375,9 +392,10 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
  unsigned int n=0;
  bool trace=(c->opcode==0 || c->opcode==1 || c->opcode==2 || c->opcode==5 || c->opcode==8 || c->opcode==3 || c->opcode==9 || c->opcode==7) && !h->mmc->card;
  bool write=d && (d->flags&MMC_DATA_WRITE),use_dma=false;
+ bool rec_pio=!h->sdio && READ_ONCE(h->ota_recovery_unlocked);
  int rc;
  if(!h->sdio && c->opcode==6) trace=true;
- if(!h->sdio&&(c->opcode==18||c->opcode==25)&&(!d||d->blksz!=512||d->blocks<2||(c->opcode==25&&!h->dma_buf)))return -EOPNOTSUPP;
+ if(!h->sdio&&(c->opcode==18||c->opcode==25)&&(!d||d->blksz!=512||d->blocks<2||(c->opcode==25&&!h->dma_buf&&(!rec_pio||d->blocks>PD10_READ_BLOCKS))))return -EOPNOTSUPP;
  if(h->dma_poisoned)return -EIO;
  if (h->ios_err || !h->hz) return h->ios_err ?: -EIO;
  /* Reject all unsupported or persistent commands before touching MMIO. */
@@ -423,7 +441,7 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
   }else if((d->blocks!=1||n>512)&&!((!h->sdio&&c->opcode==18)||
       (h->sdio&&wlan_runtime&&pd10_sdio_runtime_ok(c->opcode,c->arg,1,0,d->blksz,d->blocks))))return -EOPNOTSUPP;
   use_dma=h->dma_buf&&pd10_dma_eligible(c->opcode,n,h->sdio);
-  if(!h->sdio&&c->opcode==25&&!use_dma)return -EOPNOTSUPP;
+  if(!h->sdio&&c->opcode==25&&!use_dma&&(!rec_pio||d->blocks>PD10_READ_BLOCKS))return -EOPNOTSUPP;
   if(use_dma){
    if(rd(h,DMA_CFG)&DMA_ACTIVE){h->dma_poisoned=true;h->ios_err=-EIO;return -EIO;}
    if(write)memcpy(h->dma_buf,h->buf,n);
@@ -432,11 +450,11 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
   wr(h,BLKNUM,d->blocks);
  }
  busy=(c->opcode==MMC_STOP_TRANSMISSION || c->opcode==MMC_SEND_STATUS)?BIT(1):GENMASK(1,0);
- rc=readl_poll_timeout(h->base+STS,v,!(v&busy),10,100000);
+ rc=pd10_poll_fast(h->base+STS,busy,false,&v,1000,100000);
  if(rc) {
   dev_warn_ratelimited(mmc_dev(h->mmc),"CMD%u NOT SENT: pre-command busy STS=%08x INT=%08x PS=%08x\n",c->opcode,v,rd(h,INT),rd(h,PS));
   if(recover_host(h)) return rc;
-  rc=readl_poll_timeout(h->base+STS,v,!(v&busy),10,100000);if(rc)return rc;
+  rc=pd10_poll_fast(h->base+STS,busy,false,&v,1000,100000);if(rc)return rc;
  }
  if(use_dma)change(h,CFG,PIO,0);
  wr(h,INT,rd(h,INT));
@@ -447,7 +465,7 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
  wr(h,ARG,c->arg);
  if(!h->sdio&&(c->opcode==18||c->opcode==25))h->multi_started=true;
  wr(h,CMD,raw);
- rc=readl_poll_timeout(h->base+INT,v,v&(CMDOK|CMDTO|CMDCRC),10,500000);
+ rc=pd10_poll_fast(h->base+INT,CMDOK|CMDTO|CMDCRC,true,&v,2000,500000);
  if(rc || (v&(CMDTO|CMDCRC))) {
   int err=(rc || (v&CMDTO))?-ETIMEDOUT:-EILSEQ;
   dev_warn_ratelimited(mmc_dev(h->mmc),"MMC/SDIO CMD%u %s err=%d INT=%08x STS=%08x PS=%08x RESP=%08x\n",c->opcode,rc?"software timeout":"hardware error",err,v,rd(h,STS),rd(h,PS),rd(h,RESP0));
@@ -495,8 +513,8 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
   return 0; /* command itself succeeded; data error reported separately */
  }
  if(resp==7) {
-  rc=readl_poll_timeout(h->base+STS,v,!(v&BIT(0)),50,1000000);
-  if(!rc)rc=readl_poll_timeout(h->base+PS,v,v&BIT(16),50,1000000);
+  rc=pd10_poll_fast(h->base+STS,BIT(0),false,&v,2000,1000000);
+  if(!rc)rc=pd10_poll_fast(h->base+PS,BIT(16),true,&v,2000,1000000);
   if(!rc && !h->sdio && c->opcode==6 && ((c->arg>>16)&255)==179 &&
      !R1_STATUS(c->resp[0]) && !(c->resp[0]&R1_SWITCH_ERROR)){
    mutex_lock(&h->layout_lock);
@@ -588,16 +606,21 @@ static int pd10_read_quirk(struct mmc_card *card,unsigned int direction,int bloc
 {
  struct pd10_host *h=mmc_priv(card->host);
  if(h->sdio||h->dma_buf)return blocks;
+ if(direction==MMC_DATA_WRITE&&READ_ONCE(h->ota_recovery_unlocked)&&READ_ONCE(h->read_multi))
+  return blocks>(int)PD10_READ_BLOCKS?(int)PD10_READ_BLOCKS:blocks;
  return pd10_read_multi_count(READ_ONCE(h->read_multi),direction==MMC_DATA_READ,blocks);
 }
 /* Change clock only when crossing read/write phases, not for each sector.
- * Faster reads do not constitute a validated faster write path. */
+ * Faster reads do not constitute a validated faster write path; only the
+ * readback-SHA256-verified RECOVERY OTA gate may reuse qualified h->io_limit. */
 static int pd10_data_clock(struct pd10_host *h,struct mmc_data *d)
 {
  unsigned int wanted;
+ bool fast_rec;
  if(h->sdio||!d)return 0;
  if(h->ios_err)return h->ios_err;
- wanted=(d->flags&MMC_DATA_WRITE)?min(h->mmc->ios.clock,PD10_SAFE_HZ):min(h->mmc->ios.clock,h->io_limit);
+ fast_rec=(d->flags&MMC_DATA_WRITE)&&READ_ONCE(h->ota_recovery_unlocked)&&READ_ONCE(h->read_qualified);
+ wanted=((d->flags&MMC_DATA_WRITE)&&!fast_rec)?min(h->mmc->ios.clock,PD10_SAFE_HZ):min(h->mmc->ios.clock,h->io_limit);
  if(!wanted||wanted==h->hz)return 0;
  h->ios_err=clock_set(h,wanted);
  if(h->ios_err){int err=h->ios_err;pd10_downgrade(h);return err;}
@@ -610,7 +633,7 @@ static int pd10_write_ready(struct pd10_host *h)
  ktime_t deadline=ktime_add_ms(ktime_get(),5000);
  u32 v;int rc;
  if(!h->mmc->card)return -ENODEV;
- rc=readl_poll_timeout(h->base+PS,v,v&BIT(16),100,5000000);
+ rc=pd10_poll_fast(h->base+PS,BIT(16),true,&v,3000,5000000);
  if(rc)return rc;
  do {
   struct mmc_command status={.opcode=MMC_SEND_STATUS,.arg=(u32)h->mmc->card->rca<<16,
@@ -649,7 +672,7 @@ static void pd10_work(struct work_struct *work)
  if(m->stop&&h->multi_started&&!h->dma_poisoned){
   m->stop->error=exec_cmd(h,m->stop,NULL);
   if(!m->stop->error&&(R1_STATUS(m->stop->resp[0])||(m->stop->resp[0]&R1_SWITCH_ERROR)))m->stop->error=-EIO;
-  if(!m->stop->error)m->stop->error=readl_poll_timeout(h->base+STS,status,!(status&BIT(0)),50,1000000);
+  if(!m->stop->error)m->stop->error=pd10_poll_fast(h->base+STS,BIT(0),false,&status,2000,1000000);
  }
  if(writing){
   if(!m->cmd->error&&!m->data->error&&(!m->stop||!m->stop->error)&&!h->dma_poisoned){

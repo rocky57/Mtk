@@ -44,7 +44,7 @@ static inline int pd10_emmc_recovery_write_ok_at(int unlocked,int user,int block
 {
  unsigned int start,end;
  if(!unlocked || !user || !blockaddr || !cache_off || !pd10_emmc_capacity_ok(capacity) || blksz!=512 || !blocks || blocks>32)return 0;
- if(!((op==24&&blocks==1)||(op==25&&blocks>1&&dma)))return 0;
+ if(!((op==24&&blocks==1)||(op==25&&blocks>1&&(dma||blocks<=16))))return 0;
  if(mbr_lba>PD10_SCATTER_MBR_BYTES/512U || PD10_RECOVERY_END_REL>capacity-mbr_lba)return 0;
  start=mbr_lba+PD10_RECOVERY_REL_SECTOR;
  end=mbr_lba+PD10_RECOVERY_END_REL;

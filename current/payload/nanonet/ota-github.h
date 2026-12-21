@@ -1213,8 +1213,12 @@ static int ota_flash_recovery(const char *run_dir, const char *base_url,
  wfd = open(emmc_dev, O_RDWR | O_NOFOLLOW | O_CLOEXEC);
  if (wfd >= 0) {
   unsigned char chunk[16384];
-  uint32_t done = 0;
-  uint32_t next_report = 0;
+  /* Write payload (offset 2048..end) first with periodic fdatasync for real
+   * physical eMMC progress, then commit the 2048 B ANDROID! header LAST so an
+   * interrupted flash can never spoof an UP TO DATE header match. */
+  uint32_t hdr_len = m.recovery_size > 2048U ? 2048U : m.recovery_size;
+  uint32_t done = hdr_len;
+  uint32_t next_sync = hdr_len + 262144U;
   write_ok = 1;
   while (done < m.recovery_size) {
    uint32_t rem = m.recovery_size - done;
@@ -1225,15 +1229,31 @@ static int ota_flash_recovery(const char *run_dir, const char *base_url,
    if (done + pad > OTA_RECOVERY_MAX_BYTES) { write_ok = 0; break; }
    if (ota_pwrite_all(wfd, chunk, pad, rec_off + done) != 0) { write_ok = 0; break; }
    done += (uint32_t)want;
-   if (done >= next_report || done == m.recovery_size) {
+   if (done >= next_sync || done == m.recovery_size) {
+#ifdef __linux__
+    if (fdatasync(wfd) != 0) { write_ok = 0; break; }
+#else
+    if (fsync(wfd) != 0) { write_ok = 0; break; }
+#endif
     char prog[128];
     snprintf(prog, sizeof prog, "OTA RECOVERY WRITING: %u/%u KiB (%.32s)...\n",
-             done / 1024U, m.recovery_size / 1024U, m.build);
+             (done - hdr_len) / 1024U, m.recovery_size / 1024U, m.build);
     ota_write_status_file(run_dir, prog);
-    next_report = done + 524288U;
+    next_sync = done + 262144U;
    }
   }
+  if (write_ok && hdr_len > 0) {
+   if (ota_pread_all(tfd, chunk, hdr_len, 0) != 0 ||
+       ota_pwrite_all(wfd, chunk, (hdr_len + 511U) & ~511U, rec_off) != 0)
+    write_ok = 0;
+  }
   if (write_ok && fsync(wfd) != 0) write_ok = 0;
+  if (write_ok) {
+   char prog[128];
+   snprintf(prog, sizeof prog, "OTA RECOVERY WRITING: %u/%u KiB (%.32s)...\n",
+            m.recovery_size / 1024U, m.recovery_size / 1024U, m.build);
+   ota_write_status_file(run_dir, prog);
+  }
 #ifdef __linux__
   if (is_blk) {
    (void)ioctl(wfd, BLKFLSBUF, 0);

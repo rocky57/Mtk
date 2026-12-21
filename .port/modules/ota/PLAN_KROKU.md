@@ -1,8 +1,8 @@
-# Plan 1 kroku: ota (naprawa tokenu ID skrzynki ota-action + eksport ota-status.txt do SMB)
-- Hipoteza: Ekran dotykowy tabletu dostaje „Brak odpowiedzi z usługi nano-net”, bo `current/payload/home/ota-ui.h:46` generuje `ota_ui_id` z myślnikiem (`"u%lu-%u"`), podczas gdy `nano-net.c:194` `alarm_action_token()` akceptuje wyłącznie `[A-Za-z0-9_]` i po cichu odrzuca żądanie (panel Web `http://<ip>:8080` nie używa tej skrzynki, więc działa od razu).
-- Zakres: `current/payload/home/ota-ui.h`, `current/payload/home/test-ota-ui.py`, `current/payload/nanonet/smb-upload.h`.
-- Zmiana 1 (`ota-ui.h:46`): zmienić `"u%lu-%u"` na `"u%lu_%u"`, aby `ota_ui_id` zawsze spełniał `alarm_action_token()`.
-- Zmiana 2 (`test-ota-ui.py`): dodać twardą asercję sprawdzającą, że każdy znak `ota_ui_id` spełnia `isalnum(c) || c == '_'` (ochrona przed powrotem błędu).
-- Zmiana 3 (`smb-upload.h`): dopisać `"ota-status.txt"` do białej listy niesekretnych logów SMB, aby statusy OTA trafiały automatycznie na `\\pliki\Dane\PD10\Logs\boot-*\ota-status.txt`.
-- Weryfikacja lokalna: `test-ota-ui.py` (`cc` + `clang`), `test-smb-upload.py`, `test-ota-github.py`, `git diff --check`.
-- Weryfikacja na PD10: z przeglądarki (`http://<ip>:8080`) zainstalować nowy build przez `Zainstaluj pełny RECOVERY (eMMC)` bez kabla USB, a po restarcie potwierdzić działanie przycisków OTA także bezpośrednio z ekranu dotykowego tabletu.
+# Plan 1 kroku: ota (przyspieszenie zapisu eMMC OTA RECOVERY z ~12 min do ~15-20 s + prawdziwy postęp)
+- Hipoteza: Zapis `RECOVERY` (5 MiB) w [pd10-extra-mmc.c](current/payload/module/pd10-extra-mmc.c) trwa ~12 min (~70 ms/512 B), bo: (1) `pd10_data_clock()` wymusza `1 MHz` dla zapisu, (2) `pd10_read_quirk()` + `pd10_emmc_recovery_write_ok_at()` wymuszają jednosektorowe `CMD24`, (3) przy `CONFIG_HZ=100` (bez hrtimers) każde `usleep_range(30,60)` i `readl_poll_timeout(...,10/50,...)` usypia na pełne 10 ms (~7×10 ms = 70 ms/sektor).
+- Zakres: `current/payload/module/pd10-extra-mmc.c`, `current/payload/module/pd10-emmc-state.h`, `current/payload/emmc/test-write-policy.c`, `current/payload/nanonet/ota-github.h`, `current/payload/nanonet/nano-net.c`, `current/payload/nanonet/test-ota-github.py`.
+- Zmiana 1 (`pd10-extra-mmc.c`): dodać szybki poll `pd10_poll_fast()` (busy-poll `udelay(5)` przez 2 ms z `cond_resched()`, dopiero potem `usleep_range`) dla `exec_cmd()`, `pio_transfer()` (zamiast `usleep_range(30,60)` na eMMC) i `pd10_write_ready()`.
+- Zmiana 2 (`pd10-emmc-state.h`, `pd10-extra-mmc.c`, `test-write-policy.c`): wyłącznie przy otwartej bramce `ota_recovery_unlocked` zezwolić na wieloblokowy PIO `CMD25` (do 16 bloków = 8 KiB) i zegar `h->io_limit` (zakwalifikowane 8 MHz; bramka `emmc_state_rw` pozostaje nietknięta).
+- Zmiana 3 (`ota-github.h`, `nano-net.c`): w `ota_flash_recovery()` robić `fdatasync(wfd)` co 256 KiB (realny pasek postępu), zapisywać pierwsze 2 KiB (`ANDROID!` header) na końcu (brak fałszywego `UP TO DATE` po przerwaniu) oraz zwiększyć `alarm()` workera do `1800` s.
+- Weryfikacja lokalna: `test-write-policy.c`, `test-storage.py`, `test-ota-github.py` (`cc` + `clang`), `test-recovery-mode.py`, `git diff --check`.
+- Weryfikacja na PD10: po wgraniu tego buildu kolejne OTA RECOVERY (5 MiB zapis + readback SHA-256) powinno przejść w ~15–25 s z płynnym paskiem `WRITING` i `VERIFYING`.
