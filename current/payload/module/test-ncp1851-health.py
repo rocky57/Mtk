@@ -28,6 +28,7 @@ int main(void) {
  /* The real adapter policy allows individual sense reads, not IRQ clearing. */
  assert(pd10_aux_read_ok(0x36,8,1));
  assert(pd10_aux_read_ok(0x36,9,1));
+ assert(pd10_aux_read_ok(0x36,0x0e,1));
  for(unsigned int reg=3;reg<=6;reg++)assert(!pd10_aux_read_ok(0x36,reg,1));
  assert(!pd10_aux_read_ok(0x36,8,2));
  /* Status mapping: CHG_EN=0 forces NOT_CHARGING; STATE 2..5 CHARGING, 6 FULL, 0/1/7 NOT_CHARGING. */
@@ -44,23 +45,25 @@ int main(void) {
   assert(pd10_ncp1851_status(st<<4,0x51)==PD10_NCP_STATUS_UNKNOWN);
  assert(pd10_ncp1851_status(256,0x51)==PD10_NCP_STATUS_UNKNOWN);
  assert(pd10_ncp1851_status(0x29,256)==PD10_NCP_STATUS_UNKNOWN);
- /* Allowlisted NCP1851 write policy: ONLY stock PD10 profile + TCHG_RST kick. */
+ /* Allowlisted NCP1851 write policy: ONLY stock PD10 profile + 4.20V VBAT_SET + TCHG_RST kick. */
  unsigned int wr_ok=0;
  for(unsigned int reg=0;reg<256;reg++)for(unsigned int val=0;val<256;val++){
   int ok=pd10_ncp1851_write_ok(0x36,reg,val);
-  int exp=(reg==0x01&&(val==0x4c||val==0x4e))||(reg==0x02&&val==0x23)||(reg==0x0f&&val==0x66)||(reg==0x10&&val==0x77);
+  int exp=(reg==0x01&&(val==0x4c||val==0x4e))||(reg==0x02&&val==0x23)||(reg==0x0e&&val==0x24)||(reg==0x0f&&val==0x66)||(reg==0x10&&val==0x77);
   assert(ok==exp);
   if(ok)wr_ok++;
   assert(!pd10_ncp1851_write_ok(0x18,reg,val));
   assert(!pd10_ncp1851_write_ok(0x60,reg,val));
  }
- assert(wr_ok==5);
- /* Explicit safety guards: OTG, REG_RST, WDTO_DIS, CHGTO_DIS, FCTRY_MOD, VBAT_SET, IRQ banks denied. */
+ assert(wr_ok==6);
+ /* Explicit safety guards: OTG, REG_RST, WDTO_DIS, CHGTO_DIS, FCTRY_MOD, VBAT_SET != 4.20V, IRQ banks denied. */
  assert(!pd10_ncp1851_write_ok(0x36,0x01,0x4c|0x80));
  assert(!pd10_ncp1851_write_ok(0x36,0x01,0x4c|0x20));
  assert(!pd10_ncp1851_write_ok(0x36,0x02,0x23|0x80));
  assert(!pd10_ncp1851_write_ok(0x36,0x02,0x23|0x40));
  assert(!pd10_ncp1851_write_ok(0x36,0x02,0x23|0x08));
+ assert(!pd10_ncp1851_write_ok(0x36,0x0e,0x0c));
+ assert(!pd10_ncp1851_write_ok(0x36,0x0e,0x25));
  assert(!pd10_ncp1851_write_ok(0x36,0x0e,0x28));
  for(unsigned int reg=3;reg<=6;reg++)assert(!pd10_ncp1851_write_ok(0x36,reg,0));
  return 0;

@@ -134,12 +134,13 @@ static void chg_work_fn(struct work_struct *w)
 {
  struct pd10_chg *chg=container_of(to_delayed_work(w),struct pd10_chg,work);
  struct i2c_client *c=chg->client;
- u8 vbat=0,temp=0,ctrl2=0,ibat=0,misc=0;
+ u8 vbat=0,temp=0,ctrl2=0,vbat_set=0,ibat=0,misc=0;
  if(rd(c,8,&vbat,1)==0&&rd(c,9,&temp,1)==0){
   if(pd10_ncp1851_health(vbat,temp)!=PD10_NCP_UNKNOWN){
    dev_warn_ratelimited(&c->dev,"NCP1851 hard fault (vbat=%02x temp=%02x); skipping keepalive\n",vbat,temp);
   }else{
    if(rd(c,2,&ctrl2,1)==0&&ctrl2!=0x23U)(void)chg_wr(c,2,0x23U);
+   if(rd(c,0x0e,&vbat_set,1)==0&&vbat_set!=0x24U)(void)chg_wr(c,0x0e,0x24U);
    if(rd(c,0x0f,&ibat,1)==0&&ibat!=0x66U)(void)chg_wr(c,0x0f,0x66U);
    if(rd(c,0x10,&misc,1)==0&&misc!=0x77U)(void)chg_wr(c,0x10,0x77U);
    (void)chg_wr(c,1,0x4eU);
@@ -169,11 +170,11 @@ static int register_charger(struct i2c_client *c)
 }
 static ssize_t status_show(struct device *d,struct device_attribute *a,char *buf)
 {
- struct i2c_client *c=to_i2c_client(d); int rc;u8 v[8];
+ struct i2c_client *c=to_i2c_client(d); int rc;u8 v[9];
  if(c->addr==0x36){
-  static const u8 regs[]={0,1,2,0x0f,0x10,7,8,9};unsigned int i;
+  static const u8 regs[]={0,1,2,0x0e,0x0f,0x10,7,8,9};unsigned int i;
   for(i=0;i<ARRAY_SIZE(regs);i++){rc=rd(c,regs[i],v+i,1);if(rc)return sysfs_emit(buf,"NCP1851 register %02x read error=%d (no writes)\n",regs[i],rc);}
-  return sysfs_emit(buf,"NCP1851 STATUS=%02x STATE=%u CTRL1=%02x CTRL2=%02x IBAT_SET=%02x MISC_SET=%02x CHG_EN=%u OTG=%u NTC_PRESENT=%u NTC_ENABLE=%u WDT_DISABLED=%u VIN_SNS=%02x VBAT_SNS=%02x TEMP_SNS=%02x (configuration/sense, not measured current)\n",v[0],v[0]>>4,v[1],v[2],v[3],v[4],!!(v[1]&BIT(6)),!!(v[1]&BIT(5)),!!(v[0]&BIT(2)),!!(v[1]&BIT(4)),!!(v[2]&BIT(7)),v[5],v[6],v[7]);
+  return sysfs_emit(buf,"NCP1851 STATUS=%02x STATE=%u CTRL1=%02x CTRL2=%02x VBAT_SET=%02x IBAT_SET=%02x MISC_SET=%02x CHG_EN=%u OTG=%u NTC_PRESENT=%u NTC_ENABLE=%u WDT_DISABLED=%u VIN_SNS=%02x VBAT_SNS=%02x TEMP_SNS=%02x (configuration/sense, not measured current)\n",v[0],v[0]>>4,v[1],v[2],v[3],v[4],v[5],!!(v[1]&BIT(6)),!!(v[1]&BIT(5)),!!(v[0]&BIT(2)),!!(v[1]&BIT(4)),!!(v[2]&BIT(7)),v[6],v[7],v[8]);
  }
  if(c->addr==0x18){
   u8 id,power,range;
