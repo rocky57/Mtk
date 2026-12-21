@@ -28,6 +28,12 @@ program wykona jedną dodatkową próbę. Jej program końca kafla zapisuje
 pierwszego czyszczenia i kończy się `FAIL` także wtedy, gdy próba
 diagnostyczna powiedzie się.
 
+Jeśli próba końca kafla także przekroczy limit, test uruchomi krótki
+program PDS pomijający selekcję zdarzenia. `PIXEL_EVENT_MARKER … SEEN=1`
+dowodzi, że program zdarzeń pikselowych uruchomił USSE i wykonał zapis.
+Ta próba nie emituje danych do PBE. Timeout tej próby bez przerwania
+PBE jest oczekiwany, a jej wynik odczytuje się ze znacznika.
+
 Ręczne uruchomienie z zapisem zrzutów w RAM pozostaje dostępne:
 ```sh
 output=$(/bin/busybox mktemp -d /run/pd10/sgx-stage6.XXXXXX)

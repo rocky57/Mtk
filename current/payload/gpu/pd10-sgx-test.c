@@ -244,6 +244,19 @@ static int stage6_test(int fd, const char *directory)
 				printf("STAGE6_EOT_PROBE ERRNO=%d PBE_IRQ=%u EVENT=%08x BIF=%08x/%08x\n",
 				       probe_err, probe.irq_hits, probe.event_status,
 				       probe.bif_int_stat, probe.bif_fault);
+				if (probe_err == ETIMEDOUT) {
+					struct drm_pd10_sgx_render3d event_probe = {
+						.out_handle = bo.handle,
+						.scene = PD10_SGX_RENDER3D_EVENT_PROBE,
+					};
+					int event_err = 0;
+
+					if (ioctl(fd, DRM_IOCTL_PD10_SGX_RENDER3D, &event_probe) != 0)
+						event_err = errno;
+					printf("STAGE6_PIXEL_EVENT_PROBE ERRNO=%d EVENT=%08x BIF=%08x/%08x\n",
+					       event_err, event_probe.event_status,
+					       event_probe.bif_int_stat, event_probe.bif_fault);
+				}
 			}
 			failed = 1;
 			break;

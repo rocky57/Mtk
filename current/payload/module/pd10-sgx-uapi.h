@@ -35,6 +35,7 @@ typedef uint64_t pd10_sgx_u64;
 #define PD10_SGX_RENDER3D_RED   1U
 #define PD10_SGX_RENDER3D_GREEN 2U
 #define PD10_SGX_RENDER3D_EOT_PROBE 3U /* clear with a diagnostic USSE store */
+#define PD10_SGX_RENDER3D_EVENT_PROBE 4U /* unconditional pixel-event diagnostic */
 
 #define PD10_SGX_SUBMIT_MAX_DWORDS 128U
 #define PD10_SGX_PAT_SOLID         0U

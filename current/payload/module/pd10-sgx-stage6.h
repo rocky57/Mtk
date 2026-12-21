@@ -137,6 +137,25 @@ static inline void pd10_sgx_stage6_eot_probe(u32 *use)
 	eot[9] = PD10_SGX_USE_WDF_HI;
 }
 
+/*
+ * Keep the same four PDS data rows and entry address. Any invocation of
+ * the pixel-event program now launches the marker task, without decoding
+ * in1. The task terminates after the store and issues no PBE emits.
+ */
+static inline void pd10_sgx_stage6_event_probe(u32 *pds, u32 *use)
+{
+	u32 *event = pds + PD10_SGX_PDS_EVENT / 4;
+	u32 *eot = use + PD10_SGX_USE_EOT / 4;
+
+	memset(event, 0, 16 * sizeof(*event));
+	event[0] = 0x02000000U | (PD10_SGX_USE_EOT << 4);
+	event[16] = PD10_SGX_PDS_INST_DOUTU;
+	event[17] = PD10_SGX_PDS_INST_HALT;
+	pd10_sgx_stage6_eot_probe(use);
+	eot[10] = PD10_SGX_USE_NOP_END_LO;
+	eot[11] = PD10_SGX_USE_NOP_END_HI;
+}
+
 static inline void pd10_sgx_stage6_use(u32 *use, u32 target_va, u32 colour)
 {
 	u32 *eot = use + PD10_SGX_USE_EOT / 4;

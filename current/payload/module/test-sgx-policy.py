@@ -57,6 +57,15 @@ static void test_stage6_layout(void)
     assert(eot[7] == PD10_SGX_USE_IDF_HI && eot[9] == PD10_SGX_USE_WDF_HI);
     assert(!memcmp(eot + 10, original_eot, sizeof(original_eot)));
     assert(use[PD10_SGX_USE_PTOFF / 4 + 1] == 0xf8348000U);
+
+    pd10_sgx_stage6_use(use, 0x00400000U, 0xffff0000U);
+    pd10_sgx_stage6_event_probe(pds, use);
+    assert(pds[0] == 0x02000800 && pds[1] == 0 && pds[8] == 0);
+    assert(pds[16] == PD10_SGX_PDS_INST_DOUTU);
+    assert(pds[17] == PD10_SGX_PDS_INST_HALT);
+    assert(pds[PD10_SGX_PDS_BG / 4 + 16] == PD10_SGX_PDS_INST_DOUTU);
+    assert(eot[0] == pd10_sgx_use_limm_lo(1, marker_va));
+    assert(eot[10] == PD10_SGX_USE_NOP_END_LO && eot[11] == PD10_SGX_USE_NOP_END_HI);
 }
 
 int main(void) {
