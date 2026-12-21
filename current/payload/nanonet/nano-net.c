@@ -83,27 +83,6 @@ static void load_runtime_version(void){
  size_t n=strlen(linebuf);int valid=linebuf[0]=='v'&&n<sizeof runtime_version;for(size_t i=1;valid&&linebuf[i];i++)if(!isdigit((unsigned char)linebuf[i])&&linebuf[i]!='.')valid=0;
  if(valid)memcpy(runtime_version,linebuf,n+1);
 }
-static void read_build_tag(char*out,size_t cap){
- char linebuf[64]="";
- if(line(run_dir,"build-tag.txt",linebuf,sizeof linebuf)&&linebuf[0]&&safe_value(linebuf,cap)){snprintf(out,cap,"%s",linebuf);return;}
- if(!test_mode){
-  int fd=open("/etc/pd10-build-tag",O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
-  if(fd>=0){
-   struct stat st;
-   if(!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_size>0&&st.st_size<64){
-    FILE*f=fdopen(fd,"r");
-    if(f){
-     if(fgets(linebuf,sizeof linebuf,f)){
-      linebuf[strcspn(linebuf,"\r\n")]=0;
-      if(linebuf[0]&&safe_value(linebuf,cap)){fclose(f);snprintf(out,cap,"%s",linebuf);return;}
-     }
-     fclose(f);
-    }else close(fd);
-   }else close(fd);
-  }
- }
- snprintf(out,cap,"local");
-}
 static int atomic(const char*dir,const char*name,const char*data){char p[PATH_MAX],tmp[PATH_MAX];if(!path(p,sizeof p,dir,name)||snprintf(tmp,sizeof tmp,"%s.XXXXXX",p)>=(int)sizeof tmp)return -1;int f=mkstemp(tmp);if(f<0)return -1;FILE*w=fdopen(f,"w");if(!w){close(f);unlink(tmp);return -1;}int ok=fputs(data,w)>=0;if(fclose(w))ok=0;if(!ok||rename(tmp,p)){unlink(tmp);return -1;}return 0;}
 static int line(const char*dir,const char*name,char*b,size_t n){char p[PATH_MAX];if(!path(p,sizeof p,dir,name))return 0;int fd=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);if(fd<0)return 0;struct stat st;if(fstat(fd,&st)||!S_ISREG(st.st_mode)){close(fd);return 0;}FILE*f=fdopen(fd,"r");if(!f){close(fd);return 0;}int ok=fgets(b,(int)n,f)!=NULL;fclose(f);if(ok)b[strcspn(b,"\r\n")]=0;return ok;}
 static void status(const char*s){(void)atomic(run_dir,"net-status.txt",s);}
@@ -121,6 +100,30 @@ static int bench_read(const char*dev,const char*kind){
 static int ipv4(const char*s){struct in_addr a;return inet_pton(AF_INET,s,&a)==1;}
 static int local_ip(const char*s){struct in_addr a,b;if(inet_pton(AF_INET,s,&a)!=1||inet_pton(AF_INET,myip,&b)!=1)return 0;uint32_t x=ntohl(a.s_addr),y=ntohl(b.s_addr);return x!=0&&x!=0xffffffffU&&(x>>28)<14&&(test_mode||(x>>24)!=127)&&(x&mask)==(y&mask);}
 static int safe_value(const char*s,size_t n){if(strlen(s)>=n)return 0;for(;*s;s++)if((unsigned char)*s<32||(unsigned char)*s==127)return 0;return 1;}
+static void read_build_tag(char*out,size_t cap){
+ char linebuf[64]="";
+ if(line(run_dir,"build-tag.txt",linebuf,sizeof linebuf)&&linebuf[0]&&safe_value(linebuf,cap)){
+  size_t len=strlen(linebuf);memcpy(out,linebuf,len+1);return;
+ }
+ if(!test_mode){
+  int fd=open("/etc/pd10-build-tag",O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+  if(fd>=0){
+   struct stat st;
+   if(!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_size>0&&st.st_size<64){
+    FILE*f=fdopen(fd,"r");
+    if(f){
+     if(fgets(linebuf,sizeof linebuf,f)){
+      linebuf[strcspn(linebuf,"\r\n")]=0;
+      if(linebuf[0]&&safe_value(linebuf,cap)){size_t len=strlen(linebuf);fclose(f);memcpy(out,linebuf,len+1);return;}
+     }
+     fclose(f);
+    }else close(fd);
+   }else close(fd);
+  }
+ }
+ if(cap>=6)memcpy(out,"local",6);
+ else if(cap)out[0]=0;
+}
 static int url_ok(const char*s){if(strncmp(s,"http://",7)&&strncmp(s,"https://",8))return 0;for(;*s;s++)if((unsigned char)*s<=32||(unsigned char)*s>=127||strchr("\"\\<>#",*s))return 0;return 1;}
 static int google_url(const char*s){return !strncmp(s,"https://calendar.google.com/calendar/ical/",strlen("https://calendar.google.com/calendar/ical/"))&&url_ok(s);}
 static int number(const char*s,int lo,int hi,int*out){char*e;errno=0;long v=strtol(s,&e,10);if(!*s||*e||errno||v<lo||v>hi)return 0;*out=(int)v;return 1;}
