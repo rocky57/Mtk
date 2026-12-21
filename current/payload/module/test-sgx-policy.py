@@ -186,6 +186,7 @@ int main(void) {
     assert 'PD10_SGX_PDS_INST_DOUTU' in probe_src and 'PD10_SGX_USE_NOP_END_HI' in probe_src and 'PD10_SGX_EDM_UNMAPPED_OFF' in probe_src
     assert 'SGX531_DMS_CTRL' in probe_src and 'PD10_SGX_DMS_CTRL' in probe_src and 'SGX531_EDM_CTRL' in probe_src
     assert 'PD10_SGX_USE_LIMM_SW_LO' in probe_src and 'PD10_SGX_USE_STR_EVT_LO' in probe_src and 'STAGE4F_USSE=' in probe_src and 'USE_FAULT=' in probe_src and 'PD10_SGX_EVT_CLEAR_SW' in probe_src and 'PD10_SGX_EVENT_KICKER_VA' in probe_src and 'PDS_W0=' in probe_src and 'PD10_SGX_MNE_SYSCACHE_BYP' in probe_src and 'PD10_SGX_SOFT_RESET_BIF_UP' in probe_src and 'D00=' in probe_src and 'CLK_4D=' in probe_src
+    assert 'pds_code[3] = 0U;' in probe_src and 'pds_code[4] = PD10_SGX_PDS_INST_DOUTU;' in probe_src and 'pds_code[5] = PD10_SGX_PDS_INST_HALT;' in probe_src
 
     # Verify userspace DRM self-test compiles cleanly under strict C99.
     sgx_test_bin = tmp / 'pd10-sgx-test'

@@ -838,14 +838,16 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 									u32 *use_code = use_cpu;
 									int k;
 
-									/* Stage-4f: 24-byte PDS DOUTU+HALT (libsrv_init.so 0x162b0) launching
-									 * 3-instruction USSE SW_EVENT shader (libsrv_init.so 0x15734..0x15744):
-									 * LIMM r1, #0x4000 -> STR [0x012C], r1 (IRQ=31) -> NOP.END. */
+									/* Stage-4f-5: exact 24-byte PDS DOUTU+HALT (libsrv_init.so 0x162ac):
+									 * EDM_DSIZE=1 reserves 16B (pds_code[0..3] = c0..c3), so code starts at +0x10
+									 * (pds_code[4]=DOUTU, pds_code[5]=HALT) launching the 3-instruction USSE shader:
+									 * LIMM r0, #0x4000 -> STR [0x012C], r0 (IRQ=31) -> NOP.END. */
 									pds_code[0] = PD10_SGX_PDS_DOUTU0_EVT;
 									pds_code[1] = PD10_SGX_PDS_DOUTU1_EVT;
 									pds_code[2] = PD10_SGX_PDS_DOUTU2_EVT;
-									pds_code[3] = PD10_SGX_PDS_INST_DOUTU;
-									pds_code[4] = PD10_SGX_PDS_INST_HALT;
+									pds_code[3] = 0U;
+									pds_code[4] = PD10_SGX_PDS_INST_DOUTU;
+									pds_code[5] = PD10_SGX_PDS_INST_HALT;
 									use_code[0] = PD10_SGX_USE_LIMM_SW_LO;
 									use_code[1] = PD10_SGX_USE_LIMM_SW_HI;
 									use_code[2] = PD10_SGX_USE_STR_EVT_LO;

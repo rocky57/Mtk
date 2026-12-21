@@ -1,7 +1,7 @@
 # Modul: gpu
-- Etap: Etap 4f-4 — `0x0D00=0x00008180` (`SysCacheBypass`) + 2-stopniowy `SOFT_RESET` (`0x3ffff->0x3fffe->InvalDC->0`) + kolejność `InitPart2` 1:1 z `libsrv_init.so` (przed CI + OTA PD10)
+- Etap: Etap 4f-5 wdrożony lokalnie — dodano brakujące słowo wyrównania `pds_code[3] = 0U` (układ 24 B z `libsrv_init.so 0x162ac`: `DOUTU` na `+0x10`, `HALT` na `+0x14`)
 - Slowa kluczowe logow: mali,gpu,drm,fbdev,egl,mesa,sgx,mmsys2,c2060000,larb3,gdc,bif,irq
-- Ostatni dzialajacy punkt: PD10 (`boot-a605b871/sgx-probe.txt`): `PDS_W0=0020000f` nienaruszony, `KICK_VAL=00000000`, ale `IRQ_SW_HITS=0`, `USE_FAULT=0`, `IDLE_4D=0` — dezasemblacja `pvrsrvkm.ko` (`0x17e0c`, `0x13f3c`) ujawniła brak `0x0D00=0x00008180` i złą kolejność `0x0A00`.
-- Ostatnia zmiana: dodano `PD10_SGX_SOFT_RESET_BIF_UP` i `PD10_SGX_MNE_SYSCACHE_BYP` w `pd10-sgx-policy.h`, wdrożono stockowy reset + kolejność `InitPart2` + logi `D00=`/`CLK_4D=` oraz izolację `EDM_ADDR` w Kick 2B w `pd10-sgx-probe.c`.
-- Oczekiwane na urzadzeniu: `D00=00008180`, `STAGE4F_USSE=1 IRQ_SW_HITS=1 IRQ_EVT=00004000 USE_FAULT=.../00401000(1)` i `IDLE_4D=1`.
+- Ostatni dzialajacy punkt: PD10 (`boot-c20e7b3d/sgx-probe.txt`): `D00=00008180`, `PROBE_FAULT=00800000(1)` z samego `EDM_ADDR`, `CLK_4D=00000008` i `PDS_PC=0->4` dowiodły, że PDS startował na `+0x10` (`pds_code[4]` = `HALT`), pomijając `DOUTU` w `pds_code[3]`.
+- Ostatnia zmiana: dodano `pds_code[3] = 0U` i przesunięto `DOUTU`/`HALT` na `pds_code[4]`/`pds_code[5]` w `pd10-sgx-probe.c` + asercja w `test-sgx-policy.py`.
+- Oczekiwane na urzadzeniu: `PDS_PC=00000000->00000008`, `STAGE4F_USSE=1 IRQ_SW_HITS=1 IRQ_EVT=00004000 USE_FAULT=.../00401000(1)`.
 - Nastepny krok: po potwierdzeniu `IRQ_SW_HITS=1` przejść do **Etapu 5a** (`ioctl SUBMIT` w `/dev/dri/renderD128` + pierwszy widoczny obraz z SGX531 na `/dev/fb0`).
