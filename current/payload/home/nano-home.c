@@ -235,6 +235,7 @@ static int weather_code=-1,calendar_lines=0;
 #include "alarm-touch-ui.h"
 #include "smb-log-ui.h"
 #include "ota-ui.h"
+#include "sgx-ui.h"
 #include "hardware-keys.h"
 static const char *photo_mode_name(void){return photo_display_mode==PHOTO_DAY?"DAY":photo_display_mode==PHOTO_NIGHT?"NIGHT":"AUTO";}
 static int photo_night(time_t now){
@@ -249,7 +250,7 @@ static const char*photo_next_path=NEXT_PATH;
 static int request_next_photo(void){int fd=open(photo_next_path,O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0600);if(fd<0)return 0;return close(fd)==0;}
 static char photo_hint[80];
 static void photo_display_state(const char *path,time_t now){
- int night=photo_night(now),other=cal_screen||clock_screen||wifi_screen||photo_settings_screen||audio_settings_screen||music_screen||alarm_settings_screen||smb_log_screen||ota_screen;
+ int night=photo_night(now),other=cal_screen||clock_screen||wifi_screen||photo_settings_screen||audio_settings_screen||music_screen||alarm_settings_screen||smb_log_screen||ota_screen||sgx_screen;
  char tmp[PATH_MAX];if(strlen(path)>sizeof(tmp)-5)return;snprintf(tmp,sizeof(tmp),"%s.tmp",path);
  FILE *f=fopen(tmp,"w");if(!f)return;
  fprintf(f,"MODE=%s NIGHT=%d FRAME=%d FULLSCREEN=%d VISIBLE=%d REASON=%s\n",photo_mode_name(),night,have_photo,photo_mode,
@@ -273,6 +274,7 @@ static void photo_settings_render(void){
  text_wrap_clip(32,354,photo_detail,1,muted,92,2,32,350,992,404);
  text(32,414,photo_hint[0]?photo_hint:"Photo frame is staged in RAM; SD remains read-only.",1,photo_hint[0]?warn:muted);
  wifi_button(32,460,340,56,"AKTUALIZACJA OTA (GITHUB)",0,1);
+ wifi_button(392,460,300,56,"GPU SGX531 (TEST)",0,1);
 }
 static void photo_settings_touch(int x,int y,time_t monotonic_now,time_t now){
  if(hit(x,y,850,18,142,48)){photo_settings_screen=0;photo_hint[0]=0;return;}
@@ -286,6 +288,7 @@ static void photo_settings_touch(int x,int y,time_t monotonic_now,time_t now){
  if(hit(x,y,354,224,300,52)){photo_settings_screen=0;alarm_settings_open();return;}
  if(hit(x,y,676,224,316,52)){photo_settings_screen=0;smb_log_open();return;}
  if(hit(x,y,32,460,340,56)){photo_settings_screen=0;ota_ui_open();return;}
+ if(hit(x,y,392,460,300,56)){photo_settings_screen=0;sgx_ui_open();return;}
 }
 static const char *audio_test_name(void){static const char *names[]={"none","pcm","amplifier","pcm-left","pcm-right","pcm-src2-late","pcm-src2-settled","pcm-matrix","mp3-selftest"};return names[audio_selected_test];}
 static void audio_settings_start(const char *request,int kind){
@@ -470,6 +473,7 @@ static void render(time_t now,int preview){
  if(alarm_settings_screen){alarm_settings_render();return;}
  if(smb_log_screen){smb_log_render();return;}
  if(ota_screen){ota_ui_render();return;}
+ if(sgx_screen){sgx_ui_render();return;}
  if(audio_settings_screen){audio_settings_render();return;}
  if(photo_settings_screen){photo_settings_render();return;}
  if(music_screen){music_render();return;}
@@ -648,11 +652,12 @@ int main(int argc,char **argv){
     cal_map(&last_x,&last_y);
     if(!strncmp(net_alarm,"ALARM RINGING",13)&&action==1&&hit(last_x,last_y,220,5,584,58)){if(hit(last_x,last_y,232,12,270,44))audio_request("/run/pd10/alarm-snooze");else if(hit(last_x,last_y,516,12,276,44))audio_request("/run/pd10/alarm-dismiss");dirty=1;}
     else if(hw_keys_touch(last_x,last_y,action,hw_msec(mono))){}
-    else if(action==2&&!wifi_screen&&!smb_log_screen&&!ota_screen){cal_open();}
+    else if(action==2&&!wifi_screen&&!smb_log_screen&&!ota_screen&&!sgx_screen){cal_open();}
     else if(action==1){
      if(alarm_settings_screen)alarm_settings_touch(last_x,last_y);
      else if(smb_log_screen)smb_log_touch(last_x,last_y);
     else if(ota_screen)ota_ui_touch(last_x,last_y);
+    else if(sgx_screen)sgx_ui_touch(last_x,last_y);
      else if(audio_settings_screen)audio_settings_touch(last_x,last_y);
      else if(clock_screen)clock_touch(last_x,last_y);
      else if(wifi_screen)wifi_touch(last_x,last_y);

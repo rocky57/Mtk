@@ -194,7 +194,7 @@ arm-linux-gnueabihf-readelf -h "$p/pd10-wmt" | grep -Eq 'Machine:.*ARM'
 if arm-linux-gnueabihf-readelf -l "$p/pd10-wmt" | grep -q INTERP; then echo 'WMT not static' >&2; exit 1; fi
 python3 "$p/prepare.py" /work > "$p/unified-rootfs.list"
 # Keep the renderer's fallback clock epoch until the binary actually changes.
-pd10_cached_binary "$p/nano-home" "$PD10_CACHE_KEY" "$p/home/"*.c "$p/home/"*.h "$p/g2d/pd10-g2d-v30.h" -- arm-linux-gnueabihf-gcc -DNANO_BUILD_EPOCH="$(date +%s)" -static -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -Wall -Wextra -Werror -Wno-misleading-indentation "$p/home/nano-home.c" -o "$p/nano-home"
+pd10_cached_binary "$p/nano-home" "$PD10_CACHE_KEY" "$p/home/"*.c "$p/home/"*.h "$p/g2d/pd10-g2d-v30.h" "$p/module/pd10-sgx-uapi.h" -- arm-linux-gnueabihf-gcc -DNANO_BUILD_EPOCH="$(date +%s)" -static -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -Wall -Wextra -Werror -Wno-misleading-indentation "$p/home/nano-home.c" -o "$p/nano-home"
 arm-linux-gnueabihf-readelf -h "$p/nano-home" | grep -Eq 'Machine:.*ARM'
 if arm-linux-gnueabihf-readelf -l "$p/nano-home" | grep -q INTERP; then echo 'Renderer not static' >&2; exit 1; fi
 python3 "$p/gen-fw.py"
