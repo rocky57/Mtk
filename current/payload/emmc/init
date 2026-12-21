@@ -30,9 +30,11 @@ log 'BEGIN clock and GPIO providers'
 load clk-mt6575-pd10 || stop 'clock provider'
 load gpio-mt6575-pd10 || stop 'GPIO provider'
 emmc_cap=8000000
+sdio_cap=8000000
 case " $($BB cat /proc/cmdline) " in *' pd10.emmc=slow '*) emmc_cap=1000000;; esac
-log "BEGIN eMMC host; read cap=$emmc_cap write cap=1000000"
-load pd10-extra-mmc wlan_runtime=1 emmc_state_rw=1 emmc_max_hz="$emmc_cap" || stop 'eMMC host driver'
+case " $($BB cat /proc/cmdline) " in *' pd10.sdio=slow '*) sdio_cap=1000000;; esac
+log "BEGIN eMMC host; read cap=$emmc_cap write cap=1000000 sdio cap=$sdio_cap"
+load pd10-extra-mmc wlan_runtime=1 emmc_state_rw=1 emmc_max_hz="$emmc_cap" sdio_max_hz="$sdio_cap" || stop 'eMMC host driver'
 log 'END eMMC module load; enumerate verified device'
 
 # Do not assume mmcblk0: the SD card can be enumerated first or second.

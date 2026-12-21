@@ -402,12 +402,18 @@ static void ota_conn_close(struct ota_conn *c) {
  c->fd = -1; c->use_tls = 0;
 }
 
+static void ota_write_status_file(const char *run_dir, const char *msg);
+
 struct ota_sink {
  int fd; /* >= 0 for file streaming, < 0 for memory buffer */
  char *mem;
  size_t mem_cap;
  size_t written;
  size_t max_bytes;
+ const char *prog_run_dir;
+ const char *prog_label;
+ size_t prog_total;
+ size_t prog_next;
  struct ota_sha256_ctx sha;
 };
 
@@ -428,6 +434,14 @@ static int ota_sink_write(struct ota_sink *s, const unsigned char *data, size_t 
   memcpy(s->mem + s->written, data, n);
  }
  s->written += n;
+ if (s->prog_run_dir && s->prog_label && s->prog_total &&
+     (s->written >= s->prog_next || s->written >= s->prog_total)) {
+  char prog[128];
+  snprintf(prog, sizeof prog, "OTA RECOVERY DOWNLOADING: %u/%u KiB (%.32s)...\n",
+           (unsigned)(s->written / 1024U), (unsigned)(s->prog_total / 1024U), s->prog_label);
+  ota_write_status_file(s->prog_run_dir, prog);
+  s->prog_next = s->written + 262144U;
+ }
  return 0;
 }
 
@@ -1021,8 +1035,6 @@ static int ota_write_sysfs_token(const char *fpath, const char *token) {
  return (w == (ssize_t)len && rc == 0) ? 0 : -1;
 }
 
-static void ota_write_status_file(const char *run_dir, const char *msg);
-
 static int ota_hash_range_fd(int fd, uint64_t off, uint32_t size, char hex_out[65],
                              const char *run_dir, const char *build_label) {
  struct ota_sha256_ctx ctx;
@@ -1164,6 +1176,10 @@ static int ota_flash_recovery(const char *run_dir, const char *base_url,
  memset(&fsink, 0, sizeof fsink);
  fsink.fd = tfd;
  fsink.max_bytes = OTA_RECOVERY_MAX_BYTES;
+ fsink.prog_run_dir = run_dir;
+ fsink.prog_label = m.build;
+ fsink.prog_total = m.recovery_size;
+ fsink.prog_next = 262144U;
  err[0] = 0;
  int frc = ota_http_fetch(img_url, &fsink, allow_local, err, sizeof err);
  char got_sha[65] = "";

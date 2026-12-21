@@ -334,7 +334,7 @@ static int pio_transfer(struct pd10_host *h,struct mmc_data *d)
    return 0;
   }
   if (done && pos<n && !avail) return -EIO;
-  if(pos==before || pos==n){if(!h->sdio){udelay(2);cond_resched();}else usleep_range(30,60);}else cond_resched();
+  if(pos==before || pos==n){udelay(2);cond_resched();}else cond_resched();
  }
  return -ETIMEDOUT;
 }
@@ -350,10 +350,10 @@ static int dma_transfer(struct pd10_host *h,struct mmc_data *d,unsigned int n)
  wr(h,DMA_CTRL,pd10_dma_ctrl(n));
  dma_wmb();
  wr(h,DMA_CTRL,pd10_dma_ctrl(n)|DMA_START);
- rc=readl_poll_timeout(h->base+INT,st,st&(XFER|DATTO|DATCRC),20,2000000);
+ rc=pd10_poll_fast(h->base+INT,XFER|DATTO|DATCRC,true,&st,4000,2000000);
  if(st&DATTO)rc=-ETIMEDOUT;else if(st&DATCRC)rc=-EILSEQ;
  wr(h,DMA_CTRL,pd10_dma_ctrl(n)|DMA_STOP);
- stop_rc=readl_poll_timeout(h->base+DMA_CFG,v,!(v&DMA_ACTIVE),20,100000);
+ stop_rc=pd10_poll_fast(h->base+DMA_CFG,DMA_ACTIVE,false,&v,1000,100000);
  if(stop_rc){
   /* Never reuse or free memory while the engine might own it. */
   h->dma_poisoned=true;h->ios_err=-EIO;
@@ -368,7 +368,7 @@ static int dma_transfer(struct pd10_host *h,struct mmc_data *d,unsigned int n)
  if(rc)dev_err_ratelimited(mmc_dev(h->mmc),"MSDC DMA data failure err=%d INT(snapshot)=%08x STS=%08x FIFO=%08x bytes=%u\n",
    rc,st,rd(h,STS),rd(h,FIFO),n);
  /* For CMD18/CMD25 the card remains in DATA/RCV until CMD12. */
- if(!rc&&(h->sdio||d->blocks==1))rc=readl_poll_timeout(h->base+STS,v,!(v&BIT(0)),50,1000000);
+ if(!rc&&(h->sdio||d->blocks==1))rc=pd10_poll_fast(h->base+STS,BIT(0),false,&v,2000,1000000);
  if(!rc&&!write){dma_rmb();memcpy(h->buf,h->dma_buf,n);}
  if(!rc)dev_dbg(mmc_dev(h->mmc),"MSDC basic DMA transfer complete bytes=%u write=%u\n",n,write);
  return rc;
