@@ -626,6 +626,18 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 			writel(PD10_SGX_EVT_PBE_END, sgx + SGX531_EVT_ENABLE);
 			writel(1, sgx + SGX531_3D_KICK);
 			ret = pd10_sgx_wait_3d(s, render);
+			if (ret)
+				dev_warn(s->dev,
+					 "Stage 6 pre-reset CLK=%08x EVENT2=%08x ISP_RENDER=%08x ISP_RGN=%08x PDS_PC=%08x PBE_EMIT=%08x PBE_SIG=%08x/%08x MEMREQ=%08x\n",
+					 readl(sgx + SGX531_CLKGATESTATUS),
+					 readl(sgx + SGX531_EVENT_STATUS2),
+					 readl(sgx + SGX531_ISP_RENDER),
+					 readl(sgx + SGX531_ISP_RGN_BASE),
+					 readl(sgx + SGX531_PDS_PC_BASE),
+					 readl(sgx + 0x04ec), /* PIXELBE_EMIT */
+					 readl(sgx + 0x0308), /* PIXELBE_SIG01 */
+					 readl(sgx + 0x030c), /* PIXELBE_SIG02 */
+					 readl(sgx + SGX531_BIF_MEM_REQ));
 		}
 	} else {
 		writel(PD10_SGX_EVT_SW_EVENT, sgx + SGX531_EVT_ENABLE);

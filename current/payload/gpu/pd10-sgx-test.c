@@ -208,7 +208,7 @@ static int stage6_test(int fd, const char *directory)
 			.user_ptr = (uint64_t)(uintptr_t)pixels,
 		};
 		char name[32];
-		unsigned bad;
+		unsigned bad, nonzero = 0, j;
 		int err = 0;
 
 		if (ioctl(fd, DRM_IOCTL_PD10_SGX_RENDER3D, &render) != 0)
@@ -216,12 +216,21 @@ static int stage6_test(int fd, const char *directory)
 		printf("STAGE6_SCENE=%u ERRNO=%d PBE_IRQ=%u EVENT=%08x BIF=%08x/%08x\n",
 		       scenes[i], err, render.irq_hits, render.event_status,
 		       render.bif_int_stat, render.bif_fault);
-		if (err) {
+		if (err && err != ETIMEDOUT && err != EIO) {
 			failed = 1;
 			break;
 		}
 		if (ioctl(fd, DRM_IOCTL_PD10_SGX_BO_READ, &readback) != 0) {
 			perror("Stage 6 BO_READ");
+			failed = 1;
+			break;
+		}
+		for (j = 0; j < sizeof(pixels) / sizeof(pixels[0]); j++)
+			nonzero += pixels[j] != 0;
+		bad = stage6_bad_pixels(pixels, scenes[i]);
+		printf("STAGE6_READBACK SCENE=%u NONZERO=%u/%zu BAD_PIXELS=%u\n",
+		       scenes[i], nonzero, sizeof(pixels) / sizeof(pixels[0]), bad);
+		if (err) {
 			failed = 1;
 			break;
 		}
@@ -234,7 +243,6 @@ static int stage6_test(int fd, const char *directory)
 			failed = 1;
 			break;
 		}
-		bad = stage6_bad_pixels(pixels, scenes[i]);
 		printf("STAGE6_FRAME=%s BAD_PIXELS=%u\n", name, bad);
 		if (bad || render.irq_hits == 0)
 			failed = 1;
