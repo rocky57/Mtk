@@ -121,6 +121,10 @@ static inline unsigned int pd10_sgx_bif_entry(unsigned long long dma_addr)
 #define PD10_SGX_PDS_DOUTU2_EVT   0x00000001U /* 1 USSE task instance (libsrv_init.so 0x1294) */
 #define PD10_SGX_PDS_INST_DOUTU   0x07000305U /* verified in stock libsrv_init.so 0x162bc */
 #define PD10_SGX_PDS_INST_HALT    0xaf000000U /* verified in stock libsrv_init.so 0x162c0 */
+#define PD10_SGX_USE_LIMM_SW_LO   0x02204000U /* LIMM r1, #0x4000 (libsrv_init.so 0x15734) */
+#define PD10_SGX_USE_LIMM_SW_HI   0xfc200000U /* LIMM opcode hi (libsrv_init.so 0x15738) */
+#define PD10_SGX_USE_STR_EVT_LO   0x200008cbU /* STR [0x012C], r1 (libsrv_init.so 0x1573c) */
+#define PD10_SGX_USE_STR_EVT_HI   0xfe290000U /* STR opcode hi (libsrv_init.so 0x15740) */
 #define PD10_SGX_USE_NOP_END_LO   0x00000000U /* verified in stock libsrv_init.so 0x162a4 */
 #define PD10_SGX_USE_NOP_END_HI   0xf8000080U /* verified in stock libsrv_init.so 0x162a8 */
 #define PD10_SGX_PDS_INV_CSC      0x00000100U /* EUR_CR_PDS_INV_CSC (libsrv_init.so 0x19c0) */

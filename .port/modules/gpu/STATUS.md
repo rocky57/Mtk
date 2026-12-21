@@ -1,7 +1,7 @@
 # Modul: gpu
-- Etap: Etap 4e-2 — pełne odblokowanie DMS/EDM ze stockowego `libsrv_init.so 0x18c0..0x1a1c` (`0x0A74=0x00208200`, `0x04E8=0x00000100`, `0x0A70=0x00013c01`, `0x0A58=0x2204f00f`) przed `EVENT_KICK=1` + wyzerowanie w kolejności `SGXDeinitialise` (przed testem CI + PD10 OTA)
+- Etap: Etap 4f — pierwsze realne wykonanie 3-instrukcyjnego shadera USSE (`LIMM r1,#0x4000` -> `STR [0x012C],r1` -> `NOP.END` z `libsrv_init.so 0x15734..0x15744`) podnoszącego pierwsze sprzętowe przerwanie `IRQ=31` (`SW_EVENT`) na CPU (przed testem CI + PD10 OTA)
 - Slowa kluczowe logow: mali,gpu,drm,fbdev,egl,mesa,sgx,mmsys2,c2060000,larb3,gdc,bif,irq
-- Ostatni dzialajacy punkt: PD10 (`/Volumes/Dane/PD10/Logs/boot-4e9cad52/sgx-probe.txt`): `CLKGATE_OK=1`, `USE15/PDS_EXEC/KICKER` OK, `DRM_RENDER_TEST=PASS`, zero zawieszenia (DMS `0x0A58`/`0x0A70` były jeszcze `0`).
-- Ostatnia zmiana: dodano stałe `PD10_SGX_DMS_G1`/`MNE_CTRL`/`EDM_CTRL`/`DMS_CTRL` w `pd10-sgx-policy.h` oraz zapis przed Kick 1/Kick 2 i czysty deinit (`0x0A58->0x0A68->0x0A6C->0x0A70`) w `pd10-sgx-probe.c`.
-- Oczekiwane na urzadzeniu (już przez OTA RECOVERY bez kabla USB): Kick 1 czyste `BIF_4D=00008000/00000000(1)` po `DOUTU -> USSE NOP.END`, Kick 2 trafiony `PROBE_FAULT=.../00800000(1)`, `POST_RST_IDLE=1`, `DRM_RENDER_TEST=PASS`.
-- Nastepny krok: po potwierdzeniu żywego `DOUTU -> USSE` + `PROBE_FAULT` przejść do Etapu 4f — shader USSE zapisujący magiczne słowo do DRAM i podnoszący `IRQ=31` (`SW_EVENT`).
+- Ostatni dzialajacy punkt: PD10 (`/Volumes/Dane/PD10/Logs/boot-e7f3ebe6/sgx-probe.txt`, wgrane bez kabla przez OTA RECOVERY): Etap 4e-2 ZALICZONY w 100% (`BIF_4D=00008000/00000000(1)`, trafiony `PROBE_FAULT=0000e000/00800000(1)`, `POST_RST_IDLE=1`, `IRQ_SPURIOUS=0`, `DRM_RENDER_TEST=PASS`).
+- Ostatnia zmiana: dodano instrukcje USSE `LIMM`/`STR` dla `SW_EVENT` w `pd10-sgx-policy.h`, obsługę `SW_EVENT` z `EVT_CLEAR` i licznikiem `IRQ_SW_HITS` w `pd10_sgx_probe_isr()` oraz uzbrojenie `EVT_ENABLE=0x4000` na czas Kick 1 w `pd10-sgx-probe.c`.
+- Oczekiwane na urzadzeniu (przez OTA RECOVERY bez kabla USB): `STAGE4F_USSE=1 IRQ_SW_HITS=1 IRQ_EVT=00004000 IRQ_SPURIOUS=0 BIF_4D=00008000/00000000(1) PROBE_FAULT=0000e000/00800000(1) DRM_RENDER_TEST=PASS`.
+- Nastepny krok: po potwierdzeniu pierwszego sprzętowego `IRQ=31` z shadera USSE przejść do **Etapu 5a** — przeniesienie uruchamiania zadań USSE/PDS z `probe()` do `ioctl` w DRM `/dev/dri/renderD128` (`submit` + wait na `IRQ=31`).
