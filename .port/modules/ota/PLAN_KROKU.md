@@ -1,8 +1,7 @@
-# Plan 1 kroku: ota (przyspieszenie zapisu eMMC OTA RECOVERY z ~12 min do ~15-20 s + prawdziwy postęp)
-- Hipoteza: Zapis `RECOVERY` (5 MiB) w [pd10-extra-mmc.c](current/payload/module/pd10-extra-mmc.c) trwa ~12 min (~70 ms/512 B), bo: (1) `pd10_data_clock()` wymusza `1 MHz` dla zapisu, (2) `pd10_read_quirk()` + `pd10_emmc_recovery_write_ok_at()` wymuszają jednosektorowe `CMD24`, (3) przy `CONFIG_HZ=100` (bez hrtimers) każde `usleep_range(30,60)` i `readl_poll_timeout(...,10/50,...)` usypia na pełne 10 ms (~7×10 ms = 70 ms/sektor).
-- Zakres: `current/payload/module/pd10-extra-mmc.c`, `current/payload/module/pd10-emmc-state.h`, `current/payload/emmc/test-write-policy.c`, `current/payload/nanonet/ota-github.h`, `current/payload/nanonet/nano-net.c`, `current/payload/nanonet/test-ota-github.py`.
-- Zmiana 1 (`pd10-extra-mmc.c`): dodać szybki poll `pd10_poll_fast()` (busy-poll `udelay(5)` przez 2 ms z `cond_resched()`, dopiero potem `usleep_range`) dla `exec_cmd()`, `pio_transfer()` (zamiast `usleep_range(30,60)` na eMMC) i `pd10_write_ready()`.
-- Zmiana 2 (`pd10-emmc-state.h`, `pd10-extra-mmc.c`, `test-write-policy.c`): wyłącznie przy otwartej bramce `ota_recovery_unlocked` zezwolić na wieloblokowy PIO `CMD25` (do 16 bloków = 8 KiB) i zegar `h->io_limit` (zakwalifikowane 8 MHz; bramka `emmc_state_rw` pozostaje nietknięta).
-- Zmiana 3 (`ota-github.h`, `nano-net.c`): w `ota_flash_recovery()` robić `fdatasync(wfd)` co 256 KiB (realny pasek postępu), zapisywać pierwsze 2 KiB (`ANDROID!` header) na końcu (brak fałszywego `UP TO DATE` po przerwaniu) oraz zwiększyć `alarm()` workera do `1800` s.
-- Weryfikacja lokalna: `test-write-policy.c`, `test-storage.py`, `test-ota-github.py` (`cc` + `clang`), `test-recovery-mode.py`, `git diff --check`.
-- Weryfikacja na PD10: po wgraniu tego buildu kolejne OTA RECOVERY (5 MiB zapis + readback SHA-256) powinno przejść w ~15–25 s z płynnym paskiem `WRITING` i `VERIFYING`.
+# Plan 1 kroku: ota (naprawa wyścigu `child.pid` w `test-storage.py`)
+- Hipoteza: W [test-storage.py](current/payload/storage/test-storage.py#L41-L48) `child.py` tworzy `child.pid` przez `open(sys.argv[1],"w").write(...)` (nieatomowo, bez zamknięcia/flush przed `sleep(90)`), a rodzic kończy pętlę po samym `pidfile.exists()`, odczytując pusty plik `''` i rzucając `ValueError: invalid literal for int() with base 10: ''` (błąd nie jest związany ze zmianą eMMC/OTA — to losowy wyścig w teście CI).
+- Zakres: `current/payload/storage/test-storage.py` (linie 41–48).
+- Zmiana 1: w `child.py` zapisać PID do `sys.argv[1]+".tmp"` w bloku `with open(...)` i opublikować atomowo przez `os.replace(tmp, sys.argv[1])` przed `time.sleep(90)`.
+- Zmiana 2: w pętli rodzica czekać na `(pidfile.exists() and pidfile.read_text().strip().isdigit())` zamiast samego `pidfile.exists()`.
+- Weryfikacja lokalna: 10× uruchomienie `python3 current/payload/storage/test-storage.py` + `git diff --check`.
+- Weryfikacja CI: ponowny run `build-recovery.yml` przechodzi `test-storage.py` bez wyścigu.

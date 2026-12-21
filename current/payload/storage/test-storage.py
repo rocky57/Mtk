@@ -38,14 +38,14 @@ int main(void){
     helper=t/'helper.sh'; helper.write_text(prefix+'\nBB=command; stopfile=$1; shift; run_media "$@"\n')
     assert subprocess.run(['sh',str(helper),str(t/'stop'),'5','true'],timeout=5).returncode==0
     assert subprocess.run(['sh',str(helper),str(t/'stop'),'5','false'],timeout=5).returncode==1
-    child=t/'child.py';child.write_text('import os,sys,time\nopen(sys.argv[1],"w").write(str(os.getpid()))\ntime.sleep(90)\n')
+    child=t/'child.py';child.write_text('import os,sys,time\ntmp=sys.argv[1]+".tmp"\nwith open(tmp,"w") as f:\n f.write(str(os.getpid()))\nos.replace(tmp,sys.argv[1])\ntime.sleep(90)\n')
     pidfile=t/'child.pid'
     proc=subprocess.Popen(['sh',str(helper),str(t/'stop'),'90','python3',str(child),str(pidfile)])
     try:
         until=time.monotonic()+3
-        while not pidfile.exists() and time.monotonic()<until:time.sleep(.02)
-        assert pidfile.exists()
-        pid=int(pidfile.read_text());(t/'stop').touch()
+        while not (pidfile.exists() and pidfile.read_text().strip().isdigit()) and time.monotonic()<until:time.sleep(.02)
+        assert pidfile.exists() and pidfile.read_text().strip().isdigit()
+        pid=int(pidfile.read_text().strip());(t/'stop').touch()
         assert proc.wait(timeout=5)==125
         try:os.kill(pid,0)
         except ProcessLookupError:pass
