@@ -1,7 +1,7 @@
 # Modul: gpu
-- Etap: Etap 4f-5 wdrożony lokalnie — dodano brakujące słowo wyrównania `pds_code[3] = 0U` (układ 24 B z `libsrv_init.so 0x162ac`: `DOUTU` na `+0x10`, `HALT` na `+0x14`)
+- Etap: Etap 4f-6 wdrożony lokalnie — ustawiono bit `END` (`0xf9200000U`, `NOP.NOSCHED.END` z `libsrv_init.so 0x029b8`) w `PD10_SGX_USE_NOP_END_HI`
 - Slowa kluczowe logow: mali,gpu,drm,fbdev,egl,mesa,sgx,mmsys2,c2060000,larb3,gdc,bif,irq
-- Ostatni dzialajacy punkt: PD10 (`boot-c20e7b3d/sgx-probe.txt`): `D00=00008180`, `PROBE_FAULT=00800000(1)` z samego `EDM_ADDR`, `CLK_4D=00000008` i `PDS_PC=0->4` dowiodły, że PDS startował na `+0x10` (`pds_code[4]` = `HALT`), pomijając `DOUTU` w `pds_code[3]`.
-- Ostatnia zmiana: dodano `pds_code[3] = 0U` i przesunięto `DOUTU`/`HALT` na `pds_code[4]`/`pds_code[5]` w `pd10-sgx-probe.c` + asercja w `test-sgx-policy.py`.
-- Oczekiwane na urzadzeniu: `PDS_PC=00000000->00000008`, `STAGE4F_USSE=1 IRQ_SW_HITS=1 IRQ_EVT=00004000 USE_FAULT=.../00401000(1)`.
-- Nastepny krok: po potwierdzeniu `IRQ_SW_HITS=1` przejść do **Etapu 5a** (`ioctl SUBMIT` w `/dev/dri/renderD128` + pierwszy widoczny obraz z SGX531 na `/dev/fb0`).
+- Ostatni dzialajacy punkt: PD10 (`boot-8e718d43/sgx-probe.txt`): **USSE wykonało shader i wygenerowało sprzętowe przerwanie IRQ #31** (`STAGE4F_USSE=1 IRQ_SW_HITS=1 IRQ_EVT=80004000`), po czym z powodu braku bitu `END` w `0xf8000080` wbiegło w wyzerowaną pamięć (`BIF_4D=0000d000/004080e0`, `IDLE_4D=0`, `CLK_4D=00000808`).
+- Ostatnia zmiana: zmieniono `PD10_SGX_USE_NOP_END_HI` z `0xf8000080U` na `0xf9200000U` w `pd10-sgx-policy.h` + zaktualizowano `test-sgx-policy.py`.
+- Oczekiwane na urzadzeniu: `STAGE4F_USSE=1 IRQ_SW_HITS=1 IRQ_EVT=80004000`, czysty BIF i powrót do idle (`BIF_4D=00008000/00000000(1)`, `IDLE_4D=00000001(1)`, `CLK_4D=00000008`) oraz `USE_FAULT=0000d000/00401000(1)`.
+- Nastepny krok: po potwierdzeniu czystego idle przejść do **Etapu 5a** (`DRM_IOCTL_PD10_SGX_SUBMIT` + zapis z USSE do RAM + pierwszy widoczny obraz z SGX531 na `/dev/fb0`).
