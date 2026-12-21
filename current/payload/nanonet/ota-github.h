@@ -850,16 +850,20 @@ static int ota_github_run(const char *run_dir, const char *sys_root,
            m.build, cur_kernel, m.kernel);
   return -1;
  }
- int sgx_reload_ok = 1;
+ int sgx_reload_ok = 1, sgx_needs_rec = 0;
  if (sgx_updated && !dry_exec) {
   char ko[PATH_MAX];
   if (ota_join2(ko, sizeof ko, ota_dir, "pd10-sgx-probe.ko") == 0 && access(ko, R_OK) == 0) {
    char *rm_av[] = {"/bin/busybox", "rmmod", "pd10_sgx_probe", NULL};
-   (void)ota_run_cmd("/bin/busybox", rm_av, 8);
-   char *in_av[] = {"/bin/busybox", "insmod", ko, NULL};
-   if (ota_run_cmd("/bin/busybox", in_av, 15) != 0) sgx_reload_ok = 0;
+   if (access("/sys/module/pd10_sgx_probe", F_OK) == 0 &&
+       ota_run_cmd("/bin/busybox", rm_av, 8) != 0) {
+    sgx_needs_rec = 1;
+   } else {
+    char *in_av[] = {"/bin/busybox", "insmod", ko, NULL};
+    if (ota_run_cmd("/bin/busybox", in_av, 15) != 0) sgx_reload_ok = 0;
+   }
   }
-  ota_refresh_sgx_probe_log(run_dir, ota_dir);
+  if (!sgx_needs_rec) ota_refresh_sgx_probe_log(run_dir, ota_dir);
  }
  if (home_updated) {
   (void)ota_touch_marker(ota_dir, "restart-home");
@@ -872,7 +876,7 @@ static int ota_github_run(const char *run_dir, const char *sys_root,
  snprintf(status_out, status_cap,
           "OTA OK: %.32s (%.16s) applied=%zu/%zu%s%s%s%s\n",
           m.build, m.runtime, applied, m.count,
-          sgx_updated ? (sgx_reload_ok ? " sgx=reloaded" : " sgx=insmod-fail") : "",
+          sgx_updated ? (sgx_needs_rec ? " sgx=use-recovery-ota" : sgx_reload_ok ? " sgx=reloaded" : " sgx=insmod-fail") : "",
           home_updated ? " home=restarting" : "",
           net_updated ? " net=restarting" : "",
           skipped_kmod ? " kmod=skipped-kernel-mismatch" : "");
@@ -1017,17 +1021,27 @@ static int ota_write_sysfs_token(const char *fpath, const char *token) {
  return (w == (ssize_t)len && rc == 0) ? 0 : -1;
 }
 
-static int ota_hash_range_fd(int fd, uint64_t off, uint32_t size, char hex_out[65]) {
+static void ota_write_status_file(const char *run_dir, const char *msg);
+
+static int ota_hash_range_fd(int fd, uint64_t off, uint32_t size, char hex_out[65],
+                             const char *run_dir, const char *build_label) {
  struct ota_sha256_ctx ctx;
  ota_sha256_init(&ctx);
  unsigned char buf[16384];
- uint32_t done = 0;
+ uint32_t done = 0, next_report = 0;
  while (done < size) {
   size_t take = size - done;
   if (take > sizeof buf) take = sizeof buf;
   if (ota_pread_all(fd, buf, take, off + done) != 0) return -1;
   ota_sha256_update(&ctx, buf, take);
   done += (uint32_t)take;
+  if (run_dir && build_label && (done >= next_report || done == size)) {
+   char prog[128];
+   snprintf(prog, sizeof prog, "OTA RECOVERY VERIFYING: %u/%u KiB (%.32s)...\n",
+            done / 1024U, size / 1024U, build_label);
+   ota_write_status_file(run_dir, prog);
+   next_report = done + 524288U;
+  }
  }
  ota_sha256_final(&ctx, hex_out);
  return 0;
@@ -1106,7 +1120,8 @@ static int ota_flash_recovery(const char *run_dir, const char *base_url,
   return -1;
  }
 
- /* Stage 3 (Double-Lock): verify live on-disk RECOVERY signature BEFORE unlock! */
+ /* Stage 3 (Double-Lock): verify live on-disk RECOVERY header (<10 ms) BEFORE unlock! */
+ ota_write_status_file(run_dir, "OTA RECOVERY RUNNING: checking on-disk RECOVERY header...\n");
  int ro_fd = open(emmc_dev, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
  if (ro_fd < 0) {
   snprintf(status_out, status_cap, "OTA RECOVERY FAIL: cannot open eMMC read-only\n");
@@ -1118,14 +1133,8 @@ static int ota_flash_recovery(const char *run_dir, const char *base_url,
   snprintf(status_out, status_cap, "OTA RECOVERY REFUSED: on-disk check failed (%s)\n", why);
   return -1;
  }
- char disk_sha[65] = "";
- if (ota_hash_range_fd(ro_fd, rec_off, m.recovery_size, disk_sha) == 0 &&
-     strcmp(disk_sha, m.recovery_sha256) == 0) {
-  close(ro_fd);
-  snprintf(status_out, status_cap, "OTA RECOVERY UP TO DATE: %.32s (%.16s) already in eMMC\n",
-           m.build, m.runtime);
-  return 0;
- }
+ unsigned char disk_hdr[608];
+ int have_disk_hdr = (ota_pread_all(ro_fd, disk_hdr, sizeof disk_hdr, rec_off) == 0);
  close(ro_fd);
 
  /* Stage 4: download recovery.img to RAM tmp, verify SHA-256 + Android/MTK headers. */
@@ -1171,6 +1180,18 @@ static int ota_flash_recovery(const char *run_dir, const char *base_url,
   close(tfd); (void)unlink(tmp);
   snprintf(status_out, status_cap, "OTA RECOVERY REFUSED: invalid image (%s)\n", why);
   return -1;
+ }
+ /* Fast idempotence check: compare Android boot header (sizes + 20B SHA1 at +576). */
+ unsigned char new_hdr[608];
+ int sha1_nonzero = 0;
+ if (have_disk_hdr && ota_pread_all(tfd, new_hdr, sizeof new_hdr, 0) == 0) {
+  for (int i = 576; i < 596; i++) if (new_hdr[i]) { sha1_nonzero = 1; break; }
+  if (sha1_nonzero && memcmp(disk_hdr, new_hdr, sizeof new_hdr) == 0) {
+   close(tfd); (void)unlink(tmp);
+   snprintf(status_out, status_cap, "OTA RECOVERY UP TO DATE: %.32s (%.16s) already in eMMC\n",
+            m.build, m.runtime);
+   return 0;
+  }
  }
 
  /* Stage 5: unlock kernel RECOVERY gate -> write 512B aligned -> lock -> readback SHA-256! */
@@ -1237,7 +1258,7 @@ static int ota_flash_recovery(const char *run_dir, const char *base_url,
   return -1;
  }
  char rb_sha[65] = "";
- int rb_ok = (ota_hash_range_fd(vfd, rec_off, m.recovery_size, rb_sha) == 0 &&
+ int rb_ok = (ota_hash_range_fd(vfd, rec_off, m.recovery_size, rb_sha, run_dir, m.build) == 0 &&
               strcmp(rb_sha, m.recovery_sha256) == 0);
  close(vfd);
  if (!rb_ok) {

@@ -137,6 +137,7 @@ def main() -> None:
             hdr = bytearray(2048)
             hdr[0:8] = b'ANDROID!'
             struct.pack_into('<10I', hdr, 8, len(k), 0x10008000, len(r), 0x11000000, 0, 0x10f00000, 0x10000100, 2048, 0, 0)
+            hdr[576:596] = hashlib.sha1(k + struct.pack('<I', len(k)) + r + struct.pack('<I', len(r)) + struct.pack('<I', 0)).digest()
             kpad = k.ljust(((len(k) + 2047) // 2048) * 2048, b'\x00')
             rpad = r.ljust(((len(r) + 2047) // 2048) * 2048, b'\x00')
             return bytes(hdr) + kpad + rpad

@@ -701,7 +701,7 @@ static int ota_start_worker(int listener,int mode){
  if(child==0){
   if(listener>=0)close(listener);
   if(active_client>=0)close(active_client);
-  alarm(mode==2?480:90);
+  alarm(mode==2?900:90);
   const char *base=test_mode?getenv("PD10_OTA_TEST_URL"):NULL;
   const char *root=test_mode?getenv("PD10_OTA_TEST_ROOT"):NULL;
   char st[256]="";

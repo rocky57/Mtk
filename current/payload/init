@@ -440,7 +440,9 @@ radio_worker() {
  wmt_pid=''
  wlan_option='wlan_runtime=0'
  [ ! -f /lib/pd10/wlan_mt6620.ko ] || wlan_option='wlan_runtime=1'
- if [ ! -d /sys/module/pd10_extra_mmc ] && ! $BB insmod /lib/pd10/pd10-extra-mmc.ko "$wlan_option" >> "$LOG/radio-load.txt" 2>&1; then
+ emmc_cap=8000000
+ case " $($BB cat /proc/cmdline) " in *' pd10.emmc=slow '*) emmc_cap=1000000;; esac
+ if [ ! -d /sys/module/pd10_extra_mmc ] && ! $BB insmod /lib/pd10/pd10-extra-mmc.ko "$wlan_option" "emmc_max_hz=$emmc_cap" >> "$LOG/radio-load.txt" 2>&1; then
   note 'RADIO/eMMC host registration failed'; return 1
  fi
  note 'UNIFIED MODULE pd10-extra-mmc loaded (not a hardware pass)'
