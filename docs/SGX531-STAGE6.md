@@ -8,20 +8,18 @@ końca renderowania i sprawdza piksele z odczytu GEM. Tryb testowy nie
 uruchamia VDM/TA i nie wprowadza EGL/GLES.
 
 Moduł i `pd10-sgx-test` muszą pochodzić z tego samego buildu Recovery
-z włączonym SGX. Po starcie Recovery uruchom z jego powłoki:
+z włączonym SGX. Włóż kartę SD, uruchom Recovery i odłącz USB, jak przy
+pozostałych eksportach diagnostycznych. Po starcie Nano Home worker sam
+uruchomi test i zapisze raport w `PD10-Logs/boot-*/sgx-stage6.txt` na SD.
+`sgx-probe.txt` nadal zawiera wynik testu USSE. W raporcie Stage 6 szukaj
+`STAGE6_RENDER_TEST=PASS`, `STAGE6_EXIT=0` i `BAD_PIXELS=0` dla każdej
+klatki. Przy błędzie raport zawiera kod zakończenia i komunikaty sterownika.
 
+Ręczne uruchomienie z zapisem zrzutów w RAM pozostaje dostępne:
 ```sh
-/bin/pd10-sgx-test
 output=$(/bin/busybox mktemp -d /run/pd10/sgx-stage6.XXXXXX)
-/bin/pd10-sgx-test --stage6 "$output" > "$output/result.txt" 2>&1
-cat "$output/result.txt"
+/bin/pd10-sgx-test --stage6 "$output"
 ```
-
-Pierwsze wywołanie sprawdza dotychczasową ścieżkę USSE. Test 3D jest
-ręczny i nie wchodzi do sekwencji startowej Nano Home. Na koniec szukaj
-`STAGE6_RENDER_TEST=PASS`, `PBE_IRQ=1` i `BAD_PIXELS=0` dla każdej
-klatki. Przy błędzie zachowaj `result.txt` i komunikaty `Stage 6` z
-`dmesg`. Kody błędów pozwalają odróżnić brak przerwania od błędu BIF.
 
 Katalog wyników zawiera `clear.rgb565` i `triangle-0000.rgb565` do
 `triangle-0003.rgb565`. Każdy plik ma 8192 bajty. Konwersja do RGB565
