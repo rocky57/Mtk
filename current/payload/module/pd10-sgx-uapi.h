@@ -32,6 +32,7 @@ typedef uint64_t pd10_sgx_u64;
 #define PD10_SGX_PAT_SOLID         0U
 #define PD10_SGX_PAT_CHECKER       1U
 #define PD10_SGX_PAT_STRIPES       2U
+#define PD10_SGX_PAT_TRIANGLE      3U
 
 struct drm_pd10_sgx_param {
 	pd10_sgx_u32 core_id;

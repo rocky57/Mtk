@@ -405,6 +405,8 @@ static int pd10_sgx_submit_hw(struct pd10_sgx_probe *s, u32 target_va,
 			reg = (i & 1U) ? 3U : 2U;
 		else if (args->pattern == PD10_SGX_PAT_STRIPES)
 			reg = ((i >> 2) & 1U) ? 3U : 2U;
+		else if (args->pattern == PD10_SGX_PAT_TRIANGLE)
+			reg = (i < (args->dword_count / 2U)) ? 2U : 3U;
 		use[idx++] = pd10_sgx_use_st_lo(1U, i, reg);
 		use[idx++] = PD10_SGX_USE_ST_HI;
 	}
@@ -594,7 +596,7 @@ static int pd10_sgx_ioctl_submit(struct drm_device *drm, void *data,
 
 	if (args->reserved != 0U || args->dword_count == 0U ||
 	    args->dword_count > PD10_SGX_SUBMIT_MAX_DWORDS ||
-	    (args->out_offset & 3U) != 0U || args->pattern > PD10_SGX_PAT_STRIPES)
+	    (args->out_offset & 3U) != 0U || args->pattern > PD10_SGX_PAT_TRIANGLE)
 		return -EINVAL;
 
 	obj = drm_gem_object_lookup(file, args->out_handle);

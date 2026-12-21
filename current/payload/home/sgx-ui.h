@@ -69,22 +69,26 @@ static uint64_t sgx_ui_now_usec(void) {
 static void sgx_ui_preset_row(unsigned preset, unsigned job, uint32_t *pat,
                               uint32_t *c0, uint32_t *c1) {
  unsigned band = (job / 16U) & 3U;
- if ((preset % 3U) == 0U) {
+ if ((preset % 4U) == 0U) {
   static const uint32_t p0[4] = {0x07ff07ffU, 0xf81ff81fU, 0x07e007e0U, 0xffe0ffe0U};
   static const uint32_t p1[4] = {0x001f001fU, 0x18c318c3U, 0x03ef03efU, 0xf800f800U};
   *pat = PD10_SGX_PAT_STRIPES;
   *c0 = p0[band];
   *c1 = p1[band];
- } else if ((preset % 3U) == 1U) {
+ } else if ((preset % 4U) == 1U) {
   *pat = PD10_SGX_PAT_CHECKER;
   *c0 = (band & 1U) ? 0x07e0f800U : 0x07ff001fU;
   *c1 = (band & 1U) ? 0x001fffe0U : 0xf81f07e0U;
- } else {
+ } else if ((preset % 4U) == 2U) {
   static const uint32_t a0[4] = {0x041f041fU, 0x05ff05ffU, 0x07f007f0U, 0x7fe07fe0U};
   static const uint32_t a1[4] = {0x381f381fU, 0x781f781fU, 0x04100410U, 0x02100210U};
   *pat = (job & 4U) ? PD10_SGX_PAT_SOLID : PD10_SGX_PAT_STRIPES;
   *c0 = a0[band];
   *c1 = a1[band];
+ } else {
+  *pat = PD10_SGX_PAT_TRIANGLE;
+  *c0 = 0xffe0ffe0U;
+  *c1 = 0x001f001fU;
  }
 }
 
