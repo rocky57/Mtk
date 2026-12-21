@@ -252,9 +252,9 @@ fi
 # resolve as the clock, irqdomain, PMIC and PHY providers appear.
 load pd10-mt6575-eint || note 'EINT load failed; continue'
 if [ -f /lib/pd10/pd10-audio-native.ko ]; then
- load i2c-mt6575-pd10 speaker_access=1 || note 'I2C load failed; continue'
+ load i2c-mt6575-pd10 speaker_access=1 charger_manage=1 || note 'I2C load failed; continue'
 else
- load i2c-mt6575-pd10 || note 'I2C load failed; continue'
+ load i2c-mt6575-pd10 charger_manage=1 || note 'I2C load failed; continue'
 fi
 load regulator-mt6329-pd10 || note 'PMIC load failed; continue'
 load pd10-mt6575-usb-phy || note 'USB PHY load failed; continue'
@@ -314,12 +314,13 @@ fi
 /bin/busybox sh /bin/pd10-usb-storage.sh >> "$LOG/usb-storage-worker.txt" 2>&1 &
 # Combined diagnostic worker. No writes or mounts of internal storage.
 lab_load() {
- note "UNIFIED BEGIN $1"
+ mod=$1; shift
+ note "UNIFIED BEGIN $mod"
  limit=25
- [ "$1" != pd10-mt6620-hif ] || limit=65
- if $BB timeout -s KILL "$limit" $BB insmod "/lib/pd10/$1.ko" >> "$LOG/unified-load.txt" 2>&1; then
-  note "UNIFIED MODULE $1 loaded (not a hardware pass)"
- else note "UNIFIED MODULE $1 failed or timed out"; fi
+ [ "$mod" != pd10-mt6620-hif ] || limit=65
+ if $BB timeout -s KILL "$limit" $BB insmod "/lib/pd10/$mod.ko" "$@" >> "$LOG/unified-load.txt" 2>&1; then
+  note "UNIFIED MODULE $mod loaded (not a hardware pass)"
+ else note "UNIFIED MODULE $mod failed or timed out"; fi
 }
 kernel_radio_probe_snapshot() {
  # A successful insmod/netdev can still issue a kernel WARN. Preserve it
@@ -580,7 +581,7 @@ unified_worker() {
   i=$((i+1)); $BB sleep 1
  done
  note 'UNIFIED HOME ready; testing optional hardware in background'
- lab_load pd10-aux-i2c
+ lab_load pd10-aux-i2c charger_manage=1
  lab_load pd10-auxadc
  lab_load pd10-watchdog
  lab_load pd10-keypad

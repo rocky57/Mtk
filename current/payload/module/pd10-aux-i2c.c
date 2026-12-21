@@ -9,10 +9,14 @@
 #include <linux/bitops.h>
 #include <linux/delay.h>
 #include <linux/mutex.h>
+#include <linux/workqueue.h>
 #include <linux/iio/iio.h>
 #include <linux/power_supply.h>
 #include "pd10-i2c-read-policy.h"
 #include "pd10-ncp1851-health.h"
+static bool charger_manage;
+module_param(charger_manage,bool,0400);
+MODULE_PARM_DESC(charger_manage,"Keep stock PD10 NCP1851 charging profile and kick 32s watchdog");
 static int rd(struct i2c_client *c,u8 reg,u8 *data,u16 len)
 {
  struct i2c_msg msg[2]={{.addr=c->addr,.len=1,.buf=&reg},{.addr=c->addr,.flags=I2C_M_RD,.len=len,.buf=data}};
@@ -116,11 +120,52 @@ static int charger_get(struct power_supply *psy,enum power_supply_property prop,
  return 0;
 }
 static const struct power_supply_desc charger_desc={.name="pd10-ncp1851",.type=POWER_SUPPLY_TYPE_USB,.properties=charger_props,.num_properties=ARRAY_SIZE(charger_props),.get_property=charger_get};
+struct pd10_chg {struct i2c_client *client;struct delayed_work work;};
+static int chg_wr(struct i2c_client *c,u8 reg,u8 val)
+{
+ u8 data[2]={reg,val};
+ struct i2c_msg m={.addr=c->addr,.len=2,.buf=data};
+ int rc;
+ if(!pd10_ncp1851_write_ok(c->addr,reg,val))return -EPERM;
+ rc=i2c_transfer(c->adapter,&m,1);
+ return rc==1?0:rc<0?rc:-EIO;
+}
+static void chg_work_fn(struct work_struct *w)
+{
+ struct pd10_chg *chg=container_of(to_delayed_work(w),struct pd10_chg,work);
+ struct i2c_client *c=chg->client;
+ u8 vbat=0,temp=0,ctrl2=0,ibat=0,misc=0;
+ if(rd(c,8,&vbat,1)==0&&rd(c,9,&temp,1)==0){
+  if(pd10_ncp1851_health(vbat,temp)!=PD10_NCP_UNKNOWN){
+   dev_warn_ratelimited(&c->dev,"NCP1851 hard fault (vbat=%02x temp=%02x); skipping keepalive\n",vbat,temp);
+  }else{
+   if(rd(c,2,&ctrl2,1)==0&&ctrl2!=0x23U)(void)chg_wr(c,2,0x23U);
+   if(rd(c,0x0f,&ibat,1)==0&&ibat!=0x66U)(void)chg_wr(c,0x0f,0x66U);
+   if(rd(c,0x10,&misc,1)==0&&misc!=0x77U)(void)chg_wr(c,0x10,0x77U);
+   (void)chg_wr(c,1,0x4eU);
+  }
+ }
+ schedule_delayed_work(&chg->work,msecs_to_jiffies(15000));
+}
+static void chg_work_stop(void *data)
+{
+ struct pd10_chg *chg=data;
+ cancel_delayed_work_sync(&chg->work);
+}
 static int register_charger(struct i2c_client *c)
 {
  struct power_supply_config cfg={.drv_data=c,.of_node=c->dev.of_node};
  struct power_supply *s=devm_power_supply_register(&c->dev,&charger_desc,&cfg);
- return PTR_ERR_OR_ZERO(s);
+ if(IS_ERR(s))return PTR_ERR(s);
+ if(charger_manage){
+  struct pd10_chg *chg=devm_kzalloc(&c->dev,sizeof(*chg),GFP_KERNEL);
+  if(!chg)return -ENOMEM;
+  chg->client=c;
+  INIT_DELAYED_WORK(&chg->work,chg_work_fn);
+  if(devm_add_action_or_reset(&c->dev,chg_work_stop,chg)==0)
+   schedule_delayed_work(&chg->work,0);
+ }
+ return 0;
 }
 static ssize_t status_show(struct device *d,struct device_attribute *a,char *buf)
 {

@@ -14,6 +14,9 @@
 static bool speaker_access;
 module_param(speaker_access,bool,0400);
 MODULE_PARM_DESC(speaker_access,"Enable only stock MT6329 bank1 speaker fields");
+static bool charger_manage;
+module_param(charger_manage,bool,0400);
+MODULE_PARM_DESC(charger_manage,"Enable allowlisted stock NCP1851 watchdog/charging profile writes");
 #define DATA 0x00
 #define ADDR 0x04
 #define MASK 0x08
@@ -73,6 +76,11 @@ static int pd10_i2c_xfer(struct i2c_adapter *a,struct i2c_msg *m,int n)
    rd[0].buf=&modereg;rd[1].buf=&old;
    rc=pd10_i2c_raw(a,rd,2);if(rc!=2)return rc<0?rc:-EIO;
    if(!pd10_bma_mode_ok(0x18,modereg,id,old,m[0].buf[1]))return -EPERM;
+   return pd10_i2c_raw(a,m,n);
+  }
+  if(charger_manage&&n==1&&m[0].addr==0x36&&m[0].len==2&&
+     !(m[0].flags&~I2C_M_DMA_SAFE)){
+   if(!pd10_ncp1851_write_ok(0x36,m[0].buf[0],m[0].buf[1]))return -EPERM;
    return pd10_i2c_raw(a,m,n);
   }
   if(n!=2 || m[1].addr!=m[0].addr || m[0].len!=1 || (m[0].flags&I2C_M_RD) || !(m[1].flags&I2C_M_RD) || !pd10_aux_read_ok(m[0].addr,m[0].buf[0],m[1].len))return -EOPNOTSUPP;
