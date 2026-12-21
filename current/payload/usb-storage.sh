@@ -155,7 +155,7 @@ audio_tools_error=''
 audio_copy_count=0
 # Fixed, controlled text diagnostics only. Never include a token, callback,
 # private configuration, full dmesg or an arbitrary path supplied by a client.
-audio_log_files='power.txt power-samples.txt audio-test.txt audio-test-src2-late.txt audio-test-src2-settled.txt audio-test-left.txt audio-test-right.txt audio-hardware-test.txt audio-test-status.txt audio-test-result.txt audio-observation.txt alarm-audio.txt alarm-audio-status.txt spotify-auth.log sgx-probe.txt audio-test-matrix.txt audio-matrix-results.txt audio-test-mp3.txt audio-state.txt audio-status.txt audio-play-summary.txt buttons.txt'
+audio_log_files='sgx-stage6.txt power.txt power-samples.txt audio-test.txt audio-test-src2-late.txt audio-test-src2-settled.txt audio-test-left.txt audio-test-right.txt audio-hardware-test.txt audio-test-status.txt audio-test-result.txt audio-observation.txt alarm-audio.txt alarm-audio-status.txt spotify-auth.log sgx-probe.txt audio-test-matrix.txt audio-matrix-results.txt audio-test-mp3.txt audio-state.txt audio-status.txt audio-play-summary.txt buttons.txt'
 audio_export_status() {
  [ "$($BB cat "$LOG/sd-audio-export.txt" 2>/dev/null)" = "SD AUDIO LOG V3 $*" ] && return 0
  printf 'SD AUDIO LOG V3 %s\n' "$*" > "$LOG/sd-audio-export.tmp" && $BB mv -f "$LOG/sd-audio-export.tmp" "$LOG/sd-audio-export.txt"
@@ -320,7 +320,7 @@ klog_saved_signature=''
 klog_next_attempt=0
 klog_copy_count=0
 klog_large_files='pstore-previous.txt kernel-boot.log'
-klog_diag_files='runtime-revision.txt boot-timing.txt stages.txt module-load.txt unified.txt unified-load.txt unified-worker.txt driver-status.txt usb-storage.txt usb-storage-worker.txt sd-stage.txt sd-timing.txt radio-result.txt wmt-uart.txt wlan-status.txt smb-log-status.txt home.txt emmc-state.txt rtc.txt rtc-raw.txt sgx-probe.txt sgx-stage6.txt'
+klog_diag_files='sgx-stage6.txt build-tag.txt runtime-revision.txt boot-timing.txt stages.txt module-load.txt unified.txt unified-load.txt unified-worker.txt driver-status.txt usb-storage.txt usb-storage-worker.txt sd-stage.txt sd-timing.txt radio-result.txt wmt-uart.txt wlan-status.txt smb-log-status.txt home.txt emmc-state.txt rtc.txt rtc-raw.txt sgx-probe.txt'
 klog_export_status() {
  [ "$($BB cat "$LOG/sd-kernel-export.txt" 2>/dev/null)" = "SD KERNEL LOG V1 $*" ] && return 0
  printf 'SD KERNEL LOG V1 %s\n' "$*" > "$LOG/sd-kernel-export.tmp" && $BB mv -f "$LOG/sd-kernel-export.tmp" "$LOG/sd-kernel-export.txt"
