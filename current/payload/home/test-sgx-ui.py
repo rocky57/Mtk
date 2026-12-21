@@ -56,6 +56,7 @@ static int mock_sgx_ioctl(int fd, unsigned long req, void *arg) {
    uint32_t w = s->color0;
    if (s->pattern == PD10_SGX_PAT_CHECKER) w = (i & 1U) ? s->color1 : s->color0;
    else if (s->pattern == PD10_SGX_PAT_STRIPES) w = ((i >> 2) & 1U) ? s->color1 : s->color0;
+   else if (s->pattern == PD10_SGX_PAT_TRIANGLE) w = (i < (s->dword_count / 2U)) ? s->color0 : s->color1;
    dst[i] = w;
   }
   s->irq_hits = 1U;
@@ -151,10 +152,13 @@ int main(int argc, char **argv) {
  assert(music_path(logp, sizeof logp, "sgx-ui.txt"));
  assert(stat(logp, &st) == 0 && (st.st_mode & 07777) == 0600);
 
- /* 2. Next preset + render button cycles preset and renders cleanly. */
+ /* 2. Next preset + render button cycles preset (including TRIANGLE) and renders cleanly. */
  sgx_ui_touch(700, 260);
  assert(sgx_ui_preset == 1U && sgx_ui_runs == 2U);
- assert(mock_gem_closes == 2 && mock_open_calls == mock_close_calls);
+ sgx_ui_touch(700, 260);
+ sgx_ui_touch(700, 260);
+ assert(sgx_ui_preset == 3U && sgx_ui_runs == 4U);
+ assert(mock_gem_closes == 4 && mock_open_calls == mock_close_calls);
 
  /* 3. Missing device (ENOENT) does not crash and reports clear error. */
  mock_mode = 1;
@@ -167,7 +171,7 @@ int main(int argc, char **argv) {
  mock_submits = 0;
  sgx_ui_touch(700, 110);
  assert(sgx_ui_errors == 2U);
- assert(mock_gem_closes == 3 && mock_open_calls == mock_close_calls);
+ assert(mock_gem_closes == 5 && mock_open_calls == mock_close_calls);
  assert(strstr(sgx_ui_detail, "BIF=0000d000/00402000") != NULL);
 
  /* 5. BACK returns from screen cleanly. */

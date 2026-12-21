@@ -40,8 +40,8 @@ static char sgx_ui_status[160] = "SGX531 IDLE: naciśnij RENDERUJ NA GPU";
 static char sgx_ui_detail[160] = "Urządzenie: /dev/dri/renderD128 (256x128 RGB565 -> 512x256 2x)";
 
 static const char *sgx_ui_preset_name(void) {
- static const char *names[3] = {"NEON STRIPES", "CYBER CHECKER", "AURORA BARS"};
- return names[sgx_ui_preset % 3U];
+ static const char *names[4] = {"NEON STRIPES", "CYBER CHECKER", "AURORA BARS", "TRIANGLE"};
+ return names[sgx_ui_preset % 4U];
 }
 
 static void sgx_ui_write_log(const char *line1, const char *line2) {
@@ -242,9 +242,9 @@ static void sgx_ui_render(void) {
 static void sgx_ui_touch(int x, int y) {
  if (hit(x, y, 850, 18, 142, 48)) { sgx_screen = 0; return; }
  if (hit(x, y, 576, 84, 416, 64)) { (void)sgx_ui_run_render(); return; }
- if (hit(x, y, 576, 164, 416, 60)) { sgx_ui_preset = (sgx_ui_preset + 1U) % 3U; return; }
+ if (hit(x, y, 576, 164, 416, 60)) { sgx_ui_preset = (sgx_ui_preset + 1U) % 4U; return; }
  if (hit(x, y, 576, 240, 416, 60)) {
-  sgx_ui_preset = (sgx_ui_preset + 1U) % 3U;
+  sgx_ui_preset = (sgx_ui_preset + 1U) % 4U;
   (void)sgx_ui_run_render();
   return;
  }
