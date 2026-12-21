@@ -48,7 +48,9 @@ static inline int pd10_sgx_larb3_m4u_bypass(unsigned int mmu_en)
 	return (mmu_en & 0x1U) == 0U;
 }
 
-#define PD10_SGX_SOFT_RESET_ALL 0x0003ffffU
+#define PD10_SGX_SOFT_RESET_ALL    0x0003ffffU
+#define PD10_SGX_SOFT_RESET_BIF_UP 0x0003fffeU /* pvrsrvkm.ko 0x17cd4: release BIF first */
+#define PD10_SGX_MNE_SYSCACHE_BYP  0x00008180U /* pvrsrvkm.ko 0x17e0c + SysCacheBypass 0x13f50 */
 #define PD10_SGX_GDC_MODE_E2    1U
 #define PD10_SGX_LARB3_OSTD_EN  0x01010101U
 #define PD10_SGX_LARB3_BWL_EN   0x00000001U

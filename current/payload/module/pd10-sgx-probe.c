@@ -108,6 +108,7 @@ struct pd10_sgx_probe {
 	u32 s4d_evt_stat, s4d_mem_req, s4d_idle;
 	u32 s4d_probe_bif_int, s4d_probe_bif_fault, s4f_irq_evt;
 	u32 s4f_use_bif_int, s4f_use_bif_fault, s4f_pds_w0, s4f_kick_val;
+	u32 s4f_d00_after, s4f_clkstat_after;
 	void __iomem *sgx_base;
 	int irq, s3_irq_ret, drm_minor;
 	atomic_t irq_spurious, irq_sw_hits;
@@ -488,7 +489,7 @@ static ssize_t sgx_info_show(struct device *dev, struct device_attribute *attr, 
 		"STAGE4B_DRM=%u DRM_MINOR=%d\n"
 		"STAGE4C_RAN=%u CLKGATE_OK=%u CLKGATE=%08x/%08x/%08x USE15=%08x(%u) PDS_EXEC=%08x(%u) KICKER=%08x(%u) BIF_4C=%08x(%u)\n"
 		"STAGE4D_KICK=%u PDS_PC=%08x->%08x BIF_4D=%08x/%08x(%u) EVT_4D=%08x MEMREQ=%08x IDLE_4D=%08x(%u) PROBE_FAULT=%08x/%08x(%u)\n"
-		"STAGE4F_USSE=%u IRQ_SW_HITS=%d IRQ_EVT=%08x USE_FAULT=%08x/%08x(%u) PDS_W0=%08x KICK_VAL=%08x\n",
+		"STAGE4F_USSE=%u IRQ_SW_HITS=%d IRQ_EVT=%08x USE_FAULT=%08x/%08x(%u) PDS_W0=%08x KICK_VAL=%08x D00=%08x CLK_4D=%08x\n",
 		s->mmio_read, pd10_sgx_gate_name(s->gate), s->valid_id, s->core_id, s->core_rev,
 		s->clkgatectl, s->clkgatectl2, s->clkgatestatus, s->soft_reset,
 		s->bif_ctrl, s->bif_int_stat, s->irq,
@@ -521,7 +522,7 @@ static ssize_t sgx_info_show(struct device *dev, struct device_attribute *attr, 
 		s->s4d_probe_bif_int, s->s4d_probe_bif_fault, s->s4d_probe_fault_hit,
 		s->stage4f_ran, atomic_read(&s->irq_sw_hits), s->s4f_irq_evt,
 		s->s4f_use_bif_int, s->s4f_use_bif_fault, s->s4f_use_fault_hit,
-		s->s4f_pds_w0, s->s4f_kick_val);
+		s->s4f_pds_w0, s->s4f_kick_val, s->s4f_d00_after, s->s4f_clkstat_after);
 }
 static DEVICE_ATTR_RO(sgx_info);
 
@@ -712,14 +713,16 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 
 				if (pd_cpu && pd10_sgx_bif_dir_aligned((unsigned long long)pd_dma)) {
 					memset(pd_cpu, 0, 4096);
-					/* Stock SGXReset (pvrsrvkm.ko 0x17dd8..0x17e88) */
+					/* Stock SGXReset (pvrsrvkm.ko 0x17dd8..0x17fc4): program 0x0D00 + BIF_DIR_BASE0
+					 * under full SOFT_RESET, release BIF (0x3fffe) for InvalDC, then release all. */
 					writel(PD10_SGX_SOFT_RESET_ALL, sgx + SGX531_SOFT_RESET);
 					udelay(100);
 					writel(0U, sgx + SGX531_BIF_CTRL);
 					writel(0U, sgx + SGX531_BIF_DIR_BASE0);
+					writel(PD10_SGX_MNE_SYSCACHE_BYP, sgx + SGX531_BIF_BANK0);
 					writel((u32)pd_dma, sgx + SGX531_BIF_DIR_BASE0);
 					udelay(20);
-					writel(0U, sgx + SGX531_SOFT_RESET);
+					writel(PD10_SGX_SOFT_RESET_BIF_UP, sgx + SGX531_SOFT_RESET);
 					udelay(20);
 
 					/* Stock SGXResetInvalDC (pvrsrvkm.ko 0x17d50..0x17da8) */
@@ -734,6 +737,8 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 						}
 						udelay(10);
 					}
+					writel(0U, sgx + SGX531_SOFT_RESET);
+					udelay(20);
 
 					s->s3_dir_base_written = (u32)pd_dma;
 					s->s3_dir_base_read = readl(sgx + SGX531_BIF_DIR_BASE0);
@@ -856,6 +861,21 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 
 									s->s3b_bif_bank0 = readl(sgx + SGX531_BIF_BANK0);
 									s->s3b_use_base0 = readl(sgx + SGX531_USE_CODE_BASE0);
+									/* Re-apply MT6575 SysCacheBypass (0x0D00) with clocks running and follow
+									 * exact stock InitPart2 order (libsrv_init.so 0x16d8, 0x1884..0x1a1c). */
+									writel(PD10_SGX_MNE_SYSCACHE_BYP, sgx + SGX531_BIF_BANK0);
+									s->s4f_d00_after = readl(sgx + SGX531_BIF_BANK0);
+									writel(0U, sgx + SGX531_EVENT_KICK2);
+									writel(0U, sgx + SGX531_EVT_ENABLE2);
+									writel(0U, sgx + SGX531_EVT_TIMER);
+									writel(0U, sgx + SGX531_DMS_G2);
+									writel(0U, sgx + SGX531_DMS_G3);
+									writel(PD10_SGX_DMS_G1, sgx + SGX531_DMS_G1);
+									writel(PD10_SGX_MNE_CTRL, sgx + SGX531_MNE_CTRL);
+									writel(0U, sgx + SGX531_DMS_G4);
+									writel(0x00000040U, sgx + SGX531_PDS_KICK_SZ);
+									writel(0x0000ffffU, sgx + SGX531_EDM_MASK);
+									writel(0x0007c000U, sgx + SGX531_USE_G0);
 									for (k = 0; k < 15; k++)
 										writel(0U, sgx + SGX531_USE_CODE_BASE0 + (k * 4));
 									writel(use15_want, sgx + SGX531_USE_CODE_BASE15);
@@ -871,23 +891,7 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 									s->s4c_bif_int = readl(sgx + SGX531_BIF_INT_STAT);
 									s->s4c_bif_clean = pd10_sgx_bif_fault_clean(s->s4c_bif_int);
 
-									/* Stage-4e-2: program full stock DMS/EDM enable sequence (libsrv_init.so
-									 * 0x18c0..0x1a1c), switch to AUTO clock-gating, then run:
-									 * Kick 1 (VA=0x00400000 DOUTU+HALT -> VA=0x00401000 USSE NOP.END),
-									 * Kick 2 (EDM_ADDR=0x00400000 -> unmapped 0x00800000 BIF fetch proof). */
 									if (s->s4c_pds_base_ok && s->s4c_kicker_ok && s->s4c_bif_clean) {
-										/* Stock SGXInitialise pre-DMS sequence (libsrv_init.so 0x16d8, 0x186c..0x1a1c). */
-										writel(0U, sgx + SGX531_EVENT_KICK2);
-										writel(0U, sgx + SGX531_EVT_ENABLE2);
-										writel(0U, sgx + SGX531_EVT_TIMER);
-										writel(0U, sgx + SGX531_DMS_G2);
-										writel(0U, sgx + SGX531_DMS_G3);
-										writel(PD10_SGX_DMS_G1, sgx + SGX531_DMS_G1);
-										writel(PD10_SGX_MNE_CTRL, sgx + SGX531_MNE_CTRL);
-										writel(0U, sgx + SGX531_DMS_G4);
-										writel(0x00000040U, sgx + SGX531_PDS_KICK_SZ);
-										writel(0x0000ffffU, sgx + SGX531_EDM_MASK);
-										writel(0x0007c000U, sgx + SGX531_USE_G0);
 										writel(0U, sgx + SGX531_EDM_ADDR);
 										writel(1U, sgx + SGX531_EDM_DSIZE);
 										writel(PD10_SGX_EDM_CTRL, sgx + SGX531_EDM_CTRL);
@@ -921,6 +925,7 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 										s->s4d_bif_clean = pd10_sgx_bif_fault_clean(s->s4d_bif_int);
 										s->s4d_evt_stat = readl(sgx + SGX531_EVENT_STATUS);
 										s->s4d_mem_req = readl(sgx + SGX531_BIF_MEM_REQ);
+										s->s4f_clkstat_after = readl(sgx + SGX531_CLKGATESTATUS);
 										rmb();
 										s->s4f_pds_w0 = pds_code[0];
 										s->s4f_kick_val = pds_code[(PD10_SGX_EVENT_KICKER_VA - PD10_SGX_PDS_TEST_VA) / 4U];
@@ -945,9 +950,9 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 											(!pd10_sgx_bif_fault_clean(s->s4f_use_bif_int) &&
 											 s->s4f_use_bif_fault == PD10_SGX_USE_TEST_VA);
 
-										/* Kick 2B: shift EDM_ADDR to unmapped PD[2] (0x00800000) for PDS fetch proof. */
+										/* Kick 2B: shift ONLY EDM_ADDR to unmapped PD[2] (0x00800000) while keeping
+										 * EVENT_KICKER mapped to prove which register drives EVENT_KICK fetch. */
 										writel(PD10_SGX_EDM_UNMAPPED_OFF, sgx + SGX531_EDM_ADDR);
-										writel(PD10_SGX_PDS_UNMAPPED_VA, sgx + SGX531_EVENT_KICKER);
 										writel(PD10_SGX_PDS_INV_CSC, sgx + SGX531_PDS_INV);
 										writel(1U, sgx + SGX531_EVENT_KICK);
 										udelay(200);

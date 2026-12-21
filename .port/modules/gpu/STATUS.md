@@ -1,7 +1,7 @@
 # Modul: gpu
-- Etap: Etap 4f-3 — rozdzielenie 4-bajtowego `EVENT_KICKER` (`0x0AC4` → `0x00400f00`) od `pds_code[0]` (`0x00400000`) + zerowanie `USE_CODE_BASE0..14` + odczyt `PDS_W0`/`KICK_VAL` (przed testem CI + szybkie OTA PD10)
+- Etap: Etap 4f-4 — `0x0D00=0x00008180` (`SysCacheBypass`) + 2-stopniowy `SOFT_RESET` (`0x3ffff->0x3fffe->InvalDC->0`) + kolejność `InitPart2` 1:1 z `libsrv_init.so` (przed CI + OTA PD10)
 - Slowa kluczowe logow: mali,gpu,drm,fbdev,egl,mesa,sgx,mmsys2,c2060000,larb3,gdc,bif,irq
-- Ostatni dzialajacy punkt: PD10 (`boot-a2707a9a/sgx-probe.txt`): `USE_FAULT=00008000/00000000(0)` dowiódł kolizji `0x0AC4` (`EVENT_KICKER`) z `pds_code[0]` pod `0x00400000` (potwierdzonej w `libsrv_init.so 0xbe8/0x167cd`).
-- Ostatnia zmiana: wydzielono `PD10_SGX_EVENT_KICKER_VA=0x00400f00U` w `pd10-sgx-policy.h`, wyzerowano `USE_CODE_BASE0..14` i dodano odczyt `PDS_W0`/`KICK_VAL` w `pd10-sgx-probe.c`.
-- Oczekiwane na urzadzeniu: `STAGE4F_USSE=1 IRQ_SW_HITS=1 IRQ_EVT=00004000 USE_FAULT=.../00401000(1) PDS_W0=0020000f DRM_RENDER_TEST=PASS`.
+- Ostatni dzialajacy punkt: PD10 (`boot-a605b871/sgx-probe.txt`): `PDS_W0=0020000f` nienaruszony, `KICK_VAL=00000000`, ale `IRQ_SW_HITS=0`, `USE_FAULT=0`, `IDLE_4D=0` — dezasemblacja `pvrsrvkm.ko` (`0x17e0c`, `0x13f3c`) ujawniła brak `0x0D00=0x00008180` i złą kolejność `0x0A00`.
+- Ostatnia zmiana: dodano `PD10_SGX_SOFT_RESET_BIF_UP` i `PD10_SGX_MNE_SYSCACHE_BYP` w `pd10-sgx-policy.h`, wdrożono stockowy reset + kolejność `InitPart2` + logi `D00=`/`CLK_4D=` oraz izolację `EDM_ADDR` w Kick 2B w `pd10-sgx-probe.c`.
+- Oczekiwane na urzadzeniu: `D00=00008180`, `STAGE4F_USSE=1 IRQ_SW_HITS=1 IRQ_EVT=00004000 USE_FAULT=.../00401000(1)` i `IDLE_4D=1`.
 - Nastepny krok: po potwierdzeniu `IRQ_SW_HITS=1` przejść do **Etapu 5a** (`ioctl SUBMIT` w `/dev/dri/renderD128` + pierwszy widoczny obraz z SGX531 na `/dev/fb0`).
