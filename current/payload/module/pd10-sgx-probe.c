@@ -648,7 +648,7 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 		bool clear = render->scene == PD10_SGX_RENDER3D_CLEAR ||
 			     render->scene == PD10_SGX_RENDER3D_EOT_PROBE ||
 			     render->scene == PD10_SGX_RENDER3D_EVENT_PROBE ||
-			     render->scene == PD10_SGX_RENDER3D_ROUTE_PROBE;
+			     render->scene >= PD10_SGX_RENDER3D_ROUTE_PROBE;
 
 		pd10_sgx_prepare_3d_registers(sgx, clear);
 		if (irq_ok)
@@ -786,7 +786,7 @@ static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
 	int ret = -EINVAL;
 
 	if (args->reserved[0] || args->reserved[1] ||
-	    args->scene > PD10_SGX_RENDER3D_ROUTE_PROBE)
+	    args->scene > PD10_SGX_RENDER3D_BIT1_CLEAR)
 		return -EINVAL;
 	if (s->core_id != 0x01160000U || s->core_rev != 0x00010100U ||
 	    !s->submit_pt_cpu || !s->submit_pds_cpu || !s->submit_use_cpu)
@@ -824,6 +824,11 @@ static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
 		pd10_sgx_stage6_event_probe(s->submit_pds_cpu, s->submit_use_cpu);
 	else if (args->scene == PD10_SGX_RENDER3D_ROUTE_PROBE)
 		pd10_sgx_stage6_route_probe(s->submit_pds_cpu, s->submit_use_cpu);
+	else if (args->scene >= PD10_SGX_RENDER3D_BIT3_SET)
+		pd10_sgx_stage6_bit_probe(s->submit_pds_cpu, s->submit_use_cpu,
+			args->scene <= PD10_SGX_RENDER3D_BIT3_CLEAR ? 8U : 2U,
+			args->scene == PD10_SGX_RENDER3D_BIT3_SET ||
+			args->scene == PD10_SGX_RENDER3D_BIT1_SET);
 	for (i = 0; i < PD10_SGX_PB_BYTES; i += 4096U)
 		s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_PB_VA + i)] =
 			pd10_sgx_bif_entry(pb_dma + i);
@@ -839,15 +844,18 @@ static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
 			READ_ONCE(markers[2]), PD10_SGX_EOT_MARKER);
 	}
 	if (args->scene == PD10_SGX_RENDER3D_EOT_PROBE ||
-	    args->scene == PD10_SGX_RENDER3D_EVENT_PROBE) {
+	    args->scene == PD10_SGX_RENDER3D_EVENT_PROBE ||
+	    args->scene >= PD10_SGX_RENDER3D_BIT3_SET) {
 		u32 marker;
 
 		dma_rmb();
 		marker = READ_ONCE(pb[PD10_SGX_PB_EOT_MARKER / 4]);
 		dev_info_ratelimited(s->dev,
-			"Stage 6 %s_MARKER=%08x EXPECTED=%08x SEEN=%u\n",
-			args->scene == PD10_SGX_RENDER3D_EOT_PROBE ? "EOT" : "PIXEL_EVENT",
-			marker, PD10_SGX_EOT_MARKER, marker == PD10_SGX_EOT_MARKER);
+			"Stage 6 %s_MARKER=%08x EXPECTED=%08x SEEN=%u SCENE=%u\n",
+			args->scene == PD10_SGX_RENDER3D_EOT_PROBE ? "EOT" :
+			args->scene == PD10_SGX_RENDER3D_EVENT_PROBE ? "PIXEL_EVENT" : "BIT",
+			marker, PD10_SGX_EOT_MARKER, marker == PD10_SGX_EOT_MARKER,
+			args->scene);
 	}
 	for (i = 0; i < PD10_SGX_PB_BYTES; i += 4096U)
 		s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_PB_VA + i)] = 0;

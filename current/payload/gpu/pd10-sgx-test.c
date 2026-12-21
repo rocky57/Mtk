@@ -195,6 +195,27 @@ static void stage6_route_probe(int fd, uint32_t handle)
 	       err, probe.event_status, probe.bif_int_stat, probe.bif_fault);
 }
 
+static void stage6_bit_probes(int fd, uint32_t handle)
+{
+	static const char *names[] = {"BIT3_SET", "BIT3_CLEAR", "BIT1_SET", "BIT1_CLEAR"};
+	unsigned int i;
+
+	for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+		struct drm_pd10_sgx_render3d probe = {
+			.out_handle = handle,
+			.scene = PD10_SGX_RENDER3D_BIT3_SET + i,
+		};
+		int err = 0;
+
+		if (ioctl(fd, DRM_IOCTL_PD10_SGX_RENDER3D, &probe) != 0)
+			err = errno;
+		printf("STAGE6_BIT_PROBE %s SCENE=%u ERRNO=%d BIF=%08x/%08x\n",
+		       names[i], probe.scene, err, probe.bif_int_stat, probe.bif_fault);
+		if (err && err != ETIMEDOUT)
+			break;
+	}
+}
+
 static int stage6_test(int fd, const char *directory)
 {
 	const uint32_t scenes[] = {PD10_SGX_RENDER3D_CLEAR, PD10_SGX_RENDER3D_RED,
@@ -270,8 +291,10 @@ static int stage6_test(int fd, const char *directory)
 					printf("STAGE6_PIXEL_EVENT_PROBE ERRNO=%d EVENT=%08x BIF=%08x/%08x\n",
 					       event_err, event_probe.event_status,
 					       event_probe.bif_int_stat, event_probe.bif_fault);
-					if (event_err == ETIMEDOUT)
+					if (event_err == ETIMEDOUT) {
 						stage6_route_probe(fd, bo.handle);
+						stage6_bit_probes(fd, bo.handle);
+					}
 				}
 			}
 			failed = 1;

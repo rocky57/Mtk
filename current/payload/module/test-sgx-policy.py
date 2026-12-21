@@ -11,6 +11,7 @@ with tempfile.TemporaryDirectory() as d:
     exe = tmp / 'sgx_policy_test'
     src.write_text(r"""
 #include <assert.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 #include "pd10-sgx-policy.h"
@@ -83,8 +84,31 @@ static void test_stage6_layout(void)
     }
 }
 
+static void test_stage6_bit_probe(void)
+{
+    u32 pds[4096 / 4] = {0};
+    u32 use[4096 / 4] = {0};
+    u32 control[12];
+    u32 *shader = use + PD10_SGX_USE_EOT / 4;
+
+    pd10_sgx_stage6_event_probe(pds, use);
+    memcpy(control, shader, sizeof(control));
+    for (unsigned mask = 2; mask <= 8; mask *= 4) {
+        for (unsigned want_set = 0; want_set <= 1; want_set++) {
+            pd10_sgx_stage6_bit_probe(pds, use, mask, want_set);
+            assert(pds[0] == 0x02000800 && pds[1] == 0 && pds[8] == 0);
+            assert(pds[10] == mask && pds[18] == 0x90000004);
+            assert(pds[19 + (want_set ? 0 : 1)] == PD10_SGX_PDS_INST_DOUTU);
+            assert(pds[19 + (want_set ? 1 : 0)] == PD10_SGX_PDS_INST_HALT);
+            assert(pds[21] == PD10_SGX_PDS_INST_HALT);
+            assert(!memcmp(shader, control, sizeof(control)));
+        }
+    }
+}
+
 int main(void) {
     test_stage6_layout();
+    test_stage6_bit_probe();
     /* Missing MMSYS2 mapping must skip MMIO. */
     assert(pd10_sgx_mmio_gate(0, 0x4, 0x6) == PD10_SGX_SKIP_NO_MMSYS2);
     /* Missing MMSYS2+0x400 bit 2 must skip MMIO. */

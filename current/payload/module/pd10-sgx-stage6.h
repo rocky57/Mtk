@@ -192,6 +192,22 @@ static inline void pd10_sgx_stage6_route_probe(u32 *pds, u32 *use)
 	}
 }
 
+/* Select only the predicate. Keep DOUTU arguments and USSE unchanged. */
+static inline void pd10_sgx_stage6_bit_probe(u32 *pds, u32 *use,
+					    u32 mask, bool want_set)
+{
+	u32 *event = pds + PD10_SGX_PDS_EVENT / 4;
+
+	pd10_sgx_stage6_event_probe(pds, use);
+	event[10] = mask;       /* DS1[2] */
+	event[16] = 0xcf820870U; /* AND in1, DS1[2], DS1[0x30] */
+	event[17] = 0x8700c100U; /* TSTZ DS1[0x30], p0 */
+	event[18] = 0x90000004U; /* BRA p0 to instruction 4 */
+	event[19] = want_set ? PD10_SGX_PDS_INST_DOUTU : PD10_SGX_PDS_INST_HALT;
+	event[20] = want_set ? PD10_SGX_PDS_INST_HALT : PD10_SGX_PDS_INST_DOUTU;
+	event[21] = PD10_SGX_PDS_INST_HALT;
+}
+
 static inline void pd10_sgx_stage6_use(u32 *use, u32 target_va, u32 colour)
 {
 	u32 *eot = use + PD10_SGX_USE_EOT / 4;
