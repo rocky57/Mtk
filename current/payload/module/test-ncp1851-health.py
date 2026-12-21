@@ -66,6 +66,16 @@ int main(void) {
  assert(!pd10_ncp1851_write_ok(0x36,0x0e,0x25));
  assert(!pd10_ncp1851_write_ok(0x36,0x0e,0x28));
  for(unsigned int reg=3;reg<=6;reg++)assert(!pd10_ncp1851_write_ok(0x36,reg,0));
+ /* MT6329 battery presence: valid VBAT ADC overrides floating BATON/NTC during STATE=4. */
+ assert(pd10_mt6329_battery_present(0,3850)==1);
+ assert(pd10_mt6329_battery_present(0,2500)==1);
+ assert(pd10_mt6329_battery_present(0,4600)==1);
+ assert(pd10_mt6329_battery_present(-1,3900)==1);
+ assert(pd10_mt6329_battery_present(0,2499)==0);
+ assert(pd10_mt6329_battery_present(0,4601)==0);
+ assert(pd10_mt6329_battery_present(0,-1)==0);
+ assert(pd10_mt6329_battery_present(1,-1)==1);
+ assert(pd10_mt6329_battery_present(-1,-1)==-1);
  return 0;
 }
 """)

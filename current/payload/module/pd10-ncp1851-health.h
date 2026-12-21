@@ -46,4 +46,13 @@ static inline enum pd10_ncp_status pd10_ncp1851_status(unsigned int status,
   return PD10_NCP_STATUS_UNKNOWN;
  }
 }
+/* PD10 2-wire pack has no NTC (NTC_PRESENT=0), so MT6329 ro_baton_undet
+ * can read 1 during active STATE=4 charging; a valid VBAT ADC sample
+ * (2500..4600 mV) confirms battery presence. */
+static inline int pd10_mt6329_battery_present(int baton_present, int sample_mv)
+{
+ if (sample_mv >= 2500 && sample_mv <= 4600)
+  return 1;
+ return baton_present;
+}
 #endif
