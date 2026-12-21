@@ -925,7 +925,7 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 										s->stage4f_ran = true;
 
 										/* Kick 2A: unmap PT[1] (VA=0x00401000) to prove DOUTU dispatches USSE fetch. */
-										pt_cpu[1] = 0U;
+										pt_tbl[pd10_sgx_bif_pt_index(PD10_SGX_USE_TEST_VA)] = 0U;
 										wmb();
 										writel(PD10_SGX_BIF_CTRL_INVALDC, sgx + SGX531_BIF_CTRL);
 										writel(0U, sgx + SGX531_BIF_CTRL);

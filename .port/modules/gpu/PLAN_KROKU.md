@@ -1,7 +1,6 @@
-# Plan 1 kroku: gpu (Etap 4f-2 — shader USSE na rejestrze `r0`, brakujące rejestry `SGXInitialise` i dowód fetchu USSE `0x00401000`)
-- Hipoteza: W `boot-419485f3` PDS wykonał `DOUTU+HALT` (`PDS_PC=00000000->00000004`, `BIF_4D=00008000/00000000(1)`, `PROBE_FAULT=00800000(1)`), ale `EVT_4D=00000000` i `IRQ_SW_HITS=0`, bo: (1) shader z `0x15734` używał rejestru tymczasowego `r17` (`02204000`/`200008cb`), który przy `DOUTU1=0x04000000` wychodzi poza przydzielone rejestry tymczasowe (`r0..r15`), (2) brakowało 6 rejestrów inicjalizacji ze stockowego `libsrv_init.so 0x16d8/0x186c..0x18e8` (`0x0110`, `0x013C`, `0x0A78`, `0x0A7C`, `0x0A80`, `0x0ACC = 0`) oraz bitu `0x80004000` w `EVT_CLEAR` (`pvrsrvkm.ko 0x16ea0`).
-- Zakres: `current/payload/module/pd10-sgx-policy.h`, `current/payload/module/pd10-sgx-probe.c`, `current/payload/module/test-sgx-policy.py`.
-- Zmiana 1 (`pd10-sgx-policy.h`): zamienić instrukcje USSE na zweryfikowaną parę `r0` ze stockowego `libsrv_init.so 0x029bc` (`PD10_SGX_USE_LIMM_SW_LO=0x00004000U`, `PD10_SGX_USE_STR_EVT_LO=0x2000004bU`) oraz dodać `PD10_SGX_EVT_CLEAR_SW=0x80004000U`.
-- Zmiana 2 (`pd10-sgx-probe.c`): dodać brakujące rejestry inicjalizacji (`0x0110`, `0x013C`, `0x0A78`, `0x0A7C`, `0x0A80`, `0x0ACC = 0`), czyścić `EVT_CLEAR` maską `0x80004000U` w ISR oraz dodać Kick 2B z odmapowanym `PT[1]` (`VA=0x00401000`), raportując `USE_FAULT=%08x/%08x(%u)` jako niezależny dowód fetchu USSE przez BIF.
-- Weryfikacja lokalna: `test-sgx-policy.py` (`cc` + `clang`), `test-recovery-mode.py`, `check-driver-manifest.py`, `git diff --check`.
-- Weryfikacja na PD10 (przez nowe szybkie OTA RECOVERY!): `STAGE4F_USSE=1 IRQ_SW_HITS=1 IRQ_EVT=00004000 IRQ_SPURIOUS=0 USE_FAULT=.../00401000(1) DRM_RENDER_TEST=PASS`.
+# Plan 1 kroku: gpu (naprawa błędu kompilacji ARM `pt_cpu[1]` -> `pt_tbl[...]` w `pd10-sgx-probe.c:928`)
+- Hipoteza: W [pd10-sgx-probe.c](current/payload/module/pd10-sgx-probe.c#L928) użyto `pt_cpu[1] = 0U;` na wskaźniku typu `void *pt_cpu` zamiast będącego już w zasięgu `u32 *pt_tbl` z linii 764, przez co ARM GCC zgłosił `invalid use of void expression`.
+- Zakres: `current/payload/module/pd10-sgx-probe.c` (linia 928).
+- Zmiana: zamienić `pt_cpu[1] = 0U;` na `pt_tbl[pd10_sgx_bif_pt_index(PD10_SGX_USE_TEST_VA)] = 0U;`.
+- Weryfikacja lokalna: `test-sgx-policy.py` (`cc` + `clang`), `git diff --check`.
+- Weryfikacja CI: kompilacja ARM `pd10-sgx-probe.o` w `build-recovery.yml` przechodzi bez błędów.
