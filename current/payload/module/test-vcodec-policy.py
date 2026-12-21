@@ -6,9 +6,12 @@ P = Path(__file__).resolve().parent
 PAYLOAD = P.parent
 
 probe_src = (P / 'pd10-vcodec-probe.c').read_text(encoding='utf-8')
-# Stage-1b probe MUST be strictly read-only (zero MMIO writes, zero DMA).
-for bad in ('writel(', 'writew(', 'writeb(', 'dma_alloc_coherent', 'request_irq'):
-    assert bad not in probe_src, f'Stage-1b Vcodec probe must be read-only: found {bad}'
+# Stage-2a probe MUST remain strictly read-only on MMIO (zero writes, zero DMA)
+# and guard IRQ polarity checks with disable_irq_nosync() + free_irq().
+for bad in ('writel(', 'writew(', 'writeb(', 'dma_alloc_coherent'):
+    assert bad not in probe_src, f'Stage-2a Vcodec probe must be MMIO read-only: found {bad}'
+assert 'disable_irq_nosync(irq)' in probe_src
+assert 'free_irq(s->vdec_irq, s)' in probe_src and 'free_irq(s->venc_irq, s)' in probe_src
 assert 'devm_platform_ioremap_resource_byname(pdev, "vdec")' in probe_src
 assert 'devm_platform_ioremap_resource_byname(pdev, "venc")' in probe_src
 assert 'devm_ioremap(dev, larb2_res->start, resource_size(larb2_res))' in probe_src
@@ -43,7 +46,7 @@ with tempfile.TemporaryDirectory() as d:
     )
     assert on.count('yecon,pd10-vcodec-probe') == 1, 'Vcodec probe node missing when PD10_VCODEC_PROBE=1'
     assert 'reg = <0xc2084000 0x1000>, <0xc2085000 0x1000>, <0xc2083000 0x210>;' in on
-    assert 'clocks = <&pd10_clk 64>, <&pd10_clk 65>, <&pd10_clk 66>, <&pd10_clk 162>;' in on
+    assert 'clocks = <&pd10_clk 64>, <&pd10_clk 65>, <&pd10_clk 66>, <&pd10_clk 162>, <&pd10_clk 68>, <&pd10_clk 69>, <&pd10_clk 134>;' in on
     assert 'interrupts = <0 81 8>, <0 82 8>;' in on
 
-print('PASS: Vcodec Stage-1b read-only probe policy, clock table alignment, and unified.dts opt-in preprocessing')
+print('PASS: Vcodec Stage-2a read-only MMIO/IRQ probe policy, clock table alignment, and unified.dts opt-in preprocessing')

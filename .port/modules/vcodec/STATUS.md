@@ -1,7 +1,7 @@
 # Modul: vcodec
-- Etap: Etap 1b wdrożony lokalnie — brakujący zegar `MM10_VBUF=64` w `clk-mt6575-pd10.c` + opt-in moduł read-only `pd10-vcodec-probe.c` (`PD10_VCODEC_PROBE=1`) dla `0xC208400C/10`, `0xC2085078` i `LARB2` (przed CI + OTA PD10)
+- Etap: Etap 2a wdrożony lokalnie — weryfikacja rejestracji `IRQ=32/33` (SPI 81/82 `LEVEL_LOW`) bez spurious + pełny komplet 7 zegarów (`LARB2` 68/69/134) i pasywny odczyt `VDEC+0x00/04`, `VENC+0x00/6c`, `LARB2+0x70/74` (nadal zero zapisów MMIO)
 - Slowa kluczowe logow: vcodec,vdec,venc,mfv,m4u,larb2,c2084000,c2085000,mm10,irq
-- Ostatni dzialajacy punkt: PD10 (`boot-a605b871`): Etap 1a (`clk-mt6575-pd10` z bramkami `65..70, 134`) przeszedł czysto (`BIND_clock=BOUND:pd10-mt6575-clk`, zero regresji).
-- Ostatnia zmiana: dodano zegar `64` (`mt6575-pd10-vbuf`, `g[34]`), moduł read-only `pd10-vcodec-probe.c` + wpis w `Makefile`/`drivers.json`/`prepare.py`, węzeł DT `#ifdef PD10_VCODEC_PROBE` w `unified.dts`, ładowanie i zrzut `vcodec-probe.txt` w `init` + upload SMB w `smb-upload.h` oraz test `test-vcodec-policy.py`.
-- Oczekiwane na urzadzeniu: `vcodec-probe.txt` na udziale SMB z `CLK_OK=1`, poprawnymi odczytami `VDEC_0C`/`VDEC_10`/`VENC_78`/`LARB2_*` i `IRQ` bez zawieszenia magistrali.
-- Nastepny krok: po potwierdzeniu odczytów MMIO w `vcodec-probe.txt` przejść do Etapu 2 (weryfikacja rejestracji `IRQ` 81/82 bez spurious + projekt lekkiego M4U/LARB2).
+- Ostatni dzialajacy punkt: PD10 (`boot-8e718d43/vcodec-probe.txt`): Etap 1b przeszedł czysto (`CLK_OK=1`, `VDEC_0C=0`, `VDEC_10=0`, `VENC_78=0`, `LARB2_CON=00000801`, `LARB2_MMU=0`, `IRQ=32/33`).
+- Ostatnia zmiana: dodano zegary `68/69/134` w `unified.dts`, rozszerzono `pd10-vcodec-probe.c` o pasywne odczyty + krótką rejestrację `request_irq`/`free_irq` z `disable_irq_nosync`, zaktualizowano `test-vcodec-policy.py`.
+- Oczekiwane na urzadzeniu: `vcodec-probe.txt` z `VCODEC_PROBE=2A CLK_OK=1 VDEC_IRQ_OK=1 VENC_IRQ_OK=1 SPUR=0/0` i stabilnymi odczytami `VDEC`/`VENC`/`LARB2`.
+- Nastepny krok: po potwierdzeniu czystych `IRQ` i `LARB2` przejść do Etapu 2b (projekt lekkiego M4U/LARB2 lub bezpieczny miękki reset bloku VDEC/JPEG).
