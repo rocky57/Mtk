@@ -143,18 +143,23 @@ static inline void pd10_sgx_stage6_eot_probe(u32 *use)
 
 /*
  * Keep the same four PDS data rows and entry address. Any invocation of
- * the pixel-event program now launches the marker task, without decoding
- * in1. The task terminates after the store and issues no PBE emits.
+ * the pixel-event program now launches the task without decoding in1.
  */
-static inline void pd10_sgx_stage6_event_probe(u32 *pds, u32 *use)
+static inline void pd10_sgx_stage6_event_dispatch(u32 *pds)
 {
 	u32 *event = pds + PD10_SGX_PDS_EVENT / 4;
-	u32 *eot = use + PD10_SGX_USE_EOT / 4;
 
 	memset(event, 0, 16 * sizeof(*event));
 	event[0] = 0x02000000U | (PD10_SGX_USE_EOT << 4);
 	event[16] = PD10_SGX_PDS_INST_DOUTU;
 	event[17] = PD10_SGX_PDS_INST_HALT;
+}
+
+static inline void pd10_sgx_stage6_event_probe(u32 *pds, u32 *use)
+{
+	u32 *eot = use + PD10_SGX_USE_EOT / 4;
+
+	pd10_sgx_stage6_event_dispatch(pds);
 	pd10_sgx_stage6_eot_probe(use);
 	eot[10] = PD10_SGX_USE_NOP_END_LO;
 	eot[11] = PD10_SGX_USE_NOP_END_HI;
@@ -226,8 +231,27 @@ static inline void pd10_sgx_stage6_use(u32 *use, u32 target_va, u32 colour)
 	eot[13] = 0xfb240040U;
 	use[PD10_SGX_USE_PTOFF / 4 + 1] = 0xf8348000U; /* ptoff [end] */
 	use[PD10_SGX_USE_SECONDARY / 4 + 1] = PD10_SGX_USE_NOP_END_HI;
-	pd10_sgx_stage6_fragment(use + PD10_SGX_USE_BG / 4, 0xff0000ffU);
+	pd10_sgx_stage6_fragment(use + PD10_SGX_USE_BG / 4, PD10_SGX_PBE_TILE_COLOUR);
 	pd10_sgx_stage6_fragment(use + PD10_SGX_USE_OBJECT / 4, colour);
+}
+
+/* Tile (0,0), preserving the full render BO row pitch. */
+static inline void pd10_sgx_stage6_pbe_tile(u32 *pds, u32 *use)
+{
+	u32 *event = pds + PD10_SGX_PDS_EVENT / 4;
+	u32 *eot = use + PD10_SGX_USE_EOT / 4;
+	const u32 last = PD10_SGX_PBE_TILE_SIDE - 1;
+	const u32 clip = (last << 12) | last;
+
+	pd10_sgx_stage6_event_dispatch(pds);
+	/*
+	 * Fixed tile (0,0): reuse the SGX530 tile word with write enable
+	 * (bit 28) and last tile (bit 27) in DOUTU's third operand.
+	 */
+	event[8] = 0x18000000U; /* DS1[0] */
+	eot[4] = pd10_sgx_use_limm_lo(5, clip);
+	eot[5] = pd10_sgx_use_limm_hi(clip) | 0x00800000U;
+	pd10_sgx_stage6_eot_probe(use);
 }
 
 #endif

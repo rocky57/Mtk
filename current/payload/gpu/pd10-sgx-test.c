@@ -216,6 +216,51 @@ static void stage6_bit_probes(int fd, uint32_t handle)
 	}
 }
 
+static int stage6_pbe_tile(int fd, uint32_t handle, uint32_t *pixels)
+{
+	struct drm_pd10_sgx_render3d render = {
+		.out_handle = handle, .scene = PD10_SGX_RENDER3D_PBE_TILE,
+	};
+	struct drm_pd10_sgx_bo_read readback = {
+		.handle = handle, .size = PD10_SGX_RENDER3D_BYTES,
+		.user_ptr = (uint64_t)(uintptr_t)pixels,
+	};
+	const unsigned pitch = PD10_SGX_RENDER3D_SIDE;
+	const unsigned side = PD10_SGX_PBE_TILE_SIDE;
+	unsigned x, y, matching = 0, untouched = 0, outside_changed = 0;
+	int err = 0;
+
+	if (ioctl(fd, DRM_IOCTL_PD10_SGX_RENDER3D, &render) != 0)
+		err = errno;
+	printf("STAGE6_PBE_TILE ERRNO=%d PBE_IRQ=%u EVENT=%08x BIF=%08x/%08x\n",
+	       err, render.irq_hits, render.event_status,
+	       render.bif_int_stat, render.bif_fault);
+	if (err && err != ETIMEDOUT && err != EIO)
+		return 1;
+	if (ioctl(fd, DRM_IOCTL_PD10_SGX_BO_READ, &readback) != 0) {
+		perror("Stage 6 PBE tile BO_READ");
+		return 1;
+	}
+	for (y = 0; y < pitch; y++) {
+		for (x = 0; x < pitch; x++) {
+			uint32_t pixel = pixels[y * pitch + x];
+
+			if (x < side && y < side) {
+				matching += (pixel & 0xffffffU) ==
+					    (PD10_SGX_PBE_TILE_COLOUR & 0xffffffU);
+				untouched += pixel == PD10_SGX_PBE_TILE_FILL;
+			} else {
+				outside_changed += pixel != PD10_SGX_PBE_TILE_FILL;
+			}
+		}
+	}
+	printf("STAGE6_PBE_TILE_READBACK MATCH=%u/%u UNTOUCHED=%u OUTSIDE_CHANGED=%u FIRST=%08x LAST=%08x PIXELS=%s\n",
+	       matching, side * side, untouched, outside_changed, pixels[0],
+	       pixels[(side - 1) * pitch + side - 1],
+	       matching == side * side && !outside_changed ? "PASS" : "FAIL");
+	return err || matching != side * side || outside_changed;
+}
+
 static int stage6_test(int fd, const char *directory)
 {
 	const uint32_t scenes[] = {PD10_SGX_RENDER3D_CLEAR, PD10_SGX_RENDER3D_RED,
@@ -313,6 +358,8 @@ static int stage6_test(int fd, const char *directory)
 		if (bad || render.irq_hits == 0)
 			failed = 1;
 	}
+	if (stage6_pbe_tile(fd, bo.handle, pixels))
+		failed = 1;
 	if (close_gem(fd, bo.handle) != 0)
 		failed = 1;
 	close(dirfd);

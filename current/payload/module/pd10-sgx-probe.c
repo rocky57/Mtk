@@ -434,7 +434,8 @@ static void pd10_sgx_prepare_fill(struct pd10_sgx_probe *s, u32 target_va,
 	}
 }
 
-static void pd10_sgx_prepare_3d_registers(void __iomem *sgx, bool clear)
+static void pd10_sgx_prepare_3d_registers(void __iomem *sgx, bool clear,
+					 bool single_tile)
 {
 	/* ISP job without a microkernel or a TA submission. */
 	writel(0, sgx + SGX531_EDM_CTRL);
@@ -452,7 +453,7 @@ static void pd10_sgx_prepare_3d_registers(void __iomem *sgx, bool clear)
 	writel(clear ? 3 : 0, sgx + SGX531_ISP_RENDER);
 	writel(0x80U, sgx + PD10_SGX_ISP_CTL);
 	writel(0, sgx + 0x040c);           /* first tile */
-	writel(0x00030003U, sgx + 0x0410); /* last tile */
+	writel(single_tile ? 0 : 0x00030003U, sgx + 0x0410); /* last tile */
 	writel(0x100U, sgx + 0x0414);      /* process empty tiles */
 	writel(0, sgx + 0x042c);           /* 3D AA disabled */
 	writel(0, sgx + 0x0480);           /* ZLS disabled */
@@ -650,7 +651,8 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 			     render->scene == PD10_SGX_RENDER3D_EVENT_PROBE ||
 			     render->scene >= PD10_SGX_RENDER3D_ROUTE_PROBE;
 
-		pd10_sgx_prepare_3d_registers(sgx, clear);
+		pd10_sgx_prepare_3d_registers(sgx, clear,
+			render->scene == PD10_SGX_RENDER3D_PBE_TILE);
 		if (irq_ok)
 			pd10_sgx_stage6_invalidate(s);
 	}
@@ -783,10 +785,11 @@ static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
 	struct pd10_sgx_bo *bo;
 	dma_addr_t pb_dma;
 	u32 *pb, i, colour;
+	bool single_tile = args->scene == PD10_SGX_RENDER3D_PBE_TILE;
 	int ret = -EINVAL;
 
 	if (args->reserved[0] || args->reserved[1] ||
-	    args->scene > PD10_SGX_RENDER3D_BIT1_CLEAR)
+	    args->scene > PD10_SGX_RENDER3D_PBE_TILE)
 		return -EINVAL;
 	if (s->core_id != 0x01160000U || s->core_rev != 0x00010100U ||
 	    !s->submit_pt_cpu || !s->submit_pds_cpu || !s->submit_use_cpu)
@@ -811,7 +814,14 @@ static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
 		goto out_free;
 
 	colour = args->scene == PD10_SGX_RENDER3D_RED ? 0xffff0000U : 0xff00ff00U;
-	memset(bo->cpu_addr, 0, PD10_SGX_RENDER3D_BYTES);
+	if (single_tile) {
+		u32 *pixels = bo->cpu_addr;
+
+		for (i = 0; i < PD10_SGX_RENDER3D_BYTES / sizeof(*pixels); i++)
+			pixels[i] = PD10_SGX_PBE_TILE_FILL;
+	} else {
+		memset(bo->cpu_addr, 0, PD10_SGX_RENDER3D_BYTES);
+	}
 	memset(pb, 0, PD10_SGX_PB_BYTES);
 	memset(s->submit_pds_cpu, 0, 4096U);
 	memset(s->submit_use_cpu, 0, 4096U);
@@ -824,6 +834,8 @@ static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
 		pd10_sgx_stage6_event_probe(s->submit_pds_cpu, s->submit_use_cpu);
 	else if (args->scene == PD10_SGX_RENDER3D_ROUTE_PROBE)
 		pd10_sgx_stage6_route_probe(s->submit_pds_cpu, s->submit_use_cpu);
+	else if (single_tile)
+		pd10_sgx_stage6_pbe_tile(s->submit_pds_cpu, s->submit_use_cpu);
 	else if (args->scene >= PD10_SGX_RENDER3D_BIT3_SET)
 		pd10_sgx_stage6_bit_probe(s->submit_pds_cpu, s->submit_use_cpu,
 			args->scene <= PD10_SGX_RENDER3D_BIT3_CLEAR ? 8U : 2U,
@@ -853,7 +865,8 @@ static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
 		dev_info_ratelimited(s->dev,
 			"Stage 6 %s_MARKER=%08x EXPECTED=%08x SEEN=%u SCENE=%u\n",
 			args->scene == PD10_SGX_RENDER3D_EOT_PROBE ? "EOT" :
-			args->scene == PD10_SGX_RENDER3D_EVENT_PROBE ? "PIXEL_EVENT" : "BIT",
+			args->scene == PD10_SGX_RENDER3D_EVENT_PROBE ? "PIXEL_EVENT" :
+			single_tile ? "PBE_TILE" : "BIT",
 			marker, PD10_SGX_EOT_MARKER, marker == PD10_SGX_EOT_MARKER,
 			args->scene);
 	}

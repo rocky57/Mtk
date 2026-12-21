@@ -84,6 +84,27 @@ static void test_stage6_layout(void)
     }
 }
 
+static void test_stage6_pbe_tile(void)
+{
+    u32 pds[4096 / 4] = {0};
+    u32 use[4096 / 4] = {0};
+    u32 *eot = use + PD10_SGX_USE_EOT / 4;
+    u32 emit[4];
+
+    pd10_sgx_stage6_pds(pds);
+    pd10_sgx_stage6_use(use, 0x00400000U, 0xffff0000U);
+    memcpy(emit, eot + 10, sizeof(emit));
+    pd10_sgx_stage6_pbe_tile(pds, use);
+    assert(pds[0] == 0x02000800 && pds[8] == 0x18000000);
+    assert(pds[16] == PD10_SGX_PDS_INST_DOUTU);
+    assert(pds[17] == PD10_SGX_PDS_INST_HALT);
+    assert(eot[0] == pd10_sgx_use_limm_lo(1, PD10_SGX_PB_VA + PD10_SGX_PB_EOT_MARKER));
+    assert(eot[10] == pd10_sgx_use_limm_lo(0, 31));
+    assert(eot[14] == pd10_sgx_use_limm_lo(5, 0x0000f00f));
+    assert(eot[18] == pd10_sgx_use_limm_lo(7, 0x00400000U));
+    assert(!memcmp(eot + 20, emit, sizeof(emit)));
+}
+
 static void test_stage6_bit_probe(void)
 {
     u32 pds[4096 / 4] = {0};
@@ -109,6 +130,7 @@ static void test_stage6_bit_probe(void)
 int main(void) {
     test_stage6_layout();
     test_stage6_bit_probe();
+    test_stage6_pbe_tile();
     /* Missing MMSYS2 mapping must skip MMIO. */
     assert(pd10_sgx_mmio_gate(0, 0x4, 0x6) == PD10_SGX_SKIP_NO_MMSYS2);
     /* Missing MMSYS2+0x400 bit 2 must skip MMIO. */
