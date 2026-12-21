@@ -24,6 +24,9 @@ static void test_stage6_layout(void)
     u32 pds[4096 / 4] = {0};
     u32 use[4096 / 4] = {0};
     u32 *last = pb + PD10_SGX_PB_HEADERS / 4 + 3 * 15;
+    u32 *eot = use + PD10_SGX_USE_EOT / 4;
+    u32 original_eot[14];
+    u32 marker_va = PD10_SGX_PB_VA + PD10_SGX_PB_EOT_MARKER;
 
     assert(sizeof(struct drm_pd10_sgx_render3d) == 32);
     assert(PD10_SGX_PB_VA + PD10_SGX_PB_BYTES <= PD10_SGX_BIF_TEST_VA);
@@ -42,6 +45,18 @@ static void test_stage6_layout(void)
     assert(use[PD10_SGX_USE_EOT / 4 + 10] == 0x04210280);
     assert(use[PD10_SGX_USE_EOT / 4 + 13] == 0xfb240040);
     assert(use[PD10_SGX_USE_BG / 4 + 1] == 0xfca7f181);
+    assert(PD10_SGX_PB_EOT_MARKER >= PD10_SGX_PB_BG + 17 * sizeof(u32));
+    assert(PD10_SGX_PB_EOT_MARKER + sizeof(u32) <= PD10_SGX_PB_BYTES);
+    assert(PD10_SGX_USE_EOT + 24 * sizeof(u32) <= PD10_SGX_USE_PTOFF);
+    memcpy(original_eot, eot, sizeof(original_eot));
+    pd10_sgx_stage6_eot_probe(use);
+    assert(eot[0] == pd10_sgx_use_limm_lo(1, marker_va));
+    assert(eot[2] == pd10_sgx_use_limm_lo(2, PD10_SGX_EOT_MARKER));
+    assert(eot[4] == pd10_sgx_use_st_lo(1, 0, 2));
+    assert(eot[5] == PD10_SGX_USE_ST_HI);
+    assert(eot[7] == PD10_SGX_USE_IDF_HI && eot[9] == PD10_SGX_USE_WDF_HI);
+    assert(!memcmp(eot + 10, original_eot, sizeof(original_eot)));
+    assert(use[PD10_SGX_USE_PTOFF / 4 + 1] == 0xf8348000U);
 }
 
 int main(void) {

@@ -15,6 +15,19 @@ uruchomi test i zapisze raport w `PD10-Logs/boot-*/sgx-stage6.txt` na SD.
 `STAGE6_RENDER_TEST=PASS`, `STAGE6_EXIT=0` i `BAD_PIXELS=0` dla każdej
 klatki. Przy błędzie raport zawiera kod zakończenia i komunikaty sterownika.
 
+`Stage 6 cache pre-kick` zawiera surowy stan cache przed i po
+unieważnieniu oraz bit zakończenia MADD. Maska `0x45` pochodzi z SGX530.
+Jej niepełne pokrycie na SGX531 jest obserwacją i nie zatrzymuje próby
+3D.
+
+Gdy pierwsze czyszczenie zwróci timeout, a bufor pozostanie zerowy,
+program wykona jedną dodatkową próbę. Jej program końca kafla zapisuje
+`53475845` do prywatnego bufora diagnostycznego przed poleceniami PBE.
+`EOT_MARKER ... SEEN=1` potwierdza wykonanie tego zapisu przez USSE.
+`SEEN=0` oznacza brak zaobserwowanego zapisu. Raport zachowuje wynik
+pierwszego czyszczenia i kończy się `FAIL` także wtedy, gdy próba
+diagnostyczna powiedzie się.
+
 Ręczne uruchomienie z zapisem zrzutów w RAM pozostaje dostępne:
 ```sh
 output=$(/bin/busybox mktemp -d /run/pd10/sgx-stage6.XXXXXX)

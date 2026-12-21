@@ -34,6 +34,7 @@ typedef uint64_t pd10_sgx_u64;
 #define PD10_SGX_RENDER3D_CLEAR 0U
 #define PD10_SGX_RENDER3D_RED   1U
 #define PD10_SGX_RENDER3D_GREEN 2U
+#define PD10_SGX_RENDER3D_EOT_PROBE 3U /* clear with a diagnostic USSE store */
 
 #define PD10_SGX_SUBMIT_MAX_DWORDS 128U
 #define PD10_SGX_PAT_SOLID         0U
@@ -87,7 +88,7 @@ struct drm_pd10_sgx_bo_read {
 /* Experimental fixed-size host-tiled ISP/TSP/PBE render into BGRA8888. */
 struct drm_pd10_sgx_render3d {
 	pd10_sgx_u32 out_handle;   /* in: GEM BO of at least PD10_SGX_RENDER3D_BYTES */
-	pd10_sgx_u32 scene;        /* in: PD10_SGX_RENDER3D_CLEAR/RED/GREEN */
+	pd10_sgx_u32 scene;        /* in: PD10_SGX_RENDER3D_* scene selector */
 	pd10_sgx_u32 irq_hits;     /* out: PBE end-of-render interrupts */
 	pd10_sgx_u32 event_status; /* out: last event status (including IRQ snapshot) */
 	pd10_sgx_u32 bif_int_stat; /* out: BIF status */

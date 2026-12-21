@@ -13,6 +13,8 @@
 #define PD10_SGX_PB_STREAMS	0x1000U
 #define PD10_SGX_PB_HEADERS	0x2640U
 #define PD10_SGX_PB_BG		0x3000U
+#define PD10_SGX_PB_EOT_MARKER	0x3400U
+#define PD10_SGX_EOT_MARKER	0x53475845U /* "SGXE" */
 #define PD10_SGX_PDS_EVENT	0x000U
 #define PD10_SGX_PDS_SECONDARY	0x100U
 #define PD10_SGX_PDS_BG		0x140U
@@ -111,6 +113,28 @@ static inline void pd10_sgx_stage6_fragment(u32 *use, u32 colour)
 	use[0] = pd10_sgx_use_limm_lo(0, colour);
 	/* LIMM o0, colour [skipinv end]. */
 	use[1] = pd10_sgx_use_limm_hi(colour) | 0x00840001U;
+}
+
+/*
+ * The diagnostic EOT task stores one word into the driver-owned PB, then runs
+ * the ordinary emits. r1/r2 are free in the existing EOT program.
+ */
+static inline void pd10_sgx_stage6_eot_probe(u32 *use)
+{
+	u32 *eot = use + PD10_SGX_USE_EOT / 4;
+	const u32 marker_va = PD10_SGX_PB_VA + PD10_SGX_PB_EOT_MARKER;
+
+	memmove(eot + 10, eot, 14 * sizeof(*eot));
+	eot[0] = pd10_sgx_use_limm_lo(1, marker_va);
+	eot[1] = pd10_sgx_use_limm_hi(marker_va) | 0x00800000U;
+	eot[2] = pd10_sgx_use_limm_lo(2, PD10_SGX_EOT_MARKER);
+	eot[3] = pd10_sgx_use_limm_hi(PD10_SGX_EOT_MARKER) | 0x00800000U;
+	eot[4] = pd10_sgx_use_st_lo(1, 0, 2);
+	eot[5] = PD10_SGX_USE_ST_HI;
+	eot[6] = PD10_SGX_USE_IDF_LO;
+	eot[7] = PD10_SGX_USE_IDF_HI;
+	eot[8] = PD10_SGX_USE_WDF_LO;
+	eot[9] = PD10_SGX_USE_WDF_HI;
 }
 
 static inline void pd10_sgx_stage6_use(u32 *use, u32 target_va, u32 colour)

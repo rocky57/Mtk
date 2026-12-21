@@ -231,6 +231,20 @@ static int stage6_test(int fd, const char *directory)
 		printf("STAGE6_READBACK SCENE=%u NONZERO=%u/%zu BAD_PIXELS=%u\n",
 		       scenes[i], nonzero, sizeof(pixels) / sizeof(pixels[0]), bad);
 		if (err) {
+			if (err == ETIMEDOUT && scenes[i] == PD10_SGX_RENDER3D_CLEAR &&
+			    nonzero == 0) {
+				struct drm_pd10_sgx_render3d probe = {
+					.out_handle = bo.handle,
+					.scene = PD10_SGX_RENDER3D_EOT_PROBE,
+				};
+				int probe_err = 0;
+
+				if (ioctl(fd, DRM_IOCTL_PD10_SGX_RENDER3D, &probe) != 0)
+					probe_err = errno;
+				printf("STAGE6_EOT_PROBE ERRNO=%d PBE_IRQ=%u EVENT=%08x BIF=%08x/%08x\n",
+				       probe_err, probe.irq_hits, probe.event_status,
+				       probe.bif_int_stat, probe.bif_fault);
+			}
 			failed = 1;
 			break;
 		}

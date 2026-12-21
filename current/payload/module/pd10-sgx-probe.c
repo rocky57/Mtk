@@ -41,7 +41,10 @@
 #define SGX531_EVENT_STATUS  0x012C
 #define SGX531_EVT_ENABLE    0x0130
 #define SGX531_EVT_CLEAR     0x0134
+/* 0x0138 completion-bit meanings below are a reference from SGX530. */
+#define SGX53X_CACHE_STATUS  0x0138
 #define SGX531_EVT_TIMER     0x013C /* libsrv_init.so 0x1894 */
+#define SGX531_EVT_MADD_DONE BIT(26)
 #define SGX531_TA_KICK       PD10_SGX_TA_KICK
 #define SGX531_ISP_BGOBJ     PD10_SGX_ISP_BGOBJ
 #define SGX531_ISP_RENDER    PD10_SGX_ISP_RENDER
@@ -71,6 +74,7 @@
 #define SGX531_EVENT_KICK2   0x0ACC /* libsrv_init.so 0x16d8 */
 #define SGX531_PDS_INV0      PD10_SGX_PDS_INV0
 #define SGX531_PDS_INV1      PD10_SGX_PDS_INV1
+#define SGX531_PDS_CSC_KICK  0x0AE0
 #define SGX531_PDS_PC_BASE   0x0B2C /* RO debug EUR_CR_PDS_PC_BASE (stock pvrsrvkm.ko) */
 #define SGX531_PDS_INV       0x0B30 /* EUR_CR_PDS_INV_CSC (libsrv_init.so 0x19c0) */
 #define SGX531_BIF_CTRL      0x0C00
@@ -457,8 +461,38 @@ static void pd10_sgx_prepare_3d_registers(void __iomem *sgx, bool clear)
 	writel(PD10_SGX_PDS_EVENT, sgx + SGX531_PIX_EVT_ADDR);
 	writel(4, sgx + 0x0a60);           /* pixel event PDS data, in rows */
 	writel(PD10_SGX_PIX_EVT_CFG_531, sgx + SGX531_PIX_EVT_CFG);
+}
+
+/*
+ * Follow the transfer invalidate sequence from powervr_sgx with the clocks
+ * held on. SGX530's status mask is diagnostic only: a missing bit is not
+ * enough to abort a launch on SGX531.
+ */
+static void pd10_sgx_stage6_invalidate(struct pd10_sgx_probe *s)
+{
+	void __iomem *sgx = s->sgx;
+	const u32 sgx530_done = 0x45;
+	u32 before, status, event;
+	unsigned int i;
+
+	writel(SGX531_EVT_MADD_DONE, sgx + SGX531_EVT_CLEAR);
+	before = readl(sgx + SGX53X_CACHE_STATUS);
 	writel(1, sgx + SGX531_PDS_INV1);
-	writel(1, sgx + 0x0ae0);           /* 3D coefficient store invalidate */
+	writel(1, sgx + SGX531_PDS_CSC_KICK);
+	writel(readl(sgx + SGX531_EDM_MASK) | BIT(28), sgx + SGX531_EDM_MASK);
+	writel(1, sgx + SGX531_USE_INVAL);
+	for (i = 0; i < 200; i++) {
+		status = readl(sgx + SGX53X_CACHE_STATUS);
+		event = readl(sgx + SGX531_EVENT_STATUS);
+		if (((status & ~before) & sgx530_done) == sgx530_done &&
+		    (event & SGX531_EVT_MADD_DONE))
+			break;
+		udelay(10);
+	}
+	dev_info_ratelimited(s->dev,
+		"Stage 6 cache pre-kick BEFORE=%08x STATUS=%08x NEW=%08x SGX530_MASK=%08x MADD_DONE=%u WAIT_POLLS=%u\n",
+		before, status, status & ~before, sgx530_done,
+		!!(event & SGX531_EVT_MADD_DONE), i);
 }
 
 static int pd10_sgx_wait_3d(struct pd10_sgx_probe *s,
@@ -610,8 +644,14 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 	writel(1U, sgx + SGX531_EDM_DSIZE);
 	writel(PD10_SGX_EDM_CTRL, sgx + SGX531_EDM_CTRL);
 	writel(PD10_SGX_DMS_CTRL, sgx + SGX531_DMS_CTRL);
-	if (render)
-		pd10_sgx_prepare_3d_registers(sgx, render->scene == PD10_SGX_RENDER3D_CLEAR);
+	if (render) {
+		bool clear = render->scene == PD10_SGX_RENDER3D_CLEAR ||
+			     render->scene == PD10_SGX_RENDER3D_EOT_PROBE;
+
+		pd10_sgx_prepare_3d_registers(sgx, clear);
+		if (irq_ok)
+			pd10_sgx_stage6_invalidate(s);
+	}
 	writel(PD10_SGX_CLKGATECTL_AUTO, sgx + SGX531_CLKGATECTL);
 	writel(PD10_SGX_CLKGATECTL2_AUTO, sgx + SGX531_CLKGATECTL2);
 	udelay(20);
@@ -744,7 +784,7 @@ static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
 	int ret = -EINVAL;
 
 	if (args->reserved[0] || args->reserved[1] ||
-	    args->scene > PD10_SGX_RENDER3D_GREEN)
+	    args->scene > PD10_SGX_RENDER3D_EOT_PROBE)
 		return -EINVAL;
 	if (s->core_id != 0x01160000U || s->core_rev != 0x00010100U ||
 	    !s->submit_pt_cpu || !s->submit_pds_cpu || !s->submit_use_cpu)
@@ -776,11 +816,22 @@ static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
 	pd10_sgx_stage6_pb(pb, colour);
 	pd10_sgx_stage6_pds(s->submit_pds_cpu);
 	pd10_sgx_stage6_use(s->submit_use_cpu, (u32)bo->node.start, colour);
+	if (args->scene == PD10_SGX_RENDER3D_EOT_PROBE)
+		pd10_sgx_stage6_eot_probe(s->submit_use_cpu);
 	for (i = 0; i < PD10_SGX_PB_BYTES; i += 4096U)
 		s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_PB_VA + i)] =
 			pd10_sgx_bif_entry(pb_dma + i);
 
 	ret = pd10_sgx_run_hw(s, 0, NULL, args);
+	if (args->scene == PD10_SGX_RENDER3D_EOT_PROBE) {
+		u32 marker;
+
+		dma_rmb();
+		marker = READ_ONCE(pb[PD10_SGX_PB_EOT_MARKER / 4]);
+		dev_info_ratelimited(s->dev,
+			"Stage 6 EOT_MARKER=%08x EXPECTED=%08x SEEN=%u\n",
+			marker, PD10_SGX_EOT_MARKER, marker == PD10_SGX_EOT_MARKER);
+	}
 	for (i = 0; i < PD10_SGX_PB_BYTES; i += 4096U)
 		s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_PB_VA + i)] = 0;
 	dma_wmb();
