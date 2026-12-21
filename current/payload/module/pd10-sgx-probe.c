@@ -405,8 +405,13 @@ static int pd10_sgx_submit_hw(struct pd10_sgx_probe *s, u32 target_va,
 			reg = (i & 1U) ? 3U : 2U;
 		else if (args->pattern == PD10_SGX_PAT_STRIPES)
 			reg = ((i >> 2) & 1U) ? 3U : 2U;
-		else if (args->pattern == PD10_SGX_PAT_TRIANGLE)
-			reg = (i < (args->dword_count / 2U)) ? 2U : 3U;
+		else if (args->pattern == PD10_SGX_PAT_TRIANGLE) {
+			u32 row = (args->out_offset / (args->dword_count * 4U)) & 127U;
+			u32 mid = args->dword_count / 2U;
+			u32 half = row / 2U;
+
+			reg = (i + half >= mid && i <= mid + half) ? 2U : 3U;
+		}
 		use[idx++] = pd10_sgx_use_st_lo(1U, i, reg);
 		use[idx++] = PD10_SGX_USE_ST_HI;
 	}

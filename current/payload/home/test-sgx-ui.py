@@ -56,7 +56,12 @@ static int mock_sgx_ioctl(int fd, unsigned long req, void *arg) {
    uint32_t w = s->color0;
    if (s->pattern == PD10_SGX_PAT_CHECKER) w = (i & 1U) ? s->color1 : s->color0;
    else if (s->pattern == PD10_SGX_PAT_STRIPES) w = ((i >> 2) & 1U) ? s->color1 : s->color0;
-   else if (s->pattern == PD10_SGX_PAT_TRIANGLE) w = (i < (s->dword_count / 2U)) ? s->color0 : s->color1;
+   else if (s->pattern == PD10_SGX_PAT_TRIANGLE) {
+    uint32_t row = (s->out_offset / (s->dword_count * 4U)) & 127U;
+    uint32_t mid = s->dword_count / 2U;
+    uint32_t half = row / 2U;
+    w = (i + half >= mid && i <= mid + half) ? s->color0 : s->color1;
+   }
    dst[i] = w;
   }
   s->irq_hits = 1U;
