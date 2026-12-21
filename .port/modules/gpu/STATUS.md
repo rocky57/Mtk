@@ -1,7 +1,7 @@
 # Modul: gpu
-- Etap: Etap 4f-7 wdrożony lokalnie — ustawiono prawdziwe `NOP.END` (`0xf8040140U` = `NOP 0xf8000140 | bit18 END` z `libGLESv2_mtk.so`) + odczyt `MMSYS2_MFG_IDLE` po `irq_sw_hits > 0`
+- Etap: Etap 5a wdrożony lokalnie — pierwszy zapis z shadera USSE (`LIMM` + `ST [r1+0/4], r2` + `IDF`/`WDF`) przez BIF MMU `PT[2]` (`0x00402000`) do koherentnego RAM (`0xdeadbeef`, `0x53475831`)
 - Slowa kluczowe logow: mali,gpu,drm,fbdev,egl,mesa,sgx,mmsys2,c2060000,larb3,gdc,bif,irq
-- Ostatni dzialajacy punkt: PD10 (`boot-eae4b599/sgx-probe.txt`): USSE wykonało `LIMM`+`STR` (`STAGE4F_USSE=1 IRQ_SW_HITS=1 IRQ_EVT=80004000`), ale `0xf9200000` było instrukcją `WDF drc0`, więc wątek wbiegł w niezmapowane `0x004020f0` (`BIF_4D=0000d000/004020f0`, `CLK_4D=00000808`).
-- Ostatnia zmiana: zmieniono `PD10_SGX_USE_NOP_END_HI` na `0xf8040140U` w `pd10-sgx-policy.h`, poprawiono pętlę oczekiwania na `IDLE_4D` w `pd10-sgx-probe.c` i zaktualizowano `test-sgx-policy.py`.
-- Oczekiwane na urzadzeniu: `STAGE4F_USSE=1 IRQ_SW_HITS=1 IRQ_EVT=80004000`, czysty BIF i idle (`BIF_4D=00008000/00000000(1)`, `IDLE_4D=00000001(1)`, `CLK_4D=00000008`) oraz `USE_FAULT=0000d000/00401000(1)`.
-- Nastepny krok: po potwierdzeniu czystego idle przejść do **Etapu 5a** (`DRM_IOCTL_PD10_SGX_SUBMIT` + zapis z USSE do RAM + pierwszy widoczny obraz z SGX531 na `/dev/fb0`).
+- Ostatni dzialajacy punkt: PD10 (`boot-83404da7/sgx-probe.txt`): **Etap 4f-7 przeszedł 100% czysto** — `BIF_4D=00008000/00000000(1)`, `STAGE4F_USSE=1 IRQ_SW_HITS=1 IRQ_EVT=80004000`, `CLK_4D=00000008`, `PROBE_FAULT=0000e000/00800000(1)`.
+- Ostatnia zmiana: dodano enkodery `LIMM`/`ST` + stałe `IDF`/`WDF` w `pd10-sgx-policy.h`, stronę wyjściową `PT[2]` (`0x00402000`) i zapis `OUT0/OUT1` w shaderze USSE w `pd10-sgx-probe.c` oraz testy 1:1 ze stockowym `libsrv_init.so` w `test-sgx-policy.py`.
+- Oczekiwane na urzadzeniu: `BIF_4D=00008000/00000000(1)`, `IRQ_SW_HITS=1`, `CLK_4D=00000008` oraz `STAGE5A_MEM=1 OUT0=deadbeef OUT1=53475831 OUT_OK=1`.
+- Nastepny krok: po potwierdzeniu zapisu USSE -> RAM przejść do **Etapu 5b** (`DRM_IOCTL_PD10_SGX_SUBMIT` + pierwszy widoczny obraz wyrenderowany przez SGX531 na `/dev/fb0`).

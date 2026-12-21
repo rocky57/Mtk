@@ -1,42 +1,106 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* MT6575 / PD10 Vcodec Stage-2a read-only probe (opt-in via PD10_VCODEC_PROBE=1).
+/* MT6575 / PD10 Vcodec Stage-2b probe + /dev/pd10-vcodec misc device (opt-in via PD10_VCODEC_PROBE=1).
  * Enables stock MM1/MM2/LARB2 clocks (64,65,66,162,68,69,134), reads passive
- * VDEC/VENC/LARB2 registers, verifies SPI 81/82 LEVEL_LOW IRQ registration
- * without spurious storms, then frees IRQs and releases all clocks.
- * Zero MMIO writes, zero DMA, no codec claim.
+ * VDEC/VENC/LARB2/M4U registers (zero MMIO writes), verifies SPI 81/82/79 LEVEL_LOW
+ * IRQ registration without spurious storms, and exposes /dev/pd10-vcodec in physical
+ * DMA bypass mode (MMU_EN=0) with per-fd lock/buffer cleanup on close().
  */
 #include <linux/atomic.h>
 #include <linux/clk.h>
 #include <linux/delay.h>
+#include <linux/dma-mapping.h>
+#include <linux/fs.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
+#include <linux/kernel.h>
+#include <linux/miscdevice.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/slab.h>
+#include <linux/uaccess.h>
 #include <linux/version.h>
+#include <linux/wait.h>
 
-#define VDEC_GCON_00   0x0000 /* 0xc2084000 */
-#define VDEC_GCON_04   0x0004 /* 0xc2084004 */
-#define VDEC_INT_STA   0x000c /* 0xc208400c (mt6575_vcodec_kernel_driver.ko) */
-#define VDEC_INT_ACK   0x0010 /* 0xc2084010 */
-#define VENC_CTRL_00   0x0000 /* 0xc2085000 */
-#define VENC_STA_6C    0x006c /* 0xc208506c */
-#define VENC_INT_STA   0x0078 /* 0xc2085078 */
-#define LARB2_STAT     0x0000 /* 0xc2083000 (mt6575_m4u.ko) */
-#define LARB2_CON      0x0010 /* 0xc2083010 */
-#define LARB2_OSTD_EN  0x0070 /* 0xc2083070 */
-#define LARB2_BWL_EN   0x0074 /* 0xc2083074 */
-#define LARB2_MMU_EN   0x0200 /* 0xc2083200 */
+#include "pd10-vcodec-m4u.h"
+#include "pd10-vcodec-uapi.h"
+
+#define PD10_VCODEC_MAX_BUFS   16U
+#define PD10_VCODEC_MAX_BUF_SZ (4U * 1024U * 1024U)
+#define PD10_VCODEC_MAX_TMO_MS 5000U
+#define PD10_VCODEC_NCLKS      7U
+
+struct pd10_vcodec_buf {
+	bool in_use;
+	struct file *owner;
+	void *cpu;
+	dma_addr_t dma;
+	u32 size;
+	u32 iova;
+};
+
+struct pd10_vcodec_slot {
+	struct mutex lock;
+	struct file *owner;
+	wait_queue_head_t wq;
+	atomic_t irq_seq;
+	atomic_t irq_hits;
+	u32 last_status;
+};
 
 struct pd10_vcodec_probe {
+	struct device *dev;
+	struct miscdevice misc;
+	void __iomem *vdec;
+	void __iomem *venc;
+	void __iomem *larb2;
+	struct clk_bulk_data clks[PD10_VCODEC_NCLKS];
+	struct mutex clk_lock;
+	unsigned int clk_users;
+
 	u32 vdec_00, vdec_04, vdec_0c, vdec_10;
 	u32 venc_00, venc_6c, venc_78;
 	u32 larb2_stat, larb2_con, larb2_70, larb2_74, larb2_mmu;
-	int vdec_irq, venc_irq, vdec_irq_ret, venc_irq_ret;
-	atomic_t vdec_spurious, venc_spurious;
-	bool clk_ok, larb2_present, vdec_irq_ok, venc_irq_ok;
+	u32 m4u_pt, m4u_ctrl, m4u_ivrp, m4u_int_ctl, m4u_fault;
+	int vdec_irq, venc_irq, m4u_irq;
+	int vdec_irq_ret, venc_irq_ret, m4u_irq_ret;
+	atomic_t vdec_spurious, venc_spurious, m4u_spurious;
+	bool clk_ok, larb2_present, m4u_present;
+	bool vdec_irq_ok, venc_irq_ok, m4u_irq_ok, dev_registered;
+
+	struct pd10_vcodec_slot slots[PD10_VCODEC_SLOT_COUNT];
+	struct mutex buf_lock;
+	struct pd10_vcodec_buf bufs[PD10_VCODEC_MAX_BUFS];
 };
+
+static int pd10_vcodec_clk_get(struct pd10_vcodec_probe *s)
+{
+	int ret = 0;
+
+	mutex_lock(&s->clk_lock);
+	if (s->clk_users == 0U) {
+		ret = clk_bulk_prepare_enable(PD10_VCODEC_NCLKS, s->clks);
+		if (ret) {
+			mutex_unlock(&s->clk_lock);
+			return ret;
+		}
+	}
+	s->clk_users++;
+	mutex_unlock(&s->clk_lock);
+	return 0;
+}
+
+static void pd10_vcodec_clk_put(struct pd10_vcodec_probe *s)
+{
+	mutex_lock(&s->clk_lock);
+	if (s->clk_users > 0U) {
+		s->clk_users--;
+		if (s->clk_users == 0U)
+			clk_bulk_disable_unprepare(PD10_VCODEC_NCLKS, s->clks);
+	}
+	mutex_unlock(&s->clk_lock);
+}
 
 static irqreturn_t pd10_vdec_irq_handler(int irq, void *dev_id)
 {
@@ -56,18 +120,244 @@ static irqreturn_t pd10_venc_irq_handler(int irq, void *dev_id)
 	return IRQ_HANDLED;
 }
 
+static irqreturn_t pd10_m4u_irq_handler(int irq, void *dev_id)
+{
+	struct pd10_vcodec_probe *s = dev_id;
+
+	atomic_inc(&s->m4u_spurious);
+	disable_irq_nosync(irq);
+	return IRQ_HANDLED;
+}
+
+static int pd10_vcodec_open(struct inode *inode, struct file *filp)
+{
+	struct pd10_vcodec_probe *s = container_of(filp->private_data,
+						   struct pd10_vcodec_probe, misc);
+
+	filp->private_data = s;
+	return 0;
+}
+
+static void pd10_vcodec_free_buf_locked(struct pd10_vcodec_probe *s, unsigned int idx)
+{
+	struct pd10_vcodec_buf *b = &s->bufs[idx];
+
+	if (!b->in_use)
+		return;
+	if (b->cpu)
+		dma_free_coherent(s->dev, b->size, b->cpu, b->dma);
+	memset(b, 0, sizeof(*b));
+}
+
+static int pd10_vcodec_release(struct inode *inode, struct file *filp)
+{
+	struct pd10_vcodec_probe *s = filp->private_data;
+	unsigned int i;
+
+	for (i = 0; i < PD10_VCODEC_SLOT_COUNT; i++) {
+		struct pd10_vcodec_slot *sl = &s->slots[i];
+
+		mutex_lock(&sl->lock);
+		if (sl->owner == filp) {
+			WRITE_ONCE(sl->owner, NULL);
+			pd10_vcodec_clk_put(s);
+		}
+		mutex_unlock(&sl->lock);
+	}
+	mutex_lock(&s->buf_lock);
+	for (i = 0; i < PD10_VCODEC_MAX_BUFS; i++) {
+		if (s->bufs[i].in_use && s->bufs[i].owner == filp)
+			pd10_vcodec_free_buf_locked(s, i);
+	}
+	mutex_unlock(&s->buf_lock);
+	return 0;
+}
+
+static long pd10_vcodec_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
+{
+	struct pd10_vcodec_probe *s = filp->private_data;
+
+	switch (cmd) {
+	case PD10_VCODEC_IOCTL_INFO: {
+		struct pd10_vcodec_info info = {
+			.abi_version = PD10_VCODEC_ABI_VERSION,
+			.caps = (s->vdec ? PD10_VCODEC_CAP_VDEC_MMIO : 0U) |
+				(s->venc ? PD10_VCODEC_CAP_VENC_MMIO : 0U) |
+				(s->m4u_present ? PD10_VCODEC_CAP_LARB2_M4U : 0U) |
+				PD10_VCODEC_CAP_JPEG_PARSE,
+			.m4u_aperture_bytes = 0U,
+			.m4u_mapped_pages = 0U,
+			.vdec_irq_hits = (u32)atomic_read(&s->slots[PD10_VCODEC_SLOT_VDEC].irq_hits),
+			.venc_irq_hits = (u32)atomic_read(&s->slots[PD10_VCODEC_SLOT_VENC].irq_hits),
+			.m4u_fault_hits = (u32)atomic_read(&s->m4u_spurious),
+		};
+
+		return copy_to_user((void __user *)arg, &info, sizeof(info)) ? -EFAULT : 0;
+	}
+	case PD10_VCODEC_IOCTL_HW_LOCK: {
+		struct pd10_vcodec_lock_req req;
+		struct pd10_vcodec_slot *sl;
+		int ret;
+
+		if (copy_from_user(&req, (void __user *)arg, sizeof(req)))
+			return -EFAULT;
+		if (req.slot >= PD10_VCODEC_SLOT_COUNT || req.timeout_ms == 0U ||
+		    req.timeout_ms > PD10_VCODEC_MAX_TMO_MS)
+			return -EINVAL;
+		sl = &s->slots[req.slot];
+		if (mutex_lock_interruptible(&sl->lock))
+			return -ERESTARTSYS;
+		if (sl->owner && sl->owner != filp) {
+			mutex_unlock(&sl->lock);
+			return -EBUSY;
+		}
+		if (!sl->owner) {
+			ret = pd10_vcodec_clk_get(s);
+			if (ret) {
+				mutex_unlock(&sl->lock);
+				return ret;
+			}
+			WRITE_ONCE(sl->owner, filp);
+		}
+		mutex_unlock(&sl->lock);
+		return 0;
+	}
+	case PD10_VCODEC_IOCTL_HW_UNLOCK: {
+		struct pd10_vcodec_lock_req req;
+		struct pd10_vcodec_slot *sl;
+
+		if (copy_from_user(&req, (void __user *)arg, sizeof(req)))
+			return -EFAULT;
+		if (req.slot >= PD10_VCODEC_SLOT_COUNT)
+			return -EINVAL;
+		sl = &s->slots[req.slot];
+		if (mutex_lock_interruptible(&sl->lock))
+			return -ERESTARTSYS;
+		if (sl->owner != filp) {
+			mutex_unlock(&sl->lock);
+			return -EPERM;
+		}
+		WRITE_ONCE(sl->owner, NULL);
+		pd10_vcodec_clk_put(s);
+		mutex_unlock(&sl->lock);
+		return 0;
+	}
+	case PD10_VCODEC_IOCTL_WAIT_IRQ: {
+		struct pd10_vcodec_wait_req req;
+		struct pd10_vcodec_slot *sl;
+		int seq;
+		long rem;
+
+		if (copy_from_user(&req, (void __user *)arg, sizeof(req)))
+			return -EFAULT;
+		if (req.slot >= PD10_VCODEC_SLOT_COUNT || req.timeout_ms == 0U ||
+		    req.timeout_ms > PD10_VCODEC_MAX_TMO_MS)
+			return -EINVAL;
+		sl = &s->slots[req.slot];
+		if (READ_ONCE(sl->owner) != filp)
+			return -EPERM;
+		seq = atomic_read(&sl->irq_seq);
+		rem = wait_event_interruptible_timeout(
+			sl->wq, atomic_read(&sl->irq_seq) != seq,
+			msecs_to_jiffies(req.timeout_ms));
+		if (rem < 0)
+			return -ERESTARTSYS;
+		req.irq_status = READ_ONCE(sl->last_status);
+		req.flags = (rem == 0) ? 1U : 0U;
+		return copy_to_user((void __user *)arg, &req, sizeof(req)) ? -EFAULT : 0;
+	}
+	case PD10_VCODEC_IOCTL_BUF_ALLOC: {
+		struct pd10_vcodec_buf_req req;
+		unsigned int idx;
+		void *cpu;
+		dma_addr_t dma;
+		u32 iova;
+
+		if (copy_from_user(&req, (void __user *)arg, sizeof(req)))
+			return -EFAULT;
+		if (!req.size || (req.size & (PD10_M4U_PAGE_SIZE - 1U)) != 0U ||
+		    req.size > PD10_VCODEC_MAX_BUF_SZ || req.flags != 0U)
+			return -EINVAL;
+		if (mutex_lock_interruptible(&s->buf_lock))
+			return -ERESTARTSYS;
+		for (idx = 0; idx < PD10_VCODEC_MAX_BUFS; idx++) {
+			if (!s->bufs[idx].in_use)
+				break;
+		}
+		if (idx == PD10_VCODEC_MAX_BUFS) {
+			mutex_unlock(&s->buf_lock);
+			return -ENOSPC;
+		}
+		cpu = dma_alloc_coherent(s->dev, req.size, &dma, GFP_KERNEL);
+		if (!cpu) {
+			mutex_unlock(&s->buf_lock);
+			return -ENOMEM;
+		}
+		iova = lower_32_bits(dma);
+		s->bufs[idx] = (struct pd10_vcodec_buf){
+			.in_use = true,
+			.owner = filp,
+			.cpu = cpu,
+			.dma = dma,
+			.size = req.size,
+			.iova = iova,
+		};
+		req.handle = idx + 1U;
+		req.iova = iova;
+		if (copy_to_user((void __user *)arg, &req, sizeof(req))) {
+			pd10_vcodec_free_buf_locked(s, idx);
+			mutex_unlock(&s->buf_lock);
+			return -EFAULT;
+		}
+		mutex_unlock(&s->buf_lock);
+		return 0;
+	}
+	case PD10_VCODEC_IOCTL_BUF_FREE: {
+		struct pd10_vcodec_buf_req req;
+		unsigned int idx;
+
+		if (copy_from_user(&req, (void __user *)arg, sizeof(req)))
+			return -EFAULT;
+		if (req.handle == 0U || req.handle > PD10_VCODEC_MAX_BUFS)
+			return -EINVAL;
+		idx = req.handle - 1U;
+		if (mutex_lock_interruptible(&s->buf_lock))
+			return -ERESTARTSYS;
+		if (!s->bufs[idx].in_use || s->bufs[idx].owner != filp) {
+			mutex_unlock(&s->buf_lock);
+			return -ENOENT;
+		}
+		pd10_vcodec_free_buf_locked(s, idx);
+		mutex_unlock(&s->buf_lock);
+		return 0;
+	}
+	default:
+		return -ENOTTY;
+	}
+}
+
+static const struct file_operations pd10_vcodec_fops = {
+	.owner          = THIS_MODULE,
+	.open           = pd10_vcodec_open,
+	.release        = pd10_vcodec_release,
+	.unlocked_ioctl = pd10_vcodec_ioctl,
+};
+
 static ssize_t vcodec_info_show(struct device *dev, struct device_attribute *attr, char *buf)
 {
 	struct pd10_vcodec_probe *s = dev_get_drvdata(dev);
 
 	return sysfs_emit(buf,
-		"VCODEC_PROBE=2A CLK_OK=%u VDEC=%08x/%08x/%08x/%08x VENC=%08x/%08x/%08x LARB2_PRESENT=%u LARB2=%08x/%08x/%08x/%08x/%08x IRQ=%d/%d VDEC_IRQ_OK=%u VENC_IRQ_OK=%u IRQ_RET=%d/%d SPUR=%d/%d\n",
+		"VCODEC_PROBE=2B CLK_OK=%u VDEC=%08x/%08x/%08x/%08x VENC=%08x/%08x/%08x LARB2_PRESENT=%u LARB2=%08x/%08x/%08x/%08x/%08x M4U=%08x/%08x/%08x/%08x/%08x IRQ=%d/%d/%d VDEC_IRQ_OK=%u VENC_IRQ_OK=%u M4U_IRQ_OK=%u IRQ_RET=%d/%d/%d SPUR=%d/%d/%d VCODEC_DEV=%u\n",
 		s->clk_ok, s->vdec_00, s->vdec_04, s->vdec_0c, s->vdec_10,
 		s->venc_00, s->venc_6c, s->venc_78,
 		s->larb2_present, s->larb2_stat, s->larb2_con, s->larb2_70, s->larb2_74, s->larb2_mmu,
-		s->vdec_irq, s->venc_irq, s->vdec_irq_ok, s->venc_irq_ok,
-		s->vdec_irq_ret, s->venc_irq_ret,
-		atomic_read(&s->vdec_spurious), atomic_read(&s->venc_spurious));
+		s->m4u_pt, s->m4u_ctrl, s->m4u_ivrp, s->m4u_int_ctl, s->m4u_fault,
+		s->vdec_irq, s->venc_irq, s->m4u_irq,
+		s->vdec_irq_ok, s->venc_irq_ok, s->m4u_irq_ok,
+		s->vdec_irq_ret, s->venc_irq_ret, s->m4u_irq_ret,
+		atomic_read(&s->vdec_spurious), atomic_read(&s->venc_spurious),
+		atomic_read(&s->m4u_spurious), s->dev_registered);
 }
 static DEVICE_ATTR_RO(vcodec_info);
 
@@ -81,19 +371,13 @@ static const struct attribute_group pd10_vcodec_group = {
 
 static int pd10_vcodec_probe_fn(struct platform_device *pdev)
 {
+	static const char * const clk_names[PD10_VCODEC_NCLKS] = {
+		"vbuf", "vdec", "venc", "gdc-share", "larb2-260m", "larb2-emi", "larb2",
+	};
 	struct device *dev = &pdev->dev;
 	struct pd10_vcodec_probe *s;
 	struct resource *larb2_res;
-	void __iomem *vdec, *venc, *larb2 = NULL;
-	struct clk_bulk_data clks[] = {
-		{ .id = "vbuf" },
-		{ .id = "vdec" },
-		{ .id = "venc" },
-		{ .id = "gdc-share" },
-		{ .id = "larb2-260m" },
-		{ .id = "larb2-emi" },
-		{ .id = "larb2" },
-	};
+	unsigned int i;
 	int ret;
 
 	if (!of_machine_is_compatible("yecon,pd10"))
@@ -102,50 +386,73 @@ static int pd10_vcodec_probe_fn(struct platform_device *pdev)
 	s = devm_kzalloc(dev, sizeof(*s), GFP_KERNEL);
 	if (!s)
 		return -ENOMEM;
+	s->dev = dev;
+	mutex_init(&s->clk_lock);
+	mutex_init(&s->buf_lock);
+	for (i = 0; i < PD10_VCODEC_SLOT_COUNT; i++) {
+		mutex_init(&s->slots[i].lock);
+		init_waitqueue_head(&s->slots[i].wq);
+	}
+	for (i = 0; i < PD10_VCODEC_NCLKS; i++)
+		s->clks[i].id = clk_names[i];
 
-	vdec = devm_platform_ioremap_resource_byname(pdev, "vdec");
-	if (IS_ERR(vdec))
-		return PTR_ERR(vdec);
-	venc = devm_platform_ioremap_resource_byname(pdev, "venc");
-	if (IS_ERR(venc))
-		return PTR_ERR(venc);
+	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32));
+	if (ret)
+		return ret;
+
+	s->vdec = devm_platform_ioremap_resource_byname(pdev, "vdec");
+	if (IS_ERR(s->vdec))
+		return PTR_ERR(s->vdec);
+	s->venc = devm_platform_ioremap_resource_byname(pdev, "venc");
+	if (IS_ERR(s->venc))
+		return PTR_ERR(s->venc);
 
 	larb2_res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "smi-larb2");
 	if (larb2_res) {
-		larb2 = devm_ioremap(dev, larb2_res->start, resource_size(larb2_res));
-		if (larb2)
+		s->larb2 = devm_ioremap(dev, larb2_res->start, resource_size(larb2_res));
+		if (s->larb2) {
 			s->larb2_present = true;
+			s->m4u_present = (resource_size(larb2_res) >= 0x1000);
+		}
 	}
 
 	s->vdec_irq = platform_get_irq_optional(pdev, 0);
 	s->venc_irq = platform_get_irq_optional(pdev, 1);
+	s->m4u_irq = platform_get_irq_optional(pdev, 2);
 
-	ret = devm_clk_bulk_get(dev, ARRAY_SIZE(clks), clks);
+	ret = devm_clk_bulk_get(dev, PD10_VCODEC_NCLKS, s->clks);
 	if (ret) {
 		dev_warn(dev, "Vcodec clocks unavailable: %d\n", ret);
 		return ret;
 	}
 
-	ret = clk_bulk_prepare_enable(ARRAY_SIZE(clks), clks);
+	ret = clk_bulk_prepare_enable(PD10_VCODEC_NCLKS, s->clks);
 	if (ret) {
 		dev_warn(dev, "Vcodec clock enable failed: %d\n", ret);
 		return ret;
 	}
 	s->clk_ok = true;
 
-	s->vdec_00 = readl(vdec + VDEC_GCON_00);
-	s->vdec_04 = readl(vdec + VDEC_GCON_04);
-	s->vdec_0c = readl(vdec + VDEC_INT_STA);
-	s->vdec_10 = readl(vdec + VDEC_INT_ACK);
-	s->venc_00 = readl(venc + VENC_CTRL_00);
-	s->venc_6c = readl(venc + VENC_STA_6C);
-	s->venc_78 = readl(venc + VENC_INT_STA);
-	if (larb2) {
-		s->larb2_stat = readl(larb2 + LARB2_STAT);
-		s->larb2_con = readl(larb2 + LARB2_CON);
-		s->larb2_70 = readl(larb2 + LARB2_OSTD_EN);
-		s->larb2_74 = readl(larb2 + LARB2_BWL_EN);
-		s->larb2_mmu = readl(larb2 + LARB2_MMU_EN);
+	s->vdec_00 = readl(s->vdec + PD10_VDEC_GCON_00);
+	s->vdec_04 = readl(s->vdec + PD10_VDEC_GCON_04);
+	s->vdec_0c = readl(s->vdec + PD10_VDEC_INT_STA);
+	s->vdec_10 = readl(s->vdec + PD10_VDEC_INT_ACK);
+	s->venc_00 = readl(s->venc + PD10_VENC_CTRL_00);
+	s->venc_6c = readl(s->venc + PD10_VENC_STA_6C);
+	s->venc_78 = readl(s->venc + PD10_VENC_INT_STA);
+	if (s->larb2) {
+		s->larb2_stat = readl(s->larb2 + PD10_LARB_STAT);
+		s->larb2_con = readl(s->larb2 + PD10_LARB_CON);
+		s->larb2_70 = readl(s->larb2 + PD10_LARB_OSTD_EN);
+		s->larb2_74 = readl(s->larb2 + PD10_LARB_BWL_EN);
+		s->larb2_mmu = readl(s->larb2 + PD10_LARB_MMU_EN);
+		if (s->m4u_present) {
+			s->m4u_pt = readl(s->larb2 + PD10_M4U_PT_BASE);
+			s->m4u_ctrl = readl(s->larb2 + PD10_M4U_CTRL);
+			s->m4u_ivrp = readl(s->larb2 + PD10_M4U_IVRP_PADDR);
+			s->m4u_int_ctl = readl(s->larb2 + PD10_M4U_INT_CONTROL);
+			s->m4u_fault = readl(s->larb2 + PD10_M4U_FAULT_ST);
+		}
 	}
 
 	if (s->vdec_irq > 0) {
@@ -158,22 +465,41 @@ static int pd10_vcodec_probe_fn(struct platform_device *pdev)
 					      IRQF_TRIGGER_LOW, "pd10-venc-probe", s);
 		s->venc_irq_ok = (s->venc_irq_ret == 0);
 	}
-	if (s->vdec_irq_ok || s->venc_irq_ok)
+	if (s->m4u_irq > 0) {
+		s->m4u_irq_ret = request_irq(s->m4u_irq, pd10_m4u_irq_handler,
+					     IRQF_TRIGGER_LOW, "pd10-m4u-probe", s);
+		s->m4u_irq_ok = (s->m4u_irq_ret == 0);
+	}
+	if (s->vdec_irq_ok || s->venc_irq_ok || s->m4u_irq_ok)
 		usleep_range(2000, 2500);
+	if (s->m4u_irq_ok)
+		free_irq(s->m4u_irq, s);
 	if (s->venc_irq_ok)
 		free_irq(s->venc_irq, s);
 	if (s->vdec_irq_ok)
 		free_irq(s->vdec_irq, s);
 
-	clk_bulk_disable_unprepare(ARRAY_SIZE(clks), clks);
+	clk_bulk_disable_unprepare(PD10_VCODEC_NCLKS, s->clks);
+
+	s->misc.minor = MISC_DYNAMIC_MINOR;
+	s->misc.name = "pd10-vcodec";
+	s->misc.fops = &pd10_vcodec_fops;
+	ret = misc_register(&s->misc);
+	if (ret)
+		dev_warn(dev, "Vcodec /dev/pd10-vcodec unavailable: %d\n", ret);
+	else
+		s->dev_registered = true;
 
 	dev_info(dev,
-		 "Vcodec probe 2A: clk=%u VDEC=%08x/%08x/%08x/%08x VENC=%08x/%08x/%08x LARB2=%08x/%08x/%08x/%08x/%08x IRQ=%d/%d OK=%u/%u SPUR=%d/%d\n",
+		 "Vcodec probe 2B: clk=%u VDEC=%08x/%08x/%08x/%08x VENC=%08x/%08x/%08x LARB2=%08x/%08x/%08x/%08x/%08x M4U=%08x/%08x/%08x/%08x/%08x IRQ=%d/%d/%d OK=%u/%u/%u SPUR=%d/%d/%d DEV=%u\n",
 		 s->clk_ok, s->vdec_00, s->vdec_04, s->vdec_0c, s->vdec_10,
 		 s->venc_00, s->venc_6c, s->venc_78,
 		 s->larb2_stat, s->larb2_con, s->larb2_70, s->larb2_74, s->larb2_mmu,
-		 s->vdec_irq, s->venc_irq, s->vdec_irq_ok, s->venc_irq_ok,
-		 atomic_read(&s->vdec_spurious), atomic_read(&s->venc_spurious));
+		 s->m4u_pt, s->m4u_ctrl, s->m4u_ivrp, s->m4u_int_ctl, s->m4u_fault,
+		 s->vdec_irq, s->venc_irq, s->m4u_irq,
+		 s->vdec_irq_ok, s->venc_irq_ok, s->m4u_irq_ok,
+		 atomic_read(&s->vdec_spurious), atomic_read(&s->venc_spurious),
+		 atomic_read(&s->m4u_spurious), s->dev_registered);
 
 	platform_set_drvdata(pdev, s);
 	ret = devm_device_add_group(dev, &pd10_vcodec_group);
@@ -184,9 +510,22 @@ static int pd10_vcodec_probe_fn(struct platform_device *pdev)
 }
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
-static void pd10_vcodec_probe_remove(struct platform_device *pdev) {}
+static void pd10_vcodec_probe_remove(struct platform_device *pdev)
+{
+	struct pd10_vcodec_probe *s = platform_get_drvdata(pdev);
+
+	if (s && s->dev_registered)
+		misc_deregister(&s->misc);
+}
 #else
-static int pd10_vcodec_probe_remove(struct platform_device *pdev) { return 0; }
+static int pd10_vcodec_probe_remove(struct platform_device *pdev)
+{
+	struct pd10_vcodec_probe *s = platform_get_drvdata(pdev);
+
+	if (s && s->dev_registered)
+		misc_deregister(&s->misc);
+	return 0;
+}
 #endif
 
 static const struct of_device_id pd10_vcodec_probe_ids[] = {

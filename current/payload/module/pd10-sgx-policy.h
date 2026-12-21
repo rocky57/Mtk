@@ -117,6 +117,10 @@ static inline unsigned int pd10_sgx_bif_entry(unsigned long long dma_addr)
 #define PD10_SGX_PDS_TEST_VA      0x00400000U
 #define PD10_SGX_EVENT_KICKER_VA  0x00400f00U /* 4B kernel CCB event kicker (libsrv_init.so 0xbe8/0x19d4) */
 #define PD10_SGX_USE_TEST_VA      0x00401000U
+#define PD10_SGX_OUT_TEST_VA      0x00402000U /* Stage-5a USSE ST -> RAM coherent target (PT[2]) */
+#define PD10_SGX_OUT_SENTINEL     0x11111111U
+#define PD10_SGX_OUT_MAGIC0       0xdeadbeefU
+#define PD10_SGX_OUT_MAGIC1       0x53475831U /* "SGX1" */
 #define PD10_SGX_PDS_UNMAPPED_VA  0x00800000U /* unmapped PD index 2 for BIF fetch proof */
 #define PD10_SGX_EDM_UNMAPPED_OFF (PD10_SGX_PDS_UNMAPPED_VA - PD10_SGX_PDS_TEST_VA)
 #define PD10_SGX_PDS_DOUTU0_EVT   0x0020000fU /* DM_EVENT | USE_CODE_BASE[15] + 0 (libsrv_init.so 0x878) */
@@ -131,11 +135,33 @@ static inline unsigned int pd10_sgx_bif_entry(unsigned long long dma_addr)
 #define PD10_SGX_EVT_CLEAR_SW     0x80004000U /* MASTER_IRQ | SW_EVENT (pvrsrvkm.ko 0x16ea0) */
 #define PD10_SGX_USE_NOP_END_LO   0x00000000U /* NOP.END lo (libGLESv2_mtk.so 0x1ef00/0x2f764) */
 #define PD10_SGX_USE_NOP_END_HI   0xf8040140U /* NOP (0xf8000140) | EURASIA_USE1_END bit18 (0x00040000) */
+#define PD10_SGX_USE_ST_HI        0xf02a0000U /* ST [rBase+off*4], rData hi (libsrv_init.so 0x03164/0x02ab4) */
+#define PD10_SGX_USE_IDF_LO       0x00000000U /* IDF drc0 lo (libsrv_init.so 0x0316c) */
+#define PD10_SGX_USE_IDF_HI       0xf8200000U /* IDF drc0 hi (libsrv_init.so 0x0316c) */
+#define PD10_SGX_USE_WDF_LO       0x00000000U /* WDF drc0 lo (libsrv_init.so 0x03174) */
+#define PD10_SGX_USE_WDF_HI       0xf9200000U /* WDF drc0 hi (libsrv_init.so 0x03174) */
 #define PD10_SGX_PDS_INV_CSC      0x00000100U /* EUR_CR_PDS_INV_CSC (libsrv_init.so 0x19c0) */
 #define PD10_SGX_DMS_G1           0x00208200U /* 0x0A74 (libsrv_init.so 0x18c0/0x1844) */
 #define PD10_SGX_MNE_CTRL         0x00000100U /* 0x04E8 (libsrv_init.so 0x18d4) */
 #define PD10_SGX_EDM_CTRL         0x00013c01U /* 0x0A70 (libsrv_init.so 0x1a04/0x1848) */
 #define PD10_SGX_DMS_CTRL         0x2204f00fU /* 0x0A58 DMS enable (libsrv_init.so 0x1a14/0x184c) */
+
+/* SGX531 USSE LIMM and 32-bit ST encoders (verified 1:1 against stock libsrv_init.so). */
+static inline unsigned int pd10_sgx_use_limm_lo(unsigned int reg, unsigned int imm32)
+{
+	return ((reg & 0x7fU) << 21) | (imm32 & 0x001fffffU);
+}
+
+static inline unsigned int pd10_sgx_use_limm_hi(unsigned int imm32)
+{
+	return 0xfc200000U | (((imm32 >> 26) & 0x3fU) << 12) | (((imm32 >> 21) & 0x1fU) << 4);
+}
+
+static inline unsigned int pd10_sgx_use_st_lo(
+	unsigned int base_reg, unsigned int dword_off, unsigned int data_reg)
+{
+	return 0x80000000U | ((base_reg & 0x7fU) << 14) | ((dword_off & 0x7fU) << 7) | (data_reg & 0x7fU);
+}
 
 static inline unsigned int pd10_sgx_use_code_base(unsigned int va, unsigned int dm_bits)
 {

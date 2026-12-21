@@ -103,6 +103,23 @@ int main(void) {
     assert(PD10_SGX_EVT_CLEAR_SW == 0x80004000U);
     assert(PD10_SGX_USE_NOP_END_LO == 0x00000000U);
     assert(PD10_SGX_USE_NOP_END_HI == 0xf8040140U);
+    assert(PD10_SGX_OUT_TEST_VA == 0x00402000U);
+    assert(pd10_sgx_bif_pt_index(PD10_SGX_OUT_TEST_VA) == 2U);
+    assert(PD10_SGX_USE_ST_HI == 0xf02a0000U);
+    assert(PD10_SGX_USE_IDF_HI == 0xf8200000U && PD10_SGX_USE_WDF_HI == 0xf9200000U);
+    /* Verify USSE LIMM and ST encoders 1:1 against stock libsrv_init.so words. */
+    assert(pd10_sgx_use_limm_lo(0U, 0x00004000U) == PD10_SGX_USE_LIMM_SW_LO);
+    assert(pd10_sgx_use_limm_hi(0x00004000U) == PD10_SGX_USE_LIMM_SW_HI);
+    assert(pd10_sgx_use_limm_lo(0U, 0xdeadbeefU) == 0x000dbeefU);
+    assert(pd10_sgx_use_limm_hi(0xdeadbeefU) == 0xfc237150U);
+    assert(pd10_sgx_use_limm_lo(2U, 0xdeadbeefU) == 0x004dbeefU);
+    assert(pd10_sgx_use_limm_lo(1U, 0x0036a018U) == 0x0036a018U);
+    assert(pd10_sgx_use_limm_hi(0x0036a018U) == 0xfc200010U);
+    assert(pd10_sgx_use_limm_lo(1U, PD10_SGX_OUT_TEST_VA) == 0x00202000U);
+    assert(pd10_sgx_use_limm_hi(PD10_SGX_OUT_TEST_VA) == 0xfc200020U);
+    assert(pd10_sgx_use_st_lo(1U, 0U, 2U) == 0x80004002U);
+    assert(pd10_sgx_use_st_lo(2U, 4U, 1U) == 0x80008201U);
+    assert(pd10_sgx_use_st_lo(1U, 1U, 2U) == 0x80004082U);
     assert(PD10_SGX_PDS_INV_CSC == 0x00000100U);
     assert(PD10_SGX_DMS_G1 == 0x00208200U);
     assert(PD10_SGX_MNE_CTRL == 0x00000100U);

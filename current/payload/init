@@ -643,6 +643,11 @@ unified_worker() {
    else
     printf 'VCODEC_PROBE_SYSFS=ABSENT\n'
    fi
+   if [ -c /dev/pd10-vcodec ]; then
+    printf 'VCODEC_DEV=PRESENT\n'
+   else
+    printf 'VCODEC_DEV=ABSENT\n'
+   fi
    $BB dmesg | $BB grep -iE 'vcodec|c2084000|c2085000' | $BB tail -n 20
   } > "$LOG/vcodec-probe.tmp" 2>&1 && $BB mv -f "$LOG/vcodec-probe.tmp" "$LOG/vcodec-probe.txt" || $BB rm -f "$LOG/vcodec-probe.tmp"
  fi

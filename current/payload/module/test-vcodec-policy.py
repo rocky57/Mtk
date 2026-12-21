@@ -6,16 +6,21 @@ P = Path(__file__).resolve().parent
 PAYLOAD = P.parent
 
 probe_src = (P / 'pd10-vcodec-probe.c').read_text(encoding='utf-8')
-# Stage-2a probe MUST remain strictly read-only on MMIO (zero writes, zero DMA)
-# and guard IRQ polarity checks with disable_irq_nosync() + free_irq().
-for bad in ('writel(', 'writew(', 'writeb(', 'dma_alloc_coherent'):
-    assert bad not in probe_src, f'Stage-2a Vcodec probe must be MMIO read-only: found {bad}'
-assert 'disable_irq_nosync(irq)' in probe_src
-assert 'free_irq(s->vdec_irq, s)' in probe_src and 'free_irq(s->venc_irq, s)' in probe_src
-assert 'devm_platform_ioremap_resource_byname(pdev, "vdec")' in probe_src
-assert 'devm_platform_ioremap_resource_byname(pdev, "venc")' in probe_src
-assert 'devm_ioremap(dev, larb2_res->start, resource_size(larb2_res))' in probe_src
-assert 'clk_bulk_prepare_enable(' in probe_src and 'clk_bulk_disable_unprepare(' in probe_src
+code_only = re.sub(r'/\*.*?\*/|//[^\n]*', '', probe_src, flags=re.S)
+# Stage-2b probe MUST remain strictly MMIO read-only (zero writel/writew/writeb),
+# guard IRQ polarity checks with disable_irq_nosync() + free_irq(), expose /dev/pd10-vcodec
+# with per-fd cleanup in release(), and never touch shared LARB3.
+for bad in ('writel(', 'writew(', 'writeb(', 'LARB3', '0xc20c1000'):
+    assert bad not in code_only, f'Stage-2b Vcodec probe must be MMIO read-only & LARB3-free: found {bad}'
+assert 'disable_irq_nosync(irq)' in code_only
+assert 'free_irq(s->vdec_irq, s)' in code_only and 'free_irq(s->venc_irq, s)' in code_only
+assert 'free_irq(s->m4u_irq, s)' in code_only
+assert 'misc_register(&s->misc)' in code_only and 'misc_deregister(&s->misc)' in code_only
+assert 'pd10_vcodec_release' in code_only
+assert 'devm_platform_ioremap_resource_byname(pdev, "vdec")' in code_only
+assert 'devm_platform_ioremap_resource_byname(pdev, "venc")' in code_only
+assert 'devm_ioremap(dev, larb2_res->start, resource_size(larb2_res))' in code_only
+assert 'clk_bulk_prepare_enable(' in code_only and 'clk_bulk_disable_unprepare(' in code_only
 
 # Verify clk-mt6575-pd10.c exports stock Vcodec clock 64 (MM10_VBUF) + 65/66/67..70/134 cleanly.
 clk_src = (P / 'clk-mt6575-pd10.c').read_text(encoding='utf-8')
@@ -45,8 +50,8 @@ with tempfile.TemporaryDirectory() as d:
         text=True,
     )
     assert on.count('yecon,pd10-vcodec-probe') == 1, 'Vcodec probe node missing when PD10_VCODEC_PROBE=1'
-    assert 'reg = <0xc2084000 0x1000>, <0xc2085000 0x1000>, <0xc2083000 0x210>;' in on
+    assert 'reg = <0xc2084000 0x1000>, <0xc2085000 0x1000>, <0xc2083000 0x1000>;' in on
     assert 'clocks = <&pd10_clk 64>, <&pd10_clk 65>, <&pd10_clk 66>, <&pd10_clk 162>, <&pd10_clk 68>, <&pd10_clk 69>, <&pd10_clk 134>;' in on
-    assert 'interrupts = <0 81 8>, <0 82 8>;' in on
+    assert 'interrupts = <0 81 8>, <0 82 8>, <0 79 8>;' in on
 
-print('PASS: Vcodec Stage-2a read-only MMIO/IRQ probe policy, clock table alignment, and unified.dts opt-in preprocessing')
+print('PASS: Vcodec Stage-2b read-only MMIO/M4U/IRQ probe, /dev/pd10-vcodec UAPI wiring, clock table alignment, and unified.dts opt-in preprocessing')
