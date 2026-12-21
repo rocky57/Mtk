@@ -31,7 +31,7 @@ struct pd10_clock {
  struct rtc_device *rtcdev;
  bool alarm_pending;
  int rtc_irq;
- spinlock_t lock; struct pd10_gate g[34]; struct clk_hw_onecell_data *data;
+ spinlock_t lock; struct pd10_gate g[37]; struct clk_hw_onecell_data *data;
 };
 static struct pd10_gate *to_gate(struct clk_hw *hw)
 { return container_of(hw, struct pd10_gate, hw); }
@@ -517,8 +517,8 @@ static int pd10_clk_probe(struct platform_device *pdev)
 {
  struct device *d=&pdev->dev; struct pd10_clock *c; int i,ret;
  struct resource *mm2_resource;
- static const unsigned int ids[]={MSDC1,I2C2,3,71,72,101,132,135,136,28,9,160,177,163,162,164,174,176,179,MSDC0,MSDC3,29,178,RADIO32K,31,UART2,64,65,66,67,68,69,70,134};
- static const char * const names[]={"mt6575-pd10-msdc1","mt6575-pd10-i2c2","mt6575-pd10-pwm2","mt6575-pd10-larb1-emi","mt6575-pd10-larb0-emi","mt6575-pd10-lcd","mt6575-pd10-dpi","mt6575-pd10-larb1","mt6575-pd10-larb0","mt6575-pd10-i2c0","mt6575-pd10-usb0","mt6575-pd10-larb3-full","mt6575-pd10-larb3-half","mt6575-pd10-g2d","mt6575-pd10-gdc-share","mt6575-pd10-mfg","mt6575-pd10-g3d","mt6575-pd10-gdc-half","mt6575-pd10-mfg-half","mt6575-pd10-msdc0","mt6575-pd10-msdc3","mt6575-pd10-i2c1","mt6575-pd10-audio-core","mt6575-pd10-radio32k","mt6575-pd10-auxadc","mt6575-pd10-uart2","mt6575-pd10-vbuf","mt6575-pd10-vdec","mt6575-pd10-venc","mt6575-pd10-larb2-acp","mt6575-pd10-larb2-260m","mt6575-pd10-larb2-emi","mt6575-pd10-larb2-acp-emi","mt6575-pd10-larb2"};
+ static const unsigned int ids[]={MSDC1,I2C2,3,71,72,101,132,135,136,28,9,160,177,163,162,164,174,176,179,MSDC0,MSDC3,29,178,RADIO32K,31,UART2,64,65,66,67,68,69,70,134,120,123,124};
+ static const char * const names[]={"mt6575-pd10-msdc1","mt6575-pd10-i2c2","mt6575-pd10-pwm2","mt6575-pd10-larb1-emi","mt6575-pd10-larb0-emi","mt6575-pd10-lcd","mt6575-pd10-dpi","mt6575-pd10-larb1","mt6575-pd10-larb0","mt6575-pd10-i2c0","mt6575-pd10-usb0","mt6575-pd10-larb3-full","mt6575-pd10-larb3-half","mt6575-pd10-g2d","mt6575-pd10-gdc-share","mt6575-pd10-mfg","mt6575-pd10-g3d","mt6575-pd10-gdc-half","mt6575-pd10-mfg-half","mt6575-pd10-msdc0","mt6575-pd10-msdc3","mt6575-pd10-i2c1","mt6575-pd10-audio-core","mt6575-pd10-radio32k","mt6575-pd10-auxadc","mt6575-pd10-uart2","mt6575-pd10-vbuf","mt6575-pd10-vdec","mt6575-pd10-venc","mt6575-pd10-larb2-acp","mt6575-pd10-larb2-260m","mt6575-pd10-larb2-emi","mt6575-pd10-larb2-acp-emi","mt6575-pd10-larb2","mt6575-pd10-jpeg-dma","mt6575-pd10-jpeg-dec","mt6575-pd10-jpeg-enc"};
  if (!of_machine_is_compatible("yecon,pd10")) return -ENODEV;
  c=devm_kzalloc(d,sizeof(*c),GFP_KERNEL); if (!c) return -ENOMEM;
  c->dev=d; c->sd_rate=197000000UL; spin_lock_init(&c->lock);mutex_init(&c->rtc_lock);

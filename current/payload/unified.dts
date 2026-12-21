@@ -105,10 +105,10 @@
   compatible = "yecon,pd10-vcodec-probe";
   reg = <0xc2084000 0x1000>, <0xc2085000 0x1000>, <0xc2083000 0x1000>;
   reg-names = "vdec", "venc", "smi-larb2";
-  clocks = <&pd10_clk 64>, <&pd10_clk 65>, <&pd10_clk 66>, <&pd10_clk 162>, <&pd10_clk 68>, <&pd10_clk 69>, <&pd10_clk 134>;
-  clock-names = "vbuf", "vdec", "venc", "gdc-share", "larb2-260m", "larb2-emi", "larb2";
-  /* Stock mt6575_vcodec_kernel_driver.ko + mt6575_m4u.ko: IRQ 113/114/111 = GIC SPI 81/82/79, active-low level. */
-  interrupts = <0 81 8>, <0 82 8>, <0 79 8>;
+  clocks = <&pd10_clk 64>, <&pd10_clk 65>, <&pd10_clk 66>, <&pd10_clk 162>, <&pd10_clk 68>, <&pd10_clk 69>, <&pd10_clk 134>, <&pd10_clk 120>, <&pd10_clk 123>, <&pd10_clk 124>;
+  clock-names = "vbuf", "vdec", "venc", "gdc-share", "larb2-260m", "larb2-emi", "larb2", "jpeg-dma", "jpeg-dec", "jpeg-enc";
+  /* Stock IRQ 113/114 (VDEC/VENC LEVEL_LOW), 111 (M4U LARB2 LEVEL_HIGH, mt6575_m4u.ko 0x7b4), 48 (JPEG SPI 16). */
+  interrupts = <0 81 8>, <0 82 8>, <0 79 4>, <0 16 8>;
   status = "okay";
  };
 };

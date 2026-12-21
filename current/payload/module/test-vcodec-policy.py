@@ -14,7 +14,9 @@ for bad in ('writel(', 'writew(', 'writeb(', 'LARB3', '0xc20c1000'):
     assert bad not in code_only, f'Stage-2b Vcodec probe must be MMIO read-only & LARB3-free: found {bad}'
 assert 'disable_irq_nosync(irq)' in code_only
 assert 'free_irq(s->vdec_irq, s)' in code_only and 'free_irq(s->venc_irq, s)' in code_only
-assert 'free_irq(s->m4u_irq, s)' in code_only
+assert 'free_irq(s->m4u_irq, s)' in code_only and 'free_irq(s->jpeg_irq, s)' in code_only
+assert 'IRQF_TRIGGER_HIGH' in code_only
+assert 'pd10_vcodec_selftest_m4u_pt' in code_only and 'pd10_vcodec_selftest_jpeg_parse' in code_only
 assert 'misc_register(&s->misc)' in code_only and 'misc_deregister(&s->misc)' in code_only
 assert 'pd10_vcodec_release' in code_only
 assert 'devm_platform_ioremap_resource_byname(pdev, "vdec")' in code_only
@@ -31,8 +33,8 @@ assert m_ids and m_names and m_g
 ids = [x.strip() for x in m_ids.group(1).split(',')]
 names = [x.strip() for x in m_names.group(1).split(',')]
 assert len(ids) == len(names) == int(m_g.group(1)), (len(ids), len(names), m_g.group(1))
-for cid in ('64', '65', '66', '67', '68', '69', '70', '134'):
-    assert cid in ids, f'Missing Vcodec/LARB2 clock id {cid}'
+for cid in ('64', '65', '66', '67', '68', '69', '70', '134', '120', '123', '124'):
+    assert cid in ids, f'Missing Vcodec/LARB2/JPEG clock id {cid}'
 
 # Verify actual #ifdef PD10_VCODEC_PROBE preprocessing in unified.dts.
 with tempfile.TemporaryDirectory() as d:
@@ -51,7 +53,7 @@ with tempfile.TemporaryDirectory() as d:
     )
     assert on.count('yecon,pd10-vcodec-probe') == 1, 'Vcodec probe node missing when PD10_VCODEC_PROBE=1'
     assert 'reg = <0xc2084000 0x1000>, <0xc2085000 0x1000>, <0xc2083000 0x1000>;' in on
-    assert 'clocks = <&pd10_clk 64>, <&pd10_clk 65>, <&pd10_clk 66>, <&pd10_clk 162>, <&pd10_clk 68>, <&pd10_clk 69>, <&pd10_clk 134>;' in on
-    assert 'interrupts = <0 81 8>, <0 82 8>, <0 79 8>;' in on
+    assert 'clocks = <&pd10_clk 64>, <&pd10_clk 65>, <&pd10_clk 66>, <&pd10_clk 162>, <&pd10_clk 68>, <&pd10_clk 69>, <&pd10_clk 134>, <&pd10_clk 120>, <&pd10_clk 123>, <&pd10_clk 124>;' in on
+    assert 'interrupts = <0 81 8>, <0 82 8>, <0 79 4>, <0 16 8>;' in on
 
-print('PASS: Vcodec Stage-2b read-only MMIO/M4U/IRQ probe, /dev/pd10-vcodec UAPI wiring, clock table alignment, and unified.dts opt-in preprocessing')
+print('PASS: Vcodec Stage-3a read-only MMIO/M4U/JPEG/IRQ probe, /dev/pd10-vcodec UAPI wiring, clock table alignment, and unified.dts opt-in preprocessing')

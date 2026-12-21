@@ -1,7 +1,7 @@
 # Modul: vcodec
-- Etap: Etap 2b wdrożony lokalnie — pasywny odczyt M4U LARB2 (`+0x800..+0xa24`) + test IRQ SPI 79 (`LEVEL_LOW`) + aktywacja `/dev/pd10-vcodec` (`INFO`, `HW_LOCK`/`HW_UNLOCK`, `WAIT_IRQ`, `BUF_ALLOC`/`BUF_FREE` w trybie bypass DMA, zero zapisów MMIO)
-- Slowa kluczowe logow: vcodec,vdec,venc,mfv,m4u,larb2,c2084000,c2085000,mm10,irq
-- Ostatni dzialajacy punkt: PD10 (`boot-707f5d60/vcodec-probe.txt`): Etap 2a przeszedł 100% czysto (`VCODEC_PROBE=2A CLK_OK=1 LARB2=00000000/00000801/00000000/00000000/00000000 IRQ=32/33 VDEC_IRQ_OK=1 VENC_IRQ_OK=1 IRQ_RET=0/0 SPUR=0/0`).
-- Ostatnia zmiana: rozszerzono `smi-larb2` do `0x1000` i dodano SPI 79 w `unified.dts`, zintegrowano `pd10-vcodec-m4u.h` + `pd10-vcodec-uapi.h` i `/dev/pd10-vcodec` w `pd10-vcodec-probe.c`, dodano `VCODEC_DEV` w `init` oraz zaktualizowano `test-vcodec-policy.py`.
-- Oczekiwane na urzadzeniu: `vcodec-probe.txt` z `VCODEC_PROBE=2B CLK_OK=1 VDEC_IRQ_OK=1 VENC_IRQ_OK=1 M4U_IRQ_OK=1 SPUR=0/0/0 VCODEC_DEV=1` (`VCODEC_DEV=PRESENT`) i stabilnymi odczytami `M4U=...`.
-- Nastepny krok: po potwierdzeniu czystego M4U/SPI 79 i `/dev/pd10-vcodec` przejść do **Etapu 3a** (sprzętowy dekoder JPEG: blok MMIO + IRQ SPI 16 + pierwszy sprzętowy dekod testowy baseline SOF0).
+- Etap: Etap 3a wdrożony lokalnie (~45% bring-upu Vcodec/HW-JPEG) — poprawka SPI 79 `LEVEL_HIGH` + eksport i test 3 zegarów HW-JPEG (`120/123/124`) + test IRQ SPI 16 (`jpeg_driver`) + in-kernel self-test tablicy stron M4U 64 MiB (`M4U_PT_OK`) i parsera baseline SOF0 JPEG (`JPEG_PARSE_OK`) + działające `/dev/pd10-vcodec`
+- Slowa kluczowe logow: vcodec,vdec,venc,mfv,m4u,larb2,jpeg,c2084000,c2085000,mm10,mm11,irq
+- Ostatni dzialajacy punkt: PD10 (`boot-1f3ade36/vcodec-probe.txt`): Etap 2b uruchomił `/dev/pd10-vcodec` (`VCODEC_DEV=PRESENT`), przeczytał rejestry M4U LARB2, `VDEC`/`VENC` `SPUR=0/0`, a `M4U` SPI 79 wymagał `LEVEL_HIGH` (`4`).
+- Ostatnia zmiana: wyeksportowano zegary `120/123/124` w `clk-mt6575-pd10.c`, poprawiono SPI 79 na `LEVEL_HIGH` (`4`) i dodano zegary/IRQ JPEG SPI 16 w `unified.dts`, dodano self-testy `M4U_PT_OK` i `JPEG_PARSE_OK` + test IRQ SPI 16 w `pd10-vcodec-probe.c`, zaktualizowano `pd10-vcodec-drv.c` i `test-vcodec-policy.py`.
+- Oczekiwane na urzadzeniu: `vcodec-probe.txt` z `VCODEC_PROBE=3A CLK_OK=1 ... OK=1/1/1/1 SPUR=0/0/0/0 M4U_PT_OK=1 JPEG_PARSE_OK=1 VCODEC_DEV=1`.
+- Nastepny krok: po potwierdzeniu 10 zegarów i 4 czystych IRQ przejść do **Etapu 3b** (podpięcie fizycznego bloku MMIO sprzętowego dekodera JPEG i pierwszy sprzętowy dekod JPEG do RAM).

@@ -543,7 +543,7 @@ static int pd10_vcodec_drv_probe(struct platform_device *pdev)
 	}
 	if (v->m4u_irq > 0) {
 		ret = devm_request_irq(dev, v->m4u_irq, pd10_vcodec_m4u_isr,
-				       IRQF_TRIGGER_LOW | IRQF_NO_AUTOEN,
+				       IRQF_TRIGGER_HIGH | IRQF_NO_AUTOEN,
 				       "pd10-larb2-m4u", v);
 		if (!ret)
 			v->m4u_irq_registered = true;
