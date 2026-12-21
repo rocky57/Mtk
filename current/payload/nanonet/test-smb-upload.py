@@ -449,8 +449,10 @@ def main():
         outside.write_text('DO_NOT_EXFILTRATE\n', encoding='utf-8')
         (run_dir / 'sgx-probe.txt').symlink_to(outside)
 
+        (run_dir / 'sgx-stage6.txt').write_text('STAGE6_EXIT=0\n', encoding='utf-8')
+
         sig1 = subprocess.run([str(exe), '--sig', str(run_dir)], check=True, capture_output=True, text=True).stdout.strip()
-        assert sig1.endswith(' 4'), f'Expected 4 whitelisted regular logs, got: {sig1}'
+        assert sig1.endswith(' 5'), f'Expected 5 whitelisted regular logs, got: {sig1}'
 
         # 3. Guest upload test (with multi-chunk >32 KiB kernel-boot.log)
         with MockSMB2Server('Dane') as srv:
@@ -459,7 +461,7 @@ def main():
                                  check=True, capture_output=True, text=True, timeout=15)
             out = res.stdout.strip()
             assert not srv.errors, f'Server errors: {srv.errors}'
-            assert out.startswith('RC=0 COUNT=4 STATUS=SMB LOGS OK: 4 files ->'), out
+            assert out.startswith('RC=0 COUNT=5 STATUS=SMB LOGS OK: 5 files ->'), out
             assert 'PD10' in srv.dirs and 'PD10\\Logs' in srv.dirs and 'PD10\\Logs\\boot-a1b2c3d4' in srv.dirs
             prefix = 'PD10\\Logs\\boot-a1b2c3d4\\'
             assert set(srv.files.keys()) == {
@@ -467,6 +469,7 @@ def main():
                 prefix + 'pstore-previous.txt',
                 prefix + 'power.txt',
                 prefix + 'audio-test.txt',
+                prefix + 'sgx-stage6.txt',
             }, f'Unexpected uploaded files: {set(srv.files.keys())}'
             assert bytes(srv.files[prefix + 'kernel-boot.log']) == large_klog
             assert bytes(srv.files[prefix + 'power.txt']) == b'VBAT=4120 mV CHG=1\n'
@@ -479,7 +482,7 @@ def main():
                                  check=True, capture_output=True, text=True, timeout=15)
             out = res.stdout.strip()
             assert not srv.errors, f'Server errors: {srv.errors}'
-            assert out.startswith('RC=0 COUNT=4 STATUS=SMB LOGS OK: 4 files ->'), out
+            assert out.startswith('RC=0 COUNT=5 STATUS=SMB LOGS OK: 5 files ->'), out
             assert secret_pw not in out, 'Password leaked into status!'
             assert bytes(srv.files['PD10\\Logs\\boot-a1b2c3d4\\audio-test.txt']) == b'PCM_OK\n'
 
@@ -490,7 +493,7 @@ def main():
                                  check=True, capture_output=True, text=True, timeout=15)
             out = res.stdout.strip()
             assert not srv.errors, f'Server errors: {srv.errors}'
-            assert out.startswith('RC=0 COUNT=4 STATUS=SMB LOGS OK: 4 files ->'), out
+            assert out.startswith('RC=0 COUNT=5 STATUS=SMB LOGS OK: 5 files ->'), out
             assert secret_pw not in out
 
         # 5. NTLMv2 invalid password must fail cleanly with NTSTATUS and without leaking password
