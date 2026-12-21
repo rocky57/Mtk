@@ -104,7 +104,7 @@ static int ota_ui_send(const char *cmd) {
   return 0;
  }
  snprintf(ota_ui_id, sizeof ota_ui_id, "u%lu_%u", (unsigned long)getpid(), ++ota_ui_serial);
- int n = snprintf(body, sizeof body, "PD10OTA 1 %.39s %.15s\n", ota_ui_id, cmd);
+ int n = snprintf(body, sizeof body, "PD10OTA 1 %.39s %.19s\n", ota_ui_id, cmd);
  if (n <= 0 || (size_t)n >= sizeof body) return 0;
  int fd = mkstemp(tmp), ok = fd >= 0;
  if (ok) {
@@ -125,6 +125,8 @@ static int ota_ui_send(const char *cmd) {
  ota_ui_pending = 1;
  ota_ui_deadline = music_now() + 15;
  snprintf(ota_ui_hint, sizeof ota_ui_hint, "%s",
+          !strcmp(cmd, "REBOOT_RECOVERY") ? "Restartuję tablet do trybu RECOVERY..." :
+          !strcmp(cmd, "REBOOT") ? "Restartuję tablet (tryb normalny)..." :
           !strcmp(cmd, "FLASH_RECOVERY") ? "Wysłano żądanie zapisu RECOVERY (eMMC)..." :
           !strcmp(cmd, "APPLY") ? "Wysłano żądanie aktualizacji UI (RAM)..." : "Wysłano żądanie sprawdzenia GitHub...");
  return 1;
@@ -187,10 +189,12 @@ static void ota_ui_render(void) {
  wifi_button(528, 316, 464, 58, "AKTUALIZUJ UI (RAM)", ota_ui_pending, 1);
  wifi_button(32, 388, 560, 58, "ZAINSTALUJ PEŁNY RECOVERY (eMMC)", ota_ui_pending, 1);
  wifi_button(608, 388, 384, 58, "ZAPISZ WI-FI + SMB NA SD", 0, 1);
+ wifi_button(32, 456, 464, 48, "REBOOT (NORMAL)", ota_ui_pending, 1);
+ wifi_button(528, 456, 464, 48, "REBOOT RECOVERY", ota_ui_pending, 1);
 
- text_wrap_clip(32, 458, ota_ui_hint, 1, warn, 92, 2, 32, 454, 992, 502);
- text_wrap_clip(32, 508, ota_sd_backup_status, 1, mint, 92, 2, 32, 504, 992, 552);
- text(32, 562, "Bezpieczeństwo: BOOTIMG i ANDROID zablokowane w kernelu (tylko partycja RECOVERY).", 1, muted);
+ text_wrap_clip(32, 512, ota_ui_hint, 1, warn, 112, 2, 32, 510, 992, 544);
+ text_wrap_clip(32, 546, ota_sd_backup_status, 1, mint, 112, 2, 32, 544, 992, 578);
+ text(32, 580, "Bezpieczeństwo: BOOTIMG i ANDROID zablokowane w kernelu (tylko partycja RECOVERY).", 1, muted);
 }
 
 static void ota_ui_touch(int x, int y) {
@@ -199,6 +203,8 @@ static void ota_ui_touch(int x, int y) {
  if (hit(x, y, 528, 316, 464, 58)) { (void)ota_ui_send("APPLY"); return; }
  if (hit(x, y, 32, 388, 560, 58)) { (void)ota_ui_send("FLASH_RECOVERY"); return; }
  if (hit(x, y, 608, 388, 384, 58)) { ota_ui_request_sd_backup(); return; }
+ if (hit(x, y, 32, 456, 464, 48)) { (void)ota_ui_send("REBOOT"); return; }
+ if (hit(x, y, 528, 456, 464, 48)) { (void)ota_ui_send("REBOOT_RECOVERY"); return; }
 }
 
 #endif

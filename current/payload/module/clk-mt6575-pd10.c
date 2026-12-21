@@ -457,7 +457,61 @@ static ssize_t rtc_raw_show(struct device *dev,struct device_attribute *attr,cha
  return sysfs_emit(buf,"STABLE=%u YEAR_RAW=%u MONTH=%u DAY=%u HOUR=%u MIN=%u SEC=%u\n",v.stable,v.year,v.month,v.day,v.hour,v.min,v.sec);
 }
 static DEVICE_ATTR_RO(rtc_raw);
-static struct attribute *pd10_clk_attrs[]={&dev_attr_rtc_time.attr,&dev_attr_rtc_raw.attr,NULL};
+/* MT6575 RTC_PDN1 (rtc+0x58): bits [5:4] = RTC_PDN1_RECOVERY_MASK (0x0030),
+ * bit 4 = RTC_PDN1_FAC_RESET (0x0010) boots RECOVERY in uboot/lk.
+ * Preserves BIT(9) (RADIO32K) and all unrelated bits. */
+static int pd10_rtc_set_reboot_mode_locked(struct pd10_clock *c, bool recovery)
+{
+ u16 pdn, next;
+ int rc;
+ if ((readl(c->chip) & 0xffff) != 0x6575)
+  return -ENODEV;
+ rc = rtc_wait(c);
+ if (rc)
+  return rc;
+ pdn = readw(c->rtc + 0x58);
+ next = (u16)((pdn & ~0x0030U) | (recovery ? 0x0010U : 0U));
+ writew(0x586a, c->rtc + 0x68);
+ rc = rtc_commit(c);
+ if (rc)
+  return rc;
+ writew(0x9136, c->rtc + 0x68);
+ rc = rtc_commit(c);
+ if (rc)
+  return rc;
+ writew(next, c->rtc + 0x58);
+ rc = rtc_commit(c);
+ if (!rc && readw(c->rtc + 0x58) != next)
+  rc = -EIO;
+ if (!rtc_wait(c)) {
+  int end;
+  writew(0, c->rtc + 0x68);
+  end = rtc_commit(c);
+  if (!rc)
+   rc = end;
+ } else if (!rc) {
+  rc = -ETIMEDOUT;
+ }
+ return rc;
+}
+static ssize_t rtc_reboot_mode_store(struct device *dev, struct device_attribute *attr, const char *buf, size_t count)
+{
+ struct pd10_clock *c = dev_get_drvdata(dev);
+ bool recovery;
+ int rc;
+ if (sysfs_streq(buf, "recovery"))
+  recovery = true;
+ else if (sysfs_streq(buf, "normal"))
+  recovery = false;
+ else
+  return -EINVAL;
+ mutex_lock(&c->rtc_lock);
+ rc = pd10_rtc_set_reboot_mode_locked(c, recovery);
+ mutex_unlock(&c->rtc_lock);
+ return rc ? rc : (ssize_t)count;
+}
+static DEVICE_ATTR_WO(rtc_reboot_mode);
+static struct attribute *pd10_clk_attrs[]={&dev_attr_rtc_time.attr,&dev_attr_rtc_raw.attr,&dev_attr_rtc_reboot_mode.attr,NULL};
 static const struct attribute_group pd10_clk_group={.attrs=pd10_clk_attrs};
 static int pd10_clk_probe(struct platform_device *pdev)
 {

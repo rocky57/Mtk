@@ -462,6 +462,18 @@ export_kernel_logs() { log_export_guard export_kernel_logs_impl; }
 
 # Explicit user-triggered backup of Wi-Fi and Samba config onto a marked SD card.
 # Strictly separate from PD10-Logs diagnostic exports; never copies secrets into logs.
+# Allows battery/unplugged OR power-only wall charger (VBUS=3 with UDC 'not attached',
+# STATE=0, FADDR=00, empty LUN, and no PC attachment), while rejecting any PC USB host.
+sd_cfg_usb_safe() {
+ if audio_disconnected; then return 0; fi
+ [ -n "$udc" ] && [ -z "$attached" ] || return 1
+ [ "$($BB cat "/sys/class/udc/$udc/state" 2>/dev/null)" = 'not attached' ] || return 1
+ audio_lun_empty || return 1
+ case "$($BB cat /sys/bus/platform/devices/c1210000.usb/usb_link 2>/dev/null)" in
+  *'READY=1 VBUS=3 DEVICE=1 '*' STATE=0 '*' FADDR=00 '*) return 0;;
+  *) return 1;;
+ esac
+}
 sd_cfg_backup_status() {
  [ "$($BB cat "$LOG/sd-config-backup.txt" 2>/dev/null)" = "SD CONFIG BACKUP $*" ] && return 0
  printf 'SD CONFIG BACKUP %s\n' "$*" > "$LOG/sd-config-backup.tmp" && $BB mv -f "$LOG/sd-config-backup.tmp" "$LOG/sd-config-backup.txt"
@@ -547,7 +559,7 @@ sd_cfg_copy_files() {
   [ -f "$snap/$name" ] && [ ! -L "$snap/$name" ] || return 1
   [ ! -L "$MP/$name" ] && { [ ! -e "$MP/$name" ] || [ -f "$MP/$name" ]; } &&
    [ ! -L "$MP/$name.tmp" ] && { [ ! -e "$MP/$name.tmp" ] || [ -f "$MP/$name.tmp" ]; } || return 1
-  audio_disconnected && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] || return 1
+  sd_cfg_usb_safe && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] || return 1
   $BB timeout -s KILL 15 $BB sh -c '"$3" head -c 8192 "$1" > "$2.tmp" && "$3" mv -f "$2.tmp" "$2"' pd10 "$snap/$name" "$MP/$name" "$bb_cmd" || return 1
   count=$((count+1))
  done
@@ -558,8 +570,8 @@ backup_sd_config_impl() {
  [ -f "$LOG/sd-config-backup-request" ] && [ ! -L "$LOG/sd-config-backup-request" ] || return 0
  [ "$mounted" = 1 ] || { sd_cfg_backup_status 'WAIT: karta SD nie jest zamontowana'; return 0; }
  [ "$marked" = 1 ] || { sd_cfg_backup_status 'WAIT: wymagany plik PD10-LOG.OK (PD10-LOG-CARD) na SD'; return 0; }
- if ! audio_disconnected || ! audio_lun_empty; then
-  sd_cfg_backup_status 'WAIT: odłącz kabel USB (LUN musi być pusty)'; return 0
+ if ! sd_cfg_usb_safe || ! audio_lun_empty; then
+  sd_cfg_backup_status 'WAIT: odłącz kabel USB od PC (LUN musi być pusty)'; return 0
  fi
  audio_busybox_ready || { sd_cfg_backup_status "WAIT: $audio_tools_error"; return 0; }
  if ! sd_cfg_stage_snapshot; then
@@ -575,19 +587,19 @@ backup_sd_config_impl() {
  fi
  sd_cfg_backup_status 'SAVING: zapisywanie ustawień Wi-Fi/SMB na SD...'
  if ! stop_local; then $BB rm -rf "$LOG/.sd-cfg-snapshot"; sd_cfg_backup_status 'WAIT: zatrzymywanie mediów/odmontowanie RO'; return 0; fi
- if audio_disconnected && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] && not_mounted "$disk" &&
+ if sd_cfg_usb_safe && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] && not_mounted "$disk" &&
     [ -w "$CIDPARAM" ] && [ -w "$PARAM" ] &&
     printf '%s' "$cid" > "$CIDPARAM" && [ "$($BB cat "$CIDPARAM")" = "$cid" ] &&
     [ "$(find_sd /sys)" = "$identity" ] &&
     $BB blockdev --setrw "$dev" && $BB blockdev --setrw "$candidate" &&
-    audio_disconnected && audio_lun_empty &&
+    sd_cfg_usb_safe && audio_lun_empty &&
     printf '1\n' > "$PARAM" && [ "$(find_sd /sys)" = "$identity" ] &&
     { case "$($BB cat "$PARAM")" in Y|1) true;; *) false;; esac; }; then
   reason='montowanie FAT RW nie powiodło się'
-  if audio_disconnected && audio_lun_empty && $BB timeout -s KILL 15 $BB mount -t vfat -o rw,nosuid,nodev,noexec "$candidate" "$MP"; then
+  if sd_cfg_usb_safe && audio_lun_empty && $BB timeout -s KILL 15 $BB mount -t vfat -o rw,nosuid,nodev,noexec "$candidate" "$MP"; then
    mounted=1; mounted_dev=$candidate
    reason='zmiana karty, podłączenie USB lub błąd zapisu'
-   if audio_disconnected && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] &&
+   if sd_cfg_usb_safe && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] &&
       [ "$($BB timeout -s KILL 5 $BB head -c 64 "$MP/PD10-LOG.OK")" = PD10-LOG-CARD ] && sd_cfg_copy_files; then ok=1; fi
    $BB timeout -s KILL 15 $BB sync || { ok=0; reason='sync failed'; }
    if ! stop_local; then $BB rm -rf "$LOG/.sd-cfg-snapshot"; lock_writes || :; sd_cfg_backup_status 'ERROR: RW UNMOUNT / USB NOT EXPORTED'; return 1; fi
@@ -608,7 +620,7 @@ backup_sd_config_impl() {
  else
   sd_cfg_backup_status "RETRY: $reason"
  fi
- if audio_disconnected; then
+ if sd_cfg_usb_safe; then
   mount_local "$identity" || { sd_cfg_backup_status 'RETRY: RO REMOUNT FAILED'; return 0; }
  fi
  return 0

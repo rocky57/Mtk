@@ -131,6 +131,20 @@ mock_bb() {
   mock_bb) shift; mock_bb "$@"; return $?;;
   timeout) shift; [ "$1" = -s ] && shift 2; shift; mock_bb "$@"; return $?;;
   sh) shift; sh "$@"; return $?;;
+  cat)
+   case "$2" in
+    /sys/class/udc/mock-udc/state)
+     if [ "$mode" = usb_connected ]; then printf 'configured\n'; else printf 'not attached\n'; fi; return 0;;
+    /sys/bus/platform/devices/c1210000.usb/usb_link)
+     if [ "$mode" = usb_connected ]; then
+      printf 'READY=1 VBUS=3 DEVICE=1 PULLUP=1 STATE=7 BOUND=1 IRQ=5 RESET=1 CONNECT=1 DISCONNECT=0 RETRY=0 DEVCTL=99 POWER=60 FADDR=05 L1MASK=00000000 L1STATUS=00000000\n'
+     elif [ "$mode" = wall_charger ]; then
+      printf 'READY=1 VBUS=3 DEVICE=1 PULLUP=1 STATE=0 BOUND=1 IRQ=0 RESET=0 CONNECT=0 DISCONNECT=0 RETRY=0 DEVCTL=99 POWER=60 FADDR=00 L1MASK=00000000 L1STATUS=00000000\n'
+     else
+      printf 'READY=1 VBUS=0 DEVICE=1 PULLUP=0 STATE=0 BOUND=1 IRQ=0 RESET=0 CONNECT=0 DISCONNECT=0 RETRY=0 DEVCTL=80 POWER=60 FADDR=00 L1MASK=00000000 L1STATUS=00000000\n'
+     fi; return 0;;
+   esac
+   command "$@"; return $?;;
   blockdev|mount|sync) return 0;;
   --list) printf 'awk\nblockdev\ncat\nhead\nmkdir\nmount\nmv\nreadlink\nrm\nsh\nsync\ntimeout\numount\n'; return 0;;
   *) command "$@"; return $?;;
@@ -139,16 +153,15 @@ mock_bb() {
 find_sd() { printf '%s\n' "$card"; }
 audio_devices_valid() { return 0; }
 audio_lun_empty() { return 0; }
-audio_disconnected() { [ "$mode" != usb_connected ]; }
 not_mounted() { return 0; }
 stop_local() { mounted=0; return 0; }
 mount_local() { mounted=1; mounted_dev=/dev/mmcblk1p1; return 0; }
 backup_sd_config_impl
 ''')
 
-        # 1. USB connected -> must refuse and keep request pending, no SD writes.
+        # 1. PC USB host connected -> must refuse and keep request pending, no SD writes.
         subprocess.run(['sh', str(driver), str(usb_sh), str(log), str(mp), str(etc), str(sysfs), 'usb_connected'], check=True)
-        assert 'WAIT: odłącz kabel USB' in (log / 'sd-config-backup.txt').read_text()
+        assert 'WAIT: odłącz kabel USB od PC' in (log / 'sd-config-backup.txt').read_text()
         assert (log / 'sd-config-backup-request').exists()
         assert not (mp / 'nano-home.conf').exists()
 
@@ -158,7 +171,18 @@ backup_sd_config_impl
         assert (log / 'sd-config-backup-request').exists()
         assert not (mp / 'nano-home.conf').exists()
 
-        # 3. Happy path -> writes all 3 files, sanitizes WPA, re-locks write gate, clears snapshot & request.
+        # 3. Wall charger (VBUS=3, UDC 'not attached', STATE=0, FADDR=00, empty LUN) -> MUST succeed!
+        subprocess.run(['sh', str(driver), str(usb_sh), str(log), str(mp), str(etc), str(sysfs), 'wall_charger'], check=True)
+        status = (log / 'sd-config-backup.txt').read_text()
+        assert 'SD CONFIG BACKUP OK: zapisano nano-home.conf pd10-smb-secret pd10-wpa.conf' in status, status
+        assert not (log / 'sd-config-backup-request').exists()
+        assert allow_writes.read_text().strip() == '0'
+        assert (mp / 'pd10-smb-secret').read_text() == 'pass=TopSecretSMB\n'
+
+        # 4. Battery / unplugged (VBUS=0) -> writes all 3 files, sanitizes WPA, re-locks write gate, clears snapshot & request.
+        for fn in ('nano-home.conf', 'pd10-smb-secret', 'pd10-wpa.conf'):
+            (mp / fn).unlink()
+        (log / 'sd-config-backup-request').write_text('1\n')
         subprocess.run(['sh', str(driver), str(usb_sh), str(log), str(mp), str(etc), str(sysfs), 'ok'], check=True)
         status = (log / 'sd-config-backup.txt').read_text()
         assert 'SD CONFIG BACKUP OK: zapisano nano-home.conf pd10-smb-secret pd10-wpa.conf' in status, status
@@ -183,6 +207,9 @@ def test_build_tag_and_media_wiring() -> None:
     nanonet = (P / 'nanonet/nano-net.c').read_text()
     assert 'Zainstalowany build:' in nanonet and 'sd_backup_config' in nanonet
     assert '"pd10-smb-secret"' in nanonet
+    assert 'ota_reboot' in nanonet and 'ota_reboot_recovery' in nanonet and 'rtc_reboot_mode' in nanonet
+    clk_src = (P / 'module/clk-mt6575-pd10.c').read_text()
+    assert 'rtc_reboot_mode' in clk_src and '0x0010U' in clk_src and '0x0030U' in clk_src
     ota_h = (P / 'nanonet/ota-github.h').read_text()
     assert 'ota_update_build_tag' in ota_h
     print('PASS: build-tag and SD config restore/backup wiring verified across init, media-worker, nano-net and ota-github')

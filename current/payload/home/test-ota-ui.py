@@ -155,6 +155,27 @@ int main(int argc, char **argv) {
  assert(ota_ui_poll() == 1);
  assert(!ota_ui_pending);
 
+ /* 3b. Tap REBOOT and REBOOT RECOVERY buttons -> write REBOOT / REBOOT_RECOVERY requests. */
+ ota_ui_touch(200, 480);
+ assert(ota_ui_pending);
+ assert(music_read("ota-action", req, sizeof req, NULL));
+ snprintf(expected, sizeof expected, "PD10OTA 1 %s REBOOT\n", ota_ui_id);
+ assert(!strcmp(req, expected));
+ snprintf(resp, sizeof resp, "PD10OTA 1 %s QUEUED\n", ota_ui_id);
+ write_file("ota-response.txt", resp);
+ assert(ota_ui_poll() == 1);
+ assert(!ota_ui_pending);
+
+ ota_ui_touch(700, 480);
+ assert(ota_ui_pending);
+ assert(music_read("ota-action", req, sizeof req, NULL));
+ snprintf(expected, sizeof expected, "PD10OTA 1 %s REBOOT_RECOVERY\n", ota_ui_id);
+ assert(!strcmp(req, expected));
+ snprintf(resp, sizeof resp, "PD10OTA 1 %s QUEUED\n", ota_ui_id);
+ write_file("ota-response.txt", resp);
+ assert(ota_ui_poll() == 1);
+ assert(!ota_ui_pending);
+
  /* 4. Timeout cleans up unclaimed mailbox file. */
  ota_ui_touch(200, 340);
  assert(ota_ui_pending);
