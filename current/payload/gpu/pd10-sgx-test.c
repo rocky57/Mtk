@@ -181,6 +181,20 @@ static unsigned stage6_bad_pixels(const uint32_t *pixels, uint32_t scene)
 	return bad;
 }
 
+static void stage6_route_probe(int fd, uint32_t handle)
+{
+	struct drm_pd10_sgx_render3d probe = {
+		.out_handle = handle,
+		.scene = PD10_SGX_RENDER3D_ROUTE_PROBE,
+	};
+	int err = 0;
+
+	if (ioctl(fd, DRM_IOCTL_PD10_SGX_RENDER3D, &probe) != 0)
+		err = errno;
+	printf("STAGE6_ROUTE_PROBE ERRNO=%d EVENT=%08x BIF=%08x/%08x\n",
+	       err, probe.event_status, probe.bif_int_stat, probe.bif_fault);
+}
+
 static int stage6_test(int fd, const char *directory)
 {
 	const uint32_t scenes[] = {PD10_SGX_RENDER3D_CLEAR, PD10_SGX_RENDER3D_RED,
@@ -256,6 +270,8 @@ static int stage6_test(int fd, const char *directory)
 					printf("STAGE6_PIXEL_EVENT_PROBE ERRNO=%d EVENT=%08x BIF=%08x/%08x\n",
 					       event_err, event_probe.event_status,
 					       event_probe.bif_int_stat, event_probe.bif_fault);
+					if (event_err == ETIMEDOUT)
+						stage6_route_probe(fd, bo.handle);
 				}
 			}
 			failed = 1;

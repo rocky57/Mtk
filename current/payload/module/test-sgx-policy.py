@@ -66,6 +66,21 @@ static void test_stage6_layout(void)
     assert(pds[PD10_SGX_PDS_BG / 4 + 16] == PD10_SGX_PDS_INST_DOUTU);
     assert(eot[0] == pd10_sgx_use_limm_lo(1, marker_va));
     assert(eot[10] == PD10_SGX_USE_NOP_END_LO && eot[11] == PD10_SGX_USE_NOP_END_HI);
+
+    pd10_sgx_stage6_route_probe(pds, use);
+    assert(pds[10] == 8 && pds[11] == 2);
+    assert(pds[18] == 0x90000005 && pds[23] == 0x9000000a);
+    assert(pds[19] == 0x07000305 && pds[24] == 0x07040305 && pds[26] == 0x07080305);
+    assert(PD10_SGX_PB_ROUTE_MARKERS + 4 * PD10_SGX_ROUTE_COUNT <= PD10_SGX_PB_BYTES);
+    for (u32 route = 0; route < PD10_SGX_ROUTE_COUNT; route++) {
+        u32 offset = PD10_SGX_USE_ROUTE + route * PD10_SGX_USE_ROUTE_STRIDE;
+        u32 addr = PD10_SGX_PB_VA + PD10_SGX_PB_ROUTE_MARKERS + 4 * route;
+        assert(pds[2 * route] == (0x02000000U | (offset << 4)));
+        assert(pds[2 * route + 1] == 0);
+        assert(use[offset / 4] == pd10_sgx_use_limm_lo(1, addr));
+        assert(use[offset / 4 + 10] == PD10_SGX_USE_NOP_END_LO);
+        assert(use[offset / 4 + 11] == PD10_SGX_USE_NOP_END_HI);
+    }
 }
 
 int main(void) {

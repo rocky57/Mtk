@@ -647,7 +647,8 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 	if (render) {
 		bool clear = render->scene == PD10_SGX_RENDER3D_CLEAR ||
 			     render->scene == PD10_SGX_RENDER3D_EOT_PROBE ||
-			     render->scene == PD10_SGX_RENDER3D_EVENT_PROBE;
+			     render->scene == PD10_SGX_RENDER3D_EVENT_PROBE ||
+			     render->scene == PD10_SGX_RENDER3D_ROUTE_PROBE;
 
 		pd10_sgx_prepare_3d_registers(sgx, clear);
 		if (irq_ok)
@@ -785,7 +786,7 @@ static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
 	int ret = -EINVAL;
 
 	if (args->reserved[0] || args->reserved[1] ||
-	    args->scene > PD10_SGX_RENDER3D_EVENT_PROBE)
+	    args->scene > PD10_SGX_RENDER3D_ROUTE_PROBE)
 		return -EINVAL;
 	if (s->core_id != 0x01160000U || s->core_rev != 0x00010100U ||
 	    !s->submit_pt_cpu || !s->submit_pds_cpu || !s->submit_use_cpu)
@@ -821,11 +822,22 @@ static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
 		pd10_sgx_stage6_eot_probe(s->submit_use_cpu);
 	else if (args->scene == PD10_SGX_RENDER3D_EVENT_PROBE)
 		pd10_sgx_stage6_event_probe(s->submit_pds_cpu, s->submit_use_cpu);
+	else if (args->scene == PD10_SGX_RENDER3D_ROUTE_PROBE)
+		pd10_sgx_stage6_route_probe(s->submit_pds_cpu, s->submit_use_cpu);
 	for (i = 0; i < PD10_SGX_PB_BYTES; i += 4096U)
 		s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_PB_VA + i)] =
 			pd10_sgx_bif_entry(pb_dma + i);
 
 	ret = pd10_sgx_run_hw(s, 0, NULL, args);
+	if (args->scene == PD10_SGX_RENDER3D_ROUTE_PROBE) {
+		u32 *markers = pb + PD10_SGX_PB_ROUTE_MARKERS / 4;
+
+		dma_rmb();
+		dev_info_ratelimited(s->dev,
+			"Stage 6 PDS_ROUTE PTOFF=%08x EOT=%08x DEFAULT=%08x EXPECTED=%08x\n",
+			READ_ONCE(markers[0]), READ_ONCE(markers[1]),
+			READ_ONCE(markers[2]), PD10_SGX_EOT_MARKER);
+	}
 	if (args->scene == PD10_SGX_RENDER3D_EOT_PROBE ||
 	    args->scene == PD10_SGX_RENDER3D_EVENT_PROBE) {
 		u32 marker;

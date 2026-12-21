@@ -24,6 +24,10 @@
 #define PD10_SGX_USE_BG		0x180U
 #define PD10_SGX_USE_OBJECT	0x200U
 #define PD10_SGX_USE_SECONDARY	0x280U
+#define PD10_SGX_USE_ROUTE	0x300U
+#define PD10_SGX_USE_ROUTE_STRIDE 0x40U
+#define PD10_SGX_PB_ROUTE_MARKERS 0x3410U
+#define PD10_SGX_ROUTE_COUNT	3U
 
 static inline u32 pd10_sgx_xy(u32 x, u32 y)
 {
@@ -154,6 +158,38 @@ static inline void pd10_sgx_stage6_event_probe(u32 *pds, u32 *use)
 	pd10_sgx_stage6_eot_probe(use);
 	eot[10] = PD10_SGX_USE_NOP_END_LO;
 	eot[11] = PD10_SGX_USE_NOP_END_HI;
+}
+
+/*
+ * Keep the SGX530 dispatch priority (ptoff, EOT, default). All three paths
+ * launch the known marker program using the same DOUTU operand layout.
+ */
+static inline void pd10_sgx_stage6_route_probe(u32 *pds, u32 *use)
+{
+	static const u32 code[] = {
+		0xcf820870U, 0x8700c100U, 0x90000005U, /* if !(in1 & 8), test EOT */
+		0x07000305U, 0xaf000000U,              /* DS0[0:1], DS1[0] */
+		0xcf820c70U, 0x8700c100U, 0x9000000aU, /* if !(in1 & 2), default */
+		0x07040305U, 0xaf000000U,              /* DS0[2:3], DS1[0] */
+		0x07080305U, 0xaf000000U,              /* DS0[4:5], DS1[0] */
+	};
+	u32 *event = pds + PD10_SGX_PDS_EVENT / 4;
+	u32 i;
+
+	pd10_sgx_stage6_event_probe(pds, use);
+	event[10] = 8; /* DS1[2] */
+	event[11] = 2; /* DS1[3] */
+	memcpy(event + 16, code, sizeof(code));
+	for (i = 0; i < PD10_SGX_ROUTE_COUNT; i++) {
+		u32 offset = PD10_SGX_USE_ROUTE + i * PD10_SGX_USE_ROUTE_STRIDE;
+		u32 va = PD10_SGX_PB_VA + PD10_SGX_PB_ROUTE_MARKERS + 4 * i;
+		u32 *shader = use + offset / 4;
+
+		event[2 * i] = 0x02000000U | (offset << 4);
+		memcpy(shader, use + PD10_SGX_USE_EOT / 4, 12 * sizeof(*shader));
+		shader[0] = pd10_sgx_use_limm_lo(1, va);
+		shader[1] = pd10_sgx_use_limm_hi(va) | 0x00800000U;
+	}
 }
 
 static inline void pd10_sgx_stage6_use(u32 *use, u32 target_va, u32 colour)
