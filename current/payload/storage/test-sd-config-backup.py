@@ -188,7 +188,73 @@ def test_build_tag_and_media_wiring() -> None:
     print('PASS: build-tag and SD config restore/backup wiring verified across init, media-worker, nano-net and ota-github')
 
 
+def test_c_helpers() -> None:
+    import shlex
+    cc = shlex.split(os.environ.get('CC', 'cc'))
+    wifi_src = (P / 'home/wifi-backend.h').read_text()
+    a = wifi_src.index('static void wifi_stage_ram_profile(')
+    b = wifi_src.index('\nstatic int wifi_decode_ssid(', a)
+    wifi_snippet = wifi_src[a:b]
+
+    ota_src = (P / 'nanonet/ota-github.h').read_text()
+    oa = ota_src.index('static int ota_join2(')
+    ob = ota_src.index('\nstatic void ota_refresh_sgx_probe_log(', oa)
+    ota_join = ota_src[oa:ob]
+    ua = ota_src.index('static void ota_update_build_tag(')
+    ub = ota_src.index('\n/* Executes GitHub Hot-OTA', ua)
+    ota_tag = ota_src[ua:ub]
+
+    code = r'''
+#include <assert.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+enum { W_OPEN, W_PSK };
+struct wifi_credentials { char ssid[33], pass[65]; int security, hidden; };
+static void wifi_clear(void *ptr, size_t n){ volatile unsigned char *p=ptr; while(n--)*p++=0; }
+static int wifi_hex_digit(unsigned char c){ if(c>='0'&&c<='9')return c-'0'; if(c>='a'&&c<='f')return c-'a'+10; if(c>='A'&&c<='F')return c-'A'+10; return -1; }
+static int wifi_psk_valid(const char *s){ size_t n=strlen(s); if(n==64){ for(size_t i=0;i<n;i++)if(wifi_hex_digit((unsigned char)s[i])<0)return 0; return 1; } if(n<8||n>63)return 0; for(size_t i=0;i<n;i++)if((unsigned char)s[i]<32||(unsigned char)s[i]>126)return 0; return 1; }
+''' + wifi_snippet + '\n' + ota_join + '\n' + ota_tag + r'''
+int main(int argc, char **argv) {
+ assert(argc == 2);
+ struct wifi_credentials c = {.ssid="MyWiFi", .pass="SecretPass99", .security=W_PSK, .hidden=1};
+ wifi_stage_ram_profile(argv[1], &c);
+ char p[PATH_MAX];
+ snprintf(p, sizeof p, "%s/wpa-ram-profile.conf", argv[1]);
+ struct stat st;
+ assert(lstat(p, &st) == 0 && (st.st_mode & 07777) == 0600);
+ FILE *f = fopen(p, "r"); assert(f);
+ char buf[256] = {0}; size_t nr = fread(buf, 1, sizeof buf - 1, f); fclose(f);
+ assert(nr > 0);
+ assert(strstr(buf, "ssid=4d7957694669") != NULL);
+ assert(strstr(buf, "scan_ssid=1") != NULL);
+ assert(strstr(buf, "psk=\"SecretPass99\"") != NULL);
+
+ ota_update_build_tag(argv[1], "b125-abcdef0");
+ snprintf(p, sizeof p, "%s/build-tag.txt", argv[1]);
+ f = fopen(p, "r"); assert(f);
+ memset(buf, 0, sizeof buf); nr = fread(buf, 1, sizeof buf - 1, f); fclose(f);
+ assert(nr > 0 && strcmp(buf, "b125-abcdef0 (RAM)\n") == 0);
+ return 0;
+}
+'''
+    with tempfile.TemporaryDirectory(prefix='pd10-c-helpers-') as td:
+        t = Path(td)
+        cfile = t / 'helpers.c'
+        exe = t / 'helpers'
+        cfile.write_text(code)
+        subprocess.run([*cc, '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror', str(cfile), '-o', str(exe)], check=True)
+        subprocess.run([str(exe), str(t)], check=True)
+    print('PASS: wifi_stage_ram_profile and ota_update_build_tag C helpers compiled and verified')
+
+
 if __name__ == '__main__':
     test_wifi_sd_import()
     test_usb_storage_sd_backup()
     test_build_tag_and_media_wiring()
+    test_c_helpers()
