@@ -632,6 +632,19 @@ unified_worker() {
    [ ! -r "$LOG/unified-load.txt" ] || $BB tail -n 20 "$LOG/unified-load.txt"
    $BB dmesg | $BB grep -E 'SGX531|c2060000|MM2' | $BB tail -n 30
   } > "$LOG/sgx-probe.tmp" 2>&1 && $BB mv -f "$LOG/sgx-probe.tmp" "$LOG/sgx-probe.txt" || $BB rm -f "$LOG/sgx-probe.tmp"
+  (
+   if [ ! -x /bin/pd10-sgx-test ]; then
+    printf 'STAGE6_RUN=SKIP REASON=test-binary-missing\n'
+   elif out=$($BB mktemp -d "$LOG/sgx-stage6.XXXXXX"); then
+    rc=0
+    $BB timeout -s KILL 5 /bin/pd10-sgx-test --stage6 "$out" || rc=$?
+    printf 'STAGE6_EXIT=%s\n' "$rc"
+    $BB rm -rf "$out"
+   else
+    printf 'STAGE6_RUN=FAIL REASON=mktemp\n'
+   fi
+   $BB dmesg | $BB grep -E 'Stage 6|pd10-sgx' | $BB tail -n 25
+  ) > "$LOG/sgx-stage6.tmp" 2>&1 && $BB mv -f "$LOG/sgx-stage6.tmp" "$LOG/sgx-stage6.txt" || $BB rm -f "$LOG/sgx-stage6.tmp"
  fi
  if [ -d /sys/firmware/devicetree/base/vcodec@c2084000 ]; then
   lab_load pd10-vcodec-probe
