@@ -27,6 +27,13 @@ typedef uint64_t pd10_sgx_u64;
 #define DRM_PD10_SGX_BO_CREATE 0x01
 #define DRM_PD10_SGX_SUBMIT    0x02
 #define DRM_PD10_SGX_BO_READ   0x03
+#define DRM_PD10_SGX_RENDER3D  0x04
+
+#define PD10_SGX_RENDER3D_SIDE  64U
+#define PD10_SGX_RENDER3D_BYTES (PD10_SGX_RENDER3D_SIDE * PD10_SGX_RENDER3D_SIDE * 4U)
+#define PD10_SGX_RENDER3D_CLEAR 0U
+#define PD10_SGX_RENDER3D_RED   1U
+#define PD10_SGX_RENDER3D_GREEN 2U
 
 #define PD10_SGX_SUBMIT_MAX_DWORDS 128U
 #define PD10_SGX_PAT_SOLID         0U
@@ -77,6 +84,17 @@ struct drm_pd10_sgx_bo_read {
 	pd10_sgx_u64 user_ptr; /* in: userspace destination buffer */
 };
 
+/* Experimental fixed-size host-tiled ISP/TSP/PBE render into BGRA8888. */
+struct drm_pd10_sgx_render3d {
+	pd10_sgx_u32 out_handle;   /* in: GEM BO of at least PD10_SGX_RENDER3D_BYTES */
+	pd10_sgx_u32 scene;        /* in: PD10_SGX_RENDER3D_CLEAR/RED/GREEN */
+	pd10_sgx_u32 irq_hits;     /* out: PBE end-of-render interrupts */
+	pd10_sgx_u32 event_status; /* out: last event status (including IRQ snapshot) */
+	pd10_sgx_u32 bif_int_stat; /* out: BIF status */
+	pd10_sgx_u32 bif_fault;    /* out: BIF fault address */
+	pd10_sgx_u32 reserved[2]; /* in: must be 0 */
+};
+
 #define DRM_IOCTL_PD10_SGX_GET_PARAM \
 	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_GET_PARAM, struct drm_pd10_sgx_param)
 #define DRM_IOCTL_PD10_SGX_BO_CREATE \
@@ -85,5 +103,8 @@ struct drm_pd10_sgx_bo_read {
 	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_SUBMIT, struct drm_pd10_sgx_submit)
 #define DRM_IOCTL_PD10_SGX_BO_READ \
 	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_BO_READ, struct drm_pd10_sgx_bo_read)
+
+#define DRM_IOCTL_PD10_SGX_RENDER3D \
+	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_RENDER3D, struct drm_pd10_sgx_render3d)
 
 #endif

@@ -163,7 +163,7 @@ static inline unsigned int pd10_sgx_bif_entry(unsigned long long dma_addr)
 	(PD10_SGX_EVT_SW_EVENT | PD10_SGX_EVT_TA_FINISHED | PD10_SGX_EVT_PBE_END)
 /* Stage-6a/6b SGX530/531 TA/3D/ISP/PBE registers (powervr_sgx sgx530.md/sgx545.py). */
 #define PD10_SGX_TA_KICK          0x0200U     /* CR_TA_KICK (VDM/TA start) */
-#define PD10_SGX_ISP_BGOBJ        0x0300U     /* ISP_BGOBJ enable */
+#define PD10_SGX_ISP_BGOBJ        0x04bcU     /* ISP_BGOBJ enable */
 #define PD10_SGX_ISP_CTL          0x0400U     /* ISP control */
 #define PD10_SGX_ISP_RENDER       0x0404U     /* ISP_RENDER (0=PB render, 3=transfer) */
 #define PD10_SGX_ISP_RGN_BASE     0x0408U     /* ISP_RGN_BASE (region headers VA) */

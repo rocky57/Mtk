@@ -124,9 +124,132 @@ static int render_fb_card(int drm_fd)
 }
 #endif
 
+static int stage6_dump(int dirfd, const char *name, const uint32_t *pixels)
+{
+	unsigned char bytes[PD10_SGX_RENDER3D_BYTES / 2U];
+	int fd, result;
+	FILE *file;
+	size_t i;
+
+	for (i = 0; i < sizeof(bytes) / 2U; i++) {
+		uint32_t p = pixels[i];
+		uint16_t rgb565 = ((p >> 8) & 0xf800U) | ((p >> 5) & 0x07e0U) |
+				 ((p >> 3) & 0x001fU);
+
+		bytes[2U * i] = (unsigned char)rgb565;
+		bytes[2U * i + 1U] = (unsigned char)(rgb565 >> 8);
+	}
+
+	fd = openat(dirfd, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+	if (fd < 0)
+		return -1;
+	file = fdopen(fd, "wb");
+	if (!file) {
+		close(fd);
+		return -1;
+	}
+	result = fwrite(bytes, 1, sizeof(bytes), file) == sizeof(bytes) ? 0 : -1;
+	if (fclose(file))
+		result = -1;
+	return result;
+}
+
+static unsigned stage6_bad_pixels(const uint32_t *pixels, uint32_t scene)
+{
+	const uint32_t bg = 0x0000ffU;
+	const uint32_t fg = scene == PD10_SGX_RENDER3D_RED ? 0xff0000U : 0x00ff00U;
+	const unsigned side = PD10_SGX_RENDER3D_SIDE;
+	unsigned x, y, bad = 0;
+
+	for (y = 0; y < side; y++) {
+		for (x = 0; x < side; x++) {
+			uint32_t pixel = pixels[y * side + x] & 0xffffffU;
+
+			if (scene != PD10_SGX_RENDER3D_CLEAR && x >= 8U && y >= 8U) {
+				if (x + y == 63U) {
+					bad += pixel != fg && pixel != bg;
+					continue;
+				}
+				if (x + y < 63U) {
+					bad += pixel != fg;
+					continue;
+				}
+			}
+			bad += pixel != bg;
+		}
+	}
+	return bad;
+}
+
+static int stage6_test(int fd, const char *directory)
+{
+	const uint32_t scenes[] = {PD10_SGX_RENDER3D_CLEAR, PD10_SGX_RENDER3D_RED,
+				   PD10_SGX_RENDER3D_GREEN, PD10_SGX_RENDER3D_RED,
+				   PD10_SGX_RENDER3D_GREEN};
+	static uint32_t pixels[PD10_SGX_RENDER3D_BYTES / sizeof(uint32_t)];
+	struct drm_pd10_sgx_bo_create bo = {.size = sizeof(pixels)};
+	int dirfd, failed = 0;
+	unsigned i;
+
+	dirfd = open(directory, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (dirfd < 0) {
+		perror(directory);
+		return 1;
+	}
+	if (ioctl(fd, DRM_IOCTL_PD10_SGX_BO_CREATE, &bo) != 0) {
+		perror("Stage 6 BO_CREATE");
+		close(dirfd);
+		return 1;
+	}
+	for (i = 0; i < sizeof(scenes) / sizeof(scenes[0]); i++) {
+		struct drm_pd10_sgx_render3d render = {.out_handle = bo.handle, .scene = scenes[i]};
+		struct drm_pd10_sgx_bo_read readback = {
+			.handle = bo.handle, .size = sizeof(pixels),
+			.user_ptr = (uint64_t)(uintptr_t)pixels,
+		};
+		char name[32];
+		unsigned bad;
+		int err = 0;
+
+		if (ioctl(fd, DRM_IOCTL_PD10_SGX_RENDER3D, &render) != 0)
+			err = errno;
+		printf("STAGE6_SCENE=%u ERRNO=%d PBE_IRQ=%u EVENT=%08x BIF=%08x/%08x\n",
+		       scenes[i], err, render.irq_hits, render.event_status,
+		       render.bif_int_stat, render.bif_fault);
+		if (err) {
+			failed = 1;
+			break;
+		}
+		if (ioctl(fd, DRM_IOCTL_PD10_SGX_BO_READ, &readback) != 0) {
+			perror("Stage 6 BO_READ");
+			failed = 1;
+			break;
+		}
+		if (i == 0)
+			strcpy(name, "clear.rgb565");
+		else
+			snprintf(name, sizeof(name), "triangle-%04u.rgb565", i - 1);
+		if (stage6_dump(dirfd, name, pixels) != 0) {
+			perror(name);
+			failed = 1;
+			break;
+		}
+		bad = stage6_bad_pixels(pixels, scenes[i]);
+		printf("STAGE6_FRAME=%s BAD_PIXELS=%u\n", name, bad);
+		if (bad || render.irq_hits == 0)
+			failed = 1;
+	}
+	if (close_gem(fd, bo.handle) != 0)
+		failed = 1;
+	close(dirfd);
+	printf("STAGE6_RENDER_TEST=%s\n", failed ? "FAIL" : "PASS");
+	return failed;
+}
+
 int main(int argc, char **argv)
 {
 	const char *dev = "/dev/dri/renderD128";
+	const char *stage6_dir = NULL;
 	int want_fb = 0;
 	int ai, fd;
 	char name[32], date[32], desc[64];
@@ -142,7 +265,13 @@ int main(int argc, char **argv)
 	for (ai = 1; ai < argc; ai++) {
 		if (strcmp(argv[ai], "--fb") == 0)
 			want_fb = 1;
-		else if (argv[ai][0])
+		else if (strcmp(argv[ai], "--stage6") == 0) {
+			if (++ai == argc) {
+				fprintf(stderr, "--stage6 requires an existing output directory\n");
+				return 2;
+			}
+			stage6_dir = argv[ai];
+		} else if (argv[ai][0])
 			dev = argv[ai];
 	}
 
@@ -168,6 +297,18 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	name[sizeof name - 1] = 0;
+	if (stage6_dir) {
+		int result;
+
+		if (strcmp(name, "pd10-sgx")) {
+			fprintf(stderr, "Stage 6 requires the pd10-sgx render node\n");
+			close(fd);
+			return 1;
+		}
+		result = stage6_test(fd, stage6_dir);
+		close(fd);
+		return result;
+	}
 
 	memset(&p0, 0, sizeof p0);
 	if (ioctl(fd, DRM_IOCTL_PD10_SGX_GET_PARAM, &p0) != 0) {
