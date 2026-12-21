@@ -1,7 +1,7 @@
 # Modul: gpu
-- Etap: Etap 5a wdrożony lokalnie — pierwszy zapis z shadera USSE (`LIMM` + `ST [r1+0/4], r2` + `IDF`/`WDF`) przez BIF MMU `PT[2]` (`0x00402000`) do koherentnego RAM (`0xdeadbeef`, `0x53475831`)
+- Etap: Etap 5b wdrożony lokalnie — `DRM_IOCTL_PD10_SGX_SUBMIT` + `DRM_IOCTL_PD10_SGX_BO_READ` na `/dev/dri/renderD128` + test renderowania RGB565 w `pd10-sgx-test` (z opcją `--fb` na `/dev/fb0`)
 - Slowa kluczowe logow: mali,gpu,drm,fbdev,egl,mesa,sgx,mmsys2,c2060000,larb3,gdc,bif,irq
-- Ostatni dzialajacy punkt: PD10 (`boot-83404da7/sgx-probe.txt`): **Etap 4f-7 przeszedł 100% czysto** — `BIF_4D=00008000/00000000(1)`, `STAGE4F_USSE=1 IRQ_SW_HITS=1 IRQ_EVT=80004000`, `CLK_4D=00000008`, `PROBE_FAULT=0000e000/00800000(1)`.
-- Ostatnia zmiana: dodano enkodery `LIMM`/`ST` + stałe `IDF`/`WDF` w `pd10-sgx-policy.h`, stronę wyjściową `PT[2]` (`0x00402000`) i zapis `OUT0/OUT1` w shaderze USSE w `pd10-sgx-probe.c` oraz testy 1:1 ze stockowym `libsrv_init.so` w `test-sgx-policy.py`.
-- Oczekiwane na urzadzeniu: `BIF_4D=00008000/00000000(1)`, `IRQ_SW_HITS=1`, `CLK_4D=00000008` oraz `STAGE5A_MEM=1 OUT0=deadbeef OUT1=53475831 OUT_OK=1`.
-- Nastepny krok: po potwierdzeniu zapisu USSE -> RAM przejść do **Etapu 5b** (`DRM_IOCTL_PD10_SGX_SUBMIT` + pierwszy widoczny obraz wyrenderowany przez SGX531 na `/dev/fb0`).
+- Ostatni dzialajacy punkt: PD10 (`boot-1f3ade36/sgx-probe.txt`): **Etap 5a przeszedł 100% czysto** — `STAGE5A_MEM=1 OUT0=deadbeef OUT1=53475831 OUT_OK=1`, `BIF_4D=00008000/00000000(1)`, `IRQ_SW_HITS=1`, `CLK_4D=00000008`.
+- Ostatnia zmiana: dodano `DRM_IOCTL_PD10_SGX_SUBMIT` (zapis 1..128 słów 32-bit z USSE do GEM BO w DRM BIF MMU z pełnym resetem i przywróceniem zegarów/LARB3/GDC/MMSYS2) i `DRM_IOCTL_PD10_SGX_BO_READ` w `pd10-sgx-uapi.h`/`pd10-sgx-probe.c`, rozszerzono `pd10-sgx-test.c` o weryfikację 128 słów RGB565 + `--fb`, i dodano testy UAPI w `test-sgx-policy.py`.
+- Oczekiwane na urzadzeniu: `DRM_RENDER_TEST=PASS ... SUBMIT=PASS(128/128) BIF=00008000/00000000 IRQ=1` w `sgx-probe.txt`, oraz wyświetlenie planszy GPU przez `pd10-sgx-test --fb`.
+- Nastepny krok: po potwierdzeniu `SUBMIT=PASS(128/128)` na PD10 podpiąć podgląd planszy SGX531 z poziomu UI Nano Home i rozpocząć kolejkę TA/3D (Etap 5c).

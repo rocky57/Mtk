@@ -16,6 +16,7 @@
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/slab.h>
+#include <linux/uaccess.h>
 #include <linux/version.h>
 #include "pd10-sgx-policy.h"
 #if IS_ENABLED(CONFIG_DRM)
@@ -70,6 +71,7 @@
 #define PD10_SGX_VA_START    0x00400000ULL
 #define PD10_SGX_VA_SIZE     0x0ec00000ULL /* 0x00400000..0x0effffff inside 28-bit BIF */
 #define PD10_SGX_BO_MAX_SIZE (4U * 1024U * 1024U)
+#define PD10_SGX_NCLKS       7U
 
 #define MMSYS2_MFG_CTL       0x0000 /* 0xc20c0400 */
 #define MMSYS2_MFG_CK_SEL    0x0104 /* 0xc20c0504 */
@@ -110,6 +112,11 @@ struct pd10_sgx_probe {
 	u32 s4f_use_bif_int, s4f_use_bif_fault, s4f_pds_w0, s4f_kick_val;
 	u32 s4f_d00_after, s4f_clkstat_after, s5a_out0, s5a_out1;
 	void __iomem *sgx_base;
+	void __iomem *sgx, *mm2, *ap, *larb3, *gdc;
+	struct clk_bulk_data clks[PD10_SGX_NCLKS];
+	struct mutex hw_lock;
+	u32 dt_clk_sel;
+	bool dt_mmsys2_en;
 	int irq, s3_irq_ret, drm_minor;
 	atomic_t irq_spurious, irq_sw_hits;
 	enum pd10_sgx_mmio_gate gate;
@@ -133,8 +140,12 @@ struct pd10_sgx_probe {
 	dma_addr_t mmu_pt_dma[64];
 	u16 mmu_pt_refs[64];
 	u32 mmu_alloc_pages;
+	u32 *submit_pt_cpu, *submit_pds_cpu, *submit_use_cpu;
+	dma_addr_t submit_pt_dma, submit_pds_dma, submit_use_dma;
 #endif
 };
+
+static irqreturn_t pd10_sgx_probe_isr(int irq, void *data);
 
 #if IS_ENABLED(CONFIG_DRM)
 struct pd10_sgx_bo {
@@ -350,9 +361,295 @@ static int pd10_sgx_ioctl_bo_create(struct drm_device *drm, void *data,
 	return 0;
 }
 
+static int pd10_sgx_submit_hw(struct pd10_sgx_probe *s, u32 target_va,
+			      struct drm_pd10_sgx_submit *args)
+{
+	void __iomem *sgx = s->sgx;
+	void __iomem *mm2 = s->mm2;
+	void __iomem *larb3 = s->larb3;
+	void __iomem *gdc = s->gdc;
+	u32 mm2_400_old = 0, mm2_504_old = 0, mm2_400_cur, mm2_504_cur, mm2_518;
+	u32 l3_70_old, l3_74_old, l3_mmu, gdc_50_old, gdc_5c_old;
+	bool mm2_400_en = false, mm2_504_en = false, irq_ok = false;
+	u32 *pds = s->submit_pds_cpu;
+	u32 *use = s->submit_use_cpu;
+	u32 use15_want = pd10_sgx_use_code_base(PD10_SGX_SUBMIT_USE_VA,
+						PD10_SGX_USE_DM_EVENT);
+	u32 idx = 0, i;
+	int poll, ret;
+
+	if (!sgx || !mm2 || !larb3 || !gdc || !s->submit_pds_cpu || !s->submit_use_cpu ||
+	    !s->mmu_pd_cpu || !s->stage4f_ran)
+		return -ENODEV;
+
+	/* Prepare PDS DOUTU+HALT + USSE memory-fill shader before touching HW. */
+	memset(pds, 0, 4096U);
+	memset(use, 0, 4096U);
+	pds[0] = PD10_SGX_PDS_DOUTU0_EVT;
+	pds[1] = PD10_SGX_PDS_DOUTU1_EVT;
+	pds[2] = PD10_SGX_PDS_DOUTU2_EVT;
+	pds[3] = 0U;
+	pds[4] = PD10_SGX_PDS_INST_DOUTU;
+	pds[5] = PD10_SGX_PDS_INST_HALT;
+
+	use[idx++] = pd10_sgx_use_limm_lo(1U, target_va);
+	use[idx++] = pd10_sgx_use_limm_hi(target_va);
+	use[idx++] = pd10_sgx_use_limm_lo(2U, args->color0);
+	use[idx++] = pd10_sgx_use_limm_hi(args->color0);
+	use[idx++] = pd10_sgx_use_limm_lo(3U, args->color1);
+	use[idx++] = pd10_sgx_use_limm_hi(args->color1);
+	for (i = 0; i < args->dword_count; i++) {
+		u32 reg = 2U;
+
+		if (args->pattern == PD10_SGX_PAT_CHECKER)
+			reg = (i & 1U) ? 3U : 2U;
+		else if (args->pattern == PD10_SGX_PAT_STRIPES)
+			reg = ((i >> 2) & 1U) ? 3U : 2U;
+		use[idx++] = pd10_sgx_use_st_lo(1U, i, reg);
+		use[idx++] = PD10_SGX_USE_ST_HI;
+	}
+	use[idx++] = PD10_SGX_USE_IDF_LO;
+	use[idx++] = PD10_SGX_USE_IDF_HI;
+	use[idx++] = PD10_SGX_USE_WDF_LO;
+	use[idx++] = PD10_SGX_USE_WDF_HI;
+	use[idx++] = PD10_SGX_USE_LIMM_SW_LO;
+	use[idx++] = PD10_SGX_USE_LIMM_SW_HI;
+	use[idx++] = PD10_SGX_USE_STR_EVT_LO;
+	use[idx++] = PD10_SGX_USE_STR_EVT_HI;
+	for (i = 0; i < 4U; i++) {
+		use[idx++] = PD10_SGX_USE_NOP_END_LO;
+		use[idx++] = PD10_SGX_USE_NOP_END_HI;
+	}
+	wmb();
+
+	ret = clk_bulk_prepare_enable(PD10_SGX_NCLKS, s->clks);
+	if (ret)
+		return ret;
+
+	if (s->ap) {
+		u16 v = readw(s->ap);
+
+		if ((v & APMIXED_MFG_CK_EN) != APMIXED_MFG_CK_EN)
+			writew(v | APMIXED_MFG_CK_EN, s->ap);
+	}
+	mm2_400_old = readl(mm2 + MMSYS2_MFG_CTL);
+	if (s->dt_mmsys2_en && !(mm2_400_old & BIT(2))) {
+		writel(mm2_400_old | BIT(2), mm2 + MMSYS2_MFG_CTL);
+		mm2_400_en = true;
+	}
+	mm2_400_cur = readl(mm2 + MMSYS2_MFG_CTL);
+	mm2_504_old = readl(mm2 + MMSYS2_MFG_CK_SEL);
+	if ((mm2_504_old & 0x7U) == 0U && pd10_sgx_clk_sel_valid(s->dt_clk_sel)) {
+		writel((mm2_504_old & ~0x7U) | s->dt_clk_sel, mm2 + MMSYS2_MFG_CK_SEL);
+		mm2_504_en = true;
+		udelay(20);
+	}
+	mm2_504_cur = readl(mm2 + MMSYS2_MFG_CK_SEL);
+	mm2_518 = readl(mm2 + MMSYS2_MFG_IDLE);
+	l3_mmu = readl(larb3 + LARB3_MMU_EN);
+	if (!pd10_sgx_stage2b_ready(pd10_sgx_mmio_gate(1, mm2_400_cur, mm2_504_cur),
+				    s->valid_id, 1, 1, l3_mmu, mm2_518)) {
+		ret = -EAGAIN;
+		goto out_mm2;
+	}
+
+	l3_70_old = readl(larb3 + LARB3_OSTD_EN);
+	l3_74_old = readl(larb3 + LARB3_BWL_EN);
+	gdc_50_old = readl(gdc + GDC_50);
+	gdc_5c_old = readl(gdc + GDC_5C);
+	writel(PD10_SGX_LARB3_OSTD_EN, larb3 + LARB3_OSTD_EN);
+	writel(PD10_SGX_LARB3_BWL_EN, larb3 + LARB3_BWL_EN);
+	writel(0xffffffffU, gdc + GDC_08);
+	writel(PD10_SGX_GDC_MODE_E2, gdc + GDC_50);
+	writel(0U, gdc + GDC_0C);
+	writel(1U, gdc + GDC_0C);
+	writel(1U, gdc + GDC_04);
+	writel(0U, gdc + GDC_04);
+	writel(0x00000400U, gdc + GDC_5C);
+
+	writel(PD10_SGX_SOFT_RESET_ALL, sgx + SGX531_SOFT_RESET);
+	udelay(50);
+	writel(0U, sgx + SGX531_BIF_CTRL);
+	writel(0U, sgx + SGX531_BIF_DIR_BASE0);
+	writel(PD10_SGX_MNE_SYSCACHE_BYP, sgx + SGX531_BIF_BANK0);
+	writel((u32)s->mmu_pd_dma, sgx + SGX531_BIF_DIR_BASE0);
+	udelay(20);
+	writel(PD10_SGX_SOFT_RESET_BIF_UP, sgx + SGX531_SOFT_RESET);
+	udelay(20);
+	writel(PD10_SGX_BIF_CTRL_INVALDC, sgx + SGX531_BIF_CTRL);
+	writel(0U, sgx + SGX531_BIF_CTRL);
+	udelay(20);
+	for (poll = 0; poll < 100; poll++) {
+		if ((readl(sgx + SGX531_BIF_MEM_REQ) & PD10_SGX_BIF_MEM_REQ_MASK) == 0U)
+			break;
+		udelay(10);
+	}
+	writel(0U, sgx + SGX531_SOFT_RESET);
+	udelay(20);
+
+	writel(readl(sgx + SGX531_EVENT_STATUS), sgx + SGX531_EVT_CLEAR);
+	writel(readl(sgx + SGX531_EVENT_STATUS2), sgx + SGX531_EVT_CLEAR2);
+
+	atomic_set(&s->irq_sw_hits, 0);
+	s->sgx_base = sgx;
+	if (s->irq > 0 && request_irq(s->irq, pd10_sgx_probe_isr, 0, "pd10-sgx-submit", s) == 0)
+		irq_ok = true;
+
+	writel(PD10_SGX_CLKGATECTL_RUN, sgx + SGX531_CLKGATECTL);
+	writel(PD10_SGX_CLKGATECTL2_RUN, sgx + SGX531_CLKGATECTL2);
+	udelay(20);
+	writel(PD10_SGX_MNE_SYSCACHE_BYP, sgx + SGX531_BIF_BANK0);
+	writel(0U, sgx + SGX531_EVENT_KICK2);
+	writel(0U, sgx + SGX531_EVT_ENABLE2);
+	writel(0U, sgx + SGX531_EVT_TIMER);
+	writel(0U, sgx + SGX531_DMS_G2);
+	writel(0U, sgx + SGX531_DMS_G3);
+	writel(PD10_SGX_DMS_G1, sgx + SGX531_DMS_G1);
+	writel(PD10_SGX_MNE_CTRL, sgx + SGX531_MNE_CTRL);
+	writel(0U, sgx + SGX531_DMS_G4);
+	writel(0x00000040U, sgx + SGX531_PDS_KICK_SZ);
+	writel(0x0000ffffU, sgx + SGX531_EDM_MASK);
+	writel(0x0007c000U, sgx + SGX531_USE_G0);
+	for (i = 0; i < 15U; i++)
+		writel(0U, sgx + SGX531_USE_CODE_BASE0 + (i * 4U));
+	writel(use15_want, sgx + SGX531_USE_CODE_BASE15);
+	writel(PD10_SGX_SUBMIT_PDS_VA, sgx + SGX531_PDS_EXEC_BASE);
+	writel(PD10_SGX_PDS_INV_CSC, sgx + SGX531_PDS_INV);
+	writel(PD10_SGX_SUBMIT_KICKER_VA, sgx + SGX531_EVENT_KICKER);
+	writel(0U, sgx + SGX531_EDM_ADDR);
+	writel(1U, sgx + SGX531_EDM_DSIZE);
+	writel(PD10_SGX_EDM_CTRL, sgx + SGX531_EDM_CTRL);
+	writel(PD10_SGX_DMS_CTRL, sgx + SGX531_DMS_CTRL);
+	writel(PD10_SGX_CLKGATECTL_AUTO, sgx + SGX531_CLKGATECTL);
+	writel(PD10_SGX_CLKGATECTL2_AUTO, sgx + SGX531_CLKGATECTL2);
+	udelay(20);
+
+	writel(0xffffffffU, sgx + SGX531_EVT_CLEAR);
+	writel(0U, sgx + SGX531_EVT_CLEAR2);
+	smp_wmb();
+	WRITE_ONCE(s->irq_expect, true);
+	writel(PD10_SGX_EVT_SW_EVENT, sgx + SGX531_EVT_ENABLE);
+	writel(1U, sgx + SGX531_EVENT_KICK);
+	for (poll = 0; poll < 2000; poll++) {
+		if (atomic_read(&s->irq_sw_hits) > 0)
+			break;
+		udelay(10);
+	}
+	udelay(20);
+	args->irq_hits = (u32)atomic_read(&s->irq_sw_hits);
+	args->bif_int_stat = readl(sgx + SGX531_BIF_INT_STAT);
+	args->bif_fault = readl(sgx + SGX531_BIF_FAULT);
+	rmb();
+
+	writel(0U, sgx + SGX531_EVT_ENABLE);
+	writel(0xffffffffU, sgx + SGX531_EVT_CLEAR);
+	(void)readl(sgx + SGX531_EVT_ENABLE);
+	WRITE_ONCE(s->irq_expect, false);
+	if (irq_ok)
+		free_irq(s->irq, s);
+	s->sgx_base = NULL;
+
+	writel(0U, sgx + SGX531_DMS_CTRL);
+	writel(0U, sgx + SGX531_EDM_ADDR);
+	writel(0U, sgx + SGX531_EDM_DSIZE);
+	writel(0U, sgx + SGX531_EDM_CTRL);
+	writel(0U, sgx + SGX531_EVENT_KICKER);
+	writel(0U, sgx + SGX531_PDS_EXEC_BASE);
+	writel(0U, sgx + SGX531_USE_CODE_BASE15);
+	writel(0U, sgx + SGX531_CLKGATECTL);
+	writel(0U, sgx + SGX531_CLKGATECTL2);
+	writel(PD10_SGX_SOFT_RESET_ALL, sgx + SGX531_SOFT_RESET);
+	udelay(30);
+	writel(0U, sgx + SGX531_BIF_DIR_BASE0);
+	writel(0U, sgx + SGX531_SOFT_RESET);
+	udelay(20);
+
+	writel(0x000000ffU, gdc + GDC_08);
+	writel(1U, gdc + GDC_04);
+	writel(0U, gdc + GDC_04);
+	writel(gdc_50_old, gdc + GDC_50);
+	writel(gdc_5c_old, gdc + GDC_5C);
+	writel(l3_70_old, larb3 + LARB3_OSTD_EN);
+	writel(l3_74_old, larb3 + LARB3_BWL_EN);
+	ret = (args->irq_hits > 0U && pd10_sgx_bif_fault_clean(args->bif_int_stat)) ? 0 : -EIO;
+
+out_mm2:
+	if (mm2_504_en)
+		writel(mm2_504_old, mm2 + MMSYS2_MFG_CK_SEL);
+	if (mm2_400_en)
+		writel(mm2_400_old, mm2 + MMSYS2_MFG_CTL);
+	clk_bulk_disable_unprepare(PD10_SGX_NCLKS, s->clks);
+	return ret;
+}
+
+static int pd10_sgx_ioctl_submit(struct drm_device *drm, void *data,
+				 struct drm_file *file)
+{
+	struct pd10_sgx_probe *s = drm->dev_private;
+	struct drm_pd10_sgx_submit *args = data;
+	struct drm_gem_object *obj;
+	struct pd10_sgx_bo *bo;
+	u32 target_va;
+	int ret;
+
+	if (args->reserved != 0U || args->dword_count == 0U ||
+	    args->dword_count > PD10_SGX_SUBMIT_MAX_DWORDS ||
+	    (args->out_offset & 3U) != 0U || args->pattern > PD10_SGX_PAT_STRIPES)
+		return -EINVAL;
+
+	obj = drm_gem_object_lookup(file, args->out_handle);
+	if (!obj)
+		return -ENOENT;
+	bo = container_of(obj, struct pd10_sgx_bo, base);
+	if (!bo->mapped || args->out_offset >= bo->size ||
+	    (size_t)args->dword_count * 4U > bo->size - args->out_offset) {
+		drm_gem_object_put(obj);
+		return -EINVAL;
+	}
+	target_va = (u32)bo->node.start + args->out_offset;
+
+	if (mutex_lock_interruptible(&s->hw_lock)) {
+		drm_gem_object_put(obj);
+		return -ERESTARTSYS;
+	}
+	ret = pd10_sgx_submit_hw(s, target_va, args);
+	mutex_unlock(&s->hw_lock);
+	drm_gem_object_put(obj);
+	return ret;
+}
+
+static int pd10_sgx_ioctl_bo_read(struct drm_device *drm, void *data,
+				  struct drm_file *file)
+{
+	struct drm_pd10_sgx_bo_read *args = data;
+	struct drm_gem_object *obj;
+	struct pd10_sgx_bo *bo;
+	int ret = 0;
+
+	if (args->reserved != 0U || args->size == 0U)
+		return -EINVAL;
+	obj = drm_gem_object_lookup(file, args->handle);
+	if (!obj)
+		return -ENOENT;
+	bo = container_of(obj, struct pd10_sgx_bo, base);
+	if (!bo->cpu_addr || args->offset >= bo->size ||
+	    args->size > bo->size - args->offset) {
+		drm_gem_object_put(obj);
+		return -EINVAL;
+	}
+	rmb();
+	if (copy_to_user(u64_to_user_ptr(args->user_ptr),
+			 (const u8 *)bo->cpu_addr + args->offset, args->size))
+		ret = -EFAULT;
+	drm_gem_object_put(obj);
+	return ret;
+}
+
 static const struct drm_ioctl_desc pd10_sgx_ioctls[] = {
 	DRM_IOCTL_DEF_DRV(PD10_SGX_GET_PARAM, pd10_sgx_ioctl_get_param, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_CREATE, pd10_sgx_ioctl_bo_create, DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(PD10_SGX_SUBMIT, pd10_sgx_ioctl_submit, DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_READ, pd10_sgx_ioctl_bo_read, DRM_RENDER_ALLOW),
 };
 
 DEFINE_DRM_GEM_FOPS(pd10_sgx_drm_fops);
@@ -393,6 +690,18 @@ static void pd10_sgx_drm_teardown(struct pd10_sgx_probe *s)
 			s->mmu_pt_dma[i] = 0;
 		}
 	}
+	if (s->submit_use_cpu) {
+		dma_free_coherent(s->dev, 4096U, s->submit_use_cpu, s->submit_use_dma);
+		s->submit_use_cpu = NULL;
+	}
+	if (s->submit_pds_cpu) {
+		dma_free_coherent(s->dev, 4096U, s->submit_pds_cpu, s->submit_pds_dma);
+		s->submit_pds_cpu = NULL;
+	}
+	if (s->submit_pt_cpu) {
+		dma_free_coherent(s->dev, 4096U, s->submit_pt_cpu, s->submit_pt_dma);
+		s->submit_pt_cpu = NULL;
+	}
 	if (s->mmu_pd_cpu) {
 		dma_free_coherent(s->dev, 4096U, s->mmu_pd_cpu, s->mmu_pd_dma);
 		s->mmu_pd_cpu = NULL;
@@ -413,6 +722,26 @@ static int pd10_sgx_drm_setup(struct pd10_sgx_probe *s, struct device *dev)
 		return -ENOMEM;
 	}
 	memset(s->mmu_pd_cpu, 0, 4096U);
+	s->submit_pt_cpu = dma_alloc_coherent(dev, 4096U, &s->submit_pt_dma, GFP_KERNEL);
+	s->submit_pds_cpu = dma_alloc_coherent(dev, 4096U, &s->submit_pds_dma, GFP_KERNEL);
+	s->submit_use_cpu = dma_alloc_coherent(dev, 4096U, &s->submit_use_dma, GFP_KERNEL);
+	if (!s->submit_pt_cpu || !s->submit_pds_cpu || !s->submit_use_cpu ||
+	    !pd10_sgx_bif_dir_aligned((unsigned long long)s->submit_pt_dma) ||
+	    !pd10_sgx_bif_dir_aligned((unsigned long long)s->submit_pds_dma) ||
+	    !pd10_sgx_bif_dir_aligned((unsigned long long)s->submit_use_dma)) {
+		pd10_sgx_drm_teardown(s);
+		return -ENOMEM;
+	}
+	memset(s->submit_pt_cpu, 0, 4096U);
+	memset(s->submit_pds_cpu, 0, 4096U);
+	memset(s->submit_use_cpu, 0, 4096U);
+	s->mmu_pd_cpu[pd10_sgx_bif_pd_index(PD10_SGX_SUBMIT_PDS_VA)] =
+		pd10_sgx_bif_entry((unsigned long long)s->submit_pt_dma);
+	s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_SUBMIT_PDS_VA)] =
+		pd10_sgx_bif_entry((unsigned long long)s->submit_pds_dma);
+	s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_SUBMIT_USE_VA)] =
+		pd10_sgx_bif_entry((unsigned long long)s->submit_use_dma);
+	wmb();
 	drm_mm_init(&s->mm, PD10_SGX_VA_START, PD10_SGX_VA_SIZE);
 	s->mm_ready = true;
 
@@ -539,20 +868,16 @@ static const struct attribute_group pd10_sgx_group = {
 
 static int pd10_sgx_probe_fn(struct platform_device *pdev)
 {
+	static const char * const clk_names[PD10_SGX_NCLKS] = {
+		"larb3-full", "larb3-half", "g3d", "mfg",
+		"mfg-half", "gdc-share", "gdc-half",
+	};
 	struct device *dev = &pdev->dev;
 	struct pd10_sgx_probe *s;
 	struct resource *mm2_res, *ap_res, *larb3_res, *gdc_res;
 	void __iomem *sgx, *mm2 = NULL, *ap = NULL, *larb3 = NULL, *gdc = NULL;
 	u32 clk_sel = 0;
-	struct clk_bulk_data clks[] = {
-		{ .id = "larb3-full" },
-		{ .id = "larb3-half" },
-		{ .id = "g3d" },
-		{ .id = "mfg" },
-		{ .id = "mfg-half" },
-		{ .id = "gdc-share" },
-		{ .id = "gdc-half" },
-	};
+	unsigned int ci;
 	int ret;
 
 	if (!of_machine_is_compatible("yecon,pd10"))
@@ -561,10 +886,14 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 	s = devm_kzalloc(dev, sizeof(*s), GFP_KERNEL);
 	if (!s)
 		return -ENOMEM;
+	mutex_init(&s->hw_lock);
+	for (ci = 0; ci < PD10_SGX_NCLKS; ci++)
+		s->clks[ci].id = clk_names[ci];
 
 	sgx = devm_platform_ioremap_resource_byname(pdev, "sgx");
 	if (IS_ERR(sgx))
 		return PTR_ERR(sgx);
+	s->sgx = sgx;
 
 	mm2_res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "mmsys2");
 	if (mm2_res) {
@@ -572,6 +901,7 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 		mm2 = devm_ioremap(dev, mm2_res->start, resource_size(mm2_res));
 		if (!mm2)
 			return -ENOMEM;
+		s->mm2 = mm2;
 		s->mmsys2_present = true;
 	}
 
@@ -580,6 +910,7 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 		ap = devm_ioremap(dev, ap_res->start, resource_size(ap_res));
 		if (!ap)
 			return -ENOMEM;
+		s->ap = ap;
 		s->apmixed_present = true;
 	}
 
@@ -589,6 +920,7 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 		larb3 = devm_ioremap(dev, larb3_res->start, resource_size(larb3_res));
 		if (!larb3)
 			return -ENOMEM;
+		s->larb3 = larb3;
 		s->larb3_present = true;
 	}
 
@@ -597,6 +929,7 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 		gdc = devm_ioremap(dev, gdc_res->start, resource_size(gdc_res));
 		if (!gdc)
 			return -ENOMEM;
+		s->gdc = gdc;
 		s->gdc_present = true;
 	}
 
@@ -604,11 +937,11 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 	if (s->irq < 0 && s->irq != -ENXIO)
 		dev_warn(dev, "SGX531 IRQ lookup failed: %d\n", s->irq);
 
-	ret = devm_clk_bulk_get(dev, ARRAY_SIZE(clks), clks);
+	ret = devm_clk_bulk_get(dev, PD10_SGX_NCLKS, s->clks);
 	if (ret)
 		return ret;
 
-	ret = clk_bulk_prepare_enable(ARRAY_SIZE(clks), clks);
+	ret = clk_bulk_prepare_enable(PD10_SGX_NCLKS, s->clks);
 	if (ret)
 		return ret;
 
@@ -622,8 +955,9 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 	}
 
 	if (mm2) {
+		s->dt_mmsys2_en = of_property_read_bool(dev->of_node, "yecon,sgx-mmsys2-enable");
 		s->mmsys2_400_before = readl(mm2 + MMSYS2_MFG_CTL);
-		if (of_property_read_bool(dev->of_node, "yecon,sgx-mmsys2-enable") &&
+		if (s->dt_mmsys2_en &&
 		    !(s->mmsys2_400_before & BIT(2))) {
 			writel(s->mmsys2_400_before | BIT(2), mm2 + MMSYS2_MFG_CTL);
 			s->mmsys2_enabled = true;
@@ -631,12 +965,14 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 		s->mmsys2_400_after = readl(mm2 + MMSYS2_MFG_CTL);
 		s->mmsys2_400_restored = s->mmsys2_400_after;
 		s->mmsys2_504_before = readl(mm2 + MMSYS2_MFG_CK_SEL);
-		if ((s->mmsys2_504_before & 0x7U) == 0U &&
-		    !of_property_read_u32(dev->of_node, "yecon,sgx-core-clk-sel", &clk_sel) &&
+		if (!of_property_read_u32(dev->of_node, "yecon,sgx-core-clk-sel", &clk_sel) &&
 		    pd10_sgx_clk_sel_valid(clk_sel)) {
-			writel((s->mmsys2_504_before & ~0x7U) | clk_sel, mm2 + MMSYS2_MFG_CK_SEL);
-			s->mmsys2_504_enabled = true;
-			udelay(20);
+			s->dt_clk_sel = clk_sel;
+			if ((s->mmsys2_504_before & 0x7U) == 0U) {
+				writel((s->mmsys2_504_before & ~0x7U) | clk_sel, mm2 + MMSYS2_MFG_CK_SEL);
+				s->mmsys2_504_enabled = true;
+				udelay(20);
+			}
 		}
 		s->mmsys2_504_after = readl(mm2 + MMSYS2_MFG_CK_SEL);
 		s->mmsys2_504_restored = s->mmsys2_504_after;
@@ -1078,7 +1414,7 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 		s->mmsys2_400_restored = readl(mm2 + MMSYS2_MFG_CTL);
 	}
 
-	clk_bulk_disable_unprepare(ARRAY_SIZE(clks), clks);
+	clk_bulk_disable_unprepare(PD10_SGX_NCLKS, s->clks);
 
 	s->drm_minor = -1;
 #if IS_ENABLED(CONFIG_DRM)

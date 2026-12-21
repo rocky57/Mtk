@@ -12,6 +12,7 @@ with tempfile.TemporaryDirectory() as d:
     src.write_text(r"""
 #include <assert.h>
 #include "pd10-sgx-policy.h"
+#include "pd10-sgx-uapi.h"
 
 int main(void) {
     /* Missing MMSYS2 mapping must skip MMIO. */
@@ -120,6 +121,13 @@ int main(void) {
     assert(pd10_sgx_use_st_lo(1U, 0U, 2U) == 0x80004002U);
     assert(pd10_sgx_use_st_lo(2U, 4U, 1U) == 0x80008201U);
     assert(pd10_sgx_use_st_lo(1U, 1U, 2U) == 0x80004082U);
+    assert(PD10_SGX_SUBMIT_PDS_VA == 0x00100000U);
+    assert(PD10_SGX_SUBMIT_USE_VA == 0x00101000U);
+    assert(pd10_sgx_bif_pd_index(PD10_SGX_SUBMIT_PDS_VA) == 0U);
+    assert(pd10_sgx_use_code_base(PD10_SGX_SUBMIT_USE_VA, PD10_SGX_USE_DM_EVENT) == 0x03001010U);
+    assert(sizeof(struct drm_pd10_sgx_submit) == 40U);
+    assert(sizeof(struct drm_pd10_sgx_bo_read) == 24U);
+    assert(PD10_SGX_SUBMIT_MAX_DWORDS == 128U);
     assert(PD10_SGX_PDS_INV_CSC == 0x00000100U);
     assert(PD10_SGX_DMS_G1 == 0x00208200U);
     assert(PD10_SGX_MNE_CTRL == 0x00000100U);

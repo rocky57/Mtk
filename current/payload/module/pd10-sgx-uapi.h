@@ -25,6 +25,13 @@ typedef uint64_t pd10_sgx_u64;
 
 #define DRM_PD10_SGX_GET_PARAM 0x00
 #define DRM_PD10_SGX_BO_CREATE 0x01
+#define DRM_PD10_SGX_SUBMIT    0x02
+#define DRM_PD10_SGX_BO_READ   0x03
+
+#define PD10_SGX_SUBMIT_MAX_DWORDS 128U
+#define PD10_SGX_PAT_SOLID         0U
+#define PD10_SGX_PAT_CHECKER       1U
+#define PD10_SGX_PAT_STRIPES       2U
 
 struct drm_pd10_sgx_param {
 	pd10_sgx_u32 core_id;
@@ -48,9 +55,34 @@ struct drm_pd10_sgx_bo_create {
 	pd10_sgx_u32 actual_size; /* out: page-aligned allocated size */
 };
 
+struct drm_pd10_sgx_submit {
+	pd10_sgx_u32 out_handle;   /* in: DRM GEM BO handle */
+	pd10_sgx_u32 out_offset;   /* in: 4-byte aligned byte offset in BO */
+	pd10_sgx_u32 dword_count;  /* in: 1..128 32-bit words (up to 512 B) */
+	pd10_sgx_u32 pattern;      /* in: PD10_SGX_PAT_* */
+	pd10_sgx_u32 color0;       /* in: primary 32-bit word (2x RGB565 pixels) */
+	pd10_sgx_u32 color1;       /* in: secondary 32-bit word */
+	pd10_sgx_u32 irq_hits;     /* out: hardware SW_EVENT IRQ count */
+	pd10_sgx_u32 bif_int_stat; /* out: EUR_CR_BIF_INT_STAT after kick */
+	pd10_sgx_u32 bif_fault;    /* out: EUR_CR_BIF_FAULT after kick */
+	pd10_sgx_u32 reserved;     /* in: must be 0 */
+};
+
+struct drm_pd10_sgx_bo_read {
+	pd10_sgx_u32 handle;   /* in: DRM GEM BO handle */
+	pd10_sgx_u32 offset;   /* in: byte offset in BO */
+	pd10_sgx_u32 size;     /* in: bytes to copy */
+	pd10_sgx_u32 reserved; /* in: must be 0 */
+	pd10_sgx_u64 user_ptr; /* in: userspace destination buffer */
+};
+
 #define DRM_IOCTL_PD10_SGX_GET_PARAM \
 	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_GET_PARAM, struct drm_pd10_sgx_param)
 #define DRM_IOCTL_PD10_SGX_BO_CREATE \
 	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_BO_CREATE, struct drm_pd10_sgx_bo_create)
+#define DRM_IOCTL_PD10_SGX_SUBMIT \
+	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_SUBMIT, struct drm_pd10_sgx_submit)
+#define DRM_IOCTL_PD10_SGX_BO_READ \
+	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_BO_READ, struct drm_pd10_sgx_bo_read)
 
 #endif
