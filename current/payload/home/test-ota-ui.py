@@ -10,6 +10,7 @@ import tempfile
 P = Path(__file__).resolve().parent
 
 STANDALONE_STUBS = r'''
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -58,6 +59,7 @@ LINUX_PREFIX = r'''
 
 COMMON_TESTS = r'''
 #include <assert.h>
+#include <ctype.h>
 
 static void write_file(const char *name, const char *body) {
  char p[PATH_MAX]; assert(music_path(p, sizeof p, name));
@@ -84,6 +86,8 @@ int main(int argc, char **argv) {
  /* 1. Tap CHECK button -> writes 0600 mailbox request, rejects overlapping tap. */
  ota_ui_touch(200, 340);
  assert(ota_ui_pending);
+ for (size_t i = 0; ota_ui_id[i]; i++)
+  assert(isalnum((unsigned char)ota_ui_id[i]) || ota_ui_id[i] == '_');
  char req[128] = "";
  struct stat st;
  assert(music_read("ota-action", req, sizeof req, &st));
