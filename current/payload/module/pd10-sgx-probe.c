@@ -912,13 +912,11 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 										writel(1U, sgx + SGX531_EVENT_KICK);
 										udelay(50);
 										for (poll = 0; poll < 200; poll++) {
-											if (atomic_read(&s->irq_sw_hits) > 0)
-												break;
 											s->s4d_idle = readl(mm2 + MMSYS2_MFG_IDLE);
-											if (s->s4d_idle & 1U) {
+											if (s->s4d_idle & 1U)
 												s->s4d_idle_ok = true;
+											if (atomic_read(&s->irq_sw_hits) > 0 && s->s4d_idle_ok)
 												break;
-											}
 											udelay(10);
 										}
 										s->s4d_pds_pc_after = readl(sgx + SGX531_PDS_PC_BASE);

@@ -102,7 +102,7 @@ int main(void) {
     assert(PD10_SGX_USE_STR_EVT_HI == 0xfe290000U);
     assert(PD10_SGX_EVT_CLEAR_SW == 0x80004000U);
     assert(PD10_SGX_USE_NOP_END_LO == 0x00000000U);
-    assert(PD10_SGX_USE_NOP_END_HI == 0xf9200000U);
+    assert(PD10_SGX_USE_NOP_END_HI == 0xf8040140U);
     assert(PD10_SGX_PDS_INV_CSC == 0x00000100U);
     assert(PD10_SGX_DMS_G1 == 0x00208200U);
     assert(PD10_SGX_MNE_CTRL == 0x00000100U);
