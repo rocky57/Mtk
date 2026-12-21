@@ -133,6 +133,15 @@ int main(void) {
     assert(PD10_SGX_MNE_CTRL == 0x00000100U);
     assert(PD10_SGX_EDM_CTRL == 0x00013c01U);
     assert(PD10_SGX_DMS_CTRL == 0x2204f00fU);
+    assert(PD10_SGX_EVT_TA_TERMINATE == 0x00001000U);
+    assert(PD10_SGX_EVT_TA_FINISHED == 0x00002000U);
+    assert(PD10_SGX_EVT_PBE_END == 0x00040000U);
+    assert(PD10_SGX_EVT_ISP_TILE == 0x00800000U);
+    assert(PD10_SGX_EVT2_TRIG_3D == 0x00000008U);
+    assert(PD10_SGX_EVT2_TRIG_TA == 0x00000010U);
+    assert(PD10_SGX_BIF_TA_REQ_BASE == 0x0c90U);
+    assert(PD10_SGX_BIF_3D_REQ_BASE == 0x0cacU);
+    assert(PD10_SGX_BIF_ZLS_REQ_BASE == 0x0cb0U);
     assert(pd10_sgx_use_code_base(PD10_SGX_USE_TEST_VA, PD10_SGX_USE_DM_EVENT) == 0x03004010U);
     assert(pd10_sgx_use_code_base(0U, PD10_SGX_USE_DM_EVENT) == 0U);
     assert(pd10_sgx_use_code_base(0x00401004U, PD10_SGX_USE_DM_EVENT) == 0U);

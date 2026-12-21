@@ -149,6 +149,17 @@ static inline unsigned int pd10_sgx_bif_entry(unsigned long long dma_addr)
 #define PD10_SGX_EDM_CTRL         0x00013c01U /* 0x0A70 (libsrv_init.so 0x1a04/0x1848) */
 #define PD10_SGX_DMS_CTRL         0x2204f00fU /* 0x0A58 DMS enable (libsrv_init.so 0x1a14/0x184c) */
 
+/* Stage-6a/6b SGX531 TA/3D/PBE IRQ and BIF queue definitions (sgx531defs.h). */
+#define PD10_SGX_EVT_TA_TERMINATE 0x00001000U /* EUR_CR_EVENT_STATUS_TA_TERMINATE_MASK */
+#define PD10_SGX_EVT_TA_FINISHED  0x00002000U /* EUR_CR_EVENT_STATUS_TA_FINISHED_MASK */
+#define PD10_SGX_EVT_PBE_END      0x00040000U /* EUR_CR_EVENT_STATUS_PIXELBE_END_RENDER_MASK */
+#define PD10_SGX_EVT_ISP_TILE     0x00800000U /* EUR_CR_EVENT_STATUS_ISP_END_TILE_MASK */
+#define PD10_SGX_EVT2_TRIG_3D     0x00000008U /* EUR_CR_EVENT_STATUS2_TRIG_3D_MASK */
+#define PD10_SGX_EVT2_TRIG_TA     0x00000010U /* EUR_CR_EVENT_STATUS2_TRIG_TA_MASK */
+#define PD10_SGX_BIF_TA_REQ_BASE  0x0c90U     /* EUR_CR_BIF_TA_REQ_BASE */
+#define PD10_SGX_BIF_3D_REQ_BASE  0x0cacU     /* EUR_CR_BIF_3D_REQ_BASE */
+#define PD10_SGX_BIF_ZLS_REQ_BASE 0x0cb0U     /* EUR_CR_BIF_ZLS_REQ_BASE */
+
 /* SGX531 USSE LIMM and 32-bit ST encoders (verified 1:1 against stock libsrv_init.so). */
 static inline unsigned int pd10_sgx_use_limm_lo(unsigned int reg, unsigned int imm32)
 {
