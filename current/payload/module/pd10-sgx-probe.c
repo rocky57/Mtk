@@ -3,7 +3,7 @@
  * Powers MM2/SGX clocks, optionally enables MMSYS2_CONFG+0x400 bit 2, checks
  * MMSYS2_CONFG+0x504 (MFG_CORE_CK_SEL) before touching 0xC2060000, and reads
  * ONLY safe pre-reset SGX531 identity/clock/BIF registers (sgx531defs.h).
- * Never submits commands, never initializes DMA/MMU, and never claims 3D support.
+ * DRM exposes the USSE test and an explicit, experimental host-tiled render.
  */
 #include <linux/atomic.h>
 #include <linux/clk.h>
@@ -26,6 +26,7 @@
 #include <drm/drm_ioctl.h>
 #include <drm/drm_mm.h>
 #include "pd10-sgx-uapi.h"
+#include "pd10-sgx-stage6.h"
 #endif
 
 #define SGX531_CLKGATECTL    0x0000
@@ -375,26 +376,12 @@ static int pd10_sgx_ioctl_bo_create(struct drm_device *drm, void *data,
 	return 0;
 }
 
-static int pd10_sgx_submit_hw(struct pd10_sgx_probe *s, u32 target_va,
-			      struct drm_pd10_sgx_submit *args)
+static void pd10_sgx_prepare_fill(struct pd10_sgx_probe *s, u32 target_va,
+				  const struct drm_pd10_sgx_submit *args)
 {
-	void __iomem *sgx = s->sgx;
-	void __iomem *mm2 = s->mm2;
-	void __iomem *larb3 = s->larb3;
-	void __iomem *gdc = s->gdc;
-	u32 mm2_400_old = 0, mm2_504_old = 0, mm2_400_cur, mm2_504_cur, mm2_518;
-	u32 l3_70_old, l3_74_old, l3_mmu, gdc_50_old, gdc_5c_old;
-	bool mm2_400_en = false, mm2_504_en = false, irq_ok = false;
 	u32 *pds = s->submit_pds_cpu;
 	u32 *use = s->submit_use_cpu;
-	u32 use15_want = pd10_sgx_use_code_base(PD10_SGX_SUBMIT_USE_VA,
-						PD10_SGX_USE_DM_EVENT);
 	u32 idx = 0, i;
-	int poll, ret;
-
-	if (!sgx || !mm2 || !larb3 || !gdc || !s->submit_pds_cpu || !s->submit_use_cpu ||
-	    !s->mmu_pd_cpu || !s->stage4f_ran)
-		return -ENODEV;
 
 	/* Prepare PDS DOUTU+HALT + USSE memory-fill shader before touching HW. */
 	memset(pds, 0, 4096U);
@@ -441,7 +428,84 @@ static int pd10_sgx_submit_hw(struct pd10_sgx_probe *s, u32 target_va,
 		use[idx++] = PD10_SGX_USE_NOP_END_LO;
 		use[idx++] = PD10_SGX_USE_NOP_END_HI;
 	}
-	wmb();
+}
+
+static void pd10_sgx_prepare_3d_registers(void __iomem *sgx, bool clear)
+{
+	/* ISP job without a microkernel or a TA submission. */
+	writel(0, sgx + SGX531_EDM_CTRL);
+	writel(0, sgx + SGX531_EDM_DSIZE);
+	writel(PD10_SGX_DMS_CTRL & ~PD10_SGX_EVT_SW_EVENT, sgx + SGX531_DMS_CTRL);
+	writel(pd10_sgx_use_code_base(PD10_SGX_SUBMIT_USE_VA, 0x01000000U),
+	       sgx + SGX531_USE_CODE_BASE0);
+	writel(PD10_SGX_DMS_G1 | 0x06c00000U, sgx + SGX531_DMS_G1);
+	writel(PD10_SGX_PB_VA, sgx + SGX531_BIF_3D_REQ_BASE);
+	writel(clear ? 0 : PD10_SGX_PB_VA + PD10_SGX_PB_HEADERS, sgx + SGX531_ISP_RGN_BASE);
+	writel(0x02000000U | (PD10_SGX_PB_BG >> 4), sgx + SGX531_ISP_BGOBJ_ADDR);
+	writel(clear ? 0x200U : 0x300U, sgx + SGX531_ISP_BGOBJ);
+	writel(0x3f800000U, sgx + 0x04b8); /* ISP background depth */
+	writel(0x88U, sgx + 0x04c8);       /* ISP misc */
+	writel(clear ? 3 : 0, sgx + SGX531_ISP_RENDER);
+	writel(0x80U, sgx + PD10_SGX_ISP_CTL);
+	writel(0, sgx + 0x040c);           /* first tile */
+	writel(0x00030003U, sgx + 0x0410); /* last tile */
+	writel(0x100U, sgx + 0x0414);      /* process empty tiles */
+	writel(0, sgx + 0x042c);           /* 3D AA disabled */
+	writel(0, sgx + 0x0480);           /* ZLS disabled */
+	writel(0, sgx + 0x063c);           /* no DPM deallocation for the host PB */
+	writel(1, sgx + 0x043c);           /* ISP rasterization mode */
+	writel(PD10_SGX_PDS_EVENT, sgx + SGX531_PIX_EVT_ADDR);
+	writel(4, sgx + 0x0a60);           /* pixel event PDS data, in rows */
+	writel(PD10_SGX_PIX_EVT_CFG_531, sgx + SGX531_PIX_EVT_CFG);
+	writel(1, sgx + SGX531_PDS_INV1);
+	writel(1, sgx + 0x0ae0);           /* 3D coefficient store invalidate */
+}
+
+static int pd10_sgx_wait_3d(struct pd10_sgx_probe *s,
+			   struct drm_pd10_sgx_render3d *render)
+{
+	void __iomem *sgx = s->sgx;
+	int i;
+
+	for (i = 0; i < 2000; i++) {
+		if (atomic_read(&s->irq_3d_hits) ||
+		    !pd10_sgx_bif_fault_clean(readl(sgx + SGX531_BIF_INT_STAT)))
+			break;
+		udelay(10);
+	}
+	render->irq_hits = (u32)atomic_read(&s->irq_3d_hits);
+	render->event_status = READ_ONCE(s->s4f_irq_evt) | readl(sgx + SGX531_EVENT_STATUS);
+	render->bif_int_stat = readl(sgx + SGX531_BIF_INT_STAT);
+	render->bif_fault = readl(sgx + SGX531_BIF_FAULT);
+
+	if (render->bif_fault || !pd10_sgx_bif_fault_clean(render->bif_int_stat))
+		return -EIO;
+	return render->irq_hits ? 0 : -ETIMEDOUT;
+}
+
+static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
+			   struct drm_pd10_sgx_submit *args,
+			   struct drm_pd10_sgx_render3d *render)
+{
+	void __iomem *sgx = s->sgx;
+	void __iomem *mm2 = s->mm2;
+	void __iomem *larb3 = s->larb3;
+	void __iomem *gdc = s->gdc;
+	u32 mm2_400_old = 0, mm2_504_old = 0, mm2_400_cur, mm2_504_cur, mm2_518;
+	u32 l3_70_old, l3_74_old, l3_mmu, gdc_50_old, gdc_5c_old;
+	bool mm2_400_en = false, mm2_504_en = false, irq_ok = false;
+	u32 use15_want = pd10_sgx_use_code_base(PD10_SGX_SUBMIT_USE_VA,
+						PD10_SGX_USE_DM_EVENT);
+	u32 i;
+	int poll, ret, irq_ret;
+
+	if (!sgx || !mm2 || !larb3 || !gdc || !s->submit_pds_cpu || !s->submit_use_cpu ||
+	    !s->mmu_pd_cpu || !s->stage4f_ran)
+		return -ENODEV;
+	/* The 3D caller has already populated the PDS, USSE and parameter pages. */
+	if (args)
+		pd10_sgx_prepare_fill(s, target_va, args);
+	dma_wmb();
 
 	ret = clk_bulk_prepare_enable(PD10_SGX_NCLKS, s->clks);
 	if (ret)
@@ -512,9 +576,14 @@ static int pd10_sgx_submit_hw(struct pd10_sgx_probe *s, u32 target_va,
 	writel(readl(sgx + SGX531_EVENT_STATUS2), sgx + SGX531_EVT_CLEAR2);
 
 	atomic_set(&s->irq_sw_hits, 0);
+	if (render) {
+		atomic_set(&s->irq_3d_hits, 0);
+		WRITE_ONCE(s->s4f_irq_evt, 0);
+	}
 	s->sgx_base = sgx;
-	if (s->irq > 0 && request_irq(s->irq, pd10_sgx_probe_isr, 0, "pd10-sgx-submit", s) == 0)
-		irq_ok = true;
+	irq_ret = s->irq > 0 ?
+		request_irq(s->irq, pd10_sgx_probe_isr, 0, "pd10-sgx-submit", s) : -ENXIO;
+	irq_ok = irq_ret == 0;
 
 	writel(PD10_SGX_CLKGATECTL_RUN, sgx + SGX531_CLKGATECTL);
 	writel(PD10_SGX_CLKGATECTL2_RUN, sgx + SGX531_CLKGATECTL2);
@@ -541,6 +610,8 @@ static int pd10_sgx_submit_hw(struct pd10_sgx_probe *s, u32 target_va,
 	writel(1U, sgx + SGX531_EDM_DSIZE);
 	writel(PD10_SGX_EDM_CTRL, sgx + SGX531_EDM_CTRL);
 	writel(PD10_SGX_DMS_CTRL, sgx + SGX531_DMS_CTRL);
+	if (render)
+		pd10_sgx_prepare_3d_registers(sgx, render->scene == PD10_SGX_RENDER3D_CLEAR);
 	writel(PD10_SGX_CLKGATECTL_AUTO, sgx + SGX531_CLKGATECTL);
 	writel(PD10_SGX_CLKGATECTL2_AUTO, sgx + SGX531_CLKGATECTL2);
 	udelay(20);
@@ -549,18 +620,29 @@ static int pd10_sgx_submit_hw(struct pd10_sgx_probe *s, u32 target_va,
 	writel(0U, sgx + SGX531_EVT_CLEAR2);
 	smp_wmb();
 	WRITE_ONCE(s->irq_expect, true);
-	writel(PD10_SGX_EVT_SW_EVENT, sgx + SGX531_EVT_ENABLE);
-	writel(1U, sgx + SGX531_EVENT_KICK);
-	for (poll = 0; poll < 2000; poll++) {
-		if (atomic_read(&s->irq_sw_hits) > 0)
-			break;
-		udelay(10);
+	if (render) {
+		ret = irq_ret;
+		if (irq_ok) {
+			writel(PD10_SGX_EVT_PBE_END, sgx + SGX531_EVT_ENABLE);
+			writel(1, sgx + SGX531_3D_KICK);
+			ret = pd10_sgx_wait_3d(s, render);
+		}
+	} else {
+		writel(PD10_SGX_EVT_SW_EVENT, sgx + SGX531_EVT_ENABLE);
+		writel(1U, sgx + SGX531_EVENT_KICK);
+		for (poll = 0; poll < 2000; poll++) {
+			if (atomic_read(&s->irq_sw_hits) > 0)
+				break;
+			udelay(10);
+		}
+		udelay(20);
+		args->irq_hits = (u32)atomic_read(&s->irq_sw_hits);
+		args->bif_int_stat = readl(sgx + SGX531_BIF_INT_STAT);
+		args->bif_fault = readl(sgx + SGX531_BIF_FAULT);
+		ret = (args->irq_hits > 0U &&
+		       pd10_sgx_bif_fault_clean(args->bif_int_stat)) ? 0 : -EIO;
 	}
-	udelay(20);
-	args->irq_hits = (u32)atomic_read(&s->irq_sw_hits);
-	args->bif_int_stat = readl(sgx + SGX531_BIF_INT_STAT);
-	args->bif_fault = readl(sgx + SGX531_BIF_FAULT);
-	rmb();
+	dma_rmb();
 
 	writel(0U, sgx + SGX531_EVT_ENABLE);
 	writel(0xffffffffU, sgx + SGX531_EVT_CLEAR);
@@ -592,7 +674,6 @@ static int pd10_sgx_submit_hw(struct pd10_sgx_probe *s, u32 target_va,
 	writel(gdc_5c_old, gdc + GDC_5C);
 	writel(l3_70_old, larb3 + LARB3_OSTD_EN);
 	writel(l3_74_old, larb3 + LARB3_BWL_EN);
-	ret = (args->irq_hits > 0U && pd10_sgx_bif_fault_clean(args->bif_int_stat)) ? 0 : -EIO;
 
 out_mm2:
 	if (mm2_504_en)
@@ -633,8 +714,74 @@ static int pd10_sgx_ioctl_submit(struct drm_device *drm, void *data,
 		drm_gem_object_put(obj);
 		return -ERESTARTSYS;
 	}
-	ret = pd10_sgx_submit_hw(s, target_va, args);
+	ret = pd10_sgx_run_hw(s, target_va, args, NULL);
 	mutex_unlock(&s->hw_lock);
+	drm_gem_object_put(obj);
+	return ret;
+}
+
+static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
+				   struct drm_file *file)
+{
+	struct pd10_sgx_probe *s = drm->dev_private;
+	struct drm_pd10_sgx_render3d *args = data;
+	struct drm_gem_object *obj;
+	struct pd10_sgx_bo *bo;
+	dma_addr_t pb_dma;
+	u32 *pb, i, colour;
+	int ret = -EINVAL;
+
+	if (args->reserved[0] || args->reserved[1] ||
+	    args->scene > PD10_SGX_RENDER3D_GREEN)
+		return -EINVAL;
+	if (s->core_id != 0x01160000U || s->core_rev != 0x00010100U ||
+	    !s->submit_pt_cpu || !s->submit_pds_cpu || !s->submit_use_cpu)
+		return -ENODEV;
+
+	obj = drm_gem_object_lookup(file, args->out_handle);
+	if (!obj)
+		return -ENOENT;
+	bo = container_of(obj, struct pd10_sgx_bo, base);
+	if (!bo->mapped || bo->size < PD10_SGX_RENDER3D_BYTES)
+		goto out_put;
+	if (mutex_lock_interruptible(&s->hw_lock)) {
+		ret = -ERESTARTSYS;
+		goto out_put;
+	}
+	ret = -ENOMEM;
+	pb = dma_alloc_coherent(s->dev, PD10_SGX_PB_BYTES, &pb_dma, GFP_KERNEL);
+	if (!pb)
+		goto out_unlock;
+	if (!pd10_sgx_bif_dir_aligned(pb_dma) ||
+	    !pd10_sgx_bif_dir_aligned((u64)pb_dma + PD10_SGX_PB_BYTES - 4096U))
+		goto out_free;
+
+	colour = args->scene == PD10_SGX_RENDER3D_RED ? 0xffff0000U : 0xff00ff00U;
+	memset(bo->cpu_addr, 0, PD10_SGX_RENDER3D_BYTES);
+	memset(pb, 0, PD10_SGX_PB_BYTES);
+	memset(s->submit_pds_cpu, 0, 4096U);
+	memset(s->submit_use_cpu, 0, 4096U);
+	pd10_sgx_stage6_pb(pb, colour);
+	pd10_sgx_stage6_pds(s->submit_pds_cpu);
+	pd10_sgx_stage6_use(s->submit_use_cpu, (u32)bo->node.start, colour);
+	for (i = 0; i < PD10_SGX_PB_BYTES; i += 4096U)
+		s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_PB_VA + i)] =
+			pd10_sgx_bif_entry(pb_dma + i);
+
+	ret = pd10_sgx_run_hw(s, 0, NULL, args);
+	for (i = 0; i < PD10_SGX_PB_BYTES; i += 4096U)
+		s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_PB_VA + i)] = 0;
+	dma_wmb();
+	if (ret)
+		dev_warn_ratelimited(s->dev,
+			"Stage 6 scene=%u ret=%d irq=%u event=%08x BIF=%08x/%08x\n",
+			args->scene, ret, args->irq_hits, args->event_status,
+			args->bif_int_stat, args->bif_fault);
+out_free:
+	dma_free_coherent(s->dev, PD10_SGX_PB_BYTES, pb, pb_dma);
+out_unlock:
+	mutex_unlock(&s->hw_lock);
+out_put:
 	drm_gem_object_put(obj);
 	return ret;
 }
@@ -671,6 +818,7 @@ static const struct drm_ioctl_desc pd10_sgx_ioctls[] = {
 	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_CREATE, pd10_sgx_ioctl_bo_create, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_SUBMIT, pd10_sgx_ioctl_submit, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_READ, pd10_sgx_ioctl_bo_read, DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(PD10_SGX_RENDER3D, pd10_sgx_ioctl_render3d, DRM_RENDER_ALLOW),
 };
 
 DEFINE_DRM_GEM_FOPS(pd10_sgx_drm_fops);
@@ -794,7 +942,7 @@ static irqreturn_t pd10_sgx_probe_isr(int irq, void *data)
 		u32 ev = readl(s->sgx_base + SGX531_EVENT_STATUS);
 		u32 handled = ev & PD10_SGX_EVT_3D_MASK;
 
-		s->s4f_irq_evt = ev;
+		WRITE_ONCE(s->s4f_irq_evt, ev);
 		if (handled) {
 			u32 clr = (handled == PD10_SGX_EVT_SW_EVENT) ?
 				PD10_SGX_EVT_CLEAR_SW : (0x80000000U | handled);

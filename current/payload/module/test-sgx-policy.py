@@ -11,10 +11,41 @@ with tempfile.TemporaryDirectory() as d:
     exe = tmp / 'sgx_policy_test'
     src.write_text(r"""
 #include <assert.h>
+#include <stdint.h>
+#include <string.h>
 #include "pd10-sgx-policy.h"
 #include "pd10-sgx-uapi.h"
+typedef uint32_t u32;
+#include "pd10-sgx-stage6.h"
+
+static void test_stage6_layout(void)
+{
+    u32 pb[PD10_SGX_PB_BYTES / 4] = {0};
+    u32 pds[4096 / 4] = {0};
+    u32 use[4096 / 4] = {0};
+    u32 *last = pb + PD10_SGX_PB_HEADERS / 4 + 3 * 15;
+
+    assert(sizeof(struct drm_pd10_sgx_render3d) == 32);
+    assert(PD10_SGX_PB_VA + PD10_SGX_PB_BYTES <= PD10_SGX_BIF_TEST_VA);
+    assert(pd10_sgx_bif_pd_index(PD10_SGX_PB_VA) ==
+           pd10_sgx_bif_pd_index(PD10_SGX_SUBMIT_PDS_VA));
+    assert(PD10_SGX_PB_VA >= PD10_SGX_SUBMIT_USE_VA + 4096);
+    pd10_sgx_stage6_pb(pb, 0xffff0000U);
+    assert(pb[14] == 0x43804080 && pb[16] == 0x40804380 && pb[18] == 0x40804080);
+    assert(pb[PD10_SGX_PB_STREAMS / 4 + 1] == 9);
+    assert(last[0] == 0x90060006 && last[1] == 0x13c0 && last[2] == 0);
+    pd10_sgx_stage6_pds(pds);
+    assert(pds[PD10_SGX_PDS_EVENT / 4 + 8] == 0x02000800);
+    assert(pds[PD10_SGX_PDS_SECONDARY / 4 + 12] == 0x07000305);
+    assert(pds[PD10_SGX_PDS_OBJECT / 4 + 16] == 0x07000305);
+    pd10_sgx_stage6_use(use, 0x00400000U, 0xffff0000U);
+    assert(use[PD10_SGX_USE_EOT / 4 + 10] == 0x04210280);
+    assert(use[PD10_SGX_USE_EOT / 4 + 13] == 0xfb240040);
+    assert(use[PD10_SGX_USE_BG / 4 + 1] == 0xfca7f181);
+}
 
 int main(void) {
+    test_stage6_layout();
     /* Missing MMSYS2 mapping must skip MMIO. */
     assert(pd10_sgx_mmio_gate(0, 0x4, 0x6) == PD10_SGX_SKIP_NO_MMSYS2);
     /* Missing MMSYS2+0x400 bit 2 must skip MMIO. */
@@ -144,7 +175,7 @@ int main(void) {
     assert(PD10_SGX_BIF_ZLS_REQ_BASE == 0x0cb0U);
     assert(PD10_SGX_EVT_3D_MASK == 0x00046000U);
     assert(PD10_SGX_TA_KICK == 0x0200U);
-    assert(PD10_SGX_ISP_BGOBJ == 0x0300U);
+    assert(PD10_SGX_ISP_BGOBJ == 0x04bcU);
     assert(PD10_SGX_ISP_CTL == 0x0400U);
     assert(PD10_SGX_ISP_RENDER == 0x0404U);
     assert(PD10_SGX_ISP_RGN_BASE == 0x0408U);

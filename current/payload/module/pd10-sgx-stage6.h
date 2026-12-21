@@ -1,0 +1,138 @@
+/* SPDX-License-Identifier: MIT */
+#ifndef PD10_SGX_STAGE6_H
+#define PD10_SGX_STAGE6_H
+
+/*
+ * Host-binned ISP jobs based on the SGX530 experiments in powervr_sgx
+ * (docs/log/entries/2026-11-29-2345-sgx530-host-triangle-every-tile.md).
+ * PDS and emit encodings adapted from tools/tex/sgxtex.c (MIT,
+ * Copyright (c) 2026 Joseph Telaak). These are bring-up values for SGX531.
+ */
+#define PD10_SGX_PB_VA		0x00200000U
+#define PD10_SGX_PB_BYTES	0x4000U
+#define PD10_SGX_PB_STREAMS	0x1000U
+#define PD10_SGX_PB_HEADERS	0x2640U
+#define PD10_SGX_PB_BG		0x3000U
+#define PD10_SGX_PDS_EVENT	0x000U
+#define PD10_SGX_PDS_SECONDARY	0x100U
+#define PD10_SGX_PDS_BG		0x140U
+#define PD10_SGX_PDS_OBJECT	0x1c0U
+#define PD10_SGX_USE_EOT		0x080U
+#define PD10_SGX_USE_PTOFF	0x100U
+#define PD10_SGX_USE_BG		0x180U
+#define PD10_SGX_USE_OBJECT	0x200U
+#define PD10_SGX_USE_SECONDARY	0x280U
+
+static inline u32 pd10_sgx_xy(u32 x, u32 y)
+{
+	return (0x4000U + 16U * x) | ((0x4000U + 16U * y) << 16);
+}
+
+static inline void pd10_sgx_stage6_pb(u32 *pb, u32 colour)
+{
+	u32 *bg = pb + PD10_SGX_PB_BG / 4;
+	u32 tile;
+
+	/* Two background TSP words per vertex (u, v). Depth is 1.0. */
+	bg[0] = (3U << 26) | (PD10_SGX_PDS_SECONDARY >> 4);
+	bg[1] = 0x10030001U;
+	bg[2] = (4U << 26) | (PD10_SGX_PDS_BG >> 4);
+	bg[5] = bg[8] = 0x3f800000U;
+	bg[9] = 2;
+	bg[11] = pd10_sgx_xy(0, 0);
+	bg[13] = pd10_sgx_xy(64, 0);
+	bg[15] = pd10_sgx_xy(0, 64);
+	bg[12] = bg[14] = bg[16] = 0x3f800000U;
+
+	pb[0] = bg[0];
+	pb[1] = bg[1];
+	pb[2] = (4U << 26) | (PD10_SGX_PDS_OBJECT >> 4);
+	pb[3] = pb[5] = pb[7] = 0x3f800000U;
+	pb[4] = pb[6] = pb[8] = colour;
+	pb[9] = 0x01d00200U; /* ISPA: always pass, no depth write, ISPB follows */
+	pb[10] = 0x000000f0U;
+	pb[11] = 0x46124612U;
+	pb[12] = 0x42U; /* two TSP words per vertex */
+	pb[13] = 0x40000000U;
+	pb[14] = pd10_sgx_xy(8, 56);
+	pb[16] = pd10_sgx_xy(56, 8);
+	pb[18] = pd10_sgx_xy(8, 8);
+	pb[15] = pb[17] = pb[19] = 0x3f000000U;
+
+	for (tile = 0; tile < 16; tile++) {
+		u32 *stream = pb + (PD10_SGX_PB_STREAMS + 0x40U * tile) / 4;
+		u32 *region = pb + PD10_SGX_PB_HEADERS / 4 + 3 * tile;
+
+		stream[0] = 0x44a8ffffU;
+		stream[1] = 9; /* dword offset of ISPA */
+		stream[2] = 0xc0000000U;
+		region[0] = ((tile % 4) * 2U << 16) | ((tile / 4) * 2U);
+		region[1] = PD10_SGX_PB_STREAMS + 0x40U * tile;
+	}
+	pb[PD10_SGX_PB_HEADERS / 4 + 3 * 15] |= 0x90000000U;
+}
+
+static inline void pd10_sgx_stage6_pds(u32 *pds)
+{
+	/*
+	 * Eight-word banks, DS0 then DS1. in1 selects ptoff or end-of-tile.
+	 * End-of-tile DOUTU gets the tile XY from in0 and the last-tile
+	 * bit from in1, plus b28 to enable the PBE write.
+	 */
+	static const u32 event[] = {
+		0x01000000U | (PD10_SGX_USE_PTOFF << 4), 0x00800000U,
+		0x01000000U | (PD10_SGX_USE_PTOFF << 4), 0x00c00000U,
+		0x07f7f800U, 0x08000000U, 0U, 0U,
+		0x02000000U | (PD10_SGX_USE_EOT << 4), 0U, 8U, 2U,
+		0U, 0U, 0x10000000U, 0U,
+		0xcf820870U, 0x8700c100U, 0x90000005U, 0x07000305U,
+		0xaf000000U, 0xcf820c70U, 0x8700c100U, 0x90000016U,
+		0xcf821470U, 0x8700c100U, 0x9000000dU, 0x07040305U,
+		0xaf000000U, 0x07840606U, 0xf7800b70U, 0xcf08c030U,
+		0xc7601830U, 0xf7811970U, 0xcf0ac070U, 0xc760c030U,
+		0x07601605U, 0xaf000000U, 0xcf821070U, 0x8700c100U,
+		0x9000001bU, 0x07040305U, 0xaf000000U, 0xaf000000U,
+	};
+	u32 *secondary = pds + PD10_SGX_PDS_SECONDARY / 4;
+	u32 *bg = pds + PD10_SGX_PDS_BG / 4;
+	u32 *object = pds + PD10_SGX_PDS_OBJECT / 4;
+
+	memcpy(pds + PD10_SGX_PDS_EVENT / 4, event, sizeof(event));
+	secondary[0] = PD10_SGX_USE_SECONDARY << 4;
+	bg[0] = PD10_SGX_USE_BG << 4;
+	object[0] = PD10_SGX_USE_OBJECT << 4;
+	secondary[1] = bg[1] = object[1] = 4;
+	secondary[12] = bg[16] = object[16] = 0x07000305U; /* DOUTU */
+	secondary[13] = bg[17] = object[17] = 0xaf000000U; /* HALT */
+}
+
+static inline void pd10_sgx_stage6_fragment(u32 *use, u32 colour)
+{
+	use[0] = pd10_sgx_use_limm_lo(0, colour);
+	/* LIMM o0, colour [skipinv end]. */
+	use[1] = pd10_sgx_use_limm_hi(colour) | 0x00840001U;
+}
+
+static inline void pd10_sgx_stage6_use(u32 *use, u32 target_va, u32 colour)
+{
+	u32 *eot = use + PD10_SGX_USE_EOT / 4;
+	const u32 values[] = {31U, 0U, 0x0003f03fU, 0x8000U, target_va};
+	const u32 regs[] = {0U, 4U, 5U, 6U, 7U};
+	u32 i;
+
+	for (i = 0; i < 5; i++) {
+		eot[2 * i] = pd10_sgx_use_limm_lo(regs[i], values[i]);
+		eot[2 * i + 1] = pd10_sgx_use_limm_hi(values[i]) | 0x00800000U;
+	}
+	/* emitpix1, then emitpix2 [end] with BGRA8888 sideband 0x204. */
+	eot[10] = 0x04210280U;
+	eot[11] = 0xfb200000U;
+	eot[12] = 0x01218380U;
+	eot[13] = 0xfb240040U;
+	use[PD10_SGX_USE_PTOFF / 4 + 1] = 0xf8348000U; /* ptoff [end] */
+	use[PD10_SGX_USE_SECONDARY / 4 + 1] = PD10_SGX_USE_NOP_END_HI;
+	pd10_sgx_stage6_fragment(use + PD10_SGX_USE_BG / 4, 0xff0000ffU);
+	pd10_sgx_stage6_fragment(use + PD10_SGX_USE_OBJECT / 4, colour);
+}
+
+#endif
