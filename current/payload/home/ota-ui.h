@@ -9,13 +9,73 @@ static int ota_screen, ota_ui_pending;
 static unsigned ota_ui_serial;
 static time_t ota_ui_deadline;
 static char ota_ui_id[40];
+static char ota_build_info[96] = "Zainstalowany build: local";
+static char ota_sd_backup_status[160] = "Kopia SD: kliknij ZAPISZ WI-FI + SMB NA SD (odłącz USB, wymagany PD10-LOG.OK).";
 static char ota_ui_hint[128] = "Gotowe do sprawdzenia aktualizacji z GitHub.";
 static char ota_live_status[256] = "OTA IDLE: oczekiwanie na nano-net";
 
+static int ota_ui_refresh_build(void) {
+ char tag[64] = "local", rev_raw[64] = "", rev[32] = "", next[96];
+ if (music_read("build-tag.txt", tag, sizeof tag, NULL)) {
+  tag[strcspn(tag, "\r\n")] = 0;
+  if (!tag[0]) snprintf(tag, sizeof tag, "local");
+ }
+ if (music_read("runtime-revision.txt", rev_raw, sizeof rev_raw, NULL)) {
+  rev_raw[strcspn(rev_raw, "\r\n")] = 0;
+  if (!strncmp(rev_raw, "RUNTIME_REVISION=", 17) && rev_raw[17])
+   snprintf(rev, sizeof rev, "%.31s", rev_raw + 17);
+ }
+ if (rev[0]) snprintf(next, sizeof next, "Zainstalowany build: %.44s (%.20s)", tag, rev);
+ else snprintf(next, sizeof next, "Zainstalowany build: %.64s", tag);
+ if (strcmp(next, ota_build_info) != 0) {
+  snprintf(ota_build_info, sizeof ota_build_info, "%s", next);
+  return 1;
+ }
+ return 0;
+}
+
+static int ota_ui_refresh_sd_backup(void) {
+ char buf[160], next[160];
+ if (!music_read("sd-config-backup.txt", buf, sizeof buf, NULL)) return 0;
+ buf[strcspn(buf, "\r\n")] = 0;
+ if (!buf[0]) return 0;
+ snprintf(next, sizeof next, "Kopia SD: %.145s", buf);
+ if (strcmp(next, ota_sd_backup_status) != 0) {
+  snprintf(ota_sd_backup_status, sizeof ota_sd_backup_status, "%s", next);
+  return 1;
+ }
+ return 0;
+}
+
+static void ota_ui_request_sd_backup(void) {
+ char target[PATH_MAX], tmp[PATH_MAX];
+ if (!music_path(target, sizeof target, "sd-config-backup-request") ||
+     !music_path(tmp, sizeof tmp, ".sd-cfg-req.XXXXXX")) {
+  snprintf(ota_ui_hint, sizeof ota_ui_hint, "Błąd ścieżki żądania kopii SD.");
+  return;
+ }
+ int fd = mkstemp(tmp), ok = fd >= 0;
+ if (ok) {
+  ok = !fchmod(fd, 0600) && write(fd, "1\n", 2) == 2;
+  if (close(fd)) ok = 0;
+ }
+ if (!ok || rename(tmp, target) != 0) {
+  if (tmp[0]) (void)unlink(tmp);
+  snprintf(ota_ui_hint, sizeof ota_ui_hint, "Nie udało się zlecić kopii Wi-Fi + SMB na SD.");
+  return;
+ }
+ snprintf(ota_sd_backup_status, sizeof ota_sd_backup_status,
+          "Kopia SD: zlecono zapis (odłącz kabel USB, karta SD z PD10-LOG.OK)...");
+ snprintf(ota_ui_hint, sizeof ota_ui_hint,
+          "Zlecono zrzut Wi-Fi + SMB na SD (nano-home.conf, pd10-smb-secret, pd10-wpa.conf).");
+}
+
 static void ota_ui_open(void) {
  ota_screen = 1;
+ (void)ota_ui_refresh_build();
+ (void)ota_ui_refresh_sd_backup();
  if (!ota_ui_pending)
-  snprintf(ota_ui_hint, sizeof ota_ui_hint, "Sprawdź lub zainstaluj pakiet OTA (tylko RAM).");
+  snprintf(ota_ui_hint, sizeof ota_ui_hint, "Sprawdź lub zainstaluj pakiet OTA albo zapisz kopię Wi-Fi/SMB na SD.");
 }
 
 static void ota_ui_close(void) { ota_screen = 0; }
@@ -72,6 +132,8 @@ static int ota_ui_send(const char *cmd) {
 
 static int ota_ui_poll(void) {
  int changed = 0;
+ if (ota_ui_refresh_build()) changed = 1;
+ if (ota_ui_refresh_sd_backup()) changed = 1;
  char st_buf[256];
  if (music_read("ota-status.txt", st_buf, sizeof st_buf, NULL)) {
   st_buf[strcspn(st_buf, "\r\n")] = 0;
@@ -114,25 +176,29 @@ static void ota_ui_render(void) {
  text(32, 20, "Aktualizacja OTA (GitHub)", 2, white);
  wifi_button(850, 18, 142, 48, "BACK", 0, 2);
 
- rect(32, 92, 960, 200, rgb(20, 38, 54));
- text(52, 108, "Źródło: github.com/rocky57/Mtk (pd10-ota-latest)", 1, mint);
- text(52, 134, "RAM: tylko UI. RECOVERY (eMMC): pełny obraz 6 MiB + podpis + readback SHA-256.", 1, muted);
- text(52, 166, "Status usługi:", 1, mint);
- text_wrap_clip(52, 192, ota_live_status, 1, white, 88, 3, 52, 188, 976, 276);
+ rect(32, 82, 960, 214, rgb(20, 38, 54));
+ text(52, 94, ota_build_info, 1, mint);
+ text(52, 120, "Źródło: github.com/rocky57/Mtk (pd10-ota-latest)", 1, muted);
+ text(52, 144, "RAM: tylko UI. RECOVERY (eMMC): pełny obraz 6 MiB + podpis + readback SHA-256.", 1, muted);
+ text(52, 172, "Status usługi:", 1, mint);
+ text_wrap_clip(52, 196, ota_live_status, 1, white, 88, 3, 52, 192, 976, 286);
 
  wifi_button(32, 316, 464, 58, "SPRAWDŹ GITHUB", 0, 1);
  wifi_button(528, 316, 464, 58, "AKTUALIZUJ UI (RAM)", ota_ui_pending, 1);
- wifi_button(32, 388, 960, 60, "ZAINSTALUJ PEŁNY RECOVERY (eMMC)", ota_ui_pending, 1);
+ wifi_button(32, 388, 560, 58, "ZAINSTALUJ PEŁNY RECOVERY (eMMC)", ota_ui_pending, 1);
+ wifi_button(608, 388, 384, 58, "ZAPISZ WI-FI + SMB NA SD", 0, 1);
 
- text_wrap_clip(32, 464, ota_ui_hint, 1, warn, 92, 2, 32, 460, 992, 514);
- text(32, 528, "Bezpieczeństwo: BOOTIMG i ANDROID zablokowane w kernelu (tylko partycja RECOVERY).", 1, muted);
+ text_wrap_clip(32, 458, ota_ui_hint, 1, warn, 92, 2, 32, 454, 992, 502);
+ text_wrap_clip(32, 508, ota_sd_backup_status, 1, mint, 92, 2, 32, 504, 992, 552);
+ text(32, 562, "Bezpieczeństwo: BOOTIMG i ANDROID zablokowane w kernelu (tylko partycja RECOVERY).", 1, muted);
 }
 
 static void ota_ui_touch(int x, int y) {
  if (hit(x, y, 850, 18, 142, 48)) { ota_ui_close(); return; }
  if (hit(x, y, 32, 316, 464, 58)) { (void)ota_ui_send("CHECK"); return; }
  if (hit(x, y, 528, 316, 464, 58)) { (void)ota_ui_send("APPLY"); return; }
- if (hit(x, y, 32, 388, 960, 60)) { (void)ota_ui_send("FLASH_RECOVERY"); return; }
+ if (hit(x, y, 32, 388, 560, 58)) { (void)ota_ui_send("FLASH_RECOVERY"); return; }
+ if (hit(x, y, 608, 388, 384, 58)) { ota_ui_request_sd_backup(); return; }
 }
 
 #endif

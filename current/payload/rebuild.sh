@@ -10,6 +10,9 @@ p=/work/patch-v31.2-unified
 base=/work/out-v30.11
 runtime_revision=$(<"$p/runtime-version")
 [[ "$runtime_revision" =~ ^v[0-9]+\.[0-9]+$ ]] || { echo 'Invalid runtime-version source' >&2; exit 2; }
+build_tag=${PD10_BUILD_TAG:-local}
+[[ "$build_tag" =~ ^[A-Za-z0-9._-]{1,32}$ ]] || { echo 'Invalid PD10_BUILD_TAG' >&2; exit 2; }
+printf '%s\n' "$build_tag" > "$p/build-tag"
 jobs=${JOBS:-4}; [[ $jobs =~ ^[1-9][0-9]*$ ]]
 export PD10_WLAN_STACK=1
 audio_mode=${PD10_AUDIO_NATIVE:-source}

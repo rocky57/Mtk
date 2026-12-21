@@ -126,6 +126,8 @@ net_stage_calendar() {
   if net_copy "$nc" calendar.ics 524288; then break; fi
  done
  [ -f "$NET_CACHE/nano-home.conf" ] || net_copy "$ROOT/nano-home.conf" nano-home.conf 8192 || :
+ [ -f "$NET_CACHE/pd10-smb-secret" ] || net_copy "$ROOT/pd10-smb-secret" pd10-smb-secret 512 || :
+ [ -f "$NET_CACHE/pd10-wpa.conf" ] || net_copy "$ROOT/pd10-wpa.conf" pd10-wpa.conf 8192 || :
 }
 net_stage_track() {
  [ -f "$NET_CACHE/.active" ] || return 0

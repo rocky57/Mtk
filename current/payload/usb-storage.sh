@@ -459,6 +459,161 @@ log_export_guard() {
 }
 export_audio_logs() { log_export_guard export_audio_logs_impl; }
 export_kernel_logs() { log_export_guard export_kernel_logs_impl; }
+
+# Explicit user-triggered backup of Wi-Fi and Samba config onto a marked SD card.
+# Strictly separate from PD10-Logs diagnostic exports; never copies secrets into logs.
+sd_cfg_backup_status() {
+ [ "$($BB cat "$LOG/sd-config-backup.txt" 2>/dev/null)" = "SD CONFIG BACKUP $*" ] && return 0
+ printf 'SD CONFIG BACKUP %s\n' "$*" > "$LOG/sd-config-backup.tmp" && $BB mv -f "$LOG/sd-config-backup.tmp" "$LOG/sd-config-backup.txt"
+}
+sd_cfg_sanitize_wpa() {
+ $BB awk '
+ BEGIN { in_net = 0; nets = 0; has_ssid = 0; buf = "" }
+ {
+  line = $0
+  sub(/\r$/, "", line)
+  sub(/^[ \t]+/, "", line)
+  sub(/[ \t]+$/, "", line)
+  if (line == "" || substr(line, 1, 1) == "#") next
+  if (!in_net) {
+   if (line == "network={" && nets < 8) { in_net = 1; has_ssid = 0; buf = "" }
+   next
+  }
+  if (line == "}") {
+   if (has_ssid && buf != "") {
+    print "network={"
+    printf "%s", buf
+    print "}"
+    nets++
+   }
+   in_net = 0; has_ssid = 0; buf = ""
+   next
+  }
+  if ((line ~ /^ssid=[0-9a-fA-F]+$/ && length(line) >= 7 && length(line) <= 69 && (length(line) - 5) % 2 == 0) ||
+      (line ~ /^ssid="[ -~]+"$/ && length(line) >= 8 && length(line) <= 39)) {
+   has_ssid = 1; buf = buf "\t" line "\n"
+  } else if ((line ~ /^psk=[0-9a-fA-F]+$/ && length(line) == 68) ||
+             (line ~ /^psk="[ -~]+"$/ && length(line) >= 14 && length(line) <= 69) ||
+             line ~ /^key_mgmt=(NONE|WPA-PSK)$/ ||
+             line ~ /^scan_ssid=[01]$/ ||
+             (line ~ /^priority=[0-9]+$/ && length(line) <= 13) ||
+             line ~ /^disabled=[01]$/ ||
+             line ~ /^proto=(WPA|RSN|WPA RSN|RSN WPA)$/ ||
+             line ~ /^pairwise=(CCMP|TKIP|CCMP TKIP|TKIP CCMP)$/ ||
+             line ~ /^group=(CCMP|TKIP|CCMP TKIP|TKIP CCMP)$/) {
+   buf = buf "\t" line "\n"
+  }
+ }'
+}
+sd_cfg_stage_snapshot() {
+ local snap="$LOG/.sd-cfg-snapshot" src_settings="${PD10_ETC_SETTINGS:-/etc/nano-home.conf}"
+ local src_smb="${PD10_ETC_SMB_SECRET:-/etc/pd10-smb-secret}" src_wpa="${PD10_ETC_WPA_CONF:-/etc/pd10-wpa.conf}"
+ local wpa_cand blocks sz
+ sd_cfg_staged=''
+ $BB rm -rf "$snap"
+ [ ! -L "$snap" ] && (umask 077; $BB mkdir -p "$snap") || return 1
+ if [ -f "$src_settings" ] && [ ! -L "$src_settings" ]; then
+  sz=$($BB head -c 8193 "$src_settings" 2>/dev/null | $BB awk '{n += length($0) + 1} END {print n + 0}') || sz=0
+  case "$sz" in ''|*[!0-9]*) sz=0;; esac
+  if [ "$sz" -gt 0 ] && [ "$sz" -le 8192 ]; then
+   (umask 077; $BB head -c 8192 "$src_settings" > "$snap/nano-home.conf") && sd_cfg_staged="${sd_cfg_staged} nano-home.conf" || return 1
+  fi
+ fi
+ if [ -f "$src_smb" ] && [ ! -L "$src_smb" ]; then
+  sz=$($BB head -c 513 "$src_smb" 2>/dev/null | $BB awk '{n += length($0) + 1} END {print n + 0}') || sz=0
+  case "$sz" in ''|*[!0-9]*) sz=0;; esac
+  if [ "$sz" -gt 0 ] && [ "$sz" -le 512 ]; then
+   (umask 077; $BB head -c 512 "$src_smb" > "$snap/pd10-smb-secret") && sd_cfg_staged="${sd_cfg_staged} pd10-smb-secret" || return 1
+  fi
+ fi
+ for wpa_cand in "$LOG/wpa-ram-profile.conf" "$src_wpa" "$LOG/wpa.conf"; do
+  [ -f "$wpa_cand" ] && [ ! -L "$wpa_cand" ] || continue
+  sz=$($BB head -c 8193 "$wpa_cand" 2>/dev/null | $BB awk '{n += length($0) + 1} END {print n + 0}') || sz=0
+  case "$sz" in ''|*[!0-9]*) sz=0;; esac
+  [ "$sz" -gt 0 ] && [ "$sz" -le 8192 ] || continue
+  blocks=$(sd_cfg_sanitize_wpa < "$wpa_cand") || blocks=''
+  if [ -n "$blocks" ]; then
+   (umask 077; printf '%s\n' "$blocks" > "$snap/pd10-wpa.conf") && sd_cfg_staged="${sd_cfg_staged} pd10-wpa.conf" || return 1
+   break
+  fi
+ done
+ sd_cfg_staged=${sd_cfg_staged# }
+ [ -n "$sd_cfg_staged" ]
+}
+sd_cfg_copy_files() {
+ local name count=0 snap="$LOG/.sd-cfg-snapshot" bb_cmd="$BB"
+ [ -x "$bb_cmd" ] || bb_cmd=command
+ for name in $sd_cfg_staged; do
+  [ -f "$snap/$name" ] && [ ! -L "$snap/$name" ] || return 1
+  [ ! -L "$MP/$name" ] && { [ ! -e "$MP/$name" ] || [ -f "$MP/$name" ]; } &&
+   [ ! -L "$MP/$name.tmp" ] && { [ ! -e "$MP/$name.tmp" ] || [ -f "$MP/$name.tmp" ]; } || return 1
+  audio_disconnected && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] || return 1
+  $BB timeout -s KILL 15 $BB sh -c '"$3" head -c 8192 "$1" > "$2.tmp" && "$3" mv -f "$2.tmp" "$2"' pd10 "$snap/$name" "$MP/$name" "$bb_cmd" || return 1
+  count=$((count+1))
+ done
+ [ "$count" -gt 0 ]
+}
+backup_sd_config_impl() {
+ local identity disk cid candidate dev ok=0 reason='write preparation'
+ [ -f "$LOG/sd-config-backup-request" ] && [ ! -L "$LOG/sd-config-backup-request" ] || return 0
+ [ "$mounted" = 1 ] || { sd_cfg_backup_status 'WAIT: karta SD nie jest zamontowana'; return 0; }
+ [ "$marked" = 1 ] || { sd_cfg_backup_status 'WAIT: wymagany plik PD10-LOG.OK (PD10-LOG-CARD) na SD'; return 0; }
+ if ! audio_disconnected || ! audio_lun_empty; then
+  sd_cfg_backup_status 'WAIT: odłącz kabel USB (LUN musi być pusty)'; return 0
+ fi
+ audio_busybox_ready || { sd_cfg_backup_status "WAIT: $audio_tools_error"; return 0; }
+ if ! sd_cfg_stage_snapshot; then
+  $BB rm -rf "$LOG/.sd-cfg-snapshot"
+  $BB rm -f "$LOG/sd-config-backup-request"
+  sd_cfg_backup_status 'FAIL: brak zapisanych ustawień Wi-Fi lub SMB do zrzutu'
+  return 0
+ fi
+ identity=$card; disk=${identity%% *}; cid=${identity#* }; candidate=$mounted_dev; dev=/dev/$disk
+ if ! { audio_devices_valid "$dev" "$candidate" && [ "$(find_sd /sys)" = "$identity" ] && gate_locked; }; then
+  $BB rm -rf "$LOG/.sd-cfg-snapshot"
+  sd_cfg_backup_status 'WAIT: karta SD lub bramka zapisu niedostępna'; return 0
+ fi
+ sd_cfg_backup_status 'SAVING: zapisywanie ustawień Wi-Fi/SMB na SD...'
+ if ! stop_local; then $BB rm -rf "$LOG/.sd-cfg-snapshot"; sd_cfg_backup_status 'WAIT: zatrzymywanie mediów/odmontowanie RO'; return 0; fi
+ if audio_disconnected && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] && not_mounted "$disk" &&
+    [ -w "$CIDPARAM" ] && [ -w "$PARAM" ] &&
+    printf '%s' "$cid" > "$CIDPARAM" && [ "$($BB cat "$CIDPARAM")" = "$cid" ] &&
+    [ "$(find_sd /sys)" = "$identity" ] &&
+    $BB blockdev --setrw "$dev" && $BB blockdev --setrw "$candidate" &&
+    audio_disconnected && audio_lun_empty &&
+    printf '1\n' > "$PARAM" && [ "$(find_sd /sys)" = "$identity" ] &&
+    { case "$($BB cat "$PARAM")" in Y|1) true;; *) false;; esac; }; then
+  reason='montowanie FAT RW nie powiodło się'
+  if audio_disconnected && audio_lun_empty && $BB timeout -s KILL 15 $BB mount -t vfat -o rw,nosuid,nodev,noexec "$candidate" "$MP"; then
+   mounted=1; mounted_dev=$candidate
+   reason='zmiana karty, podłączenie USB lub błąd zapisu'
+   if audio_disconnected && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] &&
+      [ "$($BB timeout -s KILL 5 $BB head -c 64 "$MP/PD10-LOG.OK")" = PD10-LOG-CARD ] && sd_cfg_copy_files; then ok=1; fi
+   $BB timeout -s KILL 15 $BB sync || { ok=0; reason='sync failed'; }
+   if ! stop_local; then $BB rm -rf "$LOG/.sd-cfg-snapshot"; lock_writes || :; sd_cfg_backup_status 'ERROR: RW UNMOUNT / USB NOT EXPORTED'; return 1; fi
+  elif ! not_mounted "$disk"; then
+   $BB rm -rf "$LOG/.sd-cfg-snapshot"; lock_writes || :; sd_cfg_backup_status 'ERROR: MOUNT STATE UNCERTAIN / USB NOT EXPORTED'; return 1
+  fi
+ fi
+ $BB rm -rf "$LOG/.sd-cfg-snapshot"
+ if [ "$(find_sd /sys)" = "$identity" ]; then
+  $BB timeout -s KILL 15 $BB blockdev --flushbufs "$dev" || { ok=0; reason='flush failed'; }
+  if ! { lock_writes && $BB blockdev --setro "$candidate" && $BB blockdev --setro "$dev"; }; then
+   sd_cfg_backup_status 'ERROR: WRITE GATE OR RO RESTORE / USB NOT EXPORTED'; return 1
+  fi
+ else lock_writes || return 1; sd_cfg_backup_status 'WAIT: zmieniono kartę SD'; return 0; fi
+ if [ "$ok" = 1 ]; then
+  $BB rm -f "$LOG/sd-config-backup-request"
+  sd_cfg_backup_status "OK: zapisano $sd_cfg_staged"
+ else
+  sd_cfg_backup_status "RETRY: $reason"
+ fi
+ if audio_disconnected; then
+  mount_local "$identity" || { sd_cfg_backup_status 'RETRY: RO REMOUNT FAILED'; return 0; }
+ fi
+ return 0
+}
+backup_sd_config() { log_export_guard backup_sd_config_impl; }
 start_local() {
  [ "$mounted" = 1 ] && [ -z "$media_pid" ] || return 0
  $BB rm -f "$LOG/media-stop" "$LOG/audio-list.tmp" "$LOG/sd-log-export-pending"
@@ -621,7 +776,12 @@ main() {
     # snapshot after the next physical disconnect, even if RAM did not change.
     audio_saved_signature=''; audio_next_attempt=0; klog_saved_signature=''; klog_next_attempt=0
     [ "$disconnected" = 0 ] || tried=''
-   else $BB sleep 2; continue; fi
+   else
+    if [ -f "$LOG/sd-config-backup-request" ] && [ ! -L "$LOG/sd-config-backup-request" ]; then
+     sd_cfg_backup_status 'WAIT: odłącz kabel USB od PC'
+    fi
+    $BB sleep 2; continue
+   fi
   fi
   if [ "$id" != "$card" ]; then
    stop_local || { $BB sleep 2; continue; }
@@ -629,7 +789,7 @@ main() {
    card=$id; marked=0; boot_log_attempted=0; audio_saved_signature=''; audio_next_attempt=0; klog_saved_signature=''; klog_next_attempt=0; tried=''; local_after_eject=0; attached_confirmed=0
    $BB rm -f "$SLIDES/current.ppm" "$SLIDES/pending.ppm"
   fi
-  [ -n "$card" ] || { storage_status 'NO SD CARD'; audio_status 'No SD card'; photo_status 'No SD card'; $BB sleep 2; continue; }
+  [ -n "$card" ] || { storage_status 'NO SD CARD'; audio_status 'No SD card'; photo_status 'No SD card'; if [ -f "$LOG/sd-config-backup-request" ] && [ ! -L "$LOG/sd-config-backup-request" ]; then sd_cfg_backup_status 'WAIT: włóż kartę SD z plikiem PD10-LOG.OK'; fi; $BB sleep 2; continue; }
   if [ "$state" = 'not attached' ]; then
    link=$($BB cat /sys/bus/platform/devices/c1210000.usb/usb_link 2>/dev/null)
    case "$link" in *'READY=1 VBUS=0 '*|*'READY=1 VBUS=1 '*|*'READY=1 VBUS=2 '*) tried=''; local_after_eject=0; attached_confirmed=0;; esac
@@ -672,6 +832,7 @@ main() {
    export_boot_log || { storage_status 'BOOT LOG CLEANUP FAILED / USB NOT EXPORTED'; return 1; }
    export_audio_logs || { storage_status 'AUDIO LOG CLEANUP FAILED / USB NOT EXPORTED'; return 1; }
    export_kernel_logs || { storage_status 'KERNEL LOG CLEANUP FAILED / USB NOT EXPORTED'; return 1; }
+   backup_sd_config || { storage_status 'CONFIG BACKUP CLEANUP FAILED / USB NOT EXPORTED'; return 1; }
    start_local
   fi
   $BB sleep 1

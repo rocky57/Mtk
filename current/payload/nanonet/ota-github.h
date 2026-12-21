@@ -730,6 +730,20 @@ static int ota_touch_marker(const char *ota_dir, const char *name) {
  return (w == 2 && rc == 0) ? 0 : -1;
 }
 
+static void ota_update_build_tag(const char *run_dir, const char *build) {
+ char dst[PATH_MAX], tmp[PATH_MAX], body[64];
+ if (!build || !*build) return;
+ if (ota_join2(dst, sizeof dst, run_dir, "build-tag.txt") != 0 ||
+     ota_join2(tmp, sizeof tmp, run_dir, ".build-tag.ota.tmp") != 0) return;
+ int n = snprintf(body, sizeof body, "%.32s (RAM)\n", build);
+ if (n <= 0 || (size_t)n >= sizeof body) return;
+ int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
+ if (fd < 0) return;
+ ssize_t w = write(fd, body, (size_t)n);
+ int rc = close(fd);
+ if (w != n || rc != 0 || rename(tmp, dst) != 0) (void)unlink(tmp);
+}
+
 /* Executes GitHub Hot-OTA check (apply==0) or RAM apply (apply==1).
  * Writes a human-readable single-line status into status_out.
  * Returns 0 on success, -1 on failure. */
@@ -887,6 +901,7 @@ static int ota_github_run(const char *run_dir, const char *sys_root,
   }
  }
  if (net_updated) (void)ota_touch_marker(ota_dir, "restart-net");
+ if (applied > 0 && sgx_reload_ok) ota_update_build_tag(run_dir, m.build);
  snprintf(status_out, status_cap,
           "OTA OK: %.32s (%.16s) applied=%zu/%zu%s%s%s%s\n",
           m.build, m.runtime, applied, m.count,

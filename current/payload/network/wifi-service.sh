@@ -12,6 +12,66 @@ WPA=${PD10_WPA:-/bin/wpa_supplicant}
 CLI=${PD10_CLI:-/bin/wpa_cli}
 DHCP=${PD10_DHCP:-/bin/pd10-dhcp-event.sh}
 BACKENDS=${PD10_BACKENDS:-/etc/pd10-wpa-backends}
+NET_CACHE=${PD10_NET_CACHE:-/run/pd10-net}
+sanitize_wpa_networks() {
+    "$BB" awk '
+    BEGIN { in_net = 0; nets = 0; has_ssid = 0; buf = "" }
+    {
+        line = $0
+        sub(/\r$/, "", line)
+        sub(/^[ \t]+/, "", line)
+        sub(/[ \t]+$/, "", line)
+        if (line == "" || substr(line, 1, 1) == "#") next
+        if (!in_net) {
+            if (line == "network={" && nets < 8) { in_net = 1; has_ssid = 0; buf = "" }
+            next
+        }
+        if (line == "}") {
+            if (has_ssid && buf != "") {
+                print "network={"
+                printf "%s", buf
+                print "}"
+                nets++
+            }
+            in_net = 0; has_ssid = 0; buf = ""
+            next
+        }
+        if ((line ~ /^ssid=[0-9a-fA-F]+$/ && length(line) >= 7 && length(line) <= 69 && (length(line) - 5) % 2 == 0) ||
+            (line ~ /^ssid="[ -~]+"$/ && length(line) >= 8 && length(line) <= 39)) {
+            has_ssid = 1; buf = buf "\t" line "\n"
+        } else if ((line ~ /^psk=[0-9a-fA-F]+$/ && length(line) == 68) ||
+                   (line ~ /^psk="[ -~]+"$/ && length(line) >= 14 && length(line) <= 69) ||
+                   line ~ /^key_mgmt=(NONE|WPA-PSK)$/ ||
+                   line ~ /^scan_ssid=[01]$/ ||
+                   (line ~ /^priority=[0-9]+$/ && length(line) <= 13) ||
+                   line ~ /^disabled=[01]$/ ||
+                   line ~ /^proto=(WPA|RSN|WPA RSN|RSN WPA)$/ ||
+                   line ~ /^pairwise=(CCMP|TKIP|CCMP TKIP|TKIP CCMP)$/ ||
+                   line ~ /^group=(CCMP|TKIP|CCMP TKIP|TKIP CCMP)$/) {
+            buf = buf "\t" line "\n"
+        }
+    }'
+}
+import_sd_wpa() {
+    local src="$NET_CACHE/pd10-wpa.conf" sz blocks mode tmp
+    [ -f "$src" ] && [ ! -L "$src" ] || return 1
+    sz=$("$BB" head -c 8193 "$src" 2>/dev/null | "$BB" awk '{n += length($0) + 1} END {print n + 0}') || return 1
+    case "$sz" in ''|*[!0-9]*) return 1;; esac
+    [ "$sz" -gt 0 ] && [ "$sz" -le 8192 ] || return 1
+    if "$BB" grep -q '^network={' "$WPA_CONFIG" 2>/dev/null; then
+        return 0
+    fi
+    blocks=$(sanitize_wpa_networks < "$src") || return 1
+    [ -n "$blocks" ] || return 1
+    mode=ram
+    [ "$WPA_CONFIG" = "$RUN/wpa.conf" ] || mode=rw
+    tmp="$WPA_CONFIG.sd.$$"
+    (umask 077; set -C; { config_content "$mode"; printf '%s\n' "$blocks"; } > "$tmp") || { "$BB" rm -f "$tmp"; return 1; }
+    if ! "$BB" chmod 600 "$tmp" || ! "$BB" mv -f "$tmp" "$WPA_CONFIG"; then
+        "$BB" rm -f "$tmp"; return 1
+    fi
+    return 0
+}
 config_content() {
     if [ "${1:-${PD10_EMMC_STATE:-ram}}" = rw ]; then
         update=1
@@ -160,7 +220,7 @@ run_iface() {
     sanitize_wpa "$iface" < "$fifo" >> "$RUN/wlan-supplicant.txt" & lpid=$!
     # Foreground process with a private control socket. Never use -K/-dd.
     "$WPA" -i "$iface" -D "$driver" -c "$WPA_CONFIG" > "$fifo" 2>&1 & wpid=$!
-    started=$(uptime_seconds); ready_at=0
+    started=$(uptime_seconds); ready_at=0; sd_wpa_imported=0
     record "iface=$iface attempt=$attempt event=start backend=$driver pid=$wpid"
     log "WLAN $iface: service starting (attempt $attempt)"
     while kill -0 "$wpid" 2>/dev/null && [ -d "$SYS/class/net/$iface" ]; do
@@ -174,6 +234,14 @@ run_iface() {
             if [ "$ready" = 0 ]; then
                 ready=1; ready_at=$now; run_config_ready=1
                 record "iface=$iface attempt=$attempt event=control-ready"
+            fi
+            if [ "$sd_wpa_imported" = 0 ] && [ -f "$NET_CACHE/pd10-wpa.conf" ] && [ ! -L "$NET_CACHE/pd10-wpa.conf" ]; then
+                sd_wpa_imported=1
+                if [ "$state" != COMPLETED ] && ! "$BB" grep -q '^network={' "$WPA_CONFIG" 2>/dev/null && import_sd_wpa; then
+                    "$BB" timeout 4 "$CLI" -p "$CTRL" -i "$iface" reconfigure >/dev/null 2>&1 || :
+                    log "WLAN $iface: imported Wi-Fi profile from SD card"
+                    record "iface=$iface attempt=$attempt event=sd-wpa-imported"
+                fi
             fi
             if [ "$state" != "$last_state" ]; then
                 record "iface=$iface attempt=$attempt event=state value=$state"

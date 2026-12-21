@@ -58,6 +58,7 @@ for f in ([Path(sys.argv[2])] if len(sys.argv)>2 else (w/'linux/usr').glob('init
  if slim_sgx:assert 'bin/pd10-media' not in a
  else:assert a['bin/pd10-media']==(p/'pd10-media').read_bytes()
  assert a['bin/nano-net']==(p/'nano-net').read_bytes()
+ if (p/'build-tag').is_file():assert a['etc/pd10-build-tag']==(p/'build-tag').read_bytes()
  assert a['etc/ssl/certs/ca-certificates.crt']==Path('/etc/ssl/certs/ca-certificates.crt').read_bytes()
  assert a['bin/pd10-driver-status.sh']==(p/'gpu/pd10-driver-status.sh').read_bytes()
  if os.environ.get('PD10_WLAN_STACK')=='1':

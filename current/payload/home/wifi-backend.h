@@ -39,6 +39,41 @@ static int wifi_sync_profile_at(const char *path){
  ok=!fsync(dir);if(close(dir))ok=0;return ok;
 }
 static int wifi_sync_profile(void){return wifi_sync_profile_at("/etc/pd10-wpa.conf");}
+static void wifi_stage_ram_profile(const char *root,const struct wifi_credentials *cred){
+ size_t n=strlen(cred->ssid),pn=strlen(cred->pass);
+ if(!root||!root[0]||!n||n>32||(cred->security!=W_OPEN&&cred->security!=W_PSK))return;
+ if(cred->security==W_PSK&&!wifi_psk_valid(cred->pass))return;
+ char hex[65],body[320],tmp[PATH_MAX],dst[PATH_MAX];
+ static const char digits[]="0123456789abcdef";
+ for(size_t i=0;i<n;i++){unsigned char x=(unsigned char)cred->ssid[i];hex[i*2]=digits[x>>4];hex[i*2+1]=digits[x&15];}
+ hex[2*n]=0;
+ int len=0;
+ if(cred->security==W_PSK){
+  len=snprintf(body,sizeof(body),"network={\n\tssid=%s\n\tkey_mgmt=WPA-PSK\n%s\tpsk=%s%s%s\n}\n",
+   hex,cred->hidden?"\tscan_ssid=1\n":"",pn==64?"":"\"",cred->pass,pn==64?"":"\"");
+ }else{
+  len=snprintf(body,sizeof(body),"network={\n\tssid=%s\n\tkey_mgmt=NONE\n%s}\n",
+   hex,cred->hidden?"\tscan_ssid=1\n":"");
+ }
+ if(len<=0||(size_t)len>=sizeof(body)||
+    snprintf(dst,sizeof(dst),"%s/wpa-ram-profile.conf",root)>=(int)sizeof(dst)||
+    snprintf(tmp,sizeof(tmp),"%s/.wpa-ram-profile.XXXXXX",root)>=(int)sizeof(tmp)){
+  wifi_clear(body,sizeof(body));return;
+ }
+ int fd=mkstemp(tmp),ok=fd>=0;
+ if(ok){
+  ok=!fchmod(fd,0600);
+  size_t off=0;
+  while(ok&&off<(size_t)len){
+   ssize_t z=write(fd,body+off,(size_t)len-off);
+   if(z<0&&errno==EINTR)continue;
+   if(z<=0)ok=0;else off+=(size_t)z;
+  }
+  if(close(fd))ok=0;
+ }
+ wifi_clear(body,sizeof(body));
+ if(!ok||rename(tmp,dst)!=0)(void)unlink(tmp);
+}
 static int wifi_decode_ssid(const char *in,char out[33]){
  size_t n=0;while(*in){unsigned char c=(unsigned char)*in++;
   if(c=='\\'){c=(unsigned char)*in++;if(!c)return 0;
@@ -145,7 +180,7 @@ static struct wifi_result wifi_perform(enum wifi_op op,const struct wifi_credent
  if(test_remote){if(strlen(test_remote)>=sizeof(remote))return r;strcpy(remote,test_remote);strcpy(r.iface,"test0");}else if(!wifi_discover(remote,sizeof(remote),&r))return r;
  if(!wifi_ctrl_open(&c,remote,root)){r.state=W_NO_SERVICE;wifi_msg(&r,"Cannot open Wi-Fi control socket");return r;}
  if(op==W_SCAN)r.ok=wifi_scan(&c,remote,root,&r);
- else if(op==W_CONNECT)r.ok=wifi_connect(&c,cred,&r);
+ else if(op==W_CONNECT){r.ok=wifi_connect(&c,cred,&r);if(r.ok&&!test_remote)wifi_stage_ram_profile(root,cred);}
  else if(op==W_DISCONNECT){r.ok=wifi_ok(&c,"DISCONNECT");wifi_msg(&r,r.ok?"Disconnected":"Disconnect rejected");}
  else r.ok=1;
  wifi_status(&c,&r);wifi_ctrl_close(&c);return r;

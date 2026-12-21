@@ -73,6 +73,9 @@ int main(int argc, char **argv) {
  assert(argc == 2);
  music_run_dir = argv[1];
 
+ /* 0. Installed build tag + runtime revision loaded on open and refreshed on poll. */
+ write_file("build-tag.txt", "b123-fdd39d1\n");
+ write_file("runtime-revision.txt", "RUNTIME_REVISION=v32.21\n");
 #ifdef TEST_FULL_NANO_HOME
  photo_settings_screen = 1;
  photo_settings_touch(120, 480, 100, 1000);
@@ -81,7 +84,26 @@ int main(int argc, char **argv) {
  ota_ui_open();
  assert(ota_screen);
 #endif
+ assert(!strcmp(ota_build_info, "Zainstalowany build: b123-fdd39d1 (v32.21)"));
  ota_ui_render();
+
+ /* Build tag updates live (e.g. after RAM Hot-OTA). */
+ write_file("build-tag.txt", "b124-9999999 (RAM)\n");
+ assert(ota_ui_poll() == 1);
+ assert(!strcmp(ota_build_info, "Zainstalowany build: b124-9999999 (RAM) (v32.21)"));
+
+ /* Tap SD config backup button -> writes 0600 sd-config-backup-request and polls live status. */
+ ota_ui_touch(700, 410);
+ {
+  char breq[32] = "";
+  struct stat bst;
+  assert(music_read("sd-config-backup-request", breq, sizeof breq, &bst));
+  assert((bst.st_mode & 07777) == 0600);
+  assert(!strcmp(breq, "1\n"));
+ }
+ write_file("sd-config-backup.txt", "SD CONFIG BACKUP OK: zapisano nano-home.conf pd10-smb-secret pd10-wpa.conf\n");
+ assert(ota_ui_poll() == 1);
+ assert(strstr(ota_sd_backup_status, "SD CONFIG BACKUP OK:") != NULL);
 
  /* 1. Tap CHECK button -> writes 0600 mailbox request, rejects overlapping tap. */
  ota_ui_touch(200, 340);
