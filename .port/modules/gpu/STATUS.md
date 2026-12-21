@@ -1,7 +1,7 @@
 # Modul: gpu
-- Etap: Etap 6a (przygotowanie) — definicje `TA_FINISHED`/`PIXELBE_END_RENDER`/`TRIG_TA`/`TRIG_3D`/`BIF_TA_3D_REQ_BASE` z `sgx531defs.h` w `pd10-sgx-policy.h`
+- Etap: Etap 6a+6b (przygotowanie) — rejestry TA/3D/ISP/PBE i obsługa IRQ `TA_FINISHED`/`PIXELBE_END_RENDER` w `pd10-sgx-probe.c`
 - Slowa kluczowe logow: mali,gpu,drm,fbdev,egl,mesa,sgx,mmsys2,c2060000,larb3,gdc,bif,irq
-- Ostatni dzialajacy punkt: PD10 (`boot-5040bd1f/sgx-probe.txt`): Etap 5b PASS z userspace (`SUBMIT=PASS(128/128) BIF=00008000/00000000 IRQ=1`, `PAGES=5->0`).
-- Ostatnia zmiana: dodano stałe zdarzeń TA/3D/PBE i rejestrów `BIF_TA/3D/ZLS_REQ_BASE` z `sgx531defs.h` (DDK 3.0.13) do `pd10-sgx-policy.h`, `pd10-sgx-probe.c` i `test-sgx-policy.py`.
-- Oczekiwane na urzadzeniu: gotowe stałe pod obsługę przerwań `TA_FINISHED` + `PIXELBE_END_RENDER` i mapowanie kolejek BIF TA/3D.
-- Nastepny krok: pozyskanie układu bloków/stanu `VDM/ISP/TSP/PBE` z `The1TrueJoe/powervr_sgx` (lub `libsrv_init.so`/`libGLESv2_mtk.so`) i realizacja Etapu 6a (`VDM/TA kick`).
+- Ostatni dzialajacy punkt: PD10 (`boot-8e827cd2/sgx-probe.txt`): Etap 5b PASS z userspace (`SUBMIT=PASS(128/128) BIF=00008000/00000000 IRQ=1`, `PAGES=5->0`).
+- Ostatnia zmiana: dodano stałe rejestrów TA/3D/ISP/PBE (`0x0200..0x0ad4`) z `powervr_sgx` i rozszerzono `pd10_sgx_probe_isr` o `TA_FINISHED` + `PIXELBE_END_RENDER` (`test-sgx-policy.py` PASS).
+- Oczekiwane na urzadzeniu: brak regresji Stage-5b oraz gotowy ISR pod przerwania `TA_FINISHED` i `PIXELBE_END_RENDER`.
+- Nastepny krok: realizacja Etapu 6b (host-tiled Parameter Buffer + PBE `emitpix1` + `3D_KICK` `0x0428`) i Etapu 6a (`TA_KICK` `0x0200`).

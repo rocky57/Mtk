@@ -41,12 +41,21 @@
 #define SGX531_EVT_ENABLE    0x0130
 #define SGX531_EVT_CLEAR     0x0134
 #define SGX531_EVT_TIMER     0x013C /* libsrv_init.so 0x1894 */
+#define SGX531_TA_KICK       PD10_SGX_TA_KICK
+#define SGX531_ISP_BGOBJ     PD10_SGX_ISP_BGOBJ
+#define SGX531_ISP_RENDER    PD10_SGX_ISP_RENDER
+#define SGX531_ISP_RGN_BASE  PD10_SGX_ISP_RGN_BASE
+#define SGX531_3D_KICK       PD10_SGX_3D_KICK
+#define SGX531_ISP_BGOBJ_ADDR PD10_SGX_ISP_BGOBJ_ADDR
 #define SGX531_MNE_CTRL      0x04E8 /* libsrv_init.so 0x18d4 */
 #define SGX531_EDM_MASK      0x0804 /* libsrv_init.so 0x1908 */
 #define SGX531_USE_G0        0x0A00 /* libsrv_init.so 0x1920 */
+#define SGX531_USE_INVAL     PD10_SGX_USE_INVAL
 #define SGX531_USE_CODE_BASE0 0x0A0C
 #define SGX531_USE_CODE_BASE15 0x0A48 /* Event-DM USE code base (libsrv_init.so 0x1990) */
 #define SGX531_DMS_CTRL      0x0A58 /* DMS slot enable (libsrv_init.so 0x1a14, deinit 0x1a74) */
+#define SGX531_PIX_EVT_ADDR  PD10_SGX_PIX_EVT_ADDR
+#define SGX531_PIX_EVT_CFG   PD10_SGX_PIX_EVT_CFG
 #define SGX531_EDM_ADDR      0x0A68 /* libsrv_init.so 0x19e4 */
 #define SGX531_EDM_DSIZE     0x0A6C /* libsrv_init.so 0x19f4 */
 #define SGX531_EDM_CTRL      0x0A70 /* libsrv_init.so 0x1a04, deinit 0x1aa8 */
@@ -59,6 +68,8 @@
 #define SGX531_EVENT_KICK    0x0AC0 /* EUR_CR_EVENT_KICK (stock pvrsrvkm.ko 0x176a8) */
 #define SGX531_EVENT_KICKER  0x0AC4 /* Event-DM PDS program VA (libsrv_init.so 0x19d4) */
 #define SGX531_EVENT_KICK2   0x0ACC /* libsrv_init.so 0x16d8 */
+#define SGX531_PDS_INV0      PD10_SGX_PDS_INV0
+#define SGX531_PDS_INV1      PD10_SGX_PDS_INV1
 #define SGX531_PDS_PC_BASE   0x0B2C /* RO debug EUR_CR_PDS_PC_BASE (stock pvrsrvkm.ko) */
 #define SGX531_PDS_INV       0x0B30 /* EUR_CR_PDS_INV_CSC (libsrv_init.so 0x19c0) */
 #define SGX531_BIF_CTRL      0x0C00
@@ -121,7 +132,7 @@ struct pd10_sgx_probe {
 	u32 dt_clk_sel;
 	bool dt_mmsys2_en;
 	int irq, s3_irq_ret, drm_minor;
-	atomic_t irq_spurious, irq_sw_hits;
+	atomic_t irq_spurious, irq_sw_hits, irq_ta_hits, irq_3d_hits;
 	enum pd10_sgx_mmio_gate gate;
 	bool mmsys2_present, mmsys2_enabled, mmsys2_504_enabled, apmixed_present;
 	bool larb3_present, larb3_m4u_bypass, gdc_present;
@@ -781,12 +792,21 @@ static irqreturn_t pd10_sgx_probe_isr(int irq, void *data)
 
 	if (READ_ONCE(s->irq_expect) && s->sgx_base) {
 		u32 ev = readl(s->sgx_base + SGX531_EVENT_STATUS);
+		u32 handled = ev & PD10_SGX_EVT_3D_MASK;
 
 		s->s4f_irq_evt = ev;
-		if (ev & PD10_SGX_EVT_SW_EVENT) {
-			writel(PD10_SGX_EVT_CLEAR_SW, s->sgx_base + SGX531_EVT_CLEAR);
+		if (handled) {
+			u32 clr = (handled == PD10_SGX_EVT_SW_EVENT) ?
+				PD10_SGX_EVT_CLEAR_SW : (0x80000000U | handled);
+
+			writel(clr, s->sgx_base + SGX531_EVT_CLEAR);
 			writel(0U, s->sgx_base + SGX531_EVT_CLEAR2);
-			atomic_inc(&s->irq_sw_hits);
+			if (handled & PD10_SGX_EVT_SW_EVENT)
+				atomic_inc(&s->irq_sw_hits);
+			if (handled & PD10_SGX_EVT_TA_FINISHED)
+				atomic_inc(&s->irq_ta_hits);
+			if (handled & PD10_SGX_EVT_PBE_END)
+				atomic_inc(&s->irq_3d_hits);
 			return IRQ_HANDLED;
 		}
 	}

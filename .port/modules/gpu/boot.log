@@ -1,26 +1,190 @@
-=== PROBE (/Volumes/Dane/PD10/Logs/boot-5040bd1f/sgx-probe.txt) ===
-SGX_PROBE_DT=PRESENT
-DRM_MODULE=LOADED
-SGX_PROBE_SYSFS=PRESENT
-MMIO_READ=1 MMIO_GATE=OK VALID_ID=1 CORE_ID=01160000 CORE_REV=00010100
-CLKGATECTL=00000000 CLKGATECTL2=00000000 CLKGATESTATUS=00000000 SOFT_RESET=00000000
-BIF_CTRL=0000f700 BIF_INT_STAT=00008000 IRQ=31
-MMSYS2_PRESENT=1 MMSYS2_400_BEFORE=0001000c MMSYS2_400_AFTER=0001000c MMSYS2_400_RESTORED=0001000c MMSYS2_504_BEFORE=00000000 MMSYS2_504_AFTER=00000006 MMSYS2_504_RESTORED=00000000 MMSYS2_518=00000001
-APMIXED_PRESENT=1 APMIXED_706C_BEFORE=0000 APMIXED_706C_AFTER=0c00
-LARB3_PRESENT=1 LARB3_STAT=00000000 LARB3_CON=00000801 LARB3_70=20202020 LARB3_74=00000020 LARB3_MMU=00000000 LARB3_G3D_BYPASS=1
-GDC_PRESENT=1 GDC_00=00001008 GDC_04=00000000 GDC_08=000000ff GDC_0C=00000001 GDC_50=00000000 GDC_5C=000007ff
-STAGE2B_RAN=1 LARB3_AFTER=01010101/00000001 LARB3_RESTORED=20202020/00000020 GDC_AFTER=000000ff/00000001/00000400
-POST_RST_VALID=1 POST_RST_ID=01160000 POST_RST_REV=00010100 POST_RST_SOFT=00000000 POST_RST_BIF=0000f700/00008000 POST_RST_IDLE=1/00000001
-STAGE3A_RAN=1 BIF_PD_OK=1 BIF_DIR=02174000/02174000 BIF_CTRL=00000000 BIF_INT=00008000 BIF_FAULT=00000000 BIF_FAULT_ZERO=1 BIF_INVAL_OK=1 BIF_MEM_REQ=00000000 EVENT_STAT=00000000 IRQ_REG_OK=1 IRQ_RET=0 IRQ_SPURIOUS=0
-STAGE3B_RAN=1 BIF_2LVL_OK=1 EVT_STAT2=00000000 EVT_EN=00004000 EVT_EN_OK=1 PDS_PC=00000000 PDS_PC_IDLE=1 BIF_BANK0=00008180 USE_BASE0=00f1a5ea
-STAGE4B_DRM=1 DRM_MINOR=128
-STAGE4C_RAN=1 CLKGATE_OK=1 CLKGATE=00055555/00001555/00187fff USE15=03004010(1) PDS_EXEC=00400000(1) KICKER=00400f00(1) BIF_4C=00008000(1)
-STAGE4D_KICK=1 PDS_PC=00000000->00000004 BIF_4D=00008000/00000000(1) EVT_4D=00000000 MEMREQ=00000000 IDLE_4D=00000000(0) PROBE_FAULT=0000e000/00800000(1)
+4D=00000000(0) PROBE_FAULT=0000e000/00800000(1)
 STAGE4F_USSE=1 IRQ_SW_HITS=1 IRQ_EVT=80004000 USE_FAULT=00008000/00000000(0) PDS_W0=0020000f KICK_VAL=00000000 D00=00008180 CLK_4D=00000008
 STAGE5A_MEM=1 OUT0=deadbeef OUT1=53475831 OUT_OK=1
-DRM_RENDER_TEST=PASS DEV=/dev/dri/renderD128 NAME=pd10-sgx CORE=01160000/00010100 VA_BITS=28 PD=02174000 BIF_BANK0=00008180 USE_BASE0=00f1a5ea BO1=00400000@021bc000 BO2=00401000@02204000 PAGES=5->0 SUBMIT=PASS(128/128) BIF=00008000/00000000 IRQ=1
-[    0.499892][    T1] device: 'c2060000.gpu': device_add
-[    0.500614][    T1] bus: 'platform': add device c2060000.gpu
-[    0.501443][    T1] PM: Adding info for platform:c2060000.gpu
-[    0.502274][    T1] gpu@c2060000 Linked as a fwnode consumer to clock-controller@c100000c
-[    0.503481][    T1] device: 'platform:c100000c.clock-controller--platform:c2060000.gpu': device_add
+DRM_RENDER_TEST=PASS DEV=/dev/dri/renderD128 NAME=pd10-sgx CORE=01160000/00010100 VA_BITS=28 PD=0213e000 BIF_BANK0=00008180 USE_BASE0=00f1a5ea BO1=00400000@021a6000 BO2=00401000@02208000 PAGES=5->0 SUBMIT=PASS(128/128) BIF=00008000/00000000 IRQ=1
+[    0.499930][    T1] device: 'c2060000.gpu': device_add
+[    0.500654][    T1] bus: 'platform': add device c2060000.gpu
+[    0.501489][    T1] PM: Adding info for platform:c2060000.gpu
+[    0.502321][    T1] gpu@c2060000 Linked as a fwnode consumer to clock-controller@c100000c
+[    0.503528][    T1] device: 'platform:c100000c.clock-controller--platform:c2060000.gpu': device_add
+
+=== WYCIETE LOGI (/Volumes/Dane/PD10/Logs/boot-8e827cd2/kernel-boot.log (najnowszy SMB boot-8e827cd2)) ===
+16: [    0.000000][    T0]   node   0: [mem 0x000000001f500000-0x000000001f5fffff]
+17: [    0.000000][    T0] Initmem setup node 0 [mem 0x0000000001600000-0x000000001f5fffff]
+18: [    0.000000][    T0] On node 0, zone Normal: 512 pages in unavailable ranges
+19: [    0.000000][    T0] CPU: All CPU(s) started in SVC mode.
+20: [    0.000000][    T0] percpu: Embedded 11 pages/cpu s16096 r8192 d20768 u45056
+21: [    0.000000][    T0] pcpu-alloc: s16096 r8192 d20768 u45056 alloc=11*4096
+22: [    0.000000][    T0] pcpu-alloc: [0] 0 
+23: [    0.000000][    T0] Built 1 zonelists, mobility grouping on.  Total pages: 121802
+24: [    0.000000][    T0] Kernel command line: console=tty0 console=ttyS3,921600n8 earlycon=uart8250,mmio32,0xc100c000 maxcpus=1 nosmp clk_ignore_unused loglevel=8 ignore_loglevel rdinit=/init rodata=off nohlt nohz=off highres=off fbcon=map:0 fbcon=nodefer consoleblank=0 initcall_debug pd10.mode=home-g2d
+25: [    0.000000][    T0] Dentry cache hash table entries: 65536 (order: 6, 262144 bytes, linear)
+26: [    0.000000][    T0] Inode-cache hash table entries: 32768 (order: 5, 131072 bytes, linear)
+27: [    0.000000][    T0] mem auto-init: stack:off, heap alloc:off, heap free:off
+28: [    0.000000][    T0] Memory: 467800K/491520K available (5483K kernel code, 1035K rwdata, 1656K rodata, 8192K init, 403K bss, 23720K reserved, 0K cma-reserved, 0K highmem)
+29: [    0.000000][    T0] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+30: [    0.000000][    T0] rcu: Preemptible hierarchical RCU implementation.
+31: [    0.000000][    T0] rcu:         RCU restricting CPUs from NR_CPUS=4 to nr_cpu_ids=1.
+32: [    0.000000][    T0] rcu: RCU calculated value of scheduler-enlistment delay is 10 jiffies.
+---
+53: [    0.068203][    T1] CPU0: thread -1, cpu 0, socket 0, mpidr 80000000
+54: [    0.069952][    T1] calling  allocate_overflow_stacks+0x0/0x8c @ 1
+55: [    0.070840][    T1] initcall allocate_overflow_stacks+0x0/0x8c returned 0 after 0 usecs
+56: [    0.072003][    T1] calling  cpu_suspend_alloc_sp+0x0/0x9c @ 1
+57: [    0.072813][    T1] initcall cpu_suspend_alloc_sp+0x0/0x9c returned 0 after 0 usecs
+58: [    0.073852][    T1] calling  init_static_idmap+0x0/0x124 @ 1
+59: [    0.074665][    T1] Setting up static identity map for 0x1700000 - 0x1700060
+60: [    0.075639][    T1] initcall init_static_idmap+0x0/0x124 returned 0 after 0 usecs
+61: [    0.076670][    T1] calling  spawn_ksoftirqd+0x0/0x4c @ 1
+62: [    0.077626][    T1] initcall spawn_ksoftirqd+0x0/0x4c returned 0 after 0 usecs
+63: [    0.078623][    T1] calling  migration_init+0x0/0x40 @ 1
+64: [    0.079355][    T1] initcall migration_init+0x0/0x40 returned 0 after 0 usecs
+65: [    0.080327][    T1] calling  srcu_bootup_announce+0x0/0x3c @ 1
+66: [    0.081124][    T1] rcu: Hierarchical SRCU implementation.
+67: [    0.081901][    T1] initcall srcu_bootup_announce+0x0/0x3c returned 0 after 10000 usecs
+68: [    0.082990][    T1] calling  rcu_sysrq_init+0x0/0x1c @ 1
+69: [    0.083716][    T1] initcall rcu_sysrq_init+0x0/0x1c returned 0 after 0 usecs
+---
+103: [    0.115818][    T1] initcall inet_frag_wq_init+0x0/0x4c returned 0 after 0 usecs
+104: [    0.117070][    T1] calling  vfp_init+0x0/0x1d4 @ 1
+105: [    0.117753][    T1] VFP support v0.3: implementor 41 architecture 3 part 30 variant 9 rev 4
+106: [    0.118897][    T1] initcall vfp_init+0x0/0x1d4 returned 0 after 0 usecs
+107: [    0.119808][    T1] calling  ptrace_break_init+0x0/0x2c @ 1
+108: [    0.120570][    T1] initcall ptrace_break_init+0x0/0x2c returned 0 after 0 usecs
+109: [    0.121658][    T1] calling  register_cpufreq_notifier+0x0/0x10 @ 1
+110: [    0.122524][    T1] initcall register_cpufreq_notifier+0x0/0x10 returned 0 after 0 usecs
+111: [    0.123623][    T1] calling  twd_clk_init+0x0/0x40 @ 1
+112: [    0.124337][    T1] initcall twd_clk_init+0x0/0x40 returned 0 after 0 usecs
+113: [    0.125283][    T1] calling  v6_userpage_init+0x0/0x8 @ 1
+114: [    0.126024][    T1] initcall v6_userpage_init+0x0/0x8 returned 0 after 0 usecs
+115: [    0.127010][    T1] calling  cpu_hotplug_pm_sync_init+0x0/0x18 @ 1
+116: [    0.127858][    T1] initcall cpu_hotplug_pm_sync_init+0x0/0x18 returned 0 after 0 usecs
+117: [    0.128946][    T1] calling  alloc_frozen_cpus+0x0/0x8 @ 1
+118: [    0.129697][    T1] initcall alloc_frozen_cpus+0x0/0x8 returned 0 after 0 usecs
+119: [    0.130691][    T1] calling  wq_sysfs_init+0x0/0x30 @ 1
+---
+151: [    0.158486][    T1] calling  init_elf_fdpic_binfmt+0x0/0x1c @ 1
+152: [    0.159291][    T1] initcall init_elf_fdpic_binfmt+0x0/0x1c returned 0 after 0 usecs
+153: [    0.160340][    T1] calling  init_flat_binfmt+0x0/0x1c @ 1
+154: [    0.161086][    T1] initcall init_flat_binfmt+0x0/0x1c returned 0 after 0 usecs
+155: [    0.162102][    T1] calling  configfs_init+0x0/0xa0 @ 1
+156: [    0.162848][    T1] initcall configfs_init+0x0/0xa0 returned 0 after 0 usecs
+157: [    0.163810][    T1] calling  debugfs_init+0x0/0x78 @ 1
+158: [    0.164521][    T1] initcall debugfs_init+0x0/0x78 returned 0 after 0 usecs
+159: [    0.165466][    T1] calling  pinctrl_init+0x0/0xd0 @ 1
+160: [    0.166175][    T1] pinctrl core: initialized pinctrl subsystem
+161: [    0.167103][    T1] initcall pinctrl_init+0x0/0xd0 returned 0 after 0 usecs
+162: [    0.168065][    T1] calling  gpiolib_dev_init+0x0/0xf0 @ 1
+163: [    0.168863][    T1] bus: 'gpio': registered
+164: [    0.169439][    T1] bus: 'gpio': add driver gpio_stub_drv
+165: [    0.170207][    T1] initcall gpiolib_dev_init+0x0/0xf0 returned 0 after 0 usecs
+166: [    0.171241][    T1] calling  regulator_init+0x0/0xa8 @ 1
+167: [    0.171980][    T1] device class 'regulator': registering
+---
+214: [    0.214865][    T1] calling  netlink_proto_init+0x0/0x128 @ 1
+215: [    0.216017][    T1] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+216: [    0.216983][    T1] initcall netlink_proto_init+0x0/0x128 returned 0 after 0 usecs
+217: [    0.218023][    T1] calling  genl_init+0x0/0x38 @ 1
+218: [    0.218729][    T1] initcall genl_init+0x0/0x38 returned 0 after 0 usecs
+219: [    0.219878][    T1] calling  atomic_pool_init+0x0/0x134 @ 1
+220: [    0.221142][    T1] DMA: preallocated 256 KiB pool for atomic coherent allocations
+221: [    0.222207][    T1] initcall atomic_pool_init+0x0/0x134 returned 0 after 10000 usecs
+222: [    0.223264][    T1] calling  irq_sysfs_init+0x0/0x94 @ 1
+223: [    0.224555][    T1] initcall irq_sysfs_init+0x0/0x94 returned 0 after 0 usecs
+224: [    0.225539][    T1] calling  bdi_class_init+0x0/0x50 @ 1
+225: [    0.226271][    T1] device class 'bdi': registering
+226: [    0.226987][    T1] initcall bdi_class_init+0x0/0x50 returned 0 after 0 usecs
+227: [    0.227968][    T1] calling  mm_sysfs_init+0x0/0x38 @ 1
+228: [    0.228695][    T1] initcall mm_sysfs_init+0x0/0x38 returned 0 after 0 usecs
+229: [    0.229653][    T1] calling  init_per_zone_wmark_min+0x0/0x1c @ 1
+230: [    0.230502][    T1] initcall init_per_zone_wmark_min+0x0/0x1c returned 0 after 0 usecs
+---
+283: [    0.275515][    T1] hw-breakpoint: maximum watchpoint size is 4 bytes.
+284: [    0.276398][    T1] initcall arch_hw_breakpoint_init+0x0/0x26c returned 0 after 0 usecs
+285: [    0.277489][    T1] calling  exceptions_init+0x0/0x84 @ 1
+286: [    0.278226][    T1] initcall exceptions_init+0x0/0x84 returned 0 after 0 usecs
+287: [    0.279207][    T1] calling  kcmp_cookies_init+0x0/0x40 @ 1
+288: [    0.279992][    T1] initcall kcmp_cookies_init+0x0/0x40 returned 0 after 0 usecs
+289: [    0.280999][    T1] calling  cryptomgr_init+0x0/0xc @ 1
+290: [    0.281746][    T1] initcall cryptomgr_init+0x0/0xc returned 0 after 0 usecs
+291: [    0.282704][    T1] calling  clk_mt2701_init+0x0/0x10 @ 1
+292: [    0.283451][    T1] bus: 'platform': add driver clk-mt2701
+293: [    0.284235][    T1] initcall clk_mt2701_init+0x0/0x10 returned 0 after 0 usecs
+294: [    0.285224][    T1] calling  clk_mt7622_init+0x0/0x10 @ 1
+295: [    0.285964][    T1] bus: 'platform': add driver clk-mt7622
+296: [    0.286731][    T1] initcall clk_mt7622_init+0x0/0x10 returned 0 after 0 usecs
+297: [    0.287715][    T1] calling  clk_mt7629_init+0x0/0x10 @ 1
+298: [    0.288454][    T1] bus: 'platform': add driver clk-mt7629
+299: [    0.289222][    T1] initcall clk_mt7629_init+0x0/0x10 returned 0 after 0 usecs
+---
+300: [    0.290205][    T1] calling  dma_bus_init+0x0/0xe4 @ 1
+301: [    0.290930][    T1] device class 'dma': registering
+302: [    0.291674][    T1] initcall dma_bus_init+0x0/0xe4 returned 0 after 10000 usecs
+303: [    0.292680][    T1] calling  dma_channel_table_init+0x0/0xf0 @ 1
+304: [    0.293540][    T1] initcall dma_channel_table_init+0x0/0xf0 returned 0 after 0 usecs
+305: [    0.294607][    T1] calling  of_platform_default_populate_init+0x0/0xd4 @ 1
+306: [    0.295661][    T1] device: '1f500000.ramoops': device_add
+307: [    0.296438][    T1] bus: 'platform': add device 1f500000.ramoops
+308: [    0.297292][    T1] PM: Adding info for platform:1f500000.ramoops
+309: [    0.298206][    T1] bus: 'platform': __driver_probe_device: matched device 1f500000.ramoops with driver ramoops
+310: [    0.299578][    T1] bus: 'platform': really_probe: probing driver ramoops with device 1f500000.ramoops
+311: [    0.300846][    T1] ramoops 1f500000.ramoops: no pinctrl handle
+312: [    0.304054][    T1] printk: console [ramoops-1] enabled
+313: [    0.304793][    T1] device class 'pmsg': registering
+314: [    0.305519][    T1] device: 'pmsg0': device_add
+315: [    0.306209][    T1] PM: Adding info for No Bus:pmsg0
+316: [    0.307080][    T1] pstore: Registered ramoops as persistent store backend
+---
+502: [    0.491113][    T1] bus: 'platform': add device c2071000.audio-diag
+503: [    0.492028][    T1] PM: Adding info for platform:c2071000.audio-diag
+504: [    0.492961][    T1] audio-diag@c2071000 Linked as a fwnode consumer to clock-controller@c100000c
+505: [    0.494209][    T1] device: 'platform:c100000c.clock-controller--platform:c2071000.audio-diag': device_add
+506: [    0.495577][    T1] devices_kset: Moving c2071000.audio-diag to end of list
+507: [    0.496523][    T1] PM: Moving platform:c2071000.audio-diag to end of list
+508: [    0.497458][    T1] platform c2071000.audio-diag: Linked as a consumer to c100000c.clock-controller
+509: [    0.498680][    T1] audio-diag@c2071000 Dropping the fwnode link to clock-controller@c100000c
+510: [    0.499930][    T1] device: 'c2060000.gpu': device_add
+511: [    0.500654][    T1] bus: 'platform': add device c2060000.gpu
+512: [    0.501489][    T1] PM: Adding info for platform:c2060000.gpu
+513: [    0.502321][    T1] gpu@c2060000 Linked as a fwnode consumer to clock-controller@c100000c
+514: [    0.503528][    T1] device: 'platform:c100000c.clock-controller--platform:c2060000.gpu': device_add
+515: [    0.504828][    T1] devices_kset: Moving c2060000.gpu to end of list
+516: [    0.505696][    T1] PM: Moving platform:c2060000.gpu to end of list
+517: [    0.506549][    T1] platform c2060000.gpu: Linked as a consumer to c100000c.clock-controller
+518: [    0.507694][    T1] gpu@c2060000 Dropping the fwnode link to clock-controller@c100000c
+---
+789: [    0.751595][    T1] calling  proc_meminfo_init+0x0/0x34 @ 1
+790: [    0.752370][    T1] initcall proc_meminfo_init+0x0/0x34 returned 0 after 6 usecs
+791: [    0.753382][    T1] calling  proc_stat_init+0x0/0x28 @ 1
+792: [    0.754119][    T1] initcall proc_stat_init+0x0/0x28 returned 0 after 5 usecs
+793: [    0.755094][    T1] calling  proc_uptime_init+0x0/0x34 @ 1
+794: [    0.755853][    T1] initcall proc_uptime_init+0x0/0x34 returned 0 after 4 usecs
+795: [    0.756853][    T1] calling  proc_version_init+0x0/0x34 @ 1
+796: [    0.757622][    T1] initcall proc_version_init+0x0/0x34 returned 0 after 4 usecs
+797: [    0.758631][    T1] calling  proc_softirqs_init+0x0/0x34 @ 1
+798: [    0.759412][    T1] initcall proc_softirqs_init+0x0/0x34 returned 0 after 4 usecs
+799: [    0.760435][    T1] calling  proc_kmsg_init+0x0/0x28 @ 1
+800: [    0.761194][    T1] initcall proc_kmsg_init+0x0/0x28 returned 0 after 13 usecs
+801: [    0.762186][    T1] calling  proc_page_init+0x0/0x5c @ 1
+802: [    0.762931][    T1] initcall proc_page_init+0x0/0x5c returned 0 after 12 usecs
+803: [    0.763921][    T1] calling  init_ramfs_fs+0x0/0xc @ 1
+804: [    0.764637][    T1] initcall init_ramfs_fs+0x0/0xc returned 0 after 5 usecs
+805: [    0.765587][    T1] calling  chr_dev_init+0x0/0xc0 @ 1
+---
+1003: [    0.919924][    T1] initcall populate_rootfs+0x0/0x54 returned 0 after 194 usecs
+1004: [    0.921302][    T1] calling  armv7_pmu_driver_init+0x0/0x10 @ 1
+1005: [    0.922148][    T1] bus: 'platform': add driver armv7-pmu
+1006: [    0.923113][    T1] initcall armv7_pmu_driver_init+0x0/0x10 returned 0 after 971 usecs
+1007: [    0.924209][    T1] calling  l2x0_pmu_init+0x0/0x194 @ 1
+1008: [    0.924978][    T1] initcall l2x0_pmu_init+0x0/0x194 returned 0 after 29 usecs
+1009: [    0.925977][    T1] calling  proc_execdomains_init+0x0/0x34 @ 1
+1010: [    0.926805][    T1] initcall proc_execdomains_init+0x0/0x34 returned 0 after 13 usecs
+1011: [    0.927878][    T1] calling  register_warn_debugfs+0x0/0x34 @ 1
+1012: [    0.928723][    T1] initcall register_warn_debugfs+0x0/0x34 returned 0 after 31 usecs
+1013: [    0.929799][    T1] calling  cpuhp_sysfs_init+0x0/0x9c @ 1
+1014: [    0.930593][    T1] initcall cpuhp_sysfs_init+0x0/0x9c returned 0 after 35 usecs
+1015: [    0.951441][    T1] calling  ioresources_init+0x0/0x68 @ 1
+1016: [    0.952288][    T1] initcall ioresources_init+0x0/0x68 returned 0 after 21 usecs
+1017: [    0.953313][    T1] calling  irq_pm_init_ops+0x0/0x18 @ 1
+1018: [    0.954063][    T1] initcall irq_pm_init_ops+0x0/0x18 returned 0 after 2 usecs
+1019: [    0.955052][    T1] calling  proc_modules_init+0x0/0x28 @ 1

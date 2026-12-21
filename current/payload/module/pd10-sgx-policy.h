@@ -159,6 +159,22 @@ static inline unsigned int pd10_sgx_bif_entry(unsigned long long dma_addr)
 #define PD10_SGX_BIF_TA_REQ_BASE  0x0c90U     /* EUR_CR_BIF_TA_REQ_BASE */
 #define PD10_SGX_BIF_3D_REQ_BASE  0x0cacU     /* EUR_CR_BIF_3D_REQ_BASE */
 #define PD10_SGX_BIF_ZLS_REQ_BASE 0x0cb0U     /* EUR_CR_BIF_ZLS_REQ_BASE */
+#define PD10_SGX_EVT_3D_MASK \
+	(PD10_SGX_EVT_SW_EVENT | PD10_SGX_EVT_TA_FINISHED | PD10_SGX_EVT_PBE_END)
+/* Stage-6a/6b SGX530/531 TA/3D/ISP/PBE registers (powervr_sgx sgx530.md/sgx545.py). */
+#define PD10_SGX_TA_KICK          0x0200U     /* CR_TA_KICK (VDM/TA start) */
+#define PD10_SGX_ISP_BGOBJ        0x0300U     /* ISP_BGOBJ enable */
+#define PD10_SGX_ISP_CTL          0x0400U     /* ISP control */
+#define PD10_SGX_ISP_RENDER       0x0404U     /* ISP_RENDER (0=PB render, 3=transfer) */
+#define PD10_SGX_ISP_RGN_BASE     0x0408U     /* ISP_RGN_BASE (region headers VA) */
+#define PD10_SGX_3D_KICK          0x0428U     /* CR_3D_KICK (ISP/TSP/PBE start) */
+#define PD10_SGX_ISP_BGOBJ_ADDR   0x04c4U     /* ISP background object VA */
+#define PD10_SGX_USE_INVAL        0x0a08U     /* CR_USE_INVAL */
+#define PD10_SGX_PIX_EVT_ADDR     0x0a5cU     /* pixel-event PDS offset */
+#define PD10_SGX_PIX_EVT_CFG      0x0a64U     /* pixel-event config (0x4ffe on 530/531) */
+#define PD10_SGX_PIX_EVT_CFG_531  0x00004ffeU /* sgx530.md verified value */
+#define PD10_SGX_PDS_INV0         0x0ad0U     /* PDS_INV0 (TA-side invalidate) */
+#define PD10_SGX_PDS_INV1         0x0ad4U     /* PDS_INV1 (3D-side invalidate) */
 
 /* SGX531 USSE LIMM and 32-bit ST encoders (verified 1:1 against stock libsrv_init.so). */
 static inline unsigned int pd10_sgx_use_limm_lo(unsigned int reg, unsigned int imm32)
