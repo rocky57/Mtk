@@ -63,7 +63,7 @@ static int smb_log_entry(size_t idx, const char **name_out, size_t *max_out) {
   "audio-hardware-test.txt", "audio-test-status.txt",
   "audio-test-result.txt", "audio-observation.txt",
   "alarm-audio.txt", "alarm-audio-status.txt",
-  "spotify-auth.log", "sgx-probe.txt",
+  "spotify-auth.log", "sgx-probe.txt", "vcodec-probe.txt",
   "audio-test-matrix.txt", "audio-matrix-results.txt",
   "runtime-revision.txt", "boot-timing.txt", "stages.txt",
   "module-load.txt", "unified.txt", "unified-load.txt",

@@ -625,6 +625,19 @@ unified_worker() {
    $BB dmesg | $BB grep -E 'SGX531|c2060000|MM2' | $BB tail -n 30
   } > "$LOG/sgx-probe.tmp" 2>&1 && $BB mv -f "$LOG/sgx-probe.tmp" "$LOG/sgx-probe.txt" || $BB rm -f "$LOG/sgx-probe.tmp"
  fi
+ if [ -d /sys/firmware/devicetree/base/vcodec@c2084000 ]; then
+  lab_load pd10-vcodec-probe
+  {
+   printf 'VCODEC_PROBE_DT=PRESENT\n'
+   if [ -r /sys/bus/platform/devices/c2084000.vcodec/vcodec_info ]; then
+    printf 'VCODEC_PROBE_SYSFS=PRESENT\n'
+    $BB cat /sys/bus/platform/devices/c2084000.vcodec/vcodec_info
+   else
+    printf 'VCODEC_PROBE_SYSFS=ABSENT\n'
+   fi
+   $BB dmesg | $BB grep -iE 'vcodec|c2084000|c2085000' | $BB tail -n 20
+  } > "$LOG/vcodec-probe.tmp" 2>&1 && $BB mv -f "$LOG/vcodec-probe.tmp" "$LOG/vcodec-probe.txt" || $BB rm -f "$LOG/vcodec-probe.tmp"
+ fi
  unified_snapshot
  if [ -f /lib/pd10/pd10-audio-native.ko ]; then
   lab_load pd10-audio-native

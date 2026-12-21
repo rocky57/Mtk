@@ -52,9 +52,10 @@ dtsflags=(); [[ "$usb_speed" != high ]] || dtsflags+=(-DPD10_USB_HIGH_SPEED=1)
 [[ ${PD10_WDT_ENABLE:-0} == 0 ]] || dtsflags+=(-DPD10_WDT_ENABLE=1)
 if [[ ${PD10_WMT_BT_TEST:-0} == 1 && ${PD10_WMT_UART:-0} != 1 ]]; then echo 'BT HCI test requires WMT UART' >&2; exit 2; fi
 export PD10_SGX_PROBE=${PD10_SGX_PROBE:-0}
+export PD10_VCODEC_PROBE=${PD10_VCODEC_PROBE:-0}
 export PD10_SGX_RECOVERY_SLIM=0
 if [[ "$image_mode" == recovery && "$PD10_SGX_PROBE" == 1 ]]; then export PD10_SGX_RECOVERY_SLIM=1; fi
-for opt in PD10_MSDC_DMA PD10_BMA_ACTIVE PD10_WMT_UART PD10_EMMC_WIDE PD10_WMT_BT_TEST PD10_EMMC_DMA PD10_BT_ENABLE PD10_SGX_PROBE; do
+for opt in PD10_MSDC_DMA PD10_BMA_ACTIVE PD10_WMT_UART PD10_EMMC_WIDE PD10_WMT_BT_TEST PD10_EMMC_DMA PD10_BT_ENABLE PD10_SGX_PROBE PD10_VCODEC_PROBE; do
  value=${!opt:-0}; [[ "$value" == 0 || "$value" == 1 ]]
  [[ "$value" == 0 ]] || dtsflags+=("-D$opt=1")
 done
@@ -248,7 +249,7 @@ p=Path(sys.argv[1]);fw=(p/'stock-firmware/WIFI_RAM_CODE').read_bytes()
 assert fw in (p/'module/pd10-mt6620-hif.ko').read_bytes(), 'Original firmware missing from ARM module'
 print('PASS: exact recovered firmware embedded in built ARM module')
 PY_CHECK
-for mod in pd10-msdc-pio pd10-audio-native clk-mt6575-pd10 pd10-extra-mmc pd10-camera-id pd10-audio-diag pd10-watchdog pd10-auxadc pd10-keypad pd10-gt827 i2c-mt6575-pd10 pd10-aux-i2c pd10-mt6620-hif pd10-sgx-probe; do
+for mod in pd10-msdc-pio pd10-audio-native clk-mt6575-pd10 pd10-extra-mmc pd10-camera-id pd10-audio-diag pd10-watchdog pd10-auxadc pd10-keypad pd10-gt827 i2c-mt6575-pd10 pd10-aux-i2c pd10-mt6620-hif pd10-sgx-probe pd10-vcodec-probe; do
  test -s "$p/module/$mod.ko"
  arm-linux-gnueabihf-readelf -h "$p/module/$mod.ko" | grep -Eq 'Machine:.*ARM'
 done
@@ -277,6 +278,8 @@ for property in wmt-uart wmt-before-sdio wmt-uart-clock; do
 done
 count=$(grep -c 'yecon,pd10-sgx-probe' "$p/unified.compiled.dts" || :)
 [[ "$count" == "${PD10_SGX_PROBE:-0}" ]]
+count=$(grep -c 'yecon,pd10-vcodec-probe' "$p/unified.compiled.dts" || :)
+[[ "$count" == "${PD10_VCODEC_PROBE:-0}" ]]
 python3 "$p/verify-usb-dt.py" "$p/unified.compiled.dts" "$usb_speed"
 # Build the full runtime once, using precisely the previous manifest and
 # Linux's own newc generator. Keep it outside the boot image.

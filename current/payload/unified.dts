@@ -98,3 +98,18 @@
  };
 };
 #endif
+
+#ifdef PD10_VCODEC_PROBE
+/ {
+ vcodec@c2084000 {
+  compatible = "yecon,pd10-vcodec-probe";
+  reg = <0xc2084000 0x1000>, <0xc2085000 0x1000>, <0xc2083000 0x210>;
+  reg-names = "vdec", "venc", "smi-larb2";
+  clocks = <&pd10_clk 64>, <&pd10_clk 65>, <&pd10_clk 66>, <&pd10_clk 162>;
+  clock-names = "vbuf", "vdec", "venc", "gdc-share";
+  /* Stock mt6575_vcodec_kernel_driver.ko: IRQ 113/114 = GIC SPI 81/82, active-low level. */
+  interrupts = <0 81 8>, <0 82 8>;
+  status = "okay";
+ };
+};
+#endif

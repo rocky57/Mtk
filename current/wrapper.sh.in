@@ -21,6 +21,9 @@ export PD10_BT_ENABLE=${PD10_BT_ENABLE:-0}
 export PD10_SGX_PROBE=${PD10_SGX_PROBE:-0}
 [[ "$PD10_SGX_PROBE" == 0 || "$PD10_SGX_PROBE" == 1 ]] || { echo 'PD10_SGX_PROBE must be 0 or 1' >&2; exit 2; }
 [[ "$PD10_SGX_PROBE" == 0 || "$PD10_IMAGE_MODE" == recovery ]] || { echo 'PD10_SGX_PROBE=1 requires PD10_IMAGE_MODE=recovery' >&2; exit 2; }
+export PD10_VCODEC_PROBE=${PD10_VCODEC_PROBE:-0}
+[[ "$PD10_VCODEC_PROBE" == 0 || "$PD10_VCODEC_PROBE" == 1 ]] || { echo 'PD10_VCODEC_PROBE must be 0 or 1' >&2; exit 2; }
+[[ "$PD10_VCODEC_PROBE" == 0 || "$PD10_IMAGE_MODE" == recovery ]] || { echo 'PD10_VCODEC_PROBE=1 requires PD10_IMAGE_MODE=recovery' >&2; exit 2; }
 [[ "$PD10_BT_ENABLE" == 0 || "$wmt" == 1 ]] || { echo 'BT HCI requires WMT UART' >&2; exit 2; }
 [[ "$PD10_BT_ENABLE" == 0 || "$bt" == 0 ]] || { echo 'Choose continuous BT HCI or legacy one-shot BT test, not both' >&2; exit 2; }
 for opt in wmt wide bt emmc_dma; do [[ "${!opt}" == 0 || "${!opt}" == 1 ]] || { echo "$opt must be 0 or 1" >&2; exit 2; }; done
@@ -190,7 +193,7 @@ build_log="$work/build-v32.6-unified.log"
 if [[ "$PD10_IMAGE_MODE" == recovery ]]; then build_log="$work/build-v32.6-recovery.log"; fi
 printf '[PD10] log: %s\n' "$build_log"
 set +e
-podman run --rm --network none --volume "$work:/work:rw" --volume "$kcache/linux:/work/linux:rw" --workdir /work --env "PD10_IMAGE_MODE=$PD10_IMAGE_MODE" --env "PD10_CACHE_KEY=$cache_key" --env "JOBS=$jobs" --env "PD10_WDT_ENABLE=$wdt" --env "PD10_MSDC_DMA=$dma" --env "PD10_BMA_ACTIVE=$bma" --env "PD10_WMT_UART=$wmt" --env "PD10_EMMC_WIDE=$wide" --env "PD10_EMMC_DMA=$emmc_dma" --env "PD10_WMT_BT_TEST=$bt" --env "PD10_BT_ENABLE=$PD10_BT_ENABLE" --env "PD10_SGX_PROBE=$PD10_SGX_PROBE" --env "PD10_USB_SPEED=$usb_speed" --env "PD10_WLAN_STACK=$wlan" --env "PD10_AUDIO_NATIVE=$audio_native" --env "PD10_WLAN_NATIVE=$wlan_native" "$image" bash /work/patch-v31.2-unified/rebuild.sh 2>&1 | tee "$build_log"
+podman run --rm --network none --volume "$work:/work:rw" --volume "$kcache/linux:/work/linux:rw" --workdir /work --env "PD10_IMAGE_MODE=$PD10_IMAGE_MODE" --env "PD10_CACHE_KEY=$cache_key" --env "JOBS=$jobs" --env "PD10_WDT_ENABLE=$wdt" --env "PD10_MSDC_DMA=$dma" --env "PD10_BMA_ACTIVE=$bma" --env "PD10_WMT_UART=$wmt" --env "PD10_EMMC_WIDE=$wide" --env "PD10_EMMC_DMA=$emmc_dma" --env "PD10_WMT_BT_TEST=$bt" --env "PD10_BT_ENABLE=$PD10_BT_ENABLE" --env "PD10_SGX_PROBE=$PD10_SGX_PROBE" --env "PD10_VCODEC_PROBE=$PD10_VCODEC_PROBE" --env "PD10_USB_SPEED=$usb_speed" --env "PD10_WLAN_STACK=$wlan" --env "PD10_AUDIO_NATIVE=$audio_native" --env "PD10_WLAN_NATIVE=$wlan_native" "$image" bash /work/patch-v31.2-unified/rebuild.sh 2>&1 | tee "$build_log"
 statuses=("${PIPESTATUS[@]}"); set -e
 status=${statuses[0]}; if (( status == 0 && statuses[1] != 0 )); then status=${statuses[1]}; fi
 (( status == 0 )) || { echo "Failed; send $build_log. Prior published images retained." >&2; exit "$status"; }
