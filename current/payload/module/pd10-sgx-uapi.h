@@ -173,4 +173,23 @@ struct pd10_sgx_frame {
 	pd10_sgx_u32 irq, event, bif_status, bif_fault;
 };
 #define DRM_IOCTL_PD10_SGX_FRAME DRM_IOWR(DRM_COMMAND_BASE+9, struct pd10_sgx_frame)
+/* SGX531 compositor. All objects belong to the submitting DRM file. */
+#define PD10_CAP_SCENE 4U
+#define PD10_RECT_MAX 32U
+#define PD10_RGB565_OUT 4U
+#define PD10_RGB565_IN 8U
+#define PD10_LINEAR 16U
+struct pd10_rect { pd10_sgx_u32 x,y,w,h,rgba; };
+struct pd10_scene {
+ pd10_sgx_u32 version, target, texture, flags, background, count, ticket, reserved;
+ struct pd10_rect rects[PD10_RECT_MAX];
+};
+struct pd10_wait { pd10_sgx_u32 ticket, timeout_ms, irq, bif, fault, elapsed_us; };
+struct pd10_present { pd10_sgx_u32 ticket, sequence; };
+#define DRM_PD10_SGX_SUBMIT_BATCH 10
+#define DRM_PD10_SGX_WAIT_JOB 11
+#define DRM_PD10_SGX_PRESENT 12
+#define DRM_IOCTL_PD10_SGX_SUBMIT_BATCH DRM_IOWR(DRM_COMMAND_BASE+10,struct pd10_scene)
+#define DRM_IOCTL_PD10_SGX_WAIT_JOB DRM_IOWR(DRM_COMMAND_BASE+11,struct pd10_wait)
+#define DRM_IOCTL_PD10_SGX_PRESENT DRM_IOWR(DRM_COMMAND_BASE+12,struct pd10_present)
 #endif

@@ -456,6 +456,7 @@ static void battery_badge(int night){
  if(battery.external==1)text(x+60,y+23,charger_label(charger_state),1,ink);
 }
 static int ui_daylight,sgx_wall_visible;
+#include "sgx-present.h"
 #include "sgx-desktop.h"
 static int sgx_wall(void){
  if(getenv("NANO_CPU_ONLY"))return 0;
@@ -520,14 +521,14 @@ static void render(time_t now,int preview){
   rect(46,283,4,18,amber);
   text_clip(58,283,alarm_line,1,amber,58,280,568,305);
  }
- panel(588,108,390,182,rgb(13,28,44),212);rect(610,130,4,36,mint);text(628,128,"Weather",2,white);
+ panel(588,108,390,182,rgb(13,28,44),212);sgx_accent(610,130,4,36,mint);text(628,128,"Weather",2,white);
  const char *description=weather_view,*space=strchr(weather_view,' ');
  if(weather_code>=0&&space&&(size_t)(space-weather_view)<32){
   char temperature[32];size_t n=(size_t)(space-weather_view);memcpy(temperature,weather_view,n);temperature[n]=0;
   weather_icon(weather_code,610,180);text(650,174,temperature,2,white);description=space+1;
   text_wrap_clip(610,226,description,1,muted,34,3,610,218,958,288);
  }else text_wrap_clip(610,184,description,1,white,34,4,610,174,958,288);
- panel(20,314,552,208,rgb(11,26,40),205);rect(64,332,4,34,amber);text(82,330,"Calendar / Next event",2,white);
+ panel(20,314,552,208,rgb(11,26,40),205);sgx_accent(64,332,4,34,amber);text(82,330,"Calendar / Next event",2,white);
  calendar_lines=text_wrap_clip(64,382,net_agenda,2,white,24,3,64,374,556,512);
  panel(588,314,390,90,rgb(16,23,48),212);
  text(610,327,"Music",2,mint);
@@ -537,7 +538,7 @@ static void render(time_t now,int preview){
  else text(607,454,"Photos",2,white);
  panel(788,416,190,106,rgb(16,23,48),210);
  text(804,432,"SGX531",1,mint);
- text(804,468,sgx_wall_visible?"GPU BG":"CPU UI",1,white);
+ text(804,468,sgx_active?"DPI GPU":sgx_wall_visible?"GPU BG":"CPU UI",1,white);
  uint16_t tile[64*64];
  FILE *frame=fopen("/run/pd10/triangle.rgb565","rb");
  if(frame){
@@ -546,7 +547,7 @@ static void render(time_t now,int preview){
  }
 
  rect(0,538,W,62,rgb(9,24,36));
- text(24,548,ui_daylight?"DAY":"AURORA",1,white);text(24,572,preview?"HOST PREVIEW / CPU":(caps&PD10_G2D_BLEND)?"G2D BLEND VERIFIED":(caps&PD10_G2D_COPY)?"G2D COPY VERIFIED / CPU UI":"CPU RENDERER",1,mint);
+ text(24,548,ui_daylight?"DAY":"AURORA",1,white);text(24,572,preview?"HOST PREVIEW / CPU":sgx_active?"HYBRID / SGX531 + DPI":(caps&PD10_G2D_BLEND)?"G2D BLEND VERIFIED":(caps&PD10_G2D_COPY)?"G2D COPY VERIFIED / CPU UI":"CPU RENDERER",1,mint);
  wifi_button(354,544,244,48,"PHOTO / SETTINGS",0,1);wifi_button(614,544,180,48,"MUSIC",0,1);wifi_button(810,544,182,48,"BUDZIK",0,1);
 
 }
@@ -670,6 +671,7 @@ int main(int argc,char **argv){
  if(fd<0||ioctl(fd,FBIOGET_FSCREENINFO,&f)||ioctl(fd,FBIOGET_VSCREENINFO,&v)){perror("fb0");return 1;}
  if(v.xres!=W||v.yres!=H||v.bits_per_pixel!=16||v.xoffset||v.yoffset||v.red.offset!=11||v.red.length!=5||v.green.offset!=5||v.green.length!=6||v.blue.offset!=0||v.blue.length!=5||f.line_length<W*2||f.smem_len<(size_t)f.line_length*H){fprintf(stderr,"Unsupported framebuffer geometry\n");close(fd);return 1;}
  size_t bytes=(size_t)f.line_length*H;void *fb=mmap(NULL,bytes,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);if(fb==MAP_FAILED){perror("mmap fb0");close(fd);return 1;}
+ sgx_fb=fb;sgx_stride=f.line_length;
  int tty=open("/dev/tty0",O_RDWR|O_CLOEXEC);int graphics=tty>=0&&ioctl(tty,KDSETMODE,KD_GRAPHICS)==0;
  signal(SIGINT,sig);signal(SIGTERM,sig);getcaps();refresh_photo();refresh_clock_source();touch_fd=open_touch();int cal_started=touch_fd>=0;if(cal_started)cal_open();
  fprintf(stderr,"HOME G2D capabilities copy=%s blend=%s\n",caps&PD10_G2D_COPY?"PASS":"NO",caps&PD10_G2D_BLEND?"PASS":"NO");
@@ -682,7 +684,8 @@ int main(int argc,char **argv){
   if(wifi_poll()){if(wifi_page*5>=wifi_data.count)wifi_page=0;dirty=1;}
   if(mono.tv_sec>=wifi_next&&wifi_pid<0){wifi_next=mono.tv_sec+(wifi_screen?5:30);wifi_start(W_STATUS,NULL);}
   dirty|=hw_keys_tick(mono);
-  dirty|=sgx_desktop_tick(now);
+  dirty|=sgx_tick_pipe();
+  if(sgx_link<0)dirty|=sgx_desktop_tick(now);
   int night_visible=photo_night(now);
   int action=touch_action(),photo_settings_action=0;if(hw_blanked)action=0;if(action){
    if(cal_screen)cal_touch(last_x,last_y,action);
@@ -720,14 +723,15 @@ int main(int argc,char **argv){
    touch_wake_policy(photo_settings_action,mono.tv_sec);dirty=1;
   }
   if(force_day&&mono.tv_sec>=day_until){force_day=0;dirty=1;}
-  now=time(NULL);if(dirty||now/60!=last){last=now/60;dirty=0;render(now,0);hw_keys_render();render_alarm();photo_display_state("/run/pd10/photo-display.txt",now);for(int y=0;y<H;y++)memcpy((char*)fb+y*f.line_length,pixels+y*W,W*2);if(!ready){int r=open("/run/pd10/home-ready",O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(r>=0){close(r);ready=1;}}}
-  struct pollfd waits[3];nfds_t nw=0;
+  now=time(NULL);if(dirty||now/60!=last){last=now/60;dirty=0;sgx_count=0;render(now,0);hw_keys_render();render_alarm();photo_display_state("/run/pd10/photo-display.txt",now);if(!sgx_send_view())for(int y=0;y<H;y++)memcpy((char*)fb+y*f.line_length,pixels+y*W,W*2);if(!ready){int r=open("/run/pd10/home-ready",O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(r>=0){close(r);ready=1;}}}
+  struct pollfd waits[4];nfds_t nw=0;
+  if(sgx_link>=0)waits[nw++]=(struct pollfd){.fd=sgx_link,.events=POLLIN};
   if(touch_fd>=0)waits[nw++]=(struct pollfd){.fd=touch_fd,.events=POLLIN};
   if(wifi_pipe>=0)waits[nw++]=(struct pollfd){.fd=wifi_pipe,.events=POLLIN};
   if(hw_key_fd>=0)waits[nw++]=(struct pollfd){.fd=hw_key_fd,.events=POLLIN};
   (void)poll(waits,nw,hw_keys.power_down?100:1000);
  }
- hw_keys_close();wifi_stop();wifi_forget_form();smb_ui_clear_secrets();
+ sgx_stop_pipe();hw_keys_close();wifi_stop();wifi_forget_form();smb_ui_clear_secrets();
  if(touch_fd>=0)close(touch_fd);
  if(graphics)ioctl(tty,KDSETMODE,KD_TEXT);
  if(tty>=0)close(tty);

@@ -742,6 +742,17 @@ $result"
  sgx_record performance GPU_FPS=UNMEASURED "$frame_log" "$blend_log" "$texture_log"
  sgx_record memory "GPU_FULLSCREEN=$eight" "$frame_log"
  sgx_record stage9 "GPU_BACKGROUND_AVAILABLE=$eight" RENDERER=CPU PRESENT=CPU_RGB565
+ ta_state=SKIP
+ ta_info=
+ if [ "$geometry" = PASS ] && [ "$safe" = 1 ]; then
+  ta_state=0
+  ta_info=$($BB timeout -s KILL 5 /bin/pd10-sgx-test --prepare-ta 2>&1) || ta_state=$?
+ fi
+ sgx_record ta TA=HOST_BINNING HARDWARE_TA=NOT_SUBMITTED "PREPARE_EXIT=$ta_state" "$ta_info"
+ sgx_record queue QUEUE=WAITING
+ sgx_record shaders "GPU_TEXTURE=$texture" "GPU_BLEND=$blend" RGB565=UNVERIFIED
+ sgx_record display PRESENT=FB0
+ sgx_record recovery "SUBMIT_SAFE=$safe"
  sgx_summary COMPLETE
  if [ "$eight" = PASS ] && [ "$safe" = 1 ]; then
   mode161=0

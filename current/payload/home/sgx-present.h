@@ -1,0 +1,287 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* One compositor process owns DRM and LCD. The input loop never waits for
+ * a GPU interrupt or a vertical blank. One pending update is coalesced. */
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <stdarg.h>
+#ifndef SGX_PIPE_IOCTL
+#define SGX_PIPE_IOCTL(fd,op,arg) ioctl(fd,op,arg)
+#endif
+#define SGX_VISIBLE (W*H*2U)
+#define SGX_CAPACITY (W*608U*4U+4096U)
+struct sgx_view {
+ uint16_t image[W*H];
+ struct pd10_rect accents[8];
+ unsigned count;
+};
+static struct sgx_view *sgx_shared;
+static struct pd10_rect sgx_accents[8];
+static char sgx_tag[80];
+static unsigned sgx_count;
+static void *sgx_fb;
+static unsigned sgx_stride;
+static int sgx_link=-1,sgx_busy,sgx_pending,sgx_disabled,sgx_active;
+static pid_t sgx_pid;
+
+static void sgx_report(const char *name,const char *format,...)
+{
+ char tmp[128],path[128];
+ snprintf(path,sizeof path,"/run/pd10/sgx-%s.txt",name);
+ snprintf(tmp,sizeof tmp,"/run/pd10/.sgx-%s.next",name);
+ FILE *f=fopen(tmp,"w");
+ if(!f)return;
+ fprintf(f,"BUILD_TAG=%s\n",sgx_tag);
+ va_list ap;
+ va_start(ap,format);
+ vfprintf(f,format,ap);
+ va_end(ap);
+ int bad=ferror(f);
+ if(!fclose(f)&&!bad)rename(tmp,path);
+}
+
+static uint32_t sgx_expand(uint16_t c)
+{
+ unsigned r=c>>11,g=(c>>5)&63,b=c&31;
+ return 0xff000000U|((r*255/31)<<16)|((g*255/63)<<8)|(b*255/31);
+}
+static void sgx_accent(int x,int y,int w,int h,uint16_t c)
+{
+ if(!sgx_active || sgx_count>=8 || hw_alarm()){
+  rect(x,y,w,h,c);
+  return;
+ }
+ sgx_accents[sgx_count++]=(struct pd10_rect){x,y,w,h,sgx_expand(c)};
+}
+
+struct sgx_pipe {
+ int fd;
+ unsigned src,dst[2],frames,vsync;
+ int raster;
+ struct pd10_wait wait;
+ const char *phase;
+};
+
+static int sgx_scene_run(struct sgx_pipe *p,const struct sgx_view *v,int check)
+{
+ unsigned index=p->frames&1;
+ struct pd10_sgx_upload up={PD10_SGX_ABI,p->src,0,SGX_VISIBLE,(uintptr_t)v->image};
+ struct pd10_scene a={.version=PD10_SGX_ABI,.target=p->dst[index],
+  .texture=p->src,.flags=PD10_RGB565_IN|PD10_RGB565_OUT,.count=v->count};
+ if(a.count>8)return -1;
+ memcpy(a.rects,v->accents,a.count*sizeof(*a.rects));
+ p->phase="upload";
+ if(SGX_PIPE_IOCTL(p->fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up))return -1;
+ p->phase="enqueue";
+ if(SGX_PIPE_IOCTL(p->fd,DRM_IOCTL_PD10_SGX_SUBMIT_BATCH,&a))return -1;
+ p->phase="wait";
+ p->wait=(struct pd10_wait){.ticket=a.ticket,.timeout_ms=750};
+ if(SGX_PIPE_IOCTL(p->fd,DRM_IOCTL_PD10_SGX_WAIT_JOB,&p->wait)||!p->wait.irq||
+    p->wait.fault||(p->wait.bif&0x3fff))return -1;
+ if(check){
+  p->phase="readback";
+  uint16_t *out=malloc(SGX_CAPACITY);
+  if(!out)return -1;
+  struct drm_pd10_sgx_bo_read rd={.handle=a.target,.size=SGX_CAPACITY,.user_ptr=(uintptr_t)out};
+  int bad=SGX_PIPE_IOCTL(p->fd,DRM_IOCTL_PD10_SGX_BO_READ,&rd);
+  p->phase="rgb565";
+  for(unsigned i=0;!bad&&i<W*H;i++){
+   unsigned x=i%W,y=i/W;
+   uint16_t expected=v->image[i];
+   for(unsigned k=0;k<a.count;k++){
+    const struct pd10_rect *r=&a.rects[k];
+    if(x-r->x<r->w && y-r->y<r->h)
+     expected=rgb((r->rgba>>16)&255,(r->rgba>>8)&255,r->rgba&255);
+   }
+   if(out[i]!=expected){
+    sgx_report("shaders","RGB565=FAIL X=%u Y=%u GOT=%04x EXPECT=%04x\n",x,y,out[i],expected);
+    bad=1;
+   }
+  }
+  if(!bad){
+   p->phase="guard";
+   for(unsigned i=W*H;i<SGX_CAPACITY/2;i++)if(out[i]!=0xa5a5){bad=1;break;}
+  }
+  free(out);
+  if(bad)return -1;
+  return 0;
+ }
+ struct pd10_present flip={.ticket=a.ticket};
+ p->phase="vsync";
+ if(!p->raster){
+  if(SGX_PIPE_IOCTL(p->fd,DRM_IOCTL_PD10_SGX_PRESENT,&flip)){
+   if(errno!=ENODEV || p->frames)return -1;
+   p->raster=1;
+  }else{
+   if(flip.sequence==p->vsync)return -1;
+   p->vsync=flip.sequence;
+  }
+ }
+ if(p->raster){
+  struct drm_pd10_sgx_bo_read rd={.handle=a.target,.size=SGX_VISIBLE,.user_ptr=(uintptr_t)sgx_fb};
+  p->phase="fb0";
+  if(!sgx_fb||sgx_stride!=W*2||SGX_PIPE_IOCTL(p->fd,DRM_IOCTL_PD10_SGX_BO_READ,&rd))return -1;
+ }
+ p->frames++;
+ return 0;
+}
+
+static int sgx_open_pipe(struct sgx_pipe *p)
+{
+ struct pd10_sgx_caps c={.version=PD10_SGX_ABI};
+ p->phase="caps";
+ p->fd=open("/dev/dri/renderD128",O_RDWR|O_CLOEXEC);
+ if(p->fd<0||SGX_PIPE_IOCTL(p->fd,DRM_IOCTL_PD10_SGX_GET_CAPS,&c)||!(c.flags&PD10_CAP_SCENE))return -1;
+ p->phase="alloc";
+ for(unsigned i=0;i<3;i++){
+  struct drm_pd10_sgx_bo_create bo={.size=SGX_CAPACITY};
+  if(SGX_PIPE_IOCTL(p->fd,DRM_IOCTL_PD10_SGX_BO_CREATE,&bo))return -1;
+  if(i==2)p->src=bo.handle;
+  else p->dst[i]=bo.handle;
+ }
+ /* Validate the actual texture format, PBE packing and both triangles
+  * before changing the display base. No test frame reaches the panel. */
+ struct sgx_view *test=calloc(1,sizeof *test);
+ if(!test)return -1;
+ for(unsigned i=0;i<W*H;i++)test->image[i]=(uint16_t)(i*73U+i/W);
+ test->count=3;
+ test->accents[0]=(struct pd10_rect){8,8,56,48,0xffff0000};
+ test->accents[1]=(struct pd10_rect){432,8,128,64,0xff00ff00};
+ test->accents[2]=(struct pd10_rect){992,576,32,24,0xff0000ff};
+ int ret=sgx_scene_run(p,test,1);
+ if(!ret){
+  p->frames=1;
+  ret=sgx_scene_run(p,test,1);
+  p->frames=0;
+ }
+ free(test);
+ if(ret)return -1;
+ sgx_report("shaders","RGB565=PASS BATCH_QUADS=3 BAD_PIXELS=0 GUARD_CHANGED=0\n");
+ return 0;
+}
+
+static void sgx_summary_mode(const char *mode,const char *present)
+{
+ FILE *in=fopen("/run/pd10/sgx-summary.txt","r");
+ if(!in)return;
+ FILE *out=fopen("/run/pd10/.sgx-summary.next","w");
+ if(out){
+  char line[192];
+  while(fgets(line,sizeof line,in))
+   if(strncmp(line,"STAGE9=",7)&&strncmp(line,"RENDERER=",9)&&strncmp(line,"PRESENT=",8))fputs(line,out);
+  fprintf(out,"STAGE9=%s\nRENDERER=%s\nPRESENT=%s\n",mode,mode,present);
+  int bad=ferror(in)||ferror(out);
+  if(!fclose(out)&&!bad)rename("/run/pd10/.sgx-summary.next","/run/pd10/sgx-summary.txt");
+ }
+ fclose(in);
+}
+
+static void sgx_compositor(int link)
+{
+ struct sgx_pipe p={.fd=-1};
+ unsigned char ack=1;
+ signal(SIGALRM,SIG_DFL);
+ signal(SIGTERM,SIG_DFL);
+ alarm(5);
+ if(sgx_open_pipe(&p))goto fail;
+ alarm(0);
+ if(send(link,&ack,1,MSG_NOSIGNAL)!=1)goto done;
+ while(recv(link,&ack,1,0)==1){
+  alarm(5);
+  if(sgx_scene_run(&p,sgx_shared,0))goto fail;
+  alarm(0);
+  if(p.frames==1||!(p.frames%30)||p.frames==1000){
+   const char *present=p.raster?"CPU_RGB565":"DPI_DMA";
+   const char *mode=p.raster?"GPU_RASTER":"GPU_HYBRID";
+   if(p.frames==1)sgx_summary_mode(mode,present);
+   sgx_report("display","FORMAT=RGB565 PRESENT=%s VSYNC=%u FLIPS=%u BUFFERS=2\n",present,p.vsync,p.raster?0:p.frames);
+   sgx_report("queue","TICKET=%u IRQ=%u GPU_US=%u RECTANGLES=%u\n",p.wait.ticket,p.wait.irq,p.wait.elapsed_us,sgx_shared->count);
+   sgx_report("stage9","RENDERER=%s PRESENT=%s CPU_WIDGETS=1 FRAMES=%u\n",mode,present,p.frames);
+  }
+  if(send(link,&ack,1,MSG_NOSIGNAL)!=1)break;
+ }
+done:
+ if(p.fd>=0)close(p.fd);
+ _exit(0);
+fail:
+ sgx_report("recovery","FAIL_PHASE=%s FRAMES=%u IRQ=%u BIF=%08x/%08x\n",p.phase,p.frames,p.wait.irq,p.wait.bif,p.wait.fault);
+ if(p.fd>=0)close(p.fd);
+ sgx_report("display","PRESENT=FB0 FALLBACK_PHASE=%s\n",p.phase);
+ _exit(1);
+}
+
+static void sgx_stop_pipe(void)
+{
+ if(sgx_link>=0)close(sgx_link);
+ sgx_active=sgx_busy=sgx_pending=0;
+ sgx_link=-1;
+ sgx_disabled=1;
+ if(sgx_shared)munmap(sgx_shared,sizeof *sgx_shared);
+ sgx_shared=NULL;
+}
+
+static int sgx_tick_pipe(void)
+{
+ if(sgx_disabled){
+  if(sgx_pid>0&&waitpid(sgx_pid,NULL,WNOHANG)==sgx_pid)sgx_pid=0;
+  return 0;
+ }
+ if(sgx_link>=0){
+  unsigned char ack;
+  ssize_t n=recv(sgx_link,&ack,1,MSG_DONTWAIT);
+  if(n<0&&(errno==EAGAIN||errno==EINTR))return 0;
+  if(n!=1){
+   sgx_stop_pipe();
+   sgx_report("stage9","RENDERER=CPU_SAFE PRESENT=CPU_RGB565\n");
+   sgx_summary_mode("CPU_SAFE","CPU_RGB565");
+   return 1;
+  }
+  int dirty=!sgx_active||sgx_pending;
+  sgx_active=1;
+  sgx_busy=sgx_pending=0;
+  return dirty;
+ }
+ if(getenv("NANO_CPU_ONLY")||hw_alarm())return 0;
+ FILE *f=fopen("/run/pd10/sgx-ready","r");
+ if(!f)return 0;
+ int mode=0,n=fscanf(f,"%d %79s",&mode,sgx_tag);
+ fclose(f);
+ if(n!=2||!(mode&2))return 0;
+ int pair[2];
+ if(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair))goto fail;
+ {
+  int zero=open("/dev/zero",O_RDWR|O_CLOEXEC);
+  sgx_shared=zero<0?MAP_FAILED:mmap(NULL,sizeof *sgx_shared,PROT_READ|PROT_WRITE,MAP_SHARED,zero,0);
+  if(zero>=0)close(zero);
+ }
+ if(sgx_shared==MAP_FAILED){sgx_shared=NULL;close(pair[0]);close(pair[1]);goto fail;}
+ sgx_pid=fork();
+ if(!sgx_pid){
+  close(pair[0]);
+  for(int i=3;i<1024;i++)if(i!=pair[1])close(i);
+  sgx_compositor(pair[1]);
+  _exit(1);
+ }
+ close(pair[1]);
+ sgx_link=pair[0];
+ if(sgx_pid<0)goto fail;
+ sgx_busy=1;
+ return 0;
+fail:
+ sgx_stop_pipe();
+ return 0;
+}
+
+static int sgx_send_view(void)
+{
+ if(!sgx_active)return 0;
+ if(sgx_busy){sgx_pending=1;return 1;}
+ memcpy(sgx_shared->image,pixels,SGX_VISIBLE);
+ sgx_shared->count=sgx_count;
+ memcpy(sgx_shared->accents,sgx_accents,sizeof sgx_accents);
+ if(send(sgx_link,"F",1,MSG_NOSIGNAL|MSG_DONTWAIT)!=1){
+  sgx_stop_pipe();
+  return 0;
+ }
+ sgx_busy=1;
+ return 1;
+}

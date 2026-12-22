@@ -114,6 +114,29 @@ static void test_full_frame(void)
     assert(pds[PD10_SGX_PDS_BG/4+2]==0x20 && pds[PD10_SGX_PDS_BG/4+4]==0xf800);
     assert(pds[PD10_SGX_PDS_BG/4+3]==0x800000);
     assert(pds[PD10_SGX_PDS_BG/4+9]==0x6c3ff257);
+    struct pd10_scene a={.version=1,.target=1,.texture=2,.flags=PD10_RGB565_OUT|PD10_RGB565_IN,.count=2,
+                         .rects={{432,8,56,48,0xff119944},{992,576,32,24,0x80001122}}};
+    assert(pd10_scene_valid(&a));
+    assert(pd10_scene_build(pb,pds,use,&a));
+    assert(pb[0x4000/4]==0xc0000000U);
+    assert(pb[0x4000/4+16*27+1]==41 && pb[0x4000/4+16*27+3]==73);
+    assert(pb[0x4000/4+16*2431+1]==105);
+    assert(pb[0x4000/4+16*2431+4]==0xc0000000U);
+    assert(pb[32+14]==pd10_sgx_xy(432,56) && pb[64+18]==pd10_sgx_xy(488,56));
+    assert(pds[PD10_SGX_PDS_BG/4+9]==0x653ff257U);
+    assert(use[PD10_SGX_USE_EOT/4+12]==0x00e18380U);
+    a.count=4;
+    a.rects[1]=a.rects[2]=a.rects[3]=a.rects[0];
+    assert(!pd10_scene_build(pb,pds,use,&a));
+    a.rects[0].w=0xffffffff;
+    assert(!pd10_scene_valid(&a));
+    a.count=PD10_RECT_MAX+1;
+    assert(!pd10_scene_valid(&a));
+    a.count=0;
+    a.target=a.texture;
+    assert(!pd10_scene_valid(&a));
+    assert(pb[l.bytes/4]==0xcafef00d);
+
 }
 
 static void test_stage6_layout(void)
