@@ -16,6 +16,7 @@
 #include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/slab.h>
+#include <linux/spinlock.h>
 #include <linux/uaccess.h>
 #include <linux/version.h>
 #include "pd10-sgx-policy.h"
@@ -57,7 +58,7 @@
 #define SGX531_USE_INVAL     PD10_SGX_USE_INVAL
 #define SGX531_USE_CODE_BASE0 0x0A0C
 #define SGX531_USE_CODE_BASE15 0x0A48 /* Event-DM USE code base (libsrv_init.so 0x1990) */
-#define SGX531_DMS_CTRL      0x0A58 /* DMS slot enable (libsrv_init.so 0x1a14, deinit 0x1a74) */
+#define SGX531_DMS_CTRL      0x0A58 /* EVENT_PDS_ENABLE (libsrv_init.so 0x1a14, deinit 0x1a74) */
 #define SGX531_PIX_EVT_ADDR  PD10_SGX_PIX_EVT_ADDR
 #define SGX531_PIX_EVT_CFG   PD10_SGX_PIX_EVT_CFG
 #define SGX531_EDM_ADDR      0x0A68 /* libsrv_init.so 0x19e4 */
@@ -110,6 +111,10 @@
 #define GDC_50               0x0050
 #define GDC_5C               0x005c
 
+struct pd10_bif_sample {
+	u32 status, fault;
+};
+
 struct pd10_sgx_probe {
 	u32 mmsys2_400_before, mmsys2_400_after, mmsys2_400_restored;
 	u32 mmsys2_504_before, mmsys2_504_after, mmsys2_504_restored, mmsys2_518;
@@ -151,6 +156,10 @@ struct pd10_sgx_probe {
 	struct device *dev;
 	struct drm_device *drm;
 	struct mutex mmu_lock;
+	spinlock_t bif_lock;
+	bool trace_render, bif_irq_seen;
+	const char *bif_first_phase;
+	struct pd10_bif_sample bif_first, bif_irq;
 	struct drm_mm mm;
 	bool mm_ready;
 	u32 *mmu_pd_cpu;
@@ -440,7 +449,7 @@ static void pd10_sgx_prepare_3d_registers(void __iomem *sgx, bool clear,
 	/* ISP job without a microkernel or a TA submission. */
 	writel(0, sgx + SGX531_EDM_CTRL);
 	writel(0, sgx + SGX531_EDM_DSIZE);
-	writel(PD10_SGX_DMS_CTRL & ~PD10_SGX_EVT_SW_EVENT, sgx + SGX531_DMS_CTRL);
+	/* Direct ISP jobs have a pixel program but no EDM microkernel. */
 	writel(pd10_sgx_use_code_base(PD10_SGX_SUBMIT_USE_VA, 0x01000000U),
 	       sgx + SGX531_USE_CODE_BASE0);
 	writel(PD10_SGX_DMS_G1 | 0x06c00000U, sgx + SGX531_DMS_G1);
@@ -498,29 +507,90 @@ static void pd10_sgx_stage6_invalidate(struct pd10_sgx_probe *s, bool quiet)
 		!!(event & SGX531_EVT_MADD_DONE), i);
 }
 
+/* Serialize the first status/address pair with the IRQ acknowledgement.
+ * No table walking, sleeping or logging in the hard IRQ. */
+static bool pd10_sgx_bif_capture(struct pd10_sgx_probe *s, const char *phase,
+				 struct pd10_bif_sample *out)
+{
+	unsigned long flags;
+	struct pd10_bif_sample v;
+	bool bad;
+
+	spin_lock_irqsave(&s->bif_lock, flags);
+	v.status = readl(s->sgx + SGX531_BIF_INT_STAT);
+	v.fault = readl(s->sgx + SGX531_BIF_FAULT);
+	bad = pd10_sgx_bif_error(v.status, v.fault);
+	if (bad && !s->bif_first_phase) {
+		s->bif_first_phase = phase;
+		s->bif_first = v;
+	}
+	if (out)
+		*out = v;
+	spin_unlock_irqrestore(&s->bif_lock, flags);
+	return bad;
+}
+
+/* Called after free_irq(), before reset and while the GEM and PB are pinned. */
+static void pd10_sgx_report_fault(struct pd10_sgx_probe *s, u32 scene, u32 target)
+{
+	struct pd10_bif_sample first = s->bif_first;
+	u32 va = first.fault & PD10_SGX_BIF_VA_MASK;
+	u32 pd = pd10_sgx_bif_pd_index(va), pt = pd10_sgx_bif_pt_index(va);
+	u32 pde, expected, pte = 0, *table;
+	const char *area, *state;
+	bool dir_ok = (readl(s->sgx + SGX531_BIF_DIR_BASE0) & 0xfffff000U) ==
+		      (u32)s->mmu_pd_dma;
+
+	mutex_lock(&s->mmu_lock);
+	table = pd ? s->mmu_pt_cpu[pd] : s->submit_pt_cpu;
+	expected = table ? pd10_sgx_bif_entry(pd ? s->mmu_pt_dma[pd] : s->submit_pt_dma) : 0;
+	pde = READ_ONCE(s->mmu_pd_cpu[pd]);
+	if (dir_ok && table && expected && pde == expected)
+		pte = READ_ONCE(table[pt]);
+	state = pd10_sgx_mapping_state(dir_ok, pde, expected, pte);
+	mutex_unlock(&s->mmu_lock);
+	area = pd10_sgx_page_area(va, target);
+	dev_warn(s->dev, "Stage 6 MMU SCENE=%u FIRST=%s STATUS=%08x FAULT=%08x REQ=%04x PF_N_RW=%u SB=%02x VA=%08x PD=%u PT=%u AREA=%s DIR_OK=%u PDE_VALID=%u PTE_CHECKED=%u PTE_VALID=%u MAP=%s\n",
+		 scene, s->bif_first_phase, first.status, first.fault,
+		 first.status & PD10_SGX_BIF_FAULT_MASK, !!(first.status & PD10_SGX_BIF_PF_N_RW),
+		 (first.fault & PD10_SGX_BIF_SB_MASK) >> 4, va, pd, pt, area, dir_ok,
+		 !!(pde & 1U), !!(dir_ok && expected && pde == expected), !!(pte & 1U), state);
+}
+
+static bool pd10_sgx_drain_reads(void __iomem *sgx)
+{
+	unsigned int poll;
+
+	for (poll = 0; poll < 100; poll++) {
+		if (!(readl(sgx + SGX531_BIF_MEM_REQ) & PD10_SGX_BIF_MEM_REQ_MASK))
+			return true;
+		udelay(10);
+	}
+	return false;
+}
+
 static int pd10_sgx_wait_3d(struct pd10_sgx_probe *s,
 			   struct drm_pd10_sgx_render3d *render)
 {
 	void __iomem *sgx = s->sgx;
 	int i;
+	struct pd10_bif_sample end;
 	u32 observed = 0;
 
 	for (i = 0; i < 2000; i++) {
 		if (render->scene == PD10_SGX_RENDER3D_POLL_ISP)
 			observed |= readl(sgx + SGX531_EVENT_STATUS);
 		if (atomic_read(&s->irq_3d_hits) ||
-		    !pd10_sgx_bif_fault_clean(readl(sgx + SGX531_BIF_INT_STAT)))
+		    pd10_sgx_bif_capture(s, "poll", NULL))
 			break;
 		udelay(10);
 	}
 	render->irq_hits = (u32)atomic_read(&s->irq_3d_hits);
 	render->event_status = observed | READ_ONCE(s->s4f_irq_evt) | readl(sgx + SGX531_EVENT_STATUS);
-	render->bif_int_stat = readl(sgx + SGX531_BIF_INT_STAT);
-	render->bif_fault = readl(sgx + SGX531_BIF_FAULT);
-
-	if (render->bif_fault || !pd10_sgx_bif_fault_clean(render->bif_int_stat))
-		return -EIO;
-	return render->irq_hits ? 0 : -ETIMEDOUT;
+	pd10_sgx_bif_capture(s, "wait", &end);
+	render->bif_int_stat = end.status;
+	render->bif_fault = end.fault;
+	return pd10_sgx_3d_result(render->irq_hits, end.status, end.fault);
 }
 
 /* SGX531 rev 110 BRN34028: USEC bypass is bit 8 of MNE_CTRL.
@@ -551,6 +621,8 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 						PD10_SGX_USE_DM_EVENT);
 	u32 i;
 	int poll, ret, irq_ret;
+	struct pd10_bif_sample pre = {0}, final, waited = {0};
+	u32 host_mask = 0;
 	bool sample = render && render->scene >= PD10_SGX_RENDER3D_IN0 &&
 		      render->scene <= PD10_SGX_RENDER3D_TASK;
 
@@ -621,10 +693,17 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 	writel(PD10_SGX_BIF_CTRL_INVALDC, sgx + SGX531_BIF_CTRL);
 	writel(0U, sgx + SGX531_BIF_CTRL);
 	udelay(20);
-	for (poll = 0; poll < 100; poll++) {
-		if ((readl(sgx + SGX531_BIF_MEM_REQ) & PD10_SGX_BIF_MEM_REQ_MASK) == 0U)
-			break;
-		udelay(10);
+	if (!pd10_sgx_drain_reads(sgx)) {
+		if (render) {
+			render->bif_int_stat = readl(sgx + SGX531_BIF_INT_STAT);
+			render->bif_fault = readl(sgx + SGX531_BIF_FAULT);
+			dev_err(s->dev, "Stage 6 SCENE=%u BIF_INVAL=TIMEOUT MEMREQ=%08x KICK=0\n",
+				render->scene, readl(sgx + SGX531_BIF_MEM_REQ));
+		} else {
+			dev_err(s->dev, "BIF busy after invalidation, submit cancelled\n");
+		}
+		ret = -EBUSY;
+		goto reset_gpu;
 	}
 	writel(0U, sgx + SGX531_SOFT_RESET);
 	udelay(20);
@@ -635,6 +714,11 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 	atomic_set(&s->irq_sw_hits, 0);
 	if (render) {
 		atomic_set(&s->irq_3d_hits, 0);
+		s->bif_first_phase = NULL;
+		s->bif_irq_seen = false;
+		s->bif_irq = (struct pd10_bif_sample){0};
+		WRITE_ONCE(s->trace_render, true);
+		writel(pd10_sgx_edm_events(1), sgx + SGX531_DMS_CTRL);
 		WRITE_ONCE(s->s4f_irq_evt, 0);
 	}
 	s->sgx_base = sgx;
@@ -662,11 +746,14 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 	writel(use15_want, sgx + SGX531_USE_CODE_BASE15);
 	writel(PD10_SGX_SUBMIT_PDS_VA, sgx + SGX531_PDS_EXEC_BASE);
 	writel(PD10_SGX_PDS_INV_CSC, sgx + SGX531_PDS_INV);
-	writel(PD10_SGX_SUBMIT_KICKER_VA, sgx + SGX531_EVENT_KICKER);
+	/* Keep host PBE IRQ independent of event-to-PDS dispatch at 0xa58. */
+	writel(render ? 0U : PD10_SGX_SUBMIT_KICKER_VA, sgx + SGX531_EVENT_KICKER);
 	writel(0U, sgx + SGX531_EDM_ADDR);
-	writel(1U, sgx + SGX531_EDM_DSIZE);
-	writel(PD10_SGX_EDM_CTRL, sgx + SGX531_EDM_CTRL);
-	writel(PD10_SGX_DMS_CTRL, sgx + SGX531_DMS_CTRL);
+	if (!render) {
+		writel(1U, sgx + SGX531_EDM_DSIZE);
+		writel(PD10_SGX_EDM_CTRL, sgx + SGX531_EDM_CTRL);
+		writel(pd10_sgx_edm_events(0), sgx + SGX531_DMS_CTRL);
+	}
 	if (render) {
 		bool clear = render->scene == PD10_SGX_RENDER3D_CLEAR ||
 			     render->scene == PD10_SGX_RENDER3D_EOT_PROBE ||
@@ -684,6 +771,10 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 
 	if (render && !sample)
 		pd10_stage6_trace(s, render->scene, "before-clear");
+	if (render && pd10_sgx_bif_capture(s, "pre-kick", &pre)) {
+		ret = -EIO;
+		goto stop_irq;
+	}
 	writel(0xffffffffU, sgx + SGX531_EVT_CLEAR);
 	writel(render && render->scene == PD10_SGX_RENDER3D_CLEAR_TRIGGER ?
 	       PD10_SGX_EVT2_TRIG_3D : 0U, sgx + SGX531_EVT_CLEAR2);
@@ -695,8 +786,11 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 		ret = irq_ret;
 		if (irq_ok) {
 			writel(PD10_SGX_EVT_PBE_END, sgx + SGX531_EVT_ENABLE);
+			host_mask = readl(sgx + SGX531_EVT_ENABLE);
 			writel(1, sgx + SGX531_3D_KICK);
 			ret = pd10_sgx_wait_3d(s, render);
+			waited.status = render->bif_int_stat;
+			waited.fault = render->bif_fault;
 			if (!sample || ret != -ETIMEDOUT) {
 				pd10_stage6_trace(s, render->scene, "after-wait");
 				dev_info(s->dev, "Stage 6 SCENE=%u ISP_TILE=%u PBE_END=%u IRQ=%u RET=%d\n",
@@ -731,8 +825,8 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 		ret = (args->irq_hits > 0U &&
 		       pd10_sgx_bif_fault_clean(args->bif_int_stat)) ? 0 : -EIO;
 	}
+stop_irq:
 	dma_rmb();
-
 	writel(0U, sgx + SGX531_EVT_ENABLE);
 	writel(0xffffffffU, sgx + SGX531_EVT_CLEAR);
 	(void)readl(sgx + SGX531_EVT_ENABLE);
@@ -740,6 +834,29 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 	if (irq_ok)
 		free_irq(s->irq, s);
 	s->sgx_base = NULL;
+	if (render) {
+		WRITE_ONCE(s->trace_render, false);
+		if (!pd10_sgx_drain_reads(sgx)) {
+			dev_warn(s->dev, "Stage 6 SCENE=%u BIF_DRAIN=TIMEOUT\n", render->scene);
+			ret = -EBUSY;
+		}
+		pd10_sgx_bif_capture(s, "pre-reset", &final);
+		if (s->bif_first_phase) {
+			render->bif_int_stat = s->bif_first.status;
+			render->bif_fault = s->bif_first.fault;
+			pd10_sgx_report_fault(s, render->scene, target_va);
+			ret = -EIO;
+		}
+		if (!sample || ret != -ETIMEDOUT)
+			dev_info(s->dev, "Stage 6 BIF SCENE=%u PRE=%08x/%08x IRQ_SEEN=%u IRQ_BIF=%08x/%08x WAIT=%08x/%08x FINAL=%08x/%08x EDM_ENABLE=%08x EDM_CTRL=%08x PIX=%08x/%08x/%08x HOST=%08x ISP=%08x RGN=%08x RET=%d\n",
+				 render->scene, pre.status, pre.fault, s->bif_irq_seen,
+				 s->bif_irq.status, s->bif_irq.fault, waited.status, waited.fault,
+				 final.status, final.fault,
+				 readl(sgx + SGX531_DMS_CTRL), readl(sgx + SGX531_EDM_CTRL),
+				 readl(sgx + SGX531_PIX_EVT_ADDR), readl(sgx + 0x0a60),
+				 readl(sgx + SGX531_PIX_EVT_CFG), host_mask,
+				 readl(sgx + SGX531_ISP_RENDER), readl(sgx + SGX531_ISP_RGN_BASE), ret);
+	}
 
 	writel(0U, sgx + SGX531_DMS_CTRL);
 	writel(0U, sgx + SGX531_EDM_ADDR);
@@ -750,7 +867,9 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 	writel(0U, sgx + SGX531_USE_CODE_BASE15);
 	writel(0U, sgx + SGX531_CLKGATECTL);
 	writel(0U, sgx + SGX531_CLKGATECTL2);
+reset_gpu:
 	writel(PD10_SGX_SOFT_RESET_ALL, sgx + SGX531_SOFT_RESET);
+	(void)readl(sgx + SGX531_SOFT_RESET);
 	udelay(30);
 	writel(0U, sgx + SGX531_BIF_DIR_BASE0);
 	writel(0U, sgx + SGX531_SOFT_RESET);
@@ -898,7 +1017,29 @@ static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
 		s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_PB_VA + i)] =
 			pd10_sgx_bif_entry(pb_dma + i);
 
-	ret = pd10_sgx_run_hw(s, 0, NULL, args);
+	ret = pd10_sgx_run_hw(s, (u32)bo->node.start, NULL, args);
+	if (args->scene <= PD10_SGX_RENDER3D_GREEN || args->scene == PD10_SGX_RENDER3D_PBE_TILE) {
+		u32 *pds = s->submit_pds_cpu;
+		u32 *use = s->submit_use_cpu;
+		u32 *region = pb + PD10_SGX_PB_HEADERS / 4;
+		u32 *eot = use + PD10_SGX_USE_EOT / 4;
+		u32 shift = single_tile ? 10 : 0;
+		u32 *stream = pb + PD10_SGX_PB_STREAMS / 4;
+
+		dev_info(s->dev, "Stage 6 STATE SCENE=%u STREAM=%08x/%08x/%08x EOT_R0_R4_R5_R6_R7=%08x/%08x/%08x/%08x/%08x\n",
+			 args->scene, stream[0], stream[1], stream[2], eot[shift],
+			 eot[shift + 2], eot[shift + 4], eot[shift + 6], eot[shift + 8]);
+
+		dev_info(s->dev, "Stage 6 JOB SCENE=%u TARGET_VA=%08x BG=%08x/%08x PDS=%08x/%08x/%08x MASK=%08x/%08x PBE=%08x/%08x/%08x/%08x\n",
+			 args->scene, (u32)bo->node.start, pb[PD10_SGX_PB_BG / 4],
+			 pb[PD10_SGX_PB_BG / 4 + 1], pds[0], pds[1], pds[2], pds[6], pds[7],
+			 eot[shift + 10], eot[shift + 11], eot[shift + 12], eot[shift + 13]);
+		if (!single_tile && args->scene != PD10_SGX_RENDER3D_CLEAR)
+			for (i = 0; i < 16; i += 4)
+				dev_info(s->dev, "Stage 6 RGN SCENE=%u FIRST=%u XY_STREAM=%08x/%08x,%08x/%08x,%08x/%08x,%08x/%08x\n",
+					 args->scene, i, region[3*i], region[3*i+1], region[3*i+3], region[3*i+4],
+					 region[3*i+6], region[3*i+7], region[3*i+9], region[3*i+10]);
+	}
 	if (args->scene == PD10_SGX_RENDER3D_ROUTE_PROBE) {
 		u32 *markers = pb + PD10_SGX_PB_ROUTE_MARKERS / 4;
 
@@ -1051,6 +1192,7 @@ static int pd10_sgx_drm_setup(struct pd10_sgx_probe *s, struct device *dev)
 
 	s->dev = dev;
 	mutex_init(&s->mmu_lock);
+	spin_lock_init(&s->bif_lock);
 	s->mmu_pd_cpu = dma_alloc_coherent(dev, 4096U, &s->mmu_pd_dma, GFP_KERNEL);
 	if (!s->mmu_pd_cpu || !pd10_sgx_bif_dir_aligned((unsigned long long)s->mmu_pd_dma)) {
 		pd10_sgx_drm_teardown(s);
@@ -1108,6 +1250,12 @@ static irqreturn_t pd10_sgx_probe_isr(int irq, void *data)
 		u32 ev = readl(s->sgx_base + SGX531_EVENT_STATUS);
 		u32 handled = ev & PD10_SGX_EVT_3D_MASK;
 
+#if IS_ENABLED(CONFIG_DRM)
+		if (READ_ONCE(s->trace_render) && !s->bif_irq_seen) {
+			pd10_sgx_bif_capture(s, "irq", &s->bif_irq);
+			s->bif_irq_seen = true;
+		}
+#endif
 		WRITE_ONCE(s->s4f_irq_evt, ev);
 		if (handled) {
 			u32 clr = (handled == PD10_SGX_EVT_SW_EVENT) ?

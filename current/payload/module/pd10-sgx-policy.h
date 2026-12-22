@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef PD10_SGX_POLICY_H
 #define PD10_SGX_POLICY_H
+#ifdef __KERNEL__
+#include <linux/errno.h>
+#else
+#include <errno.h>
+#endif
 /* MT6575 SGX531 Stage-1 pre-reset probe safety guards.
  *
  * Ref: Demeterp/w732_kernel_src sysutils_linux.c (EnableSGXClocks):
@@ -148,6 +153,42 @@ static inline unsigned int pd10_sgx_bif_entry(unsigned long long dma_addr)
 #define PD10_SGX_MNE_CTRL         0x00000100U /* 0x04E8 (libsrv_init.so 0x18d4) */
 #define PD10_SGX_EDM_CTRL         0x00013c01U /* 0x0A70 (libsrv_init.so 0x1a04/0x1848) */
 #define PD10_SGX_DMS_CTRL         0x2204f00fU /* 0x0A58 DMS enable (libsrv_init.so 0x1a14/0x184c) */
+
+/* SGX531: EVENT_PDS_ENABLE is distinct from EVENT_HOST_ENABLE. */
+static inline unsigned int pd10_sgx_edm_events(int direct_3d)
+{
+	return direct_3d ? 0U : PD10_SGX_DMS_CTRL;
+}
+
+#define PD10_SGX_BIF_PF_N_RW 0x4000U
+#define PD10_SGX_BIF_VA_MASK 0x0ffff000U
+#define PD10_SGX_BIF_SB_MASK 0x000001f0U
+
+static inline int pd10_sgx_bif_error(unsigned int status, unsigned int fault)
+{
+	return fault || !pd10_sgx_bif_fault_clean(status) ||
+	       (status & PD10_SGX_BIF_PF_N_RW);
+}
+
+static inline int pd10_sgx_3d_result(unsigned int hits, unsigned int status,
+				     unsigned int fault)
+{
+	if (pd10_sgx_bif_error(status, fault))
+		return -EIO;
+	return hits ? 0 : -ETIMEDOUT;
+}
+
+static inline const char *pd10_sgx_mapping_state(int dir_ok, unsigned int pde,
+		unsigned int expected, unsigned int pte)
+{
+	if (!dir_ok)
+		return "WRONG_DIR";
+	if (!(pde & PD10_SGX_BIF_PTE_VALID))
+		return "NO_PDE";
+	if (!expected || pde != expected)
+		return "WRONG_PT";
+	return (pte & PD10_SGX_BIF_PTE_VALID) ? "MAPPED" : "NO_PTE";
+}
 
 /* Stage-6a/6b SGX531 TA/3D/PBE IRQ and BIF queue definitions (sgx531defs.h). */
 #define PD10_SGX_EVT_TA_TERMINATE 0x00001000U /* EUR_CR_EVENT_STATUS_TA_TERMINATE_MASK */

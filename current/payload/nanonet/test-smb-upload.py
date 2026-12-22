@@ -482,6 +482,10 @@ def main():
             assert bytes(srv.files[prefix + 'kernel-boot.log']) == large_klog
             assert bytes(srv.files[prefix + 'power.txt']) == b'VBAT=4120 mV CHG=1\n'
 
+        success = b'BUILD_TAG=b156-test\nSTAGE6_SUMMARY CLEAR_OK=1 TRIANGLES_OK=4/4 TILE=PASS\nSTAGE6_RENDER_TEST=PASS\nSTAGE6_EXIT=0\nSTAGE6_REPORT=COMPLETE\n'
+        stage6.with_suffix('.tmp').write_bytes(success)
+        stage6.with_suffix('.tmp').replace(stage6)
+
         # 4. NTLMv2 authenticated upload (valid credentials)
         secret_pw = 'P@ssw0rd!PD10#2026'
         with MockSMB2Server('Dane', expected_user='pd10logger', expected_pass=secret_pw) as srv:
@@ -491,6 +495,7 @@ def main():
             out = res.stdout.strip()
             assert not srv.errors, f'Server errors: {srv.errors}'
             assert out.startswith('RC=0 COUNT=5 STATUS=SMB LOGS OK: 5 files ->'), out
+            assert bytes(srv.files[prefix + 'sgx-stage6.txt']) == success
             assert secret_pw not in out, 'Password leaked into status!'
             assert bytes(srv.files['PD10\\Logs\\boot-a1b2c3d4\\audio-test.txt']) == b'PCM_OK\n'
 

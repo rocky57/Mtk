@@ -29,6 +29,19 @@
 #define PD10_SGX_PB_ROUTE_MARKERS 0x3410U
 #define PD10_SGX_ROUTE_COUNT	3U
 
+static inline const char *pd10_sgx_page_area(u32 va, u32 target)
+{
+	if (va == PD10_SGX_SUBMIT_PDS_VA)
+		return "PDS";
+	if (va == PD10_SGX_SUBMIT_USE_VA)
+		return "USSE";
+	if (va - PD10_SGX_PB_VA < PD10_SGX_PB_BYTES)
+		return "PB";
+	if (va - target < PD10_SGX_RENDER3D_BYTES)
+		return "GEM_TARGET";
+	return "OUTSIDE_JOB";
+}
+
 static inline u32 pd10_sgx_xy(u32 x, u32 y)
 {
 	return (0x4000U + 16U * x) | ((0x4000U + 16U * y) << 16);

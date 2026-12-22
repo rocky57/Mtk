@@ -19,6 +19,39 @@ with tempfile.TemporaryDirectory() as d:
 typedef uint32_t u32;
 #include "pd10-sgx-stage6.h"
 
+static void test_stage6_bif(void)
+{
+    assert(pd10_sgx_edm_events(0) == 0x2204f00fU);
+    assert(pd10_sgx_edm_events(1) == 0);
+    assert(PD10_SGX_EVT_PBE_END == 0x40000U);
+    assert(pd10_sgx_3d_result(1, 0x8000, 0) == 0);
+    assert(pd10_sgx_3d_result(0, 0x8000, 0) == -ETIMEDOUT);
+    assert(pd10_sgx_3d_result(1, 0x8000, 0x1000) == -EIO);
+    assert(pd10_sgx_3d_result(1, 0xc002, 0) == -EIO);
+    const u32 status[] = {0xc002, 0xc080}, faults[] = {0x1f000, 0x13f5000};
+    for (unsigned i = 0; i < 2; i++) {
+        u32 va = faults[i] & PD10_SGX_BIF_VA_MASK;
+        assert(pd10_sgx_3d_result(1, status[i], faults[i]) == -EIO);
+        assert(pd10_sgx_3d_result(0, status[i], faults[i]) == -EIO);
+        assert((status[i] & PD10_SGX_BIF_FAULT_MASK) == (i ? 128U : 2U));
+        assert(status[i] & PD10_SGX_BIF_PF_N_RW);
+        assert(!(faults[i] & PD10_SGX_BIF_SB_MASK));
+        assert(pd10_sgx_bif_pd_index(va) == (i ? 4U : 0U));
+        assert(pd10_sgx_bif_pt_index(va) == (i ? 1013U : 31U));
+        assert(!strcmp(pd10_sgx_page_area(va, 0x400000), "OUTSIDE_JOB"));
+    }
+    assert(!strcmp(pd10_sgx_page_area(0x100000, 0x400000), "PDS"));
+    assert(!strcmp(pd10_sgx_page_area(0x101000, 0x400000), "USSE"));
+    assert(!strcmp(pd10_sgx_page_area(0x203000, 0x400000), "PB"));
+    assert(!strcmp(pd10_sgx_page_area(0x403000, 0x400000), "GEM_TARGET"));
+    assert(!strcmp(pd10_sgx_page_area(0x404000, 0x400000), "OUTSIDE_JOB"));
+    assert(!strcmp(pd10_sgx_mapping_state(0, 1, 1, 1), "WRONG_DIR"));
+    assert(!strcmp(pd10_sgx_mapping_state(1, 0, 0, 0), "NO_PDE"));
+    assert(!strcmp(pd10_sgx_mapping_state(1, 4097, 8193, 0), "WRONG_PT"));
+    assert(!strcmp(pd10_sgx_mapping_state(1, 4097, 4097, 0), "NO_PTE"));
+    assert(!strcmp(pd10_sgx_mapping_state(1, 4097, 4097, 8193), "MAPPED"));
+}
+
 static void test_stage6_layout(void)
 {
     u32 pb[PD10_SGX_PB_BYTES / 4] = {0};
@@ -211,6 +244,7 @@ static void test_stage6_bit_probe(void)
 }
 
 int main(void) {
+    test_stage6_bif();
     test_stage6_layout();
     test_stage6_pair();
     test_stage6_bit_probe();
