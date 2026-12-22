@@ -347,6 +347,43 @@ static inline int pd10_layout(struct pd10_frame_layout *l, u32 w, u32 h)
 	return l->bytes <= PD10_SGX_BIF_TEST_VA - PD10_SGX_PB_VA;
 }
 
+/*
+ * FRAME owns separate region streams above PD10_SGX_PB_BYTES. Reuse
+ * the legacy scratch area below BG for 8 x 10 blocks of 128 bytes.
+ * Each stream selects one object by the dword offset of its ISPA.
+ * All three vertices have identical depth and attributes. Within a
+ * 128x64 block the half planes x>=left, y>=top, x+y<=edge are unchanged
+ * by raising left/top to the block origin and limiting the leg to 192.
+ * The ISP still rasterizes directly into one full-sized output.
+ */
+static inline u32 pd10_frame_object(u32 *pb, const u32 *v, u32 x, u32 y)
+{
+	u32 bx = x & ~127U, by = y & ~63U;
+	u32 left, top, edge, leg, off, j;
+
+	if (v[0] != v[4] || v[3] != v[5] || v[2] <= v[0] ||
+	    v[1] <= v[3] || v[2] - v[0] != v[1] - v[3])
+		return 9; /* General triangle uses the original object. */
+
+	edge = v[0] + v[1];
+	if (x + 16 <= v[0] || y + 16 <= v[3] ||
+	    (x > v[0] ? x : v[0]) + (y > v[3] ? y : v[3]) >= edge)
+		return 0; /* Background only. */
+
+	left = bx > v[0] ? bx : v[0];
+	top = by > v[3] ? by : v[3];
+	leg = edge - left - top;
+	if (leg > 192)
+		leg = 192;
+	off = 32 * (1 + (by / 64) * 8 + bx / 128);
+	for (j = 0; j < 20; j++)
+		pb[off + j] = pb[j];
+	pb[off + 14] = pd10_sgx_xy(left, top + leg);
+	pb[off + 16] = pd10_sgx_xy(left + leg, top);
+	pb[off + 18] = pd10_sgx_xy(left, top);
+	return off + 9;
+}
+
 static inline void pd10_frame_state(u32 *pb, u32 *use,
 				    const struct pd10_frame_layout *l,
 				    const struct pd10_sgx_frame *frame)
@@ -362,8 +399,9 @@ static inline void pd10_frame_state(u32 *pb, u32 *use,
 		u32 *stream = pb + addr / 4;
 		u32 *header = pb + l->headers / 4 + 3 * i;
 
-		stream[0] = 0x44a8ffffU;
-		stream[1] = 9;
+		stream[1] = pd10_frame_object(pb, frame->triangle.xy,
+					      (i % l->cols) * 16, (i / l->cols) * 16);
+		stream[0] = stream[1] ? 0x44a8ffffU : 0xc0000000U;
 		stream[2] = 0xc0000000U;
 		header[0] = (((i % l->cols) * 2) << 16) | ((i / l->cols) * 2);
 		header[1] = addr;

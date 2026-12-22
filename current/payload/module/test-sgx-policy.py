@@ -75,6 +75,35 @@ static void test_full_frame(void)
         assert(r[1]==0x4000+i*64 && r[1]+64<=l.headers);
         assert(pb[r[1]/4+2]==0xc0000000U);
     }
+    /* Decode the actual ISP streams for b163 right, left and Aurora. */
+    const u32 short_v[]={331,60,390,1,331,1};
+    assert(pd10_frame_object(pb,short_v,320,64)==0);
+    const u32 starts[]={432,8,424,185};
+    for(unsigned t=0;t<4;t++){
+        u32 x0=starts[t], v[]={x0,592,x0+584,8,x0,8};
+        memcpy(f.triangle.xy,v,sizeof v);
+        pd10_frame_state(pb,use,&l,&f);
+        assert(pb[l.bytes/4]==0xcafef00d);
+        for(u32 y=0;y<600;y++)for(u32 x=0;x<1024;x++){
+            u32 tile=(y/16)*64+x/16;
+            u32 *s=pb+pb[l.headers/4+3*tile+1]/4;
+            int covered=0;
+            if(s[0]!=0xc0000000U){
+                assert(s[0]==0x44a8ffffU && s[2]==0xc0000000U);
+                assert(s[1]>=41 && s[1]+11<PD10_SGX_PB_BG/4);
+                u32 *obj=pb+s[1]-9;
+                assert(!memcmp(obj,pb,14*sizeof(u32)));
+                u32 left=((obj[18]&65535)-0x4000)/16;
+                u32 top=((obj[18]>>16)-0x4000)/16;
+                u32 right=((obj[16]&65535)-0x4000)/16;
+                assert(right>left && right-left<=192);
+                assert(obj[14]==pd10_sgx_xy(left,top+right-left));
+                assert(obj[16]==pd10_sgx_xy(right,top));
+                covered=x>=left && y>=top && x+y+1<=right+top;
+            }
+            assert(covered==(x>=x0 && y>=8 && x+y+1<=x0+592));
+        }
+    }
     assert(use[PD10_SGX_USE_EOT/4]==511);
     assert(use[PD10_SGX_USE_EOT/4+4]==pd10_sgx_use_limm_lo(5,0x2573ff));
     assert(use[PD10_SGX_USE_EOT/4+5]==(pd10_sgx_use_limm_hi(0x2573ff)|0x00800000U));

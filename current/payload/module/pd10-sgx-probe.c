@@ -503,7 +503,7 @@ static void pd10_sgx_stage6_invalidate(struct pd10_sgx_probe *s, bool quiet)
 	if (quiet)
 		return;
 	dev_info(s->dev,
-		"Stage 6 cache pre-kick BEFORE=%08x STATUS=%08x NEW=%08x SGX530_MASK=%08x MADD_DONE=%u WAIT_POLLS=%u\n",
+		"Stage 6 cache pre-kick BEFORE=%08x STATUS=%08x NEW=%08x CACHE_MASK=%08x MADD_DONE=%u WAIT_POLLS=%u\n",
 		before, status, status & ~before, sgx530_done,
 		!!(event & SGX531_EVT_MADD_DONE), i);
 }
