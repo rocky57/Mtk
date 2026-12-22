@@ -39,7 +39,20 @@ static void test_stage6_layout(void)
     assert(pb[PD10_SGX_PB_STREAMS / 4 + 1] == 9);
     assert(last[0] == 0x90060006 && last[1] == 0x13c0 && last[2] == 0);
     pd10_sgx_stage6_pds(pds);
-    assert(pds[PD10_SGX_PDS_EVENT / 4 + 8] == 0x02000800);
+    const u32 packed[16] = {
+        0x01001000, 0x00800000, 0x02000800, 0,
+        0x01001000, 0x00c00000, 8, 2,
+        0x07f7f800, 0x08000000, 0, 0,
+        0, 0, 0x10000000, 0
+    };
+    assert(!memcmp(pds, packed, sizeof(packed)));
+    assert(pds[16] == 0xcf820870 && pds[36] == 0x07601605);
+    const u32 tasks[] = {PD10_SGX_PDS_SECONDARY, PD10_SGX_PDS_BG, PD10_SGX_PDS_OBJECT};
+    const u32 shaders[] = {PD10_SGX_USE_SECONDARY, PD10_SGX_USE_BG, PD10_SGX_USE_OBJECT};
+    for (unsigned j = 0; j < 3; j++) {
+        const u32 *t = pds + tasks[j] / 4;
+        assert(t[0] == shaders[j] << 4 && t[1] == 4 && t[2] == 0);
+    }
     assert(pds[PD10_SGX_PDS_SECONDARY / 4 + 12] == 0x07000305);
     assert(pds[PD10_SGX_PDS_OBJECT / 4 + 16] == 0x07000305);
     pd10_sgx_stage6_use(use, 0x00400000U, 0xffff0000U);
@@ -61,7 +74,7 @@ static void test_stage6_layout(void)
 
     pd10_sgx_stage6_use(use, 0x00400000U, 0xffff0000U);
     pd10_sgx_stage6_event_probe(pds, use);
-    assert(pds[0] == 0x02000800 && pds[1] == 0 && pds[8] == 0);
+    assert(pds[0] == 0x02000800 && pds[1] == 0 && pds[2] == 0);
     assert(pds[16] == PD10_SGX_PDS_INST_DOUTU);
     assert(pds[17] == PD10_SGX_PDS_INST_HALT);
     assert(pds[PD10_SGX_PDS_BG / 4 + 16] == PD10_SGX_PDS_INST_DOUTU);
@@ -69,15 +82,15 @@ static void test_stage6_layout(void)
     assert(eot[10] == PD10_SGX_USE_NOP_END_LO && eot[11] == PD10_SGX_USE_NOP_END_HI);
 
     pd10_sgx_stage6_route_probe(pds, use);
-    assert(pds[10] == 8 && pds[11] == 2);
+    assert(pds[6] == 8 && pds[7] == 2);
     assert(pds[18] == 0x90000005 && pds[23] == 0x9000000a);
     assert(pds[19] == 0x07000305 && pds[24] == 0x07040305 && pds[26] == 0x07080305);
     assert(PD10_SGX_PB_ROUTE_MARKERS + 4 * PD10_SGX_ROUTE_COUNT <= PD10_SGX_PB_BYTES);
     for (u32 route = 0; route < PD10_SGX_ROUTE_COUNT; route++) {
         u32 offset = PD10_SGX_USE_ROUTE + route * PD10_SGX_USE_ROUTE_STRIDE;
         u32 addr = PD10_SGX_PB_VA + PD10_SGX_PB_ROUTE_MARKERS + 4 * route;
-        assert(pds[2 * route] == (0x02000000U | (offset << 4)));
-        assert(pds[2 * route + 1] == 0);
+        assert(pds[4 * route] == (0x02000000U | (offset << 4)));
+        assert(pds[4 * route + 1] == 0);
         assert(use[offset / 4] == pd10_sgx_use_limm_lo(1, addr));
         assert(use[offset / 4 + 10] == PD10_SGX_USE_NOP_END_LO);
         assert(use[offset / 4 + 11] == PD10_SGX_USE_NOP_END_HI);
@@ -95,7 +108,7 @@ static void test_stage6_pbe_tile(void)
     pd10_sgx_stage6_use(use, 0x00400000U, 0xffff0000U);
     memcpy(emit, eot + 10, sizeof(emit));
     pd10_sgx_stage6_pbe_tile(pds, use, PD10_SGX_RENDER3D_PBE_TILE);
-    assert(pds[0] == 0x02000800 && pds[8] == 0x18000000);
+    assert(pds[0] == 0x02000800 && pds[2] == 0x18000000);
     assert(pds[16] == PD10_SGX_PDS_INST_DOUTU);
     assert(pds[17] == PD10_SGX_PDS_INST_HALT);
     assert(eot[0] == pd10_sgx_use_limm_lo(1, PD10_SGX_PB_VA + PD10_SGX_PB_EOT_MARKER));
@@ -113,10 +126,25 @@ static void test_stage6_pbe_tile(void)
         pd10_sgx_stage6_use(use, 0x00400000U, 0xffff0000U);
         pd10_sgx_stage6_pbe_tile(pds, use, scene);
         if (scene == 13) assert(!memcmp(route, pds, sizeof(route)));
-        else assert(pds[8] == 0x18000000 && pds[16] == PD10_SGX_PDS_INST_DOUTU);
+        else assert(pds[2] == 0x18000000 && pds[16] == PD10_SGX_PDS_INST_DOUTU);
         if (scene == 14) assert(!memcmp(eot, baseline + 10, 14 * sizeof(u32)));
         else assert(!memcmp(eot, baseline, sizeof(baseline)));
     }
+}
+
+/* Independent physical-word model. Decode the selected DOUTU before
+ * resolving the task to its PB slot. Do not use the packing helper. */
+static u32 cal_hit(const u32 *data, const u32 *code)
+{
+    u32 pc = (data[0] & data[7]) ? 3 : (code[2] & 0xff);
+    pc = (data[0] & data[6]) ? pc + 3 : (code[pc + 2] & 0xff);
+    u32 src = (code[pc] >> 18) & 0x1f;
+    assert(src < 4 && code[pc + 1] == PD10_SGX_PDS_INST_HALT);
+    u32 task = data[4 * src];
+    for (u32 slot = 0; slot < 4; slot++)
+        if (task == 0x02003000U + 0x400U * slot)
+            return 1U << slot;
+    return 0;
 }
 
 static void test_stage6_pair(void)
@@ -135,16 +163,24 @@ static void test_stage6_pair(void)
             assert(c[3] == (0xcf000870U | source << 16) && c[10] == c[3]);
             assert(c[1] == 0x8700c100U && c[4] == c[1] && c[11] == c[1]);
             assert(c[2] == 0x9000000a && c[5] == 0x90000008 && c[12] == 0x9000000f);
+            if (scene == 19) {
+                u32 old[16] = {0x02003000, 0, 0x02003400, 0,
+                               0x02003800, 0, 0x02003c00, 0};
+                old[10] = (pair & 1) ? 0x02000000 : 0;
+                old[11] = (pair & 2) ? 0x02000000 : 0;
+                assert(cal_hit(old, c) == 4);
+                assert(cal_hit(pds, c) == (1U << pair));
+            }
             for (u32 n = 0; n < 4; n++) {
                 u32 in = scene == 19 ? pds[0] : scene == 18 ?
                     ((n & 1) * 4 + (n >> 1) * 256) : n << (2 * pair);
-                u32 pc = (in & pds[11]) ? 3 : (c[2] & 0xff);
-                pc = (in & pds[10]) ? pc + 3 : (c[pc+2] & 0xff);
+                u32 pc = (in & pds[7]) ? 3 : (c[2] & 0xff);
+                pc = (in & pds[6]) ? pc + 3 : (c[pc+2] & 0xff);
                 u32 sel = scene == 19 ? pair : n;
                 assert(c[pc] == (0x07000305U | sel << 18));
                 assert(c[pc+1] == PD10_SGX_PDS_INST_HALT);
                 u32 off = PD10_SGX_USE_ROUTE + sel * PD10_SGX_USE_ROUTE_STRIDE;
-                assert(pds[2*sel] == (0x02000000U | off << 4));
+                assert(pds[4*sel] == (0x02000000U | off << 4));
                 assert(use[off/4] == pd10_sgx_use_limm_lo(1, PD10_SGX_PB_VA + PD10_SGX_PB_ROUTE_MARKERS + 4*sel));
                 assert(use[off/4+11] == PD10_SGX_USE_NOP_END_HI);
             }
@@ -164,8 +200,8 @@ static void test_stage6_bit_probe(void)
     for (unsigned mask = 2; mask <= 8; mask *= 4) {
         for (unsigned want_set = 0; want_set <= 1; want_set++) {
             pd10_sgx_stage6_bit_probe(pds, use, mask, want_set);
-            assert(pds[0] == 0x02000800 && pds[1] == 0 && pds[8] == 0);
-            assert(pds[10] == mask && pds[18] == 0x90000004);
+            assert(pds[0] == 0x02000800 && pds[1] == 0 && pds[2] == 0);
+            assert(pds[6] == mask && pds[18] == 0x90000004);
             assert(pds[19 + (want_set ? 0 : 1)] == PD10_SGX_PDS_INST_DOUTU);
             assert(pds[19 + (want_set ? 1 : 0)] == PD10_SGX_PDS_INST_HALT);
             assert(pds[21] == PD10_SGX_PDS_INST_HALT);
