@@ -93,3 +93,22 @@ wariant (16/17: 0–15, 18: 0–4, 19: 0–3, pozostałe: 0). reserved[1] musi
 być zerowe na wejściu i zwraca maskę znaczników. Pozostałe sceny wymagają
 obu zer. Używaj programu i modułu z jednego buildu. Raport sgx-stage6.txt
 jest nadal eksportowany przez SMB po zakończeniu zbierania danych.
+
+## b154 — rozmieszczenie danych PDS na PD10
+
+Stage 6 układa cztery wiersze po DS0[2i], DS0[2i+1], DS1[2i], DS1[2i+1].
+Zmiana obejmuje renderowanie i dotychczasowe próby. Kod zaczyna się nadal
+od słowa 16. Trzeci operand stałego kafelka trafia do słowa 2. Adres GEM,
+instrukcje emisji i rozmiar ioctl pozostają bez zmian.
+
+Hipoteza wynika z b153-dcb7ce5. W modelu dwusłowowym stary układ czyta
+maski ze słów 6 i 7 (0x02003c00 i 0). Wybiera parę nr 1, czyli słowo 4
+z adresem programu nr 2. Daje to HITS=4 dla wszystkich czterech prób.
+Po przepakowaniu model przewiduje HITS=1,2,4,8. Test hosta sprawdza oba
+przypadki. Układ wymaga potwierdzenia na SGX531 rev 110.
+
+Sprawdź BUILD_TAG i STAGE6_REPORT=COMPLETE w sgx-stage6.txt na SMB.
+Jeżeli scena 10 działa, próby awaryjne wraz z kalibracją mogą się nie
+uruchomić. Wymagaj MATCH=256/256, OUTSIDE_CHANGED=0, IRQ zakończenia,
+poprawnego clear i czterech klatek oraz STAGE6_RENDER_TEST=PASS.
+Sama kalibracja nie potwierdza renderowania.

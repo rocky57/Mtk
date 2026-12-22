@@ -882,7 +882,7 @@ static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
 
 		pd10_sgx_stage6_event_probe(event, s->submit_use_cpu);
 		if (args->scene == PD10_SGX_RENDER3D_TASK)
-			event[8] = 0x18000000U; /* same third operand as scene 10, no emit */
+			event[pd10_sgx_pds_word(1, 0)] = 0x18000000U; /* same third operand as scene 10, no emit */
 		else
 			dev_info(s->dev, "Stage 6 REGION CLEAR=1 HEADER=%08x/%08x/%08x BG=%08x PDS=%08x\n",
 				 pb[PD10_SGX_PB_HEADERS / 4], pb[PD10_SGX_PB_HEADERS / 4 + 1],

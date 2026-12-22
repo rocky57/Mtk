@@ -78,19 +78,30 @@ static inline void pd10_sgx_stage6_pb(u32 *pb, u32 colour)
 	pb[PD10_SGX_PB_HEADERS / 4 + 3 * 15] |= 0x90000000U;
 }
 
+/* PD10 Stage 6 hypothesis from b153: pairs alternate DS0, DS1.
+ * Only data words are interleaved. Instructions use linear offsets. */
+static inline u32 pd10_sgx_pds_word(u32 bank, u32 reg)
+{
+	return (reg / 2U) * 4U + bank * 2U + reg % 2U;
+}
+
 static inline void pd10_sgx_stage6_pds(u32 *pds)
 {
 	/*
-	 * Eight-word banks, DS0 then DS1. in1 selects ptoff or end-of-tile.
+	 * Logical bank data before packing. in1 selects ptoff or end-of-tile.
 	 * End-of-tile DOUTU gets the tile XY from in0 and the last-tile
 	 * bit from in1, plus b28 to enable the PBE write.
 	 */
-	static const u32 event[] = {
+	static const u32 ds0[8] = {
 		0x01000000U | (PD10_SGX_USE_PTOFF << 4), 0x00800000U,
 		0x01000000U | (PD10_SGX_USE_PTOFF << 4), 0x00c00000U,
 		0x07f7f800U, 0x08000000U, 0U, 0U,
+	};
+	static const u32 ds1[8] = {
 		0x02000000U | (PD10_SGX_USE_EOT << 4), 0U, 8U, 2U,
 		0U, 0U, 0x10000000U, 0U,
+	};
+	static const u32 instructions[] = {
 		0xcf820870U, 0x8700c100U, 0x90000005U, 0x07000305U,
 		0xaf000000U, 0xcf820c70U, 0x8700c100U, 0x90000016U,
 		0xcf821470U, 0x8700c100U, 0x9000000dU, 0x07040305U,
@@ -102,8 +113,15 @@ static inline void pd10_sgx_stage6_pds(u32 *pds)
 	u32 *secondary = pds + PD10_SGX_PDS_SECONDARY / 4;
 	u32 *bg = pds + PD10_SGX_PDS_BG / 4;
 	u32 *object = pds + PD10_SGX_PDS_OBJECT / 4;
+	u32 *event = pds + PD10_SGX_PDS_EVENT / 4;
+	u32 i;
 
-	memcpy(pds + PD10_SGX_PDS_EVENT / 4, event, sizeof(event));
+	for (i = 0; i < 8; i++) {
+		event[pd10_sgx_pds_word(0, i)] = ds0[i];
+		event[pd10_sgx_pds_word(1, i)] = ds1[i];
+	}
+	memcpy(event + 16, instructions, sizeof(instructions));
+	/* Other tasks use only DS0[0:1] and a zero DS1[0]. */
 	secondary[0] = PD10_SGX_USE_SECONDARY << 4;
 	bg[0] = PD10_SGX_USE_BG << 4;
 	object[0] = PD10_SGX_USE_OBJECT << 4;
@@ -150,7 +168,7 @@ static inline void pd10_sgx_stage6_event_dispatch(u32 *pds)
 	u32 *event = pds + PD10_SGX_PDS_EVENT / 4;
 
 	memset(event, 0, 16 * sizeof(*event));
-	event[0] = 0x02000000U | (PD10_SGX_USE_EOT << 4);
+	event[pd10_sgx_pds_word(0, 0)] = 0x02000000U | (PD10_SGX_USE_EOT << 4);
 	event[16] = PD10_SGX_PDS_INST_DOUTU;
 	event[17] = PD10_SGX_PDS_INST_HALT;
 }
@@ -182,15 +200,15 @@ static inline void pd10_sgx_stage6_route_probe(u32 *pds, u32 *use)
 	u32 i;
 
 	pd10_sgx_stage6_event_probe(pds, use);
-	event[10] = 8; /* DS1[2] */
-	event[11] = 2; /* DS1[3] */
+	event[pd10_sgx_pds_word(1, 2)] = 8; /* DS1[2] */
+	event[pd10_sgx_pds_word(1, 3)] = 2; /* DS1[3] */
 	memcpy(event + 16, code, sizeof(code));
 	for (i = 0; i < PD10_SGX_ROUTE_COUNT; i++) {
 		u32 offset = PD10_SGX_USE_ROUTE + i * PD10_SGX_USE_ROUTE_STRIDE;
 		u32 va = PD10_SGX_PB_VA + PD10_SGX_PB_ROUTE_MARKERS + 4 * i;
 		u32 *shader = use + offset / 4;
 
-		event[2 * i] = 0x02000000U | (offset << 4);
+		event[pd10_sgx_pds_word(0, 2 * i)] = 0x02000000U | (offset << 4);
 		memcpy(shader, use + PD10_SGX_USE_EOT / 4, 12 * sizeof(*shader));
 		shader[0] = pd10_sgx_use_limm_lo(1, va);
 		shader[1] = pd10_sgx_use_limm_hi(va) | 0x00800000U;
@@ -204,7 +222,7 @@ static inline void pd10_sgx_stage6_bit_probe(u32 *pds, u32 *use,
 	u32 *event = pds + PD10_SGX_PDS_EVENT / 4;
 
 	pd10_sgx_stage6_event_probe(pds, use);
-	event[10] = mask;       /* DS1[2] */
+	event[pd10_sgx_pds_word(1, 2)] = mask;       /* DS1[2] */
 	event[16] = 0xcf820870U; /* AND in1, DS1[2], DS1[0x30] */
 	event[17] = 0x8700c100U; /* TSTZ DS1[0x30], p0 */
 	event[18] = 0x90000004U; /* BRA p0 to instruction 4 */
@@ -231,21 +249,21 @@ static inline void pd10_sgx_stage6_pair(u32 *pds, u32 *use, u32 scene, u32 pair)
 		u32 *task = use + off / 4;
 		u32 va = PD10_SGX_PB_VA + PD10_SGX_PB_ROUTE_MARKERS + 4 * i;
 
-		e[2 * i] = 0x02000000U | (off << 4);
+		e[pd10_sgx_pds_word(0, 2 * i)] = 0x02000000U | (off << 4);
 		memcpy(task, use + PD10_SGX_USE_EOT / 4, 12 * sizeof(*task));
 		task[0] = pd10_sgx_use_limm_lo(1, va);
 		task[1] = pd10_sgx_use_limm_hi(va) | 0x00800000U;
 	}
 	if (scene == PD10_SGX_RENDER3D_CAL) {
 		src = 0;
-		e[10] = (pair & 1U) ? 0x02000000U : 0;
-		e[11] = (pair & 2U) ? 0x02000000U : 0;
+		e[pd10_sgx_pds_word(1, 2)] = (pair & 1U) ? 0x02000000U : 0;
+		e[pd10_sgx_pds_word(1, 3)] = (pair & 2U) ? 0x02000000U : 0;
 	} else if (scene == PD10_SGX_RENDER3D_FLAGS) {
-		e[10] = 4;
-		e[11] = 256;
+		e[pd10_sgx_pds_word(1, 2)] = 4;
+		e[pd10_sgx_pds_word(1, 3)] = 256;
 	} else {
-		e[10] = 1U << (2 * pair);
-		e[11] = 2U << (2 * pair);
+		e[pd10_sgx_pds_word(1, 2)] = 1U << (2 * pair);
+		e[pd10_sgx_pds_word(1, 3)] = 2U << (2 * pair);
 	}
 	/* Branch on high bit first, then low bit. Absolute instruction indices. */
 	c[0] = 0xcf000c70U | (src << 16);
@@ -301,7 +319,7 @@ static inline void pd10_sgx_stage6_pbe_tile(u32 *pds, u32 *use, u32 scene)
 	 * (bit 28) and last tile (bit 27) in DOUTU's third operand.
 	 */
 	if (scene != PD10_SGX_RENDER3D_ROUTE_TILE)
-		event[8] = 0x18000000U; /* DS1[0] */
+		event[pd10_sgx_pds_word(1, 0)] = 0x18000000U; /* DS1[0] */
 	eot[4] = pd10_sgx_use_limm_lo(5, clip);
 	eot[5] = pd10_sgx_use_limm_hi(clip) | 0x00800000U;
 	if (scene != PD10_SGX_RENDER3D_NO_MARKER)
