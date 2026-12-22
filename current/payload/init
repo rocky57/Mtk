@@ -610,8 +610,10 @@ unified_worker() {
    $BB mv -f "$LOG/sgx-$shift_name.tmp" "$LOG/sgx-$shift_name.txt"
  }
  sgx_summary() {
-  sgx_record summary "STAGE6=$six" "STAGE7=$seven" "STAGE8=BLOCKED" "STAGE9=CPU" "RENDERER=CPU" "PHASE=$1"
+  sgx_record summary "STAGE6=$six" "STAGE7=$seven" "DYNAMIC_TRIANGLES=$geometry" "STAGE8=$eight" "GPU_FULLSCREEN=UNSUPPORTED" "STAGE9=CPU" "RENDERER=CPU" "PHASE=$1"
  }
+ geometry=BLOCKED
+ eight=BLOCKED
  six=BLOCKED
  seven=BLOCKED
  for report in probe stage6 stage7 stage8 stage9 performance memory; do
@@ -676,8 +678,11 @@ unified_worker() {
    details=$($BB timeout -s KILL 12 /bin/pd10-sgx-test --stage7 2>&1) || rc7=$?
    seven=FAIL
    case "$rc7" in
-    0) seven=UNSUPPORTED ;;
-    2) seven=UNSUPPORTED ;;
+    0) seven=UNSUPPORTED
+       geometry=FAIL
+       if printf '%s\n' "$details" | $BB grep -qx DYNAMIC_TRIANGLES=PASS; then geometry=PASS; fi ;;
+    2) seven=UNSUPPORTED; geometry=UNSUPPORTED ;;
+    *) geometry=FAIL ;;
    esac
    sgx_record stage7 "STATUS=$seven" "DYNAMIC_EXIT=$rc7" "$details" GPU_TEXTURE=UNSUPPORTED GPU_BLEND=UNSUPPORTED
   fi
@@ -688,13 +693,29 @@ unified_worker() {
  if [ "$six" != PASS ]; then
   sgx_record stage7 STATUS=BLOCKED "REASON=stage6-$six"
  fi
+ mosaic="REASON=geometry-$geometry"
+ preview=UNAVAILABLE
+ if [ "$geometry" = PASS ]; then
+  sgx_summary MOSAIC
+  rc8=0
+  mosaic=$($BB timeout -s KILL 15 /bin/pd10-sgx-test --stage8 2>&1) || rc8=$?
+  eight=FAIL
+  if [ "$rc8" = 0 ] && printf '%s\n' "$mosaic" | $BB grep -q '^MOSAIC=PASS '; then
+   eight=HYBRID_PASS
+   preview=READY
+  else
+   mosaic="$mosaic
+STAGE8_EXIT=$rc8
+$($BB dmesg | $BB grep -E 'Stage 6 BIF|Stage 6 FAULT' | $BB tail -n 6)"
+  fi
+ fi
  sgx_summary REFERENCE
  ref_rc=0
  ref=$($BB timeout -s KILL 15 /bin/pd10-sgx-test --reference 2>&1) || ref_rc=$?
- sgx_record stage8 STATUS=BLOCKED "REASON=stage7-$seven" "CPU_EXIT=$ref_rc" "$ref"
- sgx_record performance GPU_FPS=UNAVAILABLE "CPU_EXIT=$ref_rc" "$ref"
- sgx_record memory GPU_POOL=UNALLOCATED "CPU_EXIT=$ref_rc" "$ref"
- sgx_record stage9 GPU=BLOCKED REASON=stage8-blocked RENDERER=CPU
+ sgx_record stage8 "STATUS=$eight" GPU_FULLSCREEN=UNSUPPORTED "$mosaic" "CPU_EXIT=$ref_rc" "$ref"
+ sgx_record performance GPU_FPS=UNAVAILABLE "$mosaic" "CPU_EXIT=$ref_rc" "$ref"
+ sgx_record memory GPU_FULLSCREEN_POOL=UNALLOCATED "$mosaic" "CPU_EXIT=$ref_rc" "$ref"
+ sgx_record stage9 GPU=UNSUPPORTED "MOSAIC_PREVIEW=$preview" RENDERER=CPU
  sgx_summary COMPLETE
  if [ -d /sys/firmware/devicetree/base/vcodec@c2084000 ]; then
   lab_load pd10-vcodec-probe
