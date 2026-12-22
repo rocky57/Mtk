@@ -15,8 +15,15 @@ with tempfile.TemporaryDirectory() as td:
  new=prepare(w);assert new==prepare(w) and root.read_text()==original
  assert f'file /etc/pd10-runtime-version {p}/runtime-version 0444 0 0' in new
  assert new.count('file /lib/pd10/')==19
+ display='pd10-mt6575-display'
+ sgx=prepare(w,sgx_drm=True)
  for n in names+extra:
-  assert (f'{target}/module/{n}.ko' if n in replace or n in extra else f'{old}/ramdisk/{n}.ko') in new
+  base_entry=f'file /lib/pd10/{n}.ko {old}/ramdisk/{n}.ko 0644 0 0'
+  built_entry=f'file /lib/pd10/{n}.ko {target}/module/{n}.ko 0644 0 0'
+  expected=built_entry if n in extra or (n in replace and n!=display) else base_entry
+  assert expected in new, (n, expected)
+  expected=built_entry if n in extra or n in replace else base_entry
+  assert expected in sgx, (n, expected)
  assert f'{target}/nano-home' in new
  assert f'file /bin/pd10-usb-storage.sh {target}/usb-storage.sh 0755 0 0' in new
  net=prepare(w,True);assert net.count('file /lib/pd10/')==19 and 'file /bin/wpa_supplicant ' in net and 'file /bin/pd10-wifi-service.sh ' in net and 'file /bin/wpa_supplicant ' not in new
