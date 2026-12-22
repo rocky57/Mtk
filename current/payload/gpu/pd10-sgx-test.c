@@ -261,7 +261,7 @@ static int stage6_pbe_tile(int fd, uint32_t handle, uint32_t *pixels, unsigned s
 	       matching == side * side && !outside_changed ? "PASS" : "FAIL");
 	if (err == EIO || outside_changed)
 		return -1;
-	return err || matching != side * side || outside_changed;
+	return err || !render.irq_hits || matching != side * side || outside_changed;
 }
 
 static int stage6_sample(int fd, uint32_t handle, unsigned scene, unsigned pair)
@@ -345,8 +345,8 @@ static int stage6_test(int fd, const char *directory)
 				   PD10_SGX_RENDER3D_GREEN};
 	static uint32_t pixels[PD10_SGX_RENDER3D_BYTES / sizeof(uint32_t)];
 	struct drm_pd10_sgx_bo_create bo = {.size = sizeof(pixels)};
-	int dirfd, failed = 0;
-	unsigned i;
+	int dirfd, failed = 0, tile = -1, clear_ok = 0, busy = 0;
+	unsigned i, triangles_ok = 0;
 
 	dirfd = open(directory, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 	if (dirfd < 0) {
@@ -374,6 +374,7 @@ static int stage6_test(int fd, const char *directory)
 		       scenes[i], err, render.irq_hits, render.event_status,
 		       render.bif_int_stat, render.bif_fault);
 		if (err && err != ETIMEDOUT && err != EIO) {
+			busy = err == EBUSY;
 			failed = 1;
 			break;
 		}
@@ -432,10 +433,20 @@ static int stage6_test(int fd, const char *directory)
 			break;
 		}
 		printf("STAGE6_FRAME=%s BAD_PIXELS=%u\n", name, bad);
-		if (bad || render.irq_hits == 0)
+		if (bad || render.irq_hits == 0) {
 			failed = 1;
+			if (i == 0)
+				break;
+		} else if (i == 0) {
+			clear_ok = 1;
+		} else {
+			triangles_ok++;
+		}
 	}
-	int tile = stage6_pbe_tile(fd, bo.handle, pixels, PD10_SGX_RENDER3D_PBE_TILE);
+	if (!busy)
+		tile = stage6_pbe_tile(fd, bo.handle, pixels, PD10_SGX_RENDER3D_PBE_TILE);
+	printf("STAGE6_SUMMARY CLEAR_OK=%d TRIANGLES_OK=%u/4 TILE=%s\n",
+	       clear_ok, triangles_ok, busy ? "SKIP_BUSY" : tile ? "FAIL" : "PASS");
 	if (tile) {
 		failed = 1;
 		for (i = PD10_SGX_RENDER3D_CLEAR_TRIGGER; tile >= 0 && i <= PD10_SGX_RENDER3D_REPEAT_TILE; i++)

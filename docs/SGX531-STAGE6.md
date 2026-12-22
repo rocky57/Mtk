@@ -112,3 +112,22 @@ Jeżeli scena 10 działa, próby awaryjne wraz z kalibracją mogą się nie
 uruchomić. Wymagaj MATCH=256/256, OUTSIDE_CHANGED=0, IRQ zakończenia,
 poprawnego clear i czterech klatek oraz STAGE6_RENDER_TEST=PASS.
 Sama kalibracja nie potwierdza renderowania.
+
+### b156 — SGX531, renderowanie bez mikrokernela
+
+W b155 poprawne piksele i IRQ współistniały z błędem BIF. W Stage 6
+pozostawiamy wyłączone zdarzenia EDM (0xa58) od początku konfiguracji.
+Zachowujemy zdarzenia pikseli i przerwanie hosta PBE. Stage 5 zachowuje
+własną konfigurację. To hipoteza do weryfikacji na PD10. Adres 0xa58
+wynika z analizy libsrv_init.so. Dekodowanie BIF oparto na źródłach
+Demeterp/w732_kernel_src 7fc283d1, services4/srvkm/hwdefs/sgx531defs.h
+oraz devices/sgx/sgxinit.c i sgxreset.c.
+
+Jeśli po unieważnieniu MMU nadal trwają odczyty, pomijamy start i resetujemy
+GPU. Błąd BIF pozostaje błędem nawet przy komplecie pikseli. Pierwszą próbkę
+zbieramy także w IRQ przed potwierdzeniem zdarzenia. W raporcie sprawdź
+etap, adres wirtualny GPU, zgodność katalogu i stan PDE/PTE. Nie dodajemy
+mapowań na podstawie samego adresu błędu.
+
+W sgx-stage6.txt na Sambie oczekujemy STAGE6_SUMMARY CLEAR_OK=1 TRIANGLES_OK=4/4 TILE=PASS
+oraz STAGE6_RENDER_TEST=PASS i STAGE6_REPORT=COMPLETE dla tego samego uruchomienia.
