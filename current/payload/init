@@ -610,10 +610,14 @@ unified_worker() {
    $BB mv -f "$LOG/sgx-$shift_name.tmp" "$LOG/sgx-$shift_name.txt"
  }
  sgx_summary() {
-  sgx_record summary "STAGE6=$six" "STAGE7=$seven" "DYNAMIC_TRIANGLES=$geometry" "STAGE8=$eight" "GPU_FULLSCREEN=UNSUPPORTED" "STAGE9=CPU" "RENDERER=CPU" "PHASE=$1"
+  sgx_record summary "STAGE6=$six" "STAGE7=$seven" "DYNAMIC_TRIANGLES=$geometry" "GPU_TEXTURE=$texture" "GPU_BLEND=$blend" "STAGE8=$eight" "GPU_FULLSCREEN=$eight" "STAGE9=CPU" "RENDERER=CPU" "PHASE=$1"
  }
+ rc7=SKIP
+ details=
  geometry=BLOCKED
  eight=BLOCKED
+ blend=BLOCKED
+ texture=BLOCKED
  six=BLOCKED
  seven=BLOCKED
  for report in probe stage6 stage7 stage8 stage9 performance memory; do
@@ -676,47 +680,76 @@ unified_worker() {
    sgx_summary TRIANGLES
    rc7=0
    details=$($BB timeout -s KILL 12 /bin/pd10-sgx-test --stage7 2>&1) || rc7=$?
-   seven=FAIL
-   case "$rc7" in
-    0) seven=UNSUPPORTED
-       geometry=FAIL
-       if printf '%s\n' "$details" | $BB grep -qx DYNAMIC_TRIANGLES=PASS; then geometry=PASS; fi ;;
-    2) seven=UNSUPPORTED; geometry=UNSUPPORTED ;;
-    *) geometry=FAIL ;;
-   esac
-   sgx_record stage7 "STATUS=$seven" "DYNAMIC_EXIT=$rc7" "$details" GPU_TEXTURE=UNSUPPORTED GPU_BLEND=UNSUPPORTED
+   geometry=FAIL
+   if [ "$rc7" = 0 ] && printf '%s\n' "$details" | $BB grep -qx DYNAMIC_TRIANGLES=PASS; then
+    geometry=PASS
+   fi
   fi
  else
   sgx_record probe STATUS=BLOCKED REASON=no-gpu-dt
   sgx_record stage6 STAGE6_RUN=BLOCKED REASON=no-gpu-dt STAGE6_REPORT=COMPLETE
  fi
- if [ "$six" != PASS ]; then
-  sgx_record stage7 STATUS=BLOCKED "REASON=stage6-$six"
- fi
- mosaic="REASON=geometry-$geometry"
- preview=UNAVAILABLE
- if [ "$geometry" = PASS ]; then
-  sgx_summary MOSAIC
-  rc8=0
-  mosaic=$($BB timeout -s KILL 15 /bin/pd10-sgx-test --stage8 2>&1) || rc8=$?
-  eight=FAIL
-  if [ "$rc8" = 0 ] && printf '%s\n' "$mosaic" | $BB grep -q '^MOSAIC=PASS '; then
-   eight=HYBRID_PASS
-   preview=READY
-  else
-   mosaic="$mosaic
-STAGE8_EXIT=$rc8
-$($BB dmesg | $BB grep -E 'Stage 6 BIF|Stage 6 FAULT' | $BB tail -n 6)"
+ frame_log="REASON=geometry-$geometry"
+ blend_log=
+ texture_log=
+ # Comparison failures allow the next independent shader. A timeout,
+ # address fault, guard overwrite or ioctl error stops further submissions.
+ sgx_job() {
+  job_rc=0
+  result=$($BB timeout -s KILL 15 /bin/pd10-sgx-test "$1" 2>&1) || job_rc=$?
+  outcome=FAIL
+  if [ "$job_rc" = 0 ] && printf '%s\n' "$result" | $BB grep -qx FRAME_RESULT=PASS; then
+   outcome=PASS
+  elif [ "$job_rc" != 2 ]; then
+   safe=0
+   result="$result
+$($BB dmesg | $BB grep -E 'Stage 6 BIF|Stage 6 FAULT|Stage 6 scene=' | $BB tail -n 4)"
   fi
+  result="JOB=$1 EXIT=$job_rc
+$result"
+ }
+ sgx_materials() {
+  sgx_record stage7 "STATUS=$seven" "DYNAMIC_EXIT=$rc7" "$details" "GPU_BLEND=$blend" "GPU_TEXTURE=$texture" "$blend_log" "$texture_log"
+ }
+ if [ "$geometry" = PASS ]; then
+  seven=PARTIAL
+  safe=1
+  sgx_materials
+  sgx_summary FRAME
+  sgx_job --stage8
+  eight=$outcome
+  frame_log=$result
+  sgx_record stage8 "GPU_FULLSCREEN=$eight" "$frame_log"
+  if [ "$safe" = 1 ]; then
+   sgx_summary BLEND
+   sgx_job --blend
+   blend=$outcome
+   blend_log=$result
+   sgx_materials
+  fi
+  if [ "$safe" = 1 ]; then
+   sgx_summary TEXTURE
+   sgx_job --texture
+   texture=$outcome
+   texture_log=$result
+  fi
+  if [ "$blend" = PASS ] && [ "$texture" = PASS ]; then seven=PASS; fi
+ elif [ "$six" = PASS ]; then
+  seven=FAIL
  fi
- sgx_summary REFERENCE
- ref_rc=0
- ref=$($BB timeout -s KILL 15 /bin/pd10-sgx-test --reference 2>&1) || ref_rc=$?
- sgx_record stage8 "STATUS=$eight" GPU_FULLSCREEN=UNSUPPORTED "$mosaic" "CPU_EXIT=$ref_rc" "$ref"
- sgx_record performance GPU_FPS=UNAVAILABLE "$mosaic" "CPU_EXIT=$ref_rc" "$ref"
- sgx_record memory GPU_FULLSCREEN_POOL=UNALLOCATED "$mosaic" "CPU_EXIT=$ref_rc" "$ref"
- sgx_record stage9 GPU=UNSUPPORTED "MOSAIC_PREVIEW=$preview" RENDERER=CPU
+ sgx_materials
+ sgx_record stage8 "STATUS=$eight" "GPU_FULLSCREEN=$eight" "$frame_log"
+ sgx_record performance GPU_FPS=UNMEASURED "$frame_log" "$blend_log" "$texture_log"
+ sgx_record memory "GPU_FULLSCREEN=$eight" "$frame_log"
+ sgx_record stage9 "GPU_BACKGROUND_AVAILABLE=$eight" RENDERER=CPU PRESENT=CPU_RGB565
  sgx_summary COMPLETE
+ if [ "$eight" = PASS ] && [ "$safe" = 1 ]; then
+  mode161=0
+  [ "$blend" != PASS ] || mode161=1
+  [ "$texture" != PASS ] || mode161=$((mode161+2))
+  printf '%s %s\n' "$mode161" "$BUILD_TAG" > "$LOG/sgx-ready.tmp" && $BB mv "$LOG/sgx-ready.tmp" "$LOG/sgx-ready"
+ fi
+
  if [ -d /sys/firmware/devicetree/base/vcodec@c2084000 ]; then
   lab_load pd10-vcodec-probe
   {

@@ -455,9 +455,21 @@ static void battery_badge(int night){
  text(x+60,y+5,label,1,ink);
  if(battery.external==1)text(x+60,y+23,charger_label(charger_state),1,ink);
 }
-static int ui_daylight;
+static int ui_daylight,sgx_wall_visible;
+#include "sgx-desktop.h"
+static int sgx_wall(void){
+ if(getenv("NANO_CPU_ONLY"))return 0;
+ FILE *f=fopen("/run/pd10/sgx-wall.rgb565","rb");
+ if(!f)return 0;
+ int ok=fread(pixels,sizeof(uint16_t),W*H,f)==W*H;
+ fclose(f);
+ return ok;
+}
 static void background(int night){
- if(!night&&have_photo){memcpy(pixels,photo,sizeof(photo));return;}for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+ sgx_wall_visible=0;
+ if(!night&&have_photo){memcpy(pixels,photo,sizeof(photo));return;}
+ if(!night&&!ui_daylight&&sgx_wall()){sgx_wall_visible=1;return;}
+ for(int y=0;y<H;y++)for(int x=0;x<W;x++){
  unsigned r=night?8:12+(unsigned)(x*35/W)+(unsigned)(y*13/H);
  unsigned g=night?11:35+(unsigned)(x*43/W)+(unsigned)(y*25/H);
  unsigned b=night?17:48+(unsigned)(x*40/W)+(unsigned)(y*32/H);
@@ -525,7 +537,7 @@ static void render(time_t now,int preview){
  else text(607,454,"Photos",2,white);
  panel(788,416,190,106,rgb(16,23,48),210);
  text(804,432,"SGX531",1,mint);
- text(804,468,"CPU UI",1,white);
+ text(804,468,sgx_wall_visible?"GPU BG":"CPU UI",1,white);
  uint16_t tile[64*64];
  FILE *frame=fopen("/run/pd10/triangle.rgb565","rb");
  if(frame){
@@ -670,6 +682,7 @@ int main(int argc,char **argv){
   if(wifi_poll()){if(wifi_page*5>=wifi_data.count)wifi_page=0;dirty=1;}
   if(mono.tv_sec>=wifi_next&&wifi_pid<0){wifi_next=mono.tv_sec+(wifi_screen?5:30);wifi_start(W_STATUS,NULL);}
   dirty|=hw_keys_tick(mono);
+  dirty|=sgx_desktop_tick(now);
   int night_visible=photo_night(now);
   int action=touch_action(),photo_settings_action=0;if(hw_blanked)action=0;if(action){
    if(cal_screen)cal_touch(last_x,last_y,action);

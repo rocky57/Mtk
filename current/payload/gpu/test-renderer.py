@@ -8,62 +8,76 @@ with tempfile.TemporaryDirectory() as td:
     cc = [os.getenv('CC','cc'), '-std=c99','-Wall','-Wextra','-Werror','-Os']
     subprocess.run([*cc, str(root/'gpu/pd10-sgx-test.c'), '-o',exe],check=True)
     assert 'CPU_REFERENCE=PASS' in subprocess.check_output([exe,'--reference'],text=True)
-    mock=d/'mock.c'
-    mock.write_text(r'''
-#define _POSIX_C_SOURCE 200809L
+    stub=d/'mock.c'
+    stub.write_text(r"""#define _POSIX_C_SOURCE 200809L
 #include <stdarg.h>
 #include <assert.h>
 #include <sys/ioctl.h>
-int fake_ioctl(int,unsigned long,...);
-#define main cli
+static int fake_ioctl(int,unsigned long,...);
 #define ioctl fake_ioctl
+#define main sgx_cli
 #include "pd10-sgx-test.c"
 #undef main
-static unsigned mode,live,passes;
-static struct pd10_sgx_batch batch;
-int fake_ioctl(int fd, unsigned long op, ...){
-    va_list ap;
-    va_start(ap,op);
-    assert(fd==42);
-    if(op==DRM_IOCTL_PD10_SGX_GET_CAPS){
-        struct pd10_sgx_caps *c=va_arg(ap,struct pd10_sgx_caps*);
-        c->flags=1;c->side=64;c->max_jobs=4;
-    }else if(op==DRM_IOCTL_PD10_SGX_BO_CREATE){
-        va_arg(ap,struct drm_pd10_sgx_bo_create*)->handle=++live;
-    }else if(op==DRM_IOCTL_PD10_SGX_RENDER_BATCH){
-        struct pd10_sgx_batch *b=va_arg(ap,struct pd10_sgx_batch*);
-        assert(b->count==4);
-        batch=*b;passes++;
-        b->completed=mode==1?3:4;
-    }else if(op==DRM_IOCTL_PD10_SGX_BO_READ){
-        struct drm_pd10_sgx_bo_read *r=va_arg(ap,struct drm_pd10_sgx_bo_read*);
-        struct pd10_sgx_triangle *t=batch.jobs+r->handle-1;
-        uint32_t *p=(void*)(uintptr_t)r->user_ptr;
-        for(unsigned i=0;i<4096;i++){
-            unsigned x=i%64,y=i/64;
-            p[i]=x>=t->xy[0]&&y>=t->xy[0]&&x+y<64?t->rgb:255;
-        }
-        if(mode==2 && passes==4)p[4095]=0;
-    }else if(op==DRM_IOCTL_PD10_SGX_GET_STATS){
-        va_arg(ap,struct pd10_sgx_stats*)->last_irq=mode!=3;
-    }else {assert(op==PD10_DRM_IOCTL_GEM_CLOSE);live--;}
-    va_end(ap);return 0;
-}
-int main(void){
-    for(mode=1;mode<=3;mode++){
-        passes=0;assert(mosaic(42,AT_FDCWD)==1 && !live);
-        assert(access("mosaic.rgb565",F_OK)!=0);
+static unsigned live,mode;
+static uint32_t mem[3][1024*609];
+static int fake_ioctl(int fd,unsigned long op,...)
+{
+ va_list ap;va_start(ap,op);assert(fd==42);
+ if(op==DRM_IOCTL_PD10_SGX_GET_CAPS){
+  va_arg(ap,struct pd10_sgx_caps*)->flags=PD10_SGX_CAP_FRAME;
+ }else if(op==DRM_IOCTL_PD10_SGX_BO_CREATE){
+  struct drm_pd10_sgx_bo_create *b=va_arg(ap,struct drm_pd10_sgx_bo_create*);
+  assert(live<3 && b->size<=sizeof mem[0]);
+  b->handle=++live;
+ }else if(op==DRM_IOCTL_PD10_SGX_BO_WRITE){
+  struct pd10_sgx_upload *u=va_arg(ap,struct pd10_sgx_upload*);
+  assert(u->handle==3 && u->size<=sizeof mem[2]);
+  memcpy(mem[2],(void*)(uintptr_t)u->user_ptr,u->size);
+ }else if(op==DRM_IOCTL_PD10_SGX_FRAME){
+  struct pd10_sgx_frame *f=va_arg(ap,struct pd10_sgx_frame*);
+  uint32_t *p=mem[f->triangle.handle-1];
+  unsigned *v=f->triangle.xy;
+  memset(p,0xa5,sizeof mem[0]);
+  for(unsigned i=0;i<f->width*f->height;i++){
+   unsigned x=i%f->width,y=i/f->width;
+   unsigned bg=f->texture_handle?mem[2][i]:f->background;
+   p[i]=bg;
+   if(x>=v[0]&&y>=v[3]&&x+y<v[0]+v[1]){
+    unsigned a=f->flags&PD10_FRAME_BLEND?f->alpha:255;
+    p[i]=0;
+    for(unsigned k=0;k<=16;k+=8){
+     unsigned s=(f->triangle.rgb>>k)&255,d=(bg>>k)&255;
+     p[i]|=((s*a+d*(255-a)+127)/255)<<k;
     }
-    mode=passes=0;assert(!mosaic(42,AT_FDCWD)&&!live&&passes==4);
+   }
+  }
+  f->irq=mode!=1;
+  if(mode==2)p[f->width*f->height]=0;
+  if(mode==3)p[0]^=255;
+  if(mode==4)f->bif_status=0xc002;
+ }else if(op==DRM_IOCTL_PD10_SGX_BO_READ){
+  struct drm_pd10_sgx_bo_read *r=va_arg(ap,struct drm_pd10_sgx_bo_read*);
+  assert(r->size<=sizeof mem[0]);
+  memcpy((void*)(uintptr_t)r->user_ptr,mem[r->handle-1],r->size);
+ }else {assert(op==PD10_DRM_IOCTL_GEM_CLOSE&&live);live--;}
+ va_end(ap);return 0;
 }
-''')
-    subprocess.run([*cc,'-I',root/'gpu',mock,'-o',exe],check=True)
+int main(void)
+{
+ for(mode=1;mode<=4;mode++){
+  assert(frame_run(42,AT_FDCWD,0)==(mode==3?2:1));
+  assert(!live&&access("sgx-wall.rgb565",F_OK)!=0);
+ }
+ mode=0;
+ for(unsigned flags=0;flags<4;flags++)
+  assert(!frame_run(42,AT_FDCWD,flags)&&!live);
+}
+""")
+    subprocess.run([*cc,'-I',root/'gpu',stub,'-o',exe],check=True)
     subprocess.run([exe],cwd=d,check=True,stdout=subprocess.PIPE)
-    frame=(d/'mosaic.rgb565').read_bytes()
-    assert len(frame)==1024*600*2
-    assert frame[:2]==frame[-2:]==bytes([31,0])
+    assert (d/'sgx-wall.rgb565').stat().st_size==1024*600*2
     init = (root/'init').read_text()
-    fragment = init[init.index(' sgx_record()'):init.index(' sgx_summary COMPLETE')+len(' sgx_summary COMPLETE')]
+    fragment = init[init.index(' sgx_record()'):init.index(' if [ -d /sys/firmware/devicetree/base/vcodec@')]
     fragment = fragment.replace('/sys/firmware/devicetree/base/gpu@c2060000',str(d/'gpu'))
     fragment = fragment.replace('/bin/pd10-sgx-test',str(d/'probe'))
     fragment = fragment.replace('/lib/pd10/',str(d)+'/')
@@ -87,21 +101,30 @@ BUILD_TAG=b158-test
 case "$1" in
  --stage6) echo STAGE6_RENDER_TEST=$STATE; [ "$STATE" = PASS ] ;;
  --stage7) echo DYNAMIC_TRIANGLES=PASS ;;
- --stage8) echo MOSAIC=PASS SIZE=1024x600 ;;
+ --stage8|--blend|--texture)
+   if [ "$1" = --blend ] && [ "$EFFECT" = compare ];then exit 2;fi
+   if [ "$1" = --stage8 ] && [ "$EFFECT" = fault ];then exit 1;fi
+   echo FRAME_RESULT=PASS ;;
  --reference) echo CPU_REFERENCE=PASS ;;
 esac
 ''')
     probe.chmod(0o700)
-    for state in ('BLOCKED','FAIL','PASS'):
+    for state,effect in [('BLOCKED','none'),('FAIL','none'),('PASS','ok'),('PASS','fault'),('PASS','compare')]:
         if state=='FAIL': (d/'gpu').mkdir()
-        logs=d/state
+        logs=d/(state+effect)
         logs.mkdir()
-        subprocess.run(['sh',script],env=dict(os.environ,STATE=state, LOG=str(logs)),check=True)
+        subprocess.run(['sh',script],env=dict(os.environ,STATE=state, EFFECT=effect, LOG=str(logs)),check=True)
         for name in ('probe','stage6','stage7','stage8','stage9','performance','memory','summary'):
             assert 'BUILD_TAG=b158-test' in (logs/('sgx-'+name+'.txt')).read_text()
         summary=(logs/'sgx-summary.txt').read_text()
         assert 'STAGE6='+state in summary and 'RENDERER=CPU' in summary,summary
-        assert ('STAGE8=HYBRID_PASS' if state=='PASS' else 'STAGE8=BLOCKED') in summary
-        assert 'GPU_FULLSCREEN=UNSUPPORTED' in summary
+        full='BLOCKED' if state!='PASS' else 'FAIL' if effect=='fault' else 'PASS'
+        assert 'GPU_FULLSCREEN='+full in summary,summary
+        if effect=='compare': assert 'GPU_TEXTURE=PASS' in summary and 'GPU_BLEND=FAIL' in summary
+        if effect=='fault': assert 'GPU_TEXTURE=BLOCKED' in summary and 'GPU_BLEND=BLOCKED' in summary
+        ready=logs/'sgx-ready'
+        if effect=='ok': assert 'STAGE7=PASS' in summary and ready.read_text().strip()=='3 b158-test'
+        elif effect=='compare': assert ready.read_text().strip()=='2 b158-test'
+        else: assert not ready.exists()
         assert ('DYNAMIC_TRIANGLES=PASS' in (logs/'sgx-stage7.txt').read_text()) == (state=='PASS')
 print('PASS: CPU texture reference and GPU report transitions')

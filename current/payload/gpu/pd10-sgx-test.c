@@ -518,102 +518,123 @@ static int stage7(int fd)
 #include <stdlib.h>
 #include <time.h>
 #include "../home/texture565.h"
-/* b159 verified 64x64 PB geometry. No new PBE pitch or texture encoding.
- * Reuse 16 independent GPU images across a 16x10 grid in CPU memory. */
-static const uint32_t palette[16] = {
- 0x185885,0x236b98,0x2386a8,0x22a7af,0x25c1b1,0x64dbc1,0x94efcc,0xffda93,
- 0xffae78,0xf68175,0xd86089,0xb05aa8,0x895bbf,0x6554ac,0x45438f,0x333676
-};
-
-static int mosaic(int fd, int dir)
+/* Each frame is one ISP kick. The CPU never assembles tiles. */
+static uint32_t texel(unsigned x,unsigned y)
 {
+ return 0xff000000U | ((x/16+1)<<16) | ((y/16+1)<<8) |
+        (((x/16)^(y/16))&1 ? 0x98 : 0x64);
+}
+
+static uint32_t over_rgb(uint32_t src,uint32_t dst,unsigned alpha)
+{
+ uint32_t v=0;
+ for(unsigned i=0;i<24;i+=8)
+  v|=((((src>>i)&255)*alpha+((dst>>i)&255)*(255-alpha)+127)/255)<<i;
+ return v;
+}
+
+static int matches(uint32_t a,uint32_t b,unsigned tolerance)
+{
+ for(unsigned i=0;i<24;i+=8)
+  if(abs((int)((a>>i)&255)-(int)((b>>i)&255))>(int)tolerance)return 0;
+ return 1;
+}
+
+static int publish_bg(int dir, uint32_t *pixels)
+{
+ int out=openat(dir,"sgx-wall.tmp",O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+ if(out<0)return 1;
+ uint16_t *line=malloc(1024*sizeof *line);
+ int ok=line!=NULL;
+ for(unsigned y=0;ok&&y<600;y++){
+  for(unsigned x=0;x<1024;x++)line[x]=ui565(pixels[y*1024+x]);
+  ok=write(out,line,2048)==2048;
+ }
+ free(line);
+ if(close(out)||!ok||renameat(dir,"sgx-wall.tmp",dir,"sgx-wall.rgb565")){
+  unlinkat(dir,"sgx-wall.tmp",0);
+  return 1;
+ }
+ return 0;
+}
+
+static int frame_run(int fd,int dir,unsigned flags)
+{
+ const unsigned capacity=1024*608*4+4096;
+ struct drm_pd10_sgx_bo_create dst[2]={{.size=capacity},{.size=capacity}};
+ struct drm_pd10_sgx_bo_create src={.size=1024*600*4};
  struct pd10_sgx_caps caps={.version=PD10_SGX_ABI};
- struct pd10_sgx_stats stats={.version=PD10_SGX_ABI};
- struct pd10_sgx_batch b={.version=PD10_SGX_ABI,.count=4};
- uint32_t raw[4096];
- uint16_t (*atlas)[4096]=calloc(16,sizeof *atlas);
- uint16_t *storage=calloc(1024*600+2,sizeof *storage);
- struct timespec start,stop;
- unsigned base=0,allocated=0,bad=0;
+ uint32_t *pixels=malloc(capacity);
+ const char *phase="caps";
+ unsigned allocated=0;
  int rc=1;
- const char *phase="alloc";
- if (!atlas || !storage) goto done;
- storage[0]=storage[1024*600+1]=0x55aa;
- uint16_t *frame=storage+1;
- phase="caps";
- if(ioctl(fd,DRM_IOCTL_PD10_SGX_GET_CAPS,&caps) || caps.side!=64 ||
-    !(caps.flags&PD10_SGX_CAP_TRI64) || caps.max_jobs<4) goto done;
- phase="create";
- for(;allocated<4;allocated++){
-  struct drm_pd10_sgx_bo_create bo={.size=sizeof raw};
-  if(ioctl(fd,DRM_IOCTL_PD10_SGX_BO_CREATE,&bo)) goto done;
-  b.jobs[allocated].handle=bo.handle;
- }
- if(clock_gettime(CLOCK_MONOTONIC,&start)) goto done;
- for(;base<16;base+=4){
-  for(unsigned i=0;i<4;i++){
-   struct pd10_sgx_triangle *t=&b.jobs[i];
-   unsigned lo=4+(base+i)%9,hi=64-lo;
-   t->rgb=palette[base+i];
-   t->xy[0]=t->xy[3]=t->xy[4]=t->xy[5]=lo;
-   t->xy[1]=t->xy[2]=hi;
+ if(!pixels||ioctl(fd,DRM_IOCTL_PD10_SGX_GET_CAPS,&caps)||!(caps.flags&PD10_SGX_CAP_FRAME))goto done;
+ phase="allocate";
+ for(;allocated<2;allocated++)
+  if(ioctl(fd,DRM_IOCTL_PD10_SGX_BO_CREATE,&dst[allocated]))goto done;
+ if((flags&PD10_FRAME_TEXTURE)&&ioctl(fd,DRM_IOCTL_PD10_SGX_BO_CREATE,&src))goto done;
+ printf("GEM_BYTES=%u OUTPUT_BUFFERS=2\n",2*capacity+(src.handle?src.size:0));
+ for(unsigned i=0;i<4;i++){
+  unsigned w=i==0?128:1024,h=i==0?96:600;
+  unsigned x0=i%2?w-h+8:8,y0=8,side=h-16;
+  unsigned size=w*((h+15)&~15U)*4+4096;
+  unsigned alpha=flags&PD10_FRAME_BLEND?(i==1?0:i==2?255:128):255;
+  struct pd10_sgx_frame f={
+   .version=PD10_SGX_ABI,.width=w,.height=h,.background=0x161e43,
+   .flags=flags,.alpha=alpha,.texture_handle=src.handle,
+   .triangle={dst[i%2].handle,i%2?0x176577:0x714098,{x0,y0+side,x0+side,y0,x0,y0}}
+  };
+  struct drm_pd10_sgx_bo_read rd={.handle=f.triangle.handle,.size=size,.user_ptr=(uintptr_t)pixels};
+  struct timespec a,b;
+  if(src.handle){
+   struct pd10_sgx_upload up={PD10_SGX_ABI,src.handle,0,w*h*4,(uintptr_t)pixels};
+   for(unsigned p=0;p<w*h;p++)pixels[p]=texel(p%w,p/w);
+   phase="upload";
+   if(ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up))goto done;
   }
-  phase="batch";
-  b.completed=0;
-  if(ioctl(fd,DRM_IOCTL_PD10_SGX_RENDER_BATCH,&b) || b.completed!=4) goto done;
-  for(unsigned i=0;i<4;i++){
-   struct drm_pd10_sgx_bo_read r={.handle=b.jobs[i].handle,.size=sizeof raw,.user_ptr=(uintptr_t)raw};
-   phase="read";
-   if(ioctl(fd,DRM_IOCTL_PD10_SGX_BO_READ,&r)) goto done;
-   unsigned lo=b.jobs[i].xy[0],fg=b.jobs[i].rgb;
-   for(unsigned p=0;p<4096;p++){
-    unsigned x=p%64,y=p/64,c=raw[p]&0xffffff;
-    int near=x>=lo && y>=lo;
-    if(near && x+y==63) bad+=c!=fg && c!=255;
-    else bad+=c!=(near && x+y<63 ? fg : 255);
-    atlas[base+i][p]=ui565(c);
+  phase="submit";
+  printf("FRAME=%u SIZE=%ux%u FLAGS=%u ALPHA=%u\n",i,w,h,flags,alpha);
+  fflush(stdout);
+  if(clock_gettime(CLOCK_MONOTONIC,&a))goto done;
+  int ret=ioctl(fd,DRM_IOCTL_PD10_SGX_FRAME,&f);
+  int err=ret?errno:0;
+  if(clock_gettime(CLOCK_MONOTONIC,&b))goto done;
+  printf("ERRNO=%d IRQ=%u BIF=%08x/%08x SUBMIT_US=%ld\n",err,f.irq,f.bif_status,f.bif_fault,
+         (long)(b.tv_sec-a.tv_sec)*1000000+(b.tv_nsec-a.tv_nsec)/1000);
+  if(ret||!f.irq||f.bif_fault||(f.bif_status&0x3fff))goto done;
+  phase="read";
+  if(ioctl(fd,DRM_IOCTL_PD10_SGX_BO_READ,&rd))goto done;
+  unsigned bad=0,guard=0;
+  for(unsigned p=0;p<w*h;p++){
+   unsigned x=p%w,y=p/w,bg=src.handle?texel(x,y):f.background;
+   unsigned fg=over_rgb(f.triangle.rgb,bg,alpha);
+   int inside=x>=x0&&y>=y0;
+   unsigned edge=x0+y0+side-1;
+   int ok=matches(pixels[p],inside&&x+y<edge?fg:bg,alpha==128?1:0);
+   if(inside&&x+y==edge)ok|=matches(pixels[p],fg,alpha==128?1:0);
+   if(!ok){
+    if(!bad)printf("FIRST_BAD=%u,%u GOT=%08x\n",x,y,pixels[p]);
+    bad++;
    }
-   phase="pixels";
-   if(bad) goto done;
   }
+  for(unsigned p=w*h;p<size/4;p++)guard+=pixels[p]!=0xa5a5a5a5U;
+  printf("BAD_PIXELS=%u GUARD_CHANGED=%u\n",bad,guard);
+  phase="clip";
+  if(guard)goto done;
+  phase="compare";
+  if(bad){rc=2;goto done;}
  }
- phase="stats";
- if(ioctl(fd,DRM_IOCTL_PD10_SGX_GET_STATS,&stats) || !stats.last_irq) goto done;
- printf("GPU_TRIANGLES=16 BAD_PIXELS=0 LAST_IRQ=%u GEM_BYTES=65536\n",stats.last_irq);
- for(unsigned row=0;row<10;row++)
-  for(unsigned col=0;col<16;col++){
-   const uint16_t *src=atlas[(col+row*2)%16];
-   for(unsigned y=0;y<(row==9?24U:64U);y++)
-    for(unsigned x=0;x<64;x++)
-     frame[(row*64+y)*1024+col*64+x]=src[(row%2?63-y:y)*64+(col%2?63-x:x)];
-  }
- phase="layout";
- if(storage[0]!=0x55aa || storage[1024*600+1]!=0x55aa) goto done;
- for(unsigned p=0;p<1024*600;p++){
-  unsigned x=p%1024,y=p/1024;
-  unsigned u=x%128,v=y%128;
-  if(u>=64)u=127-u;
-  if(v>=64)v=127-v;
-  if(frame[p]!=atlas[(x/64+2*(y/64))%16][v*64+u]) goto done;
+ if(!flags){
+  phase="publish";
+  if(publish_bg(dir,pixels))goto done;
  }
- if(clock_gettime(CLOCK_MONOTONIC,&stop)) goto done;
- phase="publish";
- int out=openat(dir,"mosaic.tmp",O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
- if(out<0) goto done;
- ssize_t written=write(out,frame,1024*600*2);
- if(close(out) || written!=1024*600*2 ||
-    renameat(dir,"mosaic.tmp",dir,"mosaic.rgb565")){
-  unlinkat(dir,"mosaic.tmp",0);
-  goto done;
- }
- printf("MOSAIC=PASS SIZE=1024x600 CELLS=160 LAST_ROWS=24 CPU_COMPOSE=PASS TOTAL_MS=%ld\n",
-        (long)(stop.tv_sec-start.tv_sec)*1000+(stop.tv_nsec-start.tv_nsec)/1000000);
+ puts("FRAME_RESULT=PASS");
  rc=0;
 done:
- if(rc) printf("MOSAIC=FAIL PHASE=%s BASE=%u BAD_PIXELS=%u\n",phase,base,bad);
- while(allocated) close_gem(fd,b.jobs[--allocated].handle);
- free(storage);
- free(atlas);
+ if(rc)printf("FRAME_RESULT=FAIL PHASE=%s\n",phase);
+ if(src.handle)close_gem(fd,src.handle);
+ while(allocated)close_gem(fd,dst[--allocated].handle);
+ free(pixels);
  return rc;
 }
 
@@ -673,6 +694,8 @@ int main(int argc, char **argv)
 	if (argc==2 && !strcmp(argv[1],"--reference")) return reference();
  for (ai = 1; ai < argc; ai++) {
 		if (!strcmp(argv[ai],"--stage8")) dynamic=2;
+  else if (!strcmp(argv[ai],"--blend")) dynamic=3;
+  else if (!strcmp(argv[ai],"--texture")) dynamic=4;
   else if (!strcmp(argv[ai],"--stage7")) dynamic=1;
   else if (strcmp(argv[ai], "--fb") == 0)
 			want_fb = 1;
@@ -716,9 +739,9 @@ int main(int argc, char **argv)
 			close(fd);
 			return 1;
 		}
-		if(dynamic==2){
+		if(dynamic>=2){
    int dir=open("/run/pd10",O_RDONLY|O_DIRECTORY|O_CLOEXEC);
-   result=dir<0 ? 1 : mosaic(fd,dir);
+   result=dir<0 ? 1 : frame_run(fd,dir,(unsigned)dynamic-2);
    if(dir>=0)close(dir);
   } else result = dynamic ? stage7(fd) : stage6_test(fd, stage6_dir);
 		close(fd);
