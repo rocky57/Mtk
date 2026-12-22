@@ -7,6 +7,9 @@
 #ifdef __KERNEL__
 #include <linux/ioctl.h>
 #include <linux/types.h>
+#elif defined(__linux__)
+#include <linux/types.h>
+#include <sys/ioctl.h>
 #else
 #include <stdint.h>
 #include <sys/ioctl.h>

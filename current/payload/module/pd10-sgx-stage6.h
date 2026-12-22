@@ -236,22 +236,25 @@ static inline void pd10_sgx_stage6_use(u32 *use, u32 target_va, u32 colour)
 }
 
 /* Tile (0,0), preserving the full render BO row pitch. */
-static inline void pd10_sgx_stage6_pbe_tile(u32 *pds, u32 *use)
+static inline void pd10_sgx_stage6_pbe_tile(u32 *pds, u32 *use, u32 scene)
 {
 	u32 *event = pds + PD10_SGX_PDS_EVENT / 4;
 	u32 *eot = use + PD10_SGX_USE_EOT / 4;
 	const u32 last = PD10_SGX_PBE_TILE_SIDE - 1;
 	const u32 clip = (last << 12) | last;
 
-	pd10_sgx_stage6_event_dispatch(pds);
+	if (scene != PD10_SGX_RENDER3D_ROUTE_TILE)
+		pd10_sgx_stage6_event_dispatch(pds);
 	/*
 	 * Fixed tile (0,0): reuse the SGX530 tile word with write enable
 	 * (bit 28) and last tile (bit 27) in DOUTU's third operand.
 	 */
-	event[8] = 0x18000000U; /* DS1[0] */
+	if (scene != PD10_SGX_RENDER3D_ROUTE_TILE)
+		event[8] = 0x18000000U; /* DS1[0] */
 	eot[4] = pd10_sgx_use_limm_lo(5, clip);
 	eot[5] = pd10_sgx_use_limm_hi(clip) | 0x00800000U;
-	pd10_sgx_stage6_eot_probe(use);
+	if (scene != PD10_SGX_RENDER3D_NO_MARKER)
+		pd10_sgx_stage6_eot_probe(use);
 }
 
 #endif

@@ -76,7 +76,7 @@ static int smb_log_entry(size_t idx, const char **name_out, size_t *max_out) {
  size_t nlarge = sizeof large / sizeof *large;
  size_t nsmall = sizeof small / sizeof *small;
  /* Upload small diagnostic logs first so a large kernel-boot.log never blocks them. */
- if (idx < nsmall) { *name_out = small[idx]; *max_out = SMB_MAX_SMALL_LOG; return 1; }
+ if (idx < nsmall) { *name_out = small[idx]; *max_out = !strcmp(small[idx], "sgx-stage6.txt") ? SMB_MAX_LARGE_LOG : SMB_MAX_SMALL_LOG; return 1; }
  if (idx - nsmall < nlarge) { *name_out = large[idx - nsmall]; *max_out = SMB_MAX_LARGE_LOG; return 1; }
  return 0;
 }
@@ -1032,6 +1032,13 @@ static ssize_t smb_read_log(const char *run_dir, const char *name, unsigned char
   used += (size_t)r;
  }
  close(fd);
+ /* init atomically replaces the local watchdog checkpoint with a final report. */
+ if (!strcmp(name, "sgx-stage6.txt")) {
+  static const char checkpoint[] = "STAGE6_RUN=STARTED\n";
+  size_t len = sizeof checkpoint - 1;
+  if (used >= len && !memcmp(buf + used - len, checkpoint, len)) return 0;
+  if ((off_t)used != st.st_size) return -1;
+ }
  return (ssize_t)used;
 }
 

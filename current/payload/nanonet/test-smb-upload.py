@@ -449,7 +449,14 @@ def main():
         outside.write_text('DO_NOT_EXFILTRATE\n', encoding='utf-8')
         (run_dir / 'sgx-probe.txt').symlink_to(outside)
 
-        (run_dir / 'sgx-stage6.txt').write_text('STAGE6_EXIT=0\n', encoding='utf-8')
+        stage6 = run_dir / 'sgx-stage6.txt'
+        stage6.write_bytes(b'BUILD_TAG=b150-test\nSTAGE6_RUN=STARTED\n')
+        pending = subprocess.run([str(exe), '--sig', str(run_dir)], check=True,
+                                 capture_output=True, text=True).stdout.strip()
+        assert pending.endswith(' 4'), pending
+        report = stage6.read_bytes() + b'STAGE6_EXIT=1\n' + b'Stage 6 trace\n' * 5200 + b'STAGE6_REPORT=COMPLETE\n'
+        stage6.with_suffix('.tmp').write_bytes(report)
+        stage6.with_suffix('.tmp').replace(stage6)
 
         sig1 = subprocess.run([str(exe), '--sig', str(run_dir)], check=True, capture_output=True, text=True).stdout.strip()
         assert sig1.endswith(' 5'), f'Expected 5 whitelisted regular logs, got: {sig1}'
@@ -471,6 +478,7 @@ def main():
                 prefix + 'audio-test.txt',
                 prefix + 'sgx-stage6.txt',
             }, f'Unexpected uploaded files: {set(srv.files.keys())}'
+            assert bytes(srv.files[prefix + 'sgx-stage6.txt']) == report
             assert bytes(srv.files[prefix + 'kernel-boot.log']) == large_klog
             assert bytes(srv.files[prefix + 'power.txt']) == b'VBAT=4120 mV CHG=1\n'
 
