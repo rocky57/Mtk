@@ -648,7 +648,8 @@ unified_worker() {
    else
     printf 'STAGE6_RUN=FAIL REASON=mktemp\n'
    fi
-   $BB dmesg | $BB grep -E 'Stage 6|pd10-sgx' | $BB tail -n 48
+   $BB dmesg | $BB grep -E 'Stage 6|pd10-sgx' | $BB tail -n 192
+   printf 'STAGE6_REPORT=COMPLETE\n'
   ) > "$LOG/sgx-stage6.tmp" 2>&1 && $BB mv -f "$LOG/sgx-stage6.tmp" "$LOG/sgx-stage6.txt" || $BB rm -f "$LOG/sgx-stage6.tmp"
   note 'SGX STAGE6: worker returned'
  fi

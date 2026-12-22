@@ -49,3 +49,19 @@ krawędzi. Przy każdym uruchomieniu użyj nowego katalogu wyników.
 Format bufora parametrów, programy PDS i słowa PBE są oparte na
 [eksperymencie z SGX530](https://github.com/The1TrueJoe/powervr_sgx/blob/ec4f94e7770d099fea65b79c906449dc98f112b5/docs/log/entries/2026-11-29-2345-sgx530-host-triangle-every-tile.md).
 Zgodność sekwencji z SGX531 wymaga uruchomienia na PD10.
+
+## b150 — diagnostyka po błędzie kafelka
+
+Scena 10 pozostaje kontrolą. Po timeout lub błędnym kolorze test wykonuje
+kolejno 11 (skasowanie TRIG_3D przed startem), 12 (próbkowanie ISP_END_TILE),
+13 (oryginalny routing PDS), 14 (emisja bez znacznika) i 15 (powtórka 10).
+Błąd I/O lub zmiana poza kafelkiem zatrzymuje dodatkowe próby. Sukces
+próby diagnostycznej nie zmienia pierwotnego FAIL. ISP_TILE=0 oznacza
+brak zaobserwowanego bitu. Scena 12 próbkuje go także w pętli oczekiwania.
+USEC_BYP pokazuje bit 8 rejestru 0xD00 według MNE BRN34028 z OpenPVRSGX.
+Nazwy EVENT_KICK2 i EVENT_TIMER odpowiadają sgx531defs.h. Adresy bez zmian.
+
+Przy włączonej Sambie lokalny plik z samym STARTED jest pomijany.
+Raport sgx-stage6.txt z końcowym STAGE6_REPORT=COMPLETE trafia do
+katalogu bieżącego startu przy kolejnej synchronizacji, również po FAIL.
+COMPLETE oznacza zakończenie zbierania danych. Wynik GPU podaje STAGE6_RENDER_TEST.

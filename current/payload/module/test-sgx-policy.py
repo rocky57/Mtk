@@ -94,7 +94,7 @@ static void test_stage6_pbe_tile(void)
     pd10_sgx_stage6_pds(pds);
     pd10_sgx_stage6_use(use, 0x00400000U, 0xffff0000U);
     memcpy(emit, eot + 10, sizeof(emit));
-    pd10_sgx_stage6_pbe_tile(pds, use);
+    pd10_sgx_stage6_pbe_tile(pds, use, PD10_SGX_RENDER3D_PBE_TILE);
     assert(pds[0] == 0x02000800 && pds[8] == 0x18000000);
     assert(pds[16] == PD10_SGX_PDS_INST_DOUTU);
     assert(pds[17] == PD10_SGX_PDS_INST_HALT);
@@ -103,6 +103,20 @@ static void test_stage6_pbe_tile(void)
     assert(eot[14] == pd10_sgx_use_limm_lo(5, 0x0000f00f));
     assert(eot[18] == pd10_sgx_use_limm_lo(7, 0x00400000U));
     assert(!memcmp(eot + 20, emit, sizeof(emit)));
+    u32 baseline[24], route[32];
+    memcpy(baseline, eot, sizeof(baseline));
+    for (u32 scene = 11; scene <= 15; ++scene) {
+        memset(pds, 0, sizeof(pds));
+        memset(use, 0, sizeof(use));
+        pd10_sgx_stage6_pds(pds);
+        memcpy(route, pds, sizeof(route));
+        pd10_sgx_stage6_use(use, 0x00400000U, 0xffff0000U);
+        pd10_sgx_stage6_pbe_tile(pds, use, scene);
+        if (scene == 13) assert(!memcmp(route, pds, sizeof(route)));
+        else assert(pds[8] == 0x18000000 && pds[16] == PD10_SGX_PDS_INST_DOUTU);
+        if (scene == 14) assert(!memcmp(eot, baseline + 10, 14 * sizeof(u32)));
+        else assert(!memcmp(eot, baseline, sizeof(baseline)));
+    }
 }
 
 static void test_stage6_bit_probe(void)

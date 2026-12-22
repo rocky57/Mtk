@@ -216,10 +216,10 @@ static void stage6_bit_probes(int fd, uint32_t handle)
 	}
 }
 
-static int stage6_pbe_tile(int fd, uint32_t handle, uint32_t *pixels)
+static int stage6_pbe_tile(int fd, uint32_t handle, uint32_t *pixels, unsigned scene)
 {
 	struct drm_pd10_sgx_render3d render = {
-		.out_handle = handle, .scene = PD10_SGX_RENDER3D_PBE_TILE,
+		.out_handle = handle, .scene = scene,
 	};
 	struct drm_pd10_sgx_bo_read readback = {
 		.handle = handle, .size = PD10_SGX_RENDER3D_BYTES,
@@ -232,14 +232,15 @@ static int stage6_pbe_tile(int fd, uint32_t handle, uint32_t *pixels)
 
 	if (ioctl(fd, DRM_IOCTL_PD10_SGX_RENDER3D, &render) != 0)
 		err = errno;
+	printf("STAGE6_TILE_SCENE=%u\n", scene);
 	printf("STAGE6_PBE_TILE ERRNO=%d PBE_IRQ=%u EVENT=%08x BIF=%08x/%08x\n",
 	       err, render.irq_hits, render.event_status,
 	       render.bif_int_stat, render.bif_fault);
 	if (err && err != ETIMEDOUT && err != EIO)
-		return 1;
+		return -1;
 	if (ioctl(fd, DRM_IOCTL_PD10_SGX_BO_READ, &readback) != 0) {
 		perror("Stage 6 PBE tile BO_READ");
-		return 1;
+		return -1;
 	}
 	for (y = 0; y < pitch; y++) {
 		for (x = 0; x < pitch; x++) {
@@ -258,6 +259,8 @@ static int stage6_pbe_tile(int fd, uint32_t handle, uint32_t *pixels)
 	       matching, side * side, untouched, outside_changed, pixels[0],
 	       pixels[(side - 1) * pitch + side - 1],
 	       matching == side * side && !outside_changed ? "PASS" : "FAIL");
+	if (err == EIO || outside_changed)
+		return -1;
 	return err || matching != side * side || outside_changed;
 }
 
@@ -358,8 +361,12 @@ static int stage6_test(int fd, const char *directory)
 		if (bad || render.irq_hits == 0)
 			failed = 1;
 	}
-	if (stage6_pbe_tile(fd, bo.handle, pixels))
+	int tile = stage6_pbe_tile(fd, bo.handle, pixels, PD10_SGX_RENDER3D_PBE_TILE);
+	if (tile) {
 		failed = 1;
+		for (i = PD10_SGX_RENDER3D_CLEAR_TRIGGER; tile >= 0 && i <= PD10_SGX_RENDER3D_REPEAT_TILE; i++)
+			tile = stage6_pbe_tile(fd, bo.handle, pixels, i);
+	}
 	if (close_gem(fd, bo.handle) != 0)
 		failed = 1;
 	close(dirfd);

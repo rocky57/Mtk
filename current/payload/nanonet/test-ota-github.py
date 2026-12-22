@@ -5,7 +5,6 @@ import hashlib
 import http.server
 import os
 from pathlib import Path
-import platform
 import shlex
 import socketserver
 import subprocess
@@ -111,7 +110,8 @@ def main() -> None:
         ko_data = b'\x7fELF' + b'KO_STAGE4E_DATA_' * 32
         home_data = b'\x7fELF' + b'NANO_HOME_DATA__' * 64
         bad_elf = b'NOT_AN_ELF_FILE_' * 16
-        cur_kernel = platform.release()
+        # On Android Python 3.13 platform.release() reports the Android OS version.
+        cur_kernel = os.uname().release
 
         routes: dict[str, tuple[int, dict[str, str], bytes, bool]] = {}
 
