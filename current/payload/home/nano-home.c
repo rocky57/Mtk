@@ -458,6 +458,23 @@ static void battery_badge(int night){
 static int ui_daylight,sgx_wall_visible;
 #include "sgx-present.h"
 #include "sgx-desktop.h"
+/* Preserve the centre strip containing the label. Side panels and the
+ * equalizer are ordered ISP draws. At x=624..648 at most two bars
+ * share a 16px column, plus the panel behind them. */
+static void sgx_music_button(void)
+{
+ if(!sgx_active||hw_menu||hw_overlay_until||hw_alarm()||sgx_count>PD10_RECT_MAX-5){
+  wifi_button(614,544,180,48,"MUSIC",0,1);
+  return;
+ }
+ uint16_t panel_colour=rgb(31,53,71),ink=rgb(118,228,190);
+ wifi_button(662,544,84,48,"MUSIC",0,1);
+ sgx_accent(614,544,48,48,panel_colour);
+ sgx_accent(746,544,48,48,panel_colour);
+ sgx_accent(624,564,5,12,ink);
+ sgx_accent(634,556,5,20,ink);
+ sgx_accent(644,560,5,16,ink);
+}
 static int sgx_wall(void){
  if(getenv("NANO_CPU_ONLY"))return 0;
  FILE *f=fopen("/run/pd10/sgx-wall.rgb565","rb");
@@ -505,7 +522,7 @@ static void render(time_t now,int preview){
  background(night);
  if(!valid){strcpy(stamp,"--:--");strcpy(date,"Tap clock to set time");}else{strftime(stamp,sizeof(stamp),"%H:%M",&t);strftime(date,sizeof(date),"%a, %d %b %Y",&t);if(clock_estimated)snprintf(date,sizeof(date),"ESTIMATE - SET CLOCK");}
  if(night){
-  text(42,32,"NANO HOME / NIGHT",2,muted);text(260,188,stamp,10,amber);text(330,360,date,2,muted);
+  text(42,32,"NANO HOME / NIGHT",2,muted);if(!sgx_digits(stamp,1,amber))text(260,188,stamp,10,amber);text(330,360,date,2,muted);
   if(alarm_home_badge(alarm_line,sizeof alarm_line,snoozed)){
    int aw=text_cols(alarm_line)*20,ax=(W-aw)/2;if(ax<42)ax=42;
    text_clip(ax,418,alarm_line,2,amber,42,414,W-42,460);
@@ -516,7 +533,8 @@ static void render(time_t now,int preview){
  panel(20,15,470,72,rgb(9,24,36),184);
  panel(20,102,552,200,rgb(9,24,36),165);
  text(42,24,"TABLETOS",2,white);text(238,30,"NANO HOME",1,mint);text_clip(344,30,runtime_revision,1,muted,344,24,485,53);wifi_button(500,18,222,46,wifi_data.state==W_IP?"WI-FI CONNECTED":"WI-FI / SETTINGS",wifi_data.state==W_IP,1);text(42,66,"PD10 / NATIVE FRAMEBUFFER",1,muted);text(335,66,usb_label,1,(!strcmp(usb_label,"USB: CONNECTED")||!strcmp(usb_label,"USB: SD RO + DEBUG")||!strcmp(usb_label,"USB: SD RW + DEBUG"))?mint:muted);text(630,66,sd_label,1,muted);battery_badge(0);
- text(40,102,stamp,9,white);text(46,248,date,2,white);
+ if(!sgx_digits(stamp,0,white))text(40,102,stamp,9,white);
+ text(46,248,date,2,white);
  if(alarm_home_badge(alarm_line,sizeof alarm_line,snoozed)){
   rect(46,283,4,18,amber);
   text_clip(58,283,alarm_line,1,amber,58,280,568,305);
@@ -548,7 +566,7 @@ static void render(time_t now,int preview){
 
  rect(0,538,W,62,rgb(9,24,36));
  text(24,548,ui_daylight?"DAY":"AURORA",1,white);text(24,572,preview?"HOST PREVIEW / CPU":sgx_active?"HYBRID / SGX531 + DPI":(caps&PD10_G2D_BLEND)?"G2D BLEND VERIFIED":(caps&PD10_G2D_COPY)?"G2D COPY VERIFIED / CPU UI":"CPU RENDERER",1,mint);
- wifi_button(354,544,244,48,"PHOTO / SETTINGS",0,1);wifi_button(614,544,180,48,"MUSIC",0,1);wifi_button(810,544,182,48,"BUDZIK",0,1);
+ wifi_button(354,544,244,48,"PHOTO / SETTINGS",0,1);sgx_music_button();wifi_button(810,544,182,48,"BUDZIK",0,1);
 
 }
 static unsigned int getcaps(void){
@@ -723,7 +741,8 @@ int main(int argc,char **argv){
    touch_wake_policy(photo_settings_action,mono.tv_sec);dirty=1;
   }
   if(force_day&&mono.tv_sec>=day_until){force_day=0;dirty=1;}
-  now=time(NULL);if(dirty||now/60!=last){last=now/60;dirty=0;sgx_count=0;render(now,0);hw_keys_render();render_alarm();photo_display_state("/run/pd10/photo-display.txt",now);if(!sgx_send_view())for(int y=0;y<H;y++)memcpy((char*)fb+y*f.line_length,pixels+y*W,W*2);if(!ready){int r=open("/run/pd10/home-ready",O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(r>=0){close(r);ready=1;}}}
+  now=time(NULL);if(dirty||now/60!=last){last=now/60;dirty=0;sgx_new_scene();render(now,0);hw_keys_render();render_alarm();photo_display_state("/run/pd10/photo-display.txt",now);if(!sgx_submit_view(now,0)){if(sgx_count){sgx_new_scene();render(now,0);hw_keys_render();render_alarm();}for(int y=0;y<H;y++)memcpy((char*)fb+y*f.line_length,pixels+y*W,W*2);}if(!ready){int r=open("/run/pd10/home-ready",O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(r>=0){close(r);ready=1;}}}
+  else if(sgx_active&&!hw_blanked&&!sgx_busy&&sgx_dots>=0&&sgx_second!=(int)(now&1)&&!sgx_submit_view(now,1))dirty=1;
   struct pollfd waits[4];nfds_t nw=0;
   if(sgx_link>=0)waits[nw++]=(struct pollfd){.fd=sgx_link,.events=POLLIN};
   if(touch_fd>=0)waits[nw++]=(struct pollfd){.fd=touch_fd,.events=POLLIN};

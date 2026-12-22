@@ -11,11 +11,11 @@
 #define SGX_CAPACITY (W*608U*4U+4096U)
 struct sgx_view {
  uint16_t image[W*H];
- struct pd10_rect accents[8];
- unsigned count;
+ struct pd10_rect accents[PD10_RECT_MAX];
+ unsigned count,offset,bytes;
 };
 static struct sgx_view *sgx_shared;
-static struct pd10_rect sgx_accents[8];
+static struct pd10_rect sgx_accents[PD10_RECT_MAX];
 static char sgx_tag[80];
 static unsigned sgx_count;
 static void *sgx_fb;
@@ -46,11 +46,64 @@ static uint32_t sgx_expand(uint16_t c)
 }
 static void sgx_accent(int x,int y,int w,int h,uint16_t c)
 {
- if(!sgx_active || sgx_count>=8 || hw_alarm()){
+ if(!sgx_active || sgx_count>=PD10_RECT_MAX || hw_menu || (!sgx_count && hw_alarm())){
   rect(x,y,w,h,c);
   return;
  }
  sgx_accents[sgx_count++]=(struct pd10_rect){x,y,w,h,sgx_expand(c)};
+}
+
+/* Each digit stays inside its own tile columns. Horizontal and vertical
+ * strokes never share a tile row. Four digits, two dots and two accents
+ * fit the existing 32-object scene even for 88:88. */
+static int sgx_dots=-1,sgx_second=-1;
+static int sgx_digits(const char *stamp,int night,uint16_t colour)
+{
+ static const unsigned masks[]={63,6,91,79,102,109,125,7,127,111};
+ static const unsigned strokes[7][4]={
+  {8,0,48,10},{54,16,10,32},{54,80,10,32},{8,112,48,10},
+  {0,80,10,32},{0,16,10,32},{8,56,48,8}
+ };
+ if(!sgx_active||sgx_count||hw_menu||hw_overlay_until||hw_alarm()||strlen(stamp)!=5||stamp[2]!=':')return 0;
+ int x=night?272:48,y=night?208:112;
+ for(int k=0;k<5;k++){
+  if(k==2)continue;
+  unsigned n=(unsigned)(stamp[k]-'0');
+  if(n>9&&stamp[k]!='-')return 0;
+ }
+ for(int k=0;k<5;k++){
+  if(k==2)continue;
+  unsigned mask=stamp[k]=='-'?64:masks[stamp[k]-'0'];
+  for(unsigned j=0;j<7;j++)if(mask&(1U<<j)){
+   const unsigned *s=strokes[j];
+   sgx_accent(x+k*96+s[0],y+s[1],s[2],s[3],colour);
+  }
+ }
+ sgx_dots=(int)sgx_count;
+ sgx_accent(x+218,y+32,12,12,colour);
+ sgx_accent(x+218,y+80,12,12,colour);
+ return 1;
+}
+
+static void sgx_new_scene(void)
+{
+ sgx_count=0;
+ sgx_dots=-1;
+ sgx_second=-1;
+}
+
+/* Shared memory is owned by the producer only after the previous ACK.
+ * Drop unchanged rows and carry one contiguous changed range to GEM. */
+static void sgx_delta(struct sgx_view *v,int first)
+{
+ unsigned lo=0,hi=H;
+ if(!first){
+  while(lo<hi&&!memcmp(v->image+lo*W,pixels+lo*W,W*2))lo++;
+  while(hi>lo&&!memcmp(v->image+(hi-1)*W,pixels+(hi-1)*W,W*2))hi--;
+ }
+ v->offset=lo*W*2;
+ v->bytes=(hi-lo)*W*2;
+ if(v->bytes)memcpy(v->image+lo*W,pixels+lo*W,v->bytes);
 }
 
 struct sgx_pipe {
@@ -64,13 +117,15 @@ struct sgx_pipe {
 static int sgx_scene_run(struct sgx_pipe *p,const struct sgx_view *v,int check)
 {
  unsigned index=p->frames&1;
- struct pd10_sgx_upload up={PD10_SGX_ABI,p->src,0,SGX_VISIBLE,(uintptr_t)v->image};
+ unsigned offset=check?0:v->offset,bytes=check?SGX_VISIBLE:v->bytes;
+ if(offset>SGX_VISIBLE||bytes>SGX_VISIBLE-offset)return -1;
+ struct pd10_sgx_upload up={PD10_SGX_ABI,p->src,offset,bytes,(uintptr_t)v->image+offset};
  struct pd10_scene a={.version=PD10_SGX_ABI,.target=p->dst[index],
   .texture=p->src,.flags=PD10_RGB565_IN|PD10_RGB565_OUT,.count=v->count};
- if(a.count>8)return -1;
+ if(a.count>PD10_RECT_MAX)return -1;
  memcpy(a.rects,v->accents,a.count*sizeof(*a.rects));
  p->phase="upload";
- if(SGX_PIPE_IOCTL(p->fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up))return -1;
+ if(bytes&&SGX_PIPE_IOCTL(p->fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up))return -1;
  p->phase="enqueue";
  if(SGX_PIPE_IOCTL(p->fd,DRM_IOCTL_PD10_SGX_SUBMIT_BATCH,&a))return -1;
  p->phase="wait";
@@ -195,6 +250,7 @@ static void sgx_compositor(int link)
    if(p.frames==1)sgx_summary_mode(mode,present);
    sgx_report("display","FORMAT=RGB565 PRESENT=%s VSYNC=%u FLIPS=%u BUFFERS=2\n",present,p.vsync,p.raster?0:p.frames);
    sgx_report("queue","TICKET=%u IRQ=%u GPU_US=%u RECTANGLES=%u\n",p.wait.ticket,p.wait.irq,p.wait.elapsed_us,sgx_shared->count);
+   sgx_report("nano-home","RENDERER=%s FRAMES=%u UPLOAD_BYTES=%u DRAW_RECTS=%u CPU_WIDGETS=1\n",mode,p.frames,sgx_shared->bytes,sgx_shared->count);
    sgx_report("stage9","RENDERER=%s PRESENT=%s CPU_WIDGETS=1 FRAMES=%u\n",mode,present,p.frames);
   }
   if(send(link,&ack,1,MSG_NOSIGNAL)!=1)break;
@@ -231,6 +287,7 @@ static int sgx_tick_pipe(void)
   if(n<0&&(errno==EAGAIN||errno==EINTR))return 0;
   if(n!=1){
    sgx_stop_pipe();
+   sgx_report("nano-home","RENDERER=CPU_SAFE\n");
    sgx_report("stage9","RENDERER=CPU_SAFE PRESENT=CPU_RGB565\n");
    sgx_summary_mode("CPU_SAFE","CPU_RGB565");
    return 1;
@@ -271,13 +328,22 @@ fail:
  return 0;
 }
 
-static int sgx_send_view(void)
+static int sgx_view_sent;
+static int sgx_submit_view(time_t now,int animate)
 {
  if(!sgx_active)return 0;
  if(sgx_busy){sgx_pending=1;return 1;}
- memcpy(sgx_shared->image,pixels,SGX_VISIBLE);
+ if(animate)sgx_shared->offset=sgx_shared->bytes=0;
+ else sgx_delta(sgx_shared,!sgx_view_sent);
+ sgx_view_sent=1;
+ sgx_second=(int)(now&1);
  sgx_shared->count=sgx_count;
  memcpy(sgx_shared->accents,sgx_accents,sizeof sgx_accents);
+ if(sgx_dots>=0&&(unsigned)sgx_dots+2<=sgx_count&&sgx_second){
+  unsigned d=(unsigned)sgx_dots;
+  memmove(sgx_shared->accents+d,sgx_shared->accents+d+2,(sgx_count-d-2)*sizeof(*sgx_accents));
+  sgx_shared->count-=2;
+ }
  if(send(sgx_link,"F",1,MSG_NOSIGNAL|MSG_DONTWAIT)!=1){
   sgx_stop_pipe();
   return 0;

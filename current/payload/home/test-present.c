@@ -69,5 +69,38 @@ int main(void)
  for(unsigned i=0;i<1000;i++)assert(!sgx_scene_run(&p,&sample,0));
  assert(shown==1000 && p.frames==1000 && p.vsync==2000);
  puts("PASS simulated SGX531 queue, guard, BIF, IRQ, VSYNC, fb0 fallback and 1000 flips");
+ sgx_active=1;
+ for(unsigned minute=0;minute<1440;minute++){
+  char stamp[6];
+  snprintf(stamp,sizeof stamp,"%02u:%02u",minute/60,minute%60);
+  sgx_new_scene();
+  assert(sgx_digits(stamp,minute&1,0xffff));
+  assert(sgx_count<=30&&sgx_dots==(int)sgx_count-2);
+  sgx_accent(610,130,4,36,0xffff);sgx_accent(64,332,4,34,0xffff);
+  sgx_music_button();assert(sgx_count<=PD10_RECT_MAX);
+  unsigned char tiles[38][64]={0};
+  for(unsigned j=0;j<sgx_count;j++){
+   struct pd10_rect r=sgx_accents[j];
+   assert(r.x+r.w<=W&&r.y+r.h<=H);
+   for(unsigned y=r.y/16;y<=(r.y+r.h-1)/16;y++)
+    for(unsigned x=r.x/16;x<=(r.x+r.w-1)/16;x++)
+     assert(++tiles[y][x]<=3);
+  }
+ }
+ sgx_delta(&sample,1);
+ assert(sample.bytes==SGX_VISIBLE);
+ pixels[W*12+100]=123;
+ sgx_delta(&sample,0);
+ assert(sample.offset==W*24&&sample.bytes==W*2);
+ sgx_delta(&sample,0);
+ assert(!sample.bytes);
+ int pair[2];
+ assert(!socketpair(AF_UNIX,SOCK_SEQPACKET,0,pair));
+ sgx_link=pair[0];sgx_shared=&sample;
+ assert(sgx_submit_view(2,0));assert(sample.count==sgx_count);
+ sgx_busy=0;
+ assert(sgx_submit_view(3,1)&&sample.count==sgx_count-2&&!sample.bytes);
+ close(pair[0]);close(pair[1]);
+ puts("PASS 1440 SGX531 clock scenes, tile budget, dirty rows and animated dots");
  return 0;
 }
