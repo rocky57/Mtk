@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* MT6575 SGX531, Android DDK 1.8@789263. Relocatable input for host TA.
  * No firmware execution, physical addresses, user MMIO or raw kick ioctl.
- * MTE payload and hardware context must be provided before execution. */
+ * Hardware context and heap bindings must be provided before execution. */
 #ifndef PD10_TA_H
 #define PD10_TA_H
 #define TA_PAGES 768U
@@ -85,6 +85,42 @@ static int ta_task(const struct ta_program *p,uint32_t *w2,uint32_t *w4,uint32_t
 #define TA_USE 0x17000U
 #define TA_STATE_DATA 0x18000U
 
+#define TA_PIXEL_USE 0x19000U
+#define TA_PIXEL_PDS 0x1a000U
+#define TA_MTE_WORDS 11U
+
+/* MTK GLES2 19fc0..1a064, 81d0..82d4 (clip dirty, depth writes off).
+ * 7f0c..81b0 supplies the three pixel task words. Pixel USE base 0
+ * and vertex USE base 10 must be bound separately by the scheduler.
+ * This is a solid draw, with one constant per draw, no UV iterator. */
+static void ta_solid_state(uint32_t *mem,uint32_t va,uint32_t heap,uint32_t rgba)
+{
+ uint32_t *s=mem+TA_STATE_DATA/4;
+ uint32_t *secondary=mem+TA_PIXEL_PDS/4,*primary=secondary+32;
+ uint32_t *use=mem+TA_PIXEL_USE/4;
+ uint32_t offset=(va+TA_PIXEL_PDS-heap)>>4;
+ secondary[0]=0x400;
+ secondary[1]=4;
+ secondary[12]=0x07000305;
+ secondary[13]=0xaf000000;
+ primary[1]=4;
+ primary[16]=0x07000305;
+ primary[17]=0xaf000000;
+ use[0]=rgba&0x1fffffU;
+ use[1]=0xfca40001U|((rgba>>26)<<12)|(((rgba>>21)&31)<<4);
+ use[17]=0xf8040140;
+ s[0]=0xd4c1;
+ s[1]=0x01d00000;
+ s[2]=(3U<<26)|offset;
+ s[3]=0x20030001;
+ s[4]=(4U<<26)|(offset+8);
+ s[5]=0x80000000U|((1024U+15)/16-1);
+ s[6]=(600U+15)/16-1;
+ s[7]=0x06001000;
+ s[8]=0x10000;
+ s[9]=s[10]=1;
+}
+
 /* DOUTU for a single vertex heap (base register 10, 512 KiB).
  * MTK GLES2 305a8..30608. Offsets are relative to TA_USE. */
 static uint32_t ta_doutu(uint32_t offset)
@@ -96,23 +132,23 @@ static uint32_t ta_doutu(uint32_t offset)
  * PDS data precedes code. All branches here stay within the same GEM. */
 static int ta_bind(uint32_t *mem,uint32_t va,const struct ta_program *p)
 {
- if(p->state_bytes!=48||p->state_words!=16||p->vertex_bytes!=32||
+ if(p->state_bytes!=48||p->state_words!=TA_MTE_WORDS||p->vertex_bytes!=32||
     p->flush_bytes!=16||p->end_bytes!=48||p->attributes!=4||
     p->temps||p->outputs!=4)return 0;
  /* Stock 3701c MOV o0,pa0 (repeat four), 36b64 EMIT.
   * GLES1 35950 also contains this EMIT pair. */
  const uint32_t vertex[]={0xa0000000,0x28a13001,0xa0200000,0xfb275000};
  const uint32_t flush[]={0,0xf8040140};
- /* 37088 emits two or sixteen state words. */
+ /* 37088 emits two or eleven state words. */
  const uint32_t end[]={0xa0000000,0x28a11001,0xa0200100,0xfb2f4000};
- const uint32_t state[]={0xa0000000,0x28a1f001,0xa0200800,0xfb2f4000};
+ const uint32_t state[]={0xa0000000,0x28a1a001,0xa0200580,0xfb2f4000};
  /* GLES2 35bec, 34c24, 365c8, 31d70 and template at 4eb84. */
  const uint32_t vp[]={va+TA_VERTICES,3,16,0,ta_doutu(0),0,0,0,
   0x67800072,0x2f032343,0x030403e5,0xaf000000};
  const uint32_t fp[]={ta_doutu(64),0,0,0,0x07000345,0xaf000000};
  const uint32_t ep[]={0x2000,0,0,0,(37U<<12)|63,0x100,0,0,
   ta_doutu(128),0,0,0,0x07030346,0x07070346,0x07080345,0xaf000000};
- const uint32_t sp[]={va+TA_STATE_DATA,0x1e0000f,0,0,0,0,0,0,
+ const uint32_t sp[]={va+TA_STATE_DATA,0x140000a,0,0,0,0,0,0,
   ta_doutu(192)|0x200000,0,0,0,0x87000000,0x90000006,0x07000203,
   0x87040000,0x90000006,0x07040203,0x07080305,0xaf000000};
  memcpy(mem+TA_USE/4,vertex,sizeof vertex);
@@ -127,7 +163,7 @@ static int ta_bind(uint32_t *mem,uint32_t va,const struct ta_program *p)
 }
 
 /* Stock state 30a28, draw 33180, termination 33768. The caller must
- * populate MTE state and load the DPM context before scheduling. */
+ * bind the program heaps and load the DPM context before scheduling. */
 static int ta_pack(uint32_t *mem,uint32_t bytes,uint32_t va,
                    const struct pd10_rect *r,uint32_t count,
                    const struct ta_program *p,struct ta_packet *out)
@@ -139,7 +175,7 @@ static int ta_pack(uint32_t *mem,uint32_t bytes,uint32_t va,
  uint32_t sizes[]={p->state_bytes,p->vertex_bytes,p->flush_bytes,p->end_bytes};
  for(unsigned i=0;i<4;i++)if(!sizes[i]||sizes[i]>1008||(sizes[i]&15))return 0;
  for(unsigned i=0;i<count;i++)
-  if(!r[i].w||!r[i].h||r[i].x>=1024||r[i].y>=600||
+  if(r[i].rgba!=r[0].rgba||!r[i].w||!r[i].h||r[i].x>=1024||r[i].y>=600||
      r[i].w>1024-r[i].x||r[i].h>600-r[i].y)return 0;
  struct ta_packet a={.base=va&0xff00000U,.pages=TA_PAGES,
   .stream_va=va+TA_STREAM,.vertex_va=va+TA_VERTICES,.index_va=va+TA_INDICES,
@@ -147,6 +183,7 @@ static int ta_pack(uint32_t *mem,uint32_t bytes,uint32_t va,
  a.first=(va+TA_POOL-a.base)>>12;
  memset(mem,0,TA_POOL);
  if(!ta_bind(mem,va,p))return 0;
+ ta_solid_state(mem,va,p->pds_base,r[0].rgba);
  if(!ta_freelist(mem,mem+TA_DESCRIPTOR/4,va,a.first,a.pages))return 0;
  uint32_t *v=mem+TA_VERTICES/4,*idx=mem+TA_INDICES/4;
  for(uint32_t i=0;i<count;i++){

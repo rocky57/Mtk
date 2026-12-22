@@ -67,7 +67,7 @@ int main(void)
  static uint32_t image[TA_BYTES/4];
  const struct pd10_rect rect={1,2,3,4,0xff884400};
  struct ta_packet packet;
- struct ta_program plan={4,0,4,512,4,0,48,16,32,16,48};
+ struct ta_program plan={4,0,4,512,4,0,48,TA_MTE_WORDS,32,16,48};
  for(unsigned i=0;i<256;i++){
   uint32_t va=0x400000+i*4096;
   plan.pds_base=va+TA_STATE_PDS;
@@ -76,6 +76,8 @@ int main(void)
   assert(plan.pds_base+((s[6]&0xffffff)<<4)==va+TA_VERTEX_PDS);
   assert(vp[0]==packet.vertex_va&&vp[4]==10&&vp[8]==0x67800072);
   assert(image[TA_USE/4+1]==0x28a13001&&image[TA_USE/4+3]==0xfb275000);
+  const uint32_t expected[]={0xd4c1,0x1d00000,0x0c000700,0x20030001,0x10000708,0x8000003f,37,0x6001000,65536,1,1};
+  assert(!memcmp(image+TA_STATE_DATA/4,expected,sizeof expected));
   assert(image[TA_END_PDS/4+8]==0x80a&&image[TA_FLUSH_PDS/4]==0x40a);
   image[packet.first]^=1;
   assert(!ta_links_ok(image,packet.first,packet.pages));

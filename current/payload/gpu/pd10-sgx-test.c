@@ -678,11 +678,11 @@ done:
 #include "sgx-ta.h"
 
 /* Upload relocated command data into a real BIF mapping. The slot sizes
- * describe this fixture only. Execution requires a complete MTE context. */
+ * describe this fixture only. Execution requires a bound TA context. */
 static int prepare_ta(int fd)
 {
- struct ta_program plan={4,0,4,512,4,0,48,16,32,16,48};
- const struct pd10_rect rects[]={{432,8,128,64,0xff00ff00},{8,8,56,48,0xffff0000}};
+ struct ta_program plan={4,0,4,512,4,0,48,TA_MTE_WORDS,32,16,48};
+ const struct pd10_rect rects[]={{432,8,128,64,0xff00ff00},{8,8,56,48,0xff00ff00}};
  struct drm_pd10_sgx_bo_create bo={.size=TA_BYTES};
  struct ta_packet a;
  uint32_t *mem=calloc(1,TA_BYTES),*copy=calloc(1,TA_POOL);
@@ -700,7 +700,7 @@ static int prepare_ta(int fd)
  }
  printf("TA_INPUT=PACKED DPM_PAGES=%u FIRST=%u LAST=%u VDM_WORDS=%u VERTICES=%u INDICES=%u GEM_READBACK=%s\n",
         a.pages,a.first,a.first+a.pages-1,a.words,a.vertex_count,a.index_count,fd<0?"SKIP":"PASS");
- printf("VERTEX_PDS=LINKED USSE=XYZW MTE_STATE=MISSING TA_KICK=NOT_SUBMITTED\n");
+ printf("VERTEX_PDS=LINKED USSE=XYZW MTE_STATE=PACKED MTE_WORDS=11 TA_KICK=NOT_SUBMITTED\n");
  rc=0;
 done:
  if(bo.handle)close_gem(fd,bo.handle);

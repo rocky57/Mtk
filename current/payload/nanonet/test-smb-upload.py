@@ -538,7 +538,7 @@ def main():
         # Reconnect after the closed port and verify both outcomes and updates.
         (run_dir / 'sgx-probe.txt').unlink()  # replace the symlink fixture
         names = ['sgx-' + n + '.txt' for n in
-                 ('probe','stage6','stage7','stage8','stage9','display','queue','ta','shaders','recovery','performance','memory','summary')]
+                 ('probe','stage6','stage7','stage8','stage9','display','queue','ta','mte','nano-home','shaders','recovery','performance','memory','summary')]
         previous = None
         for state in ('FAIL', 'PASS'):
             for name in names:

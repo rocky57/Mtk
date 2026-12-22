@@ -1040,7 +1040,7 @@ class Network(unittest.TestCase):
                 ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.maximum_version=ssl.TLSVersion.TLSv1_2
                 ctx.load_cert_chain(self.root/'test-cert.pem',self.root/'test-key.pem')
                 with socket.socket() as ss:
-                    ss.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);ss.bind(('127.0.0.1',8009));ss.listen();ss.settimeout(12);ready.set()
+                    ss.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);ss.bind(('127.0.0.1',8009));ss.listen();ss.settimeout(30);ready.set()
                     for fail in (False,True):
                         sock,_=ss.accept();sock.settimeout(5)
                         with ctx.wrap_socket(sock,server_side=True) as s:
@@ -1053,17 +1053,33 @@ class Network(unittest.TestCase):
                                 elif kind=='LOAD':
                                     url=urllib.parse.urlsplit(j['media']['contentId']);urls.append(url.path);assert url.hostname=='127.0.0.1';assert j['media']['contentType']=='audio/mpeg'
                                     assert self.http('GET',url.path)==(200,self.data)
-                                    assert self.http('GET',url.path,headers={'Range':'bytes=10-20'})==(206,self.data[10:21])
-                                    assert self.http('GET',url.path,headers={'Range':'bytes=99999-'})[0]==416
-                                    assert self.http('OPTIONS',url.path)[0]==204
                                     send(s,ns,{'type':'LOAD_FAILED' if fail else 'MEDIA_STATUS','requestId':rid,'status':[{'mediaSessionId':1,'playerState':'PLAYING'}]});break
                                 else:raise AssertionError(kind)
             except Exception as e:errors.append(repr(e));ready.set()
         t=threading.Thread(target=receiver,daemon=True);t.start();self.assertTrue(ready.wait(5));self.assertEqual(errors,[])
+        def expect_cast(*expected):
+            deadline=time.monotonic()+15
+            status=self.d/'cast-status.txt'
+            last='missing'
+            while time.monotonic()<deadline:
+                self.assertFalse(errors, f'receiver={errors}, messages={seen}')
+                if status.exists():
+                    last=status.read_text().strip()
+                    if last in expected:return
+                    if last!='CAST connecting':break
+                time.sleep(.05)
+            self.fail(f'expected {expected}, got {last}, messages={seen}, receiver={errors}')
+        def check_http(path):
+            # Keep auxiliary requests outside the Cast client's 5s receive window.
+            self.assertEqual(self.http('GET',path,headers={'Range':'bytes=10-20'}),(206,self.data[10:21]))
+            self.assertEqual(self.http('GET',path,headers={'Range':'bytes=99999-'})[0],416)
+            self.assertEqual(self.http('OPTIONS',path)[0],204)
         self.assertEqual(self.post('mp3',cast='127.0.0.1'),303)
-        wait_for(lambda:'acknowledged' in (self.d/'cast-status.txt').read_text())
+        expect_cast('CAST command acknowledged')
+        check_http(urls[0])
         self.assertEqual(self.post('mp3'),303)
-        wait_for(lambda:'failed' in (self.d/'cast-status.txt').read_text())
+        expect_cast('CAST command failed','CAST failed or timed out')
+        check_http(urls[1])
         t.join(5);self.assertFalse(t.is_alive());self.assertEqual(errors,[])
         self.assertEqual(seen.count('LOAD'),2);self.assertNotEqual(urls[0],urls[1]);self.assertEqual(self.http('GET',urls[0])[0],401)
 
