@@ -604,6 +604,20 @@ unified_worker() {
  # the ROM upload is slow. No concurrent unified_snapshot writers.
  radio_worker >> "$LOG/radio-worker.txt" 2>&1 &
  lab_load pd10-camera-id
+ # b158: one writer, atomic replacements. A hang leaves a phase checkpoint.
+ sgx_record() {
+  { printf 'BUILD_TAG=%s\n' "$BUILD_TAG"; shift_name=$1; shift; printf '%s\n' "$@"; } > "$LOG/sgx-$1.tmp" &&
+   $BB mv -f "$LOG/sgx-$shift_name.tmp" "$LOG/sgx-$shift_name.txt"
+ }
+ sgx_summary() {
+  sgx_record summary "STAGE6=$six" "STAGE7=$seven" "STAGE8=BLOCKED" "STAGE9=CPU" "RENDERER=CPU" "PHASE=$1"
+ }
+ six=BLOCKED
+ seven=BLOCKED
+ for report in probe stage6 stage7 stage8 stage9 performance memory; do
+  sgx_record "$report" STATUS=BLOCKED REASON=awaiting-sgx
+ done
+ sgx_summary INIT
  if [ -d /sys/firmware/devicetree/base/gpu@c2060000 ]; then
   note 'SGX STAGE4B: loading drm modules'
   [ ! -f /lib/pd10/drm_panel_orientation_quirks.ko ] || lab_load drm_panel_orientation_quirks
@@ -612,6 +626,7 @@ unified_worker() {
   lab_load pd10-sgx-probe
   note 'SGX STAGE4B: pd10-sgx-probe done'
   {
+   printf 'BUILD_TAG=%s\n' "$BUILD_TAG"
    printf 'SGX_PROBE_DT=PRESENT\n'
    if [ -d /sys/module/drm ]; then
     printf 'DRM_MODULE=LOADED\n'
@@ -652,7 +667,35 @@ unified_worker() {
    printf 'STAGE6_REPORT=COMPLETE\n'
   ) > "$LOG/sgx-stage6.tmp" 2>&1 && $BB mv -f "$LOG/sgx-stage6.tmp" "$LOG/sgx-stage6.txt" || $BB rm -f "$LOG/sgx-stage6.tmp"
   note 'SGX STAGE6: worker returned'
+  six=FAIL
+  if $BB grep -qx STAGE6_RENDER_TEST=PASS "$LOG/sgx-stage6.txt" &&
+     $BB grep -qx STAGE6_EXIT=0 "$LOG/sgx-stage6.txt"; then
+   six=PASS
+   sgx_summary TRIANGLES
+   rc7=0
+   details=$($BB timeout -s KILL 12 /bin/pd10-sgx-test --stage7 2>&1) || rc7=$?
+   seven=FAIL
+   case "$rc7" in
+    0) seven=UNSUPPORTED ;;
+    2) seven=UNSUPPORTED ;;
+   esac
+   sgx_record stage7 "STATUS=$seven" "DYNAMIC_EXIT=$rc7" "$details" GPU_TEXTURE=UNSUPPORTED GPU_BLEND=UNSUPPORTED
+  fi
+ else
+  sgx_record probe STATUS=BLOCKED REASON=no-gpu-dt
+  sgx_record stage6 STAGE6_RUN=BLOCKED REASON=no-gpu-dt STAGE6_REPORT=COMPLETE
  fi
+ if [ "$six" != PASS ]; then
+  sgx_record stage7 STATUS=BLOCKED "REASON=stage6-$six"
+ fi
+ sgx_summary REFERENCE
+ ref_rc=0
+ ref=$($BB timeout -s KILL 15 /bin/pd10-sgx-test --reference 2>&1) || ref_rc=$?
+ sgx_record stage8 STATUS=BLOCKED "REASON=stage7-$seven" "CPU_EXIT=$ref_rc" "$ref"
+ sgx_record performance GPU_FPS=UNAVAILABLE "CPU_EXIT=$ref_rc" "$ref"
+ sgx_record memory GPU_POOL=UNALLOCATED "CPU_EXIT=$ref_rc" "$ref"
+ sgx_record stage9 GPU=BLOCKED REASON=stage8-blocked RENDERER=CPU
+ sgx_summary COMPLETE
  if [ -d /sys/firmware/devicetree/base/vcodec@c2084000 ]; then
   lab_load pd10-vcodec-probe
   {

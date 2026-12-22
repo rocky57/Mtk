@@ -535,6 +535,26 @@ def main():
                              check=True, capture_output=True, text=True, timeout=15)
         assert 'RC=-1 COUNT=0 STATUS=SMB LOGS RETRY: cannot connect' in res.stdout, res.stdout
 
+        # Reconnect after the closed port and verify both outcomes and updates.
+        (run_dir / 'sgx-probe.txt').unlink()  # replace the symlink fixture
+        names = ['sgx-' + n + '.txt' for n in
+                 ('probe','stage6','stage7','stage8','stage9','performance','memory','summary')]
+        previous = None
+        for state in ('FAIL', 'PASS'):
+            for name in names:
+                dest = run_dir / name
+                dest.with_suffix('.tmp').write_text(f'BUILD_TAG=b158-test\n{name}={state}\n')
+                dest.with_suffix('.tmp').replace(dest)
+            signature = subprocess.check_output([str(exe), '--sig', str(run_dir)])
+            assert signature != previous
+            previous = signature
+            with MockSMB2Server('Dane') as srv:
+                unc = f'\\\\127.0.0.1:{srv.port}\\Dane\\PD10\\Logs'
+                subprocess.run([str(exe), '--upload', str(run_dir), unc, '', ''],
+                               check=True, capture_output=True, timeout=15)
+                for name in names:
+                    assert bytes(srv.files[prefix+name]) == (run_dir/name).read_bytes()
+
         # 8. Unresolvable host reports mDNS/DNS lookup failed clearly
         res = subprocess.run([str(exe), '--upload', str(run_dir), '\\\\nonexistent-pd10-host.invalid\\Dane\\Logs', '', ''],
                              check=True, capture_output=True, text=True, timeout=15)

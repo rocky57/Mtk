@@ -21,6 +21,7 @@
 #include <unistd.h>
 #include "../g2d/pd10-g2d-v30.h"
 #include "glyphs.h"
+#include "texture565.h"
 #include "wifi-backend.h"
 #define W 1024
 #define H 600
@@ -209,7 +210,7 @@ static int text_wrap_clip(int x,int y,const char*s,int scale,uint16_t c,int colu
  }
  return lines;
 }
-static uint16_t blend565(uint16_t s,uint16_t d,unsigned a){unsigned b=255-a;unsigned r=(((s>>11)*a+(d>>11)*b+127)/255);unsigned g=((((s>>5)&63)*a+((d>>5)&63)*b+127)/255);unsigned z=(((s&31)*a+(d&31)*b+127)/255);return (uint16_t)((r<<11)|(g<<5)|z);}
+static uint16_t blend565(uint16_t s,uint16_t d,unsigned a){return ui_over(s,d,a);}
 static int inside(int x,int y,int w,int h){
  const int r=18;int cx=x<r?r-x:x>=w-r?x-(w-r-1):0;int cy=y<r?r-y:y>=h-r?y-(h-r-1):0;
  return cx*cx+cy*cy<=r*r;
@@ -454,11 +455,18 @@ static void battery_badge(int night){
  text(x+60,y+5,label,1,ink);
  if(battery.external==1)text(x+60,y+23,charger_label(charger_state),1,ink);
 }
+static int ui_daylight;
 static void background(int night){
  if(!night&&have_photo){memcpy(pixels,photo,sizeof(photo));return;}for(int y=0;y<H;y++)for(int x=0;x<W;x++){
  unsigned r=night?8:12+(unsigned)(x*35/W)+(unsigned)(y*13/H);
  unsigned g=night?11:35+(unsigned)(x*43/W)+(unsigned)(y*25/H);
  unsigned b=night?17:48+(unsigned)(x*40/W)+(unsigned)(y*32/H);
+ if(!night&&!ui_daylight){
+  int dx=x-740,dy=y-155;
+  int light=120-(dx*dx+dy*dy)/2800;
+  if(light<0)light=0;
+  r=19+(H-y)*42/H;g=19+light*3/4;b=55+light/2+(W-x)*34/W;
+ }
  pixels[y*W+x]=rgb(r,g,b);
 }}
 static int net_label(const char *file,char *one,size_t n,char *two,size_t m){
@@ -492,8 +500,9 @@ static void render(time_t now,int preview){
   wifi_button(70,493,330,48,"PHOTO / TIME SETTINGS",0,1);wifi_button(420,493,230,48,"MUSIC",0,1);wifi_button(670,493,284,48,"BUDZIK",0,1);battery_badge(1);text(42,568,usb_label,1,muted);wifi_button(500,18,222,46,"WI-FI",0,1);return;
  }
  if(photo_mode&&have_photo)return;
- if(have_photo){panel(20,15,480,88,rgb(9,24,36),200);panel(20,103,552,203,rgb(9,24,36),155);}
- text(42,24,"TABLETOS",2,white);text(246,24,"NANO HOME",2,mint);text(426,35,runtime_revision,1,muted);wifi_button(500,18,222,46,wifi_data.state==W_IP?"WI-FI CONNECTED":"WI-FI / SETTINGS",wifi_data.state==W_IP,1);text(42,66,"PD10 / NATIVE FRAMEBUFFER",1,muted);text(335,66,usb_label,1,(!strcmp(usb_label,"USB: CONNECTED")||!strcmp(usb_label,"USB: SD RO + DEBUG")||!strcmp(usb_label,"USB: SD RW + DEBUG"))?mint:muted);text(630,66,sd_label,1,muted);battery_badge(0);
+ panel(20,15,470,72,rgb(9,24,36),184);
+ panel(20,102,552,200,rgb(9,24,36),165);
+ text(42,24,"TABLETOS",2,white);text(238,30,"NANO HOME",1,mint);text_clip(344,30,runtime_revision,1,muted,344,24,485,53);wifi_button(500,18,222,46,wifi_data.state==W_IP?"WI-FI CONNECTED":"WI-FI / SETTINGS",wifi_data.state==W_IP,1);text(42,66,"PD10 / NATIVE FRAMEBUFFER",1,muted);text(335,66,usb_label,1,(!strcmp(usb_label,"USB: CONNECTED")||!strcmp(usb_label,"USB: SD RO + DEBUG")||!strcmp(usb_label,"USB: SD RW + DEBUG"))?mint:muted);text(630,66,sd_label,1,muted);battery_badge(0);
  text(40,102,stamp,9,white);text(46,248,date,2,white);
  if(alarm_home_badge(alarm_line,sizeof alarm_line,snoozed)){
   rect(46,283,4,18,amber);
@@ -506,10 +515,26 @@ static void render(time_t now,int preview){
   weather_icon(weather_code,610,180);text(650,174,temperature,2,white);description=space+1;
   text_wrap_clip(610,226,description,1,muted,34,3,610,218,958,288);
  }else text_wrap_clip(610,184,description,1,white,34,4,610,174,958,288);
- panel(42,310,936,214,rgb(11,26,40),220);rect(64,332,4,34,amber);text(82,330,"Calendar / Next event",2,white);
- calendar_lines=text_wrap_clip(64,382,net_agenda,2,white,44,3,64,374,958,512);
+ panel(20,314,552,208,rgb(11,26,40),205);rect(64,332,4,34,amber);text(82,330,"Calendar / Next event",2,white);
+ calendar_lines=text_wrap_clip(64,382,net_agenda,2,white,24,3,64,374,556,512);
+ panel(588,314,390,90,rgb(16,23,48),212);
+ text(610,327,"Music",2,mint);
+ text_clip(610,372,music_status,1,white,610,368,960,396);
+ panel(588,416,188,106,rgb(16,23,48),210);
+ if(have_photo)ui_scale(pixels+426*W+598,W,168,86,photo,W,H);
+ else text(607,454,"Photos",2,white);
+ panel(788,416,190,106,rgb(16,23,48),210);
+ text(804,432,"SGX531",1,mint);
+ text(804,468,"CPU UI",1,white);
+ uint16_t tile[64*64];
+ FILE *frame=fopen("/run/pd10/triangle.rgb565","rb");
+ if(frame){
+  if(fread(tile,sizeof(tile),1,frame)==1)ui_scale(pixels+437*W+897,W,64,64,tile,64,64);
+  fclose(frame);
+ }
+
  rect(0,538,W,62,rgb(9,24,36));
- text(40,568,preview?"HOST PREVIEW / CPU":(caps&PD10_G2D_BLEND)?"G2D BLEND VERIFIED":(caps&PD10_G2D_COPY)?"G2D COPY VERIFIED / CPU UI":"CPU RENDERER",1,mint);
+ text(24,548,ui_daylight?"DAY":"AURORA",1,white);text(24,572,preview?"HOST PREVIEW / CPU":(caps&PD10_G2D_BLEND)?"G2D BLEND VERIFIED":(caps&PD10_G2D_COPY)?"G2D COPY VERIFIED / CPU UI":"CPU RENDERER",1,mint);
  wifi_button(354,544,244,48,"PHOTO / SETTINGS",0,1);wifi_button(614,544,180,48,"MUSIC",0,1);wifi_button(810,544,182,48,"BUDZIK",0,1);
 
 }
@@ -664,6 +689,11 @@ int main(int argc,char **argv){
      else if(photo_settings_screen){photo_settings_action=1;photo_settings_touch(last_x,last_y,mono.tv_sec,now);}
      else if(music_screen)music_touch(last_x,last_y);
      else if(photo_mode&&have_photo&&!night_visible)photo_settings_screen=1;
+     else if(!night_visible&&hit(last_x,last_y,588,314,390,90))music_open();
+     else if(!night_visible&&hit(last_x,last_y,588,416,188,106))photo_settings_screen=1;
+     else if(!night_visible&&hit(last_x,last_y,788,416,190,106))sgx_ui_open();
+     else if(!night_visible&&hit(last_x,last_y,20,314,552,208))cal_open();
+     else if(!night_visible&&hit(last_x,last_y,0,538,340,62))ui_daylight=!ui_daylight;
      else if(hit(last_x,last_y,500,18,222,46)){wifi_screen=1;wifi_page=0;wifi_hint[0]=0;wifi_start(W_SCAN,NULL);}
      else if((hit(last_x,last_y,354,544,244,48)&&!night_visible)||(night_visible&&hit(last_x,last_y,70,493,330,48)))photo_settings_screen=1;
      else if((hit(last_x,last_y,614,544,180,48)&&!night_visible)||(night_visible&&hit(last_x,last_y,420,493,230,48)))music_open();

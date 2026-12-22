@@ -461,11 +461,105 @@ static int stage6_test(int fd, const char *directory)
 	return failed;
 }
 
+/* Validate the b157 triangle encoding with two different extents and
+ * arbitrary colours. The top-left rule is unspecified at the diagonal. */
+static int stage7(int fd)
+{
+ struct pd10_sgx_caps caps = {.version=PD10_SGX_ABI};
+ struct pd10_sgx_stats stats = {.version=PD10_SGX_ABI};
+ struct pd10_sgx_batch b = {.version=PD10_SGX_ABI, .count=2, .jobs={
+  {0,0x33cc99,{4,44,44,4,4,4}}, {0,0xff8822,{12,60,60,12,12,12}}
+ }};
+ uint32_t pixels[4096], pattern[64];
+ unsigned i,j;
+ if (ioctl(fd,DRM_IOCTL_PD10_SGX_GET_CAPS,&caps) ||
+     !(caps.flags & PD10_SGX_CAP_TRI64) || caps.side!=64 || caps.max_jobs<2)
+  return 2;
+ for (i=0;i<2;i++) {
+  struct drm_pd10_sgx_bo_create bo={.size=sizeof pixels};
+  if (ioctl(fd,DRM_IOCTL_PD10_SGX_BO_CREATE,&bo)) return 1;
+  b.jobs[i].handle=bo.handle;
+ }
+ for (i=0;i<64;i++) pattern[i]=(i^(i>>3))&1 ? 0xff00ff00 : 0xffff0000;
+ struct pd10_sgx_upload up={PD10_SGX_ABI,b.jobs[0].handle,0,sizeof pattern,(uintptr_t)pattern};
+ struct drm_pd10_sgx_bo_read rd={.handle=up.handle,.size=sizeof pattern,.user_ptr=(uintptr_t)pixels};
+ if (ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up) ||
+     ioctl(fd,DRM_IOCTL_PD10_SGX_BO_READ,&rd) || memcmp(pattern,pixels,sizeof pattern)) return 1;
+ puts("GEM_UPLOAD=PASS");
+ if (ioctl(fd,DRM_IOCTL_PD10_SGX_RENDER_BATCH,&b) || b.completed!=2) return 1;
+ for (i=0;i<2;i++) {
+  unsigned bad=0,lo=b.jobs[i].xy[0],sum=lo+b.jobs[i].xy[1];
+  rd.handle=b.jobs[i].handle;
+  rd.size=sizeof pixels;
+  if (ioctl(fd,DRM_IOCTL_PD10_SGX_BO_READ,&rd)) return 1;
+  for (j=0;j<4096;j++) {
+   unsigned x=j%64,y=j/64,c=pixels[j]&0xffffff,fg=b.jobs[i].rgb;
+   int inside=x>=lo && y>=lo;
+   if (inside && x+y==sum-1) bad+=c!=fg && c!=255;
+   else bad+=c!=(inside && x+y<sum-1 ? fg : 255);
+  }
+  printf("JOB=%u BAD_PIXELS=%u\n",i,bad);
+  if (bad || close_gem(fd,rd.handle)) return 1;
+ }
+ if (ioctl(fd,DRM_IOCTL_PD10_SGX_GET_STATS,&stats) || !stats.last_irq) return 1;
+ printf("JOBS=%u FAILURES=%u LAST_IRQ=%u\n",stats.jobs,stats.failures,stats.last_irq);
+ /* Only publish a verified frame in volatile storage. */
+ int dir=open("/run/pd10",O_RDONLY|O_DIRECTORY|O_CLOEXEC);
+ if (dir>=0) {
+  if (!stage6_dump(dir,"triangle.tmp",pixels) &&
+      !renameat(dir,"triangle.tmp",dir,"triangle.rgb565"))
+   puts("GPU_PREVIEW=READY");
+  close(dir);
+ }
+ puts("DYNAMIC_TRIANGLES=PASS");
+ return 0;
+}
+
+#include <stdlib.h>
+#include <time.h>
+#include "../home/texture565.h"
+/* CPU reference only. Keep the two guard words outside each visible frame. */
+static int reference(void)
+{
+ const uint16_t tex[]={0xf800,0x07e0,0x001f,0xffff};
+ const uint32_t bgra[]={0xffff0000,0xff00ff00,0xff0000ff,0xffffffff};
+ const unsigned widths[]={64,128,256,512,1024};
+ const unsigned n=1024*600;
+ uint16_t *pool=calloc(2*(n+2),sizeof *pool);
+ struct timespec start,end;
+ if (!pool) return 1;
+ int rc=1;
+ for (unsigned i=0;i<4;i++) {
+  if (ui565(bgra[i])!=tex[i] || ui_over(tex[i],0,255)!=tex[i] ||
+      ui_over(tex[i],123,0)!=123) goto done;
+ }
+ if (ui_over(0xffff,0,128)!=0x8410) goto done;
+ puts("CPU_ALPHA=PASS CPU_FORMATS=PASS");
+ clock_gettime(CLOCK_MONOTONIC,&start);
+ for (unsigned frame=0;frame<104;frame++) {
+  unsigned w=widths[frame<4?frame:4],h=w==1024?600:w;
+  uint16_t *p=pool+(frame%2)*(n+2)+1;
+  p[-1]=p[w*h]=0xa55a;
+  ui_scale(p,w,w,h,tex,2,2);
+  if (p[-1]!=0xa55a || p[w*h]!=0xa55a) goto done;
+  for (unsigned y=0;y<h;y++)
+   for (unsigned x=0;x<w;x++)
+    if (p[y*w+x]!=tex[(y>=h/2)*2+(x>=w/2)]) goto done;
+ }
+ clock_gettime(CLOCK_MONOTONIC,&end);
+ printf("CPU_REFERENCE=PASS SIZE=1024x600 FRAMES=100 CPU_TOTAL_MS=%ld POOL_BYTES=%u\n",
+        (long)(end.tv_sec-start.tv_sec)*1000+(end.tv_nsec-start.tv_nsec)/1000000,4*(n+2));
+ rc=0;
+done:
+ free(pool);
+ return rc;
+}
+
 int main(int argc, char **argv)
 {
 	const char *dev = "/dev/dri/renderD128";
 	const char *stage6_dir = NULL;
-	int want_fb = 0;
+	int want_fb = 0, dynamic = 0;
 	int ai, fd;
 	char name[32], date[32], desc[64];
 	struct pd10_drm_version ver;
@@ -477,8 +571,10 @@ int main(int argc, char **argv)
 	uint32_t matched = 0, i;
 	const uint32_t c0 = 0x07e0f800U, c1 = 0x001fffe0U;
 
-	for (ai = 1; ai < argc; ai++) {
-		if (strcmp(argv[ai], "--fb") == 0)
+	if (argc==2 && !strcmp(argv[1],"--reference")) return reference();
+ for (ai = 1; ai < argc; ai++) {
+		if (!strcmp(argv[ai],"--stage7")) dynamic=1;
+  else if (strcmp(argv[ai], "--fb") == 0)
 			want_fb = 1;
 		else if (strcmp(argv[ai], "--stage6") == 0) {
 			if (++ai == argc) {
@@ -512,7 +608,7 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	name[sizeof name - 1] = 0;
-	if (stage6_dir) {
+	if (stage6_dir || dynamic) {
 		int result;
 
 		if (strcmp(name, "pd10-sgx")) {
@@ -520,7 +616,7 @@ int main(int argc, char **argv)
 			close(fd);
 			return 1;
 		}
-		result = stage6_test(fd, stage6_dir);
+		result = dynamic ? stage7(fd) : stage6_test(fd, stage6_dir);
 		close(fd);
 		return result;
 	}

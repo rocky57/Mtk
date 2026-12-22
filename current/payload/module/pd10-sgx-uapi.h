@@ -130,4 +130,34 @@ struct drm_pd10_sgx_render3d {
 #define DRM_IOCTL_PD10_SGX_RENDER3D \
 	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_RENDER3D, struct drm_pd10_sgx_render3d)
 
+
+/* ABI 1. Independent 64x64 outputs. No user-provided GPU addresses. */
+#define PD10_SGX_ABI 1U
+#define PD10_SGX_CAP_TRI64 1U
+#define PD10_SGX_BATCH_MAX 4U
+struct pd10_sgx_caps {
+ pd10_sgx_u32 version, flags, side, max_jobs;
+};
+struct pd10_sgx_stats {
+ pd10_sgx_u32 version, jobs, failures, last_irq;
+};
+struct pd10_sgx_triangle {
+ pd10_sgx_u32 handle, rgb, xy[6];
+};
+struct pd10_sgx_batch {
+ pd10_sgx_u32 version, count, completed, reserved;
+ struct pd10_sgx_triangle jobs[PD10_SGX_BATCH_MAX];
+};
+struct pd10_sgx_upload {
+ pd10_sgx_u32 version, handle, offset, size;
+ pd10_sgx_u64 user_ptr;
+};
+#define DRM_PD10_SGX_GET_CAPS 5
+#define DRM_PD10_SGX_BO_WRITE 6
+#define DRM_PD10_SGX_RENDER_BATCH 7
+#define DRM_PD10_SGX_GET_STATS 8
+#define DRM_IOCTL_PD10_SGX_GET_CAPS DRM_IOWR(DRM_COMMAND_BASE+5, struct pd10_sgx_caps)
+#define DRM_IOCTL_PD10_SGX_BO_WRITE DRM_IOWR(DRM_COMMAND_BASE+6, struct pd10_sgx_upload)
+#define DRM_IOCTL_PD10_SGX_RENDER_BATCH DRM_IOWR(DRM_COMMAND_BASE+7, struct pd10_sgx_batch)
+#define DRM_IOCTL_PD10_SGX_GET_STATS DRM_IOWR(DRM_COMMAND_BASE+8, struct pd10_sgx_stats)
 #endif
