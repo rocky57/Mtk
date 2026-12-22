@@ -21,6 +21,10 @@
 #include <linux/version.h>
 #include "pd10-sgx-policy.h"
 #if IS_ENABLED(CONFIG_DRM)
+#include <linux/workqueue.h>
+#include <linux/ktime.h>
+#include <linux/capability.h>
+#include "pd10-flip.h"
 #include <drm/drm_drv.h>
 #include <drm/drm_file.h>
 #include <drm/drm_gem.h>
@@ -157,6 +161,9 @@ struct pd10_sgx_probe {
 	struct device *dev;
 	struct drm_device *drm;
 	struct mutex mmu_lock;
+ struct drm_file *lcd_owner;
+ struct drm_gem_object *front, *quarantine;
+ bool queue_fault;
 	spinlock_t bif_lock;
 	bool trace_render, bif_irq_seen;
 	const char *bif_first_phase;
@@ -184,6 +191,7 @@ struct pd10_sgx_bo {
 	dma_addr_t dma_addr;
 	size_t size;
 	bool mapped;
+ u64 generation;
 };
 
 static int pd10_sgx_mmu_map_bo(struct pd10_sgx_probe *s, struct pd10_sgx_bo *bo)
@@ -926,15 +934,37 @@ static int pd10_sgx_ioctl_submit(struct drm_device *drm, void *data,
 		drm_gem_object_put(obj);
 		return -ERESTARTSYS;
 	}
-	ret = pd10_sgx_run_hw(s, target_va, args, NULL, NULL);
+	if (s->front == obj || s->quarantine == obj)
+  ret = -EBUSY;
+ else {
+  bo->generation++;
+  ret = pd10_sgx_run_hw(s, target_va, args, NULL, NULL);
+ }
 	mutex_unlock(&s->hw_lock);
 	drm_gem_object_put(obj);
 	return ret;
 }
 
+struct pd10_job {
+ struct work_struct work;
+ struct completion done;
+ struct drm_device *drm;
+ struct drm_gem_object *out,*in;
+ struct pd10_scene scene;
+ struct pd10_wait status;
+ u64 generation;
+ int result;
+};
+struct pd10_client {
+ struct mutex lock;
+ struct workqueue_struct *wq;
+ u32 next;
+ struct pd10_job job[2];
+};
+
 static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
                      struct drm_file *file, const struct pd10_sgx_triangle *tri,
-                     struct pd10_sgx_frame *frame)
+                     struct pd10_sgx_frame *frame, struct pd10_job *job)
 {
  struct pd10_sgx_probe *s = drm->dev_private;
  struct drm_gem_object *obj;
@@ -965,7 +995,12 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 	    !s->submit_pt_cpu || !s->submit_pds_cpu || !s->submit_use_cpu)
 		return -ENODEV;
 
-	obj = drm_gem_object_lookup(file, args->out_handle);
+	if (job) {
+  obj=job->out;
+  drm_gem_object_get(obj);
+ } else {
+  obj = drm_gem_object_lookup(file, args->out_handle);
+ }
 	if (!obj)
 		return -ENOENT;
 	bo = container_of(obj, struct pd10_sgx_bo, base);
@@ -974,7 +1009,10 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 	if (frame && (frame->flags & PD10_FRAME_TEXTURE)) {
 		struct pd10_sgx_bo *tex;
 
-		src = drm_gem_object_lookup(file, frame->texture_handle);
+		if (job) {
+   src=job->in;
+   drm_gem_object_get(src);
+  } else src = drm_gem_object_lookup(file, frame->texture_handle);
 		if (!src || src == obj)
 			goto out_put;
 		tex = container_of(src, struct pd10_sgx_bo, base);
@@ -986,8 +1024,14 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 		ret = -ERESTARTSYS;
 		goto out_put;
 	}
-	ret = -ENOMEM;
-	pb = dma_alloc_coherent(s->dev, pb_bytes, &pb_dma, GFP_KERNEL);
+	if (s->front==obj || s->quarantine==obj || (job && s->queue_fault)) {
+  ret=-EBUSY;
+  goto out_unlock;
+ }
+ bo->generation++;
+ if(job) job->generation=bo->generation;
+ ret = -ENOMEM;
+ pb = dma_alloc_coherent(s->dev, pb_bytes, &pb_dma, GFP_KERNEL);
 	if (!pb)
 		goto out_unlock;
 	if (!pd10_sgx_bif_dir_aligned(pb_dma) ||
@@ -1003,7 +1047,10 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 		for (i = 0; i < PD10_SGX_RENDER3D_BYTES / sizeof(*pixels); i++)
 			pixels[i] = PD10_SGX_PBE_TILE_FILL;
 	} else {
-		memset(bo->cpu_addr, frame ? 0xa5 : 0, target_bytes);
+		if(job && (job->scene.flags & PD10_RGB565_OUT))
+   memset((u8 *)bo->cpu_addr+1024*600*2,0xa5,target_bytes-1024*600*2);
+  else
+   memset(bo->cpu_addr, frame ? 0xa5 : 0, target_bytes);
 	}
 	memset(pb, 0, pb_bytes);
 	memset(s->submit_pds_cpu, 0, 4096U);
@@ -1018,6 +1065,10 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 	if (frame) {
 		pd10_frame_state(pb, s->submit_use_cpu, &layout, frame);
 		pd10_material(pb, s->submit_pds_cpu, s->submit_use_cpu, frame, texture_va);
+  if(job && !pd10_scene_build(pb,s->submit_pds_cpu,s->submit_use_cpu,&job->scene)){
+   ret=-E2BIG;
+   goto out_free;
+  }
 	}
 	if (args->scene == PD10_SGX_RENDER3D_EOT_PROBE)
 		pd10_sgx_stage6_eot_probe(s->submit_use_cpu);
@@ -1056,6 +1107,15 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 	ret = pd10_sgx_run_hw(s, (u32)bo->node.start, NULL, args, frame ? &layout : NULL);
  if (!ret && tri && !args->irq_hits)
   ret = -EIO;
+ if(job && !ret && (job->scene.flags & PD10_RGB565_OUT)){
+  dma_rmb();
+  if(memchr_inv((u8 *)bo->cpu_addr+1024*600*2,0xa5,target_bytes-1024*600*2))
+   ret=-EIO;
+ }
+ if(job && (ret || args->bif_fault || (args->bif_int_stat&0x3fff))){
+  ret=-EIO;
+  s->queue_fault=true;
+ }
  s->stats.jobs++;
  s->stats.failures += !!ret;
  s->stats.last_irq = args->irq_hits;
@@ -1144,7 +1204,7 @@ out_put:
 
 static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data, struct drm_file *file)
 {
- return pd10_draw(drm, data, file, NULL, NULL);
+ return pd10_draw(drm, data, file, NULL, NULL, NULL);
 }
 
 static int pd10_frame(struct drm_device *drm, void *data, struct drm_file *file)
@@ -1167,7 +1227,7 @@ static int pd10_frame(struct drm_device *drm, void *data, struct drm_file *file)
 	if (((int)v[2]-(int)v[0])*((int)v[5]-(int)v[1]) >=
 	    ((int)v[4]-(int)v[0])*((int)v[3]-(int)v[1]))
 		return -EINVAL;
-	return pd10_draw(drm, &r, file, &f->triangle, f);
+	return pd10_draw(drm, &r, file, &f->triangle, f, NULL);
 }
 
 static int pd10_batch(struct drm_device *drm, void *data, struct drm_file *file)
@@ -1196,7 +1256,7 @@ static int pd10_batch(struct drm_device *drm, void *data, struct drm_file *file)
   struct drm_pd10_sgx_render3d r = {
    .out_handle = b->jobs[i].handle, .scene = PD10_SGX_RENDER3D_RED
   };
-  ret = pd10_draw(drm, &r, file, &b->jobs[i], NULL);
+  ret = pd10_draw(drm, &r, file, &b->jobs[i], NULL, NULL);
   if (ret)
    return ret;
   b->completed++;
@@ -1225,6 +1285,13 @@ static int pd10_upload(struct drm_device *drm, void *data, struct drm_file *file
    ret = PTR_ERR(buf);
   } else {
    mutex_lock(&s->hw_lock);
+   if (s->front==obj || s->quarantine==obj) {
+    mutex_unlock(&s->hw_lock);
+    kvfree(buf);
+    drm_gem_object_put(obj);
+    return -EBUSY;
+   }
+   bo->generation++;
    memcpy((u8 *)bo->cpu_addr + a->offset, buf, a->size);
    dma_wmb();
    mutex_unlock(&s->hw_lock);
@@ -1245,7 +1312,7 @@ static int pd10_caps(struct drm_device *drm, void *data, struct drm_file *file)
   return -EINVAL;
  *c = (struct pd10_sgx_caps){ PD10_SGX_ABI, 0, 64, PD10_SGX_BATCH_MAX };
  if (s->core_id == 0x01160000 && s->core_rev == 0x10100 && s->submit_pt_cpu)
-  c->flags = PD10_SGX_CAP_TRI64 | PD10_SGX_CAP_FRAME;
+  c->flags = PD10_SGX_CAP_TRI64 | PD10_SGX_CAP_FRAME | PD10_CAP_SCENE;
  return 0;
 }
 
@@ -1290,6 +1357,171 @@ static int pd10_sgx_ioctl_bo_read(struct drm_device *drm, void *data,
 	return ret;
 }
 
+static void pd10_work(struct work_struct *work)
+{
+ struct pd10_job *j=container_of(work,struct pd10_job,work);
+ struct pd10_scene *a=&j->scene;
+ struct pd10_sgx_frame f={
+  .version=PD10_SGX_ABI,.width=1024,.height=600,.background=a->background,
+  .flags=j->in?PD10_FRAME_TEXTURE:0,.texture_handle=a->texture
+ };
+ struct drm_pd10_sgx_render3d r={.scene=PD10_SGX_RENDER3D_RED};
+ ktime_t start=ktime_get();
+
+ j->result=pd10_draw(j->drm,&r,NULL,&f.triangle,&f,j);
+ j->status=(struct pd10_wait){.ticket=a->ticket,.irq=f.irq,.bif=f.bif_status,
+  .fault=f.bif_fault,.elapsed_us=ktime_us_delta(ktime_get(),start)};
+ complete_all(&j->done);
+}
+
+static int pd10_client_open(struct drm_device *drm,struct drm_file *file)
+{
+ struct pd10_client *c=kzalloc(sizeof(*c),GFP_KERNEL);
+ if(!c) return -ENOMEM;
+ mutex_init(&c->lock);
+ file->driver_priv=c;
+ return 0;
+}
+
+static void pd10_drop_job(struct pd10_job *j)
+{
+ if(j->in) drm_gem_object_put(j->in);
+ if(j->out) drm_gem_object_put(j->out);
+ memset(j,0,sizeof(*j));
+}
+
+/* hw_lock covers both the GPU writer and the complete VSYNC handoff. */
+static int pd10_flip_locked(struct pd10_sgx_probe *s,struct drm_file *file,
+                            struct pd10_job *j,u32 *seq)
+{
+ struct pd10_sgx_bo *bo=NULL;
+ int ret;
+ if(s->lcd_owner && s->lcd_owner!=file) return -EBUSY;
+ if(j){
+  if(s->queue_fault || s->quarantine || j->result ||
+     !(j->scene.flags&PD10_RGB565_OUT)) return -EIO;
+  bo=container_of(j->out,struct pd10_sgx_bo,base);
+  if(bo->generation!=j->generation || !bo->dma_addr ||
+     bo->dma_addr>0x20000000U-1024*600*2) return -EINVAL;
+ } else if(!s->front && !s->quarantine) return 0;
+ {
+  typeof(&pd10_dpi_flip) flip=symbol_get(pd10_dpi_flip);
+  if(!flip) return -ENODEV; /* Older Hot-OTA base without DPI extension. */
+  ret=flip(bo?(u32)bo->dma_addr:0,seq);
+  symbol_put(pd10_dpi_flip);
+ }
+ if(ret){
+  /* Until fb0 has been acknowledged keep BOTH possible scanout BOs alive. */
+  if(bo && ret!= -ENODEV && ret!= -EINVAL){
+   drm_gem_object_get(j->out);
+   s->quarantine=j->out;
+   s->lcd_owner=file;
+  }
+  return ret;
+ }
+ if(bo) drm_gem_object_get(j->out);
+ if(s->front) drm_gem_object_put(s->front);
+ if(s->quarantine) drm_gem_object_put(s->quarantine);
+ s->quarantine=NULL;
+ s->front=bo?j->out:NULL;
+ s->lcd_owner=bo?file:NULL;
+ return 0;
+}
+
+static void pd10_client_close(struct drm_device *drm,struct drm_file *file)
+{
+ struct pd10_sgx_probe *s=drm->dev_private;
+ struct pd10_client *c=file->driver_priv;
+ u32 seq;
+ if(!c) return;
+ if(c->wq) destroy_workqueue(c->wq);
+ mutex_lock(&s->hw_lock);
+ if(s->lcd_owner==file){
+  pd10_flip_locked(s,file,NULL,&seq);
+  s->lcd_owner=NULL;
+ }
+ mutex_unlock(&s->hw_lock);
+ pd10_drop_job(&c->job[0]);
+ pd10_drop_job(&c->job[1]);
+ kfree(c);
+}
+
+static int pd10_enqueue(struct drm_device *drm,void *data,struct drm_file *file)
+{
+ struct pd10_client *c=file->driver_priv;
+ struct pd10_scene *a=data;
+ struct pd10_job *j;
+ u32 ticket;
+ int ret=-EBUSY;
+ if(!capable(CAP_SYS_ADMIN)) return -EACCES;
+ if(!pd10_scene_valid(a)) return -EINVAL;
+ mutex_lock(&c->lock);
+ if(!c->wq) c->wq=alloc_ordered_workqueue("pd10-scene",0);
+ if(!c->wq){ret=-ENOMEM;goto out;}
+ ticket=c->next+1;
+ if(!ticket){ret=-EOVERFLOW;goto out;}
+ j=&c->job[ticket&1];
+ if(j->out){
+  if(!completion_done(&j->done)) goto out;
+  flush_work(&j->work);
+  pd10_drop_job(j);
+ }
+ j->out=drm_gem_object_lookup(file,a->target);
+ if(a->texture) j->in=drm_gem_object_lookup(file,a->texture);
+ if(!j->out || (a->texture && (!j->in || j->in==j->out))){
+  pd10_drop_job(j);
+  ret=-ENOENT;
+  goto out;
+ }
+ a->ticket=c->next=ticket;
+ j->scene=*a;
+ j->drm=drm;
+ init_completion(&j->done);
+ INIT_WORK(&j->work,pd10_work);
+ queue_work(c->wq,&j->work);
+ ret=0;
+out:
+ mutex_unlock(&c->lock);
+ return ret;
+}
+
+static int pd10_wait_job(struct drm_device *drm,void *data,struct drm_file *file)
+{
+ struct pd10_client *c=file->driver_priv;
+ struct pd10_wait *w=data;
+ struct pd10_job *j=&c->job[w->ticket&1];
+ int ret=-ENOENT;
+ if(!w->ticket || w->timeout_ms>1000) return -EINVAL;
+ mutex_lock(&c->lock);
+ if(j->scene.ticket==w->ticket){
+  ret=-ETIMEDOUT;
+  if(wait_for_completion_timeout(&j->done,msecs_to_jiffies(w->timeout_ms))){
+   *w=j->status;
+   ret=j->result;
+  }
+ }
+ mutex_unlock(&c->lock);
+ return ret;
+}
+
+static int pd10_present_job(struct drm_device *drm,void *data,struct drm_file *file)
+{
+ struct pd10_client *c=file->driver_priv;
+ struct pd10_sgx_probe *s=drm->dev_private;
+ struct pd10_present *p=data;
+ struct pd10_job *j=p->ticket?&c->job[p->ticket&1]:NULL;
+ int ret=-EAGAIN;
+ if(!capable(CAP_SYS_ADMIN)) return -EACCES;
+ mutex_lock(&c->lock);
+ if(!j || (j->scene.ticket==p->ticket && try_wait_for_completion(&j->done))){
+  mutex_lock(&s->hw_lock);
+  ret=pd10_flip_locked(s,file,j,&p->sequence);
+  mutex_unlock(&s->hw_lock);
+ }
+ mutex_unlock(&c->lock);
+ return ret;
+}
+
 static const struct drm_ioctl_desc pd10_sgx_ioctls[] = {
 	DRM_IOCTL_DEF_DRV(PD10_SGX_GET_PARAM, pd10_sgx_ioctl_get_param, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_CREATE, pd10_sgx_ioctl_bo_create, DRM_RENDER_ALLOW),
@@ -1301,12 +1533,16 @@ static const struct drm_ioctl_desc pd10_sgx_ioctls[] = {
  DRM_IOCTL_DEF_DRV(PD10_SGX_RENDER_BATCH, pd10_batch, DRM_RENDER_ALLOW),
  DRM_IOCTL_DEF_DRV(PD10_SGX_GET_STATS, pd10_stats, DRM_RENDER_ALLOW),
  DRM_IOCTL_DEF_DRV(PD10_SGX_FRAME, pd10_frame, DRM_RENDER_ALLOW),
+ DRM_IOCTL_DEF_DRV(PD10_SGX_SUBMIT_BATCH, pd10_enqueue, DRM_RENDER_ALLOW),
+ DRM_IOCTL_DEF_DRV(PD10_SGX_WAIT_JOB, pd10_wait_job, DRM_RENDER_ALLOW),
+ DRM_IOCTL_DEF_DRV(PD10_SGX_PRESENT, pd10_present_job, DRM_RENDER_ALLOW),
 };
 
 DEFINE_DRM_GEM_FOPS(pd10_sgx_drm_fops);
 
 static const struct drm_driver pd10_sgx_drm_driver = {
 	.driver_features = DRIVER_GEM | DRIVER_RENDER,
+ .open=pd10_client_open, .postclose=pd10_client_close,
 	.ioctls = pd10_sgx_ioctls,
 	.num_ioctls = ARRAY_SIZE(pd10_sgx_ioctls),
 	.fops = &pd10_sgx_drm_fops,

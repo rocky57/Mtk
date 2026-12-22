@@ -203,6 +203,9 @@ def main() -> None:
                  f'-I{P}']
         subprocess.run(cc + flags + [str(src), '-o', str(exe)], check=True, timeout=60)
         subprocess.run([str(exe), str(run_dir)], check=True, timeout=30)
+        if full_linux:
+            subprocess.run(cc + flags + [str(P/'test-present.c'), '-o', str(exe)], check=True, timeout=90)
+            subprocess.run([exe], check=True, timeout=30)
     mode = 'full nano-home.c' if full_linux else 'standalone sgx-ui.h'
     print(f'PASS: SGX531 UI render, 2x blit, preset cycle, ENOENT/BIF-fault safety verified ({mode})')
 

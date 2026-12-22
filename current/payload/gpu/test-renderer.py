@@ -64,6 +64,25 @@ static int fake_ioctl(int fd,unsigned long op,...)
 }
 int main(void)
 {
+ static uint32_t image[TA_BYTES/4];
+ const struct pd10_rect rect={1,2,3,4,0xff884400};
+ struct ta_packet packet;
+ struct ta_program plan={4,0,4,512,4,0,48,16,32,16,48};
+ for(unsigned i=0;i<256;i++){
+  uint32_t va=0x400000+i*4096;
+  plan.pds_base=va+TA_STATE_PDS;
+  assert(ta_pack(image,sizeof image,va,&rect,1,&plan,&packet));
+  const uint32_t *s=image+TA_STREAM/4,*vp=image+TA_VERTEX_PDS/4;
+  assert(plan.pds_base+((s[6]&0xffffff)<<4)==va+TA_VERTEX_PDS);
+  assert(vp[0]==packet.vertex_va&&vp[4]==10&&vp[8]==0x67800072);
+  assert(image[TA_USE/4+1]==0x28a13001&&image[TA_USE/4+3]==0xfb275000);
+  assert(image[TA_END_PDS/4+8]==0x80a&&image[TA_FLUSH_PDS/4]==0x40a);
+  image[packet.first]^=1;
+  assert(!ta_links_ok(image,packet.first,packet.pages));
+ }
+ assert(!ta_pack(image,sizeof image-1,0x4ff000,&rect,1,&plan,&packet));
+ plan.vertex_bytes=16;
+ assert(!ta_pack(image,sizeof image,0x4ff000,&rect,1,&plan,&packet));
  for(mode=1;mode<=4;mode++){
   assert(frame_run(42,AT_FDCWD,0)==(mode==3?2:1));
   assert(!live&&access("sgx-wall.rgb565",F_OK)!=0);

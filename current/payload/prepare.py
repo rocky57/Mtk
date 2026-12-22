@@ -3,7 +3,7 @@ import hashlib,sys,os
 from pathlib import Path
 p=Path(__file__).resolve().parent
 names=['clk-mt6575-pd10','gpio-mt6575-pd10','i2c-mt6575-pd10','regulator-mt6329-pd10','pd10-msdc-pio','pd10-mt6575-display','pd10-mt6575-eint','pd10-gt827','pd10-mt6575-usb-phy']
-replace={'clk-mt6575-pd10','pd10-gt827','i2c-mt6575-pd10','pd10-msdc-pio','regulator-mt6329-pd10'}
+replace={'pd10-mt6575-display','clk-mt6575-pd10','pd10-gt827','i2c-mt6575-pd10','pd10-msdc-pio','regulator-mt6329-pd10'}
 extra=['pd10-extra-mmc','pd10-camera-id','pd10-audio-diag','pd10-aux-i2c','pd10-mt6620-hif','pd10-watchdog','pd10-auxadc','pd10-keypad','pd10-sgx-probe','pd10-vcodec-probe']
 target='/work/patch-v31.2-unified'
 old='/work/patch-v30.11'
@@ -20,7 +20,7 @@ def prepare(w,network=False,native_audio=False,native_wlan=False,sgx_drm=False,s
  for n in names:
   a=f'file /lib/pd10/{n}.ko {old}/ramdisk/{n}.ko 0644 0 0'
   require(orig.count(a)==1,'Missing original module: '+n)
-  if n in replace:edits[a]=f'file /lib/pd10/{n}.ko {target}/module/{n}.ko 0644 0 0'
+  if n in replace and (sgx_drm or n!='pd10-mt6575-display'):edits[a]=f'file /lib/pd10/{n}.ko {target}/module/{n}.ko 0644 0 0'
  for a,b in edits.items():
   require(orig.count(a)==1,'Unexpected rootfs entry: '+a);orig=orig.replace(a,b)
  media_entry='' if slim_sgx_recovery else f'file /bin/pd10-media {target}/pd10-media 0755 0 0\n'

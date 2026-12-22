@@ -486,4 +486,71 @@ static inline void pd10_sgx_stage6_pbe_tile(u32 *pds, u32 *use, u32 scene)
 		pd10_sgx_stage6_eot_probe(use);
 }
 
+/* Each FRAME region has room for 7 object links and a terminator.
+ * Each quad contributes two links. Keep object PDS, USSE and parameter
+ * blocks within their existing pages. No userspace instructions or VAs. */
+static inline int pd10_scene_valid(const struct pd10_scene *a)
+{
+ u32 i;
+ if (a->version != PD10_SGX_ABI || !a->target || a->target==a->texture ||
+     a->reserved || a->count>PD10_RECT_MAX || a->background>0xffffff ||
+     (a->flags & ~(PD10_RGB565_OUT|PD10_RGB565_IN|PD10_LINEAR)) ||
+     (!a->texture && (a->flags & (PD10_RGB565_IN|PD10_LINEAR)))) return 0;
+ for(i=0;i<a->count;i++){
+  const struct pd10_rect *r=&a->rects[i];
+  if(!r->w || !r->h || r->x>=1024 || r->y>=600 ||
+     r->w>1024-r->x || r->h>600-r->y) return 0;
+ }
+ return 1;
+}
+
+static inline int pd10_scene_build(u32 *pb,u32 *pds,u32 *use,const struct pd10_scene *a)
+{
+ u32 i;
+ /* Experimental format fields from sgxtex.h and sgxtex_blit_source.
+  * Require on-device readback before enabling scanout. */
+ if(a->flags&PD10_RGB565_OUT)
+  use[PD10_SGX_USE_EOT/4+12]=0x00218380U|(3U<<22);
+ if(a->flags&PD10_RGB565_IN)
+  pds[PD10_SGX_PDS_BG/4+9]=0x65000000U|(1023U<<12)|599U;
+ if(a->flags&PD10_LINEAR) pds[PD10_SGX_PDS_BG/4+8]|=0x1400U;
+ for(i=0;i<64*38;i++)
+  pb[PD10_SGX_PB_BYTES/4+16*i]=0xc0000000U;
+ for(i=0;i<a->count;i++){
+  const struct pd10_rect *r=&a->rects[i];
+  u32 po=0x300+96*i,uo=0x300+32*i,off=32+64*i;
+  u32 *task=pds+po/4,*shader=use+uo/4;
+  u32 x=r->x,y=r->y,endx=x+r->w,endy=y+r->h,tx,ty,j;
+  memcpy(task,pds+PD10_SGX_PDS_OBJECT/4,18*sizeof(u32));
+  task[0]=uo<<4;
+  if((r->rgba>>24)==255)
+   pd10_sgx_stage6_fragment(shader,r->rgba);
+  else {
+   task[0]|=1U<<24;
+   shader[0]=pd10_sgx_use_limm_lo(0,r->rgba);
+   shader[1]=pd10_sgx_use_limm_hi(r->rgba)|0x00800000U;
+   shader[2]=0x10000000U;
+   shader[3]=0x80848addU;
+  }
+  for(j=0;j<2;j++){
+   u32 *o=pb+off+32*j;
+   memcpy(o,pb,20*sizeof(u32));
+   o[2]=(4U<<26)|(po>>4);
+   o[14]=pd10_sgx_xy(j?endx:x,j?y:endy);
+   o[16]=pd10_sgx_xy(j?x:endx,j?endy:y);
+   o[18]=pd10_sgx_xy(j?endx:x,j?endy:y);
+  }
+  for(ty=y/16;ty<=(endy-1)/16;ty++)
+   for(tx=x/16;tx<=(endx-1)/16;tx++){
+    u32 *s=pb+PD10_SGX_PB_BYTES/4+16*(64*ty+tx);
+    for(j=0;j<12 && s[j]!=0xc0000000U;j+=4) {}
+    if(j==12) return 0;
+    s[j]=s[j+2]=0x44a8ffffU;
+    s[j+1]=off+9;
+    s[j+3]=off+41;
+    s[j+4]=0xc0000000U;
+   }
+ }
+ return 1;
+}
 #endif
