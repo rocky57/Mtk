@@ -213,6 +213,57 @@ static inline void pd10_sgx_stage6_bit_probe(u32 *pds, u32 *use,
 	event[21] = PD10_SGX_PDS_INST_HALT;
 }
 
+/*
+ * Two-bit selector. SGX530 encodings from The1TrueJoe/powervr_sgx
+ * tools/tex/sgxtex.c (MIT): S1_IN(n)=2*(0x40+n), S2_DS1(w)=2*w.
+ * DS0[0] bit 25 is set in the task word. Use it as a known calibration
+ * source before interpreting IN0/IN1. All destinations are private PB slots.
+ */
+static inline void pd10_sgx_stage6_pair(u32 *pds, u32 *use, u32 scene, u32 pair)
+{
+	u32 *e = pds + PD10_SGX_PDS_EVENT / 4;
+	u32 *c = e + 16;
+	u32 i, src = scene == PD10_SGX_RENDER3D_IN0 ? 0x80U : 0x82U;
+
+	pd10_sgx_stage6_event_probe(pds, use);
+	for (i = 0; i < 4; i++) {
+		u32 off = PD10_SGX_USE_ROUTE + i * PD10_SGX_USE_ROUTE_STRIDE;
+		u32 *task = use + off / 4;
+		u32 va = PD10_SGX_PB_VA + PD10_SGX_PB_ROUTE_MARKERS + 4 * i;
+
+		e[2 * i] = 0x02000000U | (off << 4);
+		memcpy(task, use + PD10_SGX_USE_EOT / 4, 12 * sizeof(*task));
+		task[0] = pd10_sgx_use_limm_lo(1, va);
+		task[1] = pd10_sgx_use_limm_hi(va) | 0x00800000U;
+	}
+	if (scene == PD10_SGX_RENDER3D_CAL) {
+		src = 0;
+		e[10] = (pair & 1U) ? 0x02000000U : 0;
+		e[11] = (pair & 2U) ? 0x02000000U : 0;
+	} else if (scene == PD10_SGX_RENDER3D_FLAGS) {
+		e[10] = 4;
+		e[11] = 256;
+	} else {
+		e[10] = 1U << (2 * pair);
+		e[11] = 2U << (2 * pair);
+	}
+	/* Branch on high bit first, then low bit. Absolute instruction indices. */
+	c[0] = 0xcf000c70U | (src << 16);
+	c[1] = 0x8700c100U;
+	c[2] = 0x9000000aU;
+	for (i = 0; i < 2; i++) {
+		u32 *b = c + 3 + 7 * i;
+
+		b[0] = 0xcf000870U | (src << 16);
+		b[1] = 0x8700c100U;
+		b[2] = 0x90000000U | (8 + 7 * i);
+		b[3] = 0x07000305U | ((3 - 2 * i) << 18);
+		b[4] = PD10_SGX_PDS_INST_HALT;
+		b[5] = 0x07000305U | ((2 - 2 * i) << 18);
+		b[6] = PD10_SGX_PDS_INST_HALT;
+	}
+}
+
 static inline void pd10_sgx_stage6_use(u32 *use, u32 target_va, u32 colour)
 {
 	u32 *eot = use + PD10_SGX_USE_EOT / 4;

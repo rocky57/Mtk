@@ -65,3 +65,31 @@ Przy włączonej Sambie lokalny plik z samym STARTED jest pomijany.
 Raport sgx-stage6.txt z końcowym STAGE6_REPORT=COMPLETE trafia do
 katalogu bieżącego startu przy kolejnej synchronizacji, również po FAIL.
 COMPLETE oznacza zakończenie zbierania danych. Wynik GPU podaje STAGE6_RENDER_TEST.
+
+## b152 — rozpoznanie wejść zdarzenia pikselowego
+
+Po nieudanej powtórce 15 test uruchamia próby bez emisji. Oczekiwany
+timeout tych prób nie oznacza poprawnego renderowania. Wynik pierwotnego
+testu pozostaje FAIL. Błąd BIF, niespodziewane IRQ albo błąd ioctl inny
+niż timeout zatrzymuje sekwencję. Limit procesu w init wynosi 12 s.
+
+- 19 sprawdza cztery ścieżki DOUTU na stałym bicie 25 słowa DS0[0].
+  HITS to maska czterech znaczników w prywatnym buforze. Oczekujemy 1,2,4,8.
+- 16 i 17 po udanej kalibracji próbkują IN0 oraz IN1 po dwa bity na start.
+  KNOWN oznacza pary z dokładnie jednym znacznikiem. ESTIMATE składa dane
+  z 16 oddzielnych uruchomień. Nie jest to atomowy odczyt rejestru.
+  Kodowanie wejść oparto na tools/tex/sgxtex.c z The1TrueJoe/powervr_sgx.
+  Kalibracja sprawdza selekcję ścieżek, a identyfikacja IN0/IN1 na SGX531
+  pozostaje hipotezą do weryfikacji.
+- 18 porównuje bity 2 i 8 IN1. Także po błędzie kalibracji osobne próby
+  SET i CLEAR korzystają z pojedynczego celu DOUTU. Dwa identyczne wyniki
+  SEEN nie rozstrzygają stanu bitu.
+- 20 testuje znacznik z trzecim operandem sceny 10 bez EMITPIX.
+  21 zapisuje dane przygotowanego PB i stan ISP dla trybu clear (RGN=0).
+  22 powtarza scenę 10 tylko po poprawnych kontrolach 19–21.
+
+Rozmiar ioctl jest stały. W scenach 16–21 reserved[0] wybiera parę lub
+wariant (16/17: 0–15, 18: 0–4, 19: 0–3, pozostałe: 0). reserved[1] musi
+być zerowe na wejściu i zwraca maskę znaczników. Pozostałe sceny wymagają
+obu zer. Używaj programu i modułu z jednego buildu. Raport sgx-stage6.txt
+jest nadal eksportowany przez SMB po zakończeniu zbierania danych.

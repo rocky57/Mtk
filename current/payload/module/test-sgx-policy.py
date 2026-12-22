@@ -119,6 +119,39 @@ static void test_stage6_pbe_tile(void)
     }
 }
 
+static void test_stage6_pair(void)
+{
+    u32 pds[1024] = {0}, use[1024] = {0};
+    for (u32 scene = 16; scene <= 19; scene++) {
+        unsigned count = scene == 19 ? 4 : scene == 18 ? 1 : 16;
+        for (u32 pair = 0; pair < count; pair++) {
+            pd10_sgx_stage6_pds(pds);
+            pd10_sgx_stage6_use(use, 0x00400000U, 0xffff0000U);
+            pd10_sgx_stage6_pair(pds, use, scene, pair);
+            assert(pds[PD10_SGX_PDS_SECONDARY / 4] == PD10_SGX_USE_SECONDARY << 4);
+            u32 *c = pds + 16;
+            u32 source = scene == 19 ? 0 : scene == 16 ? 0x80 : 0x82;
+            assert(c[0] == (0xcf000c70U | source << 16));
+            assert(c[3] == (0xcf000870U | source << 16) && c[10] == c[3]);
+            assert(c[1] == 0x8700c100U && c[4] == c[1] && c[11] == c[1]);
+            assert(c[2] == 0x9000000a && c[5] == 0x90000008 && c[12] == 0x9000000f);
+            for (u32 n = 0; n < 4; n++) {
+                u32 in = scene == 19 ? pds[0] : scene == 18 ?
+                    ((n & 1) * 4 + (n >> 1) * 256) : n << (2 * pair);
+                u32 pc = (in & pds[11]) ? 3 : (c[2] & 0xff);
+                pc = (in & pds[10]) ? pc + 3 : (c[pc+2] & 0xff);
+                u32 sel = scene == 19 ? pair : n;
+                assert(c[pc] == (0x07000305U | sel << 18));
+                assert(c[pc+1] == PD10_SGX_PDS_INST_HALT);
+                u32 off = PD10_SGX_USE_ROUTE + sel * PD10_SGX_USE_ROUTE_STRIDE;
+                assert(pds[2*sel] == (0x02000000U | off << 4));
+                assert(use[off/4] == pd10_sgx_use_limm_lo(1, PD10_SGX_PB_VA + PD10_SGX_PB_ROUTE_MARKERS + 4*sel));
+                assert(use[off/4+11] == PD10_SGX_USE_NOP_END_HI);
+            }
+        }
+    }
+}
+
 static void test_stage6_bit_probe(void)
 {
     u32 pds[4096 / 4] = {0};
@@ -143,6 +176,7 @@ static void test_stage6_bit_probe(void)
 
 int main(void) {
     test_stage6_layout();
+    test_stage6_pair();
     test_stage6_bit_probe();
     test_stage6_pbe_tile();
     /* Missing MMSYS2 mapping must skip MMIO. */

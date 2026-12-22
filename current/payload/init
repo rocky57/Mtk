@@ -642,7 +642,7 @@ unified_worker() {
     printf 'STAGE6_RUN=SKIP REASON=test-binary-missing\n'
    elif out=$($BB mktemp -d "$LOG/sgx-stage6.XXXXXX"); then
     rc=0
-    $BB timeout -s KILL 5 /bin/pd10-sgx-test --stage6 "$out" || rc=$?
+    $BB timeout -s KILL 12 /bin/pd10-sgx-test --stage6 "$out" || rc=$?
     printf 'STAGE6_EXIT=%s\n' "$rc"
     $BB rm -rf "$out"
    else

@@ -47,6 +47,13 @@ typedef uint64_t pd10_sgx_u64;
 #define PD10_SGX_RENDER3D_ROUTE_TILE 13U
 #define PD10_SGX_RENDER3D_NO_MARKER 14U
 #define PD10_SGX_RENDER3D_REPEAT_TILE 15U
+#define PD10_SGX_RENDER3D_IN0 16U
+#define PD10_SGX_RENDER3D_IN1 17U
+#define PD10_SGX_RENDER3D_FLAGS 18U
+#define PD10_SGX_RENDER3D_CAL 19U
+#define PD10_SGX_RENDER3D_TASK 20U
+#define PD10_SGX_RENDER3D_REGION 21U
+#define PD10_SGX_RENDER3D_CONTROL 22U
 #define PD10_SGX_PBE_TILE_SIDE 16U
 #define PD10_SGX_PBE_TILE_FILL 0x5aa55aa5U
 #define PD10_SGX_PBE_TILE_COLOUR 0xff0000ffU
@@ -108,7 +115,7 @@ struct drm_pd10_sgx_render3d {
 	pd10_sgx_u32 event_status; /* out: last event status (including IRQ snapshot) */
 	pd10_sgx_u32 bif_int_stat; /* out: BIF status */
 	pd10_sgx_u32 bif_fault;    /* out: BIF fault address */
-	pd10_sgx_u32 reserved[2]; /* in: must be 0 */
+	pd10_sgx_u32 reserved[2]; /* 16..21: pair index, output hit mask. Otherwise zero. */
 };
 
 #define DRM_IOCTL_PD10_SGX_GET_PARAM \

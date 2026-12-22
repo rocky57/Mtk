@@ -264,6 +264,80 @@ static int stage6_pbe_tile(int fd, uint32_t handle, uint32_t *pixels, unsigned s
 	return err || matching != side * side || outside_changed;
 }
 
+static int stage6_sample(int fd, uint32_t handle, unsigned scene, unsigned pair)
+{
+	struct drm_pd10_sgx_render3d r = {
+		.out_handle = handle, .scene = scene, .reserved = {pair, 0},
+	};
+	int err = ioctl(fd, DRM_IOCTL_PD10_SGX_RENDER3D, &r) ? errno : 0;
+
+	printf("STAGE6_SAMPLE SCENE=%u PAIR=%u HITS=%x ERRNO=%d BIF=%08x/%08x IRQ=%u\n",
+	       scene, pair, r.reserved[1], err, r.bif_int_stat, r.bif_fault, r.irq_hits);
+	fflush(stdout);
+	if (err != ETIMEDOUT || r.bif_fault || (r.bif_int_stat & 0x3fffU) || r.irq_hits)
+		return -2;
+	switch (r.reserved[1]) {
+	case 1: return 0;
+	case 2: return 1;
+	case 4: return 2;
+	case 8: return 3;
+	default: return -1;
+	}
+}
+
+static void stage6_inputs(int fd, uint32_t handle, uint32_t *pixels)
+{
+	unsigned i, n;
+	int calibrated = 1, v;
+
+	for (i = 0; i < 4; i++) {
+		v = stage6_sample(fd, handle, PD10_SGX_RENDER3D_CAL, i);
+		if (v == -2)
+			return;
+		if (v != (int)i)
+			calibrated = 0;
+	}
+	printf("STAGE6_CAL=%s\n", calibrated ? "PASS" : "FAIL");
+	if (calibrated) {
+		for (n = 0; n < 2; n++) {
+			uint32_t value = 0, known = 0;
+
+			for (i = 0; i < 16; i++) {
+				v = stage6_sample(fd, handle, PD10_SGX_RENDER3D_IN0 + n, i);
+				if (v == -2)
+					return;
+				if (v >= 0) {
+					value |= (uint32_t)v << (2 * i);
+					known |= 3U << (2 * i);
+				}
+			}
+			printf("STAGE6_IN%u_ESTIMATE=%08x KNOWN=%08x\n", n, value, known);
+		}
+		v = stage6_sample(fd, handle, PD10_SGX_RENDER3D_FLAGS, 0);
+		if (v == -2)
+			return;
+		printf("STAGE6_IN1_FLAGS BIT2=%d BIT8=%d\n", v < 0 ? -1 : v & 1, v < 0 ? -1 : v >> 1);
+	}
+	/* Cross-check both polarities using the original single-target probe. */
+	for (i = 1; i <= 4; i++) {
+		v = stage6_sample(fd, handle, PD10_SGX_RENDER3D_FLAGS, i);
+		if (v == -2)
+			return;
+		printf("STAGE6_FLAG BIT=%u WANT_SET=%u SEEN=%d\n", i <= 2 ? 2U : 8U, i & 1U, v == 0);
+	}
+	for (i = PD10_SGX_RENDER3D_TASK; i <= PD10_SGX_RENDER3D_REGION; i++) {
+		v = stage6_sample(fd, handle, i, 0);
+		if (v == -2)
+			return;
+		if (v != 0)
+			calibrated = 0;
+	}
+	if (calibrated)
+		stage6_pbe_tile(fd, handle, pixels, PD10_SGX_RENDER3D_CONTROL);
+	else
+		puts("STAGE6_CONTROL=SKIP REASON=marker-control");
+}
+
 static int stage6_test(int fd, const char *directory)
 {
 	const uint32_t scenes[] = {PD10_SGX_RENDER3D_CLEAR, PD10_SGX_RENDER3D_RED,
@@ -366,6 +440,8 @@ static int stage6_test(int fd, const char *directory)
 		failed = 1;
 		for (i = PD10_SGX_RENDER3D_CLEAR_TRIGGER; tile >= 0 && i <= PD10_SGX_RENDER3D_REPEAT_TILE; i++)
 			tile = stage6_pbe_tile(fd, bo.handle, pixels, i);
+		if (tile > 0)
+			stage6_inputs(fd, bo.handle, pixels);
 	}
 	if (close_gem(fd, bo.handle) != 0)
 		failed = 1;
