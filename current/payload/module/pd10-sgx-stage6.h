@@ -317,6 +317,115 @@ static inline void pd10_sgx_stage6_use(u32 *use, u32 target_va, u32 colour)
 	pd10_sgx_stage6_fragment(use + PD10_SGX_USE_OBJECT / 4, colour);
 }
 
+/*
+ * PD10 Android libsrv_um.so 91ff200d, ARM 0x1d9f4..0x1db58
+ * packs pitch and clip, 0x1c3f8..0x1c428 packs X:Y last tile.
+ * Cross-checked against ec4f94e tools/tex/sgxtex.c sgxpbe_words and
+ * drm/tests/powervr_sgx_blit.c host region streams. The 12-bit extent
+ * and pitch/2-1 reproduce b159 R5=0x3f03f and R0=31 for 64x64.
+ * The first four pages retain the original object and background.
+ */
+struct pd10_frame_layout {
+	u32 cols, rows, headers, bytes, last, pitch, extent, target_bytes;
+};
+
+static inline int pd10_layout(struct pd10_frame_layout *l, u32 w, u32 h)
+{
+	u32 count;
+
+	if (w < 64 || w > 1024 || (w & 31) || h < 64 || h > 600)
+		return 0;
+	l->cols = w / 16;
+	l->rows = (h + 15) / 16;
+	count = l->cols * l->rows;
+	l->headers = PD10_SGX_PB_BYTES + count * 64;
+	l->bytes = (l->headers + count * 12 + 4095) & ~4095U;
+	l->last = ((l->cols - 1) << 16) | (l->rows - 1);
+	l->pitch = (w - 1) >> 1;
+	l->extent = ((h - 1) << 12) | (w - 1);
+	l->target_bytes = w * l->rows * 16 * 4 + 4096;
+	return l->bytes <= PD10_SGX_BIF_TEST_VA - PD10_SGX_PB_VA;
+}
+
+static inline void pd10_frame_state(u32 *pb, u32 *use,
+				    const struct pd10_frame_layout *l,
+				    const struct pd10_sgx_frame *frame)
+{
+	u32 *eot = use + PD10_SGX_USE_EOT / 4;
+	u32 *bg = pb + PD10_SGX_PB_BG / 4;
+	u32 i, n = l->cols * l->rows;
+
+	bg[13] = pd10_sgx_xy(frame->width, 0);
+	bg[15] = pd10_sgx_xy(0, frame->height);
+	for (i = 0; i < n; i++) {
+		u32 addr = PD10_SGX_PB_BYTES + 64 * i;
+		u32 *stream = pb + addr / 4;
+		u32 *header = pb + l->headers / 4 + 3 * i;
+
+		stream[0] = 0x44a8ffffU;
+		stream[1] = 9;
+		stream[2] = 0xc0000000U;
+		header[0] = (((i % l->cols) * 2) << 16) | ((i / l->cols) * 2);
+		header[1] = addr;
+		header[2] = 0;
+		if (i == n - 1)
+			header[0] |= 0x90000000U;
+	}
+	eot[0] = pd10_sgx_use_limm_lo(0, l->pitch);
+	eot[1] = pd10_sgx_use_limm_hi(l->pitch) | 0x00800000U;
+	eot[4] = pd10_sgx_use_limm_lo(5, l->extent);
+	eot[5] = pd10_sgx_use_limm_hi(l->extent) | 0x00800000U;
+	pd10_sgx_stage6_fragment(use + PD10_SGX_USE_BG / 4,
+				 0xff000000U | frame->background);
+}
+
+/*
+ * libsrv_um.so 91ff200d, offset 0x21dbc: SOP2 o0,pa0,o0.
+ * Use r0 instead of pa0 (src1 bank 0); the source is a packed LIMM.
+ * ec4f94e sgx_frame.c:sgxws_blend_words, DOUTU temps in groups of 4.
+ */
+static inline void pd10_material(u32 *pb, u32 *pds, u32 *use,
+				const struct pd10_sgx_frame *f, u32 texture_va)
+{
+	u32 *obj = use + PD10_SGX_USE_OBJECT / 4;
+
+	if (f->flags & PD10_FRAME_BLEND) {
+		u32 rgba = (f->alpha << 24) | f->triangle.rgb;
+
+		pds[PD10_SGX_PDS_OBJECT / 4] |= 1U << 24;
+		obj[0] = pd10_sgx_use_limm_lo(0, rgba);
+		obj[1] = pd10_sgx_use_limm_hi(rgba) | 0x00800000U;
+		obj[2] = 0x10000000U;
+		obj[3] = 0x80848addU;
+	}
+	if (f->flags & PD10_FRAME_TEXTURE) {
+		u32 *p = pds + PD10_SGX_PDS_BG / 4;
+		u32 *bg = pb + PD10_SGX_PB_BG / 4;
+		u32 *shader = use + PD10_SGX_USE_BG / 4;
+
+		/* Stock MTK transfer PDS at 0x22450, decoded per PDS.md MOVS.
+		 * DOUTI DS0[2], DOUTT DS0[4:5], DS1[1]. Linear BGRA8,
+		 * MTK 0x14564..0x145a4 sets iterator 0xf800, TEXDEP;
+		 * 0x1df20..30 sets task word 2, 0x1d4ac..fc assigns slots.
+		 * 0x1dc48..50 and 0x1dd4c..88 pack texture state. */
+		p[0] |= 1U << 20;
+		p[3] = texture_va;
+		p[1] = 0;
+		p[2] = 0x20U;
+		p[4] = 0x0000f800U;
+		p[8] = 0x001e0090U;
+		p[9] = 0x6c000000U | ((f->width - 1) << 12) | (f->height - 1);
+		p[16] = 0x07000305U;
+		p[17] = 0x07040002U;
+		p[18] = 0x07080384U;
+		p[19] = 0xaf000000U;
+		bg[13] = pd10_sgx_xy(0, f->width);
+		bg[15] = pd10_sgx_xy(f->height, 0);
+		shader[0] = 0xa0000000U;
+		shader[1] = 0x50841009U; /* OR o0,pa0,pa0 */
+	}
+}
+
 /* Tile (0,0), preserving the full render BO row pitch. */
 static inline void pd10_sgx_stage6_pbe_tile(u32 *pds, u32 *use, u32 scene)
 {

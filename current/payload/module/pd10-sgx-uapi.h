@@ -160,4 +160,17 @@ struct pd10_sgx_upload {
 #define DRM_IOCTL_PD10_SGX_BO_WRITE DRM_IOWR(DRM_COMMAND_BASE+6, struct pd10_sgx_upload)
 #define DRM_IOCTL_PD10_SGX_RENDER_BATCH DRM_IOWR(DRM_COMMAND_BASE+7, struct pd10_sgx_batch)
 #define DRM_IOCTL_PD10_SGX_GET_STATS DRM_IOWR(DRM_COMMAND_BASE+8, struct pd10_sgx_stats)
+
+/* ABI 1, tightly packed BGRA8888. BO includes guard rows beyond the clip. */
+#define PD10_SGX_CAP_FRAME 2U
+#define DRM_PD10_SGX_FRAME 9
+#define PD10_FRAME_BLEND 1U
+#define PD10_FRAME_TEXTURE 2U
+struct pd10_sgx_frame {
+	pd10_sgx_u32 version, width, height, background;
+	pd10_sgx_u32 flags, alpha, texture_handle, reserved;
+	struct pd10_sgx_triangle triangle;
+	pd10_sgx_u32 irq, event, bif_status, bif_fault;
+};
+#define DRM_IOCTL_PD10_SGX_FRAME DRM_IOWR(DRM_COMMAND_BASE+9, struct pd10_sgx_frame)
 #endif

@@ -445,7 +445,7 @@ static void pd10_sgx_prepare_fill(struct pd10_sgx_probe *s, u32 target_va,
 }
 
 static void pd10_sgx_prepare_3d_registers(void __iomem *sgx, bool clear,
-					 bool single_tile)
+					 bool single_tile, const struct pd10_frame_layout *layout)
 {
 	/* ISP job without a microkernel or a TA submission. */
 	writel(0, sgx + SGX531_EDM_CTRL);
@@ -455,7 +455,7 @@ static void pd10_sgx_prepare_3d_registers(void __iomem *sgx, bool clear,
 	       sgx + SGX531_USE_CODE_BASE0);
 	writel(PD10_SGX_DMS_G1 | 0x06c00000U, sgx + SGX531_DMS_G1);
 	writel(PD10_SGX_PB_VA, sgx + SGX531_BIF_3D_REQ_BASE);
-	writel(clear ? 0 : PD10_SGX_PB_VA + PD10_SGX_PB_HEADERS, sgx + SGX531_ISP_RGN_BASE);
+	writel(clear ? 0 : PD10_SGX_PB_VA + (layout ? layout->headers : PD10_SGX_PB_HEADERS), sgx + SGX531_ISP_RGN_BASE);
 	writel(0x02000000U | (PD10_SGX_PB_BG >> 4), sgx + SGX531_ISP_BGOBJ_ADDR);
 	writel(clear ? 0x200U : 0x300U, sgx + SGX531_ISP_BGOBJ);
 	writel(0x3f800000U, sgx + 0x04b8); /* ISP background depth */
@@ -463,7 +463,7 @@ static void pd10_sgx_prepare_3d_registers(void __iomem *sgx, bool clear,
 	writel(clear ? 3 : 0, sgx + SGX531_ISP_RENDER);
 	writel(0x80U, sgx + PD10_SGX_ISP_CTL);
 	writel(0, sgx + 0x040c);           /* first tile */
-	writel(single_tile ? 0 : 0x00030003U, sgx + 0x0410); /* last tile */
+	writel(layout ? layout->last : (single_tile ? 0 : 0x00030003U), sgx + 0x0410); /* last tile */
 	writel(0x100U, sgx + 0x0414);      /* process empty tiles */
 	writel(0, sgx + 0x042c);           /* 3D AA disabled */
 	writel(0, sgx + 0x0480);           /* ZLS disabled */
@@ -571,20 +571,23 @@ static bool pd10_sgx_drain_reads(void __iomem *sgx)
 }
 
 static int pd10_sgx_wait_3d(struct pd10_sgx_probe *s,
-			   struct drm_pd10_sgx_render3d *render)
+			   struct drm_pd10_sgx_render3d *render, bool large)
 {
 	void __iomem *sgx = s->sgx;
 	int i;
 	struct pd10_bif_sample end;
 	u32 observed = 0;
 
-	for (i = 0; i < 2000; i++) {
+	for (i = 0; i < (large ? 10000 : 2000); i++) {
 		if (render->scene == PD10_SGX_RENDER3D_POLL_ISP)
 			observed |= readl(sgx + SGX531_EVENT_STATUS);
 		if (atomic_read(&s->irq_3d_hits) ||
 		    pd10_sgx_bif_capture(s, "poll", NULL))
 			break;
-		udelay(10);
+		if (large)
+			usleep_range(10, 30);
+		else
+			udelay(10);
 	}
 	render->irq_hits = (u32)atomic_read(&s->irq_3d_hits);
 	render->event_status = observed | READ_ONCE(s->s4f_irq_evt) | readl(sgx + SGX531_EVENT_STATUS);
@@ -609,7 +612,7 @@ static void pd10_stage6_trace(struct pd10_sgx_probe *s, u32 scene, const char *p
 
 static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 			   struct drm_pd10_sgx_submit *args,
-			   struct drm_pd10_sgx_render3d *render)
+			   struct drm_pd10_sgx_render3d *render, const struct pd10_frame_layout *layout)
 {
 	void __iomem *sgx = s->sgx;
 	void __iomem *mm2 = s->mm2;
@@ -762,7 +765,7 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 			     render->scene >= PD10_SGX_RENDER3D_ROUTE_PROBE;
 
 		pd10_sgx_prepare_3d_registers(sgx, clear,
-			render->scene >= PD10_SGX_RENDER3D_PBE_TILE);
+			render->scene >= PD10_SGX_RENDER3D_PBE_TILE, layout);
 		if (irq_ok)
 			pd10_sgx_stage6_invalidate(s, sample);
 	}
@@ -789,7 +792,7 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 			writel(PD10_SGX_EVT_PBE_END, sgx + SGX531_EVT_ENABLE);
 			host_mask = readl(sgx + SGX531_EVT_ENABLE);
 			writel(1, sgx + SGX531_3D_KICK);
-			ret = pd10_sgx_wait_3d(s, render);
+			ret = pd10_sgx_wait_3d(s, render, !!layout);
 			waited.status = render->bif_int_stat;
 			waited.fault = render->bif_fault;
 			if (!sample || ret != -ETIMEDOUT) {
@@ -923,14 +926,15 @@ static int pd10_sgx_ioctl_submit(struct drm_device *drm, void *data,
 		drm_gem_object_put(obj);
 		return -ERESTARTSYS;
 	}
-	ret = pd10_sgx_run_hw(s, target_va, args, NULL);
+	ret = pd10_sgx_run_hw(s, target_va, args, NULL, NULL);
 	mutex_unlock(&s->hw_lock);
 	drm_gem_object_put(obj);
 	return ret;
 }
 
 static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
-                     struct drm_file *file, const struct pd10_sgx_triangle *tri)
+                     struct drm_file *file, const struct pd10_sgx_triangle *tri,
+                     struct pd10_sgx_frame *frame)
 {
  struct pd10_sgx_probe *s = drm->dev_private;
  struct drm_gem_object *obj;
@@ -938,7 +942,18 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 	dma_addr_t pb_dma;
 	u32 *pb, i, colour;
 	bool single_tile = args->scene >= PD10_SGX_RENDER3D_PBE_TILE;
+	struct pd10_frame_layout layout;
+	struct drm_gem_object *src = NULL;
+	u32 texture_va = 0;
+	u32 pb_bytes = PD10_SGX_PB_BYTES, target_bytes = PD10_SGX_RENDER3D_BYTES;
 	int ret = -EINVAL;
+
+	if (frame) {
+		if (!pd10_layout(&layout, frame->width, frame->height))
+			return -EINVAL;
+		pb_bytes = layout.bytes;
+		target_bytes = layout.target_bytes;
+	}
 
 	if (args->scene > PD10_SGX_RENDER3D_CONTROL || args->reserved[1] ||
 	    args->reserved[0] > ((args->scene == PD10_SGX_RENDER3D_IN0 ||
@@ -954,18 +969,29 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 	if (!obj)
 		return -ENOENT;
 	bo = container_of(obj, struct pd10_sgx_bo, base);
-	if (!bo->mapped || bo->size < PD10_SGX_RENDER3D_BYTES)
+	if (!bo->mapped || bo->size < target_bytes)
 		goto out_put;
+	if (frame && (frame->flags & PD10_FRAME_TEXTURE)) {
+		struct pd10_sgx_bo *tex;
+
+		src = drm_gem_object_lookup(file, frame->texture_handle);
+		if (!src || src == obj)
+			goto out_put;
+		tex = container_of(src, struct pd10_sgx_bo, base);
+		if (!tex->mapped || tex->size < frame->width * frame->height * 4U)
+			goto out_put;
+		texture_va = (u32)tex->node.start;
+	}
 	if (mutex_lock_interruptible(&s->hw_lock)) {
 		ret = -ERESTARTSYS;
 		goto out_put;
 	}
 	ret = -ENOMEM;
-	pb = dma_alloc_coherent(s->dev, PD10_SGX_PB_BYTES, &pb_dma, GFP_KERNEL);
+	pb = dma_alloc_coherent(s->dev, pb_bytes, &pb_dma, GFP_KERNEL);
 	if (!pb)
 		goto out_unlock;
 	if (!pd10_sgx_bif_dir_aligned(pb_dma) ||
-	    !pd10_sgx_bif_dir_aligned((u64)pb_dma + PD10_SGX_PB_BYTES - 4096U))
+	    !pd10_sgx_bif_dir_aligned((u64)pb_dma + pb_bytes - 4096U))
 		goto out_free;
 
 	colour = args->scene == PD10_SGX_RENDER3D_RED ? 0xffff0000U : 0xff00ff00U;
@@ -977,9 +1003,9 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 		for (i = 0; i < PD10_SGX_RENDER3D_BYTES / sizeof(*pixels); i++)
 			pixels[i] = PD10_SGX_PBE_TILE_FILL;
 	} else {
-		memset(bo->cpu_addr, 0, PD10_SGX_RENDER3D_BYTES);
+		memset(bo->cpu_addr, frame ? 0xa5 : 0, target_bytes);
 	}
-	memset(pb, 0, PD10_SGX_PB_BYTES);
+	memset(pb, 0, pb_bytes);
 	memset(s->submit_pds_cpu, 0, 4096U);
 	memset(s->submit_use_cpu, 0, 4096U);
 	pd10_sgx_stage6_pb(pb, colour);
@@ -989,6 +1015,10 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
    pb[14+i] = pd10_sgx_xy(tri->xy[i], tri->xy[i+1]);
 	pd10_sgx_stage6_pds(s->submit_pds_cpu);
 	pd10_sgx_stage6_use(s->submit_use_cpu, (u32)bo->node.start, colour);
+	if (frame) {
+		pd10_frame_state(pb, s->submit_use_cpu, &layout, frame);
+		pd10_material(pb, s->submit_pds_cpu, s->submit_use_cpu, frame, texture_va);
+	}
 	if (args->scene == PD10_SGX_RENDER3D_EOT_PROBE)
 		pd10_sgx_stage6_eot_probe(s->submit_use_cpu);
 	else if (args->scene == PD10_SGX_RENDER3D_EVENT_PROBE)
@@ -1019,17 +1049,22 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 			args->scene <= PD10_SGX_RENDER3D_BIT3_CLEAR ? 8U : 2U,
 			args->scene == PD10_SGX_RENDER3D_BIT3_SET ||
 			args->scene == PD10_SGX_RENDER3D_BIT1_SET);
-	for (i = 0; i < PD10_SGX_PB_BYTES; i += 4096U)
+	for (i = 0; i < pb_bytes; i += 4096U)
 		s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_PB_VA + i)] =
 			pd10_sgx_bif_entry(pb_dma + i);
 
-	ret = pd10_sgx_run_hw(s, (u32)bo->node.start, NULL, args);
+	ret = pd10_sgx_run_hw(s, (u32)bo->node.start, NULL, args, frame ? &layout : NULL);
  if (!ret && tri && !args->irq_hits)
   ret = -EIO;
  s->stats.jobs++;
  s->stats.failures += !!ret;
  s->stats.last_irq = args->irq_hits;
-	if (args->scene <= PD10_SGX_RENDER3D_GREEN || args->scene == PD10_SGX_RENDER3D_PBE_TILE) {
+	if (frame) {
+		frame->irq = args->irq_hits;
+		frame->event = args->event_status;
+		frame->bif_status = args->bif_int_stat;
+		frame->bif_fault = args->bif_fault;
+	} else if (args->scene <= PD10_SGX_RENDER3D_GREEN || args->scene == PD10_SGX_RENDER3D_PBE_TILE) {
 		u32 *pds = s->submit_pds_cpu;
 		u32 *use = s->submit_use_cpu;
 		u32 *region = pb + PD10_SGX_PB_HEADERS / 4;
@@ -1087,7 +1122,7 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 			marker, PD10_SGX_EOT_MARKER, marker == PD10_SGX_EOT_MARKER,
 			args->scene);
 	}
-	for (i = 0; i < PD10_SGX_PB_BYTES; i += 4096U)
+	for (i = 0; i < pb_bytes; i += 4096U)
 		s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_PB_VA + i)] = 0;
 	dma_wmb();
 	if (ret)
@@ -1096,10 +1131,12 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 			args->scene, ret, args->irq_hits, args->event_status,
 			args->bif_int_stat, args->bif_fault);
 out_free:
-	dma_free_coherent(s->dev, PD10_SGX_PB_BYTES, pb, pb_dma);
+	dma_free_coherent(s->dev, pb_bytes, pb, pb_dma);
 out_unlock:
 	mutex_unlock(&s->hw_lock);
 out_put:
+	if (src)
+		drm_gem_object_put(src);
 	drm_gem_object_put(obj);
 	return ret;
 }
@@ -1107,7 +1144,30 @@ out_put:
 
 static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data, struct drm_file *file)
 {
- return pd10_draw(drm, data, file, NULL);
+ return pd10_draw(drm, data, file, NULL, NULL);
+}
+
+static int pd10_frame(struct drm_device *drm, void *data, struct drm_file *file)
+{
+	struct pd10_sgx_frame *f = data;
+	const u32 *v = f->triangle.xy;
+	struct drm_pd10_sgx_render3d r = {
+		.out_handle = f->triangle.handle, .scene = PD10_SGX_RENDER3D_RED
+	};
+	unsigned int i;
+
+	if (f->reserved || f->alpha > 255 || (f->flags & ~(PD10_FRAME_BLEND | PD10_FRAME_TEXTURE)) ||
+	    !!(f->flags & PD10_FRAME_TEXTURE) != !!f->texture_handle ||
+	    f->version != PD10_SGX_ABI || f->background > 0xffffffU ||
+	    f->triangle.rgb > 0xffffffU || f->width > 1024 || f->height > 600)
+		return -EINVAL;
+	for (i = 0; i < 6; i += 2)
+		if (v[i] > f->width || v[i+1] > f->height)
+			return -EINVAL;
+	if (((int)v[2]-(int)v[0])*((int)v[5]-(int)v[1]) >=
+	    ((int)v[4]-(int)v[0])*((int)v[3]-(int)v[1]))
+		return -EINVAL;
+	return pd10_draw(drm, &r, file, &f->triangle, f);
 }
 
 static int pd10_batch(struct drm_device *drm, void *data, struct drm_file *file)
@@ -1136,7 +1196,7 @@ static int pd10_batch(struct drm_device *drm, void *data, struct drm_file *file)
   struct drm_pd10_sgx_render3d r = {
    .out_handle = b->jobs[i].handle, .scene = PD10_SGX_RENDER3D_RED
   };
-  ret = pd10_draw(drm, &r, file, &b->jobs[i]);
+  ret = pd10_draw(drm, &r, file, &b->jobs[i], NULL);
   if (ret)
    return ret;
   b->completed++;
@@ -1185,7 +1245,7 @@ static int pd10_caps(struct drm_device *drm, void *data, struct drm_file *file)
   return -EINVAL;
  *c = (struct pd10_sgx_caps){ PD10_SGX_ABI, 0, 64, PD10_SGX_BATCH_MAX };
  if (s->core_id == 0x01160000 && s->core_rev == 0x10100 && s->submit_pt_cpu)
-  c->flags = PD10_SGX_CAP_TRI64;
+  c->flags = PD10_SGX_CAP_TRI64 | PD10_SGX_CAP_FRAME;
  return 0;
 }
 
@@ -1240,6 +1300,7 @@ static const struct drm_ioctl_desc pd10_sgx_ioctls[] = {
  DRM_IOCTL_DEF_DRV(PD10_SGX_BO_WRITE, pd10_upload, DRM_RENDER_ALLOW),
  DRM_IOCTL_DEF_DRV(PD10_SGX_RENDER_BATCH, pd10_batch, DRM_RENDER_ALLOW),
  DRM_IOCTL_DEF_DRV(PD10_SGX_GET_STATS, pd10_stats, DRM_RENDER_ALLOW),
+ DRM_IOCTL_DEF_DRV(PD10_SGX_FRAME, pd10_frame, DRM_RENDER_ALLOW),
 };
 
 DEFINE_DRM_GEM_FOPS(pd10_sgx_drm_fops);

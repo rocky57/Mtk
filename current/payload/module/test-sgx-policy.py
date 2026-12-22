@@ -52,6 +52,41 @@ static void test_stage6_bif(void)
     assert(!strcmp(pd10_sgx_mapping_state(1, 4097, 4097, 8193), "MAPPED"));
 }
 
+static void test_full_frame(void)
+{
+    static u32 pb[65536], use[1024], pds[1024];
+    struct pd10_frame_layout l;
+    struct pd10_sgx_frame f={.width=1024, .height=600, .background=0x123456};
+    assert(sizeof(f)==80 && !pd10_layout(&l,0,600) && !pd10_layout(&l,1023,600));
+    assert(!pd10_layout(&l,1024,601) && !pd10_layout(&l,0xffffffff,0xffffffff));
+    assert(pd10_layout(&l,64,64) && l.extent==0x3f03f && l.pitch==31 && l.last==0x30003);
+    assert(pd10_layout(&l,1024,600) && l.last==0x3f0025 && l.extent==0x2573ff);
+    assert(l.pitch==511 && l.rows*l.cols==2432 && l.bytes<=sizeof pb);
+    assert(l.target_bytes==1024*608*4+4096 && l.headers+2432*12<=l.bytes);
+    pd10_sgx_stage6_pb(pb,0xff000000);
+    pd10_sgx_stage6_pds(pds);
+    pd10_sgx_stage6_use(use,0x400000,0xff000000);
+    pb[l.bytes/4]=0xcafef00d;
+    pd10_frame_state(pb,use,&l,&f);
+    assert(pb[l.bytes/4]==0xcafef00d);
+    for(u32 i=0;i<2432;i++){
+        u32 *r=pb+l.headers/4+i*3;
+        assert(r[0]==((i==2431?0x90000000U:0U)|((i%64)<<17)|((i/64)*2)));
+        assert(r[1]==0x4000+i*64 && r[1]+64<=l.headers);
+        assert(pb[r[1]/4+2]==0xc0000000U);
+    }
+    assert(use[PD10_SGX_USE_EOT/4]==511);
+    assert(use[PD10_SGX_USE_EOT/4+4]==pd10_sgx_use_limm_lo(5,0x2573ff));
+    assert(use[PD10_SGX_USE_EOT/4+5]==(pd10_sgx_use_limm_hi(0x2573ff)|0x00800000U));
+    f.flags=PD10_FRAME_BLEND|PD10_FRAME_TEXTURE;
+    f.alpha=128;
+    pd10_material(pb,pds,use,&f,0x800000);
+    assert(use[PD10_SGX_USE_OBJECT/4+3]==0x80848addU);
+    assert(pds[PD10_SGX_PDS_BG/4+2]==0x20 && pds[PD10_SGX_PDS_BG/4+4]==0xf800);
+    assert(pds[PD10_SGX_PDS_BG/4+3]==0x800000);
+    assert(pds[PD10_SGX_PDS_BG/4+9]==0x6c3ff257);
+}
+
 static void test_stage6_layout(void)
 {
     u32 pb[PD10_SGX_PB_BYTES / 4] = {0};
@@ -245,6 +280,7 @@ static void test_stage6_bit_probe(void)
 
 int main(void) {
     test_stage6_bif();
+    test_full_frame();
     test_stage6_layout();
     test_stage6_pair();
     test_stage6_bit_probe();

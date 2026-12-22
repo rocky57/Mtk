@@ -198,16 +198,16 @@ static void sgx_ui_open(void) {
  if (!sgx_ui_have_frame) (void)sgx_ui_run_render();
 }
 
-static int sgx_mosaic;
+static int sgx_full;
 static void sgx_ui_render(void) {
- if(sgx_mosaic){
-  FILE *in=fopen("/run/pd10/mosaic.rgb565","rb");
+ if(sgx_full){
+  FILE *in=fopen("/run/pd10/sgx-wall.rgb565","rb");
   if(in){
    int ok=fread(pixels,sizeof(uint16_t),W*H,in)==W*H;
    fclose(in);
    if(ok)return;
   }
-  sgx_mosaic=0;
+  sgx_full=0;
  }
  uint16_t white = rgb(235, 246, 251), muted = rgb(157, 181, 198);
  uint16_t mint = rgb(120, 226, 188), warn = rgb(243, 181, 123);
@@ -236,7 +236,7 @@ static void sgx_ui_render(void) {
   text(vx + 64, vy + 116, "Brak klatki GPU - kliknij RENDERUJ", 1, warn);
  }
 
- wifi_button(576,310,416,42,"MOZAIKA 1024x600 / DOTKNIJ ABY WROCIC",0,1);
+ wifi_button(576,310,416,42,"GPU 1024x600 / DOTKNIJ ABY WROCIC",0,1);
  /* Right control column */
  char pat_btn[48];
  snprintf(pat_btn, sizeof pat_btn, "WZOR: %s", sgx_ui_preset_name());
@@ -251,11 +251,11 @@ static void sgx_ui_render(void) {
 }
 
 static void sgx_ui_touch(int x, int y) {
- if(sgx_mosaic){sgx_mosaic=0;return;}
+ if(sgx_full){sgx_full=0;return;}
  if(hit(x,y,576,310,416,42)){
-  FILE *in=fopen("/run/pd10/mosaic.rgb565","rb");
-  if(in){fclose(in);sgx_mosaic=1;}
-  else snprintf(sgx_ui_status,sizeof sgx_ui_status,"Brak mozaiki. Sprawdz sgx-stage8.txt");
+  FILE *in=fopen("/run/pd10/sgx-wall.rgb565","rb");
+  if(in){fclose(in);sgx_full=1;}
+  else snprintf(sgx_ui_status,sizeof sgx_ui_status,"Brak klatki. Sprawdz sgx-stage8.txt");
   return;
  }
  if (hit(x, y, 850, 18, 142, 48)) { sgx_screen = 0; return; }
