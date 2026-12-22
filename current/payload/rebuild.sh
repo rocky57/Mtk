@@ -204,7 +204,7 @@ if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then
  if arm-linux-gnueabihf-readelf -l "$p/pd10-audio-control" | grep -q INTERP; then echo 'Audio control client not static' >&2; exit 1; fi
 fi
 if [[ ${PD10_SGX_PROBE:-0} == 1 ]]; then
- pd10_cached_binary "$p/pd10-sgx-test" "$PD10_CACHE_KEY" "$p/gpu/pd10-sgx-test.c" "$p/module/pd10-sgx-uapi.h" -- arm-linux-gnueabihf-gcc -static -Os -s -std=c99 -Wall -Wextra -Werror "$p/gpu/pd10-sgx-test.c" -o "$p/pd10-sgx-test"
+ pd10_cached_binary "$p/pd10-sgx-test" "$PD10_CACHE_KEY" "$p/gpu/pd10-sgx-test.c" "$p/home/texture565.h" "$p/module/pd10-sgx-uapi.h" -- arm-linux-gnueabihf-gcc -static -Os -s -std=c99 -Wall -Wextra -Werror "$p/gpu/pd10-sgx-test.c" -o "$p/pd10-sgx-test"
  arm-linux-gnueabihf-readelf -h "$p/pd10-sgx-test" | grep -Eq 'Machine:.*ARM'
  if arm-linux-gnueabihf-readelf -l "$p/pd10-sgx-test" | grep -q INTERP; then echo 'SGX test not static' >&2; exit 1; fi
 fi

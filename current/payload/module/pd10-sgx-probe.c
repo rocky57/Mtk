@@ -139,6 +139,7 @@ struct pd10_sgx_probe {
 	void __iomem *sgx, *mm2, *ap, *larb3, *gdc;
 	struct clk_bulk_data clks[PD10_SGX_NCLKS];
 	struct mutex hw_lock;
+	struct pd10_sgx_stats stats;
 	u32 dt_clk_sel;
 	bool dt_mmsys2_en;
 	int irq, s3_irq_ret, drm_minor;
@@ -928,12 +929,11 @@ static int pd10_sgx_ioctl_submit(struct drm_device *drm, void *data,
 	return ret;
 }
 
-static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
-				   struct drm_file *file)
+static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
+                     struct drm_file *file, const struct pd10_sgx_triangle *tri)
 {
-	struct pd10_sgx_probe *s = drm->dev_private;
-	struct drm_pd10_sgx_render3d *args = data;
-	struct drm_gem_object *obj;
+ struct pd10_sgx_probe *s = drm->dev_private;
+ struct drm_gem_object *obj;
 	struct pd10_sgx_bo *bo;
 	dma_addr_t pb_dma;
 	u32 *pb, i, colour;
@@ -969,6 +969,8 @@ static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
 		goto out_free;
 
 	colour = args->scene == PD10_SGX_RENDER3D_RED ? 0xffff0000U : 0xff00ff00U;
+	if (tri)
+		colour = 0xff000000U | tri->rgb;
 	if (single_tile) {
 		u32 *pixels = bo->cpu_addr;
 
@@ -981,6 +983,10 @@ static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
 	memset(s->submit_pds_cpu, 0, 4096U);
 	memset(s->submit_use_cpu, 0, 4096U);
 	pd10_sgx_stage6_pb(pb, colour);
+ /* b157 PB words 14/16/18 use the existing SGX531 XY encoder. */
+ if (tri)
+  for (i = 0; i < 6; i += 2)
+   pb[14+i] = pd10_sgx_xy(tri->xy[i], tri->xy[i+1]);
 	pd10_sgx_stage6_pds(s->submit_pds_cpu);
 	pd10_sgx_stage6_use(s->submit_use_cpu, (u32)bo->node.start, colour);
 	if (args->scene == PD10_SGX_RENDER3D_EOT_PROBE)
@@ -1018,6 +1024,11 @@ static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data,
 			pd10_sgx_bif_entry(pb_dma + i);
 
 	ret = pd10_sgx_run_hw(s, (u32)bo->node.start, NULL, args);
+ if (!ret && tri && !args->irq_hits)
+  ret = -EIO;
+ s->stats.jobs++;
+ s->stats.failures += !!ret;
+ s->stats.last_irq = args->irq_hits;
 	if (args->scene <= PD10_SGX_RENDER3D_GREEN || args->scene == PD10_SGX_RENDER3D_PBE_TILE) {
 		u32 *pds = s->submit_pds_cpu;
 		u32 *use = s->submit_use_cpu;
@@ -1093,6 +1104,105 @@ out_put:
 	return ret;
 }
 
+
+static int pd10_sgx_ioctl_render3d(struct drm_device *drm, void *data, struct drm_file *file)
+{
+ return pd10_draw(drm, data, file, NULL);
+}
+
+static int pd10_batch(struct drm_device *drm, void *data, struct drm_file *file)
+{
+ struct pd10_sgx_batch *b = data;
+ unsigned int i, j;
+ int ret;
+
+ if (b->version != PD10_SGX_ABI || b->reserved || !b->count ||
+     b->count > PD10_SGX_BATCH_MAX)
+  return -EINVAL;
+ b->completed = 0;
+ for (i = 0; i < b->count; i++) {
+  const u32 *v = b->jobs[i].xy;
+  if (b->jobs[i].rgb > 0xffffffU)
+   return -EINVAL;
+  for (j = 0; j < 6; j++)
+   if (v[j] > 64)
+    return -EINVAL;
+  /* Only the winding tested by Stage 6. */
+  if (((int)v[2]-v[0]*1LL)*((int)v[5]-v[1]*1LL) >=
+      ((int)v[4]-v[0]*1LL)*((int)v[3]-v[1]*1LL))
+   return -EINVAL;
+ }
+ for (i = 0; i < b->count; i++) {
+  struct drm_pd10_sgx_render3d r = {
+   .out_handle = b->jobs[i].handle, .scene = PD10_SGX_RENDER3D_RED
+  };
+  ret = pd10_draw(drm, &r, file, &b->jobs[i]);
+  if (ret)
+   return ret;
+  b->completed++;
+ }
+ return 0;
+}
+
+static int pd10_upload(struct drm_device *drm, void *data, struct drm_file *file)
+{
+ struct pd10_sgx_probe *s = drm->dev_private;
+ struct pd10_sgx_upload *a = data;
+ struct drm_gem_object *obj;
+ struct pd10_sgx_bo *bo;
+ void *buf;
+ int ret = -EINVAL;
+
+ if (a->version != PD10_SGX_ABI || !a->size || a->size > PD10_SGX_BO_MAX_SIZE)
+  return -EINVAL;
+ obj = drm_gem_object_lookup(file, a->handle);
+ if (!obj)
+  return -ENOENT;
+ bo = container_of(obj, struct pd10_sgx_bo, base);
+ if (bo->cpu_addr && a->offset < bo->size && a->size <= bo->size - a->offset) {
+  buf = vmemdup_user(u64_to_user_ptr(a->user_ptr), a->size);
+  if (IS_ERR(buf)) {
+   ret = PTR_ERR(buf);
+  } else {
+   mutex_lock(&s->hw_lock);
+   memcpy((u8 *)bo->cpu_addr + a->offset, buf, a->size);
+   dma_wmb();
+   mutex_unlock(&s->hw_lock);
+   kvfree(buf);
+   ret = 0;
+  }
+ }
+ drm_gem_object_put(obj);
+ return ret;
+}
+
+static int pd10_caps(struct drm_device *drm, void *data, struct drm_file *file)
+{
+ struct pd10_sgx_caps *c = data;
+ struct pd10_sgx_probe *s = drm->dev_private;
+
+ if (c->version != PD10_SGX_ABI)
+  return -EINVAL;
+ *c = (struct pd10_sgx_caps){ PD10_SGX_ABI, 0, 64, PD10_SGX_BATCH_MAX };
+ if (s->core_id == 0x01160000 && s->core_rev == 0x10100 && s->submit_pt_cpu)
+  c->flags = PD10_SGX_CAP_TRI64;
+ return 0;
+}
+
+static int pd10_stats(struct drm_device *drm, void *data, struct drm_file *file)
+{
+ struct pd10_sgx_probe *s = drm->dev_private;
+ struct pd10_sgx_stats *st = data;
+
+ if (st->version != PD10_SGX_ABI)
+  return -EINVAL;
+ mutex_lock(&s->hw_lock);
+ *st = s->stats;
+ st->version = PD10_SGX_ABI;
+ mutex_unlock(&s->hw_lock);
+ return 0;
+}
+
 static int pd10_sgx_ioctl_bo_read(struct drm_device *drm, void *data,
 				  struct drm_file *file)
 {
@@ -1126,6 +1236,10 @@ static const struct drm_ioctl_desc pd10_sgx_ioctls[] = {
 	DRM_IOCTL_DEF_DRV(PD10_SGX_SUBMIT, pd10_sgx_ioctl_submit, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_READ, pd10_sgx_ioctl_bo_read, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_RENDER3D, pd10_sgx_ioctl_render3d, DRM_RENDER_ALLOW),
+ DRM_IOCTL_DEF_DRV(PD10_SGX_GET_CAPS, pd10_caps, DRM_RENDER_ALLOW),
+ DRM_IOCTL_DEF_DRV(PD10_SGX_BO_WRITE, pd10_upload, DRM_RENDER_ALLOW),
+ DRM_IOCTL_DEF_DRV(PD10_SGX_RENDER_BATCH, pd10_batch, DRM_RENDER_ALLOW),
+ DRM_IOCTL_DEF_DRV(PD10_SGX_GET_STATS, pd10_stats, DRM_RENDER_ALLOW),
 };
 
 DEFINE_DRM_GEM_FOPS(pd10_sgx_drm_fops);
