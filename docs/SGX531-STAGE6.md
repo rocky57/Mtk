@@ -1,6 +1,6 @@
 # Eksperymentalny test SGX531 Stage 6 w Recovery
 
-Test uruchamia sprzętowe czyszczenie bufora i cztery klatki z trójkątem
+Test uruchamia sprzętowe czyszczenie bufora i 32 klatki z trójkątem
 na SGX531 o ID `01160000` i rewizji `00010100`. Sterownik przygotowuje
 bufor parametrów i listy kafli na CPU. ISP/TSP rasteryzują i cieniują
 trójkąt, a PBE zapisuje BGRA8888 do bufora GEM. Test czeka na przerwanie
@@ -12,7 +12,7 @@ z włączonym SGX. Włóż kartę SD, uruchom Recovery i odłącz USB, jak przy
 pozostałych eksportach diagnostycznych. Po starcie Nano Home worker sam
 uruchomi test i zapisze raport w `PD10-Logs/boot-*/sgx-stage6.txt` na SD.
 `sgx-probe.txt` nadal zawiera wynik testu USSE. W raporcie Stage 6 szukaj
-`STAGE6_RENDER_TEST=PASS`, `STAGE6_EXIT=0` i `BAD_PIXELS=0` dla każdej
+`STAGE6_RENDER_TEST=PASS`, `STAGE6_EXIT=0`, `TRIANGLES_OK=32/32` i `BAD_PIXELS=0` dla każdej
 klatki. Przy błędzie raport zawiera kod zakończenia i komunikaty sterownika.
 
 `Stage 6 cache pre-kick` zawiera surowy stan cache przed i po
@@ -131,3 +131,24 @@ mapowań na podstawie samego adresu błędu.
 
 W sgx-stage6.txt na Sambie oczekujemy STAGE6_SUMMARY CLEAR_OK=1 TRIANGLES_OK=4/4 TILE=PASS
 oraz STAGE6_RENDER_TEST=PASS i STAGE6_REPORT=COMPLETE dla tego samego uruchomienia.
+
+## Test EGL/GLES 2.0 z SD
+
+Po zainstalowaniu stosu ARMv7 z backendem SGX531 zbuduj test z nagłówkami
+EGL/GLES2 tego stosu:
+
+```sh
+arm-linux-gnueabihf-gcc -std=c99 -O2 -Wall -Wextra -Werror   current/payload/gpu/pd10-egl-smoke.c -o pd10-egl-smoke -lEGL -lGLESv2
+```
+
+Skopiuj binarkę i biblioteki runtime do katalogu testowego na SD. W
+środowisku ARMv7, które może wykonywać pliki z tego katalogu, uruchom:
+
+```sh
+EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=false LD_LIBRARY_PATH="$PWD/lib"   ./pd10-egl-smoke > sgx-egl.txt 2>&1
+```
+
+Do odbioru potrzebne są `GL_RENDERER` z SGX531, `EGL_PIXEL_TEST=PASS`,
+32 wpisy `EGL_FRAME` bez błędów oraz odpowiadające im zgłoszenia zakończenia
+zadań w logu sterownika. Sam renderer i porównanie pikseli nie potwierdzają
+wykonania zadań przez SGX. Test korzysta ze stosu dostarczonego przez system.
