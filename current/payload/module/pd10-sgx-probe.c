@@ -1633,7 +1633,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	udelay(50);
 	writel(0U, sgx + SGX531_BIF_CTRL);
 	writel(0U, sgx + SGX531_BIF_DIR_BASE0);
-	writel(PD10_SGX_MNE_SYSCACHE_BYP, sgx + SGX531_BIF_BANK0);
+	writel(PD10_SGX_MNE_SYSCACHE_BYP, sgx + SGX531_MNE_D00);
 	writel((u32)s->mmu_pd_dma, sgx + SGX531_BIF_DIR_BASE0);
 	udelay(20);
 	writel(PD10_SGX_SOFT_RESET_BIF_UP, sgx + SGX531_SOFT_RESET);
@@ -1659,7 +1659,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(PD10_SGX_CLKGATECTL_RUN, sgx + SGX531_CLKGATECTL);
 	writel(PD10_SGX_CLKGATECTL2_RUN, sgx + SGX531_CLKGATECTL2);
 	udelay(20);
-	writel(PD10_SGX_MNE_SYSCACHE_BYP, sgx + SGX531_BIF_BANK0);
+	writel(PD10_SGX_MNE_SYSCACHE_BYP, sgx + SGX531_MNE_D00);
 	writel(args->request_base, sgx + SGX531_BIF_TA_REQ_BASE);
 	writel(pd10_sgx_use_code_base(args->use0_va, 0x01000000U),
 	       sgx + SGX531_USE_CODE_BASE0);
@@ -1673,8 +1673,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	udelay(20);
 
 	dev_info(s->dev,
-		 "TA_SUBMIT start: bo=%08x/%u req=%08x pds=%08x use0=%08x use10=%08x
-",
+		 "TA_SUBMIT start: bo=%08x/%u req=%08x pds=%08x use0=%08x use10=%08x\n",
 		 bo_va, bo_size, args->request_base, args->pds_va,
 		 args->use0_va, args->use10_va);
 
@@ -1709,8 +1708,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	}
 	dma_rmb();
 	dev_info(s->dev,
-		 "TA_SUBMIT done: ret=%d irq=%u event=%08x event2=%08x BIF=%08x/%08x memreq=%08x idle=%08x clkstat=%08x
-",
+		 "TA_SUBMIT done: ret=%d irq=%u event=%08x event2=%08x BIF=%08x/%08x memreq=%08x idle=%08x clkstat=%08x\n",
 		 ret, args->irq_hits, args->event_status, ev2,
 		 args->bif_int_stat, args->bif_fault, memreq, idle, clkstat);
 
