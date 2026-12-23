@@ -582,21 +582,20 @@ static bool pd10_sgx_drain_reads(void __iomem *sgx)
 }
 
 static int pd10_sgx_wait_3d(struct pd10_sgx_probe *s,
-			   struct drm_pd10_sgx_render3d *render, bool large)
+			   struct drm_pd10_sgx_render3d *render)
 {
 	void __iomem *sgx = s->sgx;
-	ktime_t deadline = ktime_add_ms(ktime_get(), large ? 400 : 40);
+	ktime_t deadline = ktime_add_ms(ktime_get(), 100);
 	int i = 0;
 
 	while (ktime_before(ktime_get(), deadline)) {
 		if (atomic_read(&s->irq_3d_hits) ||
 		    !pd10_sgx_bif_fault_clean(readl(sgx + SGX531_BIF_INT_STAT)))
 			break;
-		udelay(large ? 20 : 10);
-		if (large && !(++i & 63))
+		udelay(10);
+		if (!(++i & 127))
 			cond_resched();
 	}
-
 	render->irq_hits = (u32)atomic_read(&s->irq_3d_hits);
 	render->event_status = READ_ONCE(s->s4f_irq_evt) | readl(sgx + SGX531_EVENT_STATUS);
 	render->bif_int_stat = readl(sgx + SGX531_BIF_INT_STAT);
@@ -1201,9 +1200,12 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 	dma_wmb();
 	if (ret)
 		dev_warn_ratelimited(s->dev,
-			"Stage 6 scene=%u ret=%d irq=%u event=%08x BIF=%08x/%08x\n",
+			"Stage 6 scene=%u ret=%d irq=%u event=%08x BIF=%08x/%08x PDS_PC=%08x PBE_EMIT=%08x ISP_R=%08x RGN=%08x T414=%08x\n",
 			args->scene, ret, args->irq_hits, args->event_status,
-			args->bif_int_stat, args->bif_fault);
+			args->bif_int_stat, args->bif_fault,
+			readl(s->sgx + SGX531_PDS_PC_BASE), readl(s->sgx + 0x0908),
+			readl(s->sgx + SGX531_ISP_RENDER), readl(s->sgx + SGX531_ISP_RGN_BASE),
+			readl(s->sgx + 0x0414));
 out_free:
 	dma_free_coherent(s->dev, pb_bytes, pb, pb_dma);
 out_unlock:
