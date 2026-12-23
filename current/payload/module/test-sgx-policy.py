@@ -330,7 +330,34 @@ static void test_stage6_bit_probe(void)
     }
 }
 
+static void test_compact_frame(void)
+{
+    u32 pb[PD10_SGX_PB_BYTES / 4], use[1024] = {0};
+    struct pd10_frame_layout l;
+    assert(pd10_layout(&l, 128, 64));
+    pd10_frame_compact(&l);
+    assert(l.streams == PD10_SGX_PB_STREAMS);
+    for (u32 x = 8; x <= 72; x += 64) {
+        struct pd10_sgx_frame f = {
+            .width = 128, .height = 64,
+            .triangle.xy = {x, 56, x + 48, 8, x, 8}
+        };
+        memset(pb, 0, sizeof pb);
+        pd10_sgx_stage6_pb(pb, 0x714098);
+        pd10_frame_state(pb, use, &l, &f);
+        for (u32 i = 0; i < 32; ++i) {
+            u32 tx = i % 8, ty = i / 8;
+            u32 *s = pb + (l.streams + 64 * i) / 4;
+            bool hit = tx >= x / 16 && tx - x / 16 + ty < 4;
+            assert(s[1] == (hit ? 41U : 0U));
+            assert(s[0] == (hit ? 0x44a8ffffU : 0xc0000000U));
+        }
+        assert(pb[32 + 18] == pd10_sgx_xy(x, 8));
+    }
+}
+
 int main(void) {
+    test_compact_frame();
     test_stage6_bif();
     test_full_frame();
     test_stage6_layout();

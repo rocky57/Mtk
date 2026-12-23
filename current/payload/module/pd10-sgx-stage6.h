@@ -413,8 +413,7 @@ static inline void pd10_frame_state(u32 *pb, u32 *use,
 		u32 *stream = pb + addr / 4;
 		u32 *header = pb + l->headers / 4 + 3 * i;
 
-		stream[1] = l->streams == PD10_SGX_PB_STREAMS ? 9 :
-			pd10_frame_object(pb, frame->triangle.xy,
+		stream[1] = pd10_frame_object(pb, frame->triangle.xy,
 					      (i % l->cols) * 16, (i / l->cols) * 16);
 		stream[0] = stream[1] ? 0x44a8ffffU : 0xc0000000U;
 		stream[2] = 0xc0000000U;
