@@ -802,6 +802,19 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 			host_mask = readl(sgx + SGX531_EVT_ENABLE);
 			writel(1, sgx + SGX531_3D_KICK);
 			ret = pd10_sgx_wait_3d(s, render, !!layout);
+			if (ret) {
+				/* PD10_FRAME_PBE_DIAG_CAPTURED */
+				dev_warn_ratelimited(s->dev,
+					"Stage 6 wait_3d_snap: ret=%d irq=%u evt=%08x/%08x pds_pc=%08x pbe_emit=%08x pbe_sig=%08x/%08x isp_r=%08x rgn=%08x\n",
+					ret, render->irq_hits, render->event_status,
+					readl(sgx + SGX531_EVENT_STATUS2),
+					readl(sgx + SGX531_PDS_PC_BASE),
+					readl(sgx + 0x0908),
+					readl(sgx + 0x090c),
+					readl(sgx + 0x0910),
+					readl(sgx + SGX531_ISP_RENDER),
+					readl(sgx + SGX531_ISP_RGN_BASE));
+			}
 			waited.status = render->bif_int_stat;
 			waited.fault = render->bif_fault;
 			if (!sample || ret != -ETIMEDOUT) {
