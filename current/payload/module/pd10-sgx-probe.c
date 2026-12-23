@@ -582,18 +582,18 @@ static bool pd10_sgx_drain_reads(void __iomem *sgx)
 }
 
 static int pd10_sgx_wait_3d(struct pd10_sgx_probe *s,
-			   struct drm_pd10_sgx_render3d *render)
+			   struct drm_pd10_sgx_render3d *render, bool large)
 {
 	void __iomem *sgx = s->sgx;
-	ktime_t deadline = ktime_add_ms(ktime_get(), 100);
+	ktime_t deadline = ktime_add_ms(ktime_get(), large ? 400 : 40);
 	int i = 0;
 
 	while (ktime_before(ktime_get(), deadline)) {
 		if (atomic_read(&s->irq_3d_hits) ||
 		    !pd10_sgx_bif_fault_clean(readl(sgx + SGX531_BIF_INT_STAT)))
 			break;
-		udelay(10);
-		if (!(++i & 127))
+		udelay(large ? 20 : 10);
+		if (large && !(++i & 63))
 			cond_resched();
 	}
 	render->irq_hits = (u32)atomic_read(&s->irq_3d_hits);
