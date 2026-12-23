@@ -174,7 +174,7 @@ static int ta_pack(uint32_t *mem,uint32_t bytes,uint32_t va,
  const uint32_t width=triangle?64:1024,height=triangle?64:600;
  const uint32_t cols=width/16,rows=(height+15)/16;
  if(!mem||!out||!r||!count||count>PD10_RECT_MAX||(triangle&&count!=1)||bytes<TA_BYTES||
-    (va&4095)||va<0x400000||va>0x10000000-TA_BYTES||
+    (va&4095)||va<0x400000||va>0x0f000000-TA_BYTES||
     !ta_task(p,&w2,&w4,&w5)||(p->pds_base&15)||p->pds_base>va+TA_STATE_PDS||!p->state_words||p->state_words>256)return 0;
  uint32_t sizes[]={p->state_bytes,p->vertex_bytes,p->flush_bytes,p->end_bytes};
  for(unsigned i=0;i<4;i++)if(!sizes[i]||sizes[i]>1008||(sizes[i]&15))return 0;
@@ -242,6 +242,8 @@ struct ta_bindings {
 _Static_assert(TA_DESCRIPTOR + 15*4 <= TA_BINDINGS &&
                TA_BINDINGS + sizeof(struct ta_bindings) <= TA_STREAM,
                "TA metadata overlap");
+_Static_assert((TA_BINDINGS % _Alignof(struct ta_bindings)) == 0,
+               "TA_BINDINGS alignment");
 
 static void ta_stage_bindings(uint32_t *mem,const struct ta_packet *a,
                               const struct ta_program *p)
@@ -259,7 +261,7 @@ static const char *ta_check64(const uint32_t *mem,uint32_t bytes,uint32_t va,
                               uint32_t bo_bytes,struct ta_bindings *out)
 {
  if(!mem||!out||bytes<TA_POOL||bo_bytes<TA_BYTES||(va&4095)||
-    va<0x400000U||va>0x10000000U-TA_BYTES)return "range";
+    va<0x400000U||va>0x0f000000U-TA_BYTES)return "range";
  struct ta_bindings b;
  memcpy(&b,mem+TA_BINDINGS/4,sizeof b);
  if(b.request_base!=(va&0xff00000U)||b.table!=va||
@@ -281,8 +283,10 @@ static const char *ta_check64(const uint32_t *mem,uint32_t bytes,uint32_t va,
     mem[TA_END_PDS/4+4]!=te[3]||m[5]!=0x80000003U||m[6]!=3||
     m[2]!=((3U<<26)|0x700U)||m[4]!=((4U<<26)|0x708U))return "pds-mte";
  const float xyzw[]={8,8,0.5f,1,56,8,0.5f,1,8,56,0.5f,1};
- if(mem[TA_INDICES/4]!=0x10002U||mem[TA_INDICES/4+1]||
-    memcmp(mem+TA_VERTICES/4,xyzw,sizeof xyzw))return "geometry";
+ float vtx[12];
+ memcpy(vtx,mem+TA_VERTICES/4,sizeof vtx);
+ if(mem[TA_INDICES/4]!=0x10002U||mem[TA_INDICES/4+1])return "geometry";
+ for(unsigned i=0;i<12;i++)if(vtx[i]!=xyzw[i])return "geometry";
  *out=b;
  return NULL;
 }

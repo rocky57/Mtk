@@ -11,7 +11,7 @@ int main(void)
 {
  static uint32_t mem[TA_BYTES/4];
  const struct pd10_rect r={8,8,48,48,0xff00ff00};
- const uint32_t bases[]={0x400000,0x40f000,0xfff000,0x10000000-TA_BYTES};
+ const uint32_t bases[]={0x400000,0x40f000,0xfff000,0x0f000000-TA_BYTES};
  for(unsigned i=0;i<sizeof bases/sizeof *bases;i++){
   uint32_t va=bases[i];
   struct ta_program plan={4,0,4,512,4,va+TA_STATE_PDS,48,TA_MTE_WORDS,32,16,48};

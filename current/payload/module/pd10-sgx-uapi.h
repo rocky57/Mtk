@@ -29,6 +29,8 @@ typedef uint64_t pd10_sgx_u64;
 #define DRM_PD10_SGX_BO_READ   0x03
 #define DRM_PD10_SGX_RENDER3D  0x04
 
+#define DRM_PD10_SGX_TA_SUBMIT 0x05
+
 #define PD10_SGX_RENDER3D_SIDE  64U
 #define PD10_SGX_RENDER3D_BYTES (PD10_SGX_RENDER3D_SIDE * PD10_SGX_RENDER3D_SIDE * 4U)
 #define PD10_SGX_RENDER3D_CLEAR 0U
@@ -192,4 +194,22 @@ struct pd10_present { pd10_sgx_u32 ticket, sequence; };
 #define DRM_IOCTL_PD10_SGX_SUBMIT_BATCH DRM_IOWR(DRM_COMMAND_BASE+10,struct pd10_scene)
 #define DRM_IOCTL_PD10_SGX_WAIT_JOB DRM_IOWR(DRM_COMMAND_BASE+11,struct pd10_wait)
 #define DRM_IOCTL_PD10_SGX_PRESENT DRM_IOWR(DRM_COMMAND_BASE+12,struct pd10_present)
+
+/* Experimental TA kick ioctl for SGX531 (BIF_TA_REQ_BASE + USE0/10 + TA_KICK). */
+struct drm_pd10_sgx_ta_submit {
+	pd10_sgx_u32 ta_handle;    /* in: GEM BO containing packed TA input */
+	pd10_sgx_u32 request_base; /* in: BIF_TA_REQ_BASE (1 MiB aligned) */
+	pd10_sgx_u32 pds_va;       /* in: PDS execution heap base VA */
+	pd10_sgx_u32 use0_va;      /* in: pixel USE code base 0 VA */
+	pd10_sgx_u32 use10_va;     /* in: vertex USE code base 10 VA */
+	pd10_sgx_u32 irq_hits;     /* out: TA_FINISHED IRQ count */
+	pd10_sgx_u32 event_status; /* out: EVENT_STATUS snapshot */
+	pd10_sgx_u32 bif_int_stat; /* out: BIF_INT_STAT after kick */
+	pd10_sgx_u32 bif_fault;    /* out: BIF_FAULT after kick */
+	pd10_sgx_u32 reserved[3];  /* in: must be 0 */
+};
+
+#define DRM_IOCTL_PD10_SGX_TA_SUBMIT \
+	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_TA_SUBMIT, struct drm_pd10_sgx_ta_submit)
+
 #endif

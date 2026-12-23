@@ -339,6 +339,8 @@ static void stage6_inputs(int fd, uint32_t handle, uint32_t *pixels)
 		puts("STAGE6_CONTROL=SKIP REASON=marker-control");
 }
 
+static int prepare_ta(int fd, bool triangle);
+
 static int stage6_test(int fd, const char *directory)
 {
 	enum { TRIANGLES = 32, DUMP_TRIANGLES = 4 };
@@ -471,6 +473,16 @@ static int stage6_test(int fd, const char *directory)
 		failed = 1;
 	close(dirfd);
 	printf("STAGE6_RENDER_TEST=%s\n", failed ? "FAIL" : "PASS");
+	{
+		int ta_rc;
+		printf("TA_AUTO_RUN=STARTED\n");
+		fflush(stdout);
+		(void)fsync(STDOUT_FILENO);
+		ta_rc = prepare_ta(fd, 1);
+		printf("TA_AUTO_RUN=DONE RC=%d\n", ta_rc);
+		fflush(stdout);
+		(void)fsync(STDOUT_FILENO);
+	}
 	return failed;
 }
 
@@ -740,7 +752,33 @@ static int prepare_ta(int fd, bool triangle)
  }
  printf("TA_INPUT=PACKED DPM_PAGES=%u FIRST=%u LAST=%u VDM_WORDS=%u VERTICES=%u INDICES=%u GEM_READBACK=%s\n",
         a.pages,a.first,a.first+a.pages-1,a.words,a.vertex_count,a.index_count,fd<0?"SKIP":"PASS");
- if(triangle)printf("TA_FIXTURE=TRIANGLE SIZE=64x64 TA_SUBMIT=BLOCKED REASON=context-not-implemented\n");
+ if(triangle){
+  if(fd<0){
+   printf("TA_FIXTURE=TRIANGLE SIZE=64x64 TA_SUBMIT=SKIP REASON=no-drm-fd\n");
+  }else{
+   struct drm_pd10_sgx_ta_submit ta;
+   int ta_err;
+   memset(&ta,0,sizeof ta);
+   ta.ta_handle=bo.handle;
+   ta.request_base=bo.gpu_va&0x0ff00000U;
+   ta.pds_va=bo.gpu_va+TA_STATE_PDS;
+   ta.use0_va=bo.gpu_va+TA_PIXEL_USE;
+   ta.use10_va=bo.gpu_va+TA_USE;
+   printf("TA_SUBMIT_RUN=STARTED BO=%08x/%u REQ=%08x PDS=%08x USE0=%08x USE10=%08x\n",
+          (unsigned)bo.gpu_va,(unsigned)bo.actual_size,
+          (unsigned)ta.request_base,(unsigned)ta.pds_va,
+          (unsigned)ta.use0_va,(unsigned)ta.use10_va);
+   fflush(stdout);
+   (void)fsync(STDOUT_FILENO);
+   ta_err=ioctl(fd,DRM_IOCTL_PD10_SGX_TA_SUBMIT,&ta)?errno:0;
+   printf("TA_FIXTURE=TRIANGLE SIZE=64x64 TA_SUBMIT=%s ERRNO=%d TA_IRQ=%u EVENT=%08x BIF=%08x/%08x\n",
+          ta_err?"FAIL":"PASS",ta_err,(unsigned)ta.irq_hits,
+          (unsigned)ta.event_status,(unsigned)ta.bif_int_stat,
+          (unsigned)ta.bif_fault);
+   fflush(stdout);
+   (void)fsync(STDOUT_FILENO);
+  }
+ }
  printf("VERTEX_PDS=LINKED USSE=XYZW MTE_STATE=PACKED MTE_WORDS=11 TA_KICK=NOT_SUBMITTED\n");
  rc=0;
 done:
