@@ -981,6 +981,8 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 	if (frame) {
 		if (!pd10_layout(&layout, frame->width, frame->height))
 			return -EINVAL;
+		if (!job && !frame->flags && frame->width <= 128 && frame->height <= 96)
+			pd10_frame_compact(&layout);
 		pb_bytes = layout.bytes;
 		target_bytes = layout.target_bytes;
 	}
@@ -1104,6 +1106,11 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 		s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_PB_VA + i)] =
 			pd10_sgx_bif_entry(pb_dma + i);
 
+	if (frame && !job)
+		dev_info(s->dev,
+			 "Stage 6 BIF FRAME %ux%u STREAM=%x RGN=%x PB_BYTES=%u LAST=%08x PITCH=%u EXTENT=%08x\n",
+			 frame->width, frame->height, layout.streams, layout.headers,
+			 layout.bytes, layout.last, layout.pitch, layout.extent);
 	ret = pd10_sgx_run_hw(s, (u32)bo->node.start, NULL, args, frame ? &layout : NULL);
  if (!ret && tri && !args->irq_hits)
   ret = -EIO;

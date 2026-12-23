@@ -326,7 +326,7 @@ static inline void pd10_sgx_stage6_use(u32 *use, u32 target_va, u32 colour)
  * The first four pages retain the original object and background.
  */
 struct pd10_frame_layout {
-	u32 cols, rows, headers, bytes, last, pitch, extent, target_bytes;
+	u32 cols, rows, streams, headers, bytes, last, pitch, extent, target_bytes;
 };
 
 static inline int pd10_layout(struct pd10_frame_layout *l, u32 w, u32 h)
@@ -338,7 +338,8 @@ static inline int pd10_layout(struct pd10_frame_layout *l, u32 w, u32 h)
 	l->cols = w / 16;
 	l->rows = (h + 15) / 16;
 	count = l->cols * l->rows;
-	l->headers = PD10_SGX_PB_BYTES + count * 64;
+	l->streams = PD10_SGX_PB_BYTES;
+	l->headers = l->streams + count * 64;
 	l->bytes = (l->headers + count * 12 + 4095) & ~4095U;
 	l->last = ((l->cols - 1) << 16) | (l->rows - 1);
 	l->pitch = (w - 1) >> 1;
@@ -384,6 +385,19 @@ static inline u32 pd10_frame_object(u32 *pb, const u32 *v, u32 x, u32 y)
 	return off + 9;
 }
 
+/* Small solid jobs fit the original Stage 6 parameter buffer. */
+static inline void pd10_frame_compact(struct pd10_frame_layout *l)
+{
+	u32 count = l->cols * l->rows;
+
+	if (count <= (PD10_SGX_PB_HEADERS - PD10_SGX_PB_STREAMS) / 64 &&
+	    count <= (PD10_SGX_PB_BG - PD10_SGX_PB_HEADERS) / 12) {
+		l->streams = PD10_SGX_PB_STREAMS;
+		l->headers = PD10_SGX_PB_HEADERS;
+		l->bytes = PD10_SGX_PB_BYTES;
+	}
+}
+
 static inline void pd10_frame_state(u32 *pb, u32 *use,
 				    const struct pd10_frame_layout *l,
 				    const struct pd10_sgx_frame *frame)
@@ -395,11 +409,12 @@ static inline void pd10_frame_state(u32 *pb, u32 *use,
 	bg[13] = pd10_sgx_xy(frame->width, 0);
 	bg[15] = pd10_sgx_xy(0, frame->height);
 	for (i = 0; i < n; i++) {
-		u32 addr = PD10_SGX_PB_BYTES + 64 * i;
+		u32 addr = l->streams + 64 * i;
 		u32 *stream = pb + addr / 4;
 		u32 *header = pb + l->headers / 4 + 3 * i;
 
-		stream[1] = pd10_frame_object(pb, frame->triangle.xy,
+		stream[1] = l->streams == PD10_SGX_PB_STREAMS ? 9 :
+			pd10_frame_object(pb, frame->triangle.xy,
 					      (i % l->cols) * 16, (i / l->cols) * 16);
 		stream[0] = stream[1] ? 0x44a8ffffU : 0xc0000000U;
 		stream[2] = 0xc0000000U;

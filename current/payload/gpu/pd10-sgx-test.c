@@ -578,9 +578,15 @@ static int frame_run(int fd,int dir,unsigned flags)
   if(ioctl(fd,DRM_IOCTL_PD10_SGX_BO_CREATE,&dst[allocated]))goto done;
  if((flags&PD10_FRAME_TEXTURE)&&ioctl(fd,DRM_IOCTL_PD10_SGX_BO_CREATE,&src))goto done;
  printf("GEM_BYTES=%u OUTPUT_BUFFERS=2\n",2*capacity+(src.handle?src.size:0));
- for(unsigned i=0;i<4;i++){
-  unsigned w=i==0?128:1024,h=i==0?96:600;
-  unsigned x0=i%2?w-h+8:8,y0=8,side=h-16;
+ static const unsigned solid_sizes[][2] = {
+  {64,64}, {128,64}, {64,96}, {128,96},
+  {1024,600}, {1024,600}, {1024,600}
+ };
+ unsigned frames=flags?4:sizeof(solid_sizes)/sizeof(solid_sizes[0]);
+ for(unsigned i=0;i<frames;i++){
+  unsigned w=flags?(i==0?128:1024):solid_sizes[i][0];
+  unsigned h=flags?(i==0?96:600):solid_sizes[i][1];
+  unsigned side=(w<h?w:h)-16,y0=8,x0=i%2?w-side-8:8;
   unsigned size=w*((h+15)&~15U)*4+4096;
   unsigned alpha=flags&PD10_FRAME_BLEND?(i==1?0:i==2?255:128):255;
   struct pd10_sgx_frame f={
@@ -605,6 +611,7 @@ static int frame_run(int fd,int dir,unsigned flags)
   if(clock_gettime(CLOCK_MONOTONIC,&b))goto done;
   printf("ERRNO=%d IRQ=%u BIF=%08x/%08x SUBMIT_US=%ld\n",err,f.irq,f.bif_status,f.bif_fault,
          (long)(b.tv_sec-a.tv_sec)*1000000+(b.tv_nsec-a.tv_nsec)/1000);
+  fflush(stdout);
   if(ret||!f.irq||f.bif_fault||(f.bif_status&0x3fff))goto done;
   phase="read";
   if(ioctl(fd,DRM_IOCTL_PD10_SGX_BO_READ,&rd))goto done;
