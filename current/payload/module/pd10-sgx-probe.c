@@ -585,27 +585,26 @@ static int pd10_sgx_wait_3d(struct pd10_sgx_probe *s,
 			   struct drm_pd10_sgx_render3d *render, bool large)
 {
 	void __iomem *sgx = s->sgx;
-	int i = 0;
 	ktime_t deadline = ktime_add_ms(ktime_get(), large ? 400 : 40);
-	struct pd10_bif_sample end;
-	u32 observed = 0;
+	int i = 0;
 
 	while (ktime_before(ktime_get(), deadline)) {
-		if (render->scene == PD10_SGX_RENDER3D_POLL_ISP)
-			observed |= readl(sgx + SGX531_EVENT_STATUS);
 		if (atomic_read(&s->irq_3d_hits) ||
-		    pd10_sgx_bif_capture(s, "poll", NULL))
+		    !pd10_sgx_bif_fault_clean(readl(sgx + SGX531_BIF_INT_STAT)))
 			break;
 		udelay(large ? 20 : 10);
 		if (large && !(++i & 63))
 			cond_resched();
 	}
 
-	pd10_sgx_bif_capture(s, "final", &end);
-	if (render->scene == PD10_SGX_RENDER3D_POLL_ISP &&
-	    !render->observed_events)
-		render->observed_events = observed;
-	return end.irq_seen ? 0 : -ETIMEDOUT;
+	render->irq_hits = (u32)atomic_read(&s->irq_3d_hits);
+	render->event_status = READ_ONCE(s->s4f_irq_evt) | readl(sgx + SGX531_EVENT_STATUS);
+	render->bif_int_stat = readl(sgx + SGX531_BIF_INT_STAT);
+	render->bif_fault = readl(sgx + SGX531_BIF_FAULT);
+
+	if (render->bif_fault || !pd10_sgx_bif_fault_clean(render->bif_int_stat))
+		return -EIO;
+	return render->irq_hits ? 0 : -ETIMEDOUT;
 }
 
 /* SGX531 rev 110 BRN34028: USEC bypass is bit 8 of MNE_CTRL.
