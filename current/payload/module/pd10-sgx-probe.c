@@ -586,7 +586,7 @@ static int pd10_sgx_wait_3d(struct pd10_sgx_probe *s,
 {
 	void __iomem *sgx = s->sgx;
 	int i = 0;
-	ktime_t deadline = ktime_add_ms(ktime_get(), large ? 500 : 50);
+	ktime_t deadline = ktime_add_ms(ktime_get(), large ? 400 : 40);
 	struct pd10_bif_sample end;
 	u32 observed = 0;
 
@@ -597,15 +597,15 @@ static int pd10_sgx_wait_3d(struct pd10_sgx_probe *s,
 		    pd10_sgx_bif_capture(s, "poll", NULL))
 			break;
 		udelay(large ? 20 : 10);
-		if (large && !(++i & 31))
+		if (large && !(++i & 63))
 			cond_resched();
 	}
-	render->irq_hits = (u32)atomic_read(&s->irq_3d_hits);
-	render->event_status = observed | READ_ONCE(s->s4f_irq_evt) | readl(sgx + SGX531_EVENT_STATUS);
-	pd10_sgx_bif_capture(s, "wait", &end);
-	render->bif_int_stat = end.status;
-	render->bif_fault = end.fault;
-	return pd10_sgx_3d_result(render->irq_hits, end.status, end.fault);
+
+	pd10_sgx_bif_capture(s, "final", &end);
+	if (render->scene == PD10_SGX_RENDER3D_POLL_ISP &&
+	    !render->observed_events)
+		render->observed_events = observed;
+	return end.irq_seen ? 0 : -ETIMEDOUT;
 }
 
 /* SGX531 rev 110 BRN34028: USEC bypass is bit 8 of MNE_CTRL.
