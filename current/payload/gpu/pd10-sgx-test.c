@@ -448,8 +448,16 @@ static int stage6_test(int fd, const char *directory)
 			triangles_ok++;
 		}
 	}
-	if (!busy)
-		tile = stage6_pbe_tile(fd, bo.handle, pixels, PD10_SGX_RENDER3D_PBE_TILE);
+	if (!busy) {
+		/* Qualify the PBE write before adding a USSE marker store. */
+		tile = stage6_pbe_tile(fd, bo.handle, pixels, PD10_SGX_RENDER3D_NO_MARKER);
+		printf("STAGE6_TILE_NO_MARKER=%s\n", tile ? "FAIL" : "PASS");
+		if (!tile) {
+			tile = stage6_pbe_tile(fd, bo.handle, pixels,
+					      PD10_SGX_RENDER3D_PBE_TILE);
+			printf("STAGE6_TILE_WITH_MARKER=%s\n", tile ? "FAIL" : "PASS");
+		}
+	}
 	printf("STAGE6_SUMMARY CLEAR_OK=%d TRIANGLES_OK=%u/%u TILE=%s\n",
 	       clear_ok, triangles_ok, TRIANGLES, busy ? "SKIP_BUSY" : tile ? "FAIL" : "PASS");
 	if (tile) {
@@ -580,20 +588,24 @@ static int frame_run(int fd,int dir,unsigned flags)
  if((flags&PD10_FRAME_TEXTURE)&&ioctl(fd,DRM_IOCTL_PD10_SGX_BO_CREATE,&src))goto done;
  printf("GEM_BYTES=%u OUTPUT_BUFFERS=2\n",2*capacity+(src.handle?src.size:0));
  static const unsigned solid_sizes[][2] = {
-  {64,64}, {128,64}, {64,96}, {128,96},
+  {64,64}, {128,64}, {128,64}, {64,96}, {128,96},
   {1024,600}, {1024,600}, {1024,600}
  };
+ unsigned left_bad=0;
  unsigned frames=flags?4:sizeof(solid_sizes)/sizeof(solid_sizes[0]);
  for(unsigned i=0;i<frames;i++){
   unsigned w=flags?(i==0?128:1024):solid_sizes[i][0];
   unsigned h=flags?(i==0?96:600):solid_sizes[i][1];
-  unsigned side=(w<h?w:h)-16,y0=8,x0=i%2?w-side-8:8;
+  unsigned side=(w<h?w:h)-16,y0=8;
+  unsigned x0=(flags?i%2:i==2 || i==6)?w-side-8:8;
+  unsigned colour=!flags && (i==1 || i==2)?0x714098:
+   i%2?0x176577:0x714098;
   unsigned size=w*((h+15)&~15U)*4+4096;
   unsigned alpha=flags&PD10_FRAME_BLEND?(i==1?0:i==2?255:128):255;
   struct pd10_sgx_frame f={
    .version=PD10_SGX_ABI,.width=w,.height=h,.background=0x161e43,
    .flags=flags,.alpha=alpha,.texture_handle=src.handle,
-   .triangle={dst[i%2].handle,i%2?0x176577:0x714098,{x0,y0+side,x0+side,y0,x0,y0}}
+   .triangle={dst[!flags && i==2 ? 1 : i%2].handle,colour,{x0,y0+side,x0+side,y0,x0,y0}}
   };
   struct drm_pd10_sgx_bo_read rd={.handle=f.triangle.handle,.size=size,.user_ptr=(uintptr_t)pixels};
   struct timespec a,b;
@@ -604,7 +616,7 @@ static int frame_run(int fd,int dir,unsigned flags)
    if(ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up))goto done;
   }
   phase="submit";
-  printf("FRAME=%u SIZE=%ux%u FLAGS=%u ALPHA=%u\n",i,w,h,flags,alpha);
+  printf("FRAME=%u SIZE=%ux%u FLAGS=%u ALPHA=%u X0=%u\n",i,w,h,flags,alpha,x0);
   fflush(stdout);
   if(clock_gettime(CLOCK_MONOTONIC,&a))goto done;
   int ret=ioctl(fd,DRM_IOCTL_PD10_SGX_FRAME,&f);
@@ -634,7 +646,13 @@ static int frame_run(int fd,int dir,unsigned flags)
   phase="clip";
   if(guard)goto done;
   phase="compare";
-  if(bad){rc=2;goto done;}
+  if(!flags && i==1) {
+   left_bad=bad;
+   continue;
+  }
+  if(!flags && i==2)
+   printf("FRAME_AB_128x64 LEFT_BAD=%u RIGHT_BAD=%u\n",left_bad,bad);
+  if(bad||(!flags && i==2 && left_bad)){rc=2;goto done;}
  }
  if(!flags){
   phase="publish";
