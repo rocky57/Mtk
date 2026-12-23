@@ -490,6 +490,33 @@ static void pd10_sgx_prepare_3d_registers(void __iomem *sgx, bool clear,
  * held on. SGX530's status mask is diagnostic only: a missing bit is not
  * enough to abort a launch on SGX531.
  */
+/* PD10_TA_SUBMIT_BIF_MAP_CHECK */
+static u32 pd10_sgx_ta_pte_val(struct pd10_sgx_probe *s, u32 va)
+{
+	u32 pd_idx = (va >> 22) & 0x3ffU;
+	u32 pt_idx = (va >> 12) & 0x3ffU;
+
+	if (!s || !s->mmu_pd_cpu || !s->mmu_pt_cpu)
+		return 0xffffffffU;
+	if (!(s->mmu_pd_cpu[pd_idx] & 0x1U))
+		return 0xfffffffeU;
+	return s->mmu_pt_cpu[(pd_idx * 1024U) + pt_idx];
+}
+
+static void pd10_sgx_ta_log_bif_map(struct pd10_sgx_probe *s, u32 va)
+{
+	if (!s)
+		return;
+	dev_info(s->dev,
+		 "TA_BIF_MAP va=%08x pte00400=%08x pte00413=%08x pte00417=%08x pte00419=%08x bif_ctrl=%08x\n",
+		 va,
+		 pd10_sgx_ta_pte_val(s, 0x00400000U),
+		 pd10_sgx_ta_pte_val(s, 0x00413000U),
+		 pd10_sgx_ta_pte_val(s, 0x00417000U),
+		 pd10_sgx_ta_pte_val(s, 0x00419000U),
+		 s->sgx ? readl(s->sgx + SGX531_BIF_CTRL) : 0U);
+}
+
 static void pd10_sgx_stage6_invalidate(struct pd10_sgx_probe *s, bool quiet)
 {
 	void __iomem *sgx = s->sgx;
@@ -529,6 +556,7 @@ static bool pd10_sgx_bif_capture(struct pd10_sgx_probe *s, const char *phase,
 	bool bad;
 
 	spin_lock_irqsave(&s->bif_lock, flags);
+	pd10_sgx_ta_log_bif_map(s, 0U);
 	v.status = readl(s->sgx + SGX531_BIF_INT_STAT);
 	v.fault = readl(s->sgx + SGX531_BIF_FAULT);
 	bad = pd10_sgx_bif_error(v.status, v.fault);
