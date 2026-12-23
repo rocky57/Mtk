@@ -1,5 +1,5 @@
-# Plan 1 kroku: gpu (Etap 6a+6b — rejestry TA/3D/PBE z powervr_sgx + boot-8e827cd2)
-- Hipoteza: Na PD10 (`boot-8e827cd2/sgx-probe.txt`) ścieżka Stage-5b USSE działa czysto (`SUBMIT=PASS(128/128) BIF=00008000/00000000 IRQ=1`), a po sklonowaniu `The1TrueJoe/powervr_sgx` (`/tmp/powervr_sgx`) mamy zweryfikowane offsety 3D/TA dla SGX530/531 (`TA_KICK 0x0200`, `3D_KICK 0x0428`, `ISP_RENDER 0x0404`, `ISP_RGN_BASE 0x0408`, `ISP_BGOBJ 0x04C4`, `0x0A5C`/`0x0A64=0x4ffe`, `PDS_INV0/1 0x0AD0/0x0AD4`).
-- Zakres: `current/payload/module/pd10-sgx-policy.h`, `current/payload/module/pd10-sgx-probe.c`, `current/payload/module/test-sgx-policy.py`.
-- Zmiana: dodać stałe rejestrów `TA`/`3D`/`ISP`/`PBE` z `powervr_sgx` (`sgx530.md`/`sgx545.py`) i flagi `EVT_ENABLE` dla `TA_FINISHED` + `PIXELBE_END_RENDER` oraz dodać funkcję testową/ścieżkę 3D-PBE w `pd10-sgx-probe.c`.
-- Weryfikacja: `python3 current/payload/module/test-sgx-policy.py` i `git diff --check`, a następnie test na PD10 w `sgx-probe.txt`.
+# Plan 1 kroku: gpu (Stage 8 — naprawa timeoutu `-110` na 2. klatce `64x64` w `RENDER3D`)
+- Hipoteza: W `boot-eafd1501/sgx-stage8.txt` pierwsza klatka Stage 8 (`[12.153]`) przechodzi czysto (`RET=0`, `IRQ_SEEN=1`), a druga klatka (`[12.212] FRAME 64x64 STREAM=1000 RGN=2640 PB_BYTES=16384`) kończy się timeoutem `ERRNO=110` (`IRQ_SEEN=0`, `PDS_PC=00000000`, `ISP_R=00000000`, `BIF=00008000/00000000`). Oznacza to, że sam rdzeń nie zgłasza błędu BIF, ale po pierwszej klatce albo nie jest resetowany/czyszczony stan `RENDER3D`, albo brakuje `InvalDC`/odświeżenia `PDS`/`ISP` przy drugim `3D_KICK`.
+- Zakres: `current/payload/module/pd10-sgx-probe.c` (funkcja obsługująca `DRM_PD10_SGX_RENDER3D` dla `STAGE=8`), `current/payload/gpu/pd10-sgx-test.c` (`--stage8`).
+- Zmiana: wymusić pełne czyszczenie/reset `RENDER3D` przed każdą klatką w `pd10_sgx_ioctl_render3d` oraz porównać parametry 1. i 2. klatki w `--stage8`.
+- Weryfikacja: `git diff --check`, a na PD10 w `sgx-stage8.txt`: `STATUS=PASS`, `GPU_FULLSCREEN=PASS`, `IRQ=1` bez `ERRNO=110`.

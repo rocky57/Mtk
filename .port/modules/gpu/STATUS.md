@@ -1,7 +1,7 @@
 # Modul: gpu
-- Etap: Etap 6a+6b (przygotowanie) — rejestry TA/3D/ISP/PBE i obsługa IRQ `TA_FINISHED`/`PIXELBE_END_RENDER` w `pd10-sgx-probe.c`
+- Etap: Stage 6 **PASS**, Stage 7 **PARTIAL** (`DYNAMIC_TRIANGLES=PASS`, 37/37 zadań, `BAD_PIXELS=0`), Stage 8 **FAIL** (`ERRNO=110` timeout na 2. klatce `64x64`), Stage 9 **CPU** (`boot-eafd1501`, `b187-80c21e1`)
 - Slowa kluczowe logow: mali,gpu,drm,fbdev,egl,mesa,sgx,mmsys2,c2060000,larb3,gdc,bif,irq
-- Ostatni dzialajacy punkt: PD10 (`boot-8e827cd2/sgx-probe.txt`): Etap 5b PASS z userspace (`SUBMIT=PASS(128/128) BIF=00008000/00000000 IRQ=1`, `PAGES=5->0`).
-- Ostatnia zmiana: dodano stałe rejestrów TA/3D/ISP/PBE (`0x0200..0x0ad4`) z `powervr_sgx` i rozszerzono `pd10_sgx_probe_isr` o `TA_FINISHED` + `PIXELBE_END_RENDER` (`test-sgx-policy.py` PASS).
-- Oczekiwane na urzadzeniu: brak regresji Stage-5b oraz gotowy ISR pod przerwania `TA_FINISHED` i `PIXELBE_END_RENDER`.
-- Nastepny krok: realizacja Etapu 6b (host-tiled Parameter Buffer + PBE `emitpix1` + `3D_KICK` `0x0428`) i Etapu 6a (`TA_KICK` `0x0200`).
+- Ostatni dzialajacy punkt: PD10 (`boot-eafd1501`): Stage 6 (`clear` + `triangle` + `PBE_TILE_MARKER` `IRQ=1`, `BAD_PIXELS=0`) i Stage 7 (`JOBS=37 FAILURES=0 LAST_IRQ=1`, `DYNAMIC_TRIANGLES=PASS`) przeszły czysto na sprzęcie!
+- Ostatnia zmiana: `80c21e1` (logowanie stanu BIF PTE w ścieżce TA/submit); Stage 8 (`pd10-sgx-test --stage8`) zawiesza 2. klatkę `64x64` (`RET=-110`, `IRQ_SEEN=0`, `PDS_PC=00000000`, `BIF=00008000/00000000`).
+- Oczekiwane na urzadzeniu: Stage 8 `FRAME=0` przechodzi bez timeoutu (`RET=0`, `IRQ=1`) i odblokowuje `GPU_FULLSCREEN=PASS` oraz `STAGE9=GPU`.
+- Nastepny krok: zdiagnozować i naprawić timeout `-110` na 2. klatce w `pd10-sgx-test --stage8` (prawdopodobnie brak resetu/czyszczenia stanu między kolejnymi wywołaniami `RENDER3D` z `FLAGS=0` lub `STREAM=1000`).
