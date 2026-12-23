@@ -232,4 +232,58 @@ static int ta_pack(uint32_t *mem,uint32_t bytes,uint32_t va,
  *out=a;
  return ta_links_ok(mem,a.first,a.pages);
 }
+
+/* Host-only binding record in the gap between the DPM descriptor and VDM.
+ * Never consumed as a firmware command or a register list. */
+#define TA_BINDINGS 0x10040U
+struct ta_bindings {
+ uint32_t request_base, table, descriptor, pool, pds, use0, use10, te[8];
+};
+_Static_assert(TA_DESCRIPTOR + 15*4 <= TA_BINDINGS &&
+               TA_BINDINGS + sizeof(struct ta_bindings) <= TA_STREAM,
+               "TA metadata overlap");
+
+static void ta_stage_bindings(uint32_t *mem,const struct ta_packet *a,
+                              const struct ta_program *p)
+{
+ uint32_t va=a->stream_va-TA_STREAM;
+ struct ta_bindings b={a->base,va,va+TA_DESCRIPTOR,va+TA_POOL,
+                       p->pds_base,va+TA_PIXEL_USE,va+TA_USE,{0}};
+ memcpy(b.te,a->te,sizeof b.te);
+ memcpy(mem+TA_BINDINGS/4,&b,sizeof b);
+}
+
+/* Resolve the fixed 64x64 fixture from a readback. Never dereference
+ * addresses from the packet. Offsets below are relative to the GEM start. */
+static const char *ta_check64(const uint32_t *mem,uint32_t bytes,uint32_t va,
+                              uint32_t bo_bytes,struct ta_bindings *out)
+{
+ if(!mem||!out||bytes<TA_POOL||bo_bytes<TA_BYTES||(va&4095)||
+    va<0x400000U||va>0x10000000U-TA_BYTES)return "range";
+ struct ta_bindings b;
+ memcpy(&b,mem+TA_BINDINGS/4,sizeof b);
+ if(b.request_base!=(va&0xff00000U)||b.table!=va||
+    b.descriptor!=va+TA_DESCRIPTOR||b.pool!=va+TA_POOL||
+    b.pds!=va+TA_STATE_PDS||b.use0!=va+TA_PIXEL_USE||
+    b.use10!=va+TA_USE)return "bindings";
+ uint32_t first=(b.pool-b.request_base)>>12,last=first+TA_PAGES-1;
+ const uint32_t *d=mem+TA_DESCRIPTOR/4,*s=mem+TA_STREAM/4;
+ if(d[1]!=TA_PAGES||d[2]!=((last<<16)|first)||d[6]!=d[2]||
+    d[3]!=((last-1)<<16)||d[7]!=d[3]||d[4]!=va||
+    !ta_links_ok(mem,first,TA_PAGES))return "dpm";
+ const uint32_t te[]={0,0x80402003,0x00402003,0x3003,1,0x400000,va+TA_STREAM,0xa2};
+ if(memcmp(b.te,te,sizeof te))return "te";
+ if(s[0]!=0x40000000U||s[2]!=0x81c00003U||s[3]!=va+TA_INDICES||
+    (s[6]&0xffffU)!=0x100U||s[8]!=0x40000200U||
+    s[10]!=0x60000300U||s[12]!=0xc0000000U)return "vdm";
+ const uint32_t *m=mem+TA_STATE_DATA/4;
+ if(mem[TA_STATE_PDS/4]!=va+TA_STATE_DATA||mem[TA_VERTEX_PDS/4]!=va+TA_VERTICES||
+    mem[TA_END_PDS/4+4]!=te[3]||m[5]!=0x80000003U||m[6]!=3||
+    m[2]!=((3U<<26)|0x700U)||m[4]!=((4U<<26)|0x708U))return "pds-mte";
+ const float xyzw[]={8,8,0.5f,1,56,8,0.5f,1,8,56,0.5f,1};
+ if(mem[TA_INDICES/4]!=0x10002U||mem[TA_INDICES/4+1]||
+    memcmp(mem+TA_VERTICES/4,xyzw,sizeof xyzw))return "geometry";
+ *out=b;
+ return NULL;
+}
 #endif

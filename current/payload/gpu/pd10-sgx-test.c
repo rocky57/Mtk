@@ -713,7 +713,7 @@ static int prepare_ta(int fd, bool triangle)
 {
  struct ta_program plan={4,0,4,512,4,0,48,TA_MTE_WORDS,32,16,48};
  const struct pd10_rect rects[]={{432,8,128,64,0xff00ff00},{8,8,56,48,0xff00ff00}};
- const struct pd10_rect single={8,8,40,40,0xff00ff00};
+ const struct pd10_rect single={8,8,48,48,0xff00ff00};
  struct drm_pd10_sgx_bo_create bo={.size=TA_BYTES};
  struct ta_packet a;
  uint32_t *mem=calloc(1,TA_BYTES),*copy=calloc(1,TA_POOL);
@@ -723,11 +723,20 @@ static int prepare_ta(int fd, bool triangle)
  else if(ioctl(fd,DRM_IOCTL_PD10_SGX_BO_CREATE,&bo)||bo.actual_size<TA_BYTES)goto done;
  plan.pds_base=bo.gpu_va+TA_STATE_PDS;
  if(!ta_pack(mem,TA_BYTES,bo.gpu_va,triangle?&single:rects,triangle?1:2,&plan,triangle,&a))goto done;
+ if(triangle)ta_stage_bindings(mem,&a,&plan);
  if(fd>=0){
   struct pd10_sgx_upload up={PD10_SGX_ABI,bo.handle,0,TA_POOL,(uintptr_t)mem};
   struct drm_pd10_sgx_bo_read rd={.handle=bo.handle,.size=TA_POOL,.user_ptr=(uintptr_t)copy};
   if(ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up)||ioctl(fd,DRM_IOCTL_PD10_SGX_BO_READ,&rd)||
      memcmp(mem,copy,TA_POOL)||!ta_links_ok(copy,a.first,a.pages))goto done;
+ }
+ if(triangle){
+  struct ta_bindings b;
+  const char *bad=ta_check64(fd<0?mem:copy,TA_POOL,bo.gpu_va,
+                             fd<0?TA_BYTES:bo.actual_size,&b);
+  if(bad){printf("TA_BINDINGS=FAIL FIELD=%s\n",bad);goto done;}
+  printf("TA_BINDINGS=PASS SOURCE=%s TILES=4x4 VDM=%08x DPM=%08x PDS=%08x USE0=%08x USE10=%08x\n",
+         fd<0?"HOST":"GEM",b.te[6],b.descriptor,b.pds,b.use0,b.use10);
  }
  printf("TA_INPUT=PACKED DPM_PAGES=%u FIRST=%u LAST=%u VDM_WORDS=%u VERTICES=%u INDICES=%u GEM_READBACK=%s\n",
         a.pages,a.first,a.first+a.pages-1,a.words,a.vertex_count,a.index_count,fd<0?"SKIP":"PASS");
