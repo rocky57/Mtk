@@ -746,7 +746,7 @@ $result"
  ta_info=
  if [ "$geometry" = PASS ] && [ "$safe" = 1 ]; then
   ta_state=0
-  ta_info=$($BB timeout -s KILL 5 /bin/pd10-sgx-test --prepare-ta 2>&1) || ta_state=$?
+  ta_info=$($BB timeout -s KILL 5 /bin/pd10-sgx-test --prepare-ta-triangle 2>&1) || ta_state=$?
  fi
  sgx_record ta TA=HOST_BINNING HARDWARE_TA=NOT_SUBMITTED "PREPARE_EXIT=$ta_state" "$ta_info"
  sgx_record mte "PREPARE_EXIT=$ta_state" "$ta_info"

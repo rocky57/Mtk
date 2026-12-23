@@ -1,3 +1,4 @@
+#include <stdbool.h>
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Static DRM render-node + Stage-5b GPU submit self-test for MT6575 SGX531.
  * Verifies /dev/dri/renderD128 VERSION, GET_PARAM, GEM BO_CREATE (28-bit BIF VA),
@@ -690,10 +691,11 @@ done:
 
 /* Upload relocated command data into a real BIF mapping. The slot sizes
  * describe this fixture only. Execution requires a bound TA context. */
-static int prepare_ta(int fd)
+static int prepare_ta(int fd, bool triangle)
 {
  struct ta_program plan={4,0,4,512,4,0,48,TA_MTE_WORDS,32,16,48};
  const struct pd10_rect rects[]={{432,8,128,64,0xff00ff00},{8,8,56,48,0xff00ff00}};
+ const struct pd10_rect single={8,8,40,40,0xff00ff00};
  struct drm_pd10_sgx_bo_create bo={.size=TA_BYTES};
  struct ta_packet a;
  uint32_t *mem=calloc(1,TA_BYTES),*copy=calloc(1,TA_POOL);
@@ -702,7 +704,7 @@ static int prepare_ta(int fd)
  if(fd<0)bo.gpu_va=0x40f000;
  else if(ioctl(fd,DRM_IOCTL_PD10_SGX_BO_CREATE,&bo)||bo.actual_size<TA_BYTES)goto done;
  plan.pds_base=bo.gpu_va+TA_STATE_PDS;
- if(!ta_pack(mem,TA_BYTES,bo.gpu_va,rects,2,&plan,&a))goto done;
+ if(!ta_pack(mem,TA_BYTES,bo.gpu_va,triangle?&single:rects,triangle?1:2,&plan,triangle,&a))goto done;
  if(fd>=0){
   struct pd10_sgx_upload up={PD10_SGX_ABI,bo.handle,0,TA_POOL,(uintptr_t)mem};
   struct drm_pd10_sgx_bo_read rd={.handle=bo.handle,.size=TA_POOL,.user_ptr=(uintptr_t)copy};
@@ -711,6 +713,7 @@ static int prepare_ta(int fd)
  }
  printf("TA_INPUT=PACKED DPM_PAGES=%u FIRST=%u LAST=%u VDM_WORDS=%u VERTICES=%u INDICES=%u GEM_READBACK=%s\n",
         a.pages,a.first,a.first+a.pages-1,a.words,a.vertex_count,a.index_count,fd<0?"SKIP":"PASS");
+ if(triangle)printf("TA_FIXTURE=TRIANGLE SIZE=64x64 TA_SUBMIT=BLOCKED REASON=context-not-implemented\n");
  printf("VERTEX_PDS=LINKED USSE=XYZW MTE_STATE=PACKED MTE_WORDS=11 TA_KICK=NOT_SUBMITTED\n");
  rc=0;
 done:
@@ -736,10 +739,12 @@ int main(int argc, char **argv)
 	uint32_t matched = 0, i;
 	const uint32_t c0 = 0x07e0f800U, c1 = 0x001fffe0U;
 
-	if(argc==2 && !strcmp(argv[1],"--pack-ta"))return prepare_ta(-1);
+	if(argc==2 && !strcmp(argv[1],"--pack-ta"))return prepare_ta(-1, false);
+ if(argc==2 && !strcmp(argv[1],"--pack-ta-triangle"))return prepare_ta(-1, true);
  if (argc==2 && !strcmp(argv[1],"--reference")) return reference();
  for (ai = 1; ai < argc; ai++) {
 		if (!strcmp(argv[ai],"--prepare-ta")) dynamic=5;
+  else if (!strcmp(argv[ai],"--prepare-ta-triangle")) dynamic=6;
   else if (!strcmp(argv[ai],"--stage8")) dynamic=2;
   else if (!strcmp(argv[ai],"--blend")) dynamic=3;
   else if (!strcmp(argv[ai],"--texture")) dynamic=4;
@@ -786,7 +791,7 @@ int main(int argc, char **argv)
 			close(fd);
 			return 1;
 		}
-		if(dynamic==5)result=prepare_ta(fd);
+		if(dynamic==5||dynamic==6)result=prepare_ta(fd, dynamic==6);
   else if(dynamic>=2){
    int dir=open("/run/pd10",O_RDONLY|O_DIRECTORY|O_CLOEXEC);
    result=dir<0 ? 1 : frame_run(fd,dir,(unsigned)dynamic-2);

@@ -93,7 +93,8 @@ static int ta_task(const struct ta_program *p,uint32_t *w2,uint32_t *w4,uint32_t
  * 7f0c..81b0 supplies the three pixel task words. Pixel USE base 0
  * and vertex USE base 10 must be bound separately by the scheduler.
  * This is a solid draw, with one constant per draw, no UV iterator. */
-static void ta_solid_state(uint32_t *mem,uint32_t va,uint32_t heap,uint32_t rgba)
+static void ta_solid_state(uint32_t *mem,uint32_t va,uint32_t heap,uint32_t rgba,
+                           uint32_t cols,uint32_t rows)
 {
  uint32_t *s=mem+TA_STATE_DATA/4;
  uint32_t *secondary=mem+TA_PIXEL_PDS/4,*primary=secondary+32;
@@ -114,8 +115,8 @@ static void ta_solid_state(uint32_t *mem,uint32_t va,uint32_t heap,uint32_t rgba
  s[2]=(3U<<26)|offset;
  s[3]=0x20030001;
  s[4]=(4U<<26)|(offset+8);
- s[5]=0x80000000U|((1024U+15)/16-1);
- s[6]=(600U+15)/16-1;
+ s[5]=0x80000000U|(cols-1);
+ s[6]=rows-1;
  s[7]=0x06001000;
  s[8]=0x10000;
  s[9]=s[10]=1;
@@ -130,7 +131,8 @@ static uint32_t ta_doutu(uint32_t offset)
 
 /* Position-only program. The MTE state payload is a separate input.
  * PDS data precedes code. All branches here stay within the same GEM. */
-static int ta_bind(uint32_t *mem,uint32_t va,const struct ta_program *p)
+static int ta_bind(uint32_t *mem,uint32_t va,const struct ta_program *p,
+                   uint32_t cols,uint32_t rows)
 {
  if(p->state_bytes!=48||p->state_words!=TA_MTE_WORDS||p->vertex_bytes!=32||
     p->flush_bytes!=16||p->end_bytes!=48||p->attributes!=4||
@@ -146,7 +148,7 @@ static int ta_bind(uint32_t *mem,uint32_t va,const struct ta_program *p)
  const uint32_t vp[]={va+TA_VERTICES,3,16,0,ta_doutu(0),0,0,0,
   0x67800072,0x2f032343,0x030403e5,0xaf000000};
  const uint32_t fp[]={ta_doutu(64),0,0,0,0x07000345,0xaf000000};
- const uint32_t ep[]={0x2000,0,0,0,(37U<<12)|63,0x100,0,0,
+ const uint32_t ep[]={0x2000,0,0,0,((rows-1)<<12)|(cols-1),0x100,0,0,
   ta_doutu(128),0,0,0,0x07030346,0x07070346,0x07080345,0xaf000000};
  const uint32_t sp[]={va+TA_STATE_DATA,0x140000a,0,0,0,0,0,0,
   ta_doutu(192)|0x200000,0,0,0,0x87000000,0x90000006,0x07000203,
@@ -166,38 +168,40 @@ static int ta_bind(uint32_t *mem,uint32_t va,const struct ta_program *p)
  * bind the program heaps and load the DPM context before scheduling. */
 static int ta_pack(uint32_t *mem,uint32_t bytes,uint32_t va,
                    const struct pd10_rect *r,uint32_t count,
-                   const struct ta_program *p,struct ta_packet *out)
+                   const struct ta_program *p,bool triangle,struct ta_packet *out)
 {
  uint32_t w2,w4,w5;
- if(!mem||!out||!r||!count||count>PD10_RECT_MAX||bytes<TA_BYTES||
+ const uint32_t width=triangle?64:1024,height=triangle?64:600;
+ const uint32_t cols=width/16,rows=(height+15)/16;
+ if(!mem||!out||!r||!count||count>PD10_RECT_MAX||(triangle&&count!=1)||bytes<TA_BYTES||
     (va&4095)||va<0x400000||va>0x10000000-TA_BYTES||
     !ta_task(p,&w2,&w4,&w5)||(p->pds_base&15)||p->pds_base>va+TA_STATE_PDS||!p->state_words||p->state_words>256)return 0;
  uint32_t sizes[]={p->state_bytes,p->vertex_bytes,p->flush_bytes,p->end_bytes};
  for(unsigned i=0;i<4;i++)if(!sizes[i]||sizes[i]>1008||(sizes[i]&15))return 0;
  for(unsigned i=0;i<count;i++)
-  if(r[i].rgba!=r[0].rgba||!r[i].w||!r[i].h||r[i].x>=1024||r[i].y>=600||
-     r[i].w>1024-r[i].x||r[i].h>600-r[i].y)return 0;
+  if(r[i].rgba!=r[0].rgba||!r[i].w||!r[i].h||r[i].x>=width||r[i].y>=height||
+     r[i].w>width-r[i].x||r[i].h>height-r[i].y)return 0;
  struct ta_packet a={.base=va&0xff00000U,.pages=TA_PAGES,
   .stream_va=va+TA_STREAM,.vertex_va=va+TA_VERTICES,.index_va=va+TA_INDICES,
-  .vertex_count=count*4,.index_count=count*6,.words=13};
+  .vertex_count=triangle?3:count*4,.index_count=triangle?3:count*6,.words=13};
  a.first=(va+TA_POOL-a.base)>>12;
  memset(mem,0,TA_POOL);
- if(!ta_bind(mem,va,p))return 0;
- ta_solid_state(mem,va,p->pds_base,r[0].rgba);
+ if(!ta_bind(mem,va,p,cols,rows))return 0;
+ ta_solid_state(mem,va,p->pds_base,r[0].rgba,cols,rows);
  if(!ta_freelist(mem,mem+TA_DESCRIPTOR/4,va,a.first,a.pages))return 0;
  uint32_t *v=mem+TA_VERTICES/4,*idx=mem+TA_INDICES/4;
  for(uint32_t i=0;i<count;i++){
   /* Float32 screen position, z=0.5,w=1. Packed RGBA in a parallel array. */
-  for(unsigned k=0;k<4;k++){
+  for(unsigned k=0;k<(triangle?3U:4U);k++){
    float pos[4]={(float)(r[i].x+(k&1?r[i].w:0)),
                  (float)(r[i].y+(k&2?r[i].h:0)),0.5f,1.0f};
    memcpy(v+16*i+4*k,pos,sizeof pos);
-   v[16*count+4*i+k]=r[i].rgba;
+   v[4*a.vertex_count+4*i+k]=r[i].rgba;
   }
   uint32_t n=4*i;
   idx[i*3]=(n+2)|((n+1)<<16);
-  idx[i*3+1]=n|((n+1)<<16);
-  idx[i*3+2]=(n+2)|((n+3)<<16);
+  idx[i*3+1]=triangle?n:n|((n+1)<<16);
+  if(!triangle)idx[i*3+2]=(n+2)|((n+3)<<16);
  }
  /* MTK GLES2 32d7c..32d84 and 336ec subtract the PDS heap base. */
  uint32_t *s=mem+TA_STREAM/4;
@@ -216,11 +220,11 @@ static int ta_pack(uint32_t *mem,uint32_t bytes,uint32_t va,
  s[12]=0xc0000000U;
  /* SGXAddRenderTarget 10fb0..110f4: single sample, 4x4 macrotiles.
   * SGXKickTA f3ec..f4d8 => libsrv_init.so 922c..9264. */
- const uint32_t mx=16,my=12;
+ const uint32_t mx=triangle?1:16,my=triangle?1:12;
  a.te[0]=0;
  a.te[1]=0x80000000U|(mx<<22)|(2*mx<<12)|3*mx;
  a.te[2]=(my<<22)|(2*my<<12)|3*my;
- a.te[3]=(37U<<12)|63;
+ a.te[3]=((rows-1)<<12)|(cols-1);
  a.te[4]=mx*my;
  a.te[5]=0x400000;
  a.te[6]=a.stream_va;
