@@ -44,7 +44,7 @@ static inline const char *pd10_sgx_page_area(u32 va, u32 target)
 
 static inline u32 pd10_sgx_xy(u32 x, u32 y)
 {
-	return (0x4000U + 16U * x) | ((0x4000U + 16U * y) << 16);
+	return ((0x4000U + 16U * x) << 16) | (0x4000U + 16U * y);
 }
 
 static inline void pd10_sgx_stage6_pb(u32 *pb, u32 colour)
@@ -73,8 +73,8 @@ static inline void pd10_sgx_stage6_pb(u32 *pb, u32 colour)
 	pb[11] = 0x46124612U;
 	pb[12] = 0x42U; /* two TSP words per vertex */
 	pb[13] = 0x40000000U;
-	pb[14] = pd10_sgx_xy(8, 56);
-	pb[16] = pd10_sgx_xy(56, 8);
+	pb[14] = pd10_sgx_xy(56, 8);
+	pb[16] = pd10_sgx_xy(8, 56);
 	pb[18] = pd10_sgx_xy(8, 8);
 	pb[15] = pb[17] = pb[19] = 0x3f000000U;
 
@@ -348,43 +348,6 @@ static inline int pd10_layout(struct pd10_frame_layout *l, u32 w, u32 h)
 	return l->bytes <= PD10_SGX_BIF_TEST_VA - PD10_SGX_PB_VA;
 }
 
-/*
- * FRAME owns separate region streams above PD10_SGX_PB_BYTES. Reuse
- * the legacy scratch area below BG for 8 x 10 blocks of 128 bytes.
- * Each stream selects one object by the dword offset of its ISPA.
- * All three vertices have identical depth and attributes. Within a
- * 128x64 block the half planes x>=left, y>=top, x+y<=edge are unchanged
- * by raising left/top to the block origin and limiting the leg to 192.
- * The ISP still rasterizes directly into one full-sized output.
- */
-static inline u32 pd10_frame_object(u32 *pb, const u32 *v, u32 x, u32 y)
-{
-	u32 bx = x & ~127U, by = y & ~63U;
-	u32 left, top, edge, leg, off, j;
-
-	if (v[0] != v[4] || v[3] != v[5] || v[2] <= v[0] ||
-	    v[1] <= v[3] || v[2] - v[0] != v[1] - v[3])
-		return 9; /* General triangle uses the original object. */
-
-	edge = v[0] + v[1];
-	if (x + 16 <= v[0] || y + 16 <= v[3] ||
-	    (x > v[0] ? x : v[0]) + (y > v[3] ? y : v[3]) >= edge)
-		return 0; /* Background only. */
-
-	left = bx > v[0] ? bx : v[0];
-	top = by > v[3] ? by : v[3];
-	leg = edge - left - top;
-	if (leg > 192)
-		leg = 192;
-	off = 32 * (1 + (by / 64) * 8 + bx / 128);
-	for (j = 0; j < 20; j++)
-		pb[off + j] = pb[j];
-	pb[off + 14] = pd10_sgx_xy(left, top + leg);
-	pb[off + 16] = pd10_sgx_xy(left + leg, top);
-	pb[off + 18] = pd10_sgx_xy(left, top);
-	return off + 9;
-}
-
 /* Small solid jobs fit the original Stage 6 parameter buffer. */
 static inline void pd10_frame_compact(struct pd10_frame_layout *l)
 {
@@ -413,9 +376,8 @@ static inline void pd10_frame_state(u32 *pb, u32 *use,
 		u32 *stream = pb + addr / 4;
 		u32 *header = pb + l->headers / 4 + 3 * i;
 
-		stream[1] = pd10_frame_object(pb, frame->triangle.xy,
-					      (i % l->cols) * 16, (i / l->cols) * 16);
-		stream[0] = stream[1] ? 0x44a8ffffU : 0xc0000000U;
+		stream[0] = 0x44a8ffffU;
+		stream[1] = 9;
 		stream[2] = 0xc0000000U;
 		header[0] = (((i % l->cols) * 2) << 16) | ((i / l->cols) * 2);
 		header[1] = addr;
@@ -441,6 +403,8 @@ static inline void pd10_material(u32 *pb, u32 *pds, u32 *use,
 {
 	u32 *obj = use + PD10_SGX_USE_OBJECT / 4;
 
+	(void)pb;
+
 	if (f->flags & PD10_FRAME_BLEND) {
 		u32 rgba = (f->alpha << 24) | f->triangle.rgb;
 
@@ -452,7 +416,6 @@ static inline void pd10_material(u32 *pb, u32 *pds, u32 *use,
 	}
 	if (f->flags & PD10_FRAME_TEXTURE) {
 		u32 *p = pds + PD10_SGX_PDS_BG / 4;
-		u32 *bg = pb + PD10_SGX_PB_BG / 4;
 		u32 *shader = use + PD10_SGX_USE_BG / 4;
 
 		/* Stock MTK transfer PDS at 0x22450, decoded per PDS.md MOVS.
@@ -471,8 +434,6 @@ static inline void pd10_material(u32 *pb, u32 *pds, u32 *use,
 		p[17] = 0x07040002U;
 		p[18] = 0x07080384U;
 		p[19] = 0xaf000000U;
-		bg[13] = pd10_sgx_xy(0, f->width);
-		bg[15] = pd10_sgx_xy(f->height, 0);
 		shader[0] = 0xa0000000U;
 		shader[1] = 0x50841009U; /* OR o0,pa0,pa0 */
 	}
@@ -520,6 +481,7 @@ static inline int pd10_scene_valid(const struct pd10_scene *a)
 
 static inline int pd10_scene_build(u32 *pb,u32 *pds,u32 *use,const struct pd10_scene *a)
 {
+ u32 *headers=pb+(PD10_SGX_PB_BYTES+64*38*64)/4;
  u32 i;
  /* Experimental format fields from sgxtex.h and sgxtex_blit_source.
   * Require on-device readback before enabling scanout. */
@@ -528,8 +490,10 @@ static inline int pd10_scene_build(u32 *pb,u32 *pds,u32 *use,const struct pd10_s
  if(a->flags&PD10_RGB565_IN)
   pds[PD10_SGX_PDS_BG/4+9]=0x65000000U|(1023U<<12)|599U;
  if(a->flags&PD10_LINEAR) pds[PD10_SGX_PDS_BG/4+8]|=0x1400U;
- for(i=0;i<64*38;i++)
+ for(i=0;i<64*38;i++){
   pb[PD10_SGX_PB_BYTES/4+16*i]=0xc0000000U;
+  headers[3*i]|=0x40000000U; /* EURASIA_REGIONHEADER0_EMPTY (libsrv_um.so 0x1ba58) */
+ }
  for(i=0;i<a->count;i++){
   const struct pd10_rect *r=&a->rects[i];
   u32 po=0x300+96*i,uo=0x300+32*i,off=32+64*i;
@@ -550,8 +514,8 @@ static inline int pd10_scene_build(u32 *pb,u32 *pds,u32 *use,const struct pd10_s
    u32 *o=pb+off+32*j;
    memcpy(o,pb,20*sizeof(u32));
    o[2]=(4U<<26)|(po>>4);
-   o[14]=pd10_sgx_xy(j?endx:x,j?y:endy);
-   o[16]=pd10_sgx_xy(j?x:endx,j?endy:y);
+   o[14]=pd10_sgx_xy(j?x:endx,j?endy:y);
+   o[16]=pd10_sgx_xy(j?endx:x,j?y:endy);
    o[18]=pd10_sgx_xy(j?endx:x,j?endy:y);
   }
   for(ty=y/16;ty<=(endy-1)/16;ty++)
@@ -559,6 +523,7 @@ static inline int pd10_scene_build(u32 *pb,u32 *pds,u32 *use,const struct pd10_s
     u32 *s=pb+PD10_SGX_PB_BYTES/4+16*(64*ty+tx);
     for(j=0;j<12 && s[j]!=0xc0000000U;j+=4) {}
     if(j==12) return 0;
+    headers[3*(64*ty+tx)]&=~0x40000000U;
     s[j]=s[j+2]=0x44a8ffffU;
     s[j+1]=off+9;
     s[j+3]=off+41;

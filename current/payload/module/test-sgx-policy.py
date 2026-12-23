@@ -71,45 +71,22 @@ static void test_full_frame(void)
     assert(pb[l.bytes/4]==0xcafef00d);
     for(u32 i=0;i<2432;i++){
         u32 *r=pb+l.headers/4+i*3;
+        u32 *s=pb+r[1]/4;
         assert(r[0]==((i==2431?0x90000000U:0U)|((i%64)<<17)|((i/64)*2)));
         assert(r[1]==0x4000+i*64 && r[1]+64<=l.headers);
-        assert(pb[r[1]/4+2]==0xc0000000U);
+        assert(s[0]==0x44a8ffffU && s[1]==9U && s[2]==0xc0000000U);
     }
-    /* Decode the actual ISP streams for b163 right, left and Aurora. */
-    const u32 short_v[]={331,60,390,1,331,1};
-    assert(pd10_frame_object(pb,short_v,320,64)==0);
-    const u32 starts[]={432,8,424,185};
-    for(unsigned t=0;t<4;t++){
-        u32 x0=starts[t], v[]={x0,592,x0+584,8,x0,8};
-        memcpy(f.triangle.xy,v,sizeof v);
-        pd10_frame_state(pb,use,&l,&f);
-        assert(pb[l.bytes/4]==0xcafef00d);
-        for(u32 y=0;y<600;y++)for(u32 x=0;x<1024;x++){
-            u32 tile=(y/16)*64+x/16;
-            u32 *s=pb+pb[l.headers/4+3*tile+1]/4;
-            int covered=0;
-            if(s[0]!=0xc0000000U){
-                assert(s[0]==0x44a8ffffU && s[2]==0xc0000000U);
-                assert(s[1]>=41 && s[1]+11<PD10_SGX_PB_BG/4);
-                u32 *obj=pb+s[1]-9;
-                assert(!memcmp(obj,pb,14*sizeof(u32)));
-                u32 left=((obj[18]&65535)-0x4000)/16;
-                u32 top=((obj[18]>>16)-0x4000)/16;
-                u32 right=((obj[16]&65535)-0x4000)/16;
-                assert(right>left && right-left<=192);
-                assert(obj[14]==pd10_sgx_xy(left,top+right-left));
-                assert(obj[16]==pd10_sgx_xy(right,top));
-                covered=x>=left && y>=top && x+y+1<=right+top;
-            }
-            assert(covered==(x>=x0 && y>=8 && x+y+1<=x0+592));
-        }
-    }
+    /* Verify SGX531 X-high/Y-low vertex XY packing (rejects old swapped XY). */
+    assert(pd10_sgx_xy(72, 8) == 0x44804080U && pd10_sgx_xy(120, 8) == 0x47804080U);
+    assert(pd10_sgx_xy(432, 592) == 0x5b006500U && pd10_sgx_xy(1016, 8) == 0x7f804080U);
+    assert(pb[PD10_SGX_PB_BG/4+13] == 0x80004000U && pb[PD10_SGX_PB_BG/4+15] == 0x40006580U);
     assert(use[PD10_SGX_USE_EOT/4]==511);
     assert(use[PD10_SGX_USE_EOT/4+4]==pd10_sgx_use_limm_lo(5,0x2573ff));
     assert(use[PD10_SGX_USE_EOT/4+5]==(pd10_sgx_use_limm_hi(0x2573ff)|0x00800000U));
     f.flags=PD10_FRAME_BLEND|PD10_FRAME_TEXTURE;
     f.alpha=128;
     pd10_material(pb,pds,use,&f,0x800000);
+    assert(pb[PD10_SGX_PB_BG/4+13] == 0x80004000U && pb[PD10_SGX_PB_BG/4+15] == 0x40006580U);
     assert(use[PD10_SGX_USE_OBJECT/4+3]==0x80848addU);
     assert(pds[PD10_SGX_PDS_BG/4+2]==0x20 && pds[PD10_SGX_PDS_BG/4+4]==0xf800);
     assert(pds[PD10_SGX_PDS_BG/4+3]==0x800000);
@@ -119,10 +96,13 @@ static void test_full_frame(void)
     assert(pd10_scene_valid(&a));
     assert(pd10_scene_build(pb,pds,use,&a));
     assert(pb[0x4000/4]==0xc0000000U);
+    assert((pb[l.headers/4] & 0x40000000U) == 0x40000000U);
+    assert((pb[l.headers/4+3*27] & 0x40000000U) == 0U);
+    assert((pb[l.headers/4+3*2431] & 0xd0000000U) == 0x90000000U);
     assert(pb[0x4000/4+16*27+1]==41 && pb[0x4000/4+16*27+3]==73);
     assert(pb[0x4000/4+16*2431+1]==105);
     assert(pb[0x4000/4+16*2431+4]==0xc0000000U);
-    assert(pb[32+14]==pd10_sgx_xy(432,56) && pb[64+18]==pd10_sgx_xy(488,56));
+    assert(pb[32+14]==pd10_sgx_xy(488,8) && pb[32+16]==pd10_sgx_xy(432,56) && pb[64+18]==pd10_sgx_xy(488,56));
     assert(pds[PD10_SGX_PDS_BG/4+9]==0x653ff257U);
     assert(use[PD10_SGX_USE_EOT/4+12]==0x00e18380U);
     a.count=4;
@@ -336,7 +316,7 @@ static void test_compact_frame(void)
     struct pd10_frame_layout l;
     assert(pd10_layout(&l, 128, 64));
     pd10_frame_compact(&l);
-    assert(l.streams == PD10_SGX_PB_STREAMS);
+    assert(l.streams == PD10_SGX_PB_STREAMS && l.headers == PD10_SGX_PB_HEADERS);
     for (u32 x = 8; x <= 72; x += 64) {
         struct pd10_sgx_frame f = {
             .width = 128, .height = 64,
@@ -344,15 +324,21 @@ static void test_compact_frame(void)
         };
         memset(pb, 0, sizeof pb);
         pd10_sgx_stage6_pb(pb, 0x714098);
+        pb[14] = pd10_sgx_xy(f.triangle.xy[2], f.triangle.xy[3]);
+        pb[16] = pd10_sgx_xy(f.triangle.xy[0], f.triangle.xy[1]);
+        pb[18] = pd10_sgx_xy(f.triangle.xy[4], f.triangle.xy[5]);
         pd10_frame_state(pb, use, &l, &f);
         for (u32 i = 0; i < 32; ++i) {
-            u32 tx = i % 8, ty = i / 8;
+            u32 *r = pb + l.headers / 4 + 3 * i;
             u32 *s = pb + (l.streams + 64 * i) / 4;
-            bool hit = tx >= x / 16 && tx - x / 16 + ty < 4;
-            assert(s[1] == (hit ? 41U : 0U));
-            assert(s[0] == (hit ? 0x44a8ffffU : 0xc0000000U));
+            assert((r[0] & 0x40000000U) == 0U);
+            assert(s[0] == 0x44a8ffffU && s[1] == 9U && s[2] == 0xc0000000U);
         }
-        assert(pb[32 + 18] == pd10_sgx_xy(x, 8));
+        int x0 = (int)(pb[14] >> 16), y0 = (int)(pb[14] & 0xffffU);
+        int x1 = (int)(pb[16] >> 16), y1 = (int)(pb[16] & 0xffffU);
+        int x2 = (int)(pb[18] >> 16), y2 = (int)(pb[18] & 0xffffU);
+        assert((x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0) > 0);
+        assert(pb[18] == pd10_sgx_xy(x, 8) && (pb[18] >> 16) == 0x4000U + 16U * x);
     }
 }
 

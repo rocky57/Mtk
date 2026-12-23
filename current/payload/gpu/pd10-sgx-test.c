@@ -1,13 +1,18 @@
-#include <stdbool.h>
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Static DRM render-node + Stage-5b GPU submit self-test for MT6575 SGX531.
  * Verifies /dev/dri/renderD128 VERSION, GET_PARAM, GEM BO_CREATE (28-bit BIF VA),
  * DRM_IOCTL_PD10_SGX_SUBMIT (hardware USSE ST -> BIF MMU -> GEM BO), BO_READ pixel
  * readback, and GEM_CLOSE cleanup. Pass --fb on PD10 to render and blit a 128x128
  * SGX531 hardware-generated RGB565 test card onto /dev/fb0. */
+#ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
+#endif
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE
+#endif
 #include <errno.h>
 #include <fcntl.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>

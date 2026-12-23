@@ -493,14 +493,16 @@ static void pd10_sgx_prepare_3d_registers(void __iomem *sgx, bool clear,
 /* PD10_TA_SUBMIT_BIF_MAP_CHECK */
 static u32 pd10_sgx_ta_pte_val(struct pd10_sgx_probe *s, u32 va)
 {
-	u32 pd_idx = (va >> 22) & 0x3ffU;
-	u32 pt_idx = (va >> 12) & 0x3ffU;
+	u32 pd_idx = pd10_sgx_bif_pd_index(va);
+	u32 pt_idx = pd10_sgx_bif_pt_index(va);
+	u32 *table;
 
-	if (!s || !s->mmu_pd_cpu || !s->mmu_pt_cpu)
+	if (!s || !s->mmu_pd_cpu || ((va >> 28) != 0U))
 		return 0xffffffffU;
-	if (!(s->mmu_pd_cpu[pd_idx] & 0x1U))
+	if (!(s->mmu_pd_cpu[pd_idx] & PD10_SGX_BIF_PTE_VALID))
 		return 0xfffffffeU;
-	return s->mmu_pt_cpu[(pd_idx * 1024U) + pt_idx];
+	table = pd_idx ? s->mmu_pt_cpu[pd_idx] : s->submit_pt_cpu;
+	return table ? table[pt_idx] : 0xfffffffdU;
 }
 
 static void pd10_sgx_ta_log_bif_map(struct pd10_sgx_probe *s, u32 va)
@@ -556,7 +558,6 @@ static bool pd10_sgx_bif_capture(struct pd10_sgx_probe *s, const char *phase,
 	bool bad;
 
 	spin_lock_irqsave(&s->bif_lock, flags);
-	pd10_sgx_ta_log_bif_map(s, 0U);
 	v.status = readl(s->sgx + SGX531_BIF_INT_STAT);
 	v.fault = readl(s->sgx + SGX531_BIF_FAULT);
 	bad = pd10_sgx_bif_error(v.status, v.fault);
@@ -1122,10 +1123,12 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 	memset(s->submit_pds_cpu, 0, 4096U);
 	memset(s->submit_use_cpu, 0, 4096U);
 	pd10_sgx_stage6_pb(pb, colour);
- /* b157 PB words 14/16/18 use the existing SGX531 XY encoder. */
- if (tri)
-  for (i = 0; i < 6; i += 2)
-   pb[14+i] = pd10_sgx_xy(tri->xy[i], tri->xy[i+1]);
+ /* b157 PB words 14/16/18 use the existing SGX531 XY encoder (X in [31:16], +area winding). */
+ if (tri) {
+  pb[14] = pd10_sgx_xy(tri->xy[2], tri->xy[3]);
+  pb[16] = pd10_sgx_xy(tri->xy[0], tri->xy[1]);
+  pb[18] = pd10_sgx_xy(tri->xy[4], tri->xy[5]);
+ }
 	pd10_sgx_stage6_pds(s->submit_pds_cpu);
 	pd10_sgx_stage6_use(s->submit_use_cpu, (u32)bo->node.start, colour);
 	if (frame) {
@@ -1742,6 +1745,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(PD10_SGX_CLKGATECTL2_AUTO, sgx + SGX531_CLKGATECTL2);
 	udelay(20);
 
+	pd10_sgx_ta_log_bif_map(s, bo_va);
 	dev_info(s->dev,
 		 "TA_SUBMIT start: bo=%08x/%u req=%08x pds=%08x use0=%08x use10=%08x\n",
 		 bo_va, bo_size, args->request_base, args->pds_va,
