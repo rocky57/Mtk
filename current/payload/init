@@ -696,7 +696,9 @@ unified_worker() {
  # address fault, guard overwrite or ioctl error stops further submissions.
  sgx_job() {
   job_rc=0
-  result=$($BB timeout -s KILL 15 /bin/pd10-sgx-test "$1" 2>&1) || job_rc=$?
+  : > "$LOG/sgx-job-live.txt"
+  $BB timeout -s KILL 15 /bin/pd10-sgx-test "$1" > "$LOG/sgx-job-live.txt" 2>&1 || job_rc=$?
+  result=$($BB cat "$LOG/sgx-job-live.txt")
   outcome=FAIL
   if [ "$job_rc" = 0 ] && printf '%s\n' "$result" | $BB grep -qx FRAME_RESULT=PASS; then
    outcome=PASS

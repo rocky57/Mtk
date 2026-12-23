@@ -23,6 +23,7 @@
 #if IS_ENABLED(CONFIG_DRM)
 #include <linux/workqueue.h>
 #include <linux/ktime.h>
+#include <linux/sched.h>
 #include <linux/capability.h>
 #include "pd10-flip.h"
 #include <drm/drm_drv.h>
@@ -584,20 +585,20 @@ static int pd10_sgx_wait_3d(struct pd10_sgx_probe *s,
 			   struct drm_pd10_sgx_render3d *render, bool large)
 {
 	void __iomem *sgx = s->sgx;
-	int i;
+	int i = 0;
+	ktime_t deadline = ktime_add_ms(ktime_get(), large ? 500 : 50);
 	struct pd10_bif_sample end;
 	u32 observed = 0;
 
-	for (i = 0; i < (large ? 10000 : 2000); i++) {
+	while (ktime_before(ktime_get(), deadline)) {
 		if (render->scene == PD10_SGX_RENDER3D_POLL_ISP)
 			observed |= readl(sgx + SGX531_EVENT_STATUS);
 		if (atomic_read(&s->irq_3d_hits) ||
 		    pd10_sgx_bif_capture(s, "poll", NULL))
 			break;
-		if (large)
-			usleep_range(10, 30);
-		else
-			udelay(10);
+		udelay(large ? 20 : 10);
+		if (large && !(++i & 31))
+			cond_resched();
 	}
 	render->irq_hits = (u32)atomic_read(&s->irq_3d_hits);
 	render->event_status = observed | READ_ONCE(s->s4f_irq_evt) | readl(sgx + SGX531_EVENT_STATUS);
@@ -1758,7 +1759,6 @@ static const struct drm_ioctl_desc pd10_sgx_ioctls[] = {
 	DRM_IOCTL_DEF_DRV(PD10_SGX_SUBMIT, pd10_sgx_ioctl_submit, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_READ, pd10_sgx_ioctl_bo_read, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_RENDER3D, pd10_sgx_ioctl_render3d, DRM_RENDER_ALLOW),
-	DRM_IOCTL_DEF_DRV(PD10_SGX_TA_SUBMIT, pd10_sgx_ioctl_ta_submit, DRM_RENDER_ALLOW),
  DRM_IOCTL_DEF_DRV(PD10_SGX_GET_CAPS, pd10_caps, DRM_RENDER_ALLOW),
  DRM_IOCTL_DEF_DRV(PD10_SGX_BO_WRITE, pd10_upload, DRM_RENDER_ALLOW),
  DRM_IOCTL_DEF_DRV(PD10_SGX_RENDER_BATCH, pd10_batch, DRM_RENDER_ALLOW),
@@ -1767,6 +1767,7 @@ static const struct drm_ioctl_desc pd10_sgx_ioctls[] = {
  DRM_IOCTL_DEF_DRV(PD10_SGX_SUBMIT_BATCH, pd10_enqueue, DRM_RENDER_ALLOW),
  DRM_IOCTL_DEF_DRV(PD10_SGX_WAIT_JOB, pd10_wait_job, DRM_RENDER_ALLOW),
  DRM_IOCTL_DEF_DRV(PD10_SGX_PRESENT, pd10_present_job, DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(PD10_SGX_TA_SUBMIT, pd10_sgx_ioctl_ta_submit, DRM_RENDER_ALLOW),
 };
 
 DEFINE_DRM_GEM_FOPS(pd10_sgx_drm_fops);
