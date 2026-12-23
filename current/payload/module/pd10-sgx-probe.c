@@ -1109,6 +1109,11 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 		s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_PB_VA + i)] =
 			pd10_sgx_bif_entry(pb_dma + i);
 
+	if (frame && ret)
+		dev_warn_ratelimited(s->dev,
+			"Stage 6 FRAME_ERR %ux%u FLAGS=%x RET=%d IRQ=%u EVT=%08x BIF=%08x/%08x\n",
+			frame->width, frame->height, frame->flags, ret,
+			args->irq_hits, args->event_status, args->bif_int_stat, args->bif_fault);
 	if (frame && !job)
 		dev_info(s->dev,
 			 "Stage 6 BIF FRAME %ux%u STREAM=%x RGN=%x PB_BYTES=%u LAST=%08x PITCH=%u EXTENT=%08x\n",
