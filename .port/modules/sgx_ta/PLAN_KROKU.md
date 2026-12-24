@@ -1,8 +1,9 @@
-# Plan kroku — sgx_ta (przełom: POOL_NZ=54! Utrwalenie fixa w sgx-ta.h i posprzątanie macierzy)
-- Hipoteza (POTWIERDZONA): W `boot-9a32ec79` (`b221-bc76948`) wariant `STOCK64` zadziałał w 100%: `POOL_NZ=54`, `SCAN_NZ=130`, `dpm700=031f0022`, `dpm724=00020002/00010001`, `mte_sig=c05eb34f/74cad9cb`, `te_sig=9af27727/e54f5c20`, 16 poprawnych nagłówków `01d000..01d0b4`.
-- Zakres:
-  1. `current/payload/gpu/sgx-ta.h`: utrwalić `ep[4] = ((cols - 1) << 16) | (rows - 1)` (`0x00030003` dla `64x64`), `s[7] = 0x04001000` (`VTXSIZE=4`), `s[9] = s[10] = 0`.
-  2. `current/payload/gpu/pd10-sgx-test.c`: usunąć tymczasową macierz `TA_MATRIX` (`ta_matrix_run`, `ta_mut_*`), zostawiając czysty `TA_SUBMIT` z `sgx-ta.h`.
-  3. `current/payload/gpu/test-ta64.c`: zaktualizować asercję `te[3]` / `ep[4]` jeśli sprawdza `ep[4]`.
-- Weryfikacja (host): `cc -Wall -Wextra -Werror -fsyntax-only`, `test-sgx-policy.py`, `test-renderer.py`, `git diff --check`.
-- Weryfikacja (PD10): `TA_OUT POOL_NONZERO=54/786432` bezpośrednio w głównym `TA_SUBMIT=PASS` (bez macierzy). Następny krok po tym: spięcie `TE_PSGREGION_BASE` z `ISP_RGN_BASE` (Stage 6–8 `TA -> 3D -> PBE`).
+# Plan kroku — sgx_ta (naprawa TA_3D_64x64: ERR=22, BIF, LAST_RGN, PDS/USE dla PBE)
+- Hipoteza: W `boot-72a3b8c0` (`b224-d07dbef`) `TA_SUBMIT` działa w 100% (`POOL_NONZERO=54`, 16 wskaźników `00021000..000211c0`), ale `TA_3D_64x64` zwrócił `ERR=22` (`-EINVAL`) w `pd10_draw` zanim doszedł do `pd10_sgx_run_hw`, a sama ścieżka `ta_handle` w `pd10_sgx_run_hw` ma 3 dalsze błędy:
+  1. `pd10_draw()` (`pd10-sgx-probe.c:1089-1094`): odrzuca `args->reserved[0] != 0` dla `PD10_SGX_RENDER3D_RED` z `-EINVAL`.
+  2. `pd10_sgx_run_hw()` (`pd10-sgx-probe.c:817-819`): błędnie wpisuje `ta_va` (`0x00400000`, PD[1]) do `s->submit_pt_cpu` (PD[0]), co nadpisywałoby `0x00000000..0x003fffff`; `ta_bo` jest już zmapowane w `s->mmu_pd_cpu`.
+  3. Brak bitu 31 (`0x80000000`, `LAST_RGN`) na ostatnim nagłówku kafla `(3,3)` (`ta_bo->cpu_addr + 0x1d0b4`).
+  4. Nadpisanie `PDS_EXEC_BASE` i `USE_CODE_BASE0` na `ta_bo` odcinało PBE (`s->submit_pds_cpu` / `s->submit_use_cpu`); `PD10_SGX_USE_EOT=0x080` nie koliduje z `TA_PIXEL_USE` (`0x000..0x048`), więc wystarczy skopiować `PBE EOT` (`0x080..0x0ff`) do `ta_bo + 0x19080` i `PBE PDS` (`256 B`) do `ta_bo + 0x1b000`, ustawiając `SGX531_PIX_EVT_ADDR = 0x1b000U`.
+- Zakres: `current/payload/module/pd10-sgx-probe.c` (`pd10_draw` + `pd10_sgx_run_hw`).
+- Weryfikacja (host): `test-sgx-policy.py`, `test-renderer.py`, `git diff --check`.
+- Weryfikacja (PD10): `TA_3D_64x64 ERR=0 IRQ=1 BIF=00008000/00000000 NZ>0` w `sgx-stage6.txt` / `sgx-ta.txt`.

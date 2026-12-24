@@ -811,20 +811,40 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 			struct drm_gem_object *ta_obj = drm_gem_object_lookup(file, render->reserved[0]);
 			if (ta_obj) {
 				struct pd10_sgx_bo *ta_bo = container_of(ta_obj, struct pd10_sgx_bo, base);
-				u32 ta_va = (u32)ta_bo->node.start;
-				u32 pages = (u32)(ta_bo->size >> 12);
-				u32 j;
+				if (ta_bo->mapped && ta_bo->cpu_addr && ta_bo->size >= 0x20000U) {
+					u32 ta_va = (u32)ta_bo->node.start;
+					u32 ta_base = ta_va & 0x0ff00000U;
+					u32 ta_off = ta_va - ta_base;
+					u32 *ta_mem = ta_bo->cpu_addr;
+					u32 *bg = ta_mem + 0x1c000U / 4U;
 
-				for (j = 0; j < pages; j++)
-					s->submit_pt_cpu[pd10_sgx_bif_pt_index(ta_va + (j << 12))] =
-						pd10_sgx_bif_entry(ta_bo->dma_addr + (j << 12));
-				writel(ta_va & 0x0ff00000U, sgx + SGX531_BIF_3D_REQ_BASE);
-				writel(ta_va + 0x1d000U, sgx + SGX531_ISP_RGN_BASE);
-				writel(pd10_sgx_use_code_base(ta_va + 0x19000U, 0x01000000U),
-				       sgx + SGX531_USE_CODE_BASE0);
-				writel(ta_va & 0x0ff00000U, sgx + SGX531_PDS_EXEC_BASE);
-				writel(0x200U, sgx + SGX531_ISP_BGOBJ);
-				writel(0x00030003U, sgx + 0x0410U);
+					memcpy(ta_mem + (0x19000U + PD10_SGX_USE_EOT) / 4U,
+					       s->submit_use_cpu + PD10_SGX_USE_EOT / 4U,
+					       4096U - PD10_SGX_USE_EOT);
+					memcpy(ta_mem + 0x1b000U / 4U, s->submit_pds_cpu, 4096U);
+					memset(bg, 0, 17U * sizeof(*bg));
+					bg[0] = (3U << 26) | ((ta_off + 0x1b000U + PD10_SGX_PDS_SECONDARY) >> 4);
+					bg[1] = 0x10030001U;
+					bg[2] = (4U << 26) | ((ta_off + 0x1b000U + PD10_SGX_PDS_BG) >> 4);
+					bg[5] = bg[8] = 0x3f800000U;
+					bg[9] = 2U;
+					bg[11] = pd10_sgx_xy(0, 0);
+					bg[13] = pd10_sgx_xy(64, 0);
+					bg[15] = pd10_sgx_xy(0, 64);
+					bg[12] = bg[14] = bg[16] = 0x3f800000U;
+					ta_mem[0x1d000U / 4U + 15U * 3U] |= 0x80000000U;
+					wmb();
+					writel(ta_base, sgx + SGX531_BIF_3D_REQ_BASE);
+					writel(ta_va + 0x1d000U, sgx + SGX531_ISP_RGN_BASE);
+					writel(0x02000000U | ((ta_off + 0x1c000U) >> 4),
+					       sgx + SGX531_ISP_BGOBJ_ADDR);
+					writel(0x300U, sgx + SGX531_ISP_BGOBJ);
+					writel(pd10_sgx_use_code_base(ta_va + 0x19000U, 0x01000000U),
+					       sgx + SGX531_USE_CODE_BASE0);
+					writel(ta_base, sgx + SGX531_PDS_EXEC_BASE);
+					writel(ta_off + 0x1b000U, sgx + SGX531_PIX_EVT_ADDR);
+					writel(0x00030003U, sgx + 0x0410U);
+				}
 				drm_gem_object_put(ta_obj);
 			}
 		}
@@ -1087,10 +1107,11 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 	}
 
 	if (args->scene > PD10_SGX_RENDER3D_CONTROL || args->reserved[1] ||
-	    args->reserved[0] > ((args->scene == PD10_SGX_RENDER3D_IN0 ||
-				  args->scene == PD10_SGX_RENDER3D_IN1) ? 15U :
-				 args->scene == PD10_SGX_RENDER3D_CAL ? 3U :
-				 args->scene == PD10_SGX_RENDER3D_FLAGS ? 4U : 0U))
+	    (args->scene != PD10_SGX_RENDER3D_RED &&
+	     args->reserved[0] > ((args->scene == PD10_SGX_RENDER3D_IN0 ||
+				   args->scene == PD10_SGX_RENDER3D_IN1) ? 15U :
+				  args->scene == PD10_SGX_RENDER3D_CAL ? 3U :
+				  args->scene == PD10_SGX_RENDER3D_FLAGS ? 4U : 0U)))
 		return -EINVAL;
 	if (s->core_id != 0x01160000U || s->core_rev != 0x00010100U ||
 	    !s->submit_pt_cpu || !s->submit_pds_cpu || !s->submit_use_cpu)
