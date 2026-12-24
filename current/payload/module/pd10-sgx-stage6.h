@@ -492,7 +492,7 @@ static inline int pd10_scene_build(u32 *pb,u32 *pds,u32 *use,const struct pd10_s
  if(a->flags&PD10_LINEAR) pds[PD10_SGX_PDS_BG/4+8]|=0x1400U;
  for(i=0;i<64*38;i++){
   pb[PD10_SGX_PB_BYTES/4+16*i]=0xc0000000U;
-  headers[3*i]|=0x40000000U; /* EURASIA_REGIONHEADER0_EMPTY (libsrv_um.so 0x1ba58) */
+  headers[3*i]|=0x02000000U; /* EURASIA_REGIONHEADER0_EMPTY (confirmed by SGX531 HW TA) */
  }
  for(i=0;i<a->count;i++){
   const struct pd10_rect *r=&a->rects[i];
@@ -523,7 +523,7 @@ static inline int pd10_scene_build(u32 *pb,u32 *pds,u32 *use,const struct pd10_s
     u32 *s=pb+PD10_SGX_PB_BYTES/4+16*(64*ty+tx);
     for(j=0;j<12 && s[j]!=0xc0000000U;j+=4) {}
     if(j==12) return 0;
-    headers[3*(64*ty+tx)]&=~0x40000000U;
+    headers[3*(64*ty+tx)]&=~0x02000000U;
     s[j]=s[j+2]=0x44a8ffffU;
     s[j+1]=off+9;
     s[j+3]=off+41;
