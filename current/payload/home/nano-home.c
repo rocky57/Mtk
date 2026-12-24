@@ -397,7 +397,7 @@ static void icon_line(int x,int y,int x2,int y2,uint16_t c){
 static void icon_circle(int cx,int cy,int r,uint16_t c){
  for(int y=-r;y<=r;y++)for(int x=-r;x<=r;x++)if(x*x+y*y<=r*r&&cx+x>=610&&cx+x<958&&cy+y>=108&&cy+y<290)pixels[(cy+y)*W+cx+x]=c;
 }
-static void weather_icon(int code,int x,int y){
+static void __attribute__((unused)) weather_icon(int code,int x,int y){
  uint16_t sun=rgb(243,197,105),cloud=rgb(177,208,222),wet=rgb(107,195,231);
  if(code==0||code==1){icon_circle(x+12,y+10,5,sun);icon_line(x+12,y+1,x+12,y+3,sun);icon_line(x+12,y+17,x+12,y+20,sun);icon_line(x+3,y+10,x+5,y+10,sun);icon_line(x+19,y+10,x+22,y+10,sun);icon_line(x+6,y+4,x+8,y+6,sun);icon_line(x+17,y+14,x+19,y+16,sun);return;}
  if(code==45||code==48){icon_line(x+2,y+7,x+22,y+7,cloud);icon_line(x+4,y+12,x+20,y+12,cloud);icon_line(x+2,y+17,x+22,y+17,cloud);return;}
@@ -443,7 +443,7 @@ static int open_touch(void){
  }
  return -1;
 }
-static void battery_badge(int night){
+static void __attribute__((unused)) battery_badge(int night){
  int x=742,y=24;char label[32];uint16_t ink=night?rgb(146,139,130):rgb(188,214,220);
  uint16_t fill=battery.pct>=0&&battery.pct<=15?rgb(239,126,110):rgb(118,228,190);
  if(!night&&have_photo)panel(x-12,y-8,254,46,rgb(9,24,36),200);
@@ -462,7 +462,7 @@ static int ui_daylight,sgx_wall_visible;
 /* Preserve the centre strip containing the label. Side panels and the
  * equalizer are ordered ISP draws. At x=624..648 at most two bars
  * share a 16px column, plus the panel behind them. */
-static void sgx_music_button(void)
+static void __attribute__((unused)) sgx_music_button(void)
 {
  if(!sgx_active||hw_menu||hw_overlay_until||hw_alarm()||sgx_count>PD10_RECT_MAX-5){
   wifi_button(614,544,180,48,"MUSIC",0,1);
