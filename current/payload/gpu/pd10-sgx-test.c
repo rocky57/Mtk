@@ -815,25 +815,33 @@ static int prepare_ta(int fd, bool triangle)
             mem[0x1b000/4+0],mem[0x1b000/4+1],mem[0x1b000/4+2],mem[0x1b000/4+3],
             mem[0x1c000/4+0],mem[0x1c000/4+1],mem[0x1c000/4+2],mem[0x1c000/4+3]);
      {
-      uint32_t term=0xc0000000U,orig2=mem[TA_STREAM/4U+2U];
-      struct pd10_sgx_upload up2={PD10_SGX_ABI,bo.handle,TA_STREAM+8U,sizeof term,(uintptr_t)&term};
-      if(!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up2)){
+      uint32_t term=0xc0000000U,orig10=mem[TA_STREAM/4U+10U];
+      struct pd10_sgx_upload up10={PD10_SGX_ABI,bo.handle,TA_STREAM+40U,sizeof term,(uintptr_t)&term};
+      if(!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up10)){
        struct drm_pd10_sgx_ta_submit tp=ta;
        tp.irq_hits=0;tp.event_status=0;tp.bif_int_stat=0;tp.bif_fault=0;
        int te=ioctl(fd,DRM_IOCTL_PD10_SGX_TA_SUBMIT,&tp)?errno:0;
-       printf("TA_PROBE STOP=STATE ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x\n",
+       printf("TA_PROBE STOP=FLUSH ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x\n",
               te,(unsigned)tp.irq_hits,(unsigned)tp.event_status,
               (unsigned)tp.bif_int_stat,(unsigned)tp.bif_fault);
       }
-      struct pd10_sgx_upload rst2={PD10_SGX_ABI,bo.handle,TA_STREAM+8U,sizeof orig2,(uintptr_t)&orig2};
-      struct pd10_sgx_upload up8={PD10_SGX_ABI,bo.handle,TA_STREAM+32U,sizeof term,(uintptr_t)&term};
-      if(!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&rst2)&&!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up8)){
+      uint32_t end3[3]={orig10,mem[TA_STREAM/4U+11U],term},zero128[128]={0};
+      struct pd10_sgx_upload rst10={PD10_SGX_ABI,bo.handle,TA_STREAM+40U,sizeof orig10,(uintptr_t)&orig10};
+      struct pd10_sgx_upload up_end={PD10_SGX_ABI,bo.handle,TA_STREAM+8U,sizeof end3,(uintptr_t)end3};
+      struct pd10_sgx_upload clr_psg={PD10_SGX_ABI,bo.handle,0x1d000U,sizeof zero128,(uintptr_t)zero128};
+      if(!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&rst10)&&
+         !ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up_end)&&
+         !ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&clr_psg)){
        struct drm_pd10_sgx_ta_submit tp=ta;
        tp.irq_hits=0;tp.event_status=0;tp.bif_int_stat=0;tp.bif_fault=0;
        int te=ioctl(fd,DRM_IOCTL_PD10_SGX_TA_SUBMIT,&tp)?errno:0;
-       printf("TA_PROBE STOP=DRAW ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x\n",
+       unsigned enz=0;
+       if(!te&&!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_READ,&rd))
+        for(unsigned off=0x1d000U;off<0x1d200U;off+=4U)if(mem[off/4U])enz++;
+       printf("TA_PROBE END_ONLY ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x PSG_NZ=%u PSG0=%08x PSG15=%08x\n",
               te,(unsigned)tp.irq_hits,(unsigned)tp.event_status,
-              (unsigned)tp.bif_int_stat,(unsigned)tp.bif_fault);
+              (unsigned)tp.bif_int_stat,(unsigned)tp.bif_fault,enz,
+              mem[0x1d000/4+0],mem[0x1d000/4+15]);
       }
      }
     }

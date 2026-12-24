@@ -1,7 +1,7 @@
 # Modul: sgx_ta
-- Etap: wdrożono dwa przebiegi diagnostyczne `TA_PROBE STOP=STATE` (`s[2]=0xc0000000`) i `TA_PROBE STOP=DRAW` (`s[8]=0xc0000000`) — gotowy do buildu ARM i testu na PD10.
+- Etap: wdrożono dwa przebiegi `TA_PROBE STOP=FLUSH` (`s[10]=0xc0000000`) i `TA_PROBE END_ONLY` (`STATE` + `END` bez `DRAW`) — gotowy do buildu ARM i testu na PD10.
 - Slowa kluczowe logow: sgx,ta,vdm,dpm,pds,bif,mte,usse,c2060000
-- Ostatni dzialajacy punkt: `boot-9b5ddd68` (`b206-aa39a4e`): `TA_SUBMIT=PASS`, `TA_REGS post: bbox=000001ff/000001ff te_st=00000000 pds_pc=0000580c`, `TA_OUT NZ=01d000..01d168`, `DESC` nietknięty, `POOL_NONZERO=0`.
-- Ostatnia zmiana: w `pd10-sgx-test.c` dodano `TA_PROBE STOP=STATE` i `TA_PROBE STOP=DRAW` (bez zmian w kernelu).
-- Oczekiwane na urzadzeniu: sprawdzenie `pds_pc=` dla obu dodatkowych `TA_REGS post:` w `kernel-boot.log` (`0x4c00` = `TA_STATE_PDS`, `0x5000` = `TA_VERTEX_PDS`).
-- Nastepny krok: zbudować obraz ARM, uruchomić na PD10 i wskazać dokładny blok VDM/PDS do naprawy w `sgx-ta.h`.
+- Ostatni dzialajacy punkt: `boot-b02cdf82` (`b207-e8c9e82`): `STOP=STATE` dał `pds_pc=00004c0c clkstat=00100008`, `STOP=DRAW` dał `pds_pc=00000000 clkstat=001800d8`.
+- Ostatnia zmiana: w `pd10-sgx-test.c` zamieniono `TA_PROBE` na `STOP=FLUSH` i `END_ONLY` (z wyczyszczeniem `0x1d000..0x1d1ff` i odczytem `PSG_NZ`).
+- Oczekiwane na urzadzeniu: sprawdzenie, czy `STOP=FLUSH` osiąga `pds_pc=00005404` (`TA_FLUSH_PDS`) oraz czy `END_ONLY` daje identyczne `PSG_NZ=7`.
+- Nastepny krok: zbudować obraz ARM, uruchomić na PD10 i sprawdzić `TA_PROBE` w `sgx-ta.txt` oraz `TA_REGS post:` w `kernel-boot.log`.
