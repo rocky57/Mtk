@@ -1,11 +1,10 @@
-# Plan kroku — sgx_ta (po boot-63e84d9f / b209-dddbab2 + audyt libGLESv2_mtk.so i sgx531defs.h)
-- Hipoteza: audyt `libGLESv2_mtk.so` potwierdził 100% zgodność `sgx-ta.h` (`ta_task`, `ta_solid_state`, `TA_STATE_PDS`, `INDEX_LIST`). W `boot-63e84d9f` wszystkie trzy warianty (`screen`, `NDC`, `NDC_012 + s[0]=0x90c1`) dały `bbox=000001ff/000001ff` i `POOL_NONZERO=0`, ponieważ w `pd10-sgx-probe.c:1780-1792` **nigdy nie zapisaliśmy `EUR_CR_MTE_SCREEN` (`0x0248`)**, **`EUR_CR_MTE_WCLAMP` (`0x0244`)** ani **`EUR_CR_MTE_WCOMPARE` (`0x0240`)** — po resecie MTE miało więc ekran `0×0` pikseli i `WCLAMP=0.0f` przy `WCLAMPEN=1` (`0x023c=0xa2`).
-- Zakres/plik/funkcja: `current/payload/module/pd10-sgx-probe.c` (`pd10_sgx_ioctl_ta_submit`, linie ~1790–1792 i ~1850).
+# Plan kroku — sgx_ta (po boot-4f6d36e1 / b210-db388a3)
+- Hipoteza: `EUR_CR_MTE_SCREEN` zapisał się poprawnie (`mte_scr=0003f03f`), lecz nadal `bbox=000001ff/000001ff`, `te_st=00000000`, `dpm700=0` i `POOL_NONZERO=0/786432` we wszystkich trzech testach (`screen`, `NDC`, `NDC_012`). Ponieważ wcześniej w `boot-b02cdf82` `STOP=DRAW` zostawił `pds_pc=00000000` (w przeciwieństwie do `STATE`/`FLUSH`/`END`), trzeba jednym odczytem sprzętowych sygnatur rozstrzygnąć, czy cokolwiek w ogóle dociera z `INDEX_LIST -> TA_VERTEX_PDS -> USE EMIT` do MTE/CLIP/TE.
+- Zakres/plik/funkcja: `current/payload/module/pd10-sgx-probe.c` (`pd10_sgx_ioctl_ta_submit`, log `TA_REGS post:` ok. linii 1852).
 - Zmiana:
-  1. Dodać zapis przed kickiem TA:
-     - `writel(0x00000000U, sgx + 0x0240U);` (`EUR_CR_MTE_WCOMPARE = 0.0f`)
-     - `writel(0x3727c5acU, sgx + 0x0244U);` (`EUR_CR_MTE_WCLAMP = 1e-5f`)
-     - `writel((63U << 12) | 63U, sgx + 0x0248U);` (`EUR_CR_MTE_SCREEN = 63x63` dla celu `64x64`)
-  2. Dopisać `mte_scr=%08x` (`0x0248`) do `TA_REGS post:` dla potwierdzenia readbacku.
+  1. Dodać do `TA_REGS post:` odczyt 5 rejestrów sygnatur (tylko read-only, bez zmiany logiki):
+     - `EUR_CR_MTE_SIG1` (`0x026c`), `EUR_CR_MTE_SIG2` (`0x0270`)
+     - `EUR_CR_TE1` (`0x02a0`), `EUR_CR_TE2` (`0x02a4`)
+     - `EUR_CR_CLIP_SIG1` (`0x0304`)
 - Weryfikacja (host): `python3 current/payload/module/test-sgx-policy.py` i `git diff --check`.
-- Weryfikacja (PD10): sprawdzić w `sgx-ta.txt`, czy `POOL_NONZERO > 0` i zmieniło się `TA_OUT DESC=`, oraz `bbox=` / `mte_scr=0003f03f` w `kernel-boot.log`.
+- Weryfikacja (PD10): sprawdzić w `kernel-boot.log`: `mte_sig=0/0` oznacza problem przed MTE (`INDEX_LIST` / `TA_VERTEX_PDS` / `USE EMIT`); `mte_sig!=0` i `te_sig=0` oznacza odrzucenie/clipping w MTE.
