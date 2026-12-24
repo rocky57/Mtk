@@ -15,12 +15,14 @@ static int sgx_desktop_scene(unsigned flags,unsigned minute)
  for(unsigned pass=0;pass<passes;pass++){
   struct drm_pd10_sgx_bo_create bo={.size=bytes};
   if(ioctl(fd,DRM_IOCTL_PD10_SGX_BO_CREATE,&bo))return 1;
-  unsigned x=pass?424:8+(minute%60)*3;
-  unsigned color=pass?0x137885:0x6844a0;
+  /* Two-pass Aurora Dark mesh matching pd10-gpu-ui-mock.html (cyan + violet glow). */
+  unsigned drift=(minute%60)*2;
+  unsigned x=pass?360+drift/2:0;
+  unsigned color=pass?0x4c1d95:0x0e4f7a;
   struct pd10_sgx_frame f={
-   .version=PD10_SGX_ABI,.width=W,.height=H,.background=0x141d40,
+   .version=PD10_SGX_ABI,.width=W,.height=H,.background=0x0a1122,
    .flags=previous?flags:flags&PD10_FRAME_BLEND,.alpha=128,.texture_handle=previous,
-   .triangle={bo.handle,color,{x,592,x+584,8,x,8}}
+   .triangle={bo.handle,color,{x,592,pass?1016:640+drift,8,x,8}}
   };
   if(ioctl(fd,DRM_IOCTL_PD10_SGX_FRAME,&f)||!f.irq||f.bif_fault||(f.bif_status&0x7fff))return 1;
   previous=bo.handle;
@@ -31,15 +33,18 @@ static int sgx_desktop_scene(unsigned flags,unsigned minute)
  for(unsigned i=W*H;i<bytes/4;i++)if(data[i]!=0xa5a5a5a5U)return 1;
  /* Reject a corrupt background before replacing the last good frame. */
  for(unsigned i=0;i<W*H;i++){
-  unsigned x=i%W,y=i/W,left=8+(minute%60)*3;
-  unsigned expected=0x141d40;
+  unsigned x=i%W,y=i/W,drift=(minute%60)*2;
+  unsigned expected=0x0a1122;
   int edge=0;
   for(unsigned pass=0;pass<passes;pass++){
-   unsigned x0=pass?424:left;
-   if(x<x0||y<8)continue;
-   if(x+y==x0+591)edge=1;
-   if(x+y>=x0+591)continue;
-   unsigned fg=pass?0x137885:0x6844a0;
+   unsigned x0=pass?360+drift/2:0;
+   unsigned x1=pass?1016:640+drift;
+   if(x<x0||x>x1||y<8||y>592)continue;
+   unsigned w=x1-x0;
+   unsigned lhs=(x-x0)*584U,rhs=(592U-y)*w;
+   if(lhs+w>=rhs&&rhs+w>=lhs)edge=1;
+   if(lhs>rhs)continue;
+   unsigned fg=pass?0x4c1d95:0x0e4f7a;
    if(flags&PD10_FRAME_BLEND){
     unsigned mix=0;
     for(unsigned k=0;k<24;k+=8)

@@ -273,6 +273,8 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
  if (!sgx_digits(stamp, 0, fg))
   text_clip(BENTO_LEFT_X + 22, BENTO_ROW1_Y + 122, stamp, 8, fg,
             BENTO_LEFT_X + 12, BENTO_ROW1_Y + 110, BENTO_LEFT_X + BENTO_LEFT_W - 12, BENTO_ROW1_Y + 245);
+ /* Hero Clock Card: top GPU-composited accent strip (after sgx_digits so !sgx_count holds) */
+ sgx_accent(BENTO_LEFT_X + 24, BENTO_ROW1_Y + 2, 120, 3, sky);
  char ver_line[96];
  snprintf(ver_line, sizeof ver_line, "Linux 5.19 • PD10 • %s", runtime_revision);
  text_clip(BENTO_LEFT_X + 22, BENTO_ROW1_Y + 258, ver_line, 1, muted,
@@ -303,6 +305,7 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
 
  /* Right Row 1 Col 1: Music Mini Tile (x=432, y=56, w=282, h=232) */
  bento_glass(BENTO_RIGHT_X, BENTO_ROW1_Y, BENTO_TILE_W, BENTO_TILE_H, 16, card_fill, card_a, card_brd, brd_a);
+ sgx_accent(BENTO_RIGHT_X + 20, BENTO_ROW1_Y + 2, 64, 3, sky);
  text(BENTO_RIGHT_X + 16, BENTO_ROW1_Y + 16, "MUZYKA", 1, muted);
  text(BENTO_RIGHT_X + BENTO_TILE_W - 76, BENTO_ROW1_Y + 16, "Otwórz", 1, sky);
  text_wrap_clip(BENTO_RIGHT_X + 16, BENTO_ROW1_Y + 46, music_status, 1, fg, 24, 2,
@@ -332,6 +335,7 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
 
  /* Right Row 2 Col 1: SGX531 3D Preview Tile (x=432, y=300, w=282, h=232) */
  bento_glass(BENTO_RIGHT_X, BENTO_ROW2_Y, BENTO_TILE_W, BENTO_TILE_H, 16, card_fill, card_a, card_brd, brd_a);
+ sgx_accent(BENTO_RIGHT_X + 20, BENTO_ROW2_Y + 2, 64, 3, emerald);
  text(BENTO_RIGHT_X + 16, BENTO_ROW2_Y + 16, "SGX531 3D", 1, fg);
  text_clip(BENTO_RIGHT_X + 126, BENTO_ROW2_Y + 16, "renderD128", 1, emerald,
            BENTO_RIGHT_X + 122, BENTO_ROW2_Y + 12, BENTO_RIGHT_X + BENTO_TILE_W - 14, BENTO_ROW2_Y + 38);
@@ -352,6 +356,7 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
 
  /* Right Row 2 Col 2: Quick Actions Tile (x=726, y=300, w=282, h=232) */
  bento_glass(BENTO_COL2_X, BENTO_ROW2_Y, BENTO_TILE_W, BENTO_TILE_H, 16, card_fill, card_a, card_brd, brd_a);
+ sgx_accent(BENTO_COL2_X + 20, BENTO_ROW2_Y + 2, 64, 3, amber);
  text(BENTO_COL2_X + 16, BENTO_ROW2_Y + 16, "SZYBKIE AKCJE", 1, muted);
  text(BENTO_COL2_X + BENTO_TILE_W - 76, BENTO_ROW2_Y + 16, "Więcej", 1, sky);
  bento_action_tile(BENTO_QA_X0, BENTO_QA_Y0, BENTO_QA_W, BENTO_QA_H,
