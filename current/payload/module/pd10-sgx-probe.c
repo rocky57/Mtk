@@ -1774,7 +1774,10 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(bo_va + 0x1d000U, sgx + 0x021cU);        /* EUR_CR_TE_PSGREGION_BASE */
 	writel(bo_va + 0x1e000U, sgx + 0x0220U);        /* EUR_CR_TE_TPC_BASE */
 	writel(0x80000000U, sgx + 0x0224U);             /* EUR_CR_TE_TPCCONTROL_CLEAR */
-	writel(bo_va + 0x10100U, sgx + 0x0238U);        /* EUR_CR_VDM_CTRL_STREAM_BASE */
+	/* Diagnostic binary split: TERMINATE-only VDM stream at 0x100fc (4B gap before TA_STREAM) */
+	*(u32 *)((u8 *)bo->cpu_addr + 0x100fcU) = 0xc0000000U;
+	dma_wmb();
+	writel(bo_va + 0x100fcU, sgx + 0x0238U);        /* EUR_CR_VDM_CTRL_STREAM_BASE */
 	writel(0x000000a2U, sgx + 0x023cU);             /* EUR_CR_MTE_CTRL */
 
 	pd10_sgx_ta_log_bif_map(s, bo_va);
@@ -1832,12 +1835,15 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 		 ret, args->irq_hits, args->event_status, ev2,
 		 args->bif_int_stat, args->bif_fault, memreq, idle, clkstat);
 	dev_info(s->dev,
-		 "TA_REGS post: 21c=%08x 220=%08x 238=%08x 23c=%08x pds_pc=%08x dpm700=%08x/%08x/%08x dpm724=%08x dpm734=%08x/%08x\n",
+		 "TA_REGS post: 21c=%08x 220=%08x 238=%08x 23c=%08x pds_pc=%08x dpm700=%08x/%08x/%08x dpm724=%08x dpm734=%08x/%08x use=%08x/%08x pds=%08x\n",
 		 readl(sgx + 0x021cU), readl(sgx + 0x0220U),
 		 readl(sgx + 0x0238U), readl(sgx + 0x023cU),
 		 readl(sgx + SGX531_PDS_PC_BASE),
 		 readl(sgx + 0x0700U), readl(sgx + 0x070cU), readl(sgx + 0x0710U),
-		 readl(sgx + 0x0724U), readl(sgx + 0x0734U), readl(sgx + 0x0738U));
+		 readl(sgx + 0x0724U), readl(sgx + 0x0734U), readl(sgx + 0x0738U),
+		 readl(sgx + SGX531_USE_CODE_BASE0),
+		 readl(sgx + SGX531_USE_CODE_BASE10),
+		 readl(sgx + SGX531_PDS_EXEC_BASE));
 
 	writel(0U, sgx + SGX531_EVT_ENABLE);
 	writel(0xffffffffU, sgx + SGX531_EVT_CLEAR);

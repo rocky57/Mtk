@@ -1,7 +1,8 @@
-# Plan 1 kroku: sgx_ta (b194-d10b280: pds_pc=0x0c, BIF=0000c002/0001f000 bez zmian)
-- Hipoteza: W `boot-477b8e3b` (`b194-d10b280`) **PDS wykonał kod (`pds_pc=0000000c`)**, a DPM pozostał pusty (`dpm700/70c/710/724/734=0`, `dpm738=1` IDLE); błąd `BIF=0000c002/0001f000` (READ fault, bit `0x0002`, adres `0x0001f000` = strona 31 bez bazy `0x00400000`) nie zmienił się po zapisie `0x0648/0x064c/0x0224`. W `pd10_sgx_ioctl_ta_submit()` nadal nie ustawiamy `EUR_CR_BIF_3D_REQ_BASE` (`0x0CAC`) i `EUR_CR_BIF_ZLS_REQ_BASE` (`0x0CB0`) — oba zostają na `0` — oraz nie odczytujemy `0x0C90`/`0x0CAC`/`0x0648`/`0x064C` w logu `TA_REGS`.
+# Plan 1 kroku: sgx_ta (b195-279ea7c: wszystkie rejestry potwierdzone, nadal BIF=0000c002/0001f000)
+- Hipoteza: `boot-76c7b5e0` (`b195-279ea7c`) potwierdził readback `648=031e0000`, `64c=031e0000`, `bif=00400000/00400000` oraz poprawne PTE (`00400/00413/00417/00419`), ale nadal mamy identyczny `BIF=0000c002/0001f000` i `pds_pc=0000000c` (`sp[12]`). Żeby jednym testem rozdzielić, czy fault `0x0001f000` pochodzi z **inicjalizacji VDM/DPM/TE**, czy dopiero z wykonania **`TA_STREAM` / `TA_STATE_PDS`**, musimy puścić pusty strumień VDM (`0xc0000000` = TERMINATE).
 - Zakres: `current/payload/module/pd10-sgx-probe.c` (`pd10_sgx_ioctl_ta_submit`).
 - Zmiana:
-  1. Ustawić `writel(args->request_base, sgx + SGX531_BIF_3D_REQ_BASE)` (`0x0CAC`) oraz `writel(args->request_base, sgx + SGX531_BIF_ZLS_REQ_BASE)` (`0x0CB0`) i wyzerować oba w cleanup.
-  2. W logu `TA_REGS pre6` dopisać odczyt `0x0C90`, `0x0CAC`, `0x0648`, `0x064C`.
-- Weryfikacja: host `python3 current/payload/module/test-sgx-policy.py`; na PD10 w `sgx-ta.txt` i `kernel-boot.log` sprawdzić, czy `BIF=0000c002/0001f000` znika lub przesuwa się, czy `0x0C90/0x0CAC/0x0648/0x064C` przyjmują wartości oraz stan `pds_pc`/`dpm700..738` (Stage 6–9 nadal **PASS**).
+  1. W jednym przebiegu diagnostycznym przed `TA_KICK` zapisać `0xc0000000U` pod `bo_cpu + 0x100fcU` (wolna luka przed `TA_STREAM=0x10100U`), ustawić `EUR_CR_VDM_CTRL_STREAM_BASE` (`0x0238U`) na `bo_va + 0x100fcU`, a w `TA_REGS pre6` nie zmieniać żadnego innego rejestru.
+  2. Jeśli `BIF=0000c002/0001f000` **zniknie** (brak fault lub `TA_IRQ=1` / `pds_pc=0`), winny jest **`TA_STREAM` / `TA_STATE_PDS` / `TA_STATE_DATA`**. Jeśli **zostanie**, fault pochodzi z **samego startu VDM/DPM/TE** (bez dotykania PDS).
+  3. W `TA_REGS post` dopisać `use0/use10/pds` (`0x0a0c`, `0x0a34`, `0x0ab8`).
+- Weryfikacja: host `python3 current/payload/module/test-sgx-policy.py`; na PD10 w `sgx-ta.txt` i `kernel-boot.log` sprawdzić `BIF`, `pds_pc` oraz `TA_IRQ` (Stage 6–9 nadal **PASS**).
