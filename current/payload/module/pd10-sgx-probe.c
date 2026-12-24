@@ -1734,6 +1734,8 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	udelay(20);
 	writel(PD10_SGX_MNE_SYSCACHE_BYP, sgx + SGX531_MNE_D00);
 	writel(args->request_base, sgx + SGX531_BIF_TA_REQ_BASE);
+	writel(args->request_base, sgx + SGX531_BIF_3D_REQ_BASE);
+	writel(args->request_base, sgx + SGX531_BIF_ZLS_REQ_BASE);
 	writel(pd10_sgx_use_code_base(args->use0_va, 0x01000000U),
 	       sgx + SGX531_USE_CODE_BASE0);
 	writel(pd10_sgx_use_code_base(args->use10_va, 0x00000000U),
@@ -1783,11 +1785,13 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 		 readl(sgx + 0x0220U), readl(sgx + 0x0224U), readl(sgx + 0x0228U), readl(sgx + 0x022cU),
 		 readl(sgx + 0x0230U), readl(sgx + 0x0234U), readl(sgx + 0x0238U), readl(sgx + 0x023cU));
 	dev_info(s->dev,
-		 "TA_REGS pre6: 600=%08x/%08x/%08x/%08x 610=%08x/%08x/%08x/%08x 620=%08x/%08x/%08x/%08x 630=%08x/%08x/%08x/%08x\n",
+		 "TA_REGS pre6: 600=%08x/%08x/%08x/%08x 610=%08x/%08x/%08x/%08x 620=%08x/%08x/%08x/%08x 630=%08x/%08x/%08x/%08x 648=%08x 64c=%08x bif=%08x/%08x\n",
 		 readl(sgx + 0x0600U), readl(sgx + 0x0604U), readl(sgx + 0x0608U), readl(sgx + 0x060cU),
 		 readl(sgx + 0x0610U), readl(sgx + 0x0614U), readl(sgx + 0x0618U), readl(sgx + 0x061cU),
 		 readl(sgx + 0x0620U), readl(sgx + 0x0624U), readl(sgx + 0x0628U), readl(sgx + 0x062cU),
-		 readl(sgx + 0x0630U), readl(sgx + 0x0634U), readl(sgx + 0x0638U), readl(sgx + 0x063cU));
+		 readl(sgx + 0x0630U), readl(sgx + 0x0634U), readl(sgx + 0x0638U), readl(sgx + 0x063cU),
+		 readl(sgx + 0x0648U), readl(sgx + 0x064cU),
+		 readl(sgx + SGX531_BIF_TA_REQ_BASE), readl(sgx + SGX531_BIF_3D_REQ_BASE));
 	dev_info(s->dev,
 		 "TA_SUBMIT start: bo=%08x/%u req=%08x pds=%08x use0=%08x use10=%08x\n",
 		 bo_va, bo_size, args->request_base, args->pds_va,
@@ -1866,6 +1870,8 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(0U, sgx + 0x0618U);
 	writel(0U, sgx + 0x0604U);
 	writel(0U, sgx + 0x0600U);
+	writel(0U, sgx + SGX531_BIF_ZLS_REQ_BASE);
+	writel(0U, sgx + SGX531_BIF_3D_REQ_BASE);
 	writel(0U, sgx + SGX531_BIF_TA_REQ_BASE);
 	writel(0U, sgx + SGX531_CLKGATECTL);
 	writel(0U, sgx + SGX531_CLKGATECTL2);
