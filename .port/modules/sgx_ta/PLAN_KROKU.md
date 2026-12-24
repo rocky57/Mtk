@@ -1,13 +1,11 @@
-# Plan kroku — sgx_ta (po macierzy boot-cecedbf7 / b215-0a67791)
-- Hipoteza (PRZEŁOM): macierz udowodniła 3 fakty naraz:
-  1. `VP_ADDR_ZERO` (`BIF=0000c002/00000000`) i `VP_ADDR_SHR4` (`BIF=0000c002/00041000`) — `vp[0]` (`0x00411000`) jest **100% poprawnym adresem DMA** czytanym przez `TA_VERTEX_PDS`.
-  2. `VTX_EMIT_ALT` (`0xfb2f4000`) zawiesił się (`ERR=110 mte_sig=00181611 te_sig=0`) — oryginalne `EMIT` (`0xa0200000, 0xfb275000`) się wykonuje.
-  3. **`VTX_NO_MOV` (usunięte `MOV`), `VTX_LIMM_32`, `VTX_SRC_PA1`/`SA0`/`C0` i `BASE` dały identyczne `mte_sig=01816213 te_sig=94458f17`!** To znaczy, że `EMIT` wysyła wierzchołek niezależnie od `MOV` — podejrzanym jest **maska/format wyjść w `TA_STATE_DATA` (`s[0..10]`)** albo **liczba słów/flagi w `vertex[2]` (`0xa0200000`)**.
+# Plan kroku — sgx_ta (po macierzy boot-771368c0 / b216-ed4649a)
+- Hipoteza: w `boot-771368c0` **jedyny** test, który zmienił `mte_sig[0]` poza `S0_0000` (`00000303`), to **`S0_D4C0`** (`s[0]=0xd4c0` → `mte_sig=040162bd` vs `01816213` dla `BASE`/`S0_94C1`). `S1_0`, `S7_0`, `S8_0`, `S9_0`, `S10_0`, `EMIT_W1` i `EMIT_W4` dały identyczne `01816213`/`94458f17` (`bbox=01ff/01ff`, `POOL_NZ=0`, `clip=0`).
+  - Znaczy to, że **`s[0]` steruje tym, co MTE przyjmuje / odrzuca**, a pola `s[1]`, `s[7..10]` i `EMIT_W1`/`W4` nie docierają do wyjścia TE/DPM (lub trójkąt jest odrzucany na podstawie `s[0]` / `REGION_CLIP` / maski bitów w `s[0]`).
 - Zakres/plik/funkcja: `current/payload/gpu/pd10-sgx-test.c` (`ta_matrix_run` / `prepare_ta`, sam userspace — 0 zmian w kernelu).
-- Niezależna macierz 11 testów (reset `TA_POOL` przed każdym):
-  - `BASE` (referencja: `01816213`/`94458f17`).
-  - `S0_0000`, `S0_94C1`, `S0_D4C0` (bity stanu `s[0]` kontrolujące format/culling).
-  - `S1_0`, `S7_0`, `S8_0`, `S9_0`, `S10_0` (które pole `TA_STATE_DATA` faktycznie wpływa na `mte_sig`/`te_sig`/`bbox`).
-  - `EMIT_W1` (`0xa0200080`), `EMIT_W4` (`0xa0200200`) — liczba słów w `vertex[2]`.
+- Niezależna macierz 14 testów w 1 boocie (reset `TA_POOL` przed każdym, ~1.5 s):
+  - `BASE` (`0xd4c1`, ref: `01816213`).
+  - **Wyjście / typ prymitywu w `s[0]`:** `S0_D4C0` (`0xd4c0`), `S0_D4C2` (`0xd4c2`), `S0_D4C3` (`0xd4c3`), `S0_D4C5` (`0xd4c5`), `S0_D4D1` (`0xd4d1`), `S0_D4E1` (`0xd4e1`).
+  - **Bity obecności/maski w `s[0]`:** `S0_D441` (bez bitu 7), `S0_D481` (bez bitu 6), `S0_D5C1` (+bit 8), `S0_D6C1` (+bit 9), `S0_F4C1` (+bit 13).
+  - **Wyższe pola / clip / `state[]`:** `S0_HI_1` (`0x0001d4c1`), `CLIP_FULL` (`s[5]=0x8000003f, s[6]=0x0000003f`).
 - Weryfikacja (host): `cc -Wall -Wextra -Werror -Wno-unused-function -fsyntax-only`, `test-sgx-policy.py`, `git diff --check`.
-- Weryfikacja (PD10): sprawdzić w `sgx-ta.txt` i `kernel-boot.log`, które pole `s[]` / `EMIT` zmienia `mte_sig`/`te_sig`/`bbox`/`POOL_NZ`.
+- Weryfikacja (PD10): sprawdzić w `kernel-boot.log` (`TA_REGS post:`), która kombinacja `s[0]` / `CLIP` zmienia `mte_sig[1]` (z `0`), `te_sig` (z `94458f17`), `clip` (z `0`), `bbox` (z `01ff/01ff`) lub `POOL_NZ` (z `0`).
