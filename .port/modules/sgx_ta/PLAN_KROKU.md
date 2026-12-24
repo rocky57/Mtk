@@ -1,9 +1,9 @@
-# Plan kroku — sgx_ta (po boot-43b77132 / b203-18530fd)
-- Hipoteza: `TA_SUBMIT=PASS` i `pds_pc=0000580c` dla obu wartości `s[0]` (`0xd4c1` i `0x90c1`), ale skan `0x1b000..0x320000` wykazał tylko **7 niezerowych słów** (`POOL_NONZERO=0/786432`, `FIRST=0001d000/02000000`, `PSG[15]=02001002`), więc 5 niezerowych słów zapisanych przez sprzęt leży poza sprawdzonymi wycinkami (`STATE/CTRL/PSG/TPC`) albo problem leży przed rasteryzacją trójkąta (np. deskryptor DPM / `TPC`).
-- Zakres/plik/funkcja: `current/payload/gpu/pd10-sgx-test.c` (sekcja `TA_OUT` / `TA_OUT2`, linie ~788–833).
-- Zmiana:
-  1. W pętli skanu `0x1b000..TA_BYTES` wypisać dokładnie wszystkie niezerowe pary `off=val` (limit np. 16 słów) w linii `TA_OUT NZ=...`.
-  2. Wypisać deskryptor DPM `0x10000..0x1003b` (`TA_OUT DESC=...`) po `TA_SUBMIT`, aby sprawdzić, czy DPM w ogóle przydzielił jakiekolwiek strony z puli.
-  3. Zastąpić zbędny już test A/B `TA_OUT2 S0=90c1` krótszym testem bez zmiany `s[0]` lub sprawdzić bit `PSG[15]` po wyczyszczeniu `0x1d000..0x1dfff`.
+# Plan kroku — sgx_ta (po boot-c8e568a1 / b205-355ba33)
+- Hipoteza: `TA_OUT NZ=` ujawnił **7 słów** przy `TE_PSGREGION_BASE` (`0x01d000..0x01d168`, krok `0x3c=60B`: `02000000`, `02001002`, `02002004`, `02003006`, `02027006`, `0204b006`, `0206f006`), podczas gdy deskryptor DPM (`TA_OUT DESC`) jest całkowicie nietknięty (`0x300` stron wolnych, `POOL_NONZERO=0`). To znaczy, że `TE_PSG` kończy się przy `TERMINATE`, ale nie przydzielił żadnej strony z puli — brakuje informacji, czy **jakikolwiek prymityw w ogóle dotarł z MTE do TE**.
+- Zakres/plik/funkcja: `current/payload/module/pd10-sgx-probe.c` (log `TA_REGS post` po `TA_SUBMIT`).
+- Zmiana: dopisać do `TA_REGS post` odczyt trzech rejestrów sprzętowych z `sgx531defs.h`: `EUR_CR_TE_RGNBBOX_X` (`0x0228`), `EUR_CR_TE_RGNBBOX_Y` (`0x022C`) oraz `EUR_CR_TE_STATE` (`0x0274`) (`bbox=%08x/%08x te_st=%08x`).
+- Interpretacja:
+  - jeśli `bbox` zostanie `000001ff/000001ff` → żaden trójkąt nie dotarł do TE (błąd jest w `TA_STATE_PDS` / `INDEX_LIST` / `TA_VERTEX_PDS` / `vertex` w `sgx-ta.h`),
+  - jeśli `bbox` zmieni się na obszar trójkąta (`0..3`) → trójkąt dotarł do TE, ale TE/DPM nie zapisał go do puli (błąd w `DPM` / `TE_PSG`).
 - Weryfikacja (host): `python3 current/payload/module/test-sgx-policy.py` i `git diff --check`.
-- Weryfikacja (PD10): nowe `sgx-ta.txt` powinno pokazać pełne 7 niezerowych słów z `0x1b000..0x320000` oraz stan liczników stron w `TA_OUT DESC=...`.
+- Weryfikacja (PD10): sprawdzić `bbox=... te_st=...` w linii `TA_REGS post:` w `kernel-boot.log`.
