@@ -814,6 +814,31 @@ static int prepare_ta(int fd, bool triangle)
      printf("TA_OUT STATE=%08x/%08x/%08x/%08x CTRL=%08x/%08x/%08x/%08x\n",
             mem[0x1b000/4+0],mem[0x1b000/4+1],mem[0x1b000/4+2],mem[0x1b000/4+3],
             mem[0x1c000/4+0],mem[0x1c000/4+1],mem[0x1c000/4+2],mem[0x1c000/4+3]);
+     {
+      struct drm_pd10_sgx_bo_create out3d={.size=64U*64U*4U};
+      if(!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_CREATE,&out3d)){
+       struct drm_pd10_sgx_render3d r3d={.out_handle=out3d.handle,.scene=PD10_SGX_RENDER3D_RED};
+       uint32_t *px=calloc(64U*64U,4U);
+       int e3d;
+       r3d.reserved[0]=bo.handle;
+       e3d=ioctl(fd,DRM_IOCTL_PD10_SGX_RENDER3D,&r3d)?errno:0;
+       if(!e3d&&px){
+        struct drm_pd10_sgx_bo_read rd3={.handle=out3d.handle,.size=64U*64U*4U,.user_ptr=(uintptr_t)px};
+        unsigned nz=0;
+        if(!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_READ,&rd3)){
+         for(unsigned i=0;i<64U*64U;i++)if(px[i])nz++;
+        }
+        printf("TA_3D_64x64 ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x NZ=%u/4096 PX0=%08x\n",
+               e3d,(unsigned)r3d.irq_hits,(unsigned)r3d.event_status,
+               (unsigned)r3d.bif_int_stat,(unsigned)r3d.bif_fault,nz,px[8U*64U+8U]);
+       }else{
+        printf("TA_3D_64x64 ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x\n",
+               e3d,(unsigned)r3d.irq_hits,(unsigned)r3d.event_status,
+               (unsigned)r3d.bif_int_stat,(unsigned)r3d.bif_fault);
+       }
+       free(px);
+      }
+     }
     }
    }
    fflush(stdout);

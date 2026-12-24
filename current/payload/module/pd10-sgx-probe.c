@@ -806,6 +806,26 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 
 		pd10_sgx_prepare_3d_registers(sgx, clear,
 			render->scene >= PD10_SGX_RENDER3D_PBE_TILE, layout);
+		if (render->scene == PD10_SGX_RENDER3D_RED && render->reserved[0]) {
+			struct drm_gem_object *ta_obj = drm_gem_object_lookup(file, render->reserved[0]);
+			if (ta_obj) {
+				struct pd10_sgx_bo *ta_bo = to_pd10_sgx_bo(ta_obj);
+				u32 ta_va = (u32)ta_bo->gpu_va;
+				unsigned int j;
+
+				for (j = 0; j < ta_bo->page_count; j++)
+					s->submit_pt_cpu[pd10_sgx_bif_pt_index(ta_va + (j << PAGE_SHIFT))] =
+						pd10_sgx_bif_entry(sgx_dma_addr(ta_bo, j));
+				writel(ta_va & 0x0ff00000U, sgx + SGX531_BIF_3D_REQ_BASE);
+				writel(ta_va + 0x1d000U, sgx + SGX531_ISP_RGN_BASE);
+				writel(pd10_sgx_use_code_base(ta_va + 0x19000U, 0x01000000U),
+				       sgx + SGX531_USE_CODE_BASE0);
+				writel(ta_va & 0x0ff00000U, sgx + SGX531_PDS_EXEC_BASE);
+				writel(0x200U, sgx + SGX531_ISP_BGOBJ);
+				writel(0x00030003U, sgx + 0x0410U);
+				drm_gem_object_put(ta_obj);
+			}
+		}
 		if (irq_ok)
 			pd10_sgx_stage6_invalidate(s, sample);
 	}

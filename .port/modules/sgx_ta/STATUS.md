@@ -1,7 +1,7 @@
 # Modul: sgx_ta
-- Etap: `boot-9a32ec79` (`b221-bc76948`) potwierdził `POOL_NZ=54` na `STOCK64`. Utrwalono poprawkę w `sgx-ta.h` (`ep[4]=((cols-1)<<16)|(rows-1)`, `s[7]=0x04001000`, `s[9..10]=0`) i usunięto tymczasową macierz `TA_MATRIX` z `pd10-sgx-test.c`.
+- Etap: spięto `TA -> 3D (ISP/TSP -> PBE)` na `64×64` (`pd10_draw` z `reserved[0]=ta_handle` mapuje `ta_va`, ustawia `ISP_RGN_BASE=ta_va+0x1d000U`, `USE_CODE_BASE0=ta_va+0x19000U`, `PDS_EXEC_BASE=ta_va&0x0ff00000U`).
 - Slowa kluczowe logow: sgx,ta,vdm,dpm,pds,bif,mte,usse,c2060000
-- Ostatni dzialajacy punkt: `boot-9a32ec79` (`b221-bc76948`): `STOCK64` `POOL_NZ=54`, `dpm724=00020002/00010001`, `mte_sig=c05eb34f/74cad9cb`, `te_sig=9af27727/e54f5c20`.
-- Ostatnia zmiana: `sgx-ta.h` + usunięcie `TA_MATRIX` z `pd10-sgx-test.c`.
-- Oczekiwane na urzadzeniu: `TA_OUT POOL_NONZERO=54/786432` bezpośrednio w głównym `TA_SUBMIT=PASS`.
-- Nastepny krok: spiąć `TE_PSGREGION_BASE` (`bo_va + 0x1d000U`) jako `ISP_RGN_BASE` z Stage 6–8 (`TA -> ISP/TSP -> PBE`).
+- Ostatni dzialajacy punkt: `boot-9a32ec79` (`b221-bc76948`): `STOCK64` `POOL_NZ=54`.
+- Ostatnia zmiana: `pd10-sgx-probe.c` (`pd10_draw` obsługa `ta_handle`) + `pd10-sgx-test.c` (`TA_3D_64x64`).
+- Oczekiwane na urzadzeniu: `TA_OUT POOL_NONZERO=54/786432` oraz `TA_3D_64x64 ERR=0` z niezerowymi pikselami trójkąta w `out3d`.
+- Nastepny krok: zbudować obraz ARM, uruchomić na PD10 i sprawdzić `TA_3D_64x64` w `sgx-ta.txt`, a potem przejść do `nano-home` na GPU.
