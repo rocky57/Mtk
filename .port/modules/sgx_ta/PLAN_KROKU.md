@@ -1,10 +1,9 @@
-# Plan kroku — sgx_ta (po boot-4f6d36e1 / b210-db388a3)
-- Hipoteza: `EUR_CR_MTE_SCREEN` zapisał się poprawnie (`mte_scr=0003f03f`), lecz nadal `bbox=000001ff/000001ff`, `te_st=00000000`, `dpm700=0` i `POOL_NONZERO=0/786432` we wszystkich trzech testach (`screen`, `NDC`, `NDC_012`). Ponieważ wcześniej w `boot-b02cdf82` `STOP=DRAW` zostawił `pds_pc=00000000` (w przeciwieństwie do `STATE`/`FLUSH`/`END`), trzeba jednym odczytem sprzętowych sygnatur rozstrzygnąć, czy cokolwiek w ogóle dociera z `INDEX_LIST -> TA_VERTEX_PDS -> USE EMIT` do MTE/CLIP/TE.
-- Zakres/plik/funkcja: `current/payload/module/pd10-sgx-probe.c` (`pd10_sgx_ioctl_ta_submit`, log `TA_REGS post:` ok. linii 1852).
+# Plan kroku — sgx_ta (po boot-a62f0a1d / b211-76a5464)
+- Hipoteza: `mte_sig=01816213/00000000 te_sig=94458f17/00000000 clip=00000000` są **identyczne co do bitu** dla wszystkich 3 testów (`screen`, `NDC`, `NDC_012 + s[0]=0x90c1`), przy `mte_sig[1]=0` (zero zapisów MTE->MEM) i `clip=0`. To dowodzi, że zmiana wierzchołków, indeksów i `s[0]` w ogóle nie dociera do MTE/TE — problem siedzi w `INDEX_LIST` (`s[2..7]`), `TA_VERTEX_PDS` (`vp[]`) lub `USE vertex[]`, a `mte_sig[0]`/`te_sig[0]` pochodzą prawdopodobnie wyłącznie z `TA_STATE_PDS` i `TA_END_PDS`.
+- Zakres/plik/funkcja: `current/payload/gpu/pd10-sgx-test.c` (`prepare_ta`, sekcja `TA_PROBE`, linie ~817–848).
 - Zmiana:
-  1. Dodać do `TA_REGS post:` odczyt 5 rejestrów sygnatur (tylko read-only, bez zmiany logiki):
-     - `EUR_CR_MTE_SIG1` (`0x026c`), `EUR_CR_MTE_SIG2` (`0x0270`)
-     - `EUR_CR_TE1` (`0x02a0`), `EUR_CR_TE2` (`0x02a4`)
-     - `EUR_CR_CLIP_SIG1` (`0x0304`)
-- Weryfikacja (host): `python3 current/payload/module/test-sgx-policy.py` i `git diff --check`.
-- Weryfikacja (PD10): sprawdzić w `kernel-boot.log`: `mte_sig=0/0` oznacza problem przed MTE (`INDEX_LIST` / `TA_VERTEX_PDS` / `USE EMIT`); `mte_sig!=0` i `te_sig=0` oznacza odrzucenie/clipping w MTE.
+  1. Dodać 2 szybkie testy `TA_PROBE` (userspace, bez zmian w module kernela — `TA_REGS post:` loguje się automatycznie):
+     - `TEST=NO_DRAW`: ustawić `s[2]=0xc0000000U` (bez `INDEX_LIST`) — sprawdzi, czy `mte_sig`/`te_sig` są identyczne jak z `INDEX_LIST`.
+     - `TEST=S4_BIT24`: przywrócić `s[2]` i ustawić `s[4] |= 0x01000000U` (bit z `libGLESv2_mtk.so:331b0`).
+- Weryfikacja (host): kompilacja `pd10-sgx-test.c` / test hostowy + `git diff --check`.
+- Weryfikacja (PD10): porównać `mte_sig`/`te_sig`/`bbox`/`POOL_NONZERO` w `kernel-boot.log` dla `NO_DRAW` i `S4_BIT24` względem pełnego draw (`01816213`/`94458f17`).

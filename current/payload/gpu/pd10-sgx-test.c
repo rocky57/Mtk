@@ -845,6 +845,32 @@ static int prepare_ta(int fd, bool triangle)
               (unsigned)tp.bif_int_stat,(unsigned)tp.bif_fault,nz2,
               mem[0x1d000/4+0],mem[0x1d000/4+15]);
       }
+      uint32_t s2_orig=mem[TA_STREAM/4U+2U],s4_orig=mem[TA_STREAM/4U+4U];
+      uint32_t s2_term=0xc0000000U,s4_b24=s4_orig|0x01000000U;
+      struct pd10_sgx_upload up_t={PD10_SGX_ABI,bo.handle,TA_STREAM+8U,sizeof s2_term,(uintptr_t)&s2_term};
+      if(!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up_t)){
+       struct drm_pd10_sgx_ta_submit tp=ta;
+       tp.irq_hits=0;tp.event_status=0;tp.bif_int_stat=0;tp.bif_fault=0;
+       int te=ioctl(fd,DRM_IOCTL_PD10_SGX_TA_SUBMIT,&tp)?errno:0;
+       printf("TA_PROBE TEST=NO_DRAW ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x\n",
+              te,(unsigned)tp.irq_hits,(unsigned)tp.event_status,
+              (unsigned)tp.bif_int_stat,(unsigned)tp.bif_fault);
+      }
+      struct pd10_sgx_upload up_r={PD10_SGX_ABI,bo.handle,TA_STREAM+8U,sizeof s2_orig,(uintptr_t)&s2_orig};
+      struct pd10_sgx_upload up_b={PD10_SGX_ABI,bo.handle,TA_STREAM+16U,sizeof s4_b24,(uintptr_t)&s4_b24};
+      if(!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up_r)&&
+         !ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up_b)){
+       struct drm_pd10_sgx_ta_submit tp=ta;
+       tp.irq_hits=0;tp.event_status=0;tp.bif_int_stat=0;tp.bif_fault=0;
+       int te=ioctl(fd,DRM_IOCTL_PD10_SGX_TA_SUBMIT,&tp)?errno:0;
+       unsigned nz3=0;
+       if(!te&&!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_READ,&rd))
+        for(unsigned i=TA_POOL/4U;i<TA_BYTES/4U;i++)if(mem[i])nz3++;
+       printf("TA_PROBE TEST=S4_BIT24 ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x POOL_NONZERO=%u PSG0=%08x PSG15=%08x\n",
+              te,(unsigned)tp.irq_hits,(unsigned)tp.event_status,
+              (unsigned)tp.bif_int_stat,(unsigned)tp.bif_fault,nz3,
+              mem[0x1d000/4+0],mem[0x1d000/4+15]);
+      }
      }
     }
    }
