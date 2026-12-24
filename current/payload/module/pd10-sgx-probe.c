@@ -1631,6 +1631,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	u32 mm2_400_old = 0, mm2_504_old = 0, mm2_400_cur, mm2_504_cur, mm2_518;
 	u32 l3_70_old, l3_74_old, l3_mmu, gdc_50_old, gdc_5c_old;
 	u32 bo_va, bo_size, bo_end, ev_now = 0, ev2 = 0, memreq = 0, idle = 0, clkstat = 0;
+	u32 ev_ta_fl = 0, ev_3d_fl = 0, ev_clr = 0, ev_tpc = 0;
 	bool mm2_400_en = false, mm2_504_en = false, irq_ok = false;
 	int poll, ret, irq_ret;
 
@@ -1766,34 +1767,89 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(0x00000001U, sgx + 0x0a6cU);
 	writel(0x00000040U, sgx + 0x0abcU);
 	writel(0x00000100U, sgx + 0x0b30U);
-	/* DPM setup (sgx531defs.h + sgx-ta.h ta_freelist: FIRST=32, LAST=799, PAGES=768) */
-	writel(bo_va, sgx + 0x0600U);                   /* EUR_CR_DPM_3D_PAGE_TABLE_BASE */
-	writel((799U << 16) | 32U, sgx + 0x0604U);      /* EUR_CR_DPM_3D_FREE_LIST */
-	writel(768U, sgx + 0x0614U);                  /* EUR_CR_DPM_PDS_PAGE_THRESHOLD (pool=768, not reset 8192) */
+	writel(0xffffffffU, sgx + SGX531_EVT_CLEAR);
+	writel(0xffffffffU, sgx + SGX531_EVT_CLEAR2);
+	/* DPM free-list load (sgx531defs.h + SGX530/531 stock §2.1/§2.3: N=768, FIRST=32, LAST=799) */
 	writel(bo_va, sgx + 0x0618U);                   /* EUR_CR_DPM_TA_ALLOC_PAGE_TABLE_BASE */
 	writel((799U << 16) | 32U, sgx + 0x061cU);      /* EUR_CR_DPM_TA_ALLOC_FREE_LIST */
-	writel(768U - 477U, sgx + 0x0620U);             /* EUR_CR_DPM_TA_PAGE_THRESHOLD */
-	writel(768U, sgx + 0x0628U);                    /* EUR_CR_DPM_TA_GLOBAL_LIST (<= pool 768) */
-	writel(bo_va + 0x1b000U, sgx + 0x062cU);        /* EUR_CR_DPM_STATE_TABLE_BASE */
-	writel(0x00000007U, sgx + 0x0630U);             /* EUR_CR_DPM_STATE_CONTEXT_ID (LS|DALLOC|ALLOC) */
-	writel(bo_va + 0x1c000U, sgx + 0x0634U);        /* EUR_CR_DPM_CONTROL_TABLE_BASE */
 	writel(798U << 16, sgx + 0x0648U);              /* EUR_CR_DPM_TA_ALLOC (PREVIOUS) */
+	writel(0U, sgx + 0x0638U);                      /* EUR_CR_DPM_START_OF_CONTEXT_PAGES_ALLOCATED */
+	writel(768U + 16U, sgx + 0x0620U);              /* EUR_CR_DPM_TA_PAGE_THRESHOLD (N+16) */
+	writel(0U, sgx + 0x0614U);                      /* EUR_CR_DPM_PDS_PAGE_THRESHOLD (ZLS<474 -> 0) */
+	writel(768U - 477U, sgx + 0x0624U);             /* EUR_CR_DPM_ZLS_PAGE_THRESHOLD (N-477) */
+	writel((768U + 16U) | 0x00010000U, sgx + 0x0628U); /* EUR_CR_DPM_TA_GLOBAL_LIST (POLICY|(N+16)) */
+	writel(1U, sgx + 0x0684U);                      /* EUR_CR_DPM_TASK_TA_FREE_LOAD */
+	for (poll = 0; poll < 2000; poll++) {
+		ev_ta_fl = readl(sgx + SGX531_EVENT_STATUS2);
+		if (ev_ta_fl & 0x00000001U)
+			break;
+		udelay(10);
+	}
+	writel(0x00000001U, sgx + SGX531_EVT_CLEAR2);
+
+	writel(bo_va, sgx + 0x0600U);                   /* EUR_CR_DPM_3D_PAGE_TABLE_BASE */
+	writel((799U << 16) | 32U, sgx + 0x0604U);      /* EUR_CR_DPM_3D_FREE_LIST */
 	writel(798U << 16, sgx + 0x064cU);              /* EUR_CR_DPM_3D (PREVIOUS) */
-	/* TE / MTE / VDM setup (sgx531defs.h + sgx-ta.h te[8]) */
+	writel(0U, sgx + 0x0660U);                      /* EUR_CR_DPM_START_OF_3D_CONTEXT_PAGES_ALLOCATED */
+	writel(1U, sgx + 0x0680U);                      /* EUR_CR_DPM_TASK_3D_FREE_LOAD */
+	for (poll = 0; poll < 2000; poll++) {
+		ev_3d_fl = readl(sgx + SGX531_EVENT_STATUS2);
+		if (ev_3d_fl & 0x00000002U)
+			break;
+		udelay(10);
+	}
+	writel(0x00000002U, sgx + SGX531_EVT_CLEAR2);
+
+	/* TE / MTE / VDM + DMS vertex partitions (sgx531defs.h + SGX530/531 stock §4 steps 5-6) */
 	writel(0U, sgx + 0x0204U);                      /* EUR_CR_TE_AA */
 	writel(0x80402003U, sgx + 0x0208U);             /* EUR_CR_TE_MTILE1 */
 	writel(0x00402003U, sgx + 0x020cU);             /* EUR_CR_TE_MTILE2 */
 	writel(0x00003003U, sgx + 0x0210U);             /* EUR_CR_TE_SCREEN (4x4 tiles) */
 	writel(0x00000001U, sgx + 0x0214U);             /* EUR_CR_TE_MTILE */
-	writel(0x00400000U, sgx + 0x0218U);             /* EUR_CR_TE_PSG (COMPLETEONTERMINATE) */
-	writel(bo_va + 0x1d000U, sgx + 0x021cU);        /* EUR_CR_TE_PSGREGION_BASE */
-	writel(bo_va + 0x1e000U, sgx + 0x0220U);        /* EUR_CR_TE_TPC_BASE */
-	writel(0x80000000U, sgx + 0x0224U);             /* EUR_CR_TE_TPCCONTROL_CLEAR */
+	writel(0x00400000U, sgx + 0x0218U);             /* EUR_CR_TE_PSG */
 	writel(bo_va + 0x10100U, sgx + 0x0238U);        /* EUR_CR_VDM_CTRL_STREAM_BASE */
 	writel(0x000000a2U, sgx + 0x023cU);             /* EUR_CR_MTE_CTRL */
-	writel(0x00000000U, sgx + 0x0240U);             /* EUR_CR_MTE_WCOMPARE (0.0f) */
-	writel(0x3727c5acU, sgx + 0x0244U);             /* EUR_CR_MTE_WCLAMP (1e-5f) */
+	writel(bo_va + 0x1d000U, sgx + 0x021cU);        /* EUR_CR_TE_PSGREGION_BASE */
+	writel(bo_va + 0x1e000U, sgx + 0x0220U);        /* EUR_CR_TE_TPC_BASE */
+	writel(0x358637bdU, sgx + 0x0240U);             /* EUR_CR_MTE_WCOMPARE (1e-6f) */
+	writel(0x358637bdU, sgx + 0x0244U);             /* EUR_CR_MTE_WCLAMP (1e-6f) */
 	writel((63U << 12) | 63U, sgx + 0x0248U);       /* EUR_CR_MTE_SCREEN (64x64) */
+	writel(0x00000088U, sgx + 0x0250U);             /* EUR_CR_MTE_MULTISAMPLECTL (0.5, 0.5) */
+	writel(PD10_SGX_DMS_G1 | 0x08000000U, sgx + SGX531_DMS_G1); /* EUR_CR_DMS_CTRL (4 vertex partitions) */
+
+	/* DPM slot 1 + state/control clear + OTPM inv (SGX530/531 stock §4 steps 8-10) */
+	writel(0U, sgx + 0x062cU);                      /* EUR_CR_DPM_STATE_TABLE_BASE (0 on clear) */
+	writel(0U, sgx + 0x0634U);                      /* EUR_CR_DPM_CONTROL_TABLE_BASE (0 on clear) */
+	writel(0x00000004U, sgx + 0x0630U);             /* EUR_CR_DPM_STATE_CONTEXT_ID (ALLOC=slot 1) */
+	writel(0x00000005U, sgx + 0x0630U);             /* EUR_CR_DPM_STATE_CONTEXT_ID (ALLOC|LS=slot 1) */
+	writel(0x00000002U, sgx + 0x0694U);             /* EUR_CR_DPM_TASK_STATE_CLEAR */
+	writel(0x00000002U, sgx + 0x0698U);             /* EUR_CR_DPM_TASK_CONTROL_CLEAR */
+	writel(0x00000001U, sgx + 0x024cU);             /* EUR_CR_MTE_OTPM_OP_CSM_INV */
+	for (poll = 0; poll < 2000; poll++) {
+		ev_clr = readl(sgx + SGX531_EVENT_STATUS);
+		if ((ev_clr & 0x00100240U) == 0x00100240U)
+			break;
+		udelay(10);
+	}
+	writel(0x00100240U, sgx + SGX531_EVT_CLEAR);
+
+	writel(0x80000000U, sgx + 0x0224U);             /* EUR_CR_TE_TPCCONTROL_CLEAR */
+	for (poll = 0; poll < 2000; poll++) {
+		ev_tpc = readl(sgx + SGX531_EVENT_STATUS);
+		if (ev_tpc & 0x00000800U)
+			break;
+		udelay(10);
+	}
+	writel(0x00000800U, sgx + SGX531_EVT_CLEAR);
+
+	writel(0U, sgx + 0x0274U);                      /* EUR_CR_TE_STATE */
+	writel(0x01400000U, sgx + 0x0218U);             /* EUR_CR_TE_PSG (RESTORE|COMPLETEONTERMINATE) */
+
+	dev_info(s->dev,
+		 "TA_DPM_LOAD: fl_ta=%08x fl_3d=%08x clr=%08x tpc=%08x dpm700=%08x/%08x/%08x dms=%08x\n",
+		 ev_ta_fl, ev_3d_fl, ev_clr, ev_tpc,
+		 readl(sgx + 0x0700U), readl(sgx + 0x070cU), readl(sgx + 0x0710U),
+		 readl(sgx + SGX531_DMS_G1));
 
 	pd10_sgx_ta_log_bif_map(s, bo_va);
 	dev_info(s->dev,
@@ -1852,7 +1908,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 		 ret, args->irq_hits, args->event_status, ev2,
 		 args->bif_int_stat, args->bif_fault, memreq, idle, clkstat);
 	dev_info(s->dev,
-		 "TA_REGS post: 21c=%08x 220=%08x 238=%08x 23c=%08x mte_scr=%08x bbox=%08x/%08x te_st=%08x mte_sig=%08x/%08x te_sig=%08x/%08x clip=%08x pds_pc=%08x dpm614=%08x dpm630=%08x dpm700=%08x/%08x/%08x dpm724=%08x dpm734=%08x/%08x use=%08x/%08x pds=%08x\n",
+		 "TA_REGS post: 21c=%08x 220=%08x 238=%08x 23c=%08x mte_scr=%08x bbox=%08x/%08x te_st=%08x mte_sig=%08x/%08x te_sig=%08x/%08x clip=%08x pds_pc=%08x dpm614=%08x dpm630=%08x dpm700=%08x/%08x/%08x dpm724=%08x/%08x dpm734=%08x/%08x dms=%08x use=%08x/%08x pds=%08x\n",
 		 readl(sgx + 0x021cU), readl(sgx + 0x0220U),
 		 readl(sgx + 0x0238U), readl(sgx + 0x023cU),
 		 readl(sgx + 0x0248U),
@@ -1863,7 +1919,9 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 		 readl(sgx + SGX531_PDS_PC_BASE),
 		 readl(sgx + 0x0614U), readl(sgx + 0x0630U),
 		 readl(sgx + 0x0700U), readl(sgx + 0x070cU), readl(sgx + 0x0710U),
-		 readl(sgx + 0x0724U), readl(sgx + 0x0734U), readl(sgx + 0x0738U),
+		 readl(sgx + 0x0724U), readl(sgx + 0x072cU),
+		 readl(sgx + 0x0734U), readl(sgx + 0x0738U),
+		 readl(sgx + SGX531_DMS_G1),
 		 readl(sgx + SGX531_USE_CODE_BASE0),
 		 readl(sgx + SGX531_USE_CODE_BASE10),
 		 readl(sgx + SGX531_PDS_EXEC_BASE));
@@ -1876,9 +1934,11 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 		free_irq(s->irq, s);
 	s->sgx_base = NULL;
 
+	writel(PD10_SGX_DMS_G1, sgx + SGX531_DMS_G1);
 	writel(0U, sgx + SGX531_USE_CODE_BASE0);
 	writel(0U, sgx + SGX531_USE_CODE_BASE10);
 	writel(0U, sgx + SGX531_PDS_EXEC_BASE);
+	writel(0U, sgx + 0x0250U);
 	writel(0U, sgx + 0x023cU);
 	writel(0U, sgx + 0x0238U);
 	writel(0U, sgx + 0x0220U);
@@ -1889,12 +1949,15 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(0U, sgx + 0x020cU);
 	writel(0U, sgx + 0x0208U);
 	writel(0U, sgx + 0x0204U);
+	writel(0U, sgx + 0x0660U);
 	writel(0U, sgx + 0x064cU);
 	writel(0U, sgx + 0x0648U);
+	writel(0U, sgx + 0x0638U);
 	writel(0U, sgx + 0x0634U);
 	writel(0U, sgx + 0x0630U);
 	writel(0U, sgx + 0x062cU);
 	writel(0U, sgx + 0x0628U);
+	writel(0U, sgx + 0x0624U);
 	writel(0U, sgx + 0x0620U);
 	writel(0U, sgx + 0x061cU);
 	writel(0U, sgx + 0x0614U);
