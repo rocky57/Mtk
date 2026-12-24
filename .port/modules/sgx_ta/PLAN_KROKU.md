@@ -1,13 +1,11 @@
-# Plan kroku — sgx_ta (po macierzy boot-312c938e / b217-3d4b804)
-- Hipoteza: `boot-312c938e` (pełny log `b217-3d4b804`) **potwierdził, że MTE faktycznie parsuje `TA_STATE_DATA` (`s[0]` i `s[5..6]`):**
-  - `CLIP_FULL` (`s[5]=0x8000003f, s[6]=0x3f`) zmienił `mte_sig[0]` (`01816213` → `1f817c50`).
-  - `S0_F4C1` (+bit 13 `0x2000`) **zawiesił TA** (`ERR=110`, `event2=0x10`, `clkstat=00180038`, `te_sig=0`, `mte_sig=00625872`).
-  - `S0_D441` (bez bitu 7) → `00000303`; `S0_D481` (bez bitu 6) → `0000e3b2`; `S0_D5C1` (+bit 8) → `018562aa`; `S0_D4C0` (bez bitu 0) → `040162bd`; `S0_D4C3/D4C5/D4D1/D4E1` → wszystkie `01816306`.
-  - Mimo to w każdym udanym teście `te_sig=94458f17` (stała sygnatura pustego flusha), `mte_sig[1]=0`, `bbox=01ff/01ff`, `POOL_NZ=0`.
-- Zakres/plik/funkcja: `current/payload/gpu/pd10-sgx-test.c` (`ta_matrix_run` / `prepare_ta`, sam userspace — 0 zmian w kernelu).
-- Niezależna macierz 14 testów w 1 boocie (reset `TA_POOL` przed każdym):
-  - `BASE` (ref: `01816213`).
-  - **Nietestowane jeszcze pola `s[2..6]`:** `S2_0`, `S3_0`, `S4_0`, `S5_0`, `S5_NO_HI` (`s[5]=0x00000003`), `S6_0`, `CLIP_0_0` (`s[5]=0x80000000, s[6]=0`), `CLIP_WIDE` (`s[5]=0x0000003f, s[6]=0x3f`).
-  - **Nietestowane jeszcze bity `s[0]`:** `S0_D4C9` (+bit 3 `0x0008`), `S0_DCC1` (+bit 11 `0x0800`), `S0_C4C1` (bez bitu 12 `0x1000`), `S0_D0C1` (bez bitu 10 `0x0400`), `S0_54C1` (bez bitu 15 `0x8000`).
-- Weryfikacja (host): `cc -Wall -Wextra -Werror -Wno-unused-function -fsyntax-only`, `test-sgx-policy.py`, `git diff --check`.
-- Weryfikacja (PD10): sprawdzić w `kernel-boot.log` (`TA_REGS post:`), które pole `s[2..6]` / bit `s[0]` rusza `mte_sig[1]`, `te_sig` (z `94458f17`), `clip`, `bbox` lub `POOL_NZ`.
+# Plan kroku — sgx_ta (test rejestrów DPM w kernelu)
+- Hipoteza: w `pd10-sgx-probe.c` porównanym 1:1 z `sgx531defs.h` i logiem `boot-312c938e` brakuje 3 zapisów DPM:
+  1. `EUR_CR_DPM_PDS_PAGE_THRESHOLD` (`0x0614`) zostaje na resetowym `0x00002000` (8192 stron > pula 768).
+  2. `EUR_CR_DPM_TA_GLOBAL_LIST` (`0x0628`) ma `768+16=784` (> pula 768).
+  3. `EUR_CR_DPM_STATE_CONTEXT_ID` (`0x0630`) zostaje na `0` — a `dpm700/70c/710/724` wszystkie wynoszą `00000000`.
+- Zakres/plik/funkcja: `current/payload/module/pd10-sgx-probe.c` (`TA_SUBMIT`), cofnięta ślepa macierz `s[2..6]` z `pd10-sgx-test.c`.
+- Zmiana:
+  - Ustawić `0x0614 = 768U`, `0x0628 = 768U`, `0x0630 = 0x00000007U` (`LS|DALLOC|ALLOC`).
+  - Dodać odczyt `dpm614=%08x dpm630=%08x` do `TA_REGS post:` i wyzerować `0x0614`/`0x0630` po teście.
+- Weryfikacja (host): `test-sgx-policy.py`, `git diff --check`.
+- Weryfikacja (PD10): sprawdzić w `sgx-ta.txt` i `kernel-boot.log`, czy `dpm700`/`dpm724`/`bbox`/`POOL_NZ` ruszają z `0`.
