@@ -1751,29 +1751,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(0x00000001U, sgx + 0x0a6cU);
 	writel(0x00000040U, sgx + 0x0abcU);
 	writel(0x00000100U, sgx + 0x0b30U);
-	{
-		u32 scan[8], off;
-
-		for (off = 0; off < 8U; off++) {
-			u32 reg = 0x0204U + (off * 4U);
-
-			if (reg == 0x0218U) {
-				scan[off] = readl(sgx + reg);
-				continue;
-			}
-			writel(0x00410100U, sgx + reg);
-			scan[off] = readl(sgx + reg);
-			writel(0U, sgx + reg);
-		}
-		dev_info(s->dev,
-			 "TA_SCAN2: 204=%08x 208=%08x 20c=%08x 210=%08x 214=%08x 218=%08x 21c=%08x 220=%08x\n",
-			 scan[0], scan[1], scan[2], scan[3],
-			 scan[4], scan[5], scan[6], scan[7]);
-		writel(0x00410100U, sgx + 0x0224U);
-		dev_info(s->dev, "TA_SCAN2B: 224=%08x\n", readl(sgx + 0x0224U));
-		writel(0U, sgx + 0x0224U);
-	}
-	writel(bo_va + 0x10100U, sgx + 0x0218U); /* VDM_CTRL_STREAM_BASE candidate */
+	writel(bo_va + 0x10100U, sgx + 0x0238U); /* EUR_CR_VDM_CTRL_STREAM_BASE */
 
 	pd10_sgx_ta_log_bif_map(s, bo_va);
 	dev_info(s->dev,
@@ -1828,10 +1806,9 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 		 ret, args->irq_hits, args->event_status, ev2,
 		 args->bif_int_stat, args->bif_fault, memreq, idle, clkstat);
 	dev_info(s->dev,
-		 "TA_REGS post: 200=%08x/%08x/%08x/%08x 210=%08x/%08x/%08x/%08x 220=%08x/%08x\n",
-		 readl(sgx + 0x0200U), readl(sgx + 0x0204U), readl(sgx + 0x0208U), readl(sgx + 0x020cU),
-		 readl(sgx + 0x0210U), readl(sgx + 0x0214U), readl(sgx + 0x0218U), readl(sgx + 0x021cU),
-		 readl(sgx + 0x0220U), readl(sgx + 0x0224U));
+		 "TA_REGS post: 238=%08x 23c=%08x dpm700=%08x dpm724=%08x dpm734=%08x\n",
+		 readl(sgx + 0x0238U), readl(sgx + 0x023cU),
+		 readl(sgx + 0x0700U), readl(sgx + 0x0724U), readl(sgx + 0x0734U));
 
 	writel(0U, sgx + SGX531_EVT_ENABLE);
 	writel(0xffffffffU, sgx + SGX531_EVT_CLEAR);
@@ -1844,7 +1821,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(0U, sgx + SGX531_USE_CODE_BASE0);
 	writel(0U, sgx + SGX531_USE_CODE_BASE10);
 	writel(0U, sgx + SGX531_PDS_EXEC_BASE);
-	writel(0U, sgx + 0x0218U);
+	writel(0U, sgx + 0x0238U);
 	writel(0U, sgx + SGX531_BIF_TA_REQ_BASE);
 	writel(0U, sgx + SGX531_CLKGATECTL);
 	writel(0U, sgx + SGX531_CLKGATECTL2);

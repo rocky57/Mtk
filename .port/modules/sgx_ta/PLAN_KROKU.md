@@ -1,7 +1,8 @@
-# Plan 1 kroku: sgx_ta (skan masek zapisu 0x0204..0x0224 po odkryciu 0x0218=00400000)
-- Hipoteza: W `boot-510e80bb` (`b190-3810672`) zapis `0x00410100` do `0x0218` został zamaskowany sprzętowo do `0x00400000` (tylko wyrównanie 1 MiB, nie adres strumienia VDM), a `BIF_FAULT` pozostał `0000c020/00000000`. Prawdziwy `VDM_CTRL_STREAM_BASE` to inny rejestr w bloku `0x0204..0x0224` (taki, który zachowa młodsze bity `0x00410100`, przynajmniej `[19:4]`).
+# Plan 1 kroku: sgx_ta (prawdziwy EUR_CR_VDM_CTRL_STREAM_BASE = 0x0238 z sgx531defs.h)
+- Hipoteza: Pełny `sgx531defs.h` (112 KB) ujawnił, że `0x0218` to `EUR_CR_TE_PSG` (bit 22 `0x00400000` = `COMPLETEONTERMINATE`, stąd maskowanie `0x00410100` -> `0x00400000`), a prawdziwy **`EUR_CR_VDM_CTRL_STREAM_BASE` to `0x0238`** (maska `0x0FFFFFFCU`). W `pd10_sgx_ioctl_ta_submit()` nigdy nie zapisywaliśmy `0x0238`, więc po `VDM_START` (`0x0200`) TA czytało strumień z `0x00000000` (`BIF=0000c020/00000000`).
 - Zakres: `current/payload/module/pd10-sgx-probe.c` (`pd10_sgx_ioctl_ta_submit`).
 - Zmiana:
-  1. Przed `TA_KICK` wykonać bezpieczny skan zapis/odczyt/przywróć wartością `0x00410100U` dla `0x0204..0x0224` (krok 4, z pominięciem `0x0200` `TA_KICK` i `0x0218`) i wypisać `TA_SCAN2: off=readback`.
-  2. Wyzerować wszystkie przeskanowane rejestry przed właściwym `TA_KICK` (nie zmieniać zachowania kicka poza `0x0218`).
-- Weryfikacja: host `python3 current/payload/module/test-sgx-policy.py`; na PD10 w `sgx-stage6.txt` odczytać, który offset w `0x0204..0x0224` przyjmuje `0x00410100` (lub `0x00410000`), bez regresji Stage 6–9.
+  1. Usunąć skan `TA_SCAN2` oraz błędny zapis `bo_va + 0x10100U` do `0x0218` (`EUR_CR_TE_PSG`).
+  2. Zapisać `bo_va + 0x10100U` (`TA_STREAM`) do prawdziwego **`0x0238U` (`EUR_CR_VDM_CTRL_STREAM_BASE`)** przed `SGX531_TA_KICK` (z wyzerowaniem `0x0238U` po ioctl).
+  3. Zalogować odczyt zwrotny `0x0238` (jest już w `TA_REGS pre`) oraz po kicku dodać `DPM_STAT` (`0x0700/0x0724/0x0734`).
+- Weryfikacja: host `python3 current/payload/module/test-sgx-policy.py`; na PD10 w `sgx-stage6.txt` sprawdzić `230=.../00410100/...` i czy `BIF_INT_STAT` / `BIF_FAULT` przestaje wskazywać `0x00000000` (bez regresji Stage 6–9).
