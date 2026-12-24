@@ -1,7 +1,7 @@
 # Modul: sgx_ta
-- Etap: zaktualizowano `ta_check64()` w `sgx-ta.h` pod wyrównanie `b.pds == b.request_base` (`0x00400000`) i relatywne offsety `vdm`/`pds-mte` — gotowy do buildu ARM i testu na PD10.
+- Etap: **HARDWARE `TA_SUBMIT=PASS`!** Dodano readback wyjścia TA (`TA_OUT POOL_NONZERO`, `PSG`, `TPC`, `STATE`, `CTRL`) po `TA_SUBMIT=PASS`.
 - Slowa kluczowe logow: sgx,ta,vdm,dpm,pds,bif,mte,usse,c2060000
-- Ostatni dzialajacy punkt: `boot-9befbe96` (`b196-6d5d93f`): pusty `0xc0000000` dał **zero BIF fault (`00008000/00000000`)** i `event2=00000010` (`TRIG_TA`); w `boot-e62eb0b0` (`b199-bc57eb8`) Stage 6–9 nadal **PASS**, a `ta_check64()` zatrzymał test przed `TA_SUBMIT`.
-- Ostatnia zmiana: w `ta_check64()` zmieniono `b.pds != va + TA_STATE_PDS` na `b.pds != b.request_base` i wyliczono offsety `s[0]/s[6]/s[8]/s[10]` oraz `m[2]/m[4]` względem `b.pds`.
-- Oczekiwane na urzadzeniu: `TA_BINDINGS=PASS`, `TA_SUBMIT_RUN=STARTED` i rzeczywisty wynik pełnego `TA_STREAM` z `pds_base=0x00400000` (Stage 6–9 nadal **PASS**).
-- Nastepny krok: zbudować obraz ARM, uruchomić na PD10 i sprawdzić `sgx-ta.txt` oraz `TA_REGS` w `kernel-boot.log`.
+- Ostatni dzialajacy punkt: `boot-99098cf1` (`b200-f613061`): Stage 6–9 **PASS** oraz **2× z rzędu `TA_SUBMIT=PASS ERRNO=0 TA_IRQ=1 EVENT=80002000 BIF=00008000/00000000 clkstat=00000008 pds_pc=0000580c`**.
+- Ostatnia zmiana: w `pd10-sgx-test.c` dodano `DRM_IOCTL_PD10_SGX_BO_READ` po `TA_SUBMIT=PASS` i log `TA_OUT` dla `POOL_NONZERO`, `0x1d000` (`PSG`), `0x1e000` (`TPC`), `0x1b000` (`STATE`) i `0x1c000` (`CTRL`).
+- Oczekiwane na urzadzeniu: niezerowe `TA_OUT` potwierdzające zapis nagłówków regionu i listy kafelków przez TA.
+- Nastepny krok: zbudować obraz ARM, uruchomić na PD10, sprawdzić `TA_OUT` w `sgx-ta.txt`, następnie podpiąć wyjście TA do Stage 6–8 (`ISP_RGN_BASE`).

@@ -1,7 +1,6 @@
-# Plan 1 kroku: sgx_ta (b199-bc57eb8: ta_check64() odrzucił nowe pds_base przed TA_SUBMIT)
-- Hipoteza: W `boot-e62eb0b0` (`b199-bc57eb8`) test zatrzymał się na `PREPARE_EXIT=1 TA_BINDINGS=FAIL FIELD=bindings`, ponieważ `ta_check64()` w `current/payload/gpu/sgx-ta.h` (linie 269, 278–280, 284) nadal sprawdzał stare `b.pds == va + TA_STATE_PDS` zamiast `b.pds == (va & 0x0ff00000U)` (wyrównanie sprzętowe `EUR_CR_PDS_EXEC_BASE_ADDR_MASK`). `TA_SUBMIT` nie został nawet uruchomiony.
-- Zakres: `current/payload/gpu/sgx-ta.h` (`ta_check64()`).
+# Plan 1 kroku: sgx_ta (TA_SUBMIT=PASS! Teraz weryfikacja regionu TA -> ISP/3D)
+- Hipoteza: W `boot-99098cf1` (`b200-f613061`) sprzętowy **Tile Accelerator (TA) przeszedł w 100%** dwukrotnie z rzędu: `TA_SUBMIT=PASS`, `ERRNO=0`, `TA_IRQ=1`, `EVENT=80002000`, `BIF=00008000/00000000`, `clkstat=00000008`, `pds_pc=0000580c` (`0x5800*4 = 0x16000 = TA_END_PDS` — VDM wykonał wszystkie 4 etapy PDS: state → vertex → flush → end). Teraz trzeba sprawdzić, czy TA faktycznie zapisał **niezerowy nagłówek regionu / tail pointers** pod `bo + 0x1d000` (`TE_PSGREGION_BASE`), `bo + 0x1e000` (`TE_TPC_BASE`) i `bo + 0x20000` (`TA_POOL`), zanim podepniemy go do Stage 6–8 (`ISP_RGN_BASE`).
+- Zakres: `current/payload/gpu/pd10-sgx-test.c` (`prepare_ta` po `DRM_IOCTL_PD10_SGX_TA_SUBMIT`).
 - Zmiana:
-  1. W `ta_check64()` zmienić warunek `b.pds != va + TA_STATE_PDS` na `b.pds != b.request_base`.
-  2. Obliczać oczekiwane offsety w sprawdzeniach `vdm` (`s[0]`, `s[6]`, `s[8]`, `s[10]`) oraz `pds-mte` (`m[2]`, `m[4]`) względem `b.pds` (`(va + TA_*_PDS - b.pds) >> 4`).
-- Weryfikacja: host `python3 current/payload/module/test-sgx-policy.py`; na PD10 w `sgx-ta.txt` i `kernel-boot.log` sprawdzić, że `TA_BINDINGS=PASS`, `TA_SUBMIT_RUN=STARTED` i zobaczyć wynik pełnego `TA_STREAM` z poprawionym `pds_base = 0x00400000` (Stage 6–9 nadal **PASS**).
+  1. Po `TA_SUBMIT=PASS` wykonać `DRM_IOCTL_PD10_SGX_BO_READ` i zalogować pierwsze 8 słów z `0x1d000` (`PSGREGION`), `0x1e000` (`TPC`), `0x10000` (`DPM_DESC`) oraz licznik niezerowych słów w `TA_POOL` (`0x20000..0x320000`).
+- Weryfikacja: host `python3 current/payload/module/test-sgx-policy.py`; na PD10 w `sgx-ta.txt` potwierdzić niezerowe wyjście TA gotowe do podpięcia pod Stage 6–8 `ISP_RGN_BASE`.

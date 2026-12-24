@@ -780,6 +780,23 @@ static int prepare_ta(int fd, bool triangle)
           ta_err?"FAIL":"PASS",ta_err,(unsigned)ta.irq_hits,
           (unsigned)ta.event_status,(unsigned)ta.bif_int_stat,
           (unsigned)ta.bif_fault);
+   if(!ta_err){
+    struct drm_pd10_sgx_bo_read rd={.handle=bo.handle,.size=TA_BYTES,.user_ptr=(uintptr_t)mem};
+    if(!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_READ,&rd)){
+     unsigned nz=0;
+     for(unsigned i=TA_POOL/4;i<TA_BYTES/4;i++)if(mem[i])nz++;
+     printf("TA_OUT POOL_NONZERO=%u/%u\n",nz,(TA_BYTES-TA_POOL)/4U);
+     printf("TA_OUT PSG=%08x/%08x/%08x/%08x/%08x/%08x/%08x/%08x\n",
+            mem[0x1d000/4+0],mem[0x1d000/4+1],mem[0x1d000/4+2],mem[0x1d000/4+3],
+            mem[0x1d000/4+4],mem[0x1d000/4+5],mem[0x1d000/4+6],mem[0x1d000/4+7]);
+     printf("TA_OUT TPC=%08x/%08x/%08x/%08x/%08x/%08x/%08x/%08x\n",
+            mem[0x1e000/4+0],mem[0x1e000/4+1],mem[0x1e000/4+2],mem[0x1e000/4+3],
+            mem[0x1e000/4+4],mem[0x1e000/4+5],mem[0x1e000/4+6],mem[0x1e000/4+7]);
+     printf("TA_OUT STATE=%08x/%08x/%08x/%08x CTRL=%08x/%08x/%08x/%08x\n",
+            mem[0x1b000/4+0],mem[0x1b000/4+1],mem[0x1b000/4+2],mem[0x1b000/4+3],
+            mem[0x1c000/4+0],mem[0x1c000/4+1],mem[0x1c000/4+2],mem[0x1c000/4+3]);
+    }
+   }
    fflush(stdout);
    (void)fsync(STDOUT_FILENO);
   }
