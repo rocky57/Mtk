@@ -23,6 +23,7 @@
 #include <strings.h>
 #include <sys/ioctl.h>
 #include <sys/reboot.h>
+#include <sys/syscall.h>
 #include <linux/reboot.h>
 #include <linux/fs.h>
 #include "rtc-sync.h"
@@ -1032,8 +1033,13 @@ static int ota_start_reboot(int listener,int recovery){
   sync();
   usleep(350000);
   sync();
+#if defined(SYS_reboot) && defined(LINUX_REBOOT_CMD_RESTART2)
+  if(recovery)
+   (void)syscall(SYS_reboot,LINUX_REBOOT_MAGIC1,LINUX_REBOOT_MAGIC2,LINUX_REBOOT_CMD_RESTART2,"recovery");
+#endif
   (void)reboot(LINUX_REBOOT_CMD_RESTART);
   execl("/bin/busybox","busybox","reboot","-f",(char*)NULL);
+  atomic(run_dir,"ota-status.txt","OTA REBOOT FAILED: reboot syscall returned\n");
   _exit(1);
  }
  if(p<0)return -1;

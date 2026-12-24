@@ -793,6 +793,168 @@ done:
  return rc;
 }
 
+static int faza2_bad_pixels(const uint32_t *pixels, uint32_t bg, uint32_t fg)
+{
+	const unsigned side = PD10_SGX_RENDER3D_SIDE;
+	unsigned x, y, bad = 0;
+
+	bg &= 0xffffffU;
+	fg &= 0xffffffU;
+	for (y = 0; y < side; y++) {
+		for (x = 0; x < side; x++) {
+			uint32_t pixel = pixels[y * side + x] & 0xffffffU;
+
+			if (x >= 8U && y >= 8U) {
+				if (x + y == 63U) {
+					bad += pixel != fg && pixel != bg;
+					continue;
+				}
+				if (x + y < 63U) {
+					bad += pixel != fg;
+					continue;
+				}
+			}
+			bad += pixel != bg;
+		}
+	}
+	return (int)bad;
+}
+
+static void faza2_pack_limm_end(uint32_t *dst, uint32_t rgba)
+{
+	dst[0] = rgba & 0x001fffffU;
+	dst[1] = 0xfca40001U | (((rgba >> 26) & 0x3fU) << 12) | (((rgba >> 21) & 0x1fU) << 4);
+}
+
+static int faza2_run_shader(int fd, uint32_t ctx_id, uint32_t handle,
+			    uint32_t bg, uint32_t fg_rgba, const char *label,
+			    uint32_t *pixels, uint32_t *out_fence)
+{
+	struct drm_pd10_sgx_shader_exec ex;
+	struct drm_pd10_sgx_bo_read rd;
+	int err, bad;
+
+	memset(&ex, 0, sizeof ex);
+	ex.version = PD10_SGX_ABI;
+	ex.ctx_id = ctx_id;
+	ex.out_handle = handle;
+	ex.background = bg & 0xffffffU;
+	ex.shader_dwords = 2U;
+	faza2_pack_limm_end(ex.shader, fg_rgba);
+	err = ioctl(fd, DRM_IOCTL_PD10_SGX_SHADER_EXEC, &ex) ? errno : 0;
+	if (err) {
+		printf("FAZA2_SHADER_%s=FAIL ERRNO=%d IRQ=%u EVT=%08x BIF=%08x/%08x US=%u\n",
+		       label, err, ex.irq_hits, ex.event_status,
+		       ex.bif_int_stat, ex.bif_fault, ex.elapsed_us);
+		return 1;
+	}
+	memset(&rd, 0, sizeof rd);
+	rd.handle = handle;
+	rd.size = PD10_SGX_RENDER3D_BYTES;
+	rd.user_ptr = (uint64_t)(uintptr_t)pixels;
+	if (ioctl(fd, DRM_IOCTL_PD10_SGX_BO_READ, &rd) != 0) {
+		printf("FAZA2_SHADER_%s=FAIL STAGE=bo_read ERRNO=%d\n", label, errno);
+		return 1;
+	}
+	bad = faza2_bad_pixels(pixels, bg, fg_rgba);
+	if (out_fence)
+		*out_fence = ex.fence;
+	printf("FAZA2_SHADER_%s=%s FENCE=%u IRQ=%u BIF=%08x/%08x US=%u BAD_PIXELS=%d\n",
+	       label, bad == 0 && ex.irq_hits ? "PASS" : "FAIL",
+	       ex.fence, ex.irq_hits, ex.bif_int_stat, ex.bif_fault, ex.elapsed_us, bad);
+	return bad != 0 || !ex.irq_hits;
+}
+
+static int faza2_test(int fd)
+{
+	static uint32_t pixels[PD10_SGX_RENDER3D_BYTES / sizeof(uint32_t)];
+	struct pd10_sgx_caps caps = {.version = PD10_SGX_ABI};
+	struct drm_pd10_sgx_bo_create bo = {.size = sizeof(pixels)};
+	struct drm_pd10_sgx_ctx ctx = {.version = PD10_SGX_ABI};
+	struct drm_pd10_sgx_wait_fence wf;
+	struct drm_pd10_sgx_shader_exec bad_ex;
+	struct drm_pd10_sgx_recover rec;
+	uint32_t f1 = 0, f2 = 0, f3 = 0;
+	int failed = 0, err;
+
+	if (ioctl(fd, DRM_IOCTL_PD10_SGX_GET_CAPS, &caps) != 0) {
+		printf("FAZA2_CAPS=FAIL ERRNO=%d\nFAZA2_RESULT=FAIL\n", errno);
+		return 1;
+	}
+	printf("FAZA2_CAPS=PASS FLAGS=%08x CTX=%u RECOVER=%u SHADER=%u\n",
+	       caps.flags, !!(caps.flags & PD10_CAP_CTX_QUEUE),
+	       !!(caps.flags & PD10_CAP_RECOVERY),
+	       !!(caps.flags & PD10_CAP_SHADER_SUBMIT));
+	if ((caps.flags & (PD10_CAP_CTX_QUEUE | PD10_CAP_RECOVERY | PD10_CAP_SHADER_SUBMIT)) !=
+	    (PD10_CAP_CTX_QUEUE | PD10_CAP_RECOVERY | PD10_CAP_SHADER_SUBMIT)) {
+		puts("FAZA2_RESULT=FAIL REASON=missing-caps");
+		return 1;
+	}
+
+	if (ioctl(fd, DRM_IOCTL_PD10_SGX_CTX_CREATE, &ctx) != 0 || !ctx.ctx_id) {
+		printf("FAZA2_CTX=FAIL ERRNO=%d\nFAZA2_RESULT=FAIL\n", errno);
+		return 1;
+	}
+	printf("FAZA2_CTX_CREATE=PASS CTX_ID=%u RESET_EPOCH=%u\n", ctx.ctx_id, ctx.reset_count);
+
+	if (ioctl(fd, DRM_IOCTL_PD10_SGX_BO_CREATE, &bo) != 0) {
+		printf("FAZA2_BO=FAIL ERRNO=%d\n", errno);
+		failed = 1;
+		goto out_ctx;
+	}
+
+	failed |= faza2_run_shader(fd, ctx.ctx_id, bo.handle, 0x000040U, 0xff00ffffU, "CYAN", pixels, &f1);
+	failed |= faza2_run_shader(fd, ctx.ctx_id, bo.handle, 0x002000U, 0xffff00ffU, "MAGENTA", pixels, &f2);
+
+	memset(&wf, 0, sizeof wf);
+	wf.version = PD10_SGX_ABI;
+	wf.ctx_id = ctx.ctx_id;
+	wf.fence = f2;
+	wf.timeout_ms = 500U;
+	err = ioctl(fd, DRM_IOCTL_PD10_SGX_WAIT_FENCE, &wf) ? errno : 0;
+	printf("FAZA2_WAIT_FENCE=%s ERRNO=%d TARGET=%u COMPLETED=%u EPOCH=%u BIF=%08x/%08x\n",
+	       err == 0 && f1 == 1U && f2 == 2U && wf.completed_fence >= f2 ? "PASS" : "FAIL",
+	       err, f2, wf.completed_fence, wf.reset_count, wf.bif_int_stat, wf.bif_fault);
+	if (err || f1 != 1U || f2 != 2U || wf.completed_fence < f2)
+		failed = 1;
+
+	/* Negative safety test: ST opcode (0xf02a0000) must be rejected with EINVAL. */
+	memset(&bad_ex, 0, sizeof bad_ex);
+	bad_ex.version = PD10_SGX_ABI;
+	bad_ex.ctx_id = ctx.ctx_id;
+	bad_ex.out_handle = bo.handle;
+	bad_ex.shader_dwords = 2U;
+	bad_ex.shader[0] = 0x80004002U;
+	bad_ex.shader[1] = 0xf02a0000U;
+	err = ioctl(fd, DRM_IOCTL_PD10_SGX_SHADER_EXEC, &bad_ex) ? errno : 0;
+	printf("FAZA2_SAFETY_REJECT_ST=%s ERRNO=%d\n", err == EINVAL ? "PASS" : "FAIL", err);
+	if (err != EINVAL)
+		failed = 1;
+
+	/* Hardware recovery test + post-recovery shader execution proof. */
+	memset(&rec, 0, sizeof rec);
+	rec.version = PD10_SGX_ABI;
+	err = ioctl(fd, DRM_IOCTL_PD10_SGX_RECOVER, &rec) ? errno : 0;
+	printf("FAZA2_RECOVER=%s ERRNO=%d EPOCH=%u PRE_BIF=%08x/%08x POST_ID=%08x/%08x POST_BIF=%08x/%08x CLK=%08x\n",
+	       err == 0 && rec.post_core_id == 0x01160000U && rec.post_bif_fault == 0U ? "PASS" : "FAIL",
+	       err, rec.reset_count, rec.pre_bif_stat, rec.pre_bif_fault,
+	       rec.post_core_id, rec.post_core_rev, rec.post_bif_stat,
+	       rec.post_bif_fault, rec.post_clkstat);
+	if (err || rec.post_core_id != 0x01160000U || rec.post_bif_fault != 0U)
+		failed = 1;
+	else
+		failed |= faza2_run_shader(fd, ctx.ctx_id, bo.handle, 0x101010U, 0xffffff00U, "POST_RECOVER_YELLOW", pixels, &f3);
+
+	(void)close_gem(fd, bo.handle);
+out_ctx:
+	err = ioctl(fd, DRM_IOCTL_PD10_SGX_CTX_DESTROY, &ctx) ? errno : 0;
+	printf("FAZA2_CTX_DESTROY=%s ERRNO=%d\n", err == 0 ? "PASS" : "FAIL", err);
+	if (err)
+		failed = 1;
+	printf("FAZA2_RESULT=%s\n", failed ? "FAIL" : "PASS");
+	return failed ? 1 : 0;
+}
+
 int main(int argc, char **argv)
 {
 	const char *dev = "/dev/dri/renderD128";
@@ -815,6 +977,7 @@ int main(int argc, char **argv)
  for (ai = 1; ai < argc; ai++) {
 		if (!strcmp(argv[ai],"--prepare-ta")) dynamic=5;
   else if (!strcmp(argv[ai],"--prepare-ta-triangle")) dynamic=6;
+  else if (!strcmp(argv[ai],"--faza2")) dynamic=7;
   else if (!strcmp(argv[ai],"--stage8")) dynamic=2;
   else if (!strcmp(argv[ai],"--blend")) dynamic=3;
   else if (!strcmp(argv[ai],"--texture")) dynamic=4;
@@ -861,7 +1024,8 @@ int main(int argc, char **argv)
 			close(fd);
 			return 1;
 		}
-		if(dynamic==5||dynamic==6)result=prepare_ta(fd, dynamic==6);
+		if(dynamic==7)result=faza2_test(fd);
+  else if(dynamic==5||dynamic==6)result=prepare_ta(fd, dynamic==6);
   else if(dynamic>=2){
    int dir=open("/run/pd10",O_RDONLY|O_DIRECTORY|O_CLOEXEC);
    result=dir<0 ? 1 : frame_run(fd,dir,(unsigned)dynamic-2);

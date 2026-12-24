@@ -1,7 +1,7 @@
-# Plan 1 kroku: sgx_ta (PRZEŁOM b196-6d5d93f: zero BIF fault, TRIG_TA=1, pds=00400000!)
-- Hipoteza: `boot-9befbe96` (`b196-6d5d93f`) z pustym `0xc0000000` rozstrzygnął **100%** przyczyny: **`BIF=00008000/00000000` (zero błędu!)**, **`event2=0x00000010` (`EUR_CR_EVENT_STATUS2_TRIG_TA`!)**, `clkstat=00000008` — czyli cała inicjalizacja VDM/DPM/TE/MTE/BIF działa! Readback `pds=00400000` potwierdził też maskę `EUR_CR_PDS_EXEC_BASE_ADDR_MASK = 0x0FF00000U` (wyrównanie do `1 MiB`): `sgx-ta.h` / `pd10-sgx-test.c` przekazywał `pds_base = 0x00413000`, więc sprzęt wykonywał offset `0` spod `0x00400000` (tablicę DPM zamiast `TA_STATE_PDS`) i wpadał w `BIF=0000c002/0001f000`.
-- Zakres: `current/payload/module/pd10-sgx-probe.c` (`pd10_sgx_ioctl_ta_submit`) oraz `current/payload/gpu/pd10-sgx-test.c` (sprawdzić `pds_base` w `ta_prepare` / `ta_submit`).
+# Plan 1 kroku: sgx_ta (b199-bc57eb8: ta_check64() odrzucił nowe pds_base przed TA_SUBMIT)
+- Hipoteza: W `boot-e62eb0b0` (`b199-bc57eb8`) test zatrzymał się na `PREPARE_EXIT=1 TA_BINDINGS=FAIL FIELD=bindings`, ponieważ `ta_check64()` w `current/payload/gpu/sgx-ta.h` (linie 269, 278–280, 284) nadal sprawdzał stare `b.pds == va + TA_STATE_PDS` zamiast `b.pds == (va & 0x0ff00000U)` (wyrównanie sprzętowe `EUR_CR_PDS_EXEC_BASE_ADDR_MASK`). `TA_SUBMIT` nie został nawet uruchomiony.
+- Zakres: `current/payload/gpu/sgx-ta.h` (`ta_check64()`).
 - Zmiana:
-  1. W `pd10_sgx_ioctl_ta_submit()` przywrócić `EUR_CR_VDM_CTRL_STREAM_BASE` (`0x0238U`) na `bo_va + 0x10100U` (`TA_STREAM`) i w pętli wait dopuścić przerwanie także po `readl(sgx + SGX531_EVENT_STATUS2) & 0x10U` (`TRIG_TA`).
-  2. W `pd10-sgx-test.c` (tam gdzie ustawiane jest `p.pds_base = bo_va + TA_STATE_PDS`) zmienić na **`p.pds_base = bo_va & 0x0ff00000U`** (`0x00400000`, zgodne z maską `EUR_CR_PDS_EXEC_BASE`).
-- Weryfikacja: host `python3 current/payload/module/test-sgx-policy.py`; na PD10 w `sgx-ta.txt` i `kernel-boot.log` sprawdzić `BIF=00008000/00000000`, `event2 & 0x10`, `pds_pc`, `dpm700..738` oraz `TA_IRQ` (Stage 6–9 nadal **PASS**).
+  1. W `ta_check64()` zmienić warunek `b.pds != va + TA_STATE_PDS` na `b.pds != b.request_base`.
+  2. Obliczać oczekiwane offsety w sprawdzeniach `vdm` (`s[0]`, `s[6]`, `s[8]`, `s[10]`) oraz `pds-mte` (`m[2]`, `m[4]`) względem `b.pds` (`(va + TA_*_PDS - b.pds) >> 4`).
+- Weryfikacja: host `python3 current/payload/module/test-sgx-policy.py`; na PD10 w `sgx-ta.txt` i `kernel-boot.log` sprawdzić, że `TA_BINDINGS=PASS`, `TA_SUBMIT_RUN=STARTED` i zobaczyć wynik pełnego `TA_STREAM` z poprawionym `pds_base = 0x00400000` (Stage 6–9 nadal **PASS**).

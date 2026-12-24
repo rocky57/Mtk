@@ -13,6 +13,7 @@
 #include <linux/rtc.h>
 #include <linux/interrupt.h>
 #include <linux/of_irq.h>
+#include <linux/reboot.h>
 #define MSDC0 15
 #define MSDC1 16
 #define MSDC3 18
@@ -21,15 +22,18 @@
 #define UART2 26
 #include "pd10-uart-rate.h"
 #include "pd10-audio-clocks.h"
+#include "pd10-rgu-restart.h"
 struct pd10_clock;
 struct pd10_gate { struct clk_hw hw; struct pd10_clock *c; unsigned int id; };
 struct pd10_clock {
- struct device *dev; void __iomem *peri, *wpll, *eco, *eco0, *eco3, *mm, *power, *power_status, *chip, *mdpll, *mm_mux, *rtc, *audpll, *top, *upll, *mm2, *power2, *mainpll;
+ struct device *dev; void __iomem *peri, *wpll, *eco, *eco0, *eco3, *mm, *power, *power_status, *chip, *mdpll, *mm_mux, *rtc, *audpll, *top, *upll, *mm2, *power2, *mainpll, *rgu;
  unsigned long sd_rate;
  resource_size_t mm2_bytes;
  struct mutex rtc_lock;
  struct rtc_device *rtcdev;
+ struct notifier_block restart_nb;
  bool alarm_pending;
+ bool reboot_recovery;
  int rtc_irq;
  spinlock_t lock; struct pd10_gate g[37]; struct clk_hw_onecell_data *data;
 };
@@ -507,8 +511,35 @@ static ssize_t rtc_reboot_mode_store(struct device *dev, struct device_attribute
   return -EINVAL;
  mutex_lock(&c->rtc_lock);
  rc = pd10_rtc_set_reboot_mode_locked(c, recovery);
+ if (!rc)
+  WRITE_ONCE(c->reboot_recovery, recovery);
  mutex_unlock(&c->rtc_lock);
  return rc ? rc : (ssize_t)count;
+}
+static int pd10_rgu_restart(struct notifier_block *nb, unsigned long action, void *data)
+{
+ struct pd10_clock *c = container_of(nb, struct pd10_clock, restart_nb);
+ const char *cmd = data;
+ bool recovery = pd10_rgu_is_recovery_cmd(cmd, READ_ONCE(c->reboot_recovery));
+ u16 mode = pd10_rgu_restart_mode_value(recovery);
+ int i;
+ (void)action;
+ if (!c->rgu)
+  return NOTIFY_DONE;
+ writew(PD10_RGU_RESTART_KEY, c->rgu + PD10_RGU_RESTART);
+ writew(mode, c->rgu + PD10_RGU_MODE);
+ (void)readw(c->rgu + PD10_RGU_MODE);
+ udelay(100);
+ for (i = 0; i < 10; i++) {
+  writew(PD10_RGU_SWRST_KEY, c->rgu + PD10_RGU_SWRST);
+  mdelay(5);
+ }
+ return NOTIFY_DONE;
+}
+static void pd10_unregister_restart(void *data)
+{
+ struct pd10_clock *c = data;
+ unregister_restart_handler(&c->restart_nb);
 }
 static DEVICE_ATTR_WO(rtc_reboot_mode);
 static struct attribute *pd10_clk_attrs[]={&dev_attr_rtc_time.attr,&dev_attr_rtc_raw.attr,&dev_attr_rtc_reboot_mode.attr,NULL};
@@ -568,6 +599,23 @@ static int pd10_clk_probe(struct platform_device *pdev)
  if(ret)dev_warn(d,"PD10 RTC diagnostic attribute unavailable: %d\n",ret);
  ret=pd10_register_rtc(d);
  if(ret)dev_warn(d,"PD10 RTC class registration failed: %d\n",ret);
+ /* Map MT6575 TopRGU without claiming a second resource (mtk-wdt owns the
+  * platform resource) and register a higher-priority restart handler (200 > 128)
+  * so reboot() programs WDT_MODE EXTEN/AUTO_RESTART before WDT_SWRST. */
+ c->rgu=devm_ioremap(d,PD10_RGU_BASE,PD10_RGU_SIZE);
+ if(c->rgu){
+  c->restart_nb.notifier_call=pd10_rgu_restart;
+  c->restart_nb.priority=200;
+  ret=register_restart_handler(&c->restart_nb);
+  if(ret){
+   dev_warn(d,"PD10 RGU restart handler registration failed: %d\n",ret);
+  }else{
+   ret=devm_add_action_or_reset(d,pd10_unregister_restart,c);
+   if(ret)dev_warn(d,"PD10 RGU restart cleanup registration failed: %d\n",ret);
+  }
+ }else{
+  dev_warn(d,"PD10 RGU restart ioremap failed\n");
+ }
  return 0;
 }
 static const struct of_device_id ids[]={{.compatible="yecon,pd10-mt6575-clocks"},{}};

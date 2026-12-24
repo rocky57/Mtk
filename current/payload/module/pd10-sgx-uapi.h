@@ -212,4 +212,77 @@ struct drm_pd10_sgx_ta_submit {
 #define DRM_IOCTL_PD10_SGX_TA_SUBMIT \
 	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_TA_SUBMIT, struct drm_pd10_sgx_ta_submit)
 
+/* Faza 2: per-context DRM queue, fence sync, GPU recovery, and USSE shader exec. */
+#define PD10_CAP_CTX_QUEUE      8U
+#define PD10_CAP_RECOVERY       16U
+#define PD10_CAP_SHADER_SUBMIT  32U
+
+#define DRM_PD10_SGX_CTX_CREATE  14
+#define DRM_PD10_SGX_CTX_DESTROY 15
+#define DRM_PD10_SGX_WAIT_FENCE  16
+#define DRM_PD10_SGX_RECOVER     17
+#define DRM_PD10_SGX_SHADER_EXEC 18
+
+#define PD10_SGX_SHADER_MAX_DWORDS 32U
+
+struct drm_pd10_sgx_ctx {
+	pd10_sgx_u32 version;     /* in: PD10_SGX_ABI */
+	pd10_sgx_u32 flags;       /* in: must be 0 */
+	pd10_sgx_u32 ctx_id;      /* out (create) / in (destroy): 1..8 */
+	pd10_sgx_u32 reset_count; /* out: device reset epoch */
+};
+
+struct drm_pd10_sgx_wait_fence {
+	pd10_sgx_u32 version;         /* in: PD10_SGX_ABI */
+	pd10_sgx_u32 ctx_id;          /* in: 1..8 */
+	pd10_sgx_u32 fence;           /* in: target fence value */
+	pd10_sgx_u32 timeout_ms;      /* in: 0..2000 ms */
+	pd10_sgx_u32 completed_fence; /* out: latest completed fence */
+	pd10_sgx_u32 reset_count;     /* out: device reset epoch */
+	pd10_sgx_u32 bif_int_stat;    /* out: last context BIF status */
+	pd10_sgx_u32 bif_fault;       /* out: last context BIF fault */
+};
+
+struct drm_pd10_sgx_recover {
+	pd10_sgx_u32 version;         /* in: PD10_SGX_ABI */
+	pd10_sgx_u32 flags;           /* in: must be 0 */
+	pd10_sgx_u32 reset_count;     /* out: incremented reset epoch */
+	pd10_sgx_u32 pre_bif_stat;    /* out: BIF_INT_STAT before reset */
+	pd10_sgx_u32 pre_bif_fault;   /* out: BIF_FAULT before reset */
+	pd10_sgx_u32 post_core_id;    /* out: CORE_ID readback after reset */
+	pd10_sgx_u32 post_core_rev;   /* out: CORE_REV readback after reset */
+	pd10_sgx_u32 post_bif_stat;   /* out: BIF_INT_STAT after reset */
+	pd10_sgx_u32 post_bif_fault;  /* out: BIF_FAULT after reset */
+	pd10_sgx_u32 post_clkstat;    /* out: CLKGATESTATUS after reset */
+};
+
+struct drm_pd10_sgx_shader_exec {
+	pd10_sgx_u32 version;       /* in: PD10_SGX_ABI */
+	pd10_sgx_u32 ctx_id;        /* in: 0 (no ctx) or 1..8 */
+	pd10_sgx_u32 out_handle;    /* in: GEM BO (>= 64x64 BGRA8888) */
+	pd10_sgx_u32 background;    /* in: 24-bit 0xRRGGBB background */
+	pd10_sgx_u32 temps;         /* in: 0..16 USSE temp registers */
+	pd10_sgx_u32 shader_dwords; /* in: even, 2..32 dwords (1..16 USSE insts) */
+	pd10_sgx_u32 flags;         /* in: must be 0 */
+	pd10_sgx_u32 reserved;      /* in: must be 0 */
+	pd10_sgx_u32 shader[PD10_SGX_SHADER_MAX_DWORDS]; /* in: USSE (lo, hi) pairs */
+	pd10_sgx_u32 fence;         /* out: completed context fence */
+	pd10_sgx_u32 irq_hits;      /* out: PBE end-of-render IRQ count */
+	pd10_sgx_u32 event_status;  /* out: EVENT_STATUS snapshot */
+	pd10_sgx_u32 bif_int_stat;  /* out: BIF_INT_STAT */
+	pd10_sgx_u32 bif_fault;     /* out: BIF_FAULT */
+	pd10_sgx_u32 elapsed_us;    /* out: execution time in microseconds */
+};
+
+#define DRM_IOCTL_PD10_SGX_CTX_CREATE \
+	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_CTX_CREATE, struct drm_pd10_sgx_ctx)
+#define DRM_IOCTL_PD10_SGX_CTX_DESTROY \
+	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_CTX_DESTROY, struct drm_pd10_sgx_ctx)
+#define DRM_IOCTL_PD10_SGX_WAIT_FENCE \
+	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_WAIT_FENCE, struct drm_pd10_sgx_wait_fence)
+#define DRM_IOCTL_PD10_SGX_RECOVER \
+	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_RECOVER, struct drm_pd10_sgx_recover)
+#define DRM_IOCTL_PD10_SGX_SHADER_EXEC \
+	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_SHADER_EXEC, struct drm_pd10_sgx_shader_exec)
+
 #endif

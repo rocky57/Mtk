@@ -33,6 +33,7 @@
 #include <drm/drm_mm.h>
 #include "pd10-sgx-uapi.h"
 #include "pd10-sgx-stage6.h"
+#include "pd10-sgx-faza2.h"
 #endif
 
 #define SGX531_CLKGATECTL    0x0000
@@ -167,6 +168,7 @@ struct pd10_sgx_probe {
  struct drm_file *lcd_owner;
  struct drm_gem_object *front, *quarantine;
  bool queue_fault;
+ u32 reset_count;
 	spinlock_t bif_lock;
 	bool trace_render, bif_irq_seen;
 	const char *bif_first_phase;
@@ -1020,11 +1022,21 @@ struct pd10_job {
  u64 generation;
  int result;
 };
+struct pd10_ctx {
+ bool active;
+ u32 submitted_fence;
+ u32 completed_fence;
+ u32 fault_count;
+ u32 last_bif_stat;
+ u32 last_bif_fault;
+};
+
 struct pd10_client {
  struct mutex lock;
  struct workqueue_struct *wq;
  u32 next;
  struct pd10_job job[2];
+ struct pd10_ctx ctx[PD10_SGX_CTX_MAX];
 };
 
 static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
@@ -1394,7 +1406,8 @@ static int pd10_caps(struct drm_device *drm, void *data, struct drm_file *file)
   return -EINVAL;
  *c = (struct pd10_sgx_caps){ PD10_SGX_ABI, 0, 64, PD10_SGX_BATCH_MAX };
  if (s->core_id == 0x01160000 && s->core_rev == 0x10100 && s->submit_pt_cpu)
-  c->flags = PD10_SGX_CAP_TRI64 | PD10_SGX_CAP_FRAME | PD10_CAP_SCENE;
+  c->flags = PD10_SGX_CAP_TRI64 | PD10_SGX_CAP_FRAME | PD10_CAP_SCENE |
+             PD10_CAP_CTX_QUEUE | PD10_CAP_RECOVERY | PD10_CAP_SHADER_SUBMIT;
  return 0;
 }
 
@@ -1906,6 +1919,319 @@ out_unlock:
 	return ret;
 }
 
+static int pd10_sgx_ioctl_ctx_create(struct drm_device *drm, void *data,
+				     struct drm_file *file)
+{
+	struct pd10_sgx_probe *s = drm->dev_private;
+	struct pd10_client *c = file->driver_priv;
+	struct drm_pd10_sgx_ctx *args = data;
+	u32 i;
+	int ret = -ENOSPC;
+
+	if (!c || args->version != PD10_SGX_ABI || args->flags)
+		return -EINVAL;
+	mutex_lock(&c->lock);
+	for (i = 0; i < PD10_SGX_CTX_MAX; i++) {
+		if (!c->ctx[i].active) {
+			memset(&c->ctx[i], 0, sizeof(c->ctx[i]));
+			c->ctx[i].active = true;
+			args->ctx_id = i + 1U;
+			args->reset_count = READ_ONCE(s->reset_count);
+			ret = 0;
+			break;
+		}
+	}
+	mutex_unlock(&c->lock);
+	return ret;
+}
+
+static int pd10_sgx_ioctl_ctx_destroy(struct drm_device *drm, void *data,
+				      struct drm_file *file)
+{
+	struct pd10_sgx_probe *s = drm->dev_private;
+	struct pd10_client *c = file->driver_priv;
+	struct drm_pd10_sgx_ctx *args = data;
+	int slot;
+
+	if (!c || args->version != PD10_SGX_ABI || args->flags)
+		return -EINVAL;
+	slot = pd10_sgx_ctx_slot(args->ctx_id);
+	if (slot < 0)
+		return -EINVAL;
+	mutex_lock(&c->lock);
+	if (!c->ctx[slot].active) {
+		mutex_unlock(&c->lock);
+		return -ENOENT;
+	}
+	memset(&c->ctx[slot], 0, sizeof(c->ctx[slot]));
+	args->reset_count = READ_ONCE(s->reset_count);
+	mutex_unlock(&c->lock);
+	return 0;
+}
+
+static int pd10_sgx_ioctl_wait_fence(struct drm_device *drm, void *data,
+				     struct drm_file *file)
+{
+	struct pd10_sgx_probe *s = drm->dev_private;
+	struct pd10_client *c = file->driver_priv;
+	struct drm_pd10_sgx_wait_fence *args = data;
+	int slot;
+	int ret = 0;
+
+	if (!c || args->version != PD10_SGX_ABI || args->timeout_ms > 2000U)
+		return -EINVAL;
+	slot = pd10_sgx_ctx_slot(args->ctx_id);
+	if (slot < 0)
+		return -EINVAL;
+	mutex_lock(&c->lock);
+	if (!c->ctx[slot].active) {
+		mutex_unlock(&c->lock);
+		return -ENOENT;
+	}
+	args->completed_fence = c->ctx[slot].completed_fence;
+	args->reset_count = READ_ONCE(s->reset_count);
+	args->bif_int_stat = c->ctx[slot].last_bif_stat;
+	args->bif_fault = c->ctx[slot].last_bif_fault;
+	if (!pd10_sgx_fence_reached(args->completed_fence, args->fence))
+		ret = args->timeout_ms ? -ETIMEDOUT : -EBUSY;
+	mutex_unlock(&c->lock);
+	return ret;
+}
+
+static int pd10_sgx_ioctl_recover(struct drm_device *drm, void *data,
+				  struct drm_file *file)
+{
+	struct pd10_sgx_probe *s = drm->dev_private;
+	struct drm_pd10_sgx_recover *args = data;
+	void __iomem *sgx = s->sgx;
+	void __iomem *mm2 = s->mm2;
+	void __iomem *larb3 = s->larb3;
+	void __iomem *gdc = s->gdc;
+	u32 mm2_400_old = 0, mm2_504_old = 0, mm2_400_cur, mm2_504_cur;
+	bool mm2_400_en = false, mm2_504_en = false;
+	int poll, ret;
+
+	(void)file;
+	if (!capable(CAP_SYS_ADMIN))
+		return -EACCES;
+	if (args->version != PD10_SGX_ABI || args->flags)
+		return -EINVAL;
+	if (!sgx || !mm2 || !larb3 || !gdc || !s->mmu_pd_cpu)
+		return -ENODEV;
+	if (mutex_lock_interruptible(&s->hw_lock))
+		return -ERESTARTSYS;
+
+	ret = clk_bulk_prepare_enable(PD10_SGX_NCLKS, s->clks);
+	if (ret)
+		goto out_unlock;
+
+	if (s->ap) {
+		u16 v = readw(s->ap);
+
+		if ((v & APMIXED_MFG_CK_EN) != APMIXED_MFG_CK_EN)
+			writew(v | APMIXED_MFG_CK_EN, s->ap);
+	}
+	mm2_400_old = readl(mm2 + MMSYS2_MFG_CTL);
+	if (s->dt_mmsys2_en && !(mm2_400_old & BIT(2))) {
+		writel(mm2_400_old | BIT(2), mm2 + MMSYS2_MFG_CTL);
+		mm2_400_en = true;
+	}
+	mm2_400_cur = readl(mm2 + MMSYS2_MFG_CTL);
+	mm2_504_old = readl(mm2 + MMSYS2_MFG_CK_SEL);
+	if ((mm2_504_old & 0x7U) == 0U && pd10_sgx_clk_sel_valid(s->dt_clk_sel)) {
+		writel((mm2_504_old & ~0x7U) | s->dt_clk_sel, mm2 + MMSYS2_MFG_CK_SEL);
+		mm2_504_en = true;
+		udelay(20);
+	}
+	mm2_504_cur = readl(mm2 + MMSYS2_MFG_CK_SEL);
+	if (pd10_sgx_mmio_gate(1, mm2_400_cur, mm2_504_cur) != PD10_SGX_MMIO_OK) {
+		ret = -EAGAIN;
+		goto out_mm2;
+	}
+
+	args->pre_bif_stat = readl(sgx + SGX531_BIF_INT_STAT);
+	args->pre_bif_fault = readl(sgx + SGX531_BIF_FAULT);
+
+	writel(PD10_SGX_SOFT_RESET_ALL, sgx + SGX531_SOFT_RESET);
+	udelay(50);
+	writel(0U, sgx + SGX531_BIF_CTRL);
+	writel(0U, sgx + SGX531_BIF_DIR_BASE0);
+	writel(PD10_SGX_MNE_SYSCACHE_BYP, sgx + SGX531_MNE_D00);
+	writel((u32)s->mmu_pd_dma, sgx + SGX531_BIF_DIR_BASE0);
+	udelay(20);
+	writel(PD10_SGX_SOFT_RESET_BIF_UP, sgx + SGX531_SOFT_RESET);
+	udelay(20);
+	writel(PD10_SGX_BIF_CTRL_INVALDC, sgx + SGX531_BIF_CTRL);
+	writel(0U, sgx + SGX531_BIF_CTRL);
+	udelay(20);
+	for (poll = 0; poll < 100; poll++) {
+		if ((readl(sgx + SGX531_BIF_MEM_REQ) & PD10_SGX_BIF_MEM_REQ_MASK) == 0U)
+			break;
+		udelay(10);
+	}
+	writel(0U, sgx + SGX531_SOFT_RESET);
+	udelay(20);
+
+	args->post_core_id = readl(sgx + SGX531_CORE_ID);
+	args->post_core_rev = readl(sgx + SGX531_CORE_REV);
+	args->post_bif_stat = readl(sgx + SGX531_BIF_INT_STAT);
+	args->post_bif_fault = readl(sgx + SGX531_BIF_FAULT);
+	args->post_clkstat = readl(sgx + SGX531_CLKGATESTATUS);
+	writel(0U, sgx + SGX531_BIF_DIR_BASE0);
+
+	s->queue_fault = false;
+	s->reset_count++;
+	args->reset_count = s->reset_count;
+	ret = pd10_sgx_id_valid(args->post_core_id, args->post_core_rev) &&
+	      pd10_sgx_bif_fault_clean(args->post_bif_stat) &&
+	      args->post_bif_fault == 0U ? 0 : -EIO;
+	dev_info(s->dev,
+		 "FAZA2 RECOVER: epoch=%u ret=%d pre_bif=%08x/%08x post_id=%08x/%08x post_bif=%08x/%08x clkstat=%08x\n",
+		 args->reset_count, ret, args->pre_bif_stat, args->pre_bif_fault,
+		 args->post_core_id, args->post_core_rev,
+		 args->post_bif_stat, args->post_bif_fault, args->post_clkstat);
+
+out_mm2:
+	if (mm2_504_en)
+		writel(mm2_504_old, mm2 + MMSYS2_MFG_CK_SEL);
+	if (mm2_400_en)
+		writel(mm2_400_old, mm2 + MMSYS2_MFG_CTL);
+	clk_bulk_disable_unprepare(PD10_SGX_NCLKS, s->clks);
+out_unlock:
+	mutex_unlock(&s->hw_lock);
+	return ret;
+}
+
+static int pd10_sgx_ioctl_shader_exec(struct drm_device *drm, void *data,
+				      struct drm_file *file)
+{
+	struct pd10_sgx_probe *s = drm->dev_private;
+	struct pd10_client *c = file->driver_priv;
+	struct drm_pd10_sgx_shader_exec *args = data;
+	struct drm_gem_object *obj;
+	struct pd10_sgx_bo *bo;
+	struct drm_pd10_sgx_render3d r;
+	dma_addr_t pb_dma;
+	u32 *pb, i, bg_colour;
+	int slot = -1, ret;
+	bool ran = false;
+	ktime_t start;
+
+	if (!capable(CAP_SYS_ADMIN))
+		return -EACCES;
+	if (!c || args->version != PD10_SGX_ABI || args->flags || args->reserved ||
+	    args->background > 0xffffffU || args->temps > 16U ||
+	    !pd10_sgx_shader_valid(args->shader, args->shader_dwords))
+		return -EINVAL;
+	if (!s->submit_pt_cpu || !s->submit_pds_cpu || !s->submit_use_cpu)
+		return -ENODEV;
+	if (args->ctx_id) {
+		slot = pd10_sgx_ctx_slot(args->ctx_id);
+		if (slot < 0)
+			return -EINVAL;
+		mutex_lock(&c->lock);
+		if (!c->ctx[slot].active) {
+			mutex_unlock(&c->lock);
+			return -ENOENT;
+		}
+		mutex_unlock(&c->lock);
+	}
+
+	obj = drm_gem_object_lookup(file, args->out_handle);
+	if (!obj)
+		return -ENOENT;
+	bo = container_of(obj, struct pd10_sgx_bo, base);
+	if (!bo->mapped || !bo->cpu_addr || bo->size < PD10_SGX_RENDER3D_BYTES) {
+		drm_gem_object_put(obj);
+		return -EINVAL;
+	}
+	if (mutex_lock_interruptible(&s->hw_lock)) {
+		drm_gem_object_put(obj);
+		return -ERESTARTSYS;
+	}
+	if (s->front == obj || s->quarantine == obj) {
+		ret = -EBUSY;
+		goto out_unlock;
+	}
+	pb = dma_alloc_coherent(s->dev, PD10_SGX_PB_BYTES, &pb_dma, GFP_KERNEL);
+	if (!pb) {
+		ret = -ENOMEM;
+		goto out_unlock;
+	}
+	if (!pd10_sgx_bif_dir_aligned(pb_dma) ||
+	    !pd10_sgx_bif_dir_aligned((u64)pb_dma + PD10_SGX_PB_BYTES - 4096U)) {
+		ret = -EFAULT;
+		goto out_free;
+	}
+
+	bg_colour = 0xff000000U | args->background;
+	memset(bo->cpu_addr, 0, PD10_SGX_RENDER3D_BYTES);
+	memset(pb, 0, PD10_SGX_PB_BYTES);
+	memset(s->submit_pds_cpu, 0, 4096U);
+	memset(s->submit_use_cpu, 0, 4096U);
+	pd10_sgx_stage6_pb(pb, 0xffff0000U);
+	pd10_sgx_stage6_pds(s->submit_pds_cpu);
+	pd10_sgx_stage6_use(s->submit_use_cpu, (u32)bo->node.start, 0xffff0000U);
+	pd10_sgx_stage6_fragment(s->submit_use_cpu + PD10_SGX_USE_BG / 4, bg_colour);
+	if (args->temps) {
+		u32 groups = (args->temps + 3U) / 4U;
+
+		s->submit_pds_cpu[PD10_SGX_PDS_OBJECT / 4] |= (groups & 0xfU) << 24;
+	}
+	memcpy(s->submit_use_cpu + PD10_SGX_USE_OBJECT / 4,
+	       args->shader, args->shader_dwords * sizeof(u32));
+
+	for (i = 0; i < PD10_SGX_PB_BYTES; i += 4096U)
+		s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_PB_VA + i)] =
+			pd10_sgx_bif_entry(pb_dma + i);
+
+	memset(&r, 0, sizeof(r));
+	r.out_handle = args->out_handle;
+	r.scene = PD10_SGX_RENDER3D_RED;
+	start = ktime_get();
+	ran = true;
+	ret = pd10_sgx_run_hw(s, (u32)bo->node.start, NULL, &r, NULL);
+	args->elapsed_us = (u32)ktime_us_delta(ktime_get(), start);
+	args->irq_hits = r.irq_hits;
+	args->event_status = r.event_status;
+	args->bif_int_stat = r.bif_int_stat;
+	args->bif_fault = r.bif_fault;
+
+	for (i = 0; i < PD10_SGX_PB_BYTES; i += 4096U)
+		s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_PB_VA + i)] = 0;
+	dma_wmb();
+
+	s->stats.jobs++;
+	s->stats.failures += !!ret;
+	s->stats.last_irq = r.irq_hits;
+
+out_free:
+	dma_free_coherent(s->dev, PD10_SGX_PB_BYTES, pb, pb_dma);
+out_unlock:
+	mutex_unlock(&s->hw_lock);
+	if (ran && slot >= 0) {
+		mutex_lock(&c->lock);
+		if (c->ctx[slot].active) {
+			c->ctx[slot].submitted_fence++;
+			c->ctx[slot].last_bif_stat = args->bif_int_stat;
+			c->ctx[slot].last_bif_fault = args->bif_fault;
+			if (!ret)
+				c->ctx[slot].completed_fence = c->ctx[slot].submitted_fence;
+			else
+				c->ctx[slot].fault_count++;
+			args->fence = c->ctx[slot].completed_fence;
+		}
+		mutex_unlock(&c->lock);
+	}
+	dev_info(s->dev,
+		 "FAZA2 SHADER_EXEC: ctx=%u dwords=%u temps=%u ret=%d fence=%u irq=%u evt=%08x bif=%08x/%08x us=%u\n",
+		 args->ctx_id, args->shader_dwords, args->temps, ret, args->fence,
+		 args->irq_hits, args->event_status, args->bif_int_stat,
+		 args->bif_fault, args->elapsed_us);
+	drm_gem_object_put(obj);
+	return ret;
+}
+
 static const struct drm_ioctl_desc pd10_sgx_ioctls[] = {
 	DRM_IOCTL_DEF_DRV(PD10_SGX_GET_PARAM, pd10_sgx_ioctl_get_param, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_CREATE, pd10_sgx_ioctl_bo_create, DRM_RENDER_ALLOW),
@@ -1921,6 +2247,11 @@ static const struct drm_ioctl_desc pd10_sgx_ioctls[] = {
  DRM_IOCTL_DEF_DRV(PD10_SGX_WAIT_JOB, pd10_wait_job, DRM_RENDER_ALLOW),
  DRM_IOCTL_DEF_DRV(PD10_SGX_PRESENT, pd10_present_job, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_TA_SUBMIT, pd10_sgx_ioctl_ta_submit, DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(PD10_SGX_CTX_CREATE, pd10_sgx_ioctl_ctx_create, DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(PD10_SGX_CTX_DESTROY, pd10_sgx_ioctl_ctx_destroy, DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(PD10_SGX_WAIT_FENCE, pd10_sgx_ioctl_wait_fence, DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(PD10_SGX_RECOVER, pd10_sgx_ioctl_recover, DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(PD10_SGX_SHADER_EXEC, pd10_sgx_ioctl_shader_exec, DRM_RENDER_ALLOW),
 };
 
 DEFINE_DRM_GEM_FOPS(pd10_sgx_drm_fops);

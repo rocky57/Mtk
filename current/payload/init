@@ -752,11 +752,24 @@ $result"
  fi
  sgx_record ta TA=HOST_BINNING HARDWARE_TA=NOT_SUBMITTED "PREPARE_EXIT=$ta_state" "$ta_info"
  sgx_record mte "PREPARE_EXIT=$ta_state" "$ta_info"
+ faza2_state=SKIP
+ faza2_info=
+ faza2_res=SKIP
+ if [ "$geometry" = PASS ] && [ "$safe" = 1 ]; then
+  faza2_state=0
+  faza2_info=$($BB timeout -s KILL 15 /bin/pd10-sgx-test --faza2 2>&1) || faza2_state=$?
+  if [ "$faza2_state" = 0 ] && printf '%s\n' "$faza2_info" | $BB grep -qx FAZA2_RESULT=PASS; then
+   faza2_res=PASS
+  else
+   faza2_res=FAIL
+  fi
+ fi
+ sgx_record faza2 "STATUS=$faza2_res" "EXIT=$faza2_state" "$faza2_info"
  sgx_record nano-home RENDERER=CPU PHASE=STARTUP
- sgx_record queue QUEUE=WAITING
- sgx_record shaders "GPU_TEXTURE=$texture" "GPU_BLEND=$blend" RGB565=UNVERIFIED
+ sgx_record queue "QUEUE=$faza2_res" "FAZA2_EXIT=$faza2_state" "$faza2_info"
+ sgx_record shaders "GPU_TEXTURE=$texture" "GPU_BLEND=$blend" "FAZA2_SHADER=$faza2_res" RGB565=UNVERIFIED
  sgx_record display PRESENT=FB0
- sgx_record recovery "SUBMIT_SAFE=$safe"
+ sgx_record recovery "SUBMIT_SAFE=$safe" "FAZA2_RECOVER=$faza2_res" "$faza2_info"
  sgx_summary COMPLETE
  if [ "$eight" = PASS ] && [ "$safe" = 1 ]; then
   mode161=0
