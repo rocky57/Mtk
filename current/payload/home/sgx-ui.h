@@ -211,7 +211,7 @@ static void sgx_ui_render(void) {
  }
  uint16_t white = rgb(235, 246, 251), muted = rgb(157, 181, 198);
  uint16_t mint = rgb(120, 226, 188), warn = rgb(243, 181, 123);
- rect(0, 0, W, H, rgb(10, 20, 32));
+ bento_sub_bg();
  text(32, 20, "PowerVR SGX531 GPU Live Render", 2, white);
  wifi_button(850, 18, 142, 48, "BACK", 0, 2);
 

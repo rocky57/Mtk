@@ -190,7 +190,7 @@ static void music_refresh_list(void){
 static const char *music_title(void){const char *s[]={"Muzyka","Spotify / Urządzenia","Spotify / Twoje playlisty","Spotify / Polubione utwory","Google Cast / Urządzenia","Spotify / Utwory playlisty","Spotify / Utwory albumu","Spotify / Albumy wykonawcy","Spotify / Wyniki: utwory","Spotify / Wyniki: albumy","Spotify / Wyniki: wykonawcy"};return s[music_list_kind>=0&&music_list_kind<=10?music_list_kind:0];}
 static void music_list_render(void){
  uint16_t white=rgb(235,246,251),muted=rgb(157,181,198),mint=rgb(120,226,188);
- rect(0,0,W,H,rgb(13,25,38));text_wrap_clip(32,23,music_title(),2,white,39,1,32,18,830,66);wifi_button(850,18,142,48,"WRÓĆ",0,2);
+ bento_sub_bg();text_wrap_clip(32,23,music_title(),2,white,39,1,32,18,830,66);wifi_button(850,18,142,48,"WRÓĆ",0,2);
  text_wrap_clip(32,80,music_loading?"Pobieranie listy...":music_status,1,mint,96,2,32,76,992,120);
  if(!music_catalog.count)text_wrap_clip(54,162,music_loading?"Czekam na odpowiedź urządzenia lub Spotify...":"Brak pozycji. Sprawdź status i odśwież listę.",2,muted,44,3,54,150,970,490);
  for(int i=0;i<5;i++){int index=music_list_page*5+i;if(index>=music_catalog.count)break;const struct music_row *r=&music_catalog.rows[index];int y=130+i*72;
@@ -211,7 +211,7 @@ static const char *music_pl_keys[]={"ą","ć","ę","ł","ń","ó","ś","ź","ż"
 static void music_query_add(const char *s){size_t n=strlen(music_query),z=strlen(s);if(n+z<sizeof music_query)memcpy(music_query+n,s,z+1);}
 static void music_search_render(void){
  uint16_t white=rgb(235,246,251),muted=rgb(157,181,198);
- rect(0,0,W,H,rgb(13,25,38));text(32,20,"Szukaj w Spotify",2,white);wifi_button(850,18,142,48,"WRÓĆ",0,2);
+ bento_sub_bg();text(32,20,"Szukaj w Spotify",2,white);wifi_button(850,18,142,48,"WRÓĆ",0,2);
  rect(32,88,960,64,rgb(29,60,67));text_wrap_clip(48,103,music_query[0]?music_query:"Wpisz tytuł, album lub wykonawcę",2,music_query[0]?white:muted,45,1,48,90,978,150);
  wifi_button(32,170,220,48,"UTWORY",music_search_type==0,1);wifi_button(264,170,220,48,"ALBUMY",music_search_type==1,1);wifi_button(496,170,220,48,"WYKONAWCY",music_search_type==2,1);wifi_button(728,170,264,48,"SZUKAJ",1,2);
  text_wrap_clip(32,238,music_status,1,muted,96,2,32,232,992,282);
@@ -236,7 +236,7 @@ static void music_search_touch(int x,int y){
 static void music_render(void){
  if(music_search_edit){music_search_render();return;}if(music_list_kind){music_list_render();return;}
  uint16_t white=rgb(235,246,251),muted=rgb(157,181,198),mint=rgb(120,226,188);
- rect(0,0,W,H,rgb(13,25,38));text(32,20,"Muzyka",2,white);wifi_button(850,18,142,48,"WRÓĆ",0,2);
+ bento_sub_bg();text(32,20,"Muzyka",2,white);wifi_button(850,18,142,48,"WRÓĆ",0,2);
  wifi_button(32,84,300,48,"LOKALNE MP3",music_tab==0,1);wifi_button(344,84,312,48,"SPOTIFY CONNECT",music_tab==1,1);wifi_button(668,84,324,48,"GOOGLE CAST",music_tab==2,1);
  panel(32,146,960,374,rgb(23,43,59),235);
  if(!music_tab){

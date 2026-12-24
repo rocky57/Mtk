@@ -229,6 +229,7 @@ static void panel(int x,int y,int w,int h,uint16_t color,unsigned alpha){
 static char net_url[80]="Network settings: waiting",net_pin[80]="",net_agenda[320]="Calendar not configured",net_alarm[80]="";
 static char runtime_revision[32]="unknown",weather_view[96]="Set location for weather";
 static int weather_code=-1,calendar_lines=0;
+#include "bento-theme.h"
 #include "wifi-ui.h"
 #include "touch-filter.h"
 #include "clock-touch-ui.h"
@@ -260,7 +261,7 @@ static void photo_display_state(const char *path,time_t now){
 }
 static void photo_settings_render(void){
  uint16_t white=rgb(235,246,251),muted=rgb(157,181,198),mint=rgb(120,226,188),warn=rgb(243,181,123);
- rect(0,0,W,H,rgb(13,25,38));text(32,20,"Photo settings",2,white);wifi_button(850,18,142,48,"BACK",0,2);
+ bento_sub_bg();text(32,20,"Photo settings",2,white);wifi_button(850,18,142,48,"BACK",0,2);
  wifi_button(32,92,300,52,"NEXT PHOTO",0,1);
  wifi_button(354,92,300,52,photo_mode?"FULLSCREEN: ON":"FULLSCREEN: OFF",photo_mode,1);
  char mode[32];snprintf(mode,sizeof mode,"MODE: %s",photo_mode_name());wifi_button(32,158,300,52,mode,0,1);
@@ -320,7 +321,7 @@ static void audio_observe(int heard){
 }
 static void audio_settings_render(void){
  uint16_t white=rgb(235,246,251),muted=rgb(157,181,198),mint=rgb(120,226,188);
- rect(0,0,W,H,rgb(13,25,38));text(32,20,"Testy dźwięku",2,white);wifi_button(850,18,142,48,"WRÓĆ",0,2);
+ bento_sub_bg();text(32,20,"Testy dźwięku",2,white);wifi_button(850,18,142,48,"WRÓĆ",0,2);
  panel(32,92,960,326,rgb(23,43,59),235);text(58,112,"Krótkie próby na tablecie",2,mint);
  wifi_button(58,174,300,56,"B: PCM STEREO / 3 s",audio_selected_test==1,1);
  wifi_button(390,174,300,56,"A: TON / 0.5 s",audio_selected_test==2,1);wifi_button(722,174,244,56,"STOP TESTU",0,1);
@@ -499,6 +500,7 @@ static void background(int night){
  }
  pixels[y*W+x]=rgb(r,g,b);
 }}
+#include "bento-ui.h"
 static int net_label(const char *file,char *one,size_t n,char *two,size_t m){
  char a[512]="",b[80]="";FILE*f=fopen(file,"r");if(f){if(fgets(a,sizeof a,f))a[strcspn(a,"\r\n")]=0;if(two&&fgets(b,sizeof b,f))b[strcspn(b,"\r\n")]=0;fclose(f);}
  if(!*a)return 0;int changed=strncmp(one,a,n-1)!=0;snprintf(one,n,"%.*s",(int)n-1,a);if(two){changed|=strncmp(two,b,m-1)!=0;snprintf(two,m,"%.*s",(int)m-1,b);}return changed;
@@ -516,58 +518,9 @@ static void render(time_t now,int preview){
  if(photo_settings_screen){photo_settings_render();return;}
  if(music_screen){music_render();return;}
  if(wifi_screen){wifi_render(preview);return;}
- struct tm t; char stamp[64],date[64],alarm_line[96];localtime_r(&now,&t);
- int valid=clock_valid(now),night=photo_night(now),snoozed=!strncmp(net_alarm,"ALARM SNOOZED",13);
- uint16_t white=rgb(240,246,250),muted=rgb(161,187,203),mint=rgb(118,228,190),amber=rgb(231,169,112);
- background(night);
- if(!valid){strcpy(stamp,"--:--");strcpy(date,"Tap clock to set time");}else{strftime(stamp,sizeof(stamp),"%H:%M",&t);strftime(date,sizeof(date),"%a, %d %b %Y",&t);if(clock_estimated)snprintf(date,sizeof(date),"ESTIMATE - SET CLOCK");}
- if(night){
-  text(42,32,"NANO HOME / NIGHT",2,muted);if(!sgx_digits(stamp,1,amber))text(260,188,stamp,10,amber);text(330,360,date,2,muted);
-  if(alarm_home_badge(alarm_line,sizeof alarm_line,snoozed)){
-   int aw=text_cols(alarm_line)*20,ax=(W-aw)/2;if(ax<42)ax=42;
-   text_clip(ax,418,alarm_line,2,amber,42,414,W-42,460);
-  }
-  wifi_button(70,493,330,48,"PHOTO / TIME SETTINGS",0,1);wifi_button(420,493,230,48,"MUSIC",0,1);wifi_button(670,493,284,48,"BUDZIK",0,1);battery_badge(1);text(42,568,usb_label,1,muted);wifi_button(500,18,222,46,"WI-FI",0,1);return;
- }
- if(photo_mode&&have_photo)return;
- panel(20,15,470,72,rgb(9,24,36),184);
- panel(20,102,552,200,rgb(9,24,36),165);
- text(42,24,"TABLETOS",2,white);text(238,30,"NANO HOME",1,mint);text_clip(344,30,runtime_revision,1,muted,344,24,485,53);wifi_button(500,18,222,46,wifi_data.state==W_IP?"WI-FI CONNECTED":"WI-FI / SETTINGS",wifi_data.state==W_IP,1);text(42,66,"PD10 / NATIVE FRAMEBUFFER",1,muted);text(335,66,usb_label,1,(!strcmp(usb_label,"USB: CONNECTED")||!strcmp(usb_label,"USB: SD RO + DEBUG")||!strcmp(usb_label,"USB: SD RW + DEBUG"))?mint:muted);text(630,66,sd_label,1,muted);battery_badge(0);
- if(!sgx_digits(stamp,0,white))text(40,102,stamp,9,white);
- text(46,248,date,2,white);
- if(alarm_home_badge(alarm_line,sizeof alarm_line,snoozed)){
-  rect(46,283,4,18,amber);
-  text_clip(58,283,alarm_line,1,amber,58,280,568,305);
- }
- panel(588,108,390,182,rgb(13,28,44),212);sgx_accent(610,130,4,36,mint);text(628,128,"Weather",2,white);
- const char *description=weather_view,*space=strchr(weather_view,' ');
- if(weather_code>=0&&space&&(size_t)(space-weather_view)<32){
-  char temperature[32];size_t n=(size_t)(space-weather_view);memcpy(temperature,weather_view,n);temperature[n]=0;
-  weather_icon(weather_code,610,180);text(650,174,temperature,2,white);description=space+1;
-  text_wrap_clip(610,226,description,1,muted,34,3,610,218,958,288);
- }else text_wrap_clip(610,184,description,1,white,34,4,610,174,958,288);
- panel(20,314,552,208,rgb(11,26,40),205);sgx_accent(64,332,4,34,amber);text(82,330,"Calendar / Next event",2,white);
- calendar_lines=text_wrap_clip(64,382,net_agenda,2,white,24,3,64,374,556,512);
- panel(588,314,390,90,rgb(16,23,48),212);
- text(610,327,"Music",2,mint);
- text_clip(610,372,music_status,1,white,610,368,960,396);
- panel(588,416,188,106,rgb(16,23,48),210);
- if(have_photo)ui_scale(pixels+426*W+598,W,168,86,photo,W,H);
- else text(607,454,"Photos",2,white);
- panel(788,416,190,106,rgb(16,23,48),210);
- text(804,432,"SGX531",1,mint);
- text(804,468,sgx_active?"DPI GPU":sgx_wall_visible?"GPU BG":"CPU UI",1,white);
- uint16_t tile[64*64];
- FILE *frame=fopen("/run/pd10/triangle.rgb565","rb");
- if(frame){
-  if(fread(tile,sizeof(tile),1,frame)==1)ui_scale(pixels+437*W+897,W,64,64,tile,64,64);
-  fclose(frame);
- }
-
- rect(0,538,W,62,rgb(9,24,36));
- text(24,548,ui_daylight?"DAY":"AURORA",1,white);text(24,572,preview?"HOST PREVIEW / CPU":sgx_active?"HYBRID / SGX531 + DPI":(caps&PD10_G2D_BLEND)?"G2D BLEND VERIFIED":(caps&PD10_G2D_COPY)?"G2D COPY VERIFIED / CPU UI":"CPU RENDERER",1,mint);
- wifi_button(354,544,244,48,"PHOTO / SETTINGS",0,1);sgx_music_button();wifi_button(810,544,182,48,"BUDZIK",0,1);
-
+ int night=photo_night(now);
+ if(!night&&photo_mode&&have_photo){background(0);return;}
+ bento_render_home(now,night,preview);
 }
 static unsigned int getcaps(void){
  if(getenv("NANO_CPU_ONLY"))return 0;
@@ -723,19 +676,7 @@ int main(int argc,char **argv){
      else if(photo_settings_screen){photo_settings_action=1;photo_settings_touch(last_x,last_y,mono.tv_sec,now);}
      else if(music_screen)music_touch(last_x,last_y);
      else if(photo_mode&&have_photo&&!night_visible)photo_settings_screen=1;
-     else if(!night_visible&&hit(last_x,last_y,588,314,390,90))music_open();
-     else if(!night_visible&&hit(last_x,last_y,588,416,188,106))photo_settings_screen=1;
-     else if(!night_visible&&hit(last_x,last_y,788,416,190,106))sgx_ui_open();
-     else if(!night_visible&&hit(last_x,last_y,20,314,552,208))cal_open();
-     else if(!night_visible&&hit(last_x,last_y,0,538,340,62))ui_daylight=!ui_daylight;
-     else if(hit(last_x,last_y,500,18,222,46)){wifi_screen=1;wifi_page=0;wifi_hint[0]=0;wifi_start(W_SCAN,NULL);}
-     else if((hit(last_x,last_y,354,544,244,48)&&!night_visible)||(night_visible&&hit(last_x,last_y,70,493,330,48)))photo_settings_screen=1;
-     else if((hit(last_x,last_y,614,544,180,48)&&!night_visible)||(night_visible&&hit(last_x,last_y,420,493,230,48)))music_open();
-     else if((hit(last_x,last_y,810,544,182,48)&&!night_visible)||(night_visible&&hit(last_x,last_y,670,493,284,48)))alarm_settings_open();
-     else if(alarm_home_active()&&((!night_visible&&hit(last_x,last_y,40,278,528,30))||
-      (night_visible&&hit(last_x,last_y,180,412,664,52))))alarm_settings_open();
-     else if((!night_visible&&hit(last_x,last_y,20,100,552,210))||
-      (night_visible&&hit(last_x,last_y,240,178,560,245)))clock_open(now);
+     else bento_touch_home(last_x,last_y,night_visible,now);
     }
    }
    touch_wake_policy(photo_settings_action,mono.tv_sec);dirty=1;

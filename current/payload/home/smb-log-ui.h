@@ -222,7 +222,7 @@ static const char *smb_tail_view(const char *s,size_t max_chars){
 }
 static void smb_log_render(void){
  uint16_t white=rgb(235,246,251),muted=rgb(157,181,198),mint=rgb(120,226,188),warn=rgb(243,181,123),dark=rgb(18,34,48),field=rgb(29,48,64),active_field=rgb(39,77,83);
- rect(0,0,W,H,rgb(13,25,38));
+ bento_sub_bg();
  if(smb_ui_edit){
   rect(0,0,W,72,dark);text(32,18,"Edycja udziału SMB",2,white);
   wifi_button(850,14,142,46,"WRÓĆ",0,2);

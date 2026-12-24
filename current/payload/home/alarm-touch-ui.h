@@ -123,7 +123,7 @@ static int alarm_settings_send(void){
 }
 static void alarm_settings_render(void){
  uint16_t white=rgb(235,246,251),muted=rgb(157,181,198);
- rect(0,0,W,H,rgb(13,25,38));text(32,20,"Budzik / ustawienia",2,white);
+ bento_sub_bg();text(32,20,"Budzik / ustawienia",2,white);
  wifi_button(850,18,142,48,"WRÓĆ",0,2);
  text_wrap_clip(32,78,alarm_settings_status,1,muted,96,2,32,72,992,112);
  wifi_button(32,126,210,52,alarm_enabled?"BUDZIK: WŁĄCZONY":"BUDZIK: WYŁĄCZONY",alarm_enabled,1);

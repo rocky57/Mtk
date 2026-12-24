@@ -174,7 +174,7 @@ static int ota_ui_poll(void) {
 static void ota_ui_render(void) {
  uint16_t white = rgb(235, 246, 251), muted = rgb(157, 181, 198);
  uint16_t mint = rgb(120, 226, 188), warn = rgb(243, 181, 123);
- rect(0, 0, W, H, rgb(13, 25, 38));
+ bento_sub_bg();
  text(32, 20, "Aktualizacja OTA (GitHub)", 2, white);
  wifi_button(850, 18, 142, 48, "BACK", 0, 2);
 

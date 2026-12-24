@@ -68,7 +68,7 @@ static void clock_save(void){
 }
 static void clock_render(void){
  uint16_t white=rgb(235,246,251),muted=rgb(157,181,198),mint=rgb(118,228,190);
- rect(0,0,W,H,rgb(13,25,38));text(32,26,"Date and time",2,white);wifi_button(850,18,142,48,"BACK",0,2);
+ bento_sub_bg();text(32,26,"Date and time",2,white);wifi_button(850,18,142,48,"BACK",0,2);
  text(32,88,"Local time / Europe-Warsaw. SET CLOCK also saves to RTC if available.",1,muted);
  text(32,118,clock_source,1,mint);
  if(rtc_raw_label[0])text(32,143,rtc_raw_label,1,muted);
@@ -98,7 +98,7 @@ static void cal_map(int *x,int *y){/* Stock transform only as a fallback; never 
  int a,b;if(!cal_active){a=(4190208-6995* *x)>>12;b=(2398* *y)>>12;}else {a=(int)(cal_a[0]* *x+cal_a[1]* *y+cal_a[2]+0.5);b=(int)(cal_a[3]* *x+cal_a[4]* *y+cal_a[5]+0.5);}*x=a<0?0:a>=W?W-1:a;*y=b<0?0:b>=H?H-1:b;}
 static void cal_render(void){
  uint16_t white=rgb(235,246,251),mint=rgb(118,228,190),muted=rgb(157,181,198);
- rect(0,0,W,H,rgb(13,25,38));text(32,20,"Touch calibration",2,white);
+ bento_sub_bg();text(32,20,"Touch calibration",2,white);
  char msg[72];snprintf(msg,sizeof(msg),"Tap target %d / 5 and lift finger",cal_step+1);text(180,cal_step==4?195:265,msg,2,white);
  text(170,cal_step==4?390:335,cal_hint[0]?cal_hint:"Hold anywhere for 2 seconds to cancel.",1,muted);
  int x=cal_tx[cal_step],y=cal_ty[cal_step];rect(x-25,y-2,51,5,mint);rect(x-2,y-25,5,51,mint);rect(x-6,y-6,13,13,white);

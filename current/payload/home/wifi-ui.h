@@ -15,9 +15,14 @@ static void wifi_open_form(const struct wifi_network *n){
 }
 static void wifi_close_screen(void){wifi_forget_form();wifi_edit=0;wifi_screen=0;wifi_hint[0]=0;}
 static void wifi_button(int x,int y,int w,int h,const char *label,int active,int scale){
- uint16_t color=active?rgb(30,107,99):rgb(31,53,71),ink=active?rgb(232,255,247):rgb(211,226,236);
- rect(x,y,w,h,color);const char *p=label;int glyphs=0;while(*p){utf8_next(&p);glyphs++;}
- int tw=glyphs*10*scale;text_clip(x+(w-tw)/2,y+(h-17*scale)/2,label,scale,ink,x,y,x+w,y+h);
+ uint16_t fill=active?rgb(14,165,233):rgb(15,23,42);
+ uint16_t brd=active?rgb(56,189,248):rgb(148,163,184);
+ unsigned fa=active?192U:148U,ba=active?235U:72U;
+ uint16_t ink=active?rgb(240,249,255):rgb(226,232,240);
+ int r=h>=36?12:8;
+ bento_glass(x,y,w,h,r,fill,fa,brd,ba);
+ const char *p=label;int glyphs=0;while(*p){utf8_next(&p);glyphs++;}
+ int tw=glyphs*10*scale;text_clip(x+(w-tw)/2,y+(h-17*scale)/2,label,scale,ink,x+2,y+1,x+w-2,y+h-1);
 }
 static void wifi_keyboard(void){
  uint16_t white=rgb(231,241,247),bg=rgb(37,60,78);
@@ -47,7 +52,7 @@ static void wifi_keyboard_input(int x,int y){
 static const char *wifi_sec_text(int s){return s==W_OPEN?"Open":s==W_PSK?"WPA/WPA2": "Not supported";}
 static void wifi_render(int preview){
  (void)preview;uint16_t white=rgb(235,246,251),muted=rgb(157,181,198),mint=rgb(120,226,188),warn=rgb(243,181,123),dark=rgb(18,34,48),field=rgb(29,48,64);
- rect(0,0,W,H,rgb(13,25,38));rect(0,0,W,82,dark);text(32,19,wifi_edit?"Wi-Fi / Add network":"Wi-Fi settings",2,white);
+ bento_sub_bg();bento_fill_rr(0,0,W,82,0,rgb(9,14,26),188U);bento_hline(0,82,W,rgb(148,163,184),48U);text(32,19,wifi_edit?"Wi-Fi / Add network":"Wi-Fi settings",2,white);
  text(32,56,wifi_state_text(wifi_data.state),1,wifi_data.state==W_IP?mint:warn);
  wifi_button(850,18,142,48,"BACK",0,2);
  if(!wifi_edit){
