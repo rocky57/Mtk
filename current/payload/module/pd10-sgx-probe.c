@@ -652,7 +652,8 @@ static void pd10_stage6_trace(struct pd10_sgx_probe *s, u32 scene, const char *p
 
 static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 			   struct drm_pd10_sgx_submit *args,
-			   struct drm_pd10_sgx_render3d *render, const struct pd10_frame_layout *layout)
+			   struct drm_pd10_sgx_render3d *render, const struct pd10_frame_layout *layout,
+			   struct drm_file *file)
 {
 	void __iomem *sgx = s->sgx;
 	void __iomem *mm2 = s->mm2;
@@ -806,16 +807,17 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 
 		pd10_sgx_prepare_3d_registers(sgx, clear,
 			render->scene >= PD10_SGX_RENDER3D_PBE_TILE, layout);
-		if (render->scene == PD10_SGX_RENDER3D_RED && render->reserved[0]) {
+		if (file && render->scene == PD10_SGX_RENDER3D_RED && render->reserved[0]) {
 			struct drm_gem_object *ta_obj = drm_gem_object_lookup(file, render->reserved[0]);
 			if (ta_obj) {
-				struct pd10_sgx_bo *ta_bo = to_pd10_sgx_bo(ta_obj);
-				u32 ta_va = (u32)ta_bo->gpu_va;
-				unsigned int j;
+				struct pd10_sgx_bo *ta_bo = container_of(ta_obj, struct pd10_sgx_bo, base);
+				u32 ta_va = (u32)ta_bo->node.start;
+				u32 pages = (u32)(ta_bo->size >> 12);
+				u32 j;
 
-				for (j = 0; j < ta_bo->page_count; j++)
-					s->submit_pt_cpu[pd10_sgx_bif_pt_index(ta_va + (j << PAGE_SHIFT))] =
-						pd10_sgx_bif_entry(sgx_dma_addr(ta_bo, j));
+				for (j = 0; j < pages; j++)
+					s->submit_pt_cpu[pd10_sgx_bif_pt_index(ta_va + (j << 12))] =
+						pd10_sgx_bif_entry(ta_bo->dma_addr + (j << 12));
 				writel(ta_va & 0x0ff00000U, sgx + SGX531_BIF_3D_REQ_BASE);
 				writel(ta_va + 0x1d000U, sgx + SGX531_ISP_RGN_BASE);
 				writel(pd10_sgx_use_code_base(ta_va + 0x19000U, 0x01000000U),
@@ -1025,7 +1027,7 @@ static int pd10_sgx_ioctl_submit(struct drm_device *drm, void *data,
   ret = -EBUSY;
  else {
   bo->generation++;
-  ret = pd10_sgx_run_hw(s, target_va, args, NULL, NULL);
+  ret = pd10_sgx_run_hw(s, target_va, args, NULL, NULL, NULL);
  }
 	mutex_unlock(&s->hw_lock);
 	drm_gem_object_put(obj);
@@ -1215,7 +1217,7 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 			 "Stage 6 BIF FRAME %ux%u STREAM=%x RGN=%x PB_BYTES=%u LAST=%08x PITCH=%u EXTENT=%08x\n",
 			 frame->width, frame->height, layout.streams, layout.headers,
 			 layout.bytes, layout.last, layout.pitch, layout.extent);
-	ret = pd10_sgx_run_hw(s, (u32)bo->node.start, NULL, args, frame ? &layout : NULL);
+	ret = pd10_sgx_run_hw(s, (u32)bo->node.start, NULL, args, frame ? &layout : NULL, file);
  if (!ret && tri && !args->irq_hits)
   ret = -EIO;
  if(job && !ret && (job->scene.flags & PD10_RGB565_OUT)){
@@ -2286,7 +2288,7 @@ static int pd10_sgx_ioctl_shader_exec(struct drm_device *drm, void *data,
 	r.scene = PD10_SGX_RENDER3D_RED;
 	start = ktime_get();
 	ran = true;
-	ret = pd10_sgx_run_hw(s, (u32)bo->node.start, NULL, &r, NULL);
+	ret = pd10_sgx_run_hw(s, (u32)bo->node.start, NULL, &r, NULL, NULL);
 	args->elapsed_us = (u32)ktime_us_delta(ktime_get(), start);
 	args->irq_hits = r.irq_hits;
 	args->event_status = r.event_status;
