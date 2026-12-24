@@ -738,7 +738,7 @@ static int prepare_ta(int fd, bool triangle)
  if(!mem||!copy)goto done;
  if(fd<0)bo.gpu_va=0x40f000;
  else if(ioctl(fd,DRM_IOCTL_PD10_SGX_BO_CREATE,&bo)||bo.actual_size<TA_BYTES)goto done;
- plan.pds_base=bo.gpu_va+TA_STATE_PDS;
+ plan.pds_base=bo.gpu_va&0x0ff00000U;
  if(!ta_pack(mem,TA_BYTES,bo.gpu_va,triangle?&single:rects,triangle?1:2,&plan,triangle,&a))goto done;
  if(triangle)ta_stage_bindings(mem,&a,&plan);
  if(fd>=0){
@@ -766,7 +766,7 @@ static int prepare_ta(int fd, bool triangle)
    memset(&ta,0,sizeof ta);
    ta.ta_handle=bo.handle;
    ta.request_base=bo.gpu_va&0x0ff00000U;
-   ta.pds_va=bo.gpu_va+TA_STATE_PDS;
+   ta.pds_va=bo.gpu_va&0x0ff00000U;
    ta.use0_va=bo.gpu_va+TA_PIXEL_USE;
    ta.use10_va=bo.gpu_va+TA_USE;
    printf("TA_SUBMIT_RUN=STARTED BO=%08x/%u REQ=%08x PDS=%08x USE0=%08x USE10=%08x\n",

@@ -1774,10 +1774,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(bo_va + 0x1d000U, sgx + 0x021cU);        /* EUR_CR_TE_PSGREGION_BASE */
 	writel(bo_va + 0x1e000U, sgx + 0x0220U);        /* EUR_CR_TE_TPC_BASE */
 	writel(0x80000000U, sgx + 0x0224U);             /* EUR_CR_TE_TPCCONTROL_CLEAR */
-	/* Diagnostic binary split: TERMINATE-only VDM stream at 0x100fc (4B gap before TA_STREAM) */
-	*(u32 *)((u8 *)bo->cpu_addr + 0x100fcU) = 0xc0000000U;
-	dma_wmb();
-	writel(bo_va + 0x100fcU, sgx + 0x0238U);        /* EUR_CR_VDM_CTRL_STREAM_BASE */
+	writel(bo_va + 0x10100U, sgx + 0x0238U);        /* EUR_CR_VDM_CTRL_STREAM_BASE */
 	writel(0x000000a2U, sgx + 0x023cU);             /* EUR_CR_MTE_CTRL */
 
 	pd10_sgx_ta_log_bif_map(s, bo_va);
@@ -1810,8 +1807,10 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 		writel(1U, sgx + SGX531_TA_KICK);
 		for (poll = 0; poll < 2000; poll++) {
 			ev_now = readl(sgx + SGX531_EVENT_STATUS);
+			ev2 = readl(sgx + SGX531_EVENT_STATUS2);
 			if (atomic_read(&s->irq_ta_hits) ||
 			    (ev_now & PD10_SGX_EVT_TA_TERMINATE) ||
+			    (ev2 & 0x10U) ||
 			    !pd10_sgx_bif_fault_clean(readl(sgx + SGX531_BIF_INT_STAT)))
 				break;
 			udelay(10);
