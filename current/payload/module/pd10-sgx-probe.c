@@ -1814,7 +1814,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 		 args->use0_va, args->use10_va);
 
 	writel(0xffffffffU, sgx + SGX531_EVT_CLEAR);
-	writel(0U, sgx + SGX531_EVT_CLEAR2);
+	writel(0xffffffffU, sgx + SGX531_EVT_CLEAR2);
 	smp_wmb();
 	WRITE_ONCE(s->irq_expect, true);
 	ret = irq_ret;
