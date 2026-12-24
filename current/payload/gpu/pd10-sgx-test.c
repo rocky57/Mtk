@@ -724,76 +724,6 @@ done:
 
 #include "sgx-ta.h"
 
-static void ta_matrix_run(int fd, struct drm_pd10_sgx_bo_create *bo,
-			  const struct drm_pd10_sgx_ta_submit *ta,
-			  const uint32_t *base, uint32_t *work, uint32_t *rb,
-			  const char *name,
-			  void (*mutate)(uint32_t *w))
-{
-	struct pd10_sgx_upload up = {
-		PD10_SGX_ABI, bo->handle, 0, TA_POOL, (uintptr_t)work
-	};
-	struct drm_pd10_sgx_bo_read rd = {
-		.handle = bo->handle, .size = TA_BYTES, .user_ptr = (uintptr_t)rb
-	};
-	struct drm_pd10_sgx_ta_submit tp = *ta;
-	unsigned pool_nz = 0, scan_nz = 0;
-	int te;
-
-	memcpy(work, base, TA_POOL);
-	if (mutate)
-		mutate(work);
-	if (ioctl(fd, DRM_IOCTL_PD10_SGX_BO_WRITE, &up)) {
-		printf("TA_MATRIX NAME=%s UPLOAD_ERR=%d\n", name, errno);
-		return;
-	}
-	tp.irq_hits = 0;
-	tp.event_status = 0;
-	tp.bif_int_stat = 0;
-	tp.bif_fault = 0;
-	te = ioctl(fd, DRM_IOCTL_PD10_SGX_TA_SUBMIT, &tp) ? errno : 0;
-	if (!ioctl(fd, DRM_IOCTL_PD10_SGX_BO_READ, &rd)) {
-		for (unsigned i = TA_POOL / 4U; i < TA_BYTES / 4U; i++)
-			if (rb[i])
-				pool_nz++;
-		for (unsigned i = 0x1b000U / 4U; i < TA_BYTES / 4U; i++)
-			if (rb[i])
-				scan_nz++;
-	}
-	printf("TA_MATRIX NAME=%s ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x POOL_NZ=%u SCAN_NZ=%u PSG0=%08x PSG15=%08x\n",
-	       name, te, (unsigned)tp.irq_hits, (unsigned)tp.event_status,
-	       (unsigned)tp.bif_int_stat, (unsigned)tp.bif_fault,
-	       pool_nz, scan_nz, rb[0x1d000U / 4U + 0U], rb[0x1d000U / 4U + 15U]);
-}
-
-static void ta_mut_stock64(uint32_t *w)
-{
-	w[TA_END_PDS / 4U + 4U] = 0x00030003U;
-	w[TA_STATE_DATA / 4U + 7U] = 0x04001000U;
-	w[TA_STATE_DATA / 4U + 9U] = 0U;
-	w[TA_STATE_DATA / 4U + 10U] = 0U;
-}
-static void ta_mut_s8_zero(uint32_t *w)
-{
-	ta_mut_stock64(w);
-	w[TA_STATE_DATA / 4U + 8U] = 0U;
-}
-static void ta_mut_s8_40(uint32_t *w)
-{
-	ta_mut_stock64(w);
-	w[TA_STATE_DATA / 4U + 8U] = 0x00000040U;
-}
-static void ta_mut_vtx6_clear(uint32_t *w)
-{
-	w[TA_END_PDS / 4U + 4U] = 0x00030003U;
-}
-static void ta_mut_flip_idx(uint32_t *w)
-{
-	ta_mut_stock64(w);
-	w[TA_INDICES / 4U + 0U] = 0U | (1U << 16);
-	w[TA_INDICES / 4U + 1U] = 2U;
-}
-
 /* Upload relocated command data into a real BIF mapping. The slot sizes
  * describe this fixture only. Execution requires a bound TA context. */
 static int prepare_ta(int fd, bool triangle)
@@ -884,17 +814,6 @@ static int prepare_ta(int fd, bool triangle)
      printf("TA_OUT STATE=%08x/%08x/%08x/%08x CTRL=%08x/%08x/%08x/%08x\n",
             mem[0x1b000/4+0],mem[0x1b000/4+1],mem[0x1b000/4+2],mem[0x1b000/4+3],
             mem[0x1c000/4+0],mem[0x1c000/4+1],mem[0x1c000/4+2],mem[0x1c000/4+3]);
-     {
-      uint32_t *work=malloc(TA_POOL);
-      if(work){
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"STOCK64",ta_mut_stock64);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"S8_ZERO",ta_mut_s8_zero);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"S8_40",ta_mut_s8_40);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VTX6_CLEAR",ta_mut_vtx6_clear);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"FLIP_IDX",ta_mut_flip_idx);
-       free(work);
-      }
-     }
     }
    }
    fflush(stdout);

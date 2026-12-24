@@ -117,9 +117,9 @@ static void ta_solid_state(uint32_t *mem,uint32_t va,uint32_t heap,uint32_t rgba
  s[4]=(4U<<26)|(offset+8);
  s[5]=0x80000000U|(cols-1);
  s[6]=rows-1;
- s[7]=0x06001000;
+ s[7]=0x04001000;
  s[8]=0x10000;
- s[9]=s[10]=1;
+ s[9]=s[10]=0;
 }
 
 /* DOUTU for a single vertex heap (base register 10, 512 KiB).
@@ -148,7 +148,7 @@ static int ta_bind(uint32_t *mem,uint32_t va,const struct ta_program *p,
  const uint32_t vp[]={va+TA_VERTICES,3,16,0,ta_doutu(0),0,0,0,
   0x67800072,0x2f032343,0x030403e5,0xaf000000};
  const uint32_t fp[]={ta_doutu(64),0,0,0,0x07000345,0xaf000000};
- const uint32_t ep[]={0x2000,0,0,0,((rows-1)<<12)|(cols-1),0x100,0,0,
+ const uint32_t ep[]={0x2000,0,0,0,((cols-1)<<16)|(rows-1),0x100,0,0,
   ta_doutu(128),0,0,0,0x07030346,0x07070346,0x07080345,0xaf000000};
  const uint32_t sp[]={va+TA_STATE_DATA,0x140000a,0,0,0,0,0,0,
   ta_doutu(192)|0x200000,0,0,0,0x87000000,0x90000006,0x07000203,
@@ -283,7 +283,7 @@ static const char *ta_check64(const uint32_t *mem,uint32_t bytes,uint32_t va,
     s[10]!=(0x60000000U|pe)||s[12]!=0xc0000000U)return "vdm";
  const uint32_t *m=mem+TA_STATE_DATA/4;
  if(mem[TA_STATE_PDS/4]!=va+TA_STATE_DATA||mem[TA_VERTEX_PDS/4]!=va+TA_VERTICES||
-    mem[TA_END_PDS/4+4]!=te[3]||m[5]!=0x80000003U||m[6]!=3||
+    mem[TA_END_PDS/4+4]!=0x00030003U||m[5]!=0x80000003U||m[6]!=3||
     m[2]!=((3U<<26)|px)||m[4]!=((4U<<26)|(px+8)))return "pds-mte";
  const float xyzw[]={8,8,0.5f,1,56,8,0.5f,1,8,56,0.5f,1};
  float vtx[12];

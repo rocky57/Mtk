@@ -1,7 +1,7 @@
 # Modul: sgx_ta
-- Etap: wdrożono 3 poprawki potwierdzone w dezasemblacji stocka (`libsrv_um.asm:110fc-11178`, `libGLESv2_mtk.so:1b2e4,1e1b8`): `TE_MTILE1/2=0x01004004`, `TE_MTILE=0x10`, `ep[4]=0x00030003`, `s[7]=0x04001000`, `s[9..10]=0`.
+- Etap: `boot-9a32ec79` (`b221-bc76948`) potwierdził `POOL_NZ=54` na `STOCK64`. Utrwalono poprawkę w `sgx-ta.h` (`ep[4]=((cols-1)<<16)|(rows-1)`, `s[7]=0x04001000`, `s[9..10]=0`) i usunięto tymczasową macierz `TA_MATRIX` z `pd10-sgx-test.c`.
 - Slowa kluczowe logow: sgx,ta,vdm,dpm,pds,bif,mte,usse,c2060000
-- Ostatni dzialajacy punkt: `boot-5dc3ccb5` (`b220-849a23b`): `TA_DPM_LOAD` PASS (`dpm700=031f0020`, `dms=08208200`), `TA_SUBMIT=PASS`.
-- Ostatnia zmiana: `pd10-sgx-probe.c` (`TE_MTILE1/2/MTILE` 2×2 po 4×4 kafle) + 5-testowa macierz w `pd10-sgx-test.c` (`STOCK64`, `S8_ZERO`, `S8_40`, `VTX6_CLEAR`, `FLIP_IDX`).
-- Oczekiwane na urzadzeniu: 16 poprawnych nagłówków kafli `01d000..01d0bc`, ruszenie `dpm724/72c != 0`, `bbox != 01ff/01ff`, `mte_sig[1] != 0` i `POOL_NZ > 0`.
-- Nastepny krok: zbudować obraz ARM, uruchomić na PD10 i sprawdzić `sgx-ta.txt` + `TA_REGS post:` w `kernel-boot.log`.
+- Ostatni dzialajacy punkt: `boot-9a32ec79` (`b221-bc76948`): `STOCK64` `POOL_NZ=54`, `dpm724=00020002/00010001`, `mte_sig=c05eb34f/74cad9cb`, `te_sig=9af27727/e54f5c20`.
+- Ostatnia zmiana: `sgx-ta.h` + usunięcie `TA_MATRIX` z `pd10-sgx-test.c`.
+- Oczekiwane na urzadzeniu: `TA_OUT POOL_NONZERO=54/786432` bezpośrednio w głównym `TA_SUBMIT=PASS`.
+- Nastepny krok: spiąć `TE_PSGREGION_BASE` (`bo_va + 0x1d000U`) jako `ISP_RGN_BASE` z Stage 6–8 (`TA -> ISP/TSP -> PBE`).
