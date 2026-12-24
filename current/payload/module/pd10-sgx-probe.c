@@ -1751,6 +1751,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(0x00000001U, sgx + 0x0a6cU);
 	writel(0x00000040U, sgx + 0x0abcU);
 	writel(0x00000100U, sgx + 0x0b30U);
+	writel(bo_va + 0x10100U, sgx + 0x0218U); /* VDM_CTRL_STREAM_BASE candidate */
 
 	pd10_sgx_ta_log_bif_map(s, bo_va);
 	dev_info(s->dev,
@@ -1804,6 +1805,11 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 		 "TA_SUBMIT done: ret=%d irq=%u event=%08x event2=%08x BIF=%08x/%08x memreq=%08x idle=%08x clkstat=%08x\n",
 		 ret, args->irq_hits, args->event_status, ev2,
 		 args->bif_int_stat, args->bif_fault, memreq, idle, clkstat);
+	dev_info(s->dev,
+		 "TA_REGS post: 200=%08x/%08x/%08x/%08x 210=%08x/%08x/%08x/%08x 220=%08x/%08x\n",
+		 readl(sgx + 0x0200U), readl(sgx + 0x0204U), readl(sgx + 0x0208U), readl(sgx + 0x020cU),
+		 readl(sgx + 0x0210U), readl(sgx + 0x0214U), readl(sgx + 0x0218U), readl(sgx + 0x021cU),
+		 readl(sgx + 0x0220U), readl(sgx + 0x0224U));
 
 	writel(0U, sgx + SGX531_EVT_ENABLE);
 	writel(0xffffffffU, sgx + SGX531_EVT_CLEAR);
@@ -1816,6 +1822,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(0U, sgx + SGX531_USE_CODE_BASE0);
 	writel(0U, sgx + SGX531_USE_CODE_BASE10);
 	writel(0U, sgx + SGX531_PDS_EXEC_BASE);
+	writel(0U, sgx + 0x0218U);
 	writel(0U, sgx + SGX531_BIF_TA_REQ_BASE);
 	writel(0U, sgx + SGX531_CLKGATECTL);
 	writel(0U, sgx + SGX531_CLKGATECTL2);
