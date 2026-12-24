@@ -766,23 +766,32 @@ static void ta_matrix_run(int fd, struct drm_pd10_sgx_bo_create *bo,
 	       pool_nz, scan_nz, rb[0x1d000U / 4U + 0U], rb[0x1d000U / 4U + 15U]);
 }
 
-static void ta_mut_big_tri(uint32_t *w)
+static void ta_mut_stock64(uint32_t *w)
 {
-	const float v[12] = {
-		0.0f, 0.0f, 0.5f, 1.0f,
-		63.0f, 0.0f, 0.5f, 1.0f,
-		0.0f, 63.0f, 0.5f, 1.0f
-	};
-	memcpy(w + TA_VERTICES / 4U, v, sizeof(v));
+	w[TA_END_PDS / 4U + 4U] = 0x00030003U;
+	w[TA_STATE_DATA / 4U + 7U] = 0x04001000U;
+	w[TA_STATE_DATA / 4U + 9U] = 0U;
+	w[TA_STATE_DATA / 4U + 10U] = 0U;
 }
-static void ta_mut_vp9_stock(uint32_t *w)
+static void ta_mut_s8_zero(uint32_t *w)
 {
-	w[TA_VERTEX_PDS / 4U + 9U] = 0x2f032143U;
+	ta_mut_stock64(w);
+	w[TA_STATE_DATA / 4U + 8U] = 0U;
 }
-static void ta_mut_vp9_big(uint32_t *w)
+static void ta_mut_s8_40(uint32_t *w)
 {
-	ta_mut_vp9_stock(w);
-	ta_mut_big_tri(w);
+	ta_mut_stock64(w);
+	w[TA_STATE_DATA / 4U + 8U] = 0x00000040U;
+}
+static void ta_mut_vtx6_clear(uint32_t *w)
+{
+	w[TA_END_PDS / 4U + 4U] = 0x00030003U;
+}
+static void ta_mut_flip_idx(uint32_t *w)
+{
+	ta_mut_stock64(w);
+	w[TA_INDICES / 4U + 0U] = 0U | (1U << 16);
+	w[TA_INDICES / 4U + 1U] = 2U;
 }
 
 /* Upload relocated command data into a real BIF mapping. The slot sizes
@@ -878,9 +887,11 @@ static int prepare_ta(int fd, bool triangle)
      {
       uint32_t *work=malloc(TA_POOL);
       if(work){
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"BASE",NULL);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VP9_STOCK",ta_mut_vp9_stock);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VP9_BIG",ta_mut_vp9_big);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"STOCK64",ta_mut_stock64);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"S8_ZERO",ta_mut_s8_zero);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"S8_40",ta_mut_s8_40);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VTX6_CLEAR",ta_mut_vtx6_clear);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"FLIP_IDX",ta_mut_flip_idx);
        free(work);
       }
      }

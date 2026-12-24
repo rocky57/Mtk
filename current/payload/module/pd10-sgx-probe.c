@@ -1802,10 +1802,10 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 
 	/* TE / MTE / VDM + DMS vertex partitions (sgx531defs.h + SGX530/531 stock §4 steps 5-6) */
 	writel(0U, sgx + 0x0204U);                      /* EUR_CR_TE_AA */
-	writel(0x80402003U, sgx + 0x0208U);             /* EUR_CR_TE_MTILE1 */
-	writel(0x00402003U, sgx + 0x020cU);             /* EUR_CR_TE_MTILE2 */
+	writel(0x01004004U, sgx + 0x0208U);             /* EUR_CR_TE_MTILE1 (2x2, 4x4 tiles/mtile) */
+	writel(0x01004004U, sgx + 0x020cU);             /* EUR_CR_TE_MTILE2 (2x2, 4x4 tiles/mtile) */
 	writel(0x00003003U, sgx + 0x0210U);             /* EUR_CR_TE_SCREEN (4x4 tiles) */
-	writel(0x00000001U, sgx + 0x0214U);             /* EUR_CR_TE_MTILE */
+	writel(0x00000010U, sgx + 0x0214U);             /* EUR_CR_TE_MTILE (stride=16) */
 	writel(0x00400000U, sgx + 0x0218U);             /* EUR_CR_TE_PSG */
 	writel(bo_va + 0x10100U, sgx + 0x0238U);        /* EUR_CR_VDM_CTRL_STREAM_BASE */
 	writel(0x000001a2U, sgx + 0x023cU);             /* EUR_CR_MTE_CTRL (bit 8 NUM_PARTITIONS) */
