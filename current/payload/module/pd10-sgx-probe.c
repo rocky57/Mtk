@@ -1744,8 +1744,27 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(PD10_SGX_CLKGATECTL_AUTO, sgx + SGX531_CLKGATECTL);
 	writel(PD10_SGX_CLKGATECTL2_AUTO, sgx + SGX531_CLKGATECTL2);
 	udelay(20);
+	/* Confirmed base init registers from stock libsrv_init.so (0x18d4..0x19fc) */
+	writel(0x00000100U, sgx + 0x04e8U);
+	writel(0x0000ffffU, sgx + 0x0804U);
+	writel(0x0007c000U, sgx + 0x0a00U);
+	writel(0x00000001U, sgx + 0x0a6cU);
+	writel(0x00000040U, sgx + 0x0abcU);
+	writel(0x00000100U, sgx + 0x0b30U);
 
 	pd10_sgx_ta_log_bif_map(s, bo_va);
+	dev_info(s->dev,
+		 "TA_REGS pre: 200=%08x/%08x/%08x/%08x 210=%08x/%08x/%08x/%08x 220=%08x/%08x/%08x/%08x 230=%08x/%08x/%08x/%08x\n",
+		 readl(sgx + 0x0200U), readl(sgx + 0x0204U), readl(sgx + 0x0208U), readl(sgx + 0x020cU),
+		 readl(sgx + 0x0210U), readl(sgx + 0x0214U), readl(sgx + 0x0218U), readl(sgx + 0x021cU),
+		 readl(sgx + 0x0220U), readl(sgx + 0x0224U), readl(sgx + 0x0228U), readl(sgx + 0x022cU),
+		 readl(sgx + 0x0230U), readl(sgx + 0x0234U), readl(sgx + 0x0238U), readl(sgx + 0x023cU));
+	dev_info(s->dev,
+		 "TA_REGS pre6: 600=%08x/%08x/%08x/%08x 610=%08x/%08x/%08x/%08x 620=%08x/%08x/%08x/%08x 630=%08x/%08x/%08x/%08x\n",
+		 readl(sgx + 0x0600U), readl(sgx + 0x0604U), readl(sgx + 0x0608U), readl(sgx + 0x060cU),
+		 readl(sgx + 0x0610U), readl(sgx + 0x0614U), readl(sgx + 0x0618U), readl(sgx + 0x061cU),
+		 readl(sgx + 0x0620U), readl(sgx + 0x0624U), readl(sgx + 0x0628U), readl(sgx + 0x062cU),
+		 readl(sgx + 0x0630U), readl(sgx + 0x0634U), readl(sgx + 0x0638U), readl(sgx + 0x063cU));
 	dev_info(s->dev,
 		 "TA_SUBMIT start: bo=%08x/%u req=%08x pds=%08x use0=%08x use10=%08x\n",
 		 bo_va, bo_size, args->request_base, args->pds_va,
