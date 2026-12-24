@@ -1,7 +1,7 @@
-# Plan 1 kroku: sgx_ta (b201-37dcb81: TA zapisał PSG[0]=0x02000000, ale POOL_NONZERO=0 — test cull/winding!)
-- Hipoteza: W `boot-22f625d0` (`b201-37dcb81`) sprzętowy **TA faktycznie zapisał do pamięci `PSG[0] = 0x02000000`** pod `0x0041d000` (pusty nagłówek regionu), bez błędu BIF (`00008000/00000000`) i z `TA_IRQ=1`. Potok VDM → PDS → MTE → TE działa już w pełni, a jedyny trójkąt `(2,1,0)` został najpewniej **wycięty (backface cull lub clipping)** przed alokacją strony w `TA_POOL` (`POOL_NONZERO=0`).
+# Plan 1 kroku: sgx_ta (b202-97356ad: PSG[15]=02001002! Winding 012 nie zmienił POOL_NONZERO=0)
+- Hipoteza: W `boot-56f205d4` (`b202-97356ad`) sprzętowy TA **zapisał `PSG[0]=0x02000000` i `PSG[15]=0x02001002`**, ale oba windingi (`{2,1,0}` i `{0,1,2}`) dały `POOL_NONZERO=0/786432`. Oznacza to, że to **nie winding CW/CCW** odrzuca trójkąt, tylko albo **`s[0]=0xd4c1`/`s[1]=0x01d00000`** w `TA_STATE_DATA` (np. MTE/ISP state lub `TA_STREAM` `s[2]=0x81c00003`), albo **`TA` faktycznie wyrenderował/zapisał w `TA_POOL` dopiero po wyłączeniu culling / zmianie `s[0]`**, albo **`PSG` kończy się dalej niż `0x1d03f`**.
 - Zakres: `current/payload/gpu/pd10-sgx-test.c` (`prepare_ta`).
 - Zmiana:
-  1. W przebiegu 1 (oryginał) zalogować też `PSG[8..15]` (`0x1d020..0x1d03f`), żeby zobaczyć wszystkie 16 kafelków `4x4`.
-  2. Bez ruszania `sgx-ta.h` przygotować drugi szybki przebieg (`TA_OUT2`) w tym samym teście: odwrócić kolejność indeksów na `{0,1,2}` (`idx[0]=0x00010000U`, `idx[1]=2U`), nadpisać tylko 8B w `TA_INDICES` i wyzerować `PSG[0..15]`, puścić drugi `TA_SUBMIT` i zalogować `TA_OUT2 POOL_NONZERO`, `PSG[0..7]` i `TPC[0..3]`.
-- Weryfikacja: host `python3 current/payload/module/test-sgx-policy.py`; na PD10 w `sgx-ta.txt` sprawdzić, czy `TA_OUT2` daje `POOL_NONZERO > 0` (Stage 6–9 nadal **PASS**).
+  1. Zalogować `PSG[16..23]` (`0x1d040..0x1d05f`) oraz `TA_OUT_SCAN` (pierwszy niezerowy adres w `0x1b000..0x320000` jeśli inny niż `0x1d000`/`0x1d03c`).
+  2. W `TA_OUT2` zamiast odwróconego windingu sprawdzić `TA_STATE_DATA` **`s[0]=0x0000d0c1` (lub `s[0]=0x000090c1`, bez bitów cull/test)** i `s[7]=0x06001000` oraz sprawdzić, czy `POOL_NONZERO > 0` lub zmienia się `PSG[0]`/`PSG[15]`.
+- Weryfikacja: host `python3 current/payload/module/test-sgx-policy.py`; na PD10 w `sgx-ta.txt` sprawdzić `TA_OUT_SCAN`, `PSG[16..23]` i `TA_OUT2` (Stage 6–9 nadal **PASS**).
