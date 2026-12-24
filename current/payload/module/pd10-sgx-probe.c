@@ -1760,6 +1760,8 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(768U + 16U, sgx + 0x0628U);              /* EUR_CR_DPM_TA_GLOBAL_LIST */
 	writel(bo_va + 0x1b000U, sgx + 0x062cU);        /* EUR_CR_DPM_STATE_TABLE_BASE */
 	writel(bo_va + 0x1c000U, sgx + 0x0634U);        /* EUR_CR_DPM_CONTROL_TABLE_BASE */
+	writel(798U << 16, sgx + 0x0648U);              /* EUR_CR_DPM_TA_ALLOC (PREVIOUS) */
+	writel(798U << 16, sgx + 0x064cU);              /* EUR_CR_DPM_3D (PREVIOUS) */
 	/* TE / MTE / VDM setup (sgx531defs.h + sgx-ta.h te[8]) */
 	writel(0U, sgx + 0x0204U);                      /* EUR_CR_TE_AA */
 	writel(0x80402003U, sgx + 0x0208U);             /* EUR_CR_TE_MTILE1 */
@@ -1769,6 +1771,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(0x00400000U, sgx + 0x0218U);             /* EUR_CR_TE_PSG (COMPLETEONTERMINATE) */
 	writel(bo_va + 0x1d000U, sgx + 0x021cU);        /* EUR_CR_TE_PSGREGION_BASE */
 	writel(bo_va + 0x1e000U, sgx + 0x0220U);        /* EUR_CR_TE_TPC_BASE */
+	writel(0x80000000U, sgx + 0x0224U);             /* EUR_CR_TE_TPCCONTROL_CLEAR */
 	writel(bo_va + 0x10100U, sgx + 0x0238U);        /* EUR_CR_VDM_CTRL_STREAM_BASE */
 	writel(0x000000a2U, sgx + 0x023cU);             /* EUR_CR_MTE_CTRL */
 
@@ -1825,10 +1828,12 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 		 ret, args->irq_hits, args->event_status, ev2,
 		 args->bif_int_stat, args->bif_fault, memreq, idle, clkstat);
 	dev_info(s->dev,
-		 "TA_REGS post: 21c=%08x 220=%08x 238=%08x 23c=%08x dpm700=%08x dpm724=%08x dpm734=%08x\n",
+		 "TA_REGS post: 21c=%08x 220=%08x 238=%08x 23c=%08x pds_pc=%08x dpm700=%08x/%08x/%08x dpm724=%08x dpm734=%08x/%08x\n",
 		 readl(sgx + 0x021cU), readl(sgx + 0x0220U),
 		 readl(sgx + 0x0238U), readl(sgx + 0x023cU),
-		 readl(sgx + 0x0700U), readl(sgx + 0x0724U), readl(sgx + 0x0734U));
+		 readl(sgx + SGX531_PDS_PC_BASE),
+		 readl(sgx + 0x0700U), readl(sgx + 0x070cU), readl(sgx + 0x0710U),
+		 readl(sgx + 0x0724U), readl(sgx + 0x0734U), readl(sgx + 0x0738U));
 
 	writel(0U, sgx + SGX531_EVT_ENABLE);
 	writel(0xffffffffU, sgx + SGX531_EVT_CLEAR);
@@ -1851,6 +1856,8 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(0U, sgx + 0x020cU);
 	writel(0U, sgx + 0x0208U);
 	writel(0U, sgx + 0x0204U);
+	writel(0U, sgx + 0x064cU);
+	writel(0U, sgx + 0x0648U);
 	writel(0U, sgx + 0x0634U);
 	writel(0U, sgx + 0x062cU);
 	writel(0U, sgx + 0x0628U);
