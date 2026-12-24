@@ -766,50 +766,26 @@ static void ta_matrix_run(int fd, struct drm_pd10_sgx_bo_create *bo,
 	       pool_nz, scan_nz, rb[0x1d000U / 4U + 0U], rb[0x1d000U / 4U + 15U]);
 }
 
-static void ta_mut_vp_halt(uint32_t *w)
+static void ta_mut_vtx_no_mov(uint32_t *w)
 {
-	w[TA_VERTEX_PDS / 4U + 8U] = 0xaf000000U;
-	w[TA_VERTEX_PDS / 4U + 9U] = 0xaf000000U;
-	w[TA_VERTEX_PDS / 4U + 10U] = 0xaf000000U;
-	w[TA_VERTEX_PDS / 4U + 11U] = 0xaf000000U;
-}
-static void ta_mut_vp_no_doutu(uint32_t *w)
-{
-	w[TA_VERTEX_PDS / 4U + 10U] = 0xaf000000U;
-}
-static void ta_mut_vtx_no_emit(uint32_t *w)
-{
+	w[TA_USE / 4U + 0U] = w[TA_USE / 4U + 2U];
+	w[TA_USE / 4U + 1U] = w[TA_USE / 4U + 3U];
 	w[TA_USE / 4U + 2U] = 0U;
 	w[TA_USE / 4U + 3U] = 0xf8040140U;
 }
-static void ta_mut_vp_cnt4(uint32_t *w) { w[TA_VERTEX_PDS / 4U + 1U] = 4U; }
-static void ta_mut_vp_stride0(uint32_t *w) { w[TA_VERTEX_PDS / 4U + 2U] = 0U; }
-static void ta_mut_vp_attr16(uint32_t *w)
+static void ta_mut_vtx_emit_alt(uint32_t *w) { w[TA_USE / 4U + 3U] = 0xfb2f4000U; }
+static void ta_mut_vtx_src_pa1(uint32_t *w) { w[TA_USE / 4U + 0U] = 0xa0000001U; }
+static void ta_mut_vtx_src_sa0(uint32_t *w) { w[TA_USE / 4U + 1U] = 0x28a23001U; }
+static void ta_mut_vtx_src_c0(uint32_t *w) { w[TA_USE / 4U + 1U] = 0x28a03001U; }
+static void ta_mut_vp_addr_zero(uint32_t *w) { w[TA_VERTEX_PDS / 4U + 0U] = 0U; }
+static void ta_mut_vp_addr_shr4(uint32_t *w) { w[TA_VERTEX_PDS / 4U + 0U] >>= 4U; }
+static void ta_mut_vtx_limm_32(uint32_t *w)
 {
-	w[TA_VERTEX_PDS / 4U + 2U] = 16U;
-	w[TA_VERTEX_PDS / 4U + 3U] = 16U;
-}
-static void ta_mut_vtx_all_16(uint32_t *w)
-{
-	float f = 16.0f;
-	uint32_t u;
-	memcpy(&u, &f, sizeof u);
-	for (unsigned i = 0; i < 0x1000U / 4U; i++)
-		w[TA_VERTICES / 4U + i] = u;
-}
-static void ta_mut_vtx_all_0(uint32_t *w)
-{
-	memset(w + TA_VERTICES / 4U, 0, 0x1000U);
-}
-static void ta_mut_s0_90c1(uint32_t *w) { w[TA_STATE_DATA / 4U + 0U] = 0x000090c1U; }
-static void ta_mut_s0_9001(uint32_t *w) { w[TA_STATE_DATA / 4U + 0U] = 0x00009001U; }
-static void ta_mut_big_scr_ccw(uint32_t *w)
-{
-	const float big[12] = {0.f, 0.f, 0.5f, 1.f, 63.f, 0.f, 0.5f, 1.f, 0.f, 63.f, 0.5f, 1.f};
-	memcpy(w + TA_VERTICES / 4U, big, sizeof big);
-	w[TA_INDICES / 4U + 0U] = 0x00010000U;
-	w[TA_INDICES / 4U + 1U] = 0x00000002U;
-	ta_mut_s0_90c1(w);
+	uint32_t u = 0x42000000U; /* 32.0f */
+	w[TA_USE / 4U + 0U] = u & 0x001fffffU;
+	w[TA_USE / 4U + 1U] = 0xfc840001U | (((u >> 26) & 0x3fU) << 12) | (((u >> 21) & 0x1fU) << 4);
+	w[TA_USE / 4U + 2U] = 0xa0200000U;
+	w[TA_USE / 4U + 3U] = 0xfb275000U;
 }
 
 /* Upload relocated command data into a real BIF mapping. The slot sizes
@@ -906,17 +882,14 @@ static int prepare_ta(int fd, bool triangle)
       uint32_t *work=malloc(TA_POOL);
       if(work){
        ta_matrix_run(fd,&bo,&ta,copy,work,mem,"BASE",NULL);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VP_HALT",ta_mut_vp_halt);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VP_NO_DOUTU",ta_mut_vp_no_doutu);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VTX_NO_EMIT",ta_mut_vtx_no_emit);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VP_CNT4",ta_mut_vp_cnt4);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VP_STRIDE0",ta_mut_vp_stride0);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VP_ATTR16",ta_mut_vp_attr16);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VTX_ALL_16",ta_mut_vtx_all_16);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VTX_ALL_0",ta_mut_vtx_all_0);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"S0_90C1",ta_mut_s0_90c1);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"S0_9001",ta_mut_s0_9001);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"BIG_SCR_CCW",ta_mut_big_scr_ccw);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VTX_NO_MOV",ta_mut_vtx_no_mov);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VTX_EMIT_ALT",ta_mut_vtx_emit_alt);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VTX_SRC_PA1",ta_mut_vtx_src_pa1);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VTX_SRC_SA0",ta_mut_vtx_src_sa0);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VTX_SRC_C0",ta_mut_vtx_src_c0);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VP_ADDR_ZERO",ta_mut_vp_addr_zero);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VP_ADDR_SHR4",ta_mut_vp_addr_shr4);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VTX_LIMM_32",ta_mut_vtx_limm_32);
        free(work);
       }
      }
