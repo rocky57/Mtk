@@ -1751,6 +1751,28 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(0x00000001U, sgx + 0x0a6cU);
 	writel(0x00000040U, sgx + 0x0abcU);
 	writel(0x00000100U, sgx + 0x0b30U);
+	{
+		u32 scan[8], off;
+
+		for (off = 0; off < 8U; off++) {
+			u32 reg = 0x0204U + (off * 4U);
+
+			if (reg == 0x0218U) {
+				scan[off] = readl(sgx + reg);
+				continue;
+			}
+			writel(0x00410100U, sgx + reg);
+			scan[off] = readl(sgx + reg);
+			writel(0U, sgx + reg);
+		}
+		dev_info(s->dev,
+			 "TA_SCAN2: 204=%08x 208=%08x 20c=%08x 210=%08x 214=%08x 218=%08x 21c=%08x 220=%08x\n",
+			 scan[0], scan[1], scan[2], scan[3],
+			 scan[4], scan[5], scan[6], scan[7]);
+		writel(0x00410100U, sgx + 0x0224U);
+		dev_info(s->dev, "TA_SCAN2B: 224=%08x\n", readl(sgx + 0x0224U));
+		writel(0U, sgx + 0x0224U);
+	}
 	writel(bo_va + 0x10100U, sgx + 0x0218U); /* VDM_CTRL_STREAM_BASE candidate */
 
 	pd10_sgx_ta_log_bif_map(s, bo_va);

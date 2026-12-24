@@ -1,7 +1,7 @@
-# Plan 1 kroku: sgx_ta (test VDM_CTRL_STREAM_BASE na 0x0218 po zrzucie TA_REGS)
-- Hipoteza: W `boot-05c821dd` (`b189-0a916b1`) wszystkie rejestry `0x0200..0x0224` oraz `0x0600..0x063c` (poza `0x0614=0x2000`) są po resecie równe `0x00000000`, a 6 rejestrów z `libsrv_init.asm` nie zmieniło błędu `BIF=0000c020/00000000` (READ fault na VA `0x00000000`). Najbliższym kandydatem na `VDM_CTRL_STREAM_BASE` w bloku `0x0200` jest `0x0218` (poniżej niezerowych rejestrów limitów `0x0228/0x022c=0x1ff`, `0x023c=0x100`).
+# Plan 1 kroku: sgx_ta (skan masek zapisu 0x0204..0x0224 po odkryciu 0x0218=00400000)
+- Hipoteza: W `boot-510e80bb` (`b190-3810672`) zapis `0x00410100` do `0x0218` został zamaskowany sprzętowo do `0x00400000` (tylko wyrównanie 1 MiB, nie adres strumienia VDM), a `BIF_FAULT` pozostał `0000c020/00000000`. Prawdziwy `VDM_CTRL_STREAM_BASE` to inny rejestr w bloku `0x0204..0x0224` (taki, który zachowa młodsze bity `0x00410100`, przynajmniej `[19:4]`).
 - Zakres: `current/payload/module/pd10-sgx-probe.c` (`pd10_sgx_ioctl_ta_submit`).
 - Zmiana:
-  1. Zapisać `bo_va + 0x10100U` (`TA_STREAM`) do `sgx + 0x0218U` przed `SGX531_TA_KICK` (i wyzerować `0x0218U` przy sprzątaniu po ioctl).
-  2. Wypisać odczyt zwrotny `0x0218` w `TA_REGS pre` oraz dodać krótki log `TA_REGS post: 200..224` po `TA_KICK`.
-- Weryfikacja: host `python3 current/payload/module/test-sgx-policy.py`; na PD10 w `sgx-stage6.txt` sprawdzić, czy `0x0218` przyjmuje wartość `00410100` i czy `BIF_INT_STAT` / `BIF_FAULT` przestaje wskazywać na `0x00000000` (bez regresji Stage 6–9).
+  1. Przed `TA_KICK` wykonać bezpieczny skan zapis/odczyt/przywróć wartością `0x00410100U` dla `0x0204..0x0224` (krok 4, z pominięciem `0x0200` `TA_KICK` i `0x0218`) i wypisać `TA_SCAN2: off=readback`.
+  2. Wyzerować wszystkie przeskanowane rejestry przed właściwym `TA_KICK` (nie zmieniać zachowania kicka poza `0x0218`).
+- Weryfikacja: host `python3 current/payload/module/test-sgx-policy.py`; na PD10 w `sgx-stage6.txt` odczytać, który offset w `0x0204..0x0224` przyjmuje `0x00410100` (lub `0x00410000`), bez regresji Stage 6–9.
