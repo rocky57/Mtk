@@ -1,7 +1,7 @@
 # Modul: sgx_ta
-- Etap: wdrożono pełną sekwencję startu DPM + `DMS_CTRL` w `pd10-sgx-probe.c` (`0x0684`/`0x0680` free-list load, poprawne progi `0x0620/0x0624/0x0614/0x0628|0x10000`, clear `0x0694/0x0698/0x024c` na slocie 1 `0x0630=4->5`, `0x0a74|=0x08000000`, `0x0250=0x88`, `0x0218=0x01400000`) i odchudzono `TA_MATRIX` do 3 testów (`BASE`, `FLIP_IDX`, `BIG_TRI`).
+- Etap: `boot-7e2d3995` (`b219-d7390bd`) potwierdził pełny `TA_DPM_LOAD` (`fl_ta=1 fl_3d=2 clr=100240 tpc=800 dpm700=031f0020 dms=08208200`), ale `dpm724/72c=0`, `bbox=01ff/01ff`, `POOL_NZ=0`.
 - Slowa kluczowe logow: sgx,ta,vdm,dpm,pds,bif,mte,usse,c2060000
-- Ostatni dzialajacy punkt: `boot-5e152231` (`b218-bc54b5a`): `TA_SUBMIT=PASS`, `dpm700=00000000/00000000/00000000`, `dpm724=0`, `POOL_NZ=0`.
-- Ostatnia zmiana: kernel `pd10-sgx-probe.c` + userspace `pd10-sgx-test.c`.
-- Oczekiwane na urzadzeniu: `TA_DPM_LOAD` z załadowaną freelistą (`dpm700=031f0020`), `dpm724`/`dpm72c != 0`, ruszenie `bbox`/`mte_sig[1]` i `POOL_NZ > 0`.
-- Nastepny krok: zbudować obraz ARM, uruchomić na PD10 i sprawdzić `sgx-ta.txt` + `TA_DPM_LOAD` / `TA_REGS post:` w `kernel-boot.log`.
+- Ostatni dzialajacy punkt: `boot-7e2d3995` (`b219-d7390bd`): `TA_DPM_LOAD` PASS, `TA_SUBMIT=PASS`.
+- Ostatnia zmiana: ustawiono `EUR_CR_MTE_CTRL` (`0x023c`) na `0x000001a2` (bit 8 `NUM_PARTITIONS`) w `pd10-sgx-probe.c` oraz macierz `BASE` / `VP9_STOCK` (`0x2f032143`) / `VP9_BIG` w `pd10-sgx-test.c`.
+- Oczekiwane na urzadzeniu: któryś wariant ruszy `dpm724/72c != 0`, `bbox != 01ff/01ff`, `mte_sig[1] != 0` i `POOL_NZ > 0`.
+- Nastepny krok: zbudować obraz ARM, uruchomić na PD10 i sprawdzić `sgx-ta.txt` + `TA_REGS post:` w `kernel-boot.log`.

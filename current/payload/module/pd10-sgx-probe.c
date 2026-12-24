@@ -1808,7 +1808,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(0x00000001U, sgx + 0x0214U);             /* EUR_CR_TE_MTILE */
 	writel(0x00400000U, sgx + 0x0218U);             /* EUR_CR_TE_PSG */
 	writel(bo_va + 0x10100U, sgx + 0x0238U);        /* EUR_CR_VDM_CTRL_STREAM_BASE */
-	writel(0x000000a2U, sgx + 0x023cU);             /* EUR_CR_MTE_CTRL */
+	writel(0x000001a2U, sgx + 0x023cU);             /* EUR_CR_MTE_CTRL (bit 8 NUM_PARTITIONS) */
 	writel(bo_va + 0x1d000U, sgx + 0x021cU);        /* EUR_CR_TE_PSGREGION_BASE */
 	writel(bo_va + 0x1e000U, sgx + 0x0220U);        /* EUR_CR_TE_TPC_BASE */
 	writel(0x358637bdU, sgx + 0x0240U);             /* EUR_CR_MTE_WCOMPARE (1e-6f) */

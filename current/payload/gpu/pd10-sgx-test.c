@@ -766,11 +766,6 @@ static void ta_matrix_run(int fd, struct drm_pd10_sgx_bo_create *bo,
 	       pool_nz, scan_nz, rb[0x1d000U / 4U + 0U], rb[0x1d000U / 4U + 15U]);
 }
 
-static void ta_mut_flip_idx(uint32_t *w)
-{
-	w[TA_INDICES / 4U + 0U] = 0U | (1U << 16);
-	w[TA_INDICES / 4U + 1U] = 2U;
-}
 static void ta_mut_big_tri(uint32_t *w)
 {
 	const float v[12] = {
@@ -779,6 +774,15 @@ static void ta_mut_big_tri(uint32_t *w)
 		0.0f, 63.0f, 0.5f, 1.0f
 	};
 	memcpy(w + TA_VERTICES / 4U, v, sizeof(v));
+}
+static void ta_mut_vp9_stock(uint32_t *w)
+{
+	w[TA_VERTEX_PDS / 4U + 9U] = 0x2f032143U;
+}
+static void ta_mut_vp9_big(uint32_t *w)
+{
+	ta_mut_vp9_stock(w);
+	ta_mut_big_tri(w);
 }
 
 /* Upload relocated command data into a real BIF mapping. The slot sizes
@@ -875,8 +879,8 @@ static int prepare_ta(int fd, bool triangle)
       uint32_t *work=malloc(TA_POOL);
       if(work){
        ta_matrix_run(fd,&bo,&ta,copy,work,mem,"BASE",NULL);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"FLIP_IDX",ta_mut_flip_idx);
-       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"BIG_TRI",ta_mut_big_tri);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VP9_STOCK",ta_mut_vp9_stock);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VP9_BIG",ta_mut_vp9_big);
        free(work);
       }
      }
