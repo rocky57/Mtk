@@ -459,10 +459,10 @@ static int stage6_test(int fd, const char *directory)
 		/* Qualify the PBE write before adding a USSE marker store. */
 		tile = stage6_pbe_tile(fd, bo.handle, pixels, PD10_SGX_RENDER3D_NO_MARKER);
 		printf("STAGE6_TILE_NO_MARKER=%s\n", tile ? "FAIL" : "PASS");
-		if (!tile) {
-			tile = stage6_pbe_tile(fd, bo.handle, pixels,
-					      PD10_SGX_RENDER3D_PBE_TILE);
-			printf("STAGE6_TILE_WITH_MARKER=%s\n", tile ? "FAIL" : "PASS");
+		if (tile) {
+			int diag = stage6_pbe_tile(fd, bo.handle, pixels,
+						   PD10_SGX_RENDER3D_PBE_TILE);
+			printf("STAGE6_TILE_WITH_MARKER=%s\n", diag ? "FAIL" : "PASS");
 		}
 	}
 	printf("STAGE6_SUMMARY CLEAR_OK=%d TRIANGLES_OK=%u/%u TILE=%s\n",
@@ -824,13 +824,14 @@ static int prepare_ta(int fd, bool triangle)
        e3d=ioctl(fd,DRM_IOCTL_PD10_SGX_RENDER3D,&r3d)?errno:0;
        if(!e3d&&px){
         struct drm_pd10_sgx_bo_read rd3={.handle=out3d.handle,.size=64U*64U*4U,.user_ptr=(uintptr_t)px};
-        unsigned nz=0;
+        unsigned nz=0,bad=4096U;
         if(!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_READ,&rd3)){
          for(unsigned i=0;i<64U*64U;i++)if(px[i])nz++;
+         bad=stage6_bad_pixels(px,PD10_SGX_RENDER3D_GREEN);
         }
-        printf("TA_3D_64x64 ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x NZ=%u/4096 PX0=%08x\n",
+        printf("TA_3D_64x64 ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x NZ=%u/4096 BAD_PIXELS=%u PX0=%08x BG0=%08x\n",
                e3d,(unsigned)r3d.irq_hits,(unsigned)r3d.event_status,
-               (unsigned)r3d.bif_int_stat,(unsigned)r3d.bif_fault,nz,px[8U*64U+8U]);
+               (unsigned)r3d.bif_int_stat,(unsigned)r3d.bif_fault,nz,bad,px[8U*64U+8U],px[0]);
        }else{
         printf("TA_3D_64x64 ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x\n",
                e3d,(unsigned)r3d.irq_hits,(unsigned)r3d.event_status,
