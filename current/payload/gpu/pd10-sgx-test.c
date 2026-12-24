@@ -814,6 +814,28 @@ static int prepare_ta(int fd, bool triangle)
      printf("TA_OUT STATE=%08x/%08x/%08x/%08x CTRL=%08x/%08x/%08x/%08x\n",
             mem[0x1b000/4+0],mem[0x1b000/4+1],mem[0x1b000/4+2],mem[0x1b000/4+3],
             mem[0x1c000/4+0],mem[0x1c000/4+1],mem[0x1c000/4+2],mem[0x1c000/4+3]);
+     {
+      uint32_t term=0xc0000000U,orig2=mem[TA_STREAM/4U+2U];
+      struct pd10_sgx_upload up2={PD10_SGX_ABI,bo.handle,TA_STREAM+8U,sizeof term,(uintptr_t)&term};
+      if(!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up2)){
+       struct drm_pd10_sgx_ta_submit tp=ta;
+       tp.irq_hits=0;tp.event_status=0;tp.bif_int_stat=0;tp.bif_fault=0;
+       int te=ioctl(fd,DRM_IOCTL_PD10_SGX_TA_SUBMIT,&tp)?errno:0;
+       printf("TA_PROBE STOP=STATE ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x\n",
+              te,(unsigned)tp.irq_hits,(unsigned)tp.event_status,
+              (unsigned)tp.bif_int_stat,(unsigned)tp.bif_fault);
+      }
+      struct pd10_sgx_upload rst2={PD10_SGX_ABI,bo.handle,TA_STREAM+8U,sizeof orig2,(uintptr_t)&orig2};
+      struct pd10_sgx_upload up8={PD10_SGX_ABI,bo.handle,TA_STREAM+32U,sizeof term,(uintptr_t)&term};
+      if(!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&rst2)&&!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up8)){
+       struct drm_pd10_sgx_ta_submit tp=ta;
+       tp.irq_hits=0;tp.event_status=0;tp.bif_int_stat=0;tp.bif_fault=0;
+       int te=ioctl(fd,DRM_IOCTL_PD10_SGX_TA_SUBMIT,&tp)?errno:0;
+       printf("TA_PROBE STOP=DRAW ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x\n",
+              te,(unsigned)tp.irq_hits,(unsigned)tp.event_status,
+              (unsigned)tp.bif_int_stat,(unsigned)tp.bif_fault);
+      }
+     }
     }
    }
    fflush(stdout);
