@@ -789,12 +789,35 @@ static int prepare_ta(int fd, bool triangle)
      printf("TA_OUT PSG=%08x/%08x/%08x/%08x/%08x/%08x/%08x/%08x\n",
             mem[0x1d000/4+0],mem[0x1d000/4+1],mem[0x1d000/4+2],mem[0x1d000/4+3],
             mem[0x1d000/4+4],mem[0x1d000/4+5],mem[0x1d000/4+6],mem[0x1d000/4+7]);
+     printf("TA_OUT PSG8=%08x/%08x/%08x/%08x/%08x/%08x/%08x/%08x\n",
+            mem[0x1d000/4+8],mem[0x1d000/4+9],mem[0x1d000/4+10],mem[0x1d000/4+11],
+            mem[0x1d000/4+12],mem[0x1d000/4+13],mem[0x1d000/4+14],mem[0x1d000/4+15]);
      printf("TA_OUT TPC=%08x/%08x/%08x/%08x/%08x/%08x/%08x/%08x\n",
             mem[0x1e000/4+0],mem[0x1e000/4+1],mem[0x1e000/4+2],mem[0x1e000/4+3],
             mem[0x1e000/4+4],mem[0x1e000/4+5],mem[0x1e000/4+6],mem[0x1e000/4+7]);
      printf("TA_OUT STATE=%08x/%08x/%08x/%08x CTRL=%08x/%08x/%08x/%08x\n",
             mem[0x1b000/4+0],mem[0x1b000/4+1],mem[0x1b000/4+2],mem[0x1b000/4+3],
             mem[0x1c000/4+0],mem[0x1c000/4+1],mem[0x1c000/4+2],mem[0x1c000/4+3]);
+     /* A/B test: reversed triangle winding {0,1,2} in the same BO */
+     uint32_t idx_rev[2]={0x00010000U,2U},zero16[16]={0};
+     struct pd10_sgx_upload up_i={PD10_SGX_ABI,bo.handle,TA_INDICES,sizeof idx_rev,(uintptr_t)idx_rev};
+     struct pd10_sgx_upload up_p={PD10_SGX_ABI,bo.handle,0x1d000U,sizeof zero16,(uintptr_t)zero16};
+     if(!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up_i)&&!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up_p)){
+      struct drm_pd10_sgx_ta_submit ta2=ta;
+      ta2.irq_hits=0;ta2.event_status=0;ta2.bif_int_stat=0;ta2.bif_fault=0;
+      int e2=ioctl(fd,DRM_IOCTL_PD10_SGX_TA_SUBMIT,&ta2)?errno:0;
+      if(!e2&&!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_READ,&rd)){
+       unsigned nz2=0;
+       for(unsigned i=TA_POOL/4;i<TA_BYTES/4;i++)if(mem[i])nz2++;
+       printf("TA_OUT2 WIND=012 ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x POOL_NONZERO=%u/%u\n",
+              e2,(unsigned)ta2.irq_hits,(unsigned)ta2.event_status,
+              (unsigned)ta2.bif_int_stat,(unsigned)ta2.bif_fault,nz2,(TA_BYTES-TA_POOL)/4U);
+       printf("TA_OUT2 PSG=%08x/%08x/%08x/%08x/%08x/%08x/%08x/%08x TPC=%08x/%08x/%08x/%08x\n",
+              mem[0x1d000/4+0],mem[0x1d000/4+1],mem[0x1d000/4+2],mem[0x1d000/4+3],
+              mem[0x1d000/4+4],mem[0x1d000/4+5],mem[0x1d000/4+6],mem[0x1d000/4+7],
+              mem[0x1e000/4+0],mem[0x1e000/4+1],mem[0x1e000/4+2],mem[0x1e000/4+3]);
+      }
+     }
     }
    }
    fflush(stdout);
