@@ -1,11 +1,13 @@
-# Plan kroku — sgx_ta (po macierzy boot-771368c0 / b216-ed4649a)
-- Hipoteza: w `boot-771368c0` **jedyny** test, który zmienił `mte_sig[0]` poza `S0_0000` (`00000303`), to **`S0_D4C0`** (`s[0]=0xd4c0` → `mte_sig=040162bd` vs `01816213` dla `BASE`/`S0_94C1`). `S1_0`, `S7_0`, `S8_0`, `S9_0`, `S10_0`, `EMIT_W1` i `EMIT_W4` dały identyczne `01816213`/`94458f17` (`bbox=01ff/01ff`, `POOL_NZ=0`, `clip=0`).
-  - Znaczy to, że **`s[0]` steruje tym, co MTE przyjmuje / odrzuca**, a pola `s[1]`, `s[7..10]` i `EMIT_W1`/`W4` nie docierają do wyjścia TE/DPM (lub trójkąt jest odrzucany na podstawie `s[0]` / `REGION_CLIP` / maski bitów w `s[0]`).
+# Plan kroku — sgx_ta (po macierzy boot-312c938e / b217-3d4b804)
+- Hipoteza: `boot-312c938e` (pełny log `b217-3d4b804`) **potwierdził, że MTE faktycznie parsuje `TA_STATE_DATA` (`s[0]` i `s[5..6]`):**
+  - `CLIP_FULL` (`s[5]=0x8000003f, s[6]=0x3f`) zmienił `mte_sig[0]` (`01816213` → `1f817c50`).
+  - `S0_F4C1` (+bit 13 `0x2000`) **zawiesił TA** (`ERR=110`, `event2=0x10`, `clkstat=00180038`, `te_sig=0`, `mte_sig=00625872`).
+  - `S0_D441` (bez bitu 7) → `00000303`; `S0_D481` (bez bitu 6) → `0000e3b2`; `S0_D5C1` (+bit 8) → `018562aa`; `S0_D4C0` (bez bitu 0) → `040162bd`; `S0_D4C3/D4C5/D4D1/D4E1` → wszystkie `01816306`.
+  - Mimo to w każdym udanym teście `te_sig=94458f17` (stała sygnatura pustego flusha), `mte_sig[1]=0`, `bbox=01ff/01ff`, `POOL_NZ=0`.
 - Zakres/plik/funkcja: `current/payload/gpu/pd10-sgx-test.c` (`ta_matrix_run` / `prepare_ta`, sam userspace — 0 zmian w kernelu).
-- Niezależna macierz 14 testów w 1 boocie (reset `TA_POOL` przed każdym, ~1.5 s):
-  - `BASE` (`0xd4c1`, ref: `01816213`).
-  - **Wyjście / typ prymitywu w `s[0]`:** `S0_D4C0` (`0xd4c0`), `S0_D4C2` (`0xd4c2`), `S0_D4C3` (`0xd4c3`), `S0_D4C5` (`0xd4c5`), `S0_D4D1` (`0xd4d1`), `S0_D4E1` (`0xd4e1`).
-  - **Bity obecności/maski w `s[0]`:** `S0_D441` (bez bitu 7), `S0_D481` (bez bitu 6), `S0_D5C1` (+bit 8), `S0_D6C1` (+bit 9), `S0_F4C1` (+bit 13).
-  - **Wyższe pola / clip / `state[]`:** `S0_HI_1` (`0x0001d4c1`), `CLIP_FULL` (`s[5]=0x8000003f, s[6]=0x0000003f`).
+- Niezależna macierz 14 testów w 1 boocie (reset `TA_POOL` przed każdym):
+  - `BASE` (ref: `01816213`).
+  - **Nietestowane jeszcze pola `s[2..6]`:** `S2_0`, `S3_0`, `S4_0`, `S5_0`, `S5_NO_HI` (`s[5]=0x00000003`), `S6_0`, `CLIP_0_0` (`s[5]=0x80000000, s[6]=0`), `CLIP_WIDE` (`s[5]=0x0000003f, s[6]=0x3f`).
+  - **Nietestowane jeszcze bity `s[0]`:** `S0_D4C9` (+bit 3 `0x0008`), `S0_DCC1` (+bit 11 `0x0800`), `S0_C4C1` (bez bitu 12 `0x1000`), `S0_D0C1` (bez bitu 10 `0x0400`), `S0_54C1` (bez bitu 15 `0x8000`).
 - Weryfikacja (host): `cc -Wall -Wextra -Werror -Wno-unused-function -fsyntax-only`, `test-sgx-policy.py`, `git diff --check`.
-- Weryfikacja (PD10): sprawdzić w `kernel-boot.log` (`TA_REGS post:`), która kombinacja `s[0]` / `CLIP` zmienia `mte_sig[1]` (z `0`), `te_sig` (z `94458f17`), `clip` (z `0`), `bbox` (z `01ff/01ff`) lub `POOL_NZ` (z `0`).
+- Weryfikacja (PD10): sprawdzić w `kernel-boot.log` (`TA_REGS post:`), które pole `s[2..6]` / bit `s[0]` rusza `mte_sig[1]`, `te_sig` (z `94458f17`), `clip`, `bbox` lub `POOL_NZ`.

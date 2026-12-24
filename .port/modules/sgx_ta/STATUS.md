@@ -1,7 +1,7 @@
 # Modul: sgx_ta
-- Etap: podmieniono `TA_MATRIX` w `pd10-sgx-test.c` na 14 izolowanych testów bitów `s[0]` i `CLIP_FULL` (`BASE`, `S0_D4C0/D4C2/D4C3/D4C5/D4D1/D4E1/D441/D481/D5C1/D6C1/F4C1/HI_1`, `CLIP_FULL`) — gotowy do buildu ARM i testu na PD10.
+- Etap: podmieniono `TA_MATRIX` w `pd10-sgx-test.c` na 14 izolowanych testów `s[2..6]` i pozostałych bitów `s[0]` (`BASE`, `S2_0`, `S3_0`, `S4_0`, `S5_0`, `S5_NO_HI`, `S6_0`, `CLIP_0_0`, `CLIP_WIDE`, `S0_D4C9/DCC1/C4C1/D0C1/54C1`) — gotowy do buildu ARM i testu na PD10.
 - Slowa kluczowe logow: sgx,ta,vdm,dpm,pds,bif,mte,usse,c2060000
-- Ostatni dzialajacy punkt: `boot-771368c0` (`b216-ed4649a`): `S0_D4C0` zmienił `mte_sig[0]` (`01816213` → `040162bd`), `S0_0000` dał `00000303`, a `S0_94C1`, `S1_0`, `S7_0..S10_0`, `EMIT_W1/W4` dały identyczne `01816213`/`94458f17` (`POOL_NZ=0`).
+- Ostatni dzialajacy punkt: `boot-312c938e` (`b217-3d4b804`): `CLIP_FULL` zmienił `mte_sig[0]` (`01816213` → `1f817c50`), `S0_F4C1` zawiesił TA (`ERR=110`, `te_sig=0`, `clkstat=00180038`), `S0_D441`→`00000303`, `S0_D481`→`0000e3b2`, `S0_D5C1`→`018562aa`, `S0_D4C0`→`040162bd`, `S0_D4C3/5/D1/E1`→`01816306`.
 - Ostatnia zmiana: tylko userspace `pd10-sgx-test.c` (0 zmian w module kernela).
-- Oczekiwane na urzadzeniu: zobaczyć w 1 boocie, który bit `s[0]` albo `CLIP_FULL` ruszy `mte_sig[1]`/`te_sig`/`clip`/`bbox`/`POOL_NZ`.
+- Oczekiwane na urzadzeniu: zobaczyć w 1 boocie, które pole `s[2..6]` lub bit `s[0]` rusza `mte_sig[1]`/`te_sig`/`clip`/`bbox`/`POOL_NZ`.
 - Nastepny krok: zbudować obraz ARM, uruchomić na PD10 i sprawdzić wyniki `TA_MATRIX` oraz `TA_REGS post:`.
