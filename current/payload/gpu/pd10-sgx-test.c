@@ -724,6 +724,118 @@ done:
 
 #include "sgx-ta.h"
 
+static void ta_matrix_run(int fd, struct drm_pd10_sgx_bo_create *bo,
+			  const struct drm_pd10_sgx_ta_submit *ta,
+			  const uint32_t *base, uint32_t *work, uint32_t *rb,
+			  const char *name,
+			  void (*mutate)(uint32_t *w))
+{
+	struct pd10_sgx_upload up = {
+		PD10_SGX_ABI, bo->handle, 0, TA_POOL, (uintptr_t)work
+	};
+	struct drm_pd10_sgx_bo_read rd = {
+		.handle = bo->handle, .size = TA_BYTES, .user_ptr = (uintptr_t)rb
+	};
+	struct drm_pd10_sgx_ta_submit tp = *ta;
+	unsigned pool_nz = 0, scan_nz = 0;
+	int te;
+
+	memcpy(work, base, TA_POOL);
+	if (mutate)
+		mutate(work);
+	if (ioctl(fd, DRM_IOCTL_PD10_SGX_BO_WRITE, &up)) {
+		printf("TA_MATRIX NAME=%s UPLOAD_ERR=%d\n", name, errno);
+		return;
+	}
+	tp.irq_hits = 0;
+	tp.event_status = 0;
+	tp.bif_int_stat = 0;
+	tp.bif_fault = 0;
+	te = ioctl(fd, DRM_IOCTL_PD10_SGX_TA_SUBMIT, &tp) ? errno : 0;
+	if (!ioctl(fd, DRM_IOCTL_PD10_SGX_BO_READ, &rd)) {
+		for (unsigned i = TA_POOL / 4U; i < TA_BYTES / 4U; i++)
+			if (rb[i])
+				pool_nz++;
+		for (unsigned i = 0x1b000U / 4U; i < TA_BYTES / 4U; i++)
+			if (rb[i])
+				scan_nz++;
+	}
+	printf("TA_MATRIX NAME=%s ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x POOL_NZ=%u SCAN_NZ=%u PSG0=%08x PSG15=%08x\n",
+	       name, te, (unsigned)tp.irq_hits, (unsigned)tp.event_status,
+	       (unsigned)tp.bif_int_stat, (unsigned)tp.bif_fault,
+	       pool_nz, scan_nz, rb[0x1d000U / 4U + 0U], rb[0x1d000U / 4U + 15U]);
+}
+
+static void ta_mut_no_draw(uint32_t *w) { w[TA_STREAM / 4U + 2U] = 0xc0000000U; }
+static void ta_mut_state_end(uint32_t *w)
+{
+	uint32_t *s = w + TA_STREAM / 4U;
+	s[2] = s[10];
+	s[3] = s[11];
+	s[4] = s[12];
+}
+static void ta_mut_no_flush(uint32_t *w)
+{
+	uint32_t *s = w + TA_STREAM / 4U;
+	s[8] = s[10];
+	s[9] = s[11];
+	s[10] = s[12];
+}
+static void ta_mut_s4_b24(uint32_t *w) { w[TA_STREAM / 4U + 4U] |= 0x01000000U; }
+static void ta_mut_idx32(uint32_t *w)
+{
+	w[TA_INDICES / 4U + 0U] = 0U;
+	w[TA_INDICES / 4U + 1U] = 1U;
+	w[TA_INDICES / 4U + 2U] = 2U;
+	w[TA_STREAM / 4U + 2U] = 0x81c00003U;
+	w[TA_STREAM / 4U + 4U] |= 0x01000000U;
+}
+static void ta_mut_idx16_012(uint32_t *w)
+{
+	w[TA_INDICES / 4U + 0U] = 0x00010000U;
+	w[TA_INDICES / 4U + 1U] = 0x00000002U;
+}
+static void ta_mut_s2_tri(uint32_t *w) { w[TA_STREAM / 4U + 2U] = 0x81000003U; }
+static void ta_mut_s2_strip(uint32_t *w) { w[TA_STREAM / 4U + 2U] = 0x81400003U; }
+static void ta_mut_s0_90c1(uint32_t *w) { w[TA_STATE_DATA / 4U + 0U] = 0x000090c1U; }
+static void ta_mut_s0_9001(uint32_t *w) { w[TA_STATE_DATA / 4U + 0U] = 0x00009001U; }
+static void ta_mut_s1_zero(uint32_t *w) { w[TA_STATE_DATA / 4U + 1U] = 0U; }
+static void ta_mut_ndc_cw(uint32_t *w)
+{
+	const float ndc[12] = {-1.f, -1.f, 0.5f, 1.f, 1.f, -1.f, 0.5f, 1.f, -1.f, 1.f, 0.5f, 1.f};
+	memcpy(w + TA_VERTICES / 4U, ndc, sizeof ndc);
+}
+static void ta_mut_ndc_ccw_nocull(uint32_t *w)
+{
+	ta_mut_ndc_cw(w);
+	ta_mut_idx16_012(w);
+	ta_mut_s0_90c1(w);
+}
+static void ta_mut_ndc_full_b24(uint32_t *w)
+{
+	ta_mut_ndc_ccw_nocull(w);
+	ta_mut_s4_b24(w);
+}
+static void ta_mut_big_scr(uint32_t *w)
+{
+	const float big[12] = {0.f, 0.f, 0.5f, 1.f, 63.f, 0.f, 0.5f, 1.f, 0.f, 63.f, 0.5f, 1.f};
+	memcpy(w + TA_VERTICES / 4U, big, sizeof big);
+	ta_mut_s0_90c1(w);
+	ta_mut_s4_b24(w);
+}
+static void ta_mut_z_zero(uint32_t *w)
+{
+	const float zz[12] = {8.f, 8.f, 0.f, 1.f, 56.f, 8.f, 0.f, 1.f, 8.f, 56.f, 0.f, 1.f};
+	memcpy(w + TA_VERTICES / 4U, zz, sizeof zz);
+}
+static void ta_mut_vp_halt(uint32_t *w)
+{
+	w[TA_VERTEX_PDS / 4U + 8U] = 0xaf000000U;
+	w[TA_VERTEX_PDS / 4U + 9U] = 0xaf000000U;
+	w[TA_VERTEX_PDS / 4U + 10U] = 0xaf000000U;
+	w[TA_VERTEX_PDS / 4U + 11U] = 0xaf000000U;
+}
+
 /* Upload relocated command data into a real BIF mapping. The slot sizes
  * describe this fixture only. Execution requires a bound TA context. */
 static int prepare_ta(int fd, bool triangle)
@@ -815,61 +927,26 @@ static int prepare_ta(int fd, bool triangle)
             mem[0x1b000/4+0],mem[0x1b000/4+1],mem[0x1b000/4+2],mem[0x1b000/4+3],
             mem[0x1c000/4+0],mem[0x1c000/4+1],mem[0x1c000/4+2],mem[0x1c000/4+3]);
      {
-      const float ndc[12]={-1.f,-1.f,0.5f,1.f, 1.f,-1.f,0.5f,1.f, -1.f,1.f,0.5f,1.f};
-      struct pd10_sgx_upload up_v={PD10_SGX_ABI,bo.handle,TA_VERTICES,sizeof ndc,(uintptr_t)ndc};
-      if(!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up_v)){
-       struct drm_pd10_sgx_ta_submit tp=ta;
-       tp.irq_hits=0;tp.event_status=0;tp.bif_int_stat=0;tp.bif_fault=0;
-       int te=ioctl(fd,DRM_IOCTL_PD10_SGX_TA_SUBMIT,&tp)?errno:0;
-       unsigned nz1=0;
-       if(!te&&!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_READ,&rd))
-        for(unsigned i=TA_POOL/4U;i<TA_BYTES/4U;i++)if(mem[i])nz1++;
-       printf("TA_PROBE TEST=NDC ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x POOL_NONZERO=%u PSG0=%08x PSG15=%08x\n",
-              te,(unsigned)tp.irq_hits,(unsigned)tp.event_status,
-              (unsigned)tp.bif_int_stat,(unsigned)tp.bif_fault,nz1,
-              mem[0x1d000/4+0],mem[0x1d000/4+15]);
-      }
-      uint32_t idx012[2]={0x00010000U,0x00000002U},st0=0x000090c1U;
-      struct pd10_sgx_upload up_i={PD10_SGX_ABI,bo.handle,TA_INDICES,sizeof idx012,(uintptr_t)idx012};
-      struct pd10_sgx_upload up_s={PD10_SGX_ABI,bo.handle,TA_STATE_DATA,sizeof st0,(uintptr_t)&st0};
-      if(!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up_i)&&
-         !ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up_s)){
-       struct drm_pd10_sgx_ta_submit tp=ta;
-       tp.irq_hits=0;tp.event_status=0;tp.bif_int_stat=0;tp.bif_fault=0;
-       int te=ioctl(fd,DRM_IOCTL_PD10_SGX_TA_SUBMIT,&tp)?errno:0;
-       unsigned nz2=0;
-       if(!te&&!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_READ,&rd))
-        for(unsigned i=TA_POOL/4U;i<TA_BYTES/4U;i++)if(mem[i])nz2++;
-       printf("TA_PROBE TEST=NDC_012 ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x POOL_NONZERO=%u PSG0=%08x PSG15=%08x\n",
-              te,(unsigned)tp.irq_hits,(unsigned)tp.event_status,
-              (unsigned)tp.bif_int_stat,(unsigned)tp.bif_fault,nz2,
-              mem[0x1d000/4+0],mem[0x1d000/4+15]);
-      }
-      uint32_t s2_orig=mem[TA_STREAM/4U+2U],s4_orig=mem[TA_STREAM/4U+4U];
-      uint32_t s2_term=0xc0000000U,s4_b24=s4_orig|0x01000000U;
-      struct pd10_sgx_upload up_t={PD10_SGX_ABI,bo.handle,TA_STREAM+8U,sizeof s2_term,(uintptr_t)&s2_term};
-      if(!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up_t)){
-       struct drm_pd10_sgx_ta_submit tp=ta;
-       tp.irq_hits=0;tp.event_status=0;tp.bif_int_stat=0;tp.bif_fault=0;
-       int te=ioctl(fd,DRM_IOCTL_PD10_SGX_TA_SUBMIT,&tp)?errno:0;
-       printf("TA_PROBE TEST=NO_DRAW ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x\n",
-              te,(unsigned)tp.irq_hits,(unsigned)tp.event_status,
-              (unsigned)tp.bif_int_stat,(unsigned)tp.bif_fault);
-      }
-      struct pd10_sgx_upload up_r={PD10_SGX_ABI,bo.handle,TA_STREAM+8U,sizeof s2_orig,(uintptr_t)&s2_orig};
-      struct pd10_sgx_upload up_b={PD10_SGX_ABI,bo.handle,TA_STREAM+16U,sizeof s4_b24,(uintptr_t)&s4_b24};
-      if(!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up_r)&&
-         !ioctl(fd,DRM_IOCTL_PD10_SGX_BO_WRITE,&up_b)){
-       struct drm_pd10_sgx_ta_submit tp=ta;
-       tp.irq_hits=0;tp.event_status=0;tp.bif_int_stat=0;tp.bif_fault=0;
-       int te=ioctl(fd,DRM_IOCTL_PD10_SGX_TA_SUBMIT,&tp)?errno:0;
-       unsigned nz3=0;
-       if(!te&&!ioctl(fd,DRM_IOCTL_PD10_SGX_BO_READ,&rd))
-        for(unsigned i=TA_POOL/4U;i<TA_BYTES/4U;i++)if(mem[i])nz3++;
-       printf("TA_PROBE TEST=S4_BIT24 ERR=%d IRQ=%u EVT=%08x BIF=%08x/%08x POOL_NONZERO=%u PSG0=%08x PSG15=%08x\n",
-              te,(unsigned)tp.irq_hits,(unsigned)tp.event_status,
-              (unsigned)tp.bif_int_stat,(unsigned)tp.bif_fault,nz3,
-              mem[0x1d000/4+0],mem[0x1d000/4+15]);
+      uint32_t *work=malloc(TA_POOL);
+      if(work){
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"NO_DRAW",ta_mut_no_draw);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"STATE_END",ta_mut_state_end);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"NO_FLUSH",ta_mut_no_flush);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"S4_BIT24",ta_mut_s4_b24);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"IDX32",ta_mut_idx32);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"IDX16_012",ta_mut_idx16_012);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"S2_TRI",ta_mut_s2_tri);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"S2_STRIP",ta_mut_s2_strip);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"S0_90C1",ta_mut_s0_90c1);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"S0_9001",ta_mut_s0_9001);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"S1_ZERO",ta_mut_s1_zero);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"NDC_CW",ta_mut_ndc_cw);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"NDC_CCW_NOCULL",ta_mut_ndc_ccw_nocull);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"NDC_FULL_B24",ta_mut_ndc_full_b24);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"BIG_SCR",ta_mut_big_scr);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"Z_ZERO",ta_mut_z_zero);
+       ta_matrix_run(fd,&bo,&ta,copy,work,mem,"VP_HALT",ta_mut_vp_halt);
+       free(work);
       }
      }
     }
