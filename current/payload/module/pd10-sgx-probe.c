@@ -1751,7 +1751,26 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(0x00000001U, sgx + 0x0a6cU);
 	writel(0x00000040U, sgx + 0x0abcU);
 	writel(0x00000100U, sgx + 0x0b30U);
-	writel(bo_va + 0x10100U, sgx + 0x0238U); /* EUR_CR_VDM_CTRL_STREAM_BASE */
+	/* DPM setup (sgx531defs.h + sgx-ta.h ta_freelist: FIRST=32, LAST=799, PAGES=768) */
+	writel(bo_va, sgx + 0x0600U);                   /* EUR_CR_DPM_3D_PAGE_TABLE_BASE */
+	writel((799U << 16) | 32U, sgx + 0x0604U);      /* EUR_CR_DPM_3D_FREE_LIST */
+	writel(bo_va, sgx + 0x0618U);                   /* EUR_CR_DPM_TA_ALLOC_PAGE_TABLE_BASE */
+	writel((799U << 16) | 32U, sgx + 0x061cU);      /* EUR_CR_DPM_TA_ALLOC_FREE_LIST */
+	writel(768U - 477U, sgx + 0x0620U);             /* EUR_CR_DPM_TA_PAGE_THRESHOLD */
+	writel(768U + 16U, sgx + 0x0628U);              /* EUR_CR_DPM_TA_GLOBAL_LIST */
+	writel(bo_va + 0x1b000U, sgx + 0x062cU);        /* EUR_CR_DPM_STATE_TABLE_BASE */
+	writel(bo_va + 0x1c000U, sgx + 0x0634U);        /* EUR_CR_DPM_CONTROL_TABLE_BASE */
+	/* TE / MTE / VDM setup (sgx531defs.h + sgx-ta.h te[8]) */
+	writel(0U, sgx + 0x0204U);                      /* EUR_CR_TE_AA */
+	writel(0x80402003U, sgx + 0x0208U);             /* EUR_CR_TE_MTILE1 */
+	writel(0x00402003U, sgx + 0x020cU);             /* EUR_CR_TE_MTILE2 */
+	writel(0x00003003U, sgx + 0x0210U);             /* EUR_CR_TE_SCREEN (4x4 tiles) */
+	writel(0x00000001U, sgx + 0x0214U);             /* EUR_CR_TE_MTILE */
+	writel(0x00400000U, sgx + 0x0218U);             /* EUR_CR_TE_PSG (COMPLETEONTERMINATE) */
+	writel(bo_va + 0x1d000U, sgx + 0x021cU);        /* EUR_CR_TE_PSGREGION_BASE */
+	writel(bo_va + 0x1e000U, sgx + 0x0220U);        /* EUR_CR_TE_TPC_BASE */
+	writel(bo_va + 0x10100U, sgx + 0x0238U);        /* EUR_CR_VDM_CTRL_STREAM_BASE */
+	writel(0x000000a2U, sgx + 0x023cU);             /* EUR_CR_MTE_CTRL */
 
 	pd10_sgx_ta_log_bif_map(s, bo_va);
 	dev_info(s->dev,
@@ -1806,7 +1825,8 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 		 ret, args->irq_hits, args->event_status, ev2,
 		 args->bif_int_stat, args->bif_fault, memreq, idle, clkstat);
 	dev_info(s->dev,
-		 "TA_REGS post: 238=%08x 23c=%08x dpm700=%08x dpm724=%08x dpm734=%08x\n",
+		 "TA_REGS post: 21c=%08x 220=%08x 238=%08x 23c=%08x dpm700=%08x dpm724=%08x dpm734=%08x\n",
+		 readl(sgx + 0x021cU), readl(sgx + 0x0220U),
 		 readl(sgx + 0x0238U), readl(sgx + 0x023cU),
 		 readl(sgx + 0x0700U), readl(sgx + 0x0724U), readl(sgx + 0x0734U));
 
@@ -1821,7 +1841,24 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(0U, sgx + SGX531_USE_CODE_BASE0);
 	writel(0U, sgx + SGX531_USE_CODE_BASE10);
 	writel(0U, sgx + SGX531_PDS_EXEC_BASE);
+	writel(0U, sgx + 0x023cU);
 	writel(0U, sgx + 0x0238U);
+	writel(0U, sgx + 0x0220U);
+	writel(0U, sgx + 0x021cU);
+	writel(0U, sgx + 0x0218U);
+	writel(0U, sgx + 0x0214U);
+	writel(0U, sgx + 0x0210U);
+	writel(0U, sgx + 0x020cU);
+	writel(0U, sgx + 0x0208U);
+	writel(0U, sgx + 0x0204U);
+	writel(0U, sgx + 0x0634U);
+	writel(0U, sgx + 0x062cU);
+	writel(0U, sgx + 0x0628U);
+	writel(0U, sgx + 0x0620U);
+	writel(0U, sgx + 0x061cU);
+	writel(0U, sgx + 0x0618U);
+	writel(0U, sgx + 0x0604U);
+	writel(0U, sgx + 0x0600U);
 	writel(0U, sgx + SGX531_BIF_TA_REQ_BASE);
 	writel(0U, sgx + SGX531_CLKGATECTL);
 	writel(0U, sgx + SGX531_CLKGATECTL2);
