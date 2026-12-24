@@ -275,10 +275,10 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
  else
   bento_pill(BENTO_ALARM_X + 34, BENTO_ALARM_Y, BENTO_ALARM_W - 34, BENTO_ALARM_H,
              card_fill, 28U, card_brd, 48U, "Budzik: brak", muted);
- if (!sgx_digits(stamp, 0, fg))
-  text_clip(BENTO_LEFT_X + 22, BENTO_ROW1_Y + 122, stamp, 8, fg,
-            BENTO_LEFT_X + 12, BENTO_ROW1_Y + 110, BENTO_LEFT_X + BENTO_LEFT_W - 12, BENTO_ROW1_Y + 245);
- /* Hero Clock Card: top GPU-composited accent strip (after sgx_digits so !sgx_count holds) */
+ /* Hero clock: 5 glyphs at scale=7 (350x119) centered in 404px card, above weather (y=260) */
+ text_clip(BENTO_LEFT_X + (BENTO_LEFT_W - 350) / 2, BENTO_ROW1_Y + 64, stamp, 7, fg,
+           BENTO_LEFT_X + 12, BENTO_ROW1_Y + 54, BENTO_LEFT_X + BENTO_LEFT_W - 12, BENTO_ROW1_Y + 196);
+ /* Hero Clock Card: top GPU-composited accent strip */
  sgx_accent(BENTO_LEFT_X + 24, BENTO_ROW1_Y + 2, 120, 3, sky);
  /* Real weather line inside Hero card */
  {

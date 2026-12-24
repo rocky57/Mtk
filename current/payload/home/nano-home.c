@@ -137,7 +137,7 @@ static unsigned utf8_next(const char **s){
  if(value<min||value>0x10ffff||(value>=0xd800&&value<=0xdfff)){(*s)++;return '?';}
  *s+=n;return value;
 }
-enum glyph_mark { GLYPH_MARK_NONE,GLYPH_MARK_ACUTE,GLYPH_MARK_DOT,GLYPH_MARK_OGONEK,GLYPH_MARK_STROKE,GLYPH_MARK_DEGREE };
+enum glyph_mark { GLYPH_MARK_NONE,GLYPH_MARK_ACUTE,GLYPH_MARK_DOT,GLYPH_MARK_OGONEK,GLYPH_MARK_STROKE,GLYPH_MARK_DEGREE,GLYPH_MARK_BULLET };
 static unsigned char glyph_base(unsigned cp,int*mark){
  *mark=GLYPH_MARK_NONE;
  switch(cp){
@@ -154,6 +154,7 @@ static unsigned char glyph_base(unsigned cp,int*mark){
   case 0x2013:case 0x2014:return '-';
   case 0x2018:case 0x2019:return '\'';
   case 0x201c:case 0x201d:return '"';
+  case 0x2022:*mark=GLYPH_MARK_BULLET;return ' ';
   default:return cp>=32&&cp<=126?(unsigned char)cp:'?';
  }
 }
@@ -161,18 +162,48 @@ static void text_pixel(int x,int y,uint16_t c,int left,int top,int right,int bot
  if(x>=left&&x<right&&y>=top&&y<bottom&&x>=0&&x<W&&y>=0&&y<H)pixels[y*W+x]=c;
 }
 static void text_clip(int x,int y,const char*s,int scale,uint16_t c,int left,int top,int right,int bottom){
+ if(scale<1)return;
  int w=10*scale,h=17*scale;
  while(*s){
   unsigned cp=utf8_next(&s);int mark;unsigned char ch=glyph_base(cp,&mark);const unsigned char*g=NULL;
+  int sw=w,sh=h;
   if(scale==1)g=glyph_small[ch-32];else if(scale==2)g=glyph_medium[ch-32];
-  else {const char*digits="0123456789:-";const char*p=strchr(digits,ch);if(p)g=scale==9?glyph_clock[p-digits]:glyph_night[p-digits];}
-  if(g)for(int j=0;j<h;j++)for(int i=0;i<w;i++){unsigned a=g[j*w+i];
-   if(a&&x+i>=left&&x+i<right&&y+j>=top&&y+j<bottom&&x+i>=0&&x+i<W&&y+j>=0&&y+j<H){uint16_t*d=&pixels[(y+j)*W+x+i];*d=blend565(c,*d,a);}}
+  else {
+   const char*digits="0123456789:-";const char*p=strchr(digits,ch);
+   if(p){
+    if(scale==10){g=glyph_night[p-digits];sw=100;sh=170;}
+    else {g=glyph_clock[p-digits];sw=90;sh=153;}
+   }
+  }
+  if(g){
+   if(sw==w&&sh==h){
+    for(int j=0;j<h;j++)for(int i=0;i<w;i++){unsigned a=g[j*w+i];
+     if(a&&x+i>=left&&x+i<right&&y+j>=top&&y+j<bottom&&x+i>=0&&x+i<W&&y+j>=0&&y+j<H){uint16_t*d=&pixels[(y+j)*W+x+i];*d=blend565(c,*d,a);}}
+   }else{
+    for(int j=0;j<h;j++){
+     int dy=y+j;if(dy<top||dy>=bottom||dy<0||dy>=H)continue;
+     unsigned sy_fp=((unsigned)j*(unsigned)(sh-1)*256U)/(unsigned)(h>1?h-1:1);
+     unsigned sy0=sy_fp>>8,sy1=sy0+1<(unsigned)sh?sy0+1:sy0,fy=sy_fp&255U;
+     for(int i=0;i<w;i++){
+      int dx=x+i;if(dx<left||dx>=right||dx<0||dx>=W)continue;
+      unsigned sx_fp=((unsigned)i*(unsigned)(sw-1)*256U)/(unsigned)(w>1?w-1:1);
+      unsigned sx0=sx_fp>>8,sx1=sx0+1<(unsigned)sw?sx0+1:sx0,fx=sx_fp&255U;
+      unsigned a00=g[sy0*(unsigned)sw+sx0],a10=g[sy0*(unsigned)sw+sx1];
+      unsigned a01=g[sy1*(unsigned)sw+sx0],a11=g[sy1*(unsigned)sw+sx1];
+      unsigned top_a=(a00*(256U-fx)+a10*fx)>>8;
+      unsigned bot_a=(a01*(256U-fx)+a11*fx)>>8;
+      unsigned a=(top_a*(256U-fy)+bot_a*fy)>>8;
+      if(a){uint16_t*d=&pixels[dy*W+dx];*d=blend565(c,*d,a);}
+     }
+    }
+   }
+  }
   if(mark==GLYPH_MARK_ACUTE){text_pixel(x+5*scale,y+2*scale,c,left,top,right,bottom);text_pixel(x+6*scale,y+scale,c,left,top,right,bottom);text_pixel(x+7*scale,y,c,left,top,right,bottom);}
   else if(mark==GLYPH_MARK_DOT){for(int j=0;j<scale;j++)for(int i=0;i<scale;i++)text_pixel(x+4*scale+i,y+j,c,left,top,right,bottom);}
   else if(mark==GLYPH_MARK_OGONEK){for(int j=0;j<scale;j++)for(int i=0;i<scale;i++)text_pixel(x+7*scale+i,y+15*scale+j,c,left,top,right,bottom);text_pixel(x+8*scale,y+16*scale,c,left,top,right,bottom);}
   else if(mark==GLYPH_MARK_STROKE){for(int i=2*scale;i<9*scale;i++)for(int j=0;j<scale;j++)text_pixel(x+i,y+8*scale+j,c,left,top,right,bottom);}
   else if(mark==GLYPH_MARK_DEGREE){for(int i=0;i<3*scale;i++){text_pixel(x+4*scale+i,y,c,left,top,right,bottom);text_pixel(x+4*scale+i,y+2*scale,c,left,top,right,bottom);}for(int j=0;j<3*scale;j++){text_pixel(x+4*scale,y+j,c,left,top,right,bottom);text_pixel(x+6*scale,y+j,c,left,top,right,bottom);}}
+  else if(mark==GLYPH_MARK_BULLET){for(int j=0;j<3*scale;j++)for(int i=0;i<3*scale;i++)text_pixel(x+4*scale+i,y+7*scale+j,c,left,top,right,bottom);}
   x+=w;
  }
 }
