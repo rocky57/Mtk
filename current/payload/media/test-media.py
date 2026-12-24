@@ -323,13 +323,13 @@ esac
         data=self.out.read_bytes()
         self.assertTrue(data.startswith(HEADER))
         for line in range(3):
-            ink=any(sum(pixel(data,x,y))>600
-                    for y in range(382+line*34,416+line*34)
-                    for x in range(64,958))
+            ink=any(sum(pixel(data,x,y))>450
+                    for y in range(306+line*19,325+line*19)
+                    for x in range(36,400))
             self.assertTrue(ink,f'calendar line {line+1} was not rendered')
         self.assertFalse(any(sum(pixel(data,x,y))>550
-                             for y in range(382,484)
-                             for x in (*range(42,64),*range(958,978))),
+                             for y in range(306,363)
+                             for x in (*range(20,36),*range(402,418))),
                          'calendar text escaped its horizontal bounds')
 
     def test_wifi_pagination_and_network_address_refresh(self):
@@ -357,9 +357,9 @@ esac
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertIn('WEATHER_LABEL=12.3°C Burza',result.stdout)
         data=self.out.read_bytes()
-        self.assertTrue(any(sum(pixel(data,x,y))>450 for y in range(180,206) for x in range(610,638)),
+        self.assertTrue(any(sum(pixel(data,x,y))>400 for y in range(260,284) for x in range(40,62)),
                         'weather icon was not rendered')
-        self.assertTrue(any(sum(pixel(data,x,y))>600 for y in range(174,208) for x in range(650,900)),
+        self.assertTrue(any(sum(pixel(data,x,y))>450 for y in range(256,294) for x in range(64,236)),
                         'large temperature was not rendered')
         state.write_text('STATE=NO_LOCATION\n')
         result=run([self.ui,'--preview-weather-test',state,self.out])

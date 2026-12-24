@@ -139,6 +139,7 @@ static void bento_wire_cube(int cx, int cy, int s, uint16_t c1, uint16_t c2) {
 
 static void bento_background(int night, int day) {
  sgx_wall_visible = 0;
+ if (!night && have_photo) { memcpy(pixels, photo, sizeof(photo)); return; }
  if (!night && !day && sgx_wall()) { sgx_wall_visible = 1; return; }
  for (int y = 0; y < H; y++) {
   for (int x = 0; x < W; x++) {
@@ -226,9 +227,13 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
  uint16_t amber = day ? rgb(217, 119, 6) : rgb(251, 191, 36);
  uint16_t violet = day ? rgb(109, 40, 217) : rgb(196, 181, 253);
 
- /* Top Status Bar (h=44) */
- bento_fill_rr(0, 0, W, BENTO_TOP_H, 0, day ? rgb(248, 250, 252) : rgb(9, 14, 26), day ? 210U : 185U);
- bento_hline(0, BENTO_TOP_H - 1, W, card_brd, day ? 36U : 40U);
+ /* Top Status Bar (h=44); leave right edge unoccluded when showing a photo */
+ if (!(!night && have_photo)) {
+  bento_fill_rr(0, 0, W, BENTO_TOP_H, 0, day ? rgb(248, 250, 252) : rgb(9, 14, 26), day ? 210U : 185U);
+  bento_hline(0, BENTO_TOP_H - 1, W, card_brd, day ? 36U : 40U);
+ } else {
+  bento_fill_rr(0, 0, 504, BENTO_TOP_H, 12, day ? rgb(248, 250, 252) : rgb(9, 14, 26), 196U);
+ }
  text_clip(20, 14, stamp, 1, fg, 16, 6, 82, 38);
  snprintf(gpu_pill, sizeof gpu_pill, "%s",
           sgx_active ? "SGX531 • DPI" : sgx_wall_visible ? "SGX531 • BG" : "SGX531 • CPU");
@@ -275,14 +280,34 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
             BENTO_LEFT_X + 12, BENTO_ROW1_Y + 110, BENTO_LEFT_X + BENTO_LEFT_W - 12, BENTO_ROW1_Y + 245);
  /* Hero Clock Card: top GPU-composited accent strip (after sgx_digits so !sgx_count holds) */
  sgx_accent(BENTO_LEFT_X + 24, BENTO_ROW1_Y + 2, 120, 3, sky);
- char ver_line[96];
- snprintf(ver_line, sizeof ver_line, "Linux 5.19 • PD10 • %s", runtime_revision);
- text_clip(BENTO_LEFT_X + 22, BENTO_ROW1_Y + 258, ver_line, 1, muted,
-           BENTO_LEFT_X + 16, BENTO_ROW1_Y + 252, BENTO_LEFT_X + BENTO_LEFT_W - 16, BENTO_ROW1_Y + 286);
- bento_hline(BENTO_LEFT_X + 20, BENTO_ROW1_Y + 306, BENTO_LEFT_W - 40, card_brd, 36U);
- text_clip(BENTO_LEFT_X + 22, BENTO_ROW1_Y + 318, "Dotknij: Zegar / Tryb Nocny", 1, muted,
-           BENTO_LEFT_X + 16, BENTO_ROW1_Y + 312, BENTO_LEFT_X + BENTO_LEFT_W - 48, BENTO_ROW1_Y + 342);
- text(BENTO_LEFT_X + BENTO_LEFT_W - 34, BENTO_ROW1_Y + 318, "->", 1, fg);
+ /* Real weather line inside Hero card */
+ {
+  const char *wdesc = weather_view, *wsp = strchr(weather_view, ' ');
+  if (weather_code >= 0 && wsp && (size_t)(wsp - weather_view) < 32) {
+   char temp[32];
+   size_t tn = (size_t)(wsp - weather_view);
+   memcpy(temp, weather_view, tn);
+   temp[tn] = 0;
+   /* icon_circle clamps to x=[610,958),y=[108,290), so draw clean mini weather glyph here */
+   bento_dot(BENTO_LEFT_X + 34, BENTO_ROW1_Y + 216, 8, rgb(251, 191, 36));
+   text_clip(BENTO_LEFT_X + 52, BENTO_ROW1_Y + 204, temp, 2, fg,
+             BENTO_LEFT_X + 48, BENTO_ROW1_Y + 200, BENTO_LEFT_X + 220, BENTO_ROW1_Y + 240);
+   text_clip(BENTO_LEFT_X + 222, BENTO_ROW1_Y + 212, wsp + 1, 1, muted,
+             BENTO_LEFT_X + 218, BENTO_ROW1_Y + 206, BENTO_LEFT_X + BENTO_LEFT_W - 16, BENTO_ROW1_Y + 236);
+  } else {
+   text_clip(BENTO_LEFT_X + 22, BENTO_ROW1_Y + 212, wdesc, 1, muted,
+             BENTO_LEFT_X + 16, BENTO_ROW1_Y + 206, BENTO_LEFT_X + BENTO_LEFT_W - 16, BENTO_ROW1_Y + 236);
+  }
+ }
+ /* Real calendar event wrapped inside Hero card (max 3 lines) */
+ bento_hline(BENTO_LEFT_X + 20, BENTO_ROW1_Y + 242, BENTO_LEFT_W - 40, card_brd, 36U);
+ calendar_lines = text_wrap_clip(BENTO_LEFT_X + 22, BENTO_ROW1_Y + 250, net_agenda, 1, fg, 35, 3,
+                                 BENTO_LEFT_X + 20, BENTO_ROW1_Y + 246,
+                                 BENTO_LEFT_X + BENTO_LEFT_W - 20, BENTO_ROW1_Y + 306);
+ bento_hline(BENTO_LEFT_X + 20, BENTO_ROW1_Y + 312, BENTO_LEFT_W - 40, card_brd, 36U);
+ text_clip(BENTO_LEFT_X + 22, BENTO_ROW1_Y + 322, "Dotknij: Zegar / Tryb Nocny", 1, muted,
+           BENTO_LEFT_X + 16, BENTO_ROW1_Y + 316, BENTO_LEFT_X + BENTO_LEFT_W - 48, BENTO_ROW1_Y + 344);
+ text(BENTO_LEFT_X + BENTO_LEFT_W - 34, BENTO_ROW1_Y + 322, "->", 1, fg);
 
  /* Left Bottom: Quick Hardware Status Strip (x=16, y=418, w=404, h=114) */
  bento_glass(BENTO_LEFT_X, BENTO_HW_Y, BENTO_LEFT_W, BENTO_HW_H, 16, card_fill, card_a, card_brd, brd_a);

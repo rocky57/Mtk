@@ -52,7 +52,7 @@ static void wifi_keyboard_input(int x,int y){
 static const char *wifi_sec_text(int s){return s==W_OPEN?"Open":s==W_PSK?"WPA/WPA2": "Not supported";}
 static void wifi_render(int preview){
  (void)preview;uint16_t white=rgb(235,246,251),muted=rgb(157,181,198),mint=rgb(120,226,188),warn=rgb(243,181,123),dark=rgb(18,34,48),field=rgb(29,48,64);
- bento_sub_bg();bento_fill_rr(0,0,W,82,0,rgb(9,14,26),188U);bento_hline(0,82,W,rgb(148,163,184),48U);text(32,19,wifi_edit?"Wi-Fi / Add network":"Wi-Fi settings",2,white);
+ bento_sub_bg();rect(0,82,W,H-82,rgb(10,18,32));bento_fill_rr(0,0,W,82,0,rgb(9,14,26),188U);bento_hline(0,82,W,rgb(148,163,184),48U);text(32,19,wifi_edit?"Wi-Fi / Add network":"Wi-Fi settings",2,white);
  text(32,56,wifi_state_text(wifi_data.state),1,wifi_data.state==W_IP?mint:warn);
  wifi_button(850,18,142,48,"BACK",0,2);
  if(!wifi_edit){
