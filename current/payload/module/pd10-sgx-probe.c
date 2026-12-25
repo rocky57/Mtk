@@ -181,8 +181,9 @@ struct pd10_sgx_probe {
 	dma_addr_t mmu_pt_dma[64];
 	u16 mmu_pt_refs[64];
 	u32 mmu_alloc_pages;
-	u32 *submit_pt_cpu, *submit_pds_cpu, *submit_use_cpu;
-	dma_addr_t submit_pt_dma, submit_pds_dma, submit_use_dma;
+	u32 *submit_pt_cpu, *submit_pds_cpu, *submit_use_cpu, *pb_cpu;
+	dma_addr_t submit_pt_dma, submit_pds_dma, submit_use_dma, pb_dma;
+	size_t pb_size;
 #endif
 };
 
@@ -1153,12 +1154,24 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
  bo->generation++;
  if(job) job->generation=bo->generation;
  ret = -ENOMEM;
- pb = dma_alloc_coherent(s->dev, pb_bytes, &pb_dma, GFP_KERNEL);
-	if (!pb)
-		goto out_unlock;
-	if (!pd10_sgx_bif_dir_aligned(pb_dma) ||
-	    !pd10_sgx_bif_dir_aligned((u64)pb_dma + pb_bytes - 4096U))
-		goto out_free;
+ if (!s->pb_cpu || s->pb_size < pb_bytes) {
+  u32 *new_pb = dma_alloc_coherent(s->dev, pb_bytes, &pb_dma, GFP_KERNEL);
+  if (!new_pb)
+   goto out_unlock;
+  if (!pd10_sgx_bif_dir_aligned(pb_dma) ||
+      !pd10_sgx_bif_dir_aligned((u64)pb_dma + pb_bytes - 4096U)) {
+   dma_free_coherent(s->dev, pb_bytes, new_pb, pb_dma);
+   goto out_unlock;
+  }
+  if (s->pb_cpu)
+   dma_free_coherent(s->dev, s->pb_size, s->pb_cpu, s->pb_dma);
+  s->pb_cpu = new_pb;
+  s->pb_dma = pb_dma;
+  s->pb_size = pb_bytes;
+ }
+ pb = s->pb_cpu;
+ pb_dma = s->pb_dma;
+ ret = 0;
 
 	colour = args->scene == PD10_SGX_RENDER3D_RED ? 0xffff0000U : 0xff00ff00U;
 	if (tri)
@@ -1228,17 +1241,17 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 		s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_PB_VA + i)] =
 			pd10_sgx_bif_entry(pb_dma + i);
 
-	if (frame && ret)
-		dev_warn_ratelimited(s->dev,
-			"Stage 6 FRAME_ERR %ux%u FLAGS=%x RET=%d IRQ=%u EVT=%08x BIF=%08x/%08x\n",
-			frame->width, frame->height, frame->flags, ret,
-			args->irq_hits, args->event_status, args->bif_int_stat, args->bif_fault);
 	if (frame && !job)
 		dev_info(s->dev,
 			 "Stage 6 BIF FRAME %ux%u STREAM=%x RGN=%x PB_BYTES=%u LAST=%08x PITCH=%u EXTENT=%08x\n",
 			 frame->width, frame->height, layout.streams, layout.headers,
 			 layout.bytes, layout.last, layout.pitch, layout.extent);
 	ret = pd10_sgx_run_hw(s, (u32)bo->node.start, NULL, args, frame ? &layout : NULL, file);
+	if (frame && ret)
+		dev_warn_ratelimited(s->dev,
+			"Stage 6 FRAME_ERR %ux%u FLAGS=%x RET=%d IRQ=%u EVT=%08x BIF=%08x/%08x\n",
+			frame->width, frame->height, frame->flags, ret,
+			args->irq_hits, args->event_status, args->bif_int_stat, args->bif_fault);
  if (!ret && tri && !args->irq_hits)
   ret = -EIO;
  if(job && !ret && (job->scene.flags & PD10_RGB565_OUT)){
@@ -1328,7 +1341,6 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 			readl(s->sgx + SGX531_ISP_RENDER), readl(s->sgx + SGX531_ISP_RGN_BASE),
 			readl(s->sgx + 0x0414));
 out_free:
-	dma_free_coherent(s->dev, pb_bytes, pb, pb_dma);
 out_unlock:
 	mutex_unlock(&s->hw_lock);
 out_put:
@@ -2411,6 +2423,11 @@ static void pd10_sgx_drm_teardown(struct pd10_sgx_probe *s)
 			s->mmu_pt_cpu[i] = NULL;
 			s->mmu_pt_dma[i] = 0;
 		}
+	}
+	if (s->pb_cpu) {
+		dma_free_coherent(s->dev, s->pb_size, s->pb_cpu, s->pb_dma);
+		s->pb_cpu = NULL;
+		s->pb_size = 0;
 	}
 	if (s->submit_use_cpu) {
 		dma_free_coherent(s->dev, 4096U, s->submit_use_cpu, s->submit_use_dma);
