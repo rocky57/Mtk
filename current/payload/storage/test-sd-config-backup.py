@@ -228,7 +228,7 @@ def test_c_helpers() -> None:
     ob = ota_src.index('\nstatic void ota_refresh_sgx_probe_log(', oa)
     ota_join = ota_src[oa:ob]
     ua = ota_src.index('static void ota_update_build_tag(')
-    ub = ota_src.index('\n/* Executes GitHub Hot-OTA', ua)
+    ub = ota_src.index('\n}\n', ua) + 2
     ota_tag = ota_src[ua:ub]
 
     code = r'''
