@@ -24,6 +24,7 @@
 #endif
 #include "../module/pd10-sgx-uapi.h"
 #include "sgx-faza3-shaders.h"
+#include "pd10-sgx-gles2.c"
 
 struct pd10_drm_version {
 	int version_major;
@@ -1109,6 +1110,190 @@ out_ctx:
 	return failed ? 1 : 0;
 }
 
+static int faza4_egl_gles2_test(void)
+{
+	enum { SIDE = 64, FRAMES = 8 };
+	const EGLint cfg_attrs[] = {
+		EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+		EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
+		EGL_NONE,
+	};
+	const EGLint surf_attrs[] = {EGL_WIDTH, SIDE, EGL_HEIGHT, SIDE, EGL_NONE};
+	const EGLint ctx_attrs[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
+	EGLDisplay dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+	EGLSurface surf = EGL_NO_SURFACE;
+	EGLContext ctx = EGL_NO_CONTEXT;
+	EGLConfig cfg;
+	EGLint ncfg = 0, maj = 0, min = 0;
+	GLuint vs = 0, fs = 0, prog = 0, vbo = 0, fbo = 0, fbo_tex = 0;
+	GLint ok = 0, pos_loc = -1, col_loc = -1;
+	const char *renderer = NULL;
+	GLubyte pixels[SIDE][SIDE][4];
+	int frame, failed = 0, fbo_ok = 0, vbo_ok = 0;
+
+	if (dpy == EGL_NO_DISPLAY || !eglInitialize(dpy, &maj, &min) ||
+	    !eglBindAPI(EGL_OPENGL_ES_API) ||
+	    !eglChooseConfig(dpy, cfg_attrs, &cfg, 1, &ncfg) || !ncfg) {
+		printf("FAZA4_EGL_INIT=FAIL ERR=0x%x\nFAZA4_RESULT=FAIL\n", (unsigned)eglGetError());
+		return 1;
+	}
+	surf = eglCreatePbufferSurface(dpy, cfg, surf_attrs);
+	ctx = eglCreateContext(dpy, cfg, EGL_NO_CONTEXT, ctx_attrs);
+	if (surf == EGL_NO_SURFACE || ctx == EGL_NO_CONTEXT ||
+	    !eglMakeCurrent(dpy, surf, surf, ctx)) {
+		printf("FAZA4_EGL_CTX=FAIL ERR=0x%x\n", (unsigned)eglGetError());
+		failed = 1;
+		goto out;
+	}
+	renderer = (const char *)glGetString(GL_RENDERER);
+	printf("FAZA4_EGL_INIT=PASS VER=%d.%d RENDERER=%s\n",
+	       (int)maj, (int)min, renderer ? renderer : "(null)");
+	if (!renderer || !strstr(renderer, "SGX531")) {
+		failed = 1;
+		goto out;
+	}
+
+	{
+		const char *vs_src = "attribute vec2 pos; void main(){ gl_Position=vec4(pos,0.0,1.0); }";
+		const char *fs_src = "precision mediump float; uniform vec4 rgba; void main(){ gl_FragColor=rgba; }";
+
+		vs = glCreateShader(GL_VERTEX_SHADER);
+		glShaderSource(vs, 1, &vs_src, NULL);
+		glCompileShader(vs);
+		glGetShaderiv(vs, GL_COMPILE_STATUS, &ok);
+		fs = glCreateShader(GL_FRAGMENT_SHADER);
+		glShaderSource(fs, 1, &fs_src, NULL);
+		glCompileShader(fs);
+		glGetShaderiv(fs, GL_COMPILE_STATUS, &ok);
+		prog = glCreateProgram();
+		glAttachShader(prog, vs);
+		glAttachShader(prog, fs);
+		glLinkProgram(prog);
+		glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+		if (!ok) {
+			puts("FAZA4_PROGRAM=FAIL");
+			failed = 1;
+			goto out;
+		}
+		glUseProgram(prog);
+		pos_loc = glGetAttribLocation(prog, "pos");
+		col_loc = glGetUniformLocation(prog, "rgba");
+		if (pos_loc < 0 || col_loc < 0) {
+			puts("FAZA4_LOCS=FAIL");
+			failed = 1;
+			goto out;
+		}
+	}
+
+	glViewport(0, 0, SIDE, SIDE);
+	glDisable(GL_DITHER);
+	glClearColor(0.0f, 0.0f, 1.0f, 1.0f);
+	glEnableVertexAttribArray((GLuint)pos_loc);
+
+	/* 1) VBO-backed 8 frames alternating red/green triangles + glReadPixels verify. */
+	glGenBuffers(1, &vbo);
+	glBindBuffer(GL_ARRAY_BUFFER, vbo);
+	vbo_ok = 1;
+	for (frame = 0; frame < FRAMES; frame++) {
+		const int green = frame % 2, left = green ? 16 : 8;
+		const int bottom = 8, extent = 40;
+		const float x = 2.0f * left / SIDE - 1.0f;
+		const float y = 2.0f * bottom / SIDE - 1.0f;
+		const float span = 2.0f * extent / SIDE;
+		const GLfloat verts[6] = { x, y, x + span, y, x, y + span };
+		unsigned bad = 0;
+		int px, py;
+		GLenum glerr;
+
+		glClear(GL_COLOR_BUFFER_BIT);
+		glUniform4f(col_loc, green ? 0.0f : 1.0f, green ? 1.0f : 0.0f, 0.0f, 1.0f);
+		glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof verts, verts, GL_DYNAMIC_DRAW);
+		glVertexAttribPointer((GLuint)pos_loc, 2, GL_FLOAT, GL_FALSE, 0, (const void *)0);
+		glDrawArrays(GL_TRIANGLES, 0, 3);
+		memset(pixels, 0, sizeof pixels);
+		glReadPixels(0, 0, SIDE, SIDE, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+		glerr = glGetError();
+		for (py = 0; py < SIDE; py++) {
+			for (px = 0; px < SIDE; px++) {
+				const int lx = px - left, ly = py - bottom;
+				const GLubyte blue[4] = {0, 0, 255, 255};
+				const GLubyte solid[4] = {green ? 0 : 255, green ? 255 : 0, 0, 255};
+				const int inside = lx >= 0 && ly >= 0;
+
+				if (inside && lx + ly == extent - 1)
+					continue;
+				bad += memcmp(pixels[py][px],
+					      inside && lx + ly < extent - 1 ? solid : blue,
+					      4) != 0;
+			}
+		}
+		if (bad || glerr != GL_NO_ERROR) {
+			printf("FAZA4_VBO_FRAME=%d FAIL BAD=%u GLERR=0x%x\n",
+			       frame, bad, (unsigned)glerr);
+			vbo_ok = 0;
+			failed = 1;
+			break;
+		}
+	}
+	printf("FAZA4_GLES2_VBO=%s FRAMES=%d\n", vbo_ok ? "PASS" : "FAIL", FRAMES);
+
+	/* 2) FBO offscreen render-to-texture + glReadPixels verify. */
+	glGenTextures(1, &fbo_tex);
+	glBindTexture(GL_TEXTURE_2D, fbo_tex);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SIDE, SIDE, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	glGenFramebuffers(1, &fbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, fbo_tex, 0);
+	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
+		const GLfloat verts[6] = { -0.75f, -0.75f, 0.50f, -0.75f, -0.75f, 0.50f };
+		GLenum glerr;
+
+		glBindTexture(GL_TEXTURE_2D, 0);
+		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+		glUniform4f(col_loc, 1.0f, 1.0f, 0.0f, 1.0f);
+		glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof verts, verts, GL_STATIC_DRAW);
+		glVertexAttribPointer((GLuint)pos_loc, 2, GL_FLOAT, GL_FALSE, 0, (const void *)0);
+		glDrawArrays(GL_TRIANGLES, 0, 3);
+		memset(pixels, 0, sizeof pixels);
+		glReadPixels(0, 0, SIDE, SIDE, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+		glerr = glGetError();
+		fbo_ok = (glerr == GL_NO_ERROR &&
+			  pixels[16][16][0] == 255 && pixels[16][16][1] == 255 && pixels[16][16][2] == 0 &&
+			  pixels[0][0][0] == 0 && pixels[0][0][1] == 0 && pixels[0][0][2] == 0);
+		printf("FAZA4_GLES2_FBO=%s GLERR=0x%x FG=%02x%02x%02x BG=%02x%02x%02x\n",
+		       fbo_ok ? "PASS" : "FAIL", (unsigned)glerr,
+		       pixels[16][16][0], pixels[16][16][1], pixels[16][16][2],
+		       pixels[0][0][0], pixels[0][0][1], pixels[0][0][2]);
+	} else {
+		puts("FAZA4_GLES2_FBO=FAIL STATUS=incomplete");
+	}
+	if (!fbo_ok)
+		failed = 1;
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glDeleteFramebuffers(1, &fbo);
+	glDeleteTextures(1, &fbo_tex);
+	glDeleteBuffers(1, &vbo);
+
+out:
+	if (prog)
+		glDeleteProgram(prog);
+	if (vs)
+		glDeleteShader(vs);
+	if (fs)
+		glDeleteShader(fs);
+	if (dpy != EGL_NO_DISPLAY) {
+		eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+		if (surf != EGL_NO_SURFACE)
+			eglDestroySurface(dpy, surf);
+		if (ctx != EGL_NO_CONTEXT)
+			eglDestroyContext(dpy, ctx);
+		eglTerminate(dpy);
+	}
+	printf("FAZA4_RESULT=%s\n", failed ? "FAIL" : "PASS");
+	return failed ? 1 : 0;
+}
+
 int main(int argc, char **argv)
 {
 	const char *dev = "/dev/dri/renderD128";
@@ -1127,6 +1312,7 @@ int main(int argc, char **argv)
 
 	if(argc==2 && !strcmp(argv[1],"--pack-ta"))return prepare_ta(-1, false);
  if(argc==2 && !strcmp(argv[1],"--pack-ta-triangle"))return prepare_ta(-1, true);
+ if(argc==2 && !strcmp(argv[1],"--faza4"))return faza4_egl_gles2_test();
  if (argc==2 && !strcmp(argv[1],"--reference")) return reference();
  for (ai = 1; ai < argc; ai++) {
 		if (!strcmp(argv[ai],"--prepare-ta")) dynamic=5;

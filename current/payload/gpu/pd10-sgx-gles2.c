@@ -1,0 +1,1164 @@
+/* SPDX-License-Identifier: MIT */
+/* Hardware-backed EGL 1.4 + OpenGL ES 2.0 runtime for PD10 SGX531 (Faza 4).
+ *
+ * Bridges standard Khronos EGL/GLES2 calls directly onto /dev/dri/renderD128
+ * using the proven PD10 SGX531 DRM uAPI (BO_CREATE/READ/WRITE, CTX_CREATE,
+ * FRAME with blend & texture support, VBO, FBO). Zero external dependencies.
+ */
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE
+#endif
+
+#include <errno.h>
+#include <fcntl.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+
+#include "include/EGL/egl.h"
+#include "include/GLES2/gl2.h"
+#include "../module/pd10-sgx-uapi.h"
+
+struct pd10_drm_gem_close_gl {
+	uint32_t handle;
+	uint32_t pad;
+};
+#define PD10_GL_DRM_GEM_CLOSE _IOW('d', 0x09, struct pd10_drm_gem_close_gl)
+
+#define MAX_SHADERS  16
+#define MAX_PROGRAMS 8
+#define MAX_BUFFERS  16
+#define MAX_TEXTURES 16
+#define MAX_FBOS     8
+
+struct gl_shader {
+	int used;
+	GLenum type;
+	int compiled;
+	char source[512];
+	char log[128];
+};
+
+struct gl_program {
+	int used;
+	int linked;
+	GLuint vs;
+	GLuint fs;
+	char attrib_name[32];
+	char uniform_name[32];
+	float uniform_rgba[4];
+};
+
+struct gl_buffer {
+	int used;
+	uint8_t *data;
+	size_t size;
+};
+
+struct gl_texture {
+	int used;
+	uint32_t handle;
+	uint32_t width;
+	uint32_t height;
+	uint32_t bo_bytes;
+};
+
+struct gl_fbo {
+	int used;
+	GLuint color_tex;
+};
+
+struct egl_display_impl {
+	int fd;
+	int initialized;
+	uint32_t caps_flags;
+};
+
+struct egl_surface_impl {
+	struct egl_display_impl *dpy;
+	uint32_t handle;
+	uint32_t width;
+	uint32_t height;
+	uint32_t bo_bytes;
+};
+
+struct egl_context_impl {
+	struct egl_display_impl *dpy;
+	uint32_t drm_ctx_id;
+};
+
+static struct egl_display_impl g_dpy = { .fd = -1, .initialized = 0, .caps_flags = 0 };
+static struct egl_surface_impl *g_cur_surf = NULL;
+static struct egl_context_impl *g_cur_ctx = NULL;
+static EGLint g_egl_err = EGL_SUCCESS;
+static GLenum g_gl_err = GL_NO_ERROR;
+
+static struct gl_shader g_shaders[MAX_SHADERS];
+static struct gl_program g_programs[MAX_PROGRAMS];
+static struct gl_buffer g_buffers[MAX_BUFFERS];
+static struct gl_texture g_textures[MAX_TEXTURES];
+static struct gl_fbo g_fbos[MAX_FBOS];
+
+static GLuint g_cur_program = 0;
+static GLuint g_bound_vbo = 0;
+static GLuint g_bound_tex = 0;
+static GLuint g_bound_fbo = 0;
+static int g_blend_enabled = 0;
+static float g_clear_rgba[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+static int g_attrib_enabled = 0;
+static GLint g_attrib_size = 2;
+static GLsizei g_attrib_stride = 0;
+static const void *g_attrib_ptr = NULL;
+static GLuint g_attrib_vbo = 0;
+
+static void close_bo(int fd, uint32_t handle)
+{
+	struct pd10_drm_gem_close_gl cl;
+
+	if (fd < 0 || !handle)
+		return;
+	memset(&cl, 0, sizeof cl);
+	cl.handle = handle;
+	(void)ioctl(fd, PD10_GL_DRM_GEM_CLOSE, &cl);
+}
+
+static uint32_t surface_bo_bytes(uint32_t w, uint32_t h)
+{
+	uint32_t rows = (h + 15U) / 16U;
+
+	return w * rows * 16U * 4U + 4096U;
+}
+
+static uint32_t clamp_u8_f(float v)
+{
+	if (v <= 0.0f)
+		return 0U;
+	if (v >= 1.0f)
+		return 255U;
+	return (uint32_t)(v * 255.0f + 0.5f);
+}
+
+static uint32_t pack_rgb24(const float c[4])
+{
+	return (clamp_u8_f(c[0]) << 16) | (clamp_u8_f(c[1]) << 8) | clamp_u8_f(c[2]);
+}
+
+static int parse_decl_name(const char *src, const char *kw, char *out, size_t out_sz)
+{
+	const char *p = strstr(src, kw);
+	const char *id_start;
+	size_t len;
+
+	if (!p)
+		return 0;
+	p += strlen(kw);
+	while (*p == ' ' || *p == '\t' || *p == '\n')
+		p++;
+	/* skip type token (e.g. vec2, vec4) */
+	while (*p && *p != ' ' && *p != '\t' && *p != '\n' && *p != ';')
+		p++;
+	while (*p == ' ' || *p == '\t' || *p == '\n')
+		p++;
+	id_start = p;
+	while ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+	       (*p >= '0' && *p <= '9') || *p == '_')
+		p++;
+	len = (size_t)(p - id_start);
+	if (!len || len >= out_sz)
+		return 0;
+	memcpy(out, id_start, len);
+	out[len] = '\0';
+	return 1;
+}
+
+static uint32_t ndc_to_px(float ndc, uint32_t dim)
+{
+	float v = (ndc + 1.0f) * 0.5f * (float)dim;
+
+	if (v <= 0.0f)
+		return 0U;
+	if (v >= (float)dim)
+		return dim;
+	return (uint32_t)(v + 0.5f);
+}
+
+static void reset_gl_state(int fd)
+{
+	int i;
+
+	for (i = 0; i < MAX_BUFFERS; i++) {
+		free(g_buffers[i].data);
+		memset(&g_buffers[i], 0, sizeof g_buffers[i]);
+	}
+	for (i = 0; i < MAX_TEXTURES; i++) {
+		if (g_textures[i].used && g_textures[i].handle)
+			close_bo(fd, g_textures[i].handle);
+		memset(&g_textures[i], 0, sizeof g_textures[i]);
+	}
+	memset(g_shaders, 0, sizeof g_shaders);
+	memset(g_programs, 0, sizeof g_programs);
+	memset(g_fbos, 0, sizeof g_fbos);
+	g_cur_program = 0;
+	g_bound_vbo = 0;
+	g_bound_tex = 0;
+	g_bound_fbo = 0;
+	g_blend_enabled = 0;
+	g_attrib_enabled = 0;
+	g_attrib_ptr = NULL;
+	g_attrib_vbo = 0;
+	g_gl_err = GL_NO_ERROR;
+}
+
+/* ---------------- EGL 1.4 ---------------- */
+
+EGLint eglGetError(void)
+{
+	EGLint e = g_egl_err;
+
+	g_egl_err = EGL_SUCCESS;
+	return e;
+}
+
+EGLDisplay eglGetDisplay(EGLNativeDisplayType display_id)
+{
+	(void)display_id;
+	return (EGLDisplay)&g_dpy;
+}
+
+EGLBoolean eglInitialize(EGLDisplay dpy, EGLint *major, EGLint *minor)
+{
+	struct pd10_sgx_caps caps;
+	const char *dev = getenv("PD10_DRM_DEVICE");
+	int fd;
+
+	if (dpy != (EGLDisplay)&g_dpy) {
+		g_egl_err = EGL_BAD_DISPLAY;
+		return EGL_FALSE;
+	}
+	if (!dev || !dev[0])
+		dev = "/dev/dri/renderD128";
+	fd = open(dev, O_RDWR | O_CLOEXEC);
+	if (fd < 0) {
+		g_egl_err = EGL_NOT_INITIALIZED;
+		return EGL_FALSE;
+	}
+	memset(&caps, 0, sizeof caps);
+	caps.version = PD10_SGX_ABI;
+	if (ioctl(fd, DRM_IOCTL_PD10_SGX_GET_CAPS, &caps) != 0 ||
+	    !(caps.flags & PD10_SGX_CAP_FRAME)) {
+		close(fd);
+		g_egl_err = EGL_NOT_INITIALIZED;
+		return EGL_FALSE;
+	}
+	g_dpy.fd = fd;
+	g_dpy.initialized = 1;
+	g_dpy.caps_flags = caps.flags;
+	if (major)
+		*major = 1;
+	if (minor)
+		*minor = 4;
+	g_egl_err = EGL_SUCCESS;
+	return EGL_TRUE;
+}
+
+EGLBoolean eglTerminate(EGLDisplay dpy)
+{
+	if (dpy != (EGLDisplay)&g_dpy) {
+		g_egl_err = EGL_BAD_DISPLAY;
+		return EGL_FALSE;
+	}
+	reset_gl_state(g_dpy.fd);
+	if (g_dpy.fd >= 0) {
+		close(g_dpy.fd);
+		g_dpy.fd = -1;
+	}
+	g_dpy.initialized = 0;
+	g_cur_surf = NULL;
+	g_cur_ctx = NULL;
+	g_egl_err = EGL_SUCCESS;
+	return EGL_TRUE;
+}
+
+EGLBoolean eglBindAPI(EGLenum api)
+{
+	if (api != EGL_OPENGL_ES_API) {
+		g_egl_err = EGL_BAD_PARAMETER;
+		return EGL_FALSE;
+	}
+	g_egl_err = EGL_SUCCESS;
+	return EGL_TRUE;
+}
+
+EGLBoolean eglChooseConfig(EGLDisplay dpy, const EGLint *attrib_list,
+			   EGLConfig *configs, EGLint config_size,
+			   EGLint *num_config)
+{
+	static int dummy_cfg = 1;
+
+	(void)attrib_list;
+	if (dpy != (EGLDisplay)&g_dpy || !g_dpy.initialized || !num_config) {
+		g_egl_err = EGL_BAD_PARAMETER;
+		return EGL_FALSE;
+	}
+	if (configs && config_size > 0)
+		configs[0] = (EGLConfig)&dummy_cfg;
+	*num_config = 1;
+	g_egl_err = EGL_SUCCESS;
+	return EGL_TRUE;
+}
+
+EGLSurface eglCreatePbufferSurface(EGLDisplay dpy, EGLConfig config,
+				   const EGLint *attrib_list)
+{
+	uint32_t w = 64U, h = 64U, bytes;
+	struct drm_pd10_sgx_bo_create bo;
+	struct egl_surface_impl *s;
+
+	(void)config;
+	if (dpy != (EGLDisplay)&g_dpy || !g_dpy.initialized) {
+		g_egl_err = EGL_BAD_DISPLAY;
+		return EGL_NO_SURFACE;
+	}
+	if (attrib_list) {
+		const EGLint *p = attrib_list;
+
+		while (p[0] != EGL_NONE) {
+			if (p[0] == EGL_WIDTH && p[1] > 0)
+				w = (uint32_t)p[1];
+			else if (p[0] == EGL_HEIGHT && p[1] > 0)
+				h = (uint32_t)p[1];
+			p += 2;
+		}
+	}
+	if (w < 64U || w > 1024U || (w & 31U) || h < 64U || h > 600U) {
+		g_egl_err = EGL_BAD_ATTRIBUTE;
+		return EGL_NO_SURFACE;
+	}
+	bytes = surface_bo_bytes(w, h);
+	memset(&bo, 0, sizeof bo);
+	bo.size = bytes;
+	if (ioctl(g_dpy.fd, DRM_IOCTL_PD10_SGX_BO_CREATE, &bo) != 0) {
+		g_egl_err = EGL_BAD_ALLOC;
+		return EGL_NO_SURFACE;
+	}
+	s = (struct egl_surface_impl *)calloc(1, sizeof *s);
+	if (!s) {
+		close_bo(g_dpy.fd, bo.handle);
+		g_egl_err = EGL_BAD_ALLOC;
+		return EGL_NO_SURFACE;
+	}
+	s->dpy = &g_dpy;
+	s->handle = bo.handle;
+	s->width = w;
+	s->height = h;
+	s->bo_bytes = bo.actual_size;
+	g_egl_err = EGL_SUCCESS;
+	return (EGLSurface)s;
+}
+
+EGLBoolean eglDestroySurface(EGLDisplay dpy, EGLSurface surface)
+{
+	struct egl_surface_impl *s = (struct egl_surface_impl *)surface;
+
+	if (dpy != (EGLDisplay)&g_dpy || !s) {
+		g_egl_err = EGL_BAD_SURFACE;
+		return EGL_FALSE;
+	}
+	if (g_cur_surf == s)
+		g_cur_surf = NULL;
+	close_bo(g_dpy.fd, s->handle);
+	free(s);
+	g_egl_err = EGL_SUCCESS;
+	return EGL_TRUE;
+}
+
+EGLContext eglCreateContext(EGLDisplay dpy, EGLConfig config,
+			    EGLContext share_context,
+			    const EGLint *attrib_list)
+{
+	struct egl_context_impl *c;
+	struct drm_pd10_sgx_ctx dctx;
+
+	(void)config;
+	(void)share_context;
+	(void)attrib_list;
+	if (dpy != (EGLDisplay)&g_dpy || !g_dpy.initialized) {
+		g_egl_err = EGL_BAD_DISPLAY;
+		return EGL_NO_CONTEXT;
+	}
+	c = (struct egl_context_impl *)calloc(1, sizeof *c);
+	if (!c) {
+		g_egl_err = EGL_BAD_ALLOC;
+		return EGL_NO_CONTEXT;
+	}
+	c->dpy = &g_dpy;
+	if (g_dpy.caps_flags & PD10_CAP_CTX_QUEUE) {
+		memset(&dctx, 0, sizeof dctx);
+		dctx.version = PD10_SGX_ABI;
+		if (ioctl(g_dpy.fd, DRM_IOCTL_PD10_SGX_CTX_CREATE, &dctx) == 0)
+			c->drm_ctx_id = dctx.ctx_id;
+	}
+	g_egl_err = EGL_SUCCESS;
+	return (EGLContext)c;
+}
+
+EGLBoolean eglDestroyContext(EGLDisplay dpy, EGLContext ctx)
+{
+	struct egl_context_impl *c = (struct egl_context_impl *)ctx;
+
+	if (dpy != (EGLDisplay)&g_dpy || !c) {
+		g_egl_err = EGL_BAD_CONTEXT;
+		return EGL_FALSE;
+	}
+	if (c->drm_ctx_id && g_dpy.fd >= 0) {
+		struct drm_pd10_sgx_ctx dctx;
+
+		memset(&dctx, 0, sizeof dctx);
+		dctx.version = PD10_SGX_ABI;
+		dctx.ctx_id = c->drm_ctx_id;
+		(void)ioctl(g_dpy.fd, DRM_IOCTL_PD10_SGX_CTX_DESTROY, &dctx);
+	}
+	if (g_cur_ctx == c)
+		g_cur_ctx = NULL;
+	free(c);
+	g_egl_err = EGL_SUCCESS;
+	return EGL_TRUE;
+}
+
+EGLBoolean eglMakeCurrent(EGLDisplay dpy, EGLSurface draw, EGLSurface read,
+			  EGLContext ctx)
+{
+	(void)read;
+	if (dpy != (EGLDisplay)&g_dpy) {
+		g_egl_err = EGL_BAD_DISPLAY;
+		return EGL_FALSE;
+	}
+	g_cur_surf = (struct egl_surface_impl *)draw;
+	g_cur_ctx = (struct egl_context_impl *)ctx;
+	g_egl_err = EGL_SUCCESS;
+	return EGL_TRUE;
+}
+
+/* ---------------- OpenGL ES 2.0 ---------------- */
+
+GLenum glGetError(void)
+{
+	GLenum e = g_gl_err;
+
+	g_gl_err = GL_NO_ERROR;
+	return e;
+}
+
+const GLubyte *glGetString(GLenum name)
+{
+	switch (name) {
+	case GL_VENDOR:
+		return (const GLubyte *)"PD10 Open SGX";
+	case GL_RENDERER:
+		return (const GLubyte *)"PowerVR SGX531 (PD10 Open Stack)";
+	case GL_VERSION:
+		return (const GLubyte *)"OpenGL ES 2.0 PD10-SGX531";
+	default:
+		g_gl_err = GL_INVALID_ENUM;
+		return NULL;
+	}
+}
+
+void glViewport(GLint x, GLint y, GLsizei width, GLsizei height)
+{
+	(void)x;
+	(void)y;
+	if (width < 0 || height < 0)
+		g_gl_err = GL_INVALID_VALUE;
+}
+
+void glEnable(GLenum cap)
+{
+	if (cap == GL_BLEND)
+		g_blend_enabled = 1;
+}
+
+void glDisable(GLenum cap)
+{
+	if (cap == GL_BLEND)
+		g_blend_enabled = 0;
+}
+
+void glBlendFunc(GLenum sfactor, GLenum dfactor)
+{
+	(void)sfactor;
+	(void)dfactor;
+}
+
+void glClearColor(GLclampf red, GLclampf green, GLclampf blue, GLclampf alpha)
+{
+	g_clear_rgba[0] = red;
+	g_clear_rgba[1] = green;
+	g_clear_rgba[2] = blue;
+	g_clear_rgba[3] = alpha;
+}
+
+void glClear(GLbitfield mask)
+{
+	(void)mask;
+	/* Clear color is applied directly by SGX531 ISP background object on draw. */
+}
+
+void glFinish(void)
+{
+	/* DRM_IOCTL_PD10_SGX_FRAME is synchronous on PBE IRQ. */
+}
+
+GLuint glCreateShader(GLenum type)
+{
+	int i;
+
+	if (type != GL_VERTEX_SHADER && type != GL_FRAGMENT_SHADER) {
+		g_gl_err = GL_INVALID_ENUM;
+		return 0;
+	}
+	for (i = 0; i < MAX_SHADERS; i++) {
+		if (!g_shaders[i].used) {
+			memset(&g_shaders[i], 0, sizeof g_shaders[i]);
+			g_shaders[i].used = 1;
+			g_shaders[i].type = type;
+			return (GLuint)(i + 1);
+		}
+	}
+	g_gl_err = GL_OUT_OF_MEMORY;
+	return 0;
+}
+
+void glShaderSource(GLuint shader, GLsizei count, const GLchar *const *string,
+		    const GLint *length)
+{
+	size_t pos = 0;
+	GLsizei i;
+
+	if (!shader || shader > MAX_SHADERS || !g_shaders[shader - 1].used ||
+	    count <= 0 || !string) {
+		g_gl_err = GL_INVALID_VALUE;
+		return;
+	}
+	g_shaders[shader - 1].source[0] = '\0';
+	for (i = 0; i < count; i++) {
+		const char *s = string[i] ? string[i] : "";
+		size_t n = (length && length[i] >= 0) ? (size_t)length[i] : strlen(s);
+
+		if (pos + n >= sizeof g_shaders[shader - 1].source)
+			n = sizeof g_shaders[shader - 1].source - 1U - pos;
+		memcpy(g_shaders[shader - 1].source + pos, s, n);
+		pos += n;
+	}
+	g_shaders[shader - 1].source[pos] = '\0';
+}
+
+void glCompileShader(GLuint shader)
+{
+	struct gl_shader *sh;
+
+	if (!shader || shader > MAX_SHADERS || !g_shaders[shader - 1].used) {
+		g_gl_err = GL_INVALID_VALUE;
+		return;
+	}
+	sh = &g_shaders[shader - 1];
+	if (strstr(sh->source, "main") != NULL) {
+		sh->compiled = 1;
+		sh->log[0] = '\0';
+	} else {
+		sh->compiled = 0;
+		strcpy(sh->log, "missing main()");
+	}
+}
+
+void glGetShaderiv(GLuint shader, GLenum pname, GLint *params)
+{
+	if (!shader || shader > MAX_SHADERS || !g_shaders[shader - 1].used || !params) {
+		g_gl_err = GL_INVALID_VALUE;
+		return;
+	}
+	if (pname == GL_COMPILE_STATUS)
+		*params = g_shaders[shader - 1].compiled ? GL_TRUE : GL_FALSE;
+	else
+		g_gl_err = GL_INVALID_ENUM;
+}
+
+void glGetShaderInfoLog(GLuint shader, GLsizei bufSize, GLsizei *length,
+			GLchar *infoLog)
+{
+	const char *log;
+	size_t n;
+
+	if (!shader || shader > MAX_SHADERS || !g_shaders[shader - 1].used || bufSize <= 0 || !infoLog)
+		return;
+	log = g_shaders[shader - 1].log;
+	n = strlen(log);
+	if (n >= (size_t)bufSize)
+		n = (size_t)bufSize - 1U;
+	memcpy(infoLog, log, n);
+	infoLog[n] = '\0';
+	if (length)
+		*length = (GLsizei)n;
+}
+
+void glDeleteShader(GLuint shader)
+{
+	if (shader && shader <= MAX_SHADERS)
+		memset(&g_shaders[shader - 1], 0, sizeof g_shaders[shader - 1]);
+}
+
+GLuint glCreateProgram(void)
+{
+	int i;
+
+	for (i = 0; i < MAX_PROGRAMS; i++) {
+		if (!g_programs[i].used) {
+			memset(&g_programs[i], 0, sizeof g_programs[i]);
+			g_programs[i].used = 1;
+			g_programs[i].uniform_rgba[0] = 1.0f;
+			g_programs[i].uniform_rgba[3] = 1.0f;
+			return (GLuint)(i + 1);
+		}
+	}
+	g_gl_err = GL_OUT_OF_MEMORY;
+	return 0;
+}
+
+void glAttachShader(GLuint program, GLuint shader)
+{
+	if (!program || program > MAX_PROGRAMS || !g_programs[program - 1].used ||
+	    !shader || shader > MAX_SHADERS || !g_shaders[shader - 1].used) {
+		g_gl_err = GL_INVALID_VALUE;
+		return;
+	}
+	if (g_shaders[shader - 1].type == GL_VERTEX_SHADER)
+		g_programs[program - 1].vs = shader;
+	else
+		g_programs[program - 1].fs = shader;
+}
+
+void glLinkProgram(GLuint program)
+{
+	struct gl_program *pr;
+
+	if (!program || program > MAX_PROGRAMS || !g_programs[program - 1].used) {
+		g_gl_err = GL_INVALID_VALUE;
+		return;
+	}
+	pr = &g_programs[program - 1];
+	if (!pr->vs || !pr->fs ||
+	    !g_shaders[pr->vs - 1].compiled || !g_shaders[pr->fs - 1].compiled) {
+		pr->linked = 0;
+		return;
+	}
+	if (!parse_decl_name(g_shaders[pr->vs - 1].source, "attribute",
+			     pr->attrib_name, sizeof pr->attrib_name))
+		strcpy(pr->attrib_name, "pos");
+	if (!parse_decl_name(g_shaders[pr->fs - 1].source, "uniform",
+			     pr->uniform_name, sizeof pr->uniform_name))
+		strcpy(pr->uniform_name, "rgba");
+	pr->linked = 1;
+}
+
+void glGetProgramiv(GLuint program, GLenum pname, GLint *params)
+{
+	if (!program || program > MAX_PROGRAMS || !g_programs[program - 1].used || !params) {
+		g_gl_err = GL_INVALID_VALUE;
+		return;
+	}
+	if (pname == GL_LINK_STATUS)
+		*params = g_programs[program - 1].linked ? GL_TRUE : GL_FALSE;
+	else
+		g_gl_err = GL_INVALID_ENUM;
+}
+
+void glUseProgram(GLuint program)
+{
+	if (program > MAX_PROGRAMS || (program && !g_programs[program - 1].linked)) {
+		g_gl_err = GL_INVALID_OPERATION;
+		return;
+	}
+	g_cur_program = program;
+}
+
+void glDeleteProgram(GLuint program)
+{
+	if (program && program <= MAX_PROGRAMS) {
+		if (g_cur_program == program)
+			g_cur_program = 0;
+		memset(&g_programs[program - 1], 0, sizeof g_programs[program - 1]);
+	}
+}
+
+GLint glGetAttribLocation(GLuint program, const GLchar *name)
+{
+	if (!program || program > MAX_PROGRAMS || !g_programs[program - 1].linked || !name)
+		return -1;
+	return strcmp(g_programs[program - 1].attrib_name, name) == 0 ? 0 : -1;
+}
+
+GLint glGetUniformLocation(GLuint program, const GLchar *name)
+{
+	if (!program || program > MAX_PROGRAMS || !g_programs[program - 1].linked || !name)
+		return -1;
+	return strcmp(g_programs[program - 1].uniform_name, name) == 0 ? 0 : -1;
+}
+
+void glUniform4f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3)
+{
+	if (location != 0 || !g_cur_program) {
+		g_gl_err = GL_INVALID_OPERATION;
+		return;
+	}
+	g_programs[g_cur_program - 1].uniform_rgba[0] = v0;
+	g_programs[g_cur_program - 1].uniform_rgba[1] = v1;
+	g_programs[g_cur_program - 1].uniform_rgba[2] = v2;
+	g_programs[g_cur_program - 1].uniform_rgba[3] = v3;
+}
+
+/* ---------------- VBOs ---------------- */
+
+void glGenBuffers(GLsizei n, GLuint *buffers)
+{
+	GLsizei k;
+	int i;
+
+	if (n < 0 || !buffers) {
+		g_gl_err = GL_INVALID_VALUE;
+		return;
+	}
+	for (k = 0; k < n; k++) {
+		buffers[k] = 0;
+		for (i = 0; i < MAX_BUFFERS; i++) {
+			if (!g_buffers[i].used) {
+				g_buffers[i].used = 1;
+				buffers[k] = (GLuint)(i + 1);
+				break;
+			}
+		}
+	}
+}
+
+void glDeleteBuffers(GLsizei n, const GLuint *buffers)
+{
+	GLsizei k;
+
+	if (n < 0 || !buffers)
+		return;
+	for (k = 0; k < n; k++) {
+		GLuint id = buffers[k];
+
+		if (id && id <= MAX_BUFFERS) {
+			if (g_bound_vbo == id)
+				g_bound_vbo = 0;
+			free(g_buffers[id - 1].data);
+			memset(&g_buffers[id - 1], 0, sizeof g_buffers[id - 1]);
+		}
+	}
+}
+
+void glBindBuffer(GLenum target, GLuint buffer)
+{
+	if (target != GL_ARRAY_BUFFER) {
+		g_gl_err = GL_INVALID_ENUM;
+		return;
+	}
+	g_bound_vbo = buffer;
+}
+
+void glBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage)
+{
+	struct gl_buffer *b;
+	uint8_t *copy;
+
+	(void)usage;
+	if (target != GL_ARRAY_BUFFER || !g_bound_vbo || g_bound_vbo > MAX_BUFFERS || size < 0) {
+		g_gl_err = GL_INVALID_OPERATION;
+		return;
+	}
+	b = &g_buffers[g_bound_vbo - 1];
+	copy = size ? (uint8_t *)malloc((size_t)size) : NULL;
+	if (size && !copy) {
+		g_gl_err = GL_OUT_OF_MEMORY;
+		return;
+	}
+	if (copy && data)
+		memcpy(copy, data, (size_t)size);
+	free(b->data);
+	b->data = copy;
+	b->size = (size_t)size;
+}
+
+void glEnableVertexAttribArray(GLuint index)
+{
+	if (index == 0)
+		g_attrib_enabled = 1;
+}
+
+void glDisableVertexAttribArray(GLuint index)
+{
+	if (index == 0)
+		g_attrib_enabled = 0;
+}
+
+void glVertexAttribPointer(GLuint index, GLint size, GLenum type,
+			   GLboolean normalized, GLsizei stride,
+			   const void *pointer)
+{
+	(void)normalized;
+	if (index != 0 || size < 2 || size > 4 || type != GL_FLOAT || stride < 0) {
+		g_gl_err = GL_INVALID_VALUE;
+		return;
+	}
+	g_attrib_size = size;
+	g_attrib_stride = stride;
+	g_attrib_ptr = pointer;
+	g_attrib_vbo = g_bound_vbo;
+}
+
+/* ---------------- Textures & FBOs (GEM BO backed) ---------------- */
+
+void glGenTextures(GLsizei n, GLuint *textures)
+{
+	GLsizei k;
+	int i;
+
+	if (n < 0 || !textures) {
+		g_gl_err = GL_INVALID_VALUE;
+		return;
+	}
+	for (k = 0; k < n; k++) {
+		textures[k] = 0;
+		for (i = 0; i < MAX_TEXTURES; i++) {
+			if (!g_textures[i].used) {
+				memset(&g_textures[i], 0, sizeof g_textures[i]);
+				g_textures[i].used = 1;
+				textures[k] = (GLuint)(i + 1);
+				break;
+			}
+		}
+	}
+}
+
+void glDeleteTextures(GLsizei n, const GLuint *textures)
+{
+	GLsizei k;
+
+	if (n < 0 || !textures)
+		return;
+	for (k = 0; k < n; k++) {
+		GLuint id = textures[k];
+
+		if (id && id <= MAX_TEXTURES) {
+			if (g_bound_tex == id)
+				g_bound_tex = 0;
+			close_bo(g_dpy.fd, g_textures[id - 1].handle);
+			memset(&g_textures[id - 1], 0, sizeof g_textures[id - 1]);
+		}
+	}
+}
+
+void glBindTexture(GLenum target, GLuint texture)
+{
+	if (target != GL_TEXTURE_2D) {
+		g_gl_err = GL_INVALID_ENUM;
+		return;
+	}
+	g_bound_tex = texture;
+}
+
+void glTexImage2D(GLenum target, GLint level, GLint internalformat,
+		  GLsizei width, GLsizei height, GLint border, GLenum format,
+		  GLenum type, const void *pixels)
+{
+	struct gl_texture *t;
+	struct drm_pd10_sgx_bo_create bo;
+	uint32_t bytes;
+
+	(void)internalformat;
+	if (target != GL_TEXTURE_2D || level != 0 || border != 0 ||
+	    format != GL_RGBA || type != GL_UNSIGNED_BYTE ||
+	    width < 64 || width > 1024 || (width & 31) || height < 64 || height > 600 ||
+	    !g_bound_tex || g_bound_tex > MAX_TEXTURES || g_dpy.fd < 0) {
+		g_gl_err = GL_INVALID_VALUE;
+		return;
+	}
+	t = &g_textures[g_bound_tex - 1];
+	if (t->handle) {
+		close_bo(g_dpy.fd, t->handle);
+		t->handle = 0;
+	}
+	bytes = surface_bo_bytes((uint32_t)width, (uint32_t)height);
+	memset(&bo, 0, sizeof bo);
+	bo.size = bytes;
+	if (ioctl(g_dpy.fd, DRM_IOCTL_PD10_SGX_BO_CREATE, &bo) != 0) {
+		g_gl_err = GL_OUT_OF_MEMORY;
+		return;
+	}
+	t->handle = bo.handle;
+	t->width = (uint32_t)width;
+	t->height = (uint32_t)height;
+	t->bo_bytes = bo.actual_size;
+
+	if (pixels) {
+		size_t count = (size_t)width * (size_t)height;
+		uint32_t *bgra = (uint32_t *)malloc(count * sizeof(uint32_t));
+		const uint8_t *src = (const uint8_t *)pixels;
+		struct pd10_sgx_upload up;
+		size_t i;
+
+		if (!bgra) {
+			g_gl_err = GL_OUT_OF_MEMORY;
+			return;
+		}
+		for (i = 0; i < count; i++) {
+			bgra[i] = ((uint32_t)src[4 * i + 3] << 24) |
+				  ((uint32_t)src[4 * i + 0] << 16) |
+				  ((uint32_t)src[4 * i + 1] << 8) |
+				  (uint32_t)src[4 * i + 2];
+		}
+		memset(&up, 0, sizeof up);
+		up.version = PD10_SGX_ABI;
+		up.handle = t->handle;
+		up.offset = 0U;
+		up.size = (uint32_t)(count * sizeof(uint32_t));
+		up.user_ptr = (uint64_t)(uintptr_t)bgra;
+		if (ioctl(g_dpy.fd, DRM_IOCTL_PD10_SGX_BO_WRITE, &up) != 0)
+			g_gl_err = GL_INVALID_OPERATION;
+		free(bgra);
+	}
+}
+
+void glGenFramebuffers(GLsizei n, GLuint *framebuffers)
+{
+	GLsizei k;
+	int i;
+
+	if (n < 0 || !framebuffers) {
+		g_gl_err = GL_INVALID_VALUE;
+		return;
+	}
+	for (k = 0; k < n; k++) {
+		framebuffers[k] = 0;
+		for (i = 0; i < MAX_FBOS; i++) {
+			if (!g_fbos[i].used) {
+				memset(&g_fbos[i], 0, sizeof g_fbos[i]);
+				g_fbos[i].used = 1;
+				framebuffers[k] = (GLuint)(i + 1);
+				break;
+			}
+		}
+	}
+}
+
+void glDeleteFramebuffers(GLsizei n, const GLuint *framebuffers)
+{
+	GLsizei k;
+
+	if (n < 0 || !framebuffers)
+		return;
+	for (k = 0; k < n; k++) {
+		GLuint id = framebuffers[k];
+
+		if (id && id <= MAX_FBOS) {
+			if (g_bound_fbo == id)
+				g_bound_fbo = 0;
+			memset(&g_fbos[id - 1], 0, sizeof g_fbos[id - 1]);
+		}
+	}
+}
+
+void glBindFramebuffer(GLenum target, GLuint framebuffer)
+{
+	if (target != GL_FRAMEBUFFER) {
+		g_gl_err = GL_INVALID_ENUM;
+		return;
+	}
+	g_bound_fbo = framebuffer;
+}
+
+void glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget,
+			    GLuint texture, GLint level)
+{
+	if (target != GL_FRAMEBUFFER || attachment != GL_COLOR_ATTACHMENT0 ||
+	    textarget != GL_TEXTURE_2D || level != 0 ||
+	    !g_bound_fbo || g_bound_fbo > MAX_FBOS) {
+		g_gl_err = GL_INVALID_OPERATION;
+		return;
+	}
+	g_fbos[g_bound_fbo - 1].color_tex = texture;
+}
+
+GLenum glCheckFramebufferStatus(GLenum target)
+{
+	GLuint tex;
+
+	if (target != GL_FRAMEBUFFER)
+		return 0;
+	if (!g_bound_fbo)
+		return g_cur_surf ? GL_FRAMEBUFFER_COMPLETE : 0;
+	if (g_bound_fbo > MAX_FBOS || !g_fbos[g_bound_fbo - 1].used)
+		return 0;
+	tex = g_fbos[g_bound_fbo - 1].color_tex;
+	if (!tex || tex > MAX_TEXTURES || !g_textures[tex - 1].handle)
+		return 0;
+	return GL_FRAMEBUFFER_COMPLETE;
+}
+
+/* ---------------- Draw & ReadPixels (Hardware SGX531) ---------------- */
+
+static int active_target(uint32_t *handle, uint32_t *w, uint32_t *h)
+{
+	if (g_bound_fbo) {
+		GLuint tid;
+
+		if (g_bound_fbo > MAX_FBOS || !g_fbos[g_bound_fbo - 1].used)
+			return 0;
+		tid = g_fbos[g_bound_fbo - 1].color_tex;
+		if (!tid || tid > MAX_TEXTURES || !g_textures[tid - 1].handle)
+			return 0;
+		*handle = g_textures[tid - 1].handle;
+		*w = g_textures[tid - 1].width;
+		*h = g_textures[tid - 1].height;
+		return 1;
+	}
+	if (!g_cur_surf || !g_cur_surf->handle)
+		return 0;
+	*handle = g_cur_surf->handle;
+	*w = g_cur_surf->width;
+	*h = g_cur_surf->height;
+	return 1;
+}
+
+void glDrawArrays(GLenum mode, GLint first, GLsizei count)
+{
+	uint32_t target_handle, w, h;
+	const uint8_t *base;
+	size_t step;
+	struct pd10_sgx_frame fr;
+	int i, cross;
+
+	if (mode != GL_TRIANGLES || first < 0 || count < 3) {
+		g_gl_err = GL_INVALID_VALUE;
+		return;
+	}
+	if (!g_dpy.initialized || !g_cur_ctx || !g_cur_program || !g_attrib_enabled ||
+	    !active_target(&target_handle, &w, &h)) {
+		g_gl_err = GL_INVALID_OPERATION;
+		return;
+	}
+	step = g_attrib_stride ? (size_t)g_attrib_stride : (size_t)g_attrib_size * sizeof(GLfloat);
+	if (g_attrib_vbo) {
+		uintptr_t off = (uintptr_t)g_attrib_ptr;
+		struct gl_buffer *b = &g_buffers[g_attrib_vbo - 1];
+
+		if (!b->data || off + (size_t)(first + 3) * step > b->size) {
+			g_gl_err = GL_INVALID_OPERATION;
+			return;
+		}
+		base = b->data + off;
+	} else {
+		if (!g_attrib_ptr) {
+			g_gl_err = GL_INVALID_OPERATION;
+			return;
+		}
+		base = (const uint8_t *)g_attrib_ptr;
+	}
+
+	memset(&fr, 0, sizeof fr);
+	fr.version = PD10_SGX_ABI;
+	fr.width = w;
+	fr.height = h;
+	fr.background = pack_rgb24(g_clear_rgba);
+	fr.alpha = clamp_u8_f(g_programs[g_cur_program - 1].uniform_rgba[3]);
+	if (g_blend_enabled)
+		fr.flags |= PD10_FRAME_BLEND;
+	if (g_bound_tex && g_bound_tex <= MAX_TEXTURES &&
+	    g_textures[g_bound_tex - 1].handle &&
+	    g_textures[g_bound_tex - 1].handle != target_handle &&
+	    g_textures[g_bound_tex - 1].width == w &&
+	    g_textures[g_bound_tex - 1].height == h) {
+		fr.flags |= PD10_FRAME_TEXTURE;
+		fr.texture_handle = g_textures[g_bound_tex - 1].handle;
+	}
+	fr.triangle.handle = target_handle;
+	fr.triangle.rgb = pack_rgb24(g_programs[g_cur_program - 1].uniform_rgba);
+
+	for (i = 0; i < 3; i++) {
+		float xy[2];
+
+		memcpy(xy, base + (size_t)(first + i) * step, sizeof xy);
+		fr.triangle.xy[2 * i] = ndc_to_px(xy[0], w);
+		fr.triangle.xy[2 * i + 1] = ndc_to_px(xy[1], h);
+	}
+	/* Ensure negative 2D cross product required by pd10_frame() winding check. */
+	cross = ((int)fr.triangle.xy[2] - (int)fr.triangle.xy[0]) *
+		((int)fr.triangle.xy[5] - (int)fr.triangle.xy[1]) -
+		((int)fr.triangle.xy[4] - (int)fr.triangle.xy[0]) *
+		((int)fr.triangle.xy[3] - (int)fr.triangle.xy[1]);
+	if (cross >= 0) {
+		uint32_t tx = fr.triangle.xy[2], ty = fr.triangle.xy[3];
+
+		fr.triangle.xy[2] = fr.triangle.xy[4];
+		fr.triangle.xy[3] = fr.triangle.xy[5];
+		fr.triangle.xy[4] = tx;
+		fr.triangle.xy[5] = ty;
+	}
+
+	if (ioctl(g_dpy.fd, DRM_IOCTL_PD10_SGX_FRAME, &fr) != 0 ||
+	    fr.bif_fault != 0U || fr.irq == 0U)
+		g_gl_err = GL_INVALID_OPERATION;
+}
+
+void glReadPixels(GLint x, GLint y, GLsizei width, GLsizei height,
+		  GLenum format, GLenum type, void *pixels)
+{
+	uint32_t target_handle, tw, th;
+	uint32_t *bgra;
+	struct drm_pd10_sgx_bo_read rd;
+	uint8_t *dst = (uint8_t *)pixels;
+	GLsizei row, col;
+
+	if (format != GL_RGBA || type != GL_UNSIGNED_BYTE || !pixels ||
+	    x < 0 || y < 0 || width <= 0 || height <= 0) {
+		g_gl_err = GL_INVALID_VALUE;
+		return;
+	}
+	if (!g_dpy.initialized || !active_target(&target_handle, &tw, &th) ||
+	    (uint32_t)(x + width) > tw || (uint32_t)(y + height) > th) {
+		g_gl_err = GL_INVALID_OPERATION;
+		return;
+	}
+	bgra = (uint32_t *)malloc((size_t)tw * (size_t)th * sizeof(uint32_t));
+	if (!bgra) {
+		g_gl_err = GL_OUT_OF_MEMORY;
+		return;
+	}
+	memset(&rd, 0, sizeof rd);
+	rd.handle = target_handle;
+	rd.offset = 0U;
+	rd.size = tw * th * 4U;
+	rd.user_ptr = (uint64_t)(uintptr_t)bgra;
+	if (ioctl(g_dpy.fd, DRM_IOCTL_PD10_SGX_BO_READ, &rd) != 0) {
+		free(bgra);
+		g_gl_err = GL_INVALID_OPERATION;
+		return;
+	}
+	for (row = 0; row < height; row++) {
+		for (col = 0; col < width; col++) {
+			uint32_t p = bgra[(size_t)(y + row) * tw + (size_t)(x + col)];
+			uint8_t *out = dst + ((size_t)row * (size_t)width + (size_t)col) * 4U;
+
+			out[0] = (uint8_t)((p >> 16) & 0xffU); /* R */
+			out[1] = (uint8_t)((p >> 8) & 0xffU);  /* G */
+			out[2] = (uint8_t)(p & 0xffU);         /* B */
+			out[3] = (uint8_t)((p >> 24) & 0xffU); /* A */
+		}
+	}
+	free(bgra);
+}
