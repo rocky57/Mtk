@@ -35,6 +35,7 @@ static int hit(int x,int y,int bx,int by,int bw,int bh){return x>=bx&&x<bx+bw&&y
 static void wifi_button(int x,int y,int w,int h,const char *label,int active,int scale){
  (void)x;(void)y;(void)w;(void)h;(void)label;(void)active;(void)scale;
 }
+static void bento_sub_bg(void){}
 static time_t music_now(void){struct timespec t;return clock_gettime(CLOCK_MONOTONIC,&t)?0:t.tv_sec;}
 static int music_path(char *out,size_t cap,const char *name){
  int n=snprintf(out,cap,"%s/%s",music_run_dir,name);return n>0&&(size_t)n<cap;

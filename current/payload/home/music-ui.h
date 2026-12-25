@@ -127,9 +127,9 @@ static int music_read_radio_current(void){
  char *l1=b,*l2=strchr(l1,'\n'),*l3=NULL;
  if(l2){*l2++=0;l3=strchr(l2,'\n');if(l3){*l3++=0;char *nl=strchr(l3,'\n');if(nl)*nl=0;}}
  int ch=strcmp(music_radio_title,l1)!=0;
- snprintf(music_radio_title,sizeof music_radio_title,"%s",l1);
- snprintf(music_radio_group,sizeof music_radio_group,"%s",l2?l2:"Radio internetowe");
- snprintf(music_radio_url,sizeof music_radio_url,"%s",l3?l3:"");
+ snprintf(music_radio_title,sizeof music_radio_title,"%.*s",(int)(sizeof music_radio_title-1),l1);
+ snprintf(music_radio_group,sizeof music_radio_group,"%.*s",(int)(sizeof music_radio_group-1),l2?l2:"Radio internetowe");
+ snprintf(music_radio_url,sizeof music_radio_url,"%.*s",(int)(sizeof music_radio_url-1),l3?l3:"");
  return ch;
 }
 
@@ -237,9 +237,9 @@ static void music_row_command(int index,int play){
  if(!strcmp(r->type,"device")||!strcmp(r->type,"cast"))music_send("music_select",arg,0);
  else if(play||!strcmp(r->type,"track")||!strcmp(r->type,"radio")){
   if(!strcmp(r->type,"radio")){
-   snprintf(music_radio_title,sizeof music_radio_title,"%s",r->title);
-   snprintf(music_radio_group,sizeof music_radio_group,"%s",r->subtitle);
-   snprintf(music_radio_url,sizeof music_radio_url,"%s",r->key);
+   snprintf(music_radio_title,sizeof music_radio_title,"%.*s",(int)(sizeof music_radio_title-1),r->title);
+   snprintf(music_radio_group,sizeof music_radio_group,"%.*s",(int)(sizeof music_radio_group-1),r->subtitle);
+   snprintf(music_radio_url,sizeof music_radio_url,"%.*s",(int)(sizeof music_radio_url-1),r->key);
   }
   music_send("music_play",arg,0);
  }
@@ -528,7 +528,7 @@ static void music_render(void){
   text(704,442,vbuf,1,muted);
  }else if(music_tab==1){
   /* Spotify Connect */
-  char receiver[300];snprintf(receiver,sizeof receiver,"SPOTIFY CONNECT • %s",music_spotify_device[0]?music_spotify_device:music_spotify_key[0]?music_spotify_key:"wybierz urządzenie");
+  char receiver[300];snprintf(receiver,sizeof receiver,"SPOTIFY CONNECT • %.255s",music_spotify_device[0]?music_spotify_device:music_spotify_key[0]?music_spotify_key:"wybierz urządzenie");
   text_wrap_clip(294,174,receiver,1,mint,66,1,294,170,962,196);
   music_pill_btn(294,206,156,44,"URZĄDZENIA",0,2);
   music_pill_btn(462,206,156,44,"PLAYLISTY",0,0);
@@ -548,7 +548,7 @@ static void music_render(void){
   music_pill_btn(798,424,164,44,"ODŚWIEŻ",0,0);
  }else{
   /* Google Cast / Chromecast */
-  char receiver[300];snprintf(receiver,sizeof receiver,"GOOGLE CAST • %s",music_cast_device[0]?music_cast_device:music_cast_key[0]?music_cast_key:"wybierz odbiornik");
+  char receiver[300];snprintf(receiver,sizeof receiver,"GOOGLE CAST • %.255s",music_cast_device[0]?music_cast_device:music_cast_key[0]?music_cast_key:"wybierz odbiornik");
   text_wrap_clip(294,174,receiver,1,violet,66,1,294,170,962,196);
   music_pill_btn(294,208,212,48,"ODBIORNIKI",1,3);
   music_pill_btn(522,208,212,48,"WYŚLIJ MP3",0,0);

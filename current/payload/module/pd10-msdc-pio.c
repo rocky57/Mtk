@@ -358,7 +358,7 @@ static int pio_transfer(struct pd10_host *h,struct mmc_data *d)
  ktime_t deadline=ktime_add_ms(ktime_get(),2000);
  u32 st,f,v;
  unsigned int loops=1000000;
- if(write)dev_dbg(mmc_dev(h->mmc),"MSDC1 PIO write data begin bytes=%u\n",n);
+a if(write)dev_dbg(mmc_dev(h->mmc),"MSDC1 PIO write data begin bytes=%u\n",n);
  while (loops-- && ktime_before(ktime_get(),deadline)) {
   st=rd(h,INT);
   if (st&DATTO) return -ETIMEDOUT;

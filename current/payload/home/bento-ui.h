@@ -700,7 +700,7 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
     text_clip(576, cy + 14, "Stan tabletu PD10", 1, sky, 572, scy0, 980, scy1);
     snprintf(sys_info, sizeof sys_info, "Bateria: %s • SD: %s • USB: %s", bat_pill, sd_short, usb_short);
     text_clip(576, cy + 42, sys_info, 1, fg, 572, scy0, 988, scy1);
-    snprintf(sys_info, sizeof sys_info, "Wersja: %s • Przesuń w górę aby zwinąć", runtime_revision);
+    snprintf(sys_info, sizeof sys_info, "Wersja: %.48s • Przesuń w górę aby zwinąć", runtime_revision);
     text_clip(576, cy + 76, sys_info, 1, muted, 572, scy0, 988, scy1);
    }
    bento_fill_rr(W / 2 - 32, sh - 12, 64, 5, 2, card_brd, 190U);
