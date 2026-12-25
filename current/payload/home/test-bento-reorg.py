@@ -201,28 +201,69 @@ int main(void) {{
  /* 4. Bento Home: clock click -> Budzik, topbar pull-down, animated character */
  ui_daylight = 0;
  bento_render_home(now, 0, 1);
- /* Verify animated character drew pixels in Buddy tile */
+ /* Verify animated character drew pixels in Buddy tile and redraw helper works */
  int buddy_lit = 0;
  for (int y = BENTO_ROW2_Y + 60; y < BENTO_ROW2_Y + 170; y++)
   for (int x = BENTO_RIGHT_X + 60; x < BENTO_RIGHT_X + 220; x++)
    if (pixels[y * W + x] != rgb(7, 13, 26)) buddy_lit++;
  assert(buddy_lit > 200);
+ assert(bento_anim_redraw(0, 1) == 1);
 
- /* Click on Hero Clock -> opens Budzik */
+ /* Click on Hero Clock (page 0) -> opens Budzik */
  alarm_settings_screen = 0;
  bento_touch_home(BENTO_LEFT_X + 100, BENTO_ROW1_Y + 120, 0, now);
  assert(alarm_settings_screen == 1);
  alarm_settings_screen = 0;
 
- /* Tap topbar (outside Wi-Fi pill) -> opens pull-down shade */
- assert(!topbar_open);
+ /* 5. Smooth Hero Clock <-> Mini-Calendar carousel */
+ assert(hero_page == 0 && hero_slide_x == 0);
+ bento_hero_set_page(1);
+ assert(bento_ui_animating() == 1);
+ int stepped = 0;
+ uint64_t t_ms = 100;
+ while (bento_ui_animating() && stepped < 40) {{
+  bento_ui_tick(t_ms);
+  if (stepped == 0) assert(hero_slide_x < 0 && hero_slide_x > -BENTO_LEFT_W);
+  bento_render_home(now, 0, 1);
+  t_ms += 25;
+  stepped++;
+ }}
+ assert(stepped > 1 && hero_slide_x == -BENTO_LEFT_W && !bento_ui_animating());
+ /* Mini-Calendar month arrow > steps to 2027-01 */
+ bento_touch_home(BENTO_LEFT_X + 365, BENTO_ROW1_Y + 28, 0, now);
+ assert(cal_view_year == 2027 && cal_view_month == 1);
+ /* Mini-Calendar month arrow < steps back to 2026-12 */
+ bento_touch_home(BENTO_LEFT_X + 325, BENTO_ROW1_Y + 28, 0, now);
+ assert(cal_view_year == 2026 && cal_view_month == 12);
+ /* Tap "Pełny ->" opens full-screen calendar */
+ bento_touch_home(BENTO_LEFT_X + 320, BENTO_ROW1_Y + 310, 0, now);
+ assert(calendar_screen == 1);
+ calendar_screen = 0;
+ /* Tap bottom carousel dot bar switches back smoothly to Hero Clock */
+ bento_touch_home(BENTO_LEFT_X + 100, BENTO_ROW1_Y + BENTO_HERO_H - 16, 0, now);
+ assert(hero_page == 0 && bento_ui_animating());
+ while (bento_ui_animating()) {{ bento_ui_tick(t_ms); t_ms += 25; }}
+ assert(hero_slide_x == 0);
+
+ /* 6. Smooth Top Bar pull-down shade animation */
+ assert(!topbar_open && topbar_anim_h == 0);
  bento_touch_home(600, 20, 0, now);
- assert(topbar_open == 1);
- bento_render_home(now, 0, 1);
- /* Tap "Test GPU ->" inside pull-down shade */
+ assert(topbar_open == 1 && bento_ui_animating());
+ stepped = 0;
+ while (bento_ui_animating() && stepped < 40) {{
+  bento_ui_tick(t_ms);
+  if (stepped == 0) assert(topbar_anim_h > 0 && topbar_anim_h < BENTO_TOP_SHADE_H);
+  bento_render_home(now, 0, 1);
+  t_ms += 25;
+  stepped++;
+ }}
+ assert(stepped > 1 && topbar_anim_h == BENTO_TOP_SHADE_H && !bento_ui_animating());
+ /* Tap "Test GPU ->" inside pull-down shade -> smoothly closes shade & opens SGX */
  sgx_screen = 0;
  bento_touch_home(420, 250, 0, now);
- assert(!topbar_open && sgx_screen == 1);
+ assert(!topbar_open && sgx_screen == 1 && bento_ui_animating());
+ while (bento_ui_animating()) {{ bento_ui_tick(t_ms); t_ms += 25; }}
+ assert(topbar_anim_h == 0);
  sgx_screen = 0;
 
  /* Dock: Kalendarz (idx 3) and Ustawienia (idx 5) */
@@ -233,7 +274,7 @@ int main(void) {{
  assert(settings_screen == 1);
  settings_screen = 0;
 
- puts("PASS: Bento reorg (swipe, month calendar, unified settings, pull-down topbar, animated buddy, clock->alarm)");
+ puts("PASS: Bento reorg (swipe, animated shade, mini-calendar carousel, month calendar, unified settings, animated buddy, clock->alarm)");
  return 0;
 }}
 """

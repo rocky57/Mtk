@@ -53,6 +53,16 @@ static void bento_hline(int x, int y, int w, uint16_t color, unsigned alpha) {
   pixels[y * W + i] = blend565(color, pixels[y * W + i], alpha);
 }
 
+static void bento_hline_clip(int x, int y, int w, uint16_t color, unsigned alpha,
+                             int cx0, int cy0, int cx1, int cy1) {
+ if (y < 0 || y >= H || y < cy0 || y >= cy1) return;
+ int x0 = x < 0 ? 0 : x, x1 = x + w > W ? W : x + w;
+ if (x0 < cx0) x0 = cx0;
+ if (x1 > cx1) x1 = cx1;
+ for (int i = x0; i < x1; i++)
+  pixels[y * W + i] = blend565(color, pixels[y * W + i], alpha);
+}
+
 static void bento_dot(int cx, int cy, int r, uint16_t color) {
  for (int j = cy - r; j <= cy + r; j++) {
   if (j < 0 || j >= H) continue;
@@ -61,6 +71,138 @@ static void bento_dot(int cx, int cy, int r, uint16_t color) {
    int dx = i - cx, dy = j - cy;
    if (dx * dx + dy * dy <= r * r) pixels[j * W + i] = color;
   }
+ }
+}
+
+static void bento_dot_clip(int cx, int cy, int r, uint16_t color, unsigned alpha,
+                           int cx0, int cy0, int cx1, int cy1) {
+ int x0 = cx - r, x1 = cx + r, y0 = cy - r, y1 = cy + r;
+ if (x0 < 0) x0 = 0; if (x0 < cx0) x0 = cx0;
+ if (y0 < 0) y0 = 0; if (y0 < cy0) y0 = cy0;
+ if (x1 >= W) x1 = W - 1; if (x1 >= cx1) x1 = cx1 - 1;
+ if (y1 >= H) y1 = H - 1; if (y1 >= cy1) y1 = cy1 - 1;
+ for (int j = y0; j <= y1; j++) {
+  int dy = j - cy;
+  for (int i = x0; i <= x1; i++) {
+   int dx = i - cx;
+   if (dx * dx + dy * dy <= r * r)
+    pixels[j * W + i] = alpha >= 255U ? color : blend565(color, pixels[j * W + i], alpha);
+  }
+ }
+}
+
+static void bento_fill_rr_clip(int x, int y, int w, int h, int r, uint16_t color, unsigned alpha,
+                               int cx0, int cy0, int cx1, int cy1) {
+ int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
+ int x1 = x + w > W ? W : x + w, y1 = y + h > H ? H : y + h;
+ if (x0 < cx0) x0 = cx0; if (y0 < cy0) y0 = cy0;
+ if (x1 > cx1) x1 = cx1; if (y1 > cy1) y1 = cy1;
+ for (int j = y0; j < y1; j++) {
+  for (int i = x0; i < x1; i++) {
+   if (bento_in_rr(i - x, j - y, w, h, r))
+    pixels[j * W + i] = blend565(color, pixels[j * W + i], alpha);
+  }
+ }
+}
+
+static void bento_stroke_rr_clip(int x, int y, int w, int h, int r, uint16_t color, unsigned alpha,
+                                 int cx0, int cy0, int cx1, int cy1) {
+ int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
+ int x1 = x + w > W ? W : x + w, y1 = y + h > H ? H : y + h;
+ if (x0 < cx0) x0 = cx0; if (y0 < cy0) y0 = cy0;
+ if (x1 > cx1) x1 = cx1; if (y1 > cy1) y1 = cy1;
+ for (int j = y0; j < y1; j++) {
+  for (int i = x0; i < x1; i++) {
+   int lx = i - x, ly = j - y;
+   if (!bento_in_rr(lx, ly, w, h, r)) continue;
+   int inner = lx > 0 && ly > 0 && lx < w - 1 && ly < h - 1 &&
+               bento_in_rr(lx - 1, ly - 1, w - 2, h - 2, r > 1 ? r - 1 : 0);
+   if (!inner)
+    pixels[j * W + i] = blend565(color, pixels[j * W + i], alpha);
+  }
+ }
+}
+
+static void bento_glass_clip(int x, int y, int w, int h, int r,
+                             uint16_t fill, unsigned fill_a,
+                             uint16_t border, unsigned border_a,
+                             int cx0, int cy0, int cx1, int cy1) {
+ bento_fill_rr_clip(x, y, w, h, r, fill, fill_a, cx0, cy0, cx1, cy1);
+ bento_stroke_rr_clip(x, y, w, h, r, border, border_a, cx0, cy0, cx1, cy1);
+}
+
+static void bento_fill_rr_grad(int x, int y, int w, int h, int r,
+                               uint16_t top_col, uint16_t bot_col, unsigned alpha) {
+ if (h <= 0 || w <= 0) return;
+ int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
+ int x1 = x + w > W ? W : x + w, y1 = y + h > H ? H : y + h;
+ for (int j = y0; j < y1; j++) {
+  unsigned t = (unsigned)((j - y) * 255 / (h > 1 ? h - 1 : 1));
+  uint16_t row_c = blend565(bot_col, top_col, t);
+  for (int i = x0; i < x1; i++) {
+   if (bento_in_rr(i - x, j - y, w, h, r))
+    pixels[j * W + i] = blend565(row_c, pixels[j * W + i], alpha);
+  }
+ }
+}
+
+static void bento_shadow_rr(int x, int y, int w, int h, int r, int spread, unsigned alpha) {
+ if (spread <= 0 || alpha == 0) return;
+ uint16_t black = 0;
+ bento_fill_rr(x - spread / 2, y + spread / 2, w + spread, h + spread, r + spread / 2, black, alpha / 2U);
+ bento_fill_rr(x, y + 3, w, h + 2, r, black, alpha);
+}
+
+static void bento_glass_elevated(int x, int y, int w, int h, int r,
+                                 uint16_t top_fill, uint16_t bot_fill, unsigned fill_a,
+                                 uint16_t border, unsigned border_a,
+                                 uint16_t hi_col, unsigned hi_a) {
+ bento_shadow_rr(x, y, w, h, r, 4, 42U);
+ bento_fill_rr_grad(x, y, w, h, r, top_fill, bot_fill, fill_a);
+ bento_stroke_rr(x, y, w, h, r, border, border_a);
+ if (w > r * 2 && hi_a > 0)
+  bento_hline(x + r, y + 1, w - r * 2, hi_col, hi_a);
+}
+
+/* Integer ease-out step toward target (no floating point / libm needed). */
+static int bento_ease_out(int cur, int target, int speed_pct) {
+ int diff = target - cur;
+ if (diff == 0) return target;
+ if (diff > -3 && diff < 3) return target;
+ int step = (diff * speed_pct) / 100;
+ if (step == 0) step = diff > 0 ? 1 : -1;
+ return cur + step;
+}
+
+static void bento_draw_weather_icon(int cx, int cy, int code, int day,
+                                    int cx0, int cy0, int cx1, int cy1) {
+ uint16_t sun = day ? rgb(245, 158, 11) : rgb(251, 191, 36);
+ uint16_t sun_core = rgb(254, 240, 138);
+ uint16_t cloud = day ? rgb(226, 232, 240) : rgb(203, 213, 225);
+ uint16_t cloud_dark = day ? rgb(148, 163, 184) : rgb(100, 116, 139);
+ uint16_t rain = rgb(56, 189, 248);
+ if (code <= 1) {
+  bento_dot_clip(cx, cy, 10, sun, 90U, cx0, cy0, cx1, cy1);
+  bento_dot_clip(cx, cy, 7, sun, 255U, cx0, cy0, cx1, cy1);
+  bento_dot_clip(cx - 2, cy - 2, 3, sun_core, 190U, cx0, cy0, cx1, cy1);
+ } else if (code <= 3) {
+  bento_dot_clip(cx - 4, cy - 4, 6, sun, 240U, cx0, cy0, cx1, cy1);
+  bento_dot_clip(cx + 1, cy + 1, 6, cloud_dark, 220U, cx0, cy0, cx1, cy1);
+  bento_dot_clip(cx - 5, cy + 3, 5, cloud, 245U, cx0, cy0, cx1, cy1);
+  bento_dot_clip(cx + 5, cy + 3, 5, cloud, 245U, cx0, cy0, cx1, cy1);
+  bento_fill_rr_clip(cx - 8, cy + 1, 17, 7, 3, cloud, 250U, cx0, cy0, cx1, cy1);
+ } else if (code >= 51 && code <= 99) {
+  bento_dot_clip(cx, cy - 2, 6, cloud_dark, 245U, cx0, cy0, cx1, cy1);
+  bento_dot_clip(cx - 6, cy + 1, 5, cloud, 245U, cx0, cy0, cx1, cy1);
+  bento_dot_clip(cx + 6, cy + 1, 5, cloud, 245U, cx0, cy0, cx1, cy1);
+  bento_fill_rr_clip(cx - 9, cy - 1, 19, 7, 3, cloud, 250U, cx0, cy0, cx1, cy1);
+  bento_dot_clip(cx - 5, cy + 9, 2, rain, 255U, cx0, cy0, cx1, cy1);
+  bento_dot_clip(cx, cy + 11, 2, rain, 255U, cx0, cy0, cx1, cy1);
+  bento_dot_clip(cx + 5, cy + 9, 2, rain, 255U, cx0, cy0, cx1, cy1);
+ } else {
+  bento_dot_clip(cx - 4, cy + 1, 6, cloud_dark, 235U, cx0, cy0, cx1, cy1);
+  bento_dot_clip(cx + 4, cy + 2, 5, cloud, 235U, cx0, cy0, cx1, cy1);
+  bento_fill_rr_clip(cx - 9, cy, 18, 7, 3, cloud, 240U, cx0, cy0, cx1, cy1);
  }
 }
 

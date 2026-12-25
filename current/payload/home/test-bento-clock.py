@@ -80,5 +80,5 @@ with tempfile.TemporaryDirectory() as td:
  subprocess.run([str(exe)], check=True)
 
 bento = (P / 'bento-ui.h').read_text()
-assert 'text_clip(BENTO_LEFT_X + (BENTO_LEFT_W - 350) / 2, BENTO_ROW1_Y + 64, stamp, 7, fg,' in bento
+assert 'text_clip(BENTO_LEFT_X + ox + (BENTO_LEFT_W - 350) / 2, BENTO_ROW1_Y + 64, stamp, 7, fg,' in bento
 print('PASS: Bento scale=7 clock rendering (bilinear, no stride corruption, no weather overlap) and U+2022 bullet')
