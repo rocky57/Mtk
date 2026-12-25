@@ -828,9 +828,9 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 					memcpy(ta_mem + (0x19000U + PD10_SGX_USE_EOT) / 4U,
 					       s->submit_use_cpu + PD10_SGX_USE_EOT / 4U,
 					       4096U - PD10_SGX_USE_EOT);
-					if (render->reserved[2] & 0xff000000U)
+					if (render->event_status & 0xff000000U)
 						pd10_sgx_stage6_fragment(ta_mem + (0x19000U + PD10_SGX_USE_BG) / 4U,
-									 render->reserved[2]);
+									 render->event_status);
 					if (layout) {
 						eot[0] = pd10_sgx_use_limm_lo(0, layout->pitch);
 						eot[1] = pd10_sgx_use_limm_hi(layout->pitch) | 0x00800000U;

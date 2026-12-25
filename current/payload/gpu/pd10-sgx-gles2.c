@@ -1516,7 +1516,7 @@ static int gles2_ta_flush_scene(void)
 	r3d.scene = PD10_SGX_RENDER3D_RED;
 	r3d.reserved[0] = g_ta_bo.handle;
 	r3d.reserved[1] = is_large ? ((g_ta_scene.width << 16) | g_ta_scene.height) : 0U;
-	r3d.reserved[2] = g_ta_scene.clear_argb;
+	r3d.event_status = g_ta_scene.clear_argb;
 	gles2_ta_reset_scene();
 	if (ioctl(g_dpy.fd, DRM_IOCTL_PD10_SGX_RENDER3D, &r3d) != 0 ||
 	    r3d.bif_fault != 0U || r3d.irq_hits == 0U)
