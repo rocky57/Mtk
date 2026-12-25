@@ -102,9 +102,9 @@
 #ifdef PD10_VCODEC_PROBE
 / {
  vcodec@c2084000 {
-  compatible = "yecon,pd10-vcodec-probe";
-  reg = <0xc2084000 0x1000>, <0xc2085000 0x1000>, <0xc2083000 0x1000>, <0xc2081000 0x1000>, <0xc208e000 0x1000>, <0xc209b000 0x1000>;
-  reg-names = "vdec", "venc", "smi-larb2", "smi-larb0", "jpeg-dma", "jpeg-codec";
+  compatible = "yecon,pd10-vcodec-drv", "yecon,pd10-vcodec-probe";
+  reg = <0xc2084000 0x1000>, <0xc2085000 0x1000>, <0xc2083000 0x1000>, <0xc2081000 0x1000>, <0xc208e000 0x1000>, <0xc209b000 0x1000>, <0xc0008000 0x1000>;
+  reg-names = "vdec", "venc", "smi-larb2", "smi-larb0", "jpeg-dma", "jpeg-codec", "smi-common";
   clocks = <&pd10_clk 64>, <&pd10_clk 65>, <&pd10_clk 66>, <&pd10_clk 162>, <&pd10_clk 68>, <&pd10_clk 69>, <&pd10_clk 134>, <&pd10_clk 120>, <&pd10_clk 123>, <&pd10_clk 124>, <&pd10_clk 72>, <&pd10_clk 136>;
   clock-names = "vbuf", "vdec", "venc", "gdc-share", "larb2-260m", "larb2-emi", "larb2", "jpeg-dma", "jpeg-dec", "jpeg-enc", "larb0-emi", "larb0-lcd";
   /* Stock IRQ 113/114 (VDEC/VENC LEVEL_LOW), 111 (M4U LARB2 LEVEL_HIGH, mt6575_m4u.ko 0x7b4), 48 (JPEG SPI 16). */

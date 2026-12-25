@@ -252,7 +252,7 @@ p=Path(sys.argv[1]);fw=(p/'stock-firmware/WIFI_RAM_CODE').read_bytes()
 assert fw in (p/'module/pd10-mt6620-hif.ko').read_bytes(), 'Original firmware missing from ARM module'
 print('PASS: exact recovered firmware embedded in built ARM module')
 PY_CHECK
-for mod in pd10-mt6575-display pd10-msdc-pio pd10-audio-native clk-mt6575-pd10 pd10-extra-mmc pd10-camera-id pd10-audio-diag pd10-watchdog pd10-auxadc pd10-keypad pd10-gt827 i2c-mt6575-pd10 pd10-aux-i2c pd10-mt6620-hif pd10-sgx-probe pd10-vcodec-probe regulator-mt6329-pd10; do
+for mod in pd10-mt6575-display pd10-msdc-pio pd10-audio-native clk-mt6575-pd10 pd10-extra-mmc pd10-camera-id pd10-audio-diag pd10-watchdog pd10-auxadc pd10-keypad pd10-gt827 i2c-mt6575-pd10 pd10-aux-i2c pd10-mt6620-hif pd10-sgx-probe pd10-vcodec-drv regulator-mt6329-pd10; do
  test -s "$p/module/$mod.ko"
  arm-linux-gnueabihf-readelf -h "$p/module/$mod.ko" | grep -Eq 'Machine:.*ARM'
 done

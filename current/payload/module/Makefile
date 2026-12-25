@@ -12,6 +12,6 @@ obj-m += pd10-auxadc.o
 obj-m += pd10-keypad.o
 obj-m += pd10-msdc-pio.o
 obj-m += pd10-sgx-probe.o
-obj-m += pd10-vcodec-probe.o
+obj-m += pd10-vcodec-drv.o
 obj-m += regulator-mt6329-pd10.o
 obj-m += pd10-mt6575-display.o

@@ -72,15 +72,30 @@ int main(void)
 	glUniform4f(0, 1.0f, 0.5f, 0.0f, 1.0f);
 	assert(pack_rgb24(g_programs[prog - 1].uniform_rgba) == 0xff8000U);
 
-	/* Verify VBO lifecycle */
-	GLuint vbo = 0;
+	/* Verify VBO + IBO lifecycle and primitive topology expansion (Faza 5) */
+	GLuint vbo = 0, ibo = 0;
 	const GLfloat tri[6] = {-0.5f, -0.5f, 0.5f, -0.5f, -0.5f, 0.5f};
+	const GLushort idx_quad[6] = {0, 1, 2, 0, 2, 3};
+	uint16_t raw_fan[6] = {0, 1, 2, 3, 4, 5};
+	uint16_t out_idx[32];
 	glGenBuffers(1, &vbo);
-	assert(vbo > 0);
+	glGenBuffers(1, &ibo);
+	assert(vbo > 0 && ibo > 0 && vbo != ibo);
 	glBindBuffer(GL_ARRAY_BUFFER, vbo);
 	glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof tri, tri, GL_STATIC_DRAW);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)sizeof idx_quad, idx_quad, GL_STATIC_DRAW);
 	assert(g_buffers[vbo - 1].size == sizeof tri);
+	assert(g_buffers[ibo - 1].size == sizeof idx_quad);
+	assert(g_bound_ibo == ibo);
+	assert(gles2_expand_mode(GL_TRIANGLES, idx_quad, 6, out_idx, 32) == 6);
+	assert(gles2_expand_mode(GL_TRIANGLE_STRIP, raw_fan, 4, out_idx, 32) == 6);
+	assert(gles2_expand_mode(GL_TRIANGLE_FAN, raw_fan, 6, out_idx, 32) == 12);
+	assert(out_idx[0] == 0 && out_idx[1] == 1 && out_idx[2] == 2);
+	assert(out_idx[9] == 0 && out_idx[10] == 4 && out_idx[11] == 5);
+	glDeleteBuffers(1, &ibo);
 	glDeleteBuffers(1, &vbo);
+	assert(g_bound_ibo == 0);
 	assert(g_buffers[0].used == 0);
 
 	/* Verify negative shader error handling */

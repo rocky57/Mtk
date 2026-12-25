@@ -1,7 +1,7 @@
 # Modul: vcodec
-- Etap: Etap 3b-mtx wdrożony lokalnie (~55% bring-upu Vcodec/HW-JPEG) — 1-bootowa macierz diagnostyczna `VCODEC_MTX` (5 niezależnych testów: `T1_CLK_LARB`, `T2_JPG_MMIO`, `T3_VDEC_VENC`, `T4_IRQ_CLEAN`, `T5_M4U_JPEG_SW`)
-- Slowa kluczowe logow: vcodec,VCODEC_MTX,VCODEC_PROBE,larb0,larb2,jpg_dma,jpg_codec,vdec,venc,irq
-- Ostatni dzialajacy punkt: PD10 (`boot-18b9b94d/vcodec-probe.txt`): Etap 3a przeszedł w 100% (`VCODEC_PROBE=3A CLK_OK=1`, `IRQ=32/33/34/35 OK=1/1/1/1 SPUR=0/0/0/0`, `M4U_PT_OK=1 JPEG_PARSE_OK=1 VCODEC_DEV=1`).
-- Ostatnia zmiana: dodano 5-testową macierz `VCODEC_MTX` w `pd10-vcodec-probe.c` (zegary LARB0 `72/136`, pasywny odczyt `SMI_LARB0`, `JPG_DMA`, `JPG_CODEC`, `VDEC/VENC`, `IRQ`, `M4U_PT`/`JPEG_PARSE`).
-- Oczekiwane na urzadzeniu: `vcodec-probe.txt` z `VCODEC_PROBE=3B` oraz 5 liniami `VCODEC_MTX NAME=... OK=1`.
-- Nastepny krok: po odczycie wyników macierzy z `boot-*` przejść do **Etapu 3c** (pierwszy sprzętowy dekod JPEG do RAM przez `/dev/pd10-vcodec`).
+- Etap: Etapy 3c, 4 i 5 wdrożone lokalnie (~90% kodu; oczekuje na weryfikację sprzętową na PD10) — pełny sterownik `pd10-vcodec-drv.c` wpięty w Kbuild/init/DT/manifest + sprzętowy dekod JPEG (`JPG_CODEC` `0xc209b000`, `PD10_VCODEC_IOCTL_JPEG_DEC` + `T4_JPEG_HW_DEC`) + poprawione stockowe ACK IRQ VDEC/VENC (`0x4010/0x400c`, `0x5078`) + `mmap()` + `PD10_VCODEC_IOCTL_REG_RW` + narzędzie `media/pd10-vcodec-ctl.c`
+- Slowa kluczowe logow: vcodec,VCODEC_DRV,VCODEC_MTX,larb0,larb2,jpg_dma,jpg_codec,vdec,venc,irq
+- Ostatni dzialajacy punkt: PD10 (`boot-633cc094/vcodec-probe.txt`): Etap 3b przeszedł w 100% (`VCODEC_PROBE=3B CLK_OK=1`, `LARB0=00000000/00000801/...`, `JPG_DMA=0x10`, `JPG_CODEC=0x159b8000/0x3`, `IRQ=32/33/34/35 OK=1/1/1/1 SPUR=0/0/0/0`).
+- Ostatnia zmiana: poprawiono zamienione offsety `PD10_VDEC_INT_ACK`/`STA` (`0x0c/0x10`) i ACK VENC (`0x78=1`) wg stockowego `mt6575_vcodec_kernel_driver.ko`, dodano rejestrówkę MT6575 `JPG_CODEC` w `pd10-vcodec-m4u.h`, rozszerzono `pd10-vcodec-uapi.h` o `REG_RW` i `JPEG_DEC`, wypromowano `pd10-vcodec-drv.c` do `Makefile`/`prepare.py`/`rebuild.sh`/`init`/`unified.dts`/`drivers.json` z macierzą `VCODEC_MTX` (`T1..T5`), dodano `media/pd10-vcodec-ctl.c`.
+- Oczekiwane na urzadzeniu: `vcodec-probe.txt` z `VCODEC_DRV=5` i 5 liniami `VCODEC_MTX` (`T1_CLK_LARB`, `T2_IRQ_CLEAN`, `T3_M4U_PT`, `T4_JPEG_HW_DEC` z `INT/STA/MCU/BRP/IRQS/TBL_NZ`, `T5_VDEC_VENC`) oraz `VCODEC_DEV=PRESENT`.
+- Nastepny krok: zbudować obraz ARM (`PD10_VCODEC_PROBE=1`), przetestować na fizycznym PD10 i ocenić wynik `T4_JPEG_HW_DEC` (czy `JPG_CODEC` kończy `EOF` samodzielnie, czy wymaga potoku `BRZ/MDP` do zrzutu pikseli YUV).

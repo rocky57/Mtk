@@ -1,25 +1,27 @@
 // SPDX-License-Identifier: GPL-2.0-only
-/* MT6575 / PD10 Vcodec + LARB2 M4U + HW-JPEG skeleton driver (DORMANT).
- *
- * NOT wired into Kbuild, unified.dts, prepare.py, or init until Stage-2a
- * hardware probe confirms clean IRQ polarity and LARB2 clock behavior on PD10.
+/* MT6575 / PD10 Vcodec + LARB0/LARB2 M4U + HW-JPEG active driver (Stages 3c, 4, 5).
  *
  * Architecture:
- * - Strictly owns /dev/pd10-vcodec misc char device with per-fd ownership tracking
- *   so crashed clients release HW locks and DMA buffers automatically on close().
- * - Default mode is physical DMA bypass (LARB2 MMU_EN == 0); M4U translation
- *   remains locked OFF unless explicitly opted in via DT ("yecon,m4u-enable")
- *   and verified PTE descriptor flags ("mediatek,pte-flags").
+ * - Owns /dev/pd10-vcodec misc char device with per-fd ownership tracking so
+ *   crashed clients automatically disable slot IRQs, release HW locks, unmap
+ *   M4U pages, and free DMA coherent buffers on close().
+ * - Default DMA mode is physical bypass (LARB0/LARB2 MMU_EN == 0); LARB2 M4U
+ *   translation remains opt-in via DT ("yecon,m4u-enable" + "mediatek,pte-flags").
+ * - Supports Stage 3c HW JPEG baseline SOF0 decode via JPG_CODEC (0xc209b000)
+ *   + SPI 16 IRQ, Stage 4 M4U/mmap/buffer lifecycle, and Stage 5 bounded VDEC/VENC
+ *   MMIO register I/O + verified stock IRQ ACK (0xc2084010/0x0c, 0xc2085078).
  * - Never touches shared SMI_LARB3 (G2D/SGX/Audio).
  */
 #include <linux/atomic.h>
 #include <linux/clk.h>
+#include <linux/delay.h>
 #include <linux/dma-mapping.h>
 #include <linux/fs.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
 #include <linux/miscdevice.h>
+#include <linux/mm.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/of.h>
@@ -35,9 +37,33 @@
 #define PD10_VCODEC_MAX_BUFS    16U
 #define PD10_VCODEC_MAX_BUF_SZ  (4U * 1024U * 1024U)
 #define PD10_VCODEC_MAX_TMO_MS  5000U
+#define PD10_VCODEC_SELFTEST_MS 150U
+
+/* Verified 152-byte ISO/IEC 10918-1 baseline SOF0 16x16 YUV420 JPEG (1 MCU: 4Y+Cb+Cr). */
+static const u8 pd10_jpeg_selftest_vec[] = {
+	0xff, 0xd8,
+	0xff, 0xdb, 0x00, 0x43, 0x00,
+	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+	16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16,
+	0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x10, 0x00, 0x10, 0x03,
+	0x01, 0x22, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00,
+	0xff, 0xc4, 0x00, 0x14, 0x00, 0x01,
+	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0xff, 0xc4, 0x00, 0x14, 0x10, 0x01,
+	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+	0xff, 0xda, 0x00, 0x0c, 0x03, 0x01, 0x00, 0x02, 0x00, 0x03, 0x00,
+	0x00, 0x3f, 0x00,
+	0x00, 0x0f,
+	0xff, 0xd9,
+};
 
 struct pd10_vcodec_buf {
 	bool in_use;
+	bool busy;
 	struct file *owner;
 	void *cpu;
 	dma_addr_t dma;
@@ -52,10 +78,12 @@ struct pd10_vcodec_slot {
 	wait_queue_head_t wq;
 	atomic_t irq_seq;
 	atomic_t irq_hits;
+	atomic_t spurious;
 	u32 last_status;
 	int irq;
 	bool irq_registered;
 	bool irq_enabled;
+	bool in_selftest;
 };
 
 struct pd10_vcodec_drv {
@@ -64,6 +92,9 @@ struct pd10_vcodec_drv {
 	void __iomem *vdec;
 	void __iomem *venc;
 	void __iomem *larb2;
+	void __iomem *larb0;
+	void __iomem *jpg_dma;
+	void __iomem *jpg_codec;
 	void __iomem *smi_common;
 	struct clk_bulk_data *clks;
 	int nclks;
@@ -79,6 +110,8 @@ struct pd10_vcodec_drv {
 	u32 m4u_pte_flags;
 	u32 *m4u_pt_cpu;
 	dma_addr_t m4u_pt_dma;
+	void *m4u_prot_cpu;
+	dma_addr_t m4u_prot_dma;
 	u32 m4u_old_pt;
 	u32 m4u_mapped_pages;
 	u32 m4u_next_iova;
@@ -88,6 +121,21 @@ struct pd10_vcodec_drv {
 
 	struct mutex buf_lock;
 	struct pd10_vcodec_buf bufs[PD10_VCODEC_MAX_BUFS];
+
+	/* Probe-time 1-boot diagnostic telemetry (exported via sysfs vcodec_info). */
+	bool clk_ok;
+	bool m4u_pt_ok;
+	bool jpeg_parse_ok;
+	bool dev_registered;
+	bool mtx_ok[5];
+	u32 vdec_00, vdec_04, vdec_ack, vdec_sta;
+	u32 venc_00, venc_6c, venc_sta;
+	u32 larb2_stat, larb2_con, larb2_mmu;
+	u32 larb0_stat, larb0_con, larb0_mmu;
+	u32 jpg_dma_00, jpg_dma_0c;
+	u32 jpg_st_int, jpg_st_hw, jpg_st_mcu, jpg_st_brp, jpg_st_tbl_nz;
+	u32 jpg_st_irqs;
+	bool jpg_st_timeout;
 };
 
 static int pd10_vcodec_clk_get(struct pd10_vcodec_drv *v)
@@ -124,10 +172,12 @@ static irqreturn_t pd10_vcodec_vdec_isr(int irq, void *dev_id)
 	struct pd10_vcodec_slot *sl = &v->slots[PD10_VCODEC_SLOT_VDEC];
 	u32 sta;
 
-	if (!READ_ONCE(sl->owner)) {
+	if (!READ_ONCE(sl->owner) && !READ_ONCE(sl->in_selftest)) {
+		atomic_inc(&sl->spurious);
 		disable_irq_nosync(irq);
 		return IRQ_HANDLED;
 	}
+	/* Stock MT6575_Video_ISR: read 0xc2084010 (STA), write sta to 0xc208400c (ACK). */
 	sta = readl(v->vdec + PD10_VDEC_INT_STA);
 	WRITE_ONCE(sl->last_status, sta);
 	writel(sta, v->vdec + PD10_VDEC_INT_ACK);
@@ -143,12 +193,37 @@ static irqreturn_t pd10_vcodec_venc_isr(int irq, void *dev_id)
 	struct pd10_vcodec_slot *sl = &v->slots[PD10_VCODEC_SLOT_VENC];
 	u32 sta;
 
-	if (!READ_ONCE(sl->owner)) {
+	if (!READ_ONCE(sl->owner) && !READ_ONCE(sl->in_selftest)) {
+		atomic_inc(&sl->spurious);
 		disable_irq_nosync(irq);
 		return IRQ_HANDLED;
 	}
+	/* Stock MT6575_Video_ISR: read 0xc2085078, write 1 to 0xc2085078 to ACK. */
 	sta = readl(v->venc + PD10_VENC_INT_STA);
 	WRITE_ONCE(sl->last_status, sta);
+	writel(PD10_VENC_INT_ACK_BIT, v->venc + PD10_VENC_INT_STA);
+	atomic_inc(&sl->irq_hits);
+	atomic_inc(&sl->irq_seq);
+	wake_up_interruptible(&sl->wq);
+	return IRQ_HANDLED;
+}
+
+static irqreturn_t pd10_vcodec_jpeg_isr(int irq, void *dev_id)
+{
+	struct pd10_vcodec_drv *v = dev_id;
+	struct pd10_vcodec_slot *sl = &v->slots[PD10_VCODEC_SLOT_JPEG];
+	u32 sta;
+
+	if ((!READ_ONCE(sl->owner) && !READ_ONCE(sl->in_selftest)) || !v->jpg_codec) {
+		atomic_inc(&sl->spurious);
+		disable_irq_nosync(irq);
+		return IRQ_HANDLED;
+	}
+	sta = readl(v->jpg_codec + PD10_JPG_DEC_INT_STA);
+	WRITE_ONCE(sl->last_status, sta);
+	/* MT6575 JPG_CODEC ACK sequence: write 0 then 0xf to +0x74. */
+	writel(0U, v->jpg_codec + PD10_JPG_DEC_INT_STA);
+	writel(PD10_JPG_DEC_INT_CLR, v->jpg_codec + PD10_JPG_DEC_INT_STA);
 	atomic_inc(&sl->irq_hits);
 	atomic_inc(&sl->irq_seq);
 	wake_up_interruptible(&sl->wq);
@@ -190,6 +265,167 @@ static int pd10_vcodec_m4u_flush_locked(struct pd10_vcodec_drv *v)
 			return ret;
 	}
 	return 0;
+}
+
+static void pd10_jpg_dec_hw_reset(void __iomem *base)
+{
+	writel(0U, base + PD10_JPG_DEC_RST);
+	writel(PD10_JPG_DEC_RST_REL, base + PD10_JPG_DEC_RST);
+	writel(0U, base + PD10_JPG_DEC_INT_STA);
+	writel(0x7U, base + PD10_JPG_DEC_INT_STA);
+	(void)readl(base + PD10_JPG_DEC_INT_STA);
+}
+
+/* Execute a single bounded MT6575 HW JPEG baseline decode kick (caller holds JPEG slot lock & clocks). */
+static int pd10_vcodec_jpeg_run_hw(struct pd10_vcodec_drv *v,
+				   const u8 *src_cpu, dma_addr_t src_dma, u32 src_size,
+				   dma_addr_t tbl_dma, u32 timeout_ms,
+				   u32 *int_sta_out, u32 *hw_sta_out,
+				   u32 *mcu_cnt_out, u32 *file_brp_out,
+				   bool *timed_out_out)
+{
+	struct pd10_vcodec_slot *sl = &v->slots[PD10_VCODEC_SLOT_JPEG];
+	struct pd10_jpeg_geom g;
+	u32 samp = 0, ctrl = 0, fsz_reg, comp_id, qt_id;
+	int seq, ret;
+	long rem;
+
+	if (!v->jpg_codec)
+		return -ENODEV;
+	if (!pd10_jpeg_hw_tbl_aligned((u64)tbl_dma))
+		return -EINVAL;
+	fsz_reg = pd10_jpeg_hw_file_size_reg(src_size);
+	if (!fsz_reg)
+		return -EINVAL;
+	ret = pd10_jpeg_header_parse(src_cpu, src_size, &g);
+	if (ret)
+		return ret;
+	ret = pd10_jpeg_hw_samp_ctrl(g.format, &samp, &ctrl);
+	if (ret)
+		return ret;
+
+	pd10_jpg_dec_hw_reset(v->jpg_codec);
+	writel(0U, v->jpg_codec + PD10_JPG_DEC_RANGE_EN);
+	writel(lower_32_bits(src_dma) & ~3U, v->jpg_codec + PD10_JPG_DEC_FILE_ADDR);
+	writel((1U << (lower_32_bits(src_dma) & 3U)) >> 1, v->jpg_codec + PD10_JPG_DEC_BYTE_OFF);
+	writel(fsz_reg, v->jpg_codec + PD10_JPG_DEC_FILE_SIZE);
+	writel(lower_32_bits(tbl_dma), v->jpg_codec + PD10_JPG_DEC_TBLS_ADDR);
+	writel(samp, v->jpg_codec + PD10_JPG_DEC_SAMP_FAC);
+	writel(ctrl, v->jpg_codec + PD10_JPG_DEC_CTRL);
+
+	comp_id = ((u32)g.comp_id[0] << 24) | ((u32)g.comp_id[1] << 16) | ((u32)g.comp_id[2] << 8);
+	qt_id = ((u32)g.q_id[0] << 8) | ((u32)g.q_id[1] << 4) | (u32)g.q_id[2];
+	writel(comp_id, v->jpg_codec + PD10_JPG_DEC_COMP_ID);
+	writel(qt_id, v->jpg_codec + PD10_JPG_DEC_QT_ID);
+	writel(g.total_mcu > 0U ? g.total_mcu - 1U : 0U, v->jpg_codec + PD10_JPG_DEC_TOTAL_MCU);
+	writel(g.mcu_per_row, v->jpg_codec + PD10_JPG_DEC_MCU_ROW);
+
+	WRITE_ONCE(sl->last_status, 0U);
+	seq = atomic_read(&sl->irq_seq);
+	dma_wmb();
+	writel(1U, v->jpg_codec + PD10_JPG_DEC_TRIG);
+	(void)readl(v->jpg_codec + PD10_JPG_DEC_TRIG);
+
+	rem = wait_event_interruptible_timeout(
+		sl->wq, atomic_read(&sl->irq_seq) != seq,
+		msecs_to_jiffies(timeout_ms));
+
+	if (int_sta_out) {
+		u32 latched = READ_ONCE(sl->last_status);
+		*int_sta_out = latched ? latched : readl(v->jpg_codec + PD10_JPG_DEC_INT_STA);
+	}
+	if (hw_sta_out)
+		*hw_sta_out = readl(v->jpg_codec + PD10_JPG_DEC_STATUS);
+	if (mcu_cnt_out)
+		*mcu_cnt_out = readl(v->jpg_codec + PD10_JPG_DEC_MCU_CNT);
+	if (file_brp_out)
+		*file_brp_out = readl(v->jpg_codec + PD10_JPG_DEC_FILE_BRP);
+	if (timed_out_out)
+		*timed_out_out = (rem == 0);
+
+	/* Always return JPG_CODEC to clean idle so LARB0 is never left stalled. */
+	pd10_jpg_dec_hw_reset(v->jpg_codec);
+	return (rem < 0) ? -ERESTARTSYS : 0;
+}
+
+static bool pd10_vcodec_selftest_m4u_pt(struct device *dev)
+{
+	const size_t pt_bytes = PD10_M4U_DEFAULT_ENTRIES * sizeof(u32);
+	u32 *pt_cpu;
+	void *buf_cpu;
+	dma_addr_t pt_dma = 0, buf_dma = 0;
+	bool ok = false;
+
+	pt_cpu = dma_alloc_coherent(dev, pt_bytes, &pt_dma, GFP_KERNEL);
+	buf_cpu = dma_alloc_coherent(dev, PD10_M4U_PAGE_SIZE, &buf_dma, GFP_KERNEL);
+	if (pt_cpu && buf_cpu &&
+	    pd10_m4u_pt_aligned((u64)pt_dma) &&
+	    pd10_m4u_pt_aligned((u64)buf_dma)) {
+		memset(pt_cpu, 0, pt_bytes);
+		if (pd10_m4u_map_pages(pt_cpu, PD10_M4U_DEFAULT_APERTURE,
+				       PD10_M4U_PAGE_SIZE, (u64)buf_dma,
+				       PD10_M4U_PAGE_SIZE, 0x002U) == 0 &&
+		    pt_cpu[1] == ((u32)buf_dma | 0x002U) &&
+		    pd10_m4u_unmap_pages(pt_cpu, PD10_M4U_DEFAULT_APERTURE,
+					 PD10_M4U_PAGE_SIZE, PD10_M4U_PAGE_SIZE) == 0 &&
+		    pt_cpu[1] == 0U)
+			ok = true;
+	}
+	if (buf_cpu)
+		dma_free_coherent(dev, PD10_M4U_PAGE_SIZE, buf_cpu, buf_dma);
+	if (pt_cpu)
+		dma_free_coherent(dev, pt_bytes, pt_cpu, pt_dma);
+	return ok;
+}
+
+static bool pd10_vcodec_selftest_jpeg_hw(struct pd10_vcodec_drv *v)
+{
+	struct pd10_vcodec_slot *sl = &v->slots[PD10_VCODEC_SLOT_JPEG];
+	u8 *src_cpu = NULL, *tbl_cpu = NULL;
+	dma_addr_t src_dma = 0, tbl_dma = 0;
+	u32 before_hits, i, nz = 0;
+	bool ok = false;
+
+	if (!v->jpg_codec || !sl->irq_registered)
+		return false;
+
+	src_cpu = dma_alloc_coherent(v->dev, PD10_M4U_PAGE_SIZE, &src_dma, GFP_KERNEL);
+	tbl_cpu = dma_alloc_coherent(v->dev, PD10_JPG_DEC_TBL_MIN_SZ, &tbl_dma, GFP_KERNEL);
+	if (!src_cpu || !tbl_cpu)
+		goto out;
+
+	memset(src_cpu, 0, PD10_M4U_PAGE_SIZE);
+	memcpy(src_cpu, pd10_jpeg_selftest_vec, sizeof(pd10_jpeg_selftest_vec));
+	memset(tbl_cpu, 0, PD10_JPG_DEC_TBL_MIN_SZ);
+
+	before_hits = (u32)atomic_read(&sl->irq_hits);
+	WRITE_ONCE(sl->in_selftest, true);
+	enable_irq(sl->irq);
+
+	if (pd10_vcodec_jpeg_run_hw(v, src_cpu, src_dma, sizeof(pd10_jpeg_selftest_vec),
+				    tbl_dma, PD10_VCODEC_SELFTEST_MS,
+				    &v->jpg_st_int, &v->jpg_st_hw,
+				    &v->jpg_st_mcu, &v->jpg_st_brp,
+				    &v->jpg_st_timeout) == 0) {
+		dma_rmb();
+		for (i = 0; i < PD10_JPG_DEC_TBL_ALIGN; i++) {
+			if (tbl_cpu[i] != 0U)
+				nz++;
+		}
+		v->jpg_st_tbl_nz = nz;
+		v->jpg_st_irqs = (u32)atomic_read(&sl->irq_hits) - before_hits;
+		ok = (!v->jpg_st_timeout && v->jpg_st_irqs > 0U &&
+		      (v->jpg_st_int & PD10_JPG_DEC_INT_EOF) != 0U);
+	}
+
+	disable_irq(sl->irq);
+	WRITE_ONCE(sl->in_selftest, false);
+out:
+	if (tbl_cpu)
+		dma_free_coherent(v->dev, PD10_JPG_DEC_TBL_MIN_SZ, tbl_cpu, tbl_dma);
+	if (src_cpu)
+		dma_free_coherent(v->dev, PD10_M4U_PAGE_SIZE, src_cpu, src_dma);
+	return ok;
 }
 
 static int pd10_vcodec_open(struct inode *inode, struct file *filp)
@@ -250,6 +486,47 @@ static int pd10_vcodec_release(struct inode *inode, struct file *filp)
 	return 0;
 }
 
+static int pd10_vcodec_mmap(struct file *filp, struct vm_area_struct *vma)
+{
+	struct pd10_vcodec_drv *v = filp->private_data;
+	unsigned long handle = vma->vm_pgoff;
+	unsigned long map_len = vma->vm_end - vma->vm_start;
+	struct pd10_vcodec_buf *b;
+	int ret;
+
+	if (handle == 0UL || handle > PD10_VCODEC_MAX_BUFS || !map_len)
+		return -EINVAL;
+	if (mutex_lock_interruptible(&v->buf_lock))
+		return -ERESTARTSYS;
+	b = &v->bufs[handle - 1UL];
+	if (!b->in_use || b->owner != filp || !b->cpu) {
+		mutex_unlock(&v->buf_lock);
+		return -ENOENT;
+	}
+	if (map_len > b->size) {
+		mutex_unlock(&v->buf_lock);
+		return -EINVAL;
+	}
+	vma->vm_pgoff = 0;
+	ret = dma_mmap_coherent(v->dev, vma, b->cpu, b->dma, map_len);
+	mutex_unlock(&v->buf_lock);
+	return ret;
+}
+
+static void __iomem *pd10_vcodec_slot_mmio(struct pd10_vcodec_drv *v, u32 slot)
+{
+	switch (slot) {
+	case PD10_VCODEC_SLOT_VDEC:
+		return v->vdec;
+	case PD10_VCODEC_SLOT_VENC:
+		return v->venc;
+	case PD10_VCODEC_SLOT_JPEG:
+		return v->jpg_codec;
+	default:
+		return NULL;
+	}
+}
+
 static long pd10_vcodec_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 {
 	struct pd10_vcodec_drv *v = filp->private_data;
@@ -262,12 +539,16 @@ static long pd10_vcodec_ioctl(struct file *filp, unsigned int cmd, unsigned long
 				(v->venc ? PD10_VCODEC_CAP_VENC_MMIO : 0U) |
 				(v->m4u_pt_cpu ? PD10_VCODEC_CAP_LARB2_M4U : 0U) |
 				(v->m4u_active ? PD10_VCODEC_CAP_M4U_ACTIVE : 0U) |
-				PD10_VCODEC_CAP_JPEG_PARSE,
+				PD10_VCODEC_CAP_JPEG_PARSE |
+				(v->jpg_codec ? PD10_VCODEC_CAP_JPEG_MMIO : 0U) |
+				PD10_VCODEC_CAP_REG_IO |
+				PD10_VCODEC_CAP_MMAP_BUF,
 			.m4u_aperture_bytes = v->m4u_pt_cpu ? (u32)PD10_M4U_DEFAULT_APERTURE : 0U,
 			.m4u_mapped_pages = v->m4u_mapped_pages,
 			.vdec_irq_hits = (u32)atomic_read(&v->slots[PD10_VCODEC_SLOT_VDEC].irq_hits),
 			.venc_irq_hits = (u32)atomic_read(&v->slots[PD10_VCODEC_SLOT_VENC].irq_hits),
 			.m4u_fault_hits = (u32)atomic_read(&v->m4u_fault_hits),
+			.jpeg_irq_hits = (u32)atomic_read(&v->slots[PD10_VCODEC_SLOT_JPEG].irq_hits),
 		};
 
 		return copy_to_user((void __user *)arg, &info, sizeof(info)) ? -EFAULT : 0;
@@ -436,9 +717,106 @@ static long pd10_vcodec_ioctl(struct file *filp, unsigned int cmd, unsigned long
 			mutex_unlock(&v->buf_lock);
 			return -ENOENT;
 		}
+		if (v->bufs[idx].busy) {
+			mutex_unlock(&v->buf_lock);
+			return -EBUSY;
+		}
 		pd10_vcodec_free_buf_locked(v, idx);
 		mutex_unlock(&v->buf_lock);
 		return 0;
+	}
+	case PD10_VCODEC_IOCTL_REG_RW: {
+		struct pd10_vcodec_reg_req req;
+		struct pd10_vcodec_slot *sl;
+		void __iomem *base;
+
+		if (copy_from_user(&req, (void __user *)arg, sizeof(req)))
+			return -EFAULT;
+		if (!pd10_vcodec_reg_offset_ok(req.slot, req.offset) ||
+		    (req.flags != PD10_VCODEC_REG_READ && req.flags != PD10_VCODEC_REG_WRITE))
+			return -EINVAL;
+		base = pd10_vcodec_slot_mmio(v, req.slot);
+		if (!base)
+			return -ENODEV;
+		sl = &v->slots[req.slot];
+		if (mutex_lock_interruptible(&sl->lock))
+			return -ERESTARTSYS;
+		if (sl->owner != filp) {
+			mutex_unlock(&sl->lock);
+			return -EPERM;
+		}
+		if (req.flags == PD10_VCODEC_REG_WRITE)
+			writel(req.value, base + req.offset);
+		else
+			req.value = readl(base + req.offset);
+		mutex_unlock(&sl->lock);
+		return copy_to_user((void __user *)arg, &req, sizeof(req)) ? -EFAULT : 0;
+	}
+	case PD10_VCODEC_IOCTL_JPEG_DEC: {
+		struct pd10_vcodec_jpeg_req req;
+		struct pd10_vcodec_slot *sl = &v->slots[PD10_VCODEC_SLOT_JPEG];
+		unsigned int sidx, tidx;
+		const u8 *src_cpu;
+		dma_addr_t src_dma, tbl_dma;
+		bool timed_out = false;
+		int ret;
+
+		if (copy_from_user(&req, (void __user *)arg, sizeof(req)))
+			return -EFAULT;
+		if (!req.src_handle || req.src_handle > PD10_VCODEC_MAX_BUFS ||
+		    !req.tbl_handle || req.tbl_handle > PD10_VCODEC_MAX_BUFS ||
+		    req.src_handle == req.tbl_handle ||
+		    req.timeout_ms == 0U || req.timeout_ms > PD10_VCODEC_MAX_TMO_MS)
+			return -EINVAL;
+		sidx = req.src_handle - 1U;
+		tidx = req.tbl_handle - 1U;
+
+		if (mutex_lock_interruptible(&sl->lock))
+			return -ERESTARTSYS;
+		if (sl->owner != filp) {
+			mutex_unlock(&sl->lock);
+			return -EPERM;
+		}
+		if (mutex_lock_interruptible(&v->buf_lock)) {
+			mutex_unlock(&sl->lock);
+			return -ERESTARTSYS;
+		}
+		if (!v->bufs[sidx].in_use || v->bufs[sidx].owner != filp ||
+		    !v->bufs[tidx].in_use || v->bufs[tidx].owner != filp ||
+		    !req.src_size || req.src_size > v->bufs[sidx].size ||
+		    v->bufs[tidx].size < PD10_JPG_DEC_TBL_MIN_SZ) {
+			mutex_unlock(&v->buf_lock);
+			mutex_unlock(&sl->lock);
+			return -EINVAL;
+		}
+		if (v->bufs[sidx].busy || v->bufs[tidx].busy) {
+			mutex_unlock(&v->buf_lock);
+			mutex_unlock(&sl->lock);
+			return -EBUSY;
+		}
+		v->bufs[sidx].busy = true;
+		v->bufs[tidx].busy = true;
+		src_cpu = v->bufs[sidx].cpu;
+		src_dma = v->bufs[sidx].dma;
+		tbl_dma = v->bufs[tidx].dma;
+		mutex_unlock(&v->buf_lock);
+
+		ret = pd10_vcodec_jpeg_run_hw(v, src_cpu, src_dma, req.src_size,
+					      tbl_dma, req.timeout_ms,
+					      &req.int_status, &req.hw_status,
+					      &req.mcu_cnt, &req.file_brp,
+					      &timed_out);
+
+		mutex_lock(&v->buf_lock);
+		v->bufs[sidx].busy = false;
+		v->bufs[tidx].busy = false;
+		mutex_unlock(&v->buf_lock);
+		mutex_unlock(&sl->lock);
+		if (ret)
+			return ret;
+		if (copy_to_user((void __user *)arg, &req, sizeof(req)))
+			return -EFAULT;
+		return timed_out ? -ETIMEDOUT : 0;
 	}
 	default:
 		return -ENOTTY;
@@ -449,13 +827,51 @@ static const struct file_operations pd10_vcodec_fops = {
 	.owner          = THIS_MODULE,
 	.open           = pd10_vcodec_open,
 	.release        = pd10_vcodec_release,
+	.mmap           = pd10_vcodec_mmap,
 	.unlocked_ioctl = pd10_vcodec_ioctl,
+};
+
+static ssize_t vcodec_info_show(struct device *dev, struct device_attribute *attr, char *buf)
+{
+	struct pd10_vcodec_drv *v = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf,
+		"VCODEC_DRV=5 CLK_OK=%u NCLKS=%d LARB0=%08x/%08x/%08x LARB2=%08x/%08x/%08x VDEC=%08x/%08x/%08x/%08x VENC=%08x/%08x/%08x JPG_DMA=%08x/%08x JPG_HW=INT:%08x/STA:%08x/MCU:%u/BRP:%08x/IRQS:%u/TBL_NZ:%u/TMO:%u IRQ_REG=%u/%u/%u/%u SPUR=%d/%d/%d/%d M4U_PT=%u M4U_ACT=%u JPG_PARSE=%u MTX=%u/%u/%u/%u/%u VCODEC_DEV=%u\n",
+		v->clk_ok, v->nclks,
+		v->larb0_stat, v->larb0_con, v->larb0_mmu,
+		v->larb2_stat, v->larb2_con, v->larb2_mmu,
+		v->vdec_00, v->vdec_04, v->vdec_ack, v->vdec_sta,
+		v->venc_00, v->venc_6c, v->venc_sta,
+		v->jpg_dma_00, v->jpg_dma_0c,
+		v->jpg_st_int, v->jpg_st_hw, v->jpg_st_mcu, v->jpg_st_brp,
+		v->jpg_st_irqs, v->jpg_st_tbl_nz, v->jpg_st_timeout,
+		v->slots[PD10_VCODEC_SLOT_VDEC].irq_registered,
+		v->slots[PD10_VCODEC_SLOT_VENC].irq_registered,
+		v->m4u_irq_registered,
+		v->slots[PD10_VCODEC_SLOT_JPEG].irq_registered,
+		atomic_read(&v->slots[PD10_VCODEC_SLOT_VDEC].spurious),
+		atomic_read(&v->slots[PD10_VCODEC_SLOT_VENC].spurious),
+		atomic_read(&v->m4u_fault_hits),
+		atomic_read(&v->slots[PD10_VCODEC_SLOT_JPEG].spurious),
+		v->m4u_pt_ok, v->m4u_active, v->jpeg_parse_ok,
+		v->mtx_ok[0], v->mtx_ok[1], v->mtx_ok[2], v->mtx_ok[3], v->mtx_ok[4],
+		v->dev_registered);
+}
+static DEVICE_ATTR_RO(vcodec_info);
+
+static struct attribute *pd10_vcodec_attrs[] = {
+	&dev_attr_vcodec_info.attr,
+	NULL,
+};
+static const struct attribute_group pd10_vcodec_group = {
+	.attrs = pd10_vcodec_attrs,
 };
 
 static int pd10_vcodec_drv_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
 	struct pd10_vcodec_drv *v;
+	struct pd10_jpeg_geom g;
 	struct resource *res;
 	unsigned int i;
 	int ret;
@@ -492,6 +908,15 @@ static int pd10_vcodec_drv_probe(struct platform_device *pdev)
 	v->larb2 = devm_ioremap(dev, res->start, resource_size(res));
 	if (!v->larb2)
 		return -ENOMEM;
+	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "smi-larb0");
+	if (res)
+		v->larb0 = devm_ioremap(dev, res->start, resource_size(res));
+	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "jpeg-dma");
+	if (res)
+		v->jpg_dma = devm_ioremap(dev, res->start, resource_size(res));
+	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "jpeg-codec");
+	if (res)
+		v->jpg_codec = devm_ioremap(dev, res->start, resource_size(res));
 	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "smi-common");
 	if (res)
 		v->smi_common = devm_ioremap(dev, res->start, resource_size(res));
@@ -503,6 +928,7 @@ static int pd10_vcodec_drv_probe(struct platform_device *pdev)
 	v->slots[PD10_VCODEC_SLOT_VDEC].irq = platform_get_irq_optional(pdev, 0);
 	v->slots[PD10_VCODEC_SLOT_VENC].irq = platform_get_irq_optional(pdev, 1);
 	v->m4u_irq = platform_get_irq_optional(pdev, 2);
+	v->slots[PD10_VCODEC_SLOT_JPEG].irq = platform_get_irq_optional(pdev, 3);
 
 	/* M4U page-table installation stays opt-in and OFF by default (bypass DMA). */
 	v->m4u_opt_in = of_property_read_bool(dev->of_node, "yecon,m4u-enable");
@@ -515,8 +941,11 @@ static int pd10_vcodec_drv_probe(struct platform_device *pdev)
 			v->m4u_pt_cpu = dmam_alloc_coherent(
 				dev, PD10_M4U_DEFAULT_ENTRIES * sizeof(u32),
 				&v->m4u_pt_dma, GFP_KERNEL);
-			if (!v->m4u_pt_cpu || !pd10_m4u_pt_aligned((u64)v->m4u_pt_dma)) {
-				dev_warn(dev, "M4U PT alloc failed; keeping M4U bypass\n");
+			v->m4u_prot_cpu = dmam_alloc_coherent(
+				dev, PD10_M4U_PAGE_SIZE, &v->m4u_prot_dma, GFP_KERNEL);
+			if (!v->m4u_pt_cpu || !pd10_m4u_pt_aligned((u64)v->m4u_pt_dma) ||
+			    !v->m4u_prot_cpu || !pd10_m4u_protect_pa_aligned((u64)v->m4u_prot_dma)) {
+				dev_warn(dev, "M4U PT/protect alloc failed; keeping M4U bypass\n");
 				v->m4u_pt_cpu = NULL;
 				v->m4u_opt_in = false;
 			} else {
@@ -548,6 +977,68 @@ static int pd10_vcodec_drv_probe(struct platform_device *pdev)
 		if (!ret)
 			v->m4u_irq_registered = true;
 	}
+	if (v->slots[PD10_VCODEC_SLOT_JPEG].irq > 0) {
+		ret = devm_request_irq(dev, v->slots[PD10_VCODEC_SLOT_JPEG].irq,
+				       pd10_vcodec_jpeg_isr,
+				       IRQF_TRIGGER_LOW | IRQF_NO_AUTOEN,
+				       "pd10-jpeg", v);
+		if (!ret)
+			v->slots[PD10_VCODEC_SLOT_JPEG].irq_registered = true;
+	}
+
+	/* Run 1-boot non-destructive verification matrix across Stages 3c, 4, and 5. */
+	ret = pd10_vcodec_clk_get(v);
+	if (ret == 0) {
+		v->clk_ok = true;
+		v->vdec_00 = readl(v->vdec + PD10_VDEC_GCON_00);
+		v->vdec_04 = readl(v->vdec + PD10_VDEC_GCON_04);
+		v->vdec_ack = readl(v->vdec + PD10_VDEC_INT_ACK);
+		v->vdec_sta = readl(v->vdec + PD10_VDEC_INT_STA);
+		v->venc_00 = readl(v->venc + PD10_VENC_CTRL_00);
+		v->venc_6c = readl(v->venc + PD10_VENC_STA_6C);
+		v->venc_sta = readl(v->venc + PD10_VENC_INT_STA);
+		v->larb2_stat = readl(v->larb2 + PD10_LARB_STAT);
+		v->larb2_con = readl(v->larb2 + PD10_LARB_CON);
+		v->larb2_mmu = readl(v->larb2 + PD10_LARB_MMU_EN);
+		if (v->larb0) {
+			v->larb0_stat = readl(v->larb0 + PD10_LARB_STAT);
+			v->larb0_con = readl(v->larb0 + PD10_LARB_CON);
+			v->larb0_mmu = readl(v->larb0 + PD10_LARB_MMU_EN);
+		}
+		if (v->jpg_dma) {
+			v->jpg_dma_00 = readl(v->jpg_dma + 0x0000U);
+			v->jpg_dma_0c = readl(v->jpg_dma + 0x000cU);
+		}
+		if (v->m4u_opt_in && v->m4u_pt_cpu && v->smi_common) {
+			v->m4u_old_pt = readl(v->larb2 + PD10_M4U_PT_BASE);
+			writel(lower_32_bits(v->m4u_pt_dma), v->larb2 + PD10_M4U_PT_BASE);
+			writel(lower_32_bits(v->m4u_prot_dma), v->larb2 + PD10_M4U_IVRP_PADDR);
+			if (pd10_vcodec_m4u_flush_locked(v) == 0) {
+				v->m4u_active = true;
+				if (v->m4u_irq_registered)
+					enable_irq(v->m4u_irq);
+			}
+		}
+		v->mtx_ok[3] = pd10_vcodec_selftest_jpeg_hw(v);
+		pd10_vcodec_clk_put(v);
+	}
+
+	v->m4u_pt_ok = pd10_vcodec_selftest_m4u_pt(dev);
+	v->jpeg_parse_ok = (pd10_jpeg_header_parse(pd10_jpeg_selftest_vec,
+						   sizeof(pd10_jpeg_selftest_vec), &g) == 0 &&
+			    g.format == PD10_JPEG_FMT_YUV420 && g.width == 16U && g.height == 16U);
+
+	v->mtx_ok[0] = v->clk_ok && (v->larb0 != NULL) && (v->larb2 != NULL) &&
+		       (v->larb0_con != 0U) && (v->larb2_con != 0U);
+	v->mtx_ok[1] = v->slots[PD10_VCODEC_SLOT_VDEC].irq_registered &&
+		       v->slots[PD10_VCODEC_SLOT_VENC].irq_registered &&
+		       v->m4u_irq_registered &&
+		       v->slots[PD10_VCODEC_SLOT_JPEG].irq_registered &&
+		       atomic_read(&v->slots[PD10_VCODEC_SLOT_VDEC].spurious) == 0 &&
+		       atomic_read(&v->slots[PD10_VCODEC_SLOT_VENC].spurious) == 0 &&
+		       atomic_read(&v->slots[PD10_VCODEC_SLOT_JPEG].spurious) == 0;
+	v->mtx_ok[2] = v->m4u_pt_ok && v->jpeg_parse_ok;
+	v->mtx_ok[4] = v->clk_ok && (v->vdec_sta == 0U) && (v->venc_sta == 0U);
 
 	v->misc.minor = MISC_DYNAMIC_MINOR;
 	v->misc.name = "pd10-vcodec";
@@ -555,34 +1046,71 @@ static int pd10_vcodec_drv_probe(struct platform_device *pdev)
 	ret = misc_register(&v->misc);
 	if (ret)
 		return ret;
+	v->dev_registered = true;
 
 	platform_set_drvdata(pdev, v);
-	dev_info(dev, "PD10 Vcodec skeleton ready (m4u_pt=%u m4u_active=%u)\n",
-		 !!v->m4u_pt_cpu, v->m4u_active);
+	ret = devm_device_add_group(dev, &pd10_vcodec_group);
+	if (ret)
+		dev_warn(dev, "Vcodec sysfs unavailable: %d\n", ret);
+
+	dev_info(dev, "VCODEC_MTX NAME=T1_CLK_LARB OK=%u NCLKS=%d LARB0=%08x/%08x LARB2=%08x/%08x\n",
+		 v->mtx_ok[0], v->nclks, v->larb0_con, v->larb0_mmu, v->larb2_con, v->larb2_mmu);
+	dev_info(dev, "VCODEC_MTX NAME=T2_IRQ_CLEAN OK=%u REG=%u/%u/%u/%u SPUR=%d/%d/%d/%d\n",
+		 v->mtx_ok[1],
+		 v->slots[PD10_VCODEC_SLOT_VDEC].irq_registered,
+		 v->slots[PD10_VCODEC_SLOT_VENC].irq_registered,
+		 v->m4u_irq_registered,
+		 v->slots[PD10_VCODEC_SLOT_JPEG].irq_registered,
+		 atomic_read(&v->slots[PD10_VCODEC_SLOT_VDEC].spurious),
+		 atomic_read(&v->slots[PD10_VCODEC_SLOT_VENC].spurious),
+		 atomic_read(&v->m4u_fault_hits),
+		 atomic_read(&v->slots[PD10_VCODEC_SLOT_JPEG].spurious));
+	dev_info(dev, "VCODEC_MTX NAME=T3_M4U_PT OK=%u PT_TEST=%u ACTIVE=%u JPG_PARSE=%u\n",
+		 v->mtx_ok[2], v->m4u_pt_ok, v->m4u_active, v->jpeg_parse_ok);
+	dev_info(dev, "VCODEC_MTX NAME=T4_JPEG_HW_DEC OK=%u INT=%08x STA=%08x MCU=%u BRP=%08x IRQS=%u TBL_NZ=%u TMO=%u\n",
+		 v->mtx_ok[3], v->jpg_st_int, v->jpg_st_hw, v->jpg_st_mcu,
+		 v->jpg_st_brp, v->jpg_st_irqs, v->jpg_st_tbl_nz, v->jpg_st_timeout);
+	dev_info(dev, "VCODEC_MTX NAME=T5_VDEC_VENC OK=%u VDEC=%08x/%08x/%08x/%08x VENC=%08x/%08x/%08x\n",
+		 v->mtx_ok[4], v->vdec_00, v->vdec_04, v->vdec_ack, v->vdec_sta,
+		 v->venc_00, v->venc_6c, v->venc_sta);
 	return 0;
+}
+
+static void pd10_vcodec_drv_cleanup(struct pd10_vcodec_drv *v)
+{
+	if (!v)
+		return;
+	if (v->dev_registered)
+		misc_deregister(&v->misc);
+	if (v->m4u_active) {
+		if (v->m4u_irq_registered)
+			disable_irq(v->m4u_irq);
+		if (pd10_vcodec_clk_get(v) == 0) {
+			writel(0U, v->larb2 + PD10_LARB_MMU_EN);
+			writel(v->m4u_old_pt, v->larb2 + PD10_M4U_PT_BASE);
+			(void)pd10_vcodec_m4u_flush_locked(v);
+			pd10_vcodec_clk_put(v);
+		}
+		v->m4u_active = false;
+	}
 }
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
 static void pd10_vcodec_drv_remove(struct platform_device *pdev)
 {
-	struct pd10_vcodec_drv *v = platform_get_drvdata(pdev);
-
-	if (v)
-		misc_deregister(&v->misc);
+	pd10_vcodec_drv_cleanup(platform_get_drvdata(pdev));
 }
 #else
 static int pd10_vcodec_drv_remove(struct platform_device *pdev)
 {
-	struct pd10_vcodec_drv *v = platform_get_drvdata(pdev);
-
-	if (v)
-		misc_deregister(&v->misc);
+	pd10_vcodec_drv_cleanup(platform_get_drvdata(pdev));
 	return 0;
 }
 #endif
 
 static const struct of_device_id pd10_vcodec_drv_ids[] = {
 	{ .compatible = "yecon,pd10-vcodec-drv" },
+	{ .compatible = "yecon,pd10-vcodec-probe" },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, pd10_vcodec_drv_ids);

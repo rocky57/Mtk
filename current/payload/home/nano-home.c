@@ -687,6 +687,7 @@ int main(int argc,char **argv){
   if(mono.tv_sec>=wifi_next&&wifi_pid<0){wifi_next=mono.tv_sec+(wifi_screen?5:30);wifi_start(W_STATUS,NULL);}
   dirty|=hw_keys_tick(mono);
   dirty|=sgx_tick_pipe();
+  dirty|=sgx_ui_tick(hw_msec(mono), !hw_blanked && !hw_alarm());
   if(sgx_link<0)dirty|=sgx_desktop_tick(now);
   int night_visible=photo_night(now);
   int action=touch_action(),photo_settings_action=0;if(hw_blanked)action=0;if(action){
@@ -720,7 +721,7 @@ int main(int argc,char **argv){
   if(touch_fd>=0)waits[nw++]=(struct pollfd){.fd=touch_fd,.events=POLLIN};
   if(wifi_pipe>=0)waits[nw++]=(struct pollfd){.fd=wifi_pipe,.events=POLLIN};
   if(hw_key_fd>=0)waits[nw++]=(struct pollfd){.fd=hw_key_fd,.events=POLLIN};
-  (void)poll(waits,nw,hw_keys.power_down?100:1000);
+  (void)poll(waits,nw,sgx_ui_animating()?150:(hw_keys.power_down?100:1000));
  }
  sgx_stop_pipe();hw_keys_close();wifi_stop();wifi_forget_form();smb_ui_clear_secrets();
  if(touch_fd>=0)close(touch_fd);

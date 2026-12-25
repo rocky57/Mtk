@@ -1,7 +1,9 @@
-# Plan kroku — gpu (zero-area dummy obiekt zamiast gołego 0xc0000000U w pustych kaflach)
-- Hipoteza: Porównanie `b228` i `b229` jest jednoznaczne: z bitem `EMPTY` (`0x02000000U`) ISP kończy `1024×600` (`IRQ=1`), ale pomija tło na kaflach bez akcentu (`X=64 GOT=0000`). Bez bitu `EMPTY` (`b229`, linia 1828 `kernel-boot.log`) ISP zawiesza się na `PBE_EMIT=0000000f` na pierwszym pustym kaflu zaczynającym się od gołego terminatora `0xc0000000U`. W tym samym boocie `GPU_FULLSCREEN` (`pd10_frame_state()`, linia 1857, identyczny `RGN=0022a000`) daje `RET=0`, bo każdy kafel ma 1 obiekt (`0x44a8ffffU, off, 0xc0000000U`).
-- Zakres:
-  1. `current/payload/module/pd10-sgx-stage6.h` (`pd10_scene_build`): utworzyć 1 zdegenerowany obiekt zerowego pola (`dummy = pb + 0x2e00U/4`, wierzchołki `xy(0,0)`) i inicjalizować puste kafle jako `{0x44a8ffffU, 0x2e00U/4+9, 0xc0000000U}` (dla kafla z akcentem pierwszy obiekt nadpisuje `dummy`, więc nie marnuje slotu).
-  2. `current/payload/module/test-sgx-policy.py:98`: zaktualizować asercję na `pb[0x4000/4..+2]` (`0x44a8ffffU`, `0x2e00U/4+9`, `0xc0000000U`).
-- Weryfikacja (host): `python3 current/payload/module/test-sgx-policy.py`, `python3 current/payload/gpu/test-renderer.py`, `git diff --check`.
-- Weryfikacja (PD10): `sgx-shaders.txt` -> `RGB565=PASS BATCH_QUADS=3 BAD_PIXELS=0 GUARD_CHANGED=0`, `sgx-nano-home.txt` -> `RENDERER=GPU_RASTER` lub `GPU_HYBRID` (`FRAMES>=1`).
+# Plan kroku — gpu (UKOŃCZONE w b230-3a64d75)
+- Wynik: W `boot-633cc094` (`b230-3a64d75`) **cały stos SGX531 przeszedł w 100% na sprzęcie**:
+  - `STAGE6=PASS`, `STAGE7=PASS`, `DYNAMIC_TRIANGLES=PASS`, `GPU_TEXTURE=PASS`, `GPU_BLEND=PASS`, `STAGE8=PASS`, `GPU_FULLSCREEN=PASS`.
+  - `sgx_ta`: `TA_SUBMIT=PASS`, `TA_3D_64x64 ERR=0 IRQ=1 BIF=00008000/00000000 BAD_PIXELS=0`.
+  - `nano-home`: `RGB565=PASS BATCH_QUADS=3 BAD_PIXELS=0 GUARD_CHANGED=0`, `RENDERER=GPU_HYBRID`, `PRESENT=DPI_DMA VSYNC=3 FLIPS=1 BUFFERS=2`, `GPU_US=130371`, zero błędów w `kernel-boot.log`.
+- Kolejne opcjonalne kroki:
+  1. Monitorować stabilność po `FRAMES>=30` w `sgx-nano-home.txt` i `sgx-display.txt`.
+  2. (Opcjonalnie) Zoptymalizować czas klatki `GPU_US=130371` (np. cache statycznych kafli / ograniczenie obiektu `dummy` / optymalizacja transferu delta).
+  3. (Opcjonalnie) Dodać w `nano-home` podgląd/test 3D lub przejść do kolejnego modułu sprzętowego PD10 (`gps`, `3g`, `audio` itp.).

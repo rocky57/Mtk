@@ -35,12 +35,15 @@ static int sgx_ui_have_frame;
 static unsigned sgx_ui_preset;
 static unsigned sgx_ui_runs;
 static unsigned sgx_ui_errors;
+static unsigned sgx_ui_anim_frame;
+static int sgx_ui_anim_active;
+static uint64_t sgx_ui_anim_next_ms;
 static uint16_t sgx_ui_frame[SGX_UI_W * SGX_UI_H];
 static char sgx_ui_status[160] = "SGX531 IDLE: naciśnij RENDERUJ NA GPU";
 static char sgx_ui_detail[160] = "Urządzenie: /dev/dri/renderD128 (256x128 RGB565 -> 512x256 2x)";
 
 static const char *sgx_ui_preset_name(void) {
- static const char *names[4] = {"NEON STRIPES", "CYBER CHECKER", "AURORA BARS", "TRIANGLE"};
+ static const char *names[4] = {"NEON STRIPES", "CYBER CHECKER", "AURORA BARS", "ANIMACJA GPU"};
  return names[sgx_ui_preset % 4U];
 }
 
@@ -86,15 +89,24 @@ static void sgx_ui_preset_row(unsigned preset, unsigned job, uint32_t *pat,
   *c0 = a0[band];
   *c1 = a1[band];
  } else {
-  *pat = PD10_SGX_PAT_TRIANGLE;
-  *c0 = 0xffe0ffe0U;
-  *c1 = 0x001f001fU;
+  static const uint32_t pal[8] = {
+   0x07ff07ffU, 0x05ff05ffU, 0x041f041fU, 0x781f781fU,
+   0xf81ff81fU, 0xf800f800U, 0xffe0ffe0U, 0x07e007e0U
+  };
+  unsigned phase = (job + sgx_ui_anim_frame * 4U);
+  unsigned wave = ((phase / 6U) + (sgx_ui_anim_frame & 7U)) & 7U;
+  unsigned next = (wave + 3U) & 7U;
+  unsigned checker = ((phase / 8U) + sgx_ui_anim_frame) & 1U;
+  *pat = ((job + sgx_ui_anim_frame) & 8U) ? PD10_SGX_PAT_STRIPES : PD10_SGX_PAT_CHECKER;
+  *c0 = checker ? pal[wave] : pal[next];
+  *c1 = checker ? pal[next] : 0x08410841U;
  }
 }
 
 static int sgx_ui_run_render(void) {
  int fd = SGX_UI_OPEN("/dev/dri/renderD128", O_RDWR | O_CLOEXEC);
  if (fd < 0) {
+  sgx_ui_anim_active = 0;
   sgx_ui_errors++;
   snprintf(sgx_ui_status, sizeof sgx_ui_status,
            "SGX531 NIEDOSTĘPNE: brak /dev/dri/renderD128 (errno=%d)", errno);
@@ -110,6 +122,7 @@ static int sgx_ui_run_render(void) {
  if (SGX_UI_IOCTL(fd, DRM_IOCTL_PD10_SGX_BO_CREATE, &bo) != 0) {
   int err = errno;
   SGX_UI_CLOSE(fd);
+  sgx_ui_anim_active = 0;
   sgx_ui_errors++;
   snprintf(sgx_ui_status, sizeof sgx_ui_status, "SGX531 FAIL: BO_CREATE errno=%d", err);
   snprintf(sgx_ui_detail, sizeof sgx_ui_detail, "Błędy=%u", sgx_ui_errors);
@@ -169,6 +182,7 @@ static int sgx_ui_run_render(void) {
  SGX_UI_CLOSE(fd);
 
  if (failed) {
+  sgx_ui_anim_active = 0;
   sgx_ui_errors++;
   snprintf(sgx_ui_status, sizeof sgx_ui_status,
            "SGX531 FAIL (etap=%d job=%u/%u errno=%d)", failed, job, SGX_UI_SUBMITS, fail_errno);
@@ -199,6 +213,18 @@ static void sgx_ui_open(void) {
 }
 
 static int sgx_full;
+static int sgx_ui_animating(void) {
+ return sgx_screen && !sgx_full && sgx_ui_anim_active && (sgx_ui_preset % 4U) == 3U;
+}
+
+static int sgx_ui_tick(uint64_t now_ms, int allow) {
+ if (!allow || !sgx_ui_animating()) return 0;
+ if (now_ms < sgx_ui_anim_next_ms) return 0;
+ sgx_ui_anim_frame++;
+ sgx_ui_anim_next_ms = now_ms + 150ULL;
+ return sgx_ui_run_render();
+}
+
 static void sgx_ui_render(void) {
  if(sgx_full){
   FILE *in=fopen("/run/pd10/sgx-wall.rgb565","rb");
@@ -258,11 +284,25 @@ static void sgx_ui_touch(int x, int y) {
   else snprintf(sgx_ui_status,sizeof sgx_ui_status,"Brak klatki. Sprawdz sgx-stage8.txt");
   return;
  }
- if (hit(x, y, 850, 18, 142, 48)) { sgx_screen = 0; return; }
- if (hit(x, y, 576, 84, 416, 64)) { (void)sgx_ui_run_render(); return; }
- if (hit(x, y, 576, 164, 416, 60)) { sgx_ui_preset = (sgx_ui_preset + 1U) % 4U; return; }
+ if (hit(x, y, 850, 18, 142, 48)) { sgx_screen = 0; sgx_ui_anim_active = 0; return; }
+ if (hit(x, y, 576, 84, 416, 64)) {
+  if ((sgx_ui_preset % 4U) == 3U) {
+   sgx_ui_anim_active = 1;
+   sgx_ui_anim_next_ms = sgx_ui_now_usec() / 1000ULL + 150ULL;
+  }
+  (void)sgx_ui_run_render();
+  return;
+ }
+ if (hit(x, y, 576, 164, 416, 60)) {
+  sgx_ui_preset = (sgx_ui_preset + 1U) % 4U;
+  sgx_ui_anim_active = ((sgx_ui_preset % 4U) == 3U);
+  sgx_ui_anim_next_ms = sgx_ui_now_usec() / 1000ULL + 150ULL;
+  return;
+ }
  if (hit(x, y, 576, 240, 416, 60)) {
   sgx_ui_preset = (sgx_ui_preset + 1U) % 4U;
+  sgx_ui_anim_active = ((sgx_ui_preset % 4U) == 3U);
+  sgx_ui_anim_next_ms = sgx_ui_now_usec() / 1000ULL + 150ULL;
   (void)sgx_ui_run_render();
   return;
  }

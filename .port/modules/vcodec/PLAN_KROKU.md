@@ -1,6 +1,6 @@
-# Plan 1 kroku: vcodec (Etap 3b-mtx — 1-bootowa macierz diagnostyczna Vcodec/LARB0/LARB2/HW-JPEG/M4U/IRQ)
-- Hipoteza: W jednym boocie na PD10 potrzebujemy pełnej, niezależnej macierzy testów (`VCODEC_MTX`), która bez wzajemnego wykluczania zweryfikuje jednocześnie: (1) wszystkie 12 zegarów + `LARB0`/`LARB2`, (2) pasywne sygnatury `JPG_DMA` (`0xc208e000`) i `JPG_CODEC` (`0xc209b000`), (3) pasywne sygnatury `VDEC`/`VENC`, (4) czystość 4 linii IRQ (`32/33/34/35`), (5) alokację DMA + tablicę stron M4U + parser SOF0.
-- Zakres: `current/payload/module/pd10-vcodec-probe.c`, `.port/modules/vcodec/STATUS.md`.
-- Zmiana: dodać w `pd10-vcodec-probe.c` funkcję `pd10_vcodec_run_matrix()` wypisującą 5 niezależnych, parsowalnych linii `VCODEC_MTX NAME=... OK=...` w `dmesg` oraz pole `MTX=1/1/1/1/1` w `vcodec_info` (bez zapisów MMIO — pełna zgodność z `test-vcodec-policy.py`).
-- Weryfikacja lokalna: `python3 current/payload/module/test-vcodec-policy.py`, `python3 current/payload/module/test-vcodec-drv.py`, `git diff --check`.
-- Weryfikacja na PD10: `vcodec-probe.txt` z `VCODEC_PROBE=3B` i 5 liniami `VCODEC_MTX NAME=... OK=...`.
+# Plan realizacji: vcodec (Etapy 3c + 4 + 5 — pełny sterownik pd10-vcodec-drv + HW-JPEG + VDEC/VENC + CLI)
+- Hipoteza: `boot-633cc094/vcodec-probe.txt` potwierdził 100% Etapu 3b (`LARB0=0x801`, `JPG_DMA=0x10`, `JPG_CODEC 0x04=0x159b8000`, `0x100=0x3`, 12 zegarów, 4 IRQ `SPUR=0/0/0/0`). Disassembly `mt6575_vcodec_kernel_driver.ko` ujawniło ponadto zamienione `PD10_VDEC_INT_ACK`/`STA` (`0x0c/0x10`) i brak zapisu `1` do `VENC_INT_STA` (`0x78`).
+- Zakres: `pd10-vcodec-m4u.h`, `pd10-vcodec-uapi.h`, `pd10-vcodec-drv.c`, `unified.dts`, `module/Makefile`, `prepare.py`, `rebuild.sh`, `init`, `gpu/drivers.json`, `media/pd10-vcodec-ctl.c`, `test-vcodec-policy.py`, `test-vcodec-drv.py`.
+- Zmiana: (3c) rejestry MT6575 `JPG_CODEC`, `pd10_vcodec_jpeg_run_hw()`, `PD10_VCODEC_IOCTL_JPEG_DEC` i 1-bootowy test `T4_JPEG_HW_DEC`; (4) promocja `pd10-vcodec-drv.ko` z opcjonalnym M4U, `mmap()` i `vcodec_info`; (5) poprawione ACK VDEC/VENC, `PD10_VCODEC_IOCTL_REG_RW`, test `T5_VDEC_VENC` i `media/pd10-vcodec-ctl.c`.
+- Weryfikacja lokalna: `python3 tools/pd10-quality.py`, `CC=clang` + `CC=cc` dla `test-vcodec-drv.py` i `test-vcodec-policy.py`, `git diff --check`.
+- Weryfikacja na PD10: `vcodec-probe.txt` (`VCODEC_DRV=5`, `VCODEC_MTX T1..T5`, `VCODEC_DEV=PRESENT`).

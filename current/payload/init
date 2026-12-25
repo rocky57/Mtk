@@ -749,6 +749,9 @@ $result"
  ta3d_state=SKIP
  ta3d_info=
  ta3d_res=SKIP
+ faza5_state=SKIP
+ faza5_info=
+ faza5_res=SKIP
  if [ "$geometry" = PASS ] && [ "$safe" = 1 ]; then
   ta_state=0
   ta_info=$($BB timeout -s KILL 5 /bin/pd10-sgx-test --prepare-ta-triangle 2>&1) || ta_state=$?
@@ -759,9 +762,16 @@ $result"
   else
    ta3d_res=FAIL
   fi
+  faza5_state=0
+  faza5_info=$($BB timeout -s KILL 20 /bin/pd10-sgx-test --faza5 2>&1) || faza5_state=$?
+  if [ "$faza5_state" = 0 ] && printf '%s\n' "$faza5_info" | $BB grep -qx FAZA5_RESULT=PASS; then
+   faza5_res=PASS
+  else
+   faza5_res=FAIL
+  fi
  fi
- sgx_record ta TA=HARDWARE_TA_TEST "HARDWARE_TA3D=$ta3d_res" "PREPARE_EXIT=$ta_state" "TA3D_EXIT=$ta3d_state" "$ta_info" "$ta3d_info"
- sgx_record mte "PREPARE_EXIT=$ta_state" "TA3D_EXIT=$ta3d_state" "$ta_info" "$ta3d_info"
+ sgx_record ta TA=HARDWARE_TA_TEST "HARDWARE_TA3D=$ta3d_res" "FAZA5_GLES2_TA3D=$faza5_res" "PREPARE_EXIT=$ta_state" "TA3D_EXIT=$ta3d_state" "FAZA5_EXIT=$faza5_state" "$ta_info" "$ta3d_info" "$faza5_info"
+ sgx_record mte "PREPARE_EXIT=$ta_state" "TA3D_EXIT=$ta3d_state" "FAZA5_EXIT=$faza5_state" "$ta_info" "$ta3d_info" "$faza5_info"
  faza2_state=SKIP
  faza2_info=
  faza2_res=SKIP
@@ -815,7 +825,7 @@ $result"
  fi
 
  if [ -d /sys/firmware/devicetree/base/vcodec@c2084000 ]; then
-  lab_load pd10-vcodec-probe
+  lab_load pd10-vcodec-drv
   {
    printf 'VCODEC_PROBE_DT=PRESENT\n'
    if [ -r /sys/bus/platform/devices/c2084000.vcodec/vcodec_info ]; then
@@ -829,7 +839,7 @@ $result"
    else
     printf 'VCODEC_DEV=ABSENT\n'
    fi
-   $BB dmesg | $BB grep -iE 'vcodec|c2084000|c2085000' | $BB tail -n 20
+   $BB dmesg | $BB grep -iE 'vcodec|VCODEC_MTX|c2084000|c2085000' | $BB tail -n 25
   } > "$LOG/vcodec-probe.tmp" 2>&1 && $BB mv -f "$LOG/vcodec-probe.tmp" "$LOG/vcodec-probe.txt" || $BB rm -f "$LOG/vcodec-probe.tmp"
  fi
  unified_snapshot

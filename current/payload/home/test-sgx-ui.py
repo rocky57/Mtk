@@ -105,6 +105,7 @@ static int text_wrap_clip(int x,int y,const char *s,int sc,uint16_t c,int cols,i
  (void)x;(void)y;(void)s;(void)sc;(void)c;(void)cols;(void)rows;(void)x0;(void)y0;(void)x1;(void)y1;return 1;
 }
 static int hit(int x,int y,int bx,int by,int bw,int bh){return x>=bx&&x<bx+bw&&y>=by&&y<by+bh;}
+static void bento_sub_bg(void){memset(pixels,0,sizeof pixels);}
 static void wifi_button(int x,int y,int w,int h,const char *label,int active,int scale){
  (void)x;(void)y;(void)w;(void)h;(void)label;(void)active;(void)scale;
 }
@@ -157,18 +158,23 @@ int main(int argc, char **argv) {
  assert(music_path(logp, sizeof logp, "sgx-ui.txt"));
  assert(stat(logp, &st) == 0 && (st.st_mode & 07777) == 0600);
 
- /* 2. Next preset + render button cycles preset (including TRIANGLE) and renders cleanly. */
+ /* 2. Next preset + render button cycles preset (including ANIMACJA GPU) and animates cleanly. */
  sgx_ui_touch(700, 260);
  assert(sgx_ui_preset == 1U && sgx_ui_runs == 2U);
  sgx_ui_touch(700, 260);
  sgx_ui_touch(700, 260);
  assert(sgx_ui_preset == 3U && sgx_ui_runs == 4U);
- assert(mock_gem_closes == 4 && mock_open_calls == mock_close_calls);
+ assert(sgx_ui_animating() == 1);
+ assert(strstr(sgx_ui_status, "ANIMACJA GPU") != NULL);
+ assert(sgx_ui_tick(sgx_ui_anim_next_ms + 1ULL, 0) == 0);
+ assert(sgx_ui_tick(sgx_ui_anim_next_ms + 1ULL, 1) == 1);
+ assert(sgx_ui_anim_frame == 1U && sgx_ui_runs == 5U);
+ assert(mock_gem_closes == 5 && mock_open_calls == mock_close_calls);
 
- /* 3. Missing device (ENOENT) does not crash and reports clear error. */
+ /* 3. Missing device (ENOENT) does not crash, stops animation, and reports clear error. */
  mock_mode = 1;
  sgx_ui_touch(700, 110);
- assert(sgx_ui_errors == 1U);
+ assert(sgx_ui_errors == 1U && sgx_ui_anim_active == 0);
  assert(strstr(sgx_ui_status, "NIEDOST") != NULL);
 
  /* 4. BIF fault still closes GEM handle + fd and increments error count. */
@@ -176,7 +182,7 @@ int main(int argc, char **argv) {
  mock_submits = 0;
  sgx_ui_touch(700, 110);
  assert(sgx_ui_errors == 2U);
- assert(mock_gem_closes == 5 && mock_open_calls == mock_close_calls);
+ assert(mock_gem_closes == 6 && mock_open_calls == mock_close_calls);
  assert(strstr(sgx_ui_detail, "BIF=0000d000/00402000") != NULL);
 
  /* 5. BACK returns from screen cleanly. */

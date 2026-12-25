@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-only WITH Linux-syscall-note */
-/* Userspace/kernel UAPI contract for the dormant PD10 Vcodec + M4U/JPEG driver.
+/* Userspace/kernel UAPI contract for the PD10 Vcodec + M4U/JPEG driver.
  * Fixed-width fields only; zero pointer sizes or ABI drift across 32/64-bit hosts. */
 #ifndef PD10_VCODEC_UAPI_H
 #define PD10_VCODEC_UAPI_H
@@ -31,6 +31,9 @@ typedef uint64_t __u64;
 #define PD10_VCODEC_CAP_LARB2_M4U  (1U << 2)
 #define PD10_VCODEC_CAP_M4U_ACTIVE (1U << 3)
 #define PD10_VCODEC_CAP_JPEG_PARSE (1U << 4)
+#define PD10_VCODEC_CAP_JPEG_MMIO  (1U << 5)
+#define PD10_VCODEC_CAP_REG_IO     (1U << 6)
+#define PD10_VCODEC_CAP_MMAP_BUF   (1U << 7)
 
 struct pd10_vcodec_info {
 	__u32 abi_version;
@@ -40,7 +43,7 @@ struct pd10_vcodec_info {
 	__u32 vdec_irq_hits;
 	__u32 venc_irq_hits;
 	__u32 m4u_fault_hits;
-	__u32 reserved;
+	__u32 jpeg_irq_hits;
 };
 
 struct pd10_vcodec_lock_req {
@@ -62,6 +65,27 @@ struct pd10_vcodec_buf_req {
 	__u32 flags;      /* in: 0 = bypass/M4U default */
 };
 
+#define PD10_VCODEC_REG_READ    0U
+#define PD10_VCODEC_REG_WRITE   1U
+
+struct pd10_vcodec_reg_req {
+	__u32 slot;       /* in: PD10_VCODEC_SLOT_VDEC/VENC/JPEG (must hold HW_LOCK) */
+	__u32 offset;     /* in: 4-byte aligned register offset < 0x1000 */
+	__u32 value;      /* in (write) / out (read) */
+	__u32 flags;      /* in: PD10_VCODEC_REG_READ or PD10_VCODEC_REG_WRITE */
+};
+
+struct pd10_vcodec_jpeg_req {
+	__u32 src_handle; /* in: BUF_ALLOC handle containing baseline SOF0 JPEG */
+	__u32 src_size;   /* in: valid JPEG bytes <= buffer size */
+	__u32 tbl_handle; /* in: BUF_ALLOC handle (>= 4 KiB) for 2 KiB HW decode table */
+	__u32 timeout_ms; /* in: bounded [1..5000] */
+	__u32 int_status; /* out: latched JPG_CODEC +0x74 INT_STA */
+	__u32 hw_status;  /* out: JPG_CODEC +0x78 STATUS */
+	__u32 mcu_cnt;    /* out: JPG_CODEC +0x94 MCU_CNT */
+	__u32 file_brp;   /* out: JPG_CODEC +0x48 FILE_BRP */
+};
+
 #define PD10_VCODEC_IOC_MAGIC 'V'
 #define PD10_VCODEC_IOCTL_INFO       _IOR(PD10_VCODEC_IOC_MAGIC, 0x01, struct pd10_vcodec_info)
 #define PD10_VCODEC_IOCTL_HW_LOCK    _IOW(PD10_VCODEC_IOC_MAGIC, 0x02, struct pd10_vcodec_lock_req)
@@ -69,5 +93,7 @@ struct pd10_vcodec_buf_req {
 #define PD10_VCODEC_IOCTL_WAIT_IRQ   _IOWR(PD10_VCODEC_IOC_MAGIC, 0x04, struct pd10_vcodec_wait_req)
 #define PD10_VCODEC_IOCTL_BUF_ALLOC  _IOWR(PD10_VCODEC_IOC_MAGIC, 0x05, struct pd10_vcodec_buf_req)
 #define PD10_VCODEC_IOCTL_BUF_FREE   _IOW(PD10_VCODEC_IOC_MAGIC, 0x06, struct pd10_vcodec_buf_req)
+#define PD10_VCODEC_IOCTL_REG_RW     _IOWR(PD10_VCODEC_IOC_MAGIC, 0x07, struct pd10_vcodec_reg_req)
+#define PD10_VCODEC_IOCTL_JPEG_DEC   _IOWR(PD10_VCODEC_IOC_MAGIC, 0x08, struct pd10_vcodec_jpeg_req)
 
 #endif /* PD10_VCODEC_UAPI_H */

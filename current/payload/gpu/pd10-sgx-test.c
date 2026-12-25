@@ -1425,6 +1425,170 @@ done:
 	return rc;
 }
 
+static int faza5_ta_gles2_test(void)
+{
+	static const char *vs_src =
+		"attribute vec2 pos;\n"
+		"void main(){ gl_Position = vec4(pos, 0.0, 1.0); }\n";
+	static const char *fs_src =
+		"uniform vec4 rgba;\n"
+		"void main(){ gl_FragColor = rgba; }\n";
+	static const GLfloat quad_v[] = {
+		-0.5f, -0.5f,
+		 0.5f, -0.5f,
+		 0.5f,  0.5f,
+		-0.5f,  0.5f
+	};
+	static const GLushort quad_i[] = { 0, 1, 2, 0, 2, 3 };
+	static const GLfloat fan_v[] = {
+		 0.0f,   0.0f,
+		 0.0f,  -0.75f,
+		 0.75f,  0.0f,
+		 0.0f,   0.75f,
+		-0.75f,  0.0f,
+		 0.0f,  -0.75f
+	};
+	static const EGLint cfg_attr[] = {
+		EGL_SURFACE_TYPE, EGL_PBUFFER_BIT,
+		EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+		EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8,
+		EGL_NONE
+	};
+	static const EGLint pbuf_attr[] = { EGL_WIDTH, 64, EGL_HEIGHT, 64, EGL_NONE };
+	static const EGLint ctx_attr[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
+	EGLDisplay dpy;
+	EGLConfig cfg = NULL;
+	EGLint ncfg = 0, maj = 0, min = 0;
+	EGLSurface surf = EGL_NO_SURFACE;
+	EGLContext ctx = EGL_NO_CONTEXT;
+	GLuint vs = 0, fs = 0, prog = 0, vbo = 0, ibo = 0;
+	GLint a_pos, u_rgba;
+	uint8_t px[64U * 64U * 4U];
+	unsigned i, cyan_px = 0, yellow_px = 0;
+	uint32_t q1, q2, qbg, fc, f1, f2, f3, f4, fbg;
+	int quad_ok = 0, fan_ok = 0;
+	GLenum err1, err2;
+
+	dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+	if (!eglInitialize(dpy, &maj, &min) ||
+	    !eglBindAPI(EGL_OPENGL_ES_API) ||
+	    !eglChooseConfig(dpy, cfg_attr, &cfg, 1, &ncfg) || ncfg < 1) {
+		printf("FAZA5_EGL=FAIL ERR=0x%x\nFAZA5_RESULT=FAIL\n", (unsigned)eglGetError());
+		return 1;
+	}
+	surf = eglCreatePbufferSurface(dpy, cfg, pbuf_attr);
+	ctx = eglCreateContext(dpy, cfg, EGL_NO_CONTEXT, ctx_attr);
+	if (surf == EGL_NO_SURFACE || ctx == EGL_NO_CONTEXT ||
+	    !eglMakeCurrent(dpy, surf, surf, ctx)) {
+		printf("FAZA5_CTX=FAIL ERR=0x%x\nFAZA5_RESULT=FAIL\n", (unsigned)eglGetError());
+		eglTerminate(dpy);
+		return 1;
+	}
+	vs = glCreateShader(GL_VERTEX_SHADER);
+	glShaderSource(vs, 1, &vs_src, NULL);
+	glCompileShader(vs);
+	fs = glCreateShader(GL_FRAGMENT_SHADER);
+	glShaderSource(fs, 1, &fs_src, NULL);
+	glCompileShader(fs);
+	prog = glCreateProgram();
+	glAttachShader(prog, vs);
+	glAttachShader(prog, fs);
+	glLinkProgram(prog);
+	glUseProgram(prog);
+	a_pos = glGetAttribLocation(prog, "pos");
+	u_rgba = glGetUniformLocation(prog, "rgba");
+	glViewport(0, 0, 64, 64);
+	glGenBuffers(1, &vbo);
+	glGenBuffers(1, &ibo);
+
+	/* 1. Multi-triangle quad via VBO + IBO (glDrawElements -> hardware TA -> 3D) */
+	glBindBuffer(GL_ARRAY_BUFFER, vbo);
+	glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof(quad_v), quad_v, GL_STATIC_DRAW);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)sizeof(quad_i), quad_i, GL_STATIC_DRAW);
+	glEnableVertexAttribArray((GLuint)a_pos);
+	glVertexAttribPointer((GLuint)a_pos, 2, GL_FLOAT, GL_FALSE, 0, (const void *)0);
+	glUniform4f(u_rgba, 0.0f, 1.0f, 1.0f, 1.0f);
+	glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, (const void *)0);
+	err1 = glGetError();
+	memset(px, 0, sizeof px);
+	glReadPixels(0, 0, 64, 64, GL_RGBA, GL_UNSIGNED_BYTE, px);
+	for (i = 0; i < 64U * 64U; i++) {
+		uint32_t rgb = ((uint32_t)px[4U * i] << 16) |
+			       ((uint32_t)px[4U * i + 1U] << 8) |
+			       (uint32_t)px[4U * i + 2U];
+		if (rgb == 0x00ffffU)
+			cyan_px++;
+	}
+	q1 = ((uint32_t)px[(20U * 64U + 36U) * 4U] << 16) |
+	     ((uint32_t)px[(20U * 64U + 36U) * 4U + 1U] << 8) |
+	     (uint32_t)px[(20U * 64U + 36U) * 4U + 2U];
+	q2 = ((uint32_t)px[(40U * 64U + 24U) * 4U] << 16) |
+	     ((uint32_t)px[(40U * 64U + 24U) * 4U + 1U] << 8) |
+	     (uint32_t)px[(40U * 64U + 24U) * 4U + 2U];
+	qbg = ((uint32_t)px[(4U * 64U + 4U) * 4U] << 16) |
+	      ((uint32_t)px[(4U * 64U + 4U) * 4U + 1U] << 8) |
+	      (uint32_t)px[(4U * 64U + 4U) * 4U + 2U];
+	quad_ok = (err1 == GL_NO_ERROR && q1 == 0x00ffffU && q2 == 0x00ffffU &&
+		   qbg != 0x00ffffU && cyan_px >= 800U);
+	printf("FAZA5_IBO_QUAD=%s GLERR=0x%x CYAN_PX=%u T1=%06x T2=%06x BG=%06x\n",
+	       quad_ok ? "PASS" : "FAIL", (unsigned)err1, cyan_px, q1, q2, qbg);
+
+	/* 2. 4-triangle diamond mesh via GL_TRIANGLE_FAN (glDrawArrays -> hardware TA -> 3D) */
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+	glBindBuffer(GL_ARRAY_BUFFER, vbo);
+	glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof(fan_v), fan_v, GL_STATIC_DRAW);
+	glVertexAttribPointer((GLuint)a_pos, 2, GL_FLOAT, GL_FALSE, 0, (const void *)0);
+	glUniform4f(u_rgba, 1.0f, 1.0f, 0.0f, 1.0f);
+	glDrawArrays(GL_TRIANGLE_FAN, 0, 6);
+	err2 = glGetError();
+	memset(px, 0, sizeof px);
+	glReadPixels(0, 0, 64, 64, GL_RGBA, GL_UNSIGNED_BYTE, px);
+	for (i = 0; i < 64U * 64U; i++) {
+		uint32_t rgb = ((uint32_t)px[4U * i] << 16) |
+			       ((uint32_t)px[4U * i + 1U] << 8) |
+			       (uint32_t)px[4U * i + 2U];
+		if (rgb == 0xffff00U)
+			yellow_px++;
+	}
+	fc = ((uint32_t)px[(32U * 64U + 32U) * 4U] << 16) |
+	     ((uint32_t)px[(32U * 64U + 32U) * 4U + 1U] << 8) |
+	     (uint32_t)px[(32U * 64U + 32U) * 4U + 2U];
+	f1 = ((uint32_t)px[(28U * 64U + 36U) * 4U] << 16) |
+	     ((uint32_t)px[(28U * 64U + 36U) * 4U + 1U] << 8) |
+	     (uint32_t)px[(28U * 64U + 36U) * 4U + 2U];
+	f2 = ((uint32_t)px[(36U * 64U + 36U) * 4U] << 16) |
+	     ((uint32_t)px[(36U * 64U + 36U) * 4U + 1U] << 8) |
+	     (uint32_t)px[(36U * 64U + 36U) * 4U + 2U];
+	f3 = ((uint32_t)px[(36U * 64U + 28U) * 4U] << 16) |
+	     ((uint32_t)px[(36U * 64U + 28U) * 4U + 1U] << 8) |
+	     (uint32_t)px[(36U * 64U + 28U) * 4U + 2U];
+	f4 = ((uint32_t)px[(28U * 64U + 28U) * 4U] << 16) |
+	     ((uint32_t)px[(28U * 64U + 28U) * 4U + 1U] << 8) |
+	     (uint32_t)px[(28U * 64U + 28U) * 4U + 2U];
+	fbg = ((uint32_t)px[(4U * 64U + 4U) * 4U] << 16) |
+	      ((uint32_t)px[(4U * 64U + 4U) * 4U + 1U] << 8) |
+	      (uint32_t)px[(4U * 64U + 4U) * 4U + 2U];
+	fan_ok = (err2 == GL_NO_ERROR && fc == 0xffff00U &&
+		  f1 == 0xffff00U && f2 == 0xffff00U &&
+		  f3 == 0xffff00U && f4 == 0xffff00U &&
+		  fbg != 0xffff00U && yellow_px >= 800U);
+	printf("FAZA5_FAN_MESH=%s GLERR=0x%x YELLOW_PX=%u C=%06x Q=%06x/%06x/%06x/%06x BG=%06x\n",
+	       fan_ok ? "PASS" : "FAIL", (unsigned)err2, yellow_px, fc, f1, f2, f3, f4, fbg);
+
+	glDeleteBuffers(1, &ibo);
+	glDeleteBuffers(1, &vbo);
+	glDeleteProgram(prog);
+	glDeleteShader(fs);
+	glDeleteShader(vs);
+	eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+	eglDestroyContext(dpy, ctx);
+	eglDestroySurface(dpy, surf);
+	eglTerminate(dpy);
+	puts((quad_ok && fan_ok) ? "FAZA5_RESULT=PASS" : "FAZA5_RESULT=FAIL");
+	return (quad_ok && fan_ok) ? 0 : 1;
+}
+
 int main(int argc, char **argv)
 {
 	const char *dev = "/dev/dri/renderD128";
@@ -1444,6 +1608,7 @@ int main(int argc, char **argv)
 	if(argc==2 && !strcmp(argv[1],"--pack-ta"))return prepare_ta(-1, false);
  if(argc==2 && !strcmp(argv[1],"--pack-ta-triangle"))return prepare_ta(-1, true);
  if(argc==2 && !strcmp(argv[1],"--faza4"))return faza4_egl_gles2_test();
+ if(argc==2 && !strcmp(argv[1],"--faza5"))return faza5_ta_gles2_test();
  if (argc==2 && !strcmp(argv[1],"--reference")) return reference();
  for (ai = 1; ai < argc; ai++) {
 		if (!strcmp(argv[ai],"--prepare-ta")) dynamic=5;

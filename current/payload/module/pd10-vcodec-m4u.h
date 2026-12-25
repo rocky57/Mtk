@@ -92,14 +92,58 @@ typedef uint64_t u64;
 #define PD10_M4U_FAULT_VA       0x0a28U
 #define PD10_M4U_FAULT_PA       0x0a2cU
 
-/* VDEC / VENC status & IRQ registers (stock mt6575_vcodec_kernel_driver.ko). */
+/* VDEC / VENC status & IRQ registers (verified in stock mt6575_vcodec_kernel_driver.ko:
+ * mflexvideo_driver_init 0x18..0x60 & MT6575_Video_ISR 0xb68..0xbc0:
+ *   0xc2084010 = VDEC INT_STA (read), 0xc208400c = VDEC INT_ACK (write sta),
+ *   0xc2085078 = VENC INT_STA/ACK (write 1 to ack)). */
 #define PD10_VDEC_GCON_00       0x0000U
 #define PD10_VDEC_GCON_04       0x0004U
-#define PD10_VDEC_INT_STA       0x000cU
-#define PD10_VDEC_INT_ACK       0x0010U
+#define PD10_VDEC_INT_ACK       0x000cU
+#define PD10_VDEC_INT_STA       0x0010U
 #define PD10_VENC_CTRL_00       0x0000U
 #define PD10_VENC_STA_6C        0x006cU
 #define PD10_VENC_INT_STA       0x0078U
+#define PD10_VENC_INT_ACK_BIT   1U
+
+/* MT6575 JPG_CODEC (0xc209b000) hardware decoder/encoder register offsets. */
+#define PD10_JPG_DEC_FILE_ADDR  0x0000U
+#define PD10_JPG_DEC_TBLS_ADDR  0x0004U /* 2 KiB aligned working table PA */
+#define PD10_JPG_DEC_SAMP_FAC   0x0008U
+#define PD10_JPG_DEC_COMP_ID    0x000cU
+#define PD10_JPG_DEC_TOTAL_MCU  0x0010U
+#define PD10_JPG_DEC_MCU_ROW    0x0014U
+#define PD10_JPG_DEC_CTRL       0x003cU
+#define PD10_JPG_DEC_TRIG       0x0040U
+#define PD10_JPG_DEC_RST        0x0044U /* write 0 then 0x10001 */
+#define PD10_JPG_DEC_FILE_BRP   0x0048U
+#define PD10_JPG_DEC_FILE_SIZE  0x004cU
+#define PD10_JPG_DEC_QT_ID      0x0070U
+#define PD10_JPG_DEC_INT_STA    0x0074U /* bit0=EOF, bit1=BRP, bit2=OVF, bit3=RANGE */
+#define PD10_JPG_DEC_STATUS     0x0078U
+#define PD10_JPG_DEC_RANGE_EN   0x007cU
+#define PD10_JPG_DEC_MCU_CNT    0x0094U
+#define PD10_JPG_DEC_BYTE_OFF   0x0170U
+
+#define PD10_JPG_DEC_RST_REL    0x00010001U
+#define PD10_JPG_DEC_INT_EOF    (1U << 0)
+#define PD10_JPG_DEC_INT_BRP    (1U << 1)
+#define PD10_JPG_DEC_INT_OVF    (1U << 2)
+#define PD10_JPG_DEC_INT_RANGE  (1U << 3)
+#define PD10_JPG_DEC_INT_CLR    0x0000000fU
+#define PD10_JPG_DEC_TBL_ALIGN  2048U
+#define PD10_JPG_DEC_TBL_MIN_SZ 4096U
+
+#define PD10_JPG_ENC_RST        0x0100U
+#define PD10_JPG_ENC_CTRL       0x0104U
+#define PD10_JPG_ENC_QUALITY    0x0108U
+#define PD10_JPG_ENC_BLK_NUM    0x010cU
+#define PD10_JPG_ENC_BLK_CNT    0x0110U
+#define PD10_JPG_ENC_INT_STA    0x011cU
+#define PD10_JPG_ENC_DST_ADDR1  0x0120U
+#define PD10_JPG_ENC_DMA_ADDR1  0x0124U
+#define PD10_JPG_ENC_STALL1     0x0128U
+#define PD10_JPG_ENC_IMG_SIZE   0x0154U
+#define PD10_JPG_ENC_BYTE_OFF   0x016cU
 
 /* Compact 64 MiB M4U aperture (16384 * 4B = 64 KiB coherent table per LARB)
  * instead of 1 GiB (4 MiB across 4 LARBs) to stay friendly to 512 MiB PD10 RAM. */
@@ -330,6 +374,65 @@ static inline int pd10_jpeg_header_parse(const u8 *buf, size_t len, struct pd10_
 	}
 
 	return found_sof0 ? 0 : -EINVAL;
+}
+
+static inline int pd10_jpeg_hw_tbl_aligned(u64 pa)
+{
+	return pa != 0ULL && pa <= 0xfffff800ULL && (pa & (PD10_JPG_DEC_TBL_ALIGN - 1U)) == 0ULL;
+}
+
+static inline u32 pd10_jpeg_hw_file_size_reg(u32 size)
+{
+	if (!size || size > 0x7fffff00U)
+		return 0U;
+	return (size + 64U + 31U) & ~31U;
+}
+
+static inline int pd10_jpeg_hw_samp_ctrl(u8 fmt, u32 *samp_out, u32 *ctrl_out)
+{
+	/* Pack DU component selector table (3 bits per DU slot, 10 slots, 4=Y 5=Cb 6=Cr 7=unused). */
+	u32 samp, ctrl;
+
+	if (!samp_out || !ctrl_out)
+		return -EINVAL;
+	switch (fmt) {
+	case PD10_JPEG_FMT_GRAY:
+		samp = 0x00aaU;
+		ctrl = 0x80000000U | (4U << 0) | (7U << 3) | (7U << 6) | (7U << 9) |
+		       (7U << 12) | (7U << 15) | (7U << 18) | (7U << 21) | (7U << 24) | (7U << 27);
+		break;
+	case PD10_JPEG_FMT_YUV444:
+		samp = 0x0000U;
+		ctrl = (4U << 0) | (5U << 3) | (6U << 6) | (7U << 9) | (7U << 12) |
+		       (7U << 15) | (7U << 18) | (7U << 21) | (7U << 24) | (7U << 27);
+		break;
+	case PD10_JPEG_FMT_YUV422H:
+		samp = 0x0400U;
+		ctrl = (4U << 0) | (4U << 3) | (5U << 6) | (6U << 9) | (7U << 12) |
+		       (7U << 15) | (7U << 18) | (7U << 21) | (7U << 24) | (7U << 27);
+		break;
+	case PD10_JPEG_FMT_YUV422V:
+		samp = 0x0100U;
+		ctrl = (4U << 0) | (4U << 3) | (5U << 6) | (6U << 9) | (7U << 12) |
+		       (7U << 15) | (7U << 18) | (7U << 21) | (7U << 24) | (7U << 27);
+		break;
+	case PD10_JPEG_FMT_YUV420:
+		samp = 0x0500U;
+		ctrl = (4U << 0) | (4U << 3) | (4U << 6) | (4U << 9) | (5U << 12) |
+		       (6U << 15) | (7U << 18) | (7U << 21) | (7U << 24) | (7U << 27);
+		break;
+	default:
+		return -EINVAL;
+	}
+	*samp_out = samp;
+	*ctrl_out = ctrl;
+	return 0;
+}
+
+static inline int pd10_vcodec_reg_offset_ok(u32 slot, u32 offset)
+{
+	/* Bounded 32-bit aligned MMIO access inside VDEC (0), VENC (1), or JPG_CODEC (2) 4 KiB window. */
+	return slot < 3U && offset < 0x1000U && (offset & 3U) == 0U;
 }
 
 #endif /* PD10_VCODEC_M4U_H */
