@@ -15,7 +15,7 @@ import shutil
 import sys
 
 ALLOWED_FILES = {
-    'pd10-sgx-probe.ko': 524288,
+    'pd10-sgx-probe.ko': 1048576,
     'pd10-sgx-test': 524288,
     'pd10-vcodec-ctl': 524288,
     'nano-home': 3145728,

@@ -162,7 +162,7 @@ struct ota_spec {
 
 static const struct ota_spec *ota_lookup_spec(const char *name) {
  static const struct ota_spec specs[OTA_MAX_ITEMS] = {
-  {"pd10-sgx-probe.ko", "lib/pd10/pd10-sgx-probe.ko", 524288U,   0644, 1, 0},
+  {"pd10-sgx-probe.ko", "lib/pd10/pd10-sgx-probe.ko", 1048576U,  0644, 1, 0},
   {"pd10-sgx-test",     "bin/pd10-sgx-test",          524288U,   0755, 0, 0},
   {"pd10-vcodec-ctl",   "bin/pd10-vcodec-ctl",        524288U,   0755, 0, 0},
   {"nano-home",         "bin/nano-home",              3145728U,  0755, 0, 0},
