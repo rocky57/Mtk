@@ -21,6 +21,8 @@ assert 'pd10_vcodec_selftest_jpeg_hw' in code_only and 'pd10_vcodec_selftest_m4u
 assert 'misc_register(&v->misc)' in code_only and 'misc_deregister(&v->misc)' in code_only
 assert 'pd10_vcodec_release' in code_only and 'pd10_vcodec_mmap' in code_only
 assert 'PD10_VCODEC_IOCTL_REG_RW' in code_only and 'PD10_VCODEC_IOCTL_JPEG_DEC' in code_only
+assert 'PD10_VCODEC_IOCTL_CACHE_SYNC' in code_only and 'pd10_vcodec_selftest_fhd_buf' in code_only
+assert 'PD10_VDEC_MAX_POOL_BYTES' in code_only
 assert 'devm_platform_ioremap_resource_byname(pdev, "vdec")' in code_only
 assert 'devm_platform_ioremap_resource_byname(pdev, "venc")' in code_only
 assert 'platform_get_resource_byname(pdev, IORESOURCE_MEM, "smi-larb0")' in code_only

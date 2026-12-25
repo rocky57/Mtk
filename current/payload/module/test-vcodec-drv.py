@@ -43,6 +43,7 @@ _Static_assert(sizeof(struct pd10_vcodec_wait_req) == 16, "wait ABI size");
 _Static_assert(sizeof(struct pd10_vcodec_buf_req) == 16, "buf ABI size");
 _Static_assert(sizeof(struct pd10_vcodec_reg_req) == 16, "reg ABI size");
 _Static_assert(sizeof(struct pd10_vcodec_jpeg_req) == 32, "jpeg ABI size");
+_Static_assert(sizeof(struct pd10_vcodec_sync_req) == 16, "sync ABI size");
 
 static size_t make_sof(u8 *out, u8 sof_marker, u16 w, u16 h, u8 comps,
                        const u8 *hv, const u8 *qid)
@@ -175,6 +176,25 @@ int main(void)
     n = make_sof(jpg, 0xc0, 640, 480, 3, hvbad, q3);
     assert(pd10_jpeg_header_parse(jpg, n, &g) == -EOPNOTSUPP);
     assert(pd10_jpeg_header_parse(jpg, 8, &g) == -EINVAL);
+
+    /* 5. Full HD (1920x1080) H.264 Annex-B SPS parser & Level 4.1 DPB geometry checks. */
+    static const u8 sps_1080p[] = {
+        0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x28,
+        0xac, 0xe5, 0x01, 0xe0, 0x08, 0x9f, 0x95,
+    };
+    struct pd10_h264_sps_info sps;
+    struct pd10_vdec_geom vg;
+    assert(pd10_h264_sps_parse(sps_1080p, sizeof(sps_1080p), &sps) == 0);
+    assert(sps.profile_idc == 100U && sps.level_idc == 40U);
+    assert(sps.width == 1920U && sps.height == 1080U && sps.max_num_ref_frames == 4U);
+    assert(pd10_vdec_calc_geom(sps.width, sps.height, sps.max_num_ref_frames, &vg) == 0);
+    assert(vg.aligned_w == 1920U && vg.aligned_h == 1088U && vg.mb_count == 8160U);
+    assert(vg.y_bytes == 2088960U && vg.uv_bytes == 1044480U && vg.frame_bytes == 3133440U);
+    assert(vg.dpb_frames == 6U && vg.total_dpb_bytes <= PD10_VDEC_MAX_POOL_BYTES);
+    /* Reject 4K (> 1920x1088), zero dims, and corrupt SPS. */
+    assert(pd10_vdec_calc_geom(3840U, 2160U, 4U, &vg) == -EOPNOTSUPP);
+    assert(pd10_vdec_calc_geom(0U, 1080U, 4U, &vg) == -EOPNOTSUPP);
+    assert(pd10_h264_sps_parse(sps_1080p, 4, &sps) == -EINVAL);
     return 0;
 }
 '''
@@ -190,7 +210,8 @@ int main(void)
         subprocess.run([*cc, '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', str(PAYLOAD / 'media/pd10-vcodec-ctl.c'), '-o', str(ctl_exe)], check=True)
         out = subprocess.check_output([str(ctl_exe), '--selftest'], text=True)
         assert 'SELFTEST_OK width=16 height=16 fmt=5 samp=0x0500' in out, out
-    print('PASS: MT6575 LARB0/2 M4U policy, UAPI ABI sizes, HW-JPEG helpers, and pd10-vcodec-ctl verified')
+        assert 'fhd=1920x1080 dpb=6/3133440 rgb565=0xffff' in out, out
+    print('PASS: MT6575 LARB0/2 M4U policy, UAPI ABI sizes, HW-JPEG, Full HD 1080p SPS/DPB/YUV->RGB565, and pd10-vcodec-ctl verified')
 
 
 if __name__ == '__main__':

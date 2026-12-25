@@ -123,6 +123,12 @@ static void bento_draw_line(int x0, int y0, int x1, int y1, uint16_t c) {
 static unsigned bento_cube_phase;
 static uint64_t bento_cube_next_ms;
 static int topbar_open, topbar_drag_y;
+#define BENTO_ANIM_X (BENTO_RIGHT_X + 16)
+#define BENTO_ANIM_Y (BENTO_ROW2_Y + 46)
+#define BENTO_ANIM_W (BENTO_TILE_W - 32)
+#define BENTO_ANIM_H 138
+static uint16_t bento_anim_bg[BENTO_ANIM_W * BENTO_ANIM_H];
+static int bento_anim_bg_valid;
 
 static int bento_sin64(unsigned idx) {
  static const int16_t tbl[64] = {
@@ -426,7 +432,10 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
   text(BENTO_RIGHT_X + 16, BENTO_ROW2_Y + 16, "PD10 BUDDY", 1, fg);
   text_clip(BENTO_RIGHT_X + 144, BENTO_ROW2_Y + 16, sgx_active ? "SGX DPI" : "SGX531", 1, emerald,
             BENTO_RIGHT_X + 140, BENTO_ROW2_Y + 12, BENTO_RIGHT_X + BENTO_TILE_W - 14, BENTO_ROW2_Y + 38);
-  bento_fill_rr(BENTO_RIGHT_X + 16, BENTO_ROW2_Y + 46, BENTO_TILE_W - 32, 138, 12, rgb(7, 13, 26), 190U);
+  bento_fill_rr(BENTO_ANIM_X, BENTO_ANIM_Y, BENTO_ANIM_W, BENTO_ANIM_H, 12, rgb(7, 13, 26), 190U);
+  for (int r = 0; r < BENTO_ANIM_H; r++)
+   memcpy(bento_anim_bg + r * BENTO_ANIM_W, pixels + (BENTO_ANIM_Y + r) * W + BENTO_ANIM_X, BENTO_ANIM_W * sizeof(uint16_t));
+  bento_anim_bg_valid = 1;
   bento_anim_character(BENTO_RIGHT_X + BENTO_TILE_W / 2, BENTO_ROW2_Y + 112, music_playing, day, sky, emerald, amber);
   text(BENTO_RIGHT_X + 16, BENTO_ROW2_Y + 198, music_playing ? "Muzyka gra!" : "Animacja live", 1, muted);
   text(BENTO_RIGHT_X + BENTO_TILE_W - 64, BENTO_ROW2_Y + 198, "GPU->", 1, sky);
@@ -487,6 +496,17 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
   }
   bento_fill_rr(W / 2 - 28, sh - 14, 56, 5, 2, card_brd, 170U);
  }
+}
+
+static int bento_anim_redraw(int day, int music_playing) {
+ if (!bento_anim_bg_valid || topbar_open || topbar_drag_y > BENTO_TOP_H) return 0;
+ uint16_t sky = day ? rgb(2, 132, 199) : rgb(56, 189, 248);
+ uint16_t emerald = day ? rgb(5, 150, 105) : rgb(52, 211, 153);
+ uint16_t amber = day ? rgb(217, 119, 6) : rgb(251, 191, 36);
+ for (int r = 0; r < BENTO_ANIM_H; r++)
+  memcpy(pixels + (BENTO_ANIM_Y + r) * W + BENTO_ANIM_X, bento_anim_bg + r * BENTO_ANIM_W, BENTO_ANIM_W * sizeof(uint16_t));
+ bento_anim_character(BENTO_RIGHT_X + BENTO_TILE_W / 2, BENTO_ROW2_Y + 112, music_playing, day, sky, emerald, amber);
+ return 1;
 }
 
 static void bento_touch_home(int x, int y, int night, time_t now) {

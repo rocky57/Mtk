@@ -435,4 +435,296 @@ static inline int pd10_vcodec_reg_offset_ok(u32 slot, u32 offset)
 	return slot < 3U && offset < 0x1000U && (offset & 3U) == 0U;
 }
 
+/* MT6575 Full HD (up to 1920x1088, H.264 Level 4.1) VDEC geometry, DPB planner,
+ * and Annex-B H.264 SPS (NAL type 7) Exp-Golomb header parser. */
+#define PD10_VDEC_MAX_WIDTH       1920U
+#define PD10_VDEC_MAX_HEIGHT      1088U
+#define PD10_VDEC_L41_MAX_DPB_MBS 32768U /* H.264 Annex A Level 4.0/4.1 MaxDpbMbs */
+#define PD10_VDEC_MAX_DPB_FRAMES  16U
+#define PD10_VDEC_MAX_POOL_BYTES  (48U * 1024U * 1024U)
+
+struct pd10_vdec_geom {
+	u32 width;
+	u32 height;
+	u32 aligned_w;
+	u32 aligned_h;
+	u32 mb_width;
+	u32 mb_height;
+	u32 mb_count;
+	u32 y_bytes;
+	u32 uv_bytes;
+	u32 frame_bytes;     /* 4 KiB page-aligned YUV420 frame buffer size */
+	u32 mv_buf_bytes;    /* 4 KiB page-aligned collocated MV buffer (64 B/MB) */
+	u32 dpb_frames;      /* Level 4.1 DPB reference count + 2 (curr/disp) */
+	u32 total_dpb_bytes; /* frame_bytes * dpb_frames + mv_buf_bytes */
+};
+
+static inline int pd10_vdec_calc_geom(u32 width, u32 height, u32 max_ref,
+				      struct pd10_vdec_geom *out)
+{
+	u32 mb_w, mb_h, mbs, y_b, uv_b, frame_b, mv_b, l41_refs, refs, frames;
+	u64 total;
+
+	if (!out || !width || !height || width > PD10_VDEC_MAX_WIDTH ||
+	    height > PD10_VDEC_MAX_HEIGHT)
+		return -EOPNOTSUPP;
+	mb_w = (width + 15U) / 16U;
+	mb_h = (height + 15U) / 16U;
+	mbs = mb_w * mb_h;
+	if (!mbs || mbs > 8160U) /* 120 * 68 = 8160 MBs (1920x1088 Full HD) */
+		return -EOPNOTSUPP;
+
+	y_b = (mb_w * 16U) * (mb_h * 16U);
+	uv_b = y_b / 2U;
+	frame_b = (y_b + uv_b + (PD10_M4U_PAGE_SIZE - 1U)) & ~(PD10_M4U_PAGE_SIZE - 1U);
+	mv_b = (mbs * 64U + (PD10_M4U_PAGE_SIZE - 1U)) & ~(PD10_M4U_PAGE_SIZE - 1U);
+
+	l41_refs = PD10_VDEC_L41_MAX_DPB_MBS / mbs;
+	if (l41_refs > PD10_VDEC_MAX_DPB_FRAMES)
+		l41_refs = PD10_VDEC_MAX_DPB_FRAMES;
+	if (l41_refs == 0U)
+		l41_refs = 1U;
+	refs = (max_ref > 0U && max_ref < l41_refs) ? max_ref : l41_refs;
+	frames = refs + 2U; /* reference frames + current decode + display */
+	total = (u64)frame_b * (u64)frames + (u64)mv_b;
+	if (total > PD10_VDEC_MAX_POOL_BYTES)
+		return -ENOMEM;
+
+	out->width = width;
+	out->height = height;
+	out->aligned_w = mb_w * 16U;
+	out->aligned_h = mb_h * 16U;
+	out->mb_width = mb_w;
+	out->mb_height = mb_h;
+	out->mb_count = mbs;
+	out->y_bytes = y_b;
+	out->uv_bytes = uv_b;
+	out->frame_bytes = frame_b;
+	out->mv_buf_bytes = mv_b;
+	out->dpb_frames = frames;
+	out->total_dpb_bytes = (u32)total;
+	return 0;
+}
+
+struct pd10_h264_bs {
+	const u8 *data;
+	size_t len;
+	size_t bit_pos;
+};
+
+static inline int pd10_h264_read_bit(struct pd10_h264_bs *bs, u32 *out)
+{
+	size_t byte_idx = bs->bit_pos >> 3;
+	u32 shift = 7U - (u32)(bs->bit_pos & 7U);
+
+	if (byte_idx >= bs->len)
+		return -EINVAL;
+	*out = (bs->data[byte_idx] >> shift) & 1U;
+	bs->bit_pos++;
+	return 0;
+}
+
+static inline int pd10_h264_read_bits(struct pd10_h264_bs *bs, u32 n, u32 *out)
+{
+	u32 val = 0, bit = 0, i;
+
+	if (n > 32U)
+		return -EINVAL;
+	for (i = 0; i < n; i++) {
+		if (pd10_h264_read_bit(bs, &bit) != 0)
+			return -EINVAL;
+		val = (val << 1) | bit;
+	}
+	*out = val;
+	return 0;
+}
+
+static inline int pd10_h264_read_ue(struct pd10_h264_bs *bs, u32 *out)
+{
+	u32 zeros = 0, bit = 0, suffix = 0;
+
+	while (zeros < 31U) {
+		if (pd10_h264_read_bit(bs, &bit) != 0)
+			return -EINVAL;
+		if (bit)
+			break;
+		zeros++;
+	}
+	if (zeros >= 31U)
+		return -EINVAL;
+	if (zeros > 0U && pd10_h264_read_bits(bs, zeros, &suffix) != 0)
+		return -EINVAL;
+	*out = ((1U << zeros) - 1U) + suffix;
+	return 0;
+}
+
+static inline int pd10_h264_read_se(struct pd10_h264_bs *bs, int *out)
+{
+	u32 code = 0;
+
+	if (pd10_h264_read_ue(bs, &code) != 0)
+		return -EINVAL;
+	*out = (code & 1U) ? (int)((code + 1U) >> 1) : -(int)(code >> 1);
+	return 0;
+}
+
+struct pd10_h264_sps_info {
+	u8 profile_idc;
+	u8 level_idc;
+	u32 width;
+	u32 height;
+	u32 max_num_ref_frames;
+	u8 frame_mbs_only;
+};
+
+/* Parse Annex-B H.264 stream (start code 00 00 01 or 00 00 00 01) for SPS (NAL type 7). */
+static inline int pd10_h264_sps_parse(const u8 *buf, size_t len,
+				      struct pd10_h264_sps_info *out)
+{
+	u8 rbsp[128];
+	size_t i = 0, sps_start = 0, rbsp_len = 0;
+	int found = 0;
+	struct pd10_h264_bs bs;
+	u32 tmp = 0, chroma_fmt = 1U, poc_type = 0, n_ref = 0;
+	u32 pic_w_mbs = 0, pic_h_map = 0, fmbs = 1U, crop = 0;
+	u32 crop_l = 0, crop_r = 0, crop_t = 0, crop_b = 0;
+	u32 sub_w = 2U, sub_h = 2U, w, h;
+
+	if (!buf || !out || len < 8)
+		return -EINVAL;
+	while (i + 4 < len) {
+		size_t sc = 0;
+		if (buf[i] == 0U && buf[i + 1] == 0U && buf[i + 2] == 1U)
+			sc = 3;
+		else if (i + 5 < len && buf[i] == 0U && buf[i + 1] == 0U &&
+			 buf[i + 2] == 0U && buf[i + 3] == 1U)
+			sc = 4;
+		if (sc && (buf[i + sc] & 0x1fU) == 7U) {
+			sps_start = i + sc + 1;
+			found = 1;
+			break;
+		}
+		i++;
+	}
+	if (!found || sps_start + 4 > len)
+		return -EINVAL;
+
+	/* Strip emulation prevention bytes (00 00 03 -> 00 00) until next start code. */
+	for (i = sps_start; i < len && rbsp_len < sizeof(rbsp); i++) {
+		if (i + 2 < len && buf[i] == 0U && buf[i + 1] == 0U &&
+		    (buf[i + 2] == 1U || (i + 3 < len && buf[i + 2] == 0U && buf[i + 3] == 1U)))
+			break;
+		if (i >= sps_start + 2 && buf[i] == 3U && buf[i - 1] == 0U && buf[i - 2] == 0U)
+			continue;
+		rbsp[rbsp_len++] = buf[i];
+	}
+	if (rbsp_len < 4)
+		return -EINVAL;
+
+	out->profile_idc = rbsp[0];
+	out->level_idc = rbsp[2];
+	bs.data = rbsp;
+	bs.len = rbsp_len;
+	bs.bit_pos = 24; /* skip profile_idc, constraint_flags, level_idc */
+
+	if (pd10_h264_read_ue(&bs, &tmp) != 0) /* seq_parameter_set_id */
+		return -EINVAL;
+	if (out->profile_idc == 100U || out->profile_idc == 110U ||
+	    out->profile_idc == 122U || out->profile_idc == 244U ||
+	    out->profile_idc == 44U  || out->profile_idc == 83U  ||
+	    out->profile_idc == 86U  || out->profile_idc == 118U ||
+	    out->profile_idc == 128U) {
+		u32 sep = 0, scaling = 0;
+		if (pd10_h264_read_ue(&bs, &chroma_fmt) != 0)
+			return -EINVAL;
+		if (chroma_fmt == 3U && pd10_h264_read_bit(&bs, &sep) != 0)
+			return -EINVAL;
+		if (pd10_h264_read_ue(&bs, &tmp) != 0 || /* bit_depth_luma_minus8 */
+		    pd10_h264_read_ue(&bs, &tmp) != 0 || /* bit_depth_chroma_minus8 */
+		    pd10_h264_read_bit(&bs, &tmp) != 0 || /* qpprime_y_zero_transform_bypass */
+		    pd10_h264_read_bit(&bs, &scaling) != 0)
+			return -EINVAL;
+		if (scaling) {
+			u32 cnt = (chroma_fmt != 3U) ? 8U : 12U, k;
+			for (k = 0; k < cnt; k++) {
+				u32 present = 0;
+				if (pd10_h264_read_bit(&bs, &present) != 0)
+					return -EINVAL;
+				if (present) {
+					u32 sz = (k < 6U) ? 16U : 64U, j;
+					int last = 8, next = 8, delta = 0;
+					for (j = 0; j < sz; j++) {
+						if (next != 0) {
+							if (pd10_h264_read_se(&bs, &delta) != 0)
+								return -EINVAL;
+							next = (last + delta + 256) & 255;
+						}
+						last = (next == 0) ? last : next;
+					}
+				}
+			}
+		}
+	}
+	if (pd10_h264_read_ue(&bs, &tmp) != 0 || /* log2_max_frame_num_minus4 */
+	    pd10_h264_read_ue(&bs, &poc_type) != 0)
+		return -EINVAL;
+	if (poc_type == 0U) {
+		if (pd10_h264_read_ue(&bs, &tmp) != 0)
+			return -EINVAL;
+	} else if (poc_type == 1U) {
+		u32 num_ref_poc = 0, k;
+		int dummy = 0;
+		if (pd10_h264_read_bit(&bs, &tmp) != 0 ||
+		    pd10_h264_read_se(&bs, &dummy) != 0 ||
+		    pd10_h264_read_se(&bs, &dummy) != 0 ||
+		    pd10_h264_read_ue(&bs, &num_ref_poc) != 0 ||
+		    num_ref_poc > 256U)
+			return -EINVAL;
+		for (k = 0; k < num_ref_poc; k++) {
+			if (pd10_h264_read_se(&bs, &dummy) != 0)
+				return -EINVAL;
+		}
+	}
+	if (pd10_h264_read_ue(&bs, &n_ref) != 0 ||
+	    pd10_h264_read_bit(&bs, &tmp) != 0 || /* gaps_in_frame_num */
+	    pd10_h264_read_ue(&bs, &pic_w_mbs) != 0 ||
+	    pd10_h264_read_ue(&bs, &pic_h_map) != 0 ||
+	    pd10_h264_read_bit(&bs, &fmbs) != 0)
+		return -EINVAL;
+	if (!fmbs && pd10_h264_read_bit(&bs, &tmp) != 0) /* mb_adaptive_frame_field */
+		return -EINVAL;
+	if (pd10_h264_read_bit(&bs, &tmp) != 0 || /* direct_8x8_inference */
+	    pd10_h264_read_bit(&bs, &crop) != 0)
+		return -EINVAL;
+	if (crop) {
+		if (pd10_h264_read_ue(&bs, &crop_l) != 0 ||
+		    pd10_h264_read_ue(&bs, &crop_r) != 0 ||
+		    pd10_h264_read_ue(&bs, &crop_t) != 0 ||
+		    pd10_h264_read_ue(&bs, &crop_b) != 0)
+			return -EINVAL;
+	}
+	if (chroma_fmt == 0U || chroma_fmt == 3U) {
+		sub_w = 1U;
+		sub_h = 1U;
+	} else if (chroma_fmt == 2U) {
+		sub_w = 2U;
+		sub_h = 1U;
+	}
+	w = (pic_w_mbs + 1U) * 16U;
+	h = (2U - fmbs) * (pic_h_map + 1U) * 16U;
+	if (crop) {
+		u32 cx = (crop_l + crop_r) * sub_w;
+		u32 cy = (crop_t + crop_b) * sub_h * (2U - fmbs);
+		if (cx >= w || cy >= h)
+			return -EINVAL;
+		w -= cx;
+		h -= cy;
+	}
+	out->width = w;
+	out->height = h;
+	out->max_num_ref_frames = n_ref;
+	out->frame_mbs_only = (u8)fmbs;
+	return 0;
+}
+
 #endif /* PD10_VCODEC_M4U_H */

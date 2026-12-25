@@ -34,8 +34,8 @@
 #include "pd10-vcodec-m4u.h"
 #include "pd10-vcodec-uapi.h"
 
-#define PD10_VCODEC_MAX_BUFS    16U
-#define PD10_VCODEC_MAX_BUF_SZ  (4U * 1024U * 1024U)
+#define PD10_VCODEC_MAX_BUFS    32U
+#define PD10_VCODEC_MAX_BUF_SZ  (8U * 1024U * 1024U)
 #define PD10_VCODEC_MAX_TMO_MS  5000U
 #define PD10_VCODEC_SELFTEST_MS 150U
 
@@ -120,14 +120,18 @@ struct pd10_vcodec_drv {
 	atomic_t m4u_fault_hits;
 
 	struct mutex buf_lock;
+	u64 buf_total_bytes;
 	struct pd10_vcodec_buf bufs[PD10_VCODEC_MAX_BUFS];
 
 	/* Probe-time 1-boot diagnostic telemetry (exported via sysfs vcodec_info). */
 	bool clk_ok;
 	bool m4u_pt_ok;
 	bool jpeg_parse_ok;
+	bool fhd_buf_ok;
 	bool dev_registered;
-	bool mtx_ok[5];
+	bool mtx_ok[6];
+	u32 fhd_frame_bytes, fhd_dpb_frames, fhd_dpb_bytes, fhd_dma_lo;
+	bool fhd_m4u_map_ok;
 	u32 vdec_00, vdec_04, vdec_ack, vdec_sta;
 	u32 venc_00, venc_6c, venc_sta;
 	u32 larb2_stat, larb2_con, larb2_mmu;
@@ -557,6 +561,46 @@ out:
 	return ok;
 }
 
+static bool pd10_vcodec_selftest_fhd_buf(struct pd10_vcodec_drv *v)
+{
+	const size_t pt_bytes = PD10_M4U_DEFAULT_ENTRIES * sizeof(u32);
+	struct pd10_vdec_geom vg;
+	u32 *pt_cpu = NULL;
+	void *fhd_cpu = NULL;
+	dma_addr_t pt_dma = 0, fhd_dma = 0;
+	bool ok = false;
+
+	if (pd10_vdec_calc_geom(1920U, 1080U, 4U, &vg) != 0)
+		return false;
+	v->fhd_frame_bytes = vg.frame_bytes;
+	v->fhd_dpb_frames = vg.dpb_frames;
+	v->fhd_dpb_bytes = vg.total_dpb_bytes;
+
+	fhd_cpu = dma_alloc_coherent(v->dev, vg.frame_bytes, &fhd_dma, GFP_KERNEL | __GFP_NOWARN);
+	if (!fhd_cpu || !pd10_m4u_pt_aligned((u64)fhd_dma))
+		goto out;
+	v->fhd_dma_lo = lower_32_bits(fhd_dma);
+
+	pt_cpu = dma_alloc_coherent(v->dev, pt_bytes, &pt_dma, GFP_KERNEL | __GFP_NOWARN);
+	if (pt_cpu && pd10_m4u_pt_aligned((u64)pt_dma)) {
+		memset(pt_cpu, 0, pt_bytes);
+		if (pd10_m4u_map_pages(pt_cpu, PD10_M4U_DEFAULT_APERTURE,
+				       PD10_M4U_PAGE_SIZE, (u64)fhd_dma,
+				       vg.frame_bytes, 0x002U) == 0 &&
+		    pd10_m4u_unmap_pages(pt_cpu, PD10_M4U_DEFAULT_APERTURE,
+					 PD10_M4U_PAGE_SIZE, vg.frame_bytes) == 0) {
+			v->fhd_m4u_map_ok = true;
+			ok = true;
+		}
+	}
+out:
+	if (pt_cpu)
+		dma_free_coherent(v->dev, pt_bytes, pt_cpu, pt_dma);
+	if (fhd_cpu)
+		dma_free_coherent(v->dev, vg.frame_bytes, fhd_cpu, fhd_dma);
+	return ok;
+}
+
 static int pd10_vcodec_open(struct inode *inode, struct file *filp)
 {
 	struct pd10_vcodec_drv *v = container_of(filp->private_data,
@@ -584,6 +628,10 @@ static void pd10_vcodec_free_buf_locked(struct pd10_vcodec_drv *v, unsigned int 
 	}
 	if (b->cpu)
 		dma_free_coherent(v->dev, b->size, b->cpu, b->dma);
+	if (v->buf_total_bytes >= b->size)
+		v->buf_total_bytes -= b->size;
+	else
+		v->buf_total_bytes = 0ULL;
 	memset(b, 0, sizeof(*b));
 }
 
@@ -671,7 +719,9 @@ static long pd10_vcodec_ioctl(struct file *filp, unsigned int cmd, unsigned long
 				PD10_VCODEC_CAP_JPEG_PARSE |
 				(v->jpg_codec ? PD10_VCODEC_CAP_JPEG_MMIO : 0U) |
 				PD10_VCODEC_CAP_REG_IO |
-				PD10_VCODEC_CAP_MMAP_BUF,
+				PD10_VCODEC_CAP_MMAP_BUF |
+				PD10_VCODEC_CAP_FHD_1080P |
+				PD10_VCODEC_CAP_CACHE_SYNC,
 			.m4u_aperture_bytes = v->m4u_pt_cpu ? (u32)PD10_M4U_DEFAULT_APERTURE : 0U,
 			.m4u_mapped_pages = v->m4u_mapped_pages,
 			.vdec_irq_hits = (u32)atomic_read(&v->slots[PD10_VCODEC_SLOT_VDEC].irq_hits),
@@ -785,7 +835,11 @@ static long pd10_vcodec_ioctl(struct file *filp, unsigned int cmd, unsigned long
 			mutex_unlock(&v->buf_lock);
 			return -ENOSPC;
 		}
-		cpu = dma_alloc_coherent(v->dev, req.size, &dma, GFP_KERNEL);
+		if (v->buf_total_bytes + (u64)req.size > PD10_VDEC_MAX_POOL_BYTES) {
+			mutex_unlock(&v->buf_lock);
+			return -ENOMEM;
+		}
+		cpu = dma_alloc_coherent(v->dev, req.size, &dma, GFP_KERNEL | __GFP_NOWARN);
 		if (!cpu) {
 			mutex_unlock(&v->buf_lock);
 			return -ENOMEM;
@@ -821,6 +875,7 @@ static long pd10_vcodec_ioctl(struct file *filp, unsigned int cmd, unsigned long
 			.iova = iova,
 			.m4u_mapped = v->m4u_active && v->m4u_pt_cpu,
 		};
+		v->buf_total_bytes += req.size;
 		req.handle = idx + 1U;
 		req.iova = iova;
 		if (copy_to_user((void __user *)arg, &req, sizeof(req))) {
@@ -947,6 +1002,43 @@ static long pd10_vcodec_ioctl(struct file *filp, unsigned int cmd, unsigned long
 			return -EFAULT;
 		return timed_out ? -ETIMEDOUT : 0;
 	}
+	case PD10_VCODEC_IOCTL_CACHE_SYNC: {
+		struct pd10_vcodec_sync_req req;
+		struct pd10_vcodec_buf *b;
+		u32 len;
+
+		if (copy_from_user(&req, (void __user *)arg, sizeof(req)))
+			return -EFAULT;
+		if (req.handle == 0U || req.handle > PD10_VCODEC_MAX_BUFS ||
+		    (req.dir != PD10_VCODEC_SYNC_TO_DEVICE &&
+		     req.dir != PD10_VCODEC_SYNC_FROM_DEVICE))
+			return -EINVAL;
+		if (mutex_lock_interruptible(&v->buf_lock))
+			return -ERESTARTSYS;
+		b = &v->bufs[req.handle - 1U];
+		if (!b->in_use || b->owner != filp) {
+			mutex_unlock(&v->buf_lock);
+			return -ENOENT;
+		}
+		if (req.offset > b->size) {
+			mutex_unlock(&v->buf_lock);
+			return -EINVAL;
+		}
+		len = req.size ? req.size : (b->size - req.offset);
+		if (len == 0U || len > b->size - req.offset) {
+			mutex_unlock(&v->buf_lock);
+			return -EINVAL;
+		}
+		if (req.dir == PD10_VCODEC_SYNC_TO_DEVICE) {
+			dma_wmb();
+			dma_sync_single_for_device(v->dev, b->dma + req.offset, len, DMA_TO_DEVICE);
+		} else {
+			dma_sync_single_for_cpu(v->dev, b->dma + req.offset, len, DMA_FROM_DEVICE);
+			dma_rmb();
+		}
+		mutex_unlock(&v->buf_lock);
+		return 0;
+	}
 	default:
 		return -ENOTTY;
 	}
@@ -965,7 +1057,7 @@ static ssize_t vcodec_info_show(struct device *dev, struct device_attribute *att
 	struct pd10_vcodec_drv *v = dev_get_drvdata(dev);
 
 	return sysfs_emit(buf,
-		"VCODEC_DRV=5 CLK_OK=%u NCLKS=%d LARB0=%08x/%08x/%08x LARB2=%08x/%08x/%08x VDEC=%08x/%08x/%08x/%08x VENC=%08x/%08x/%08x JPG_DMA=%08x/%08x JPG_HW=INT:%08x/STA:%08x/MCU:%u/BRP:%08x/IRQS:%u/TBL_NZ:%u/TMO:%u IRQ_REG=%u/%u/%u/%u SPUR=%d/%d/%d/%d M4U_PT=%u M4U_ACT=%u JPG_PARSE=%u MTX=%u/%u/%u/%u/%u VCODEC_DEV=%u\n",
+		"VCODEC_DRV=5 CLK_OK=%u NCLKS=%d LARB0=%08x/%08x/%08x LARB2=%08x/%08x/%08x VDEC=%08x/%08x/%08x/%08x VENC=%08x/%08x/%08x JPG_DMA=%08x/%08x JPG_HW=INT:%08x/STA:%08x/MCU:%u/BRP:%08x/IRQS:%u/TBL_NZ:%u/TMO:%u FHD_BUF=%u(%u/%u/%08x) IRQ_REG=%u/%u/%u/%u SPUR=%d/%d/%d/%d M4U_PT=%u M4U_ACT=%u JPG_PARSE=%u MTX=%u/%u/%u/%u/%u/%u VCODEC_DEV=%u\n",
 		v->clk_ok, v->nclks,
 		v->larb0_stat, v->larb0_con, v->larb0_mmu,
 		v->larb2_stat, v->larb2_con, v->larb2_mmu,
@@ -974,6 +1066,7 @@ static ssize_t vcodec_info_show(struct device *dev, struct device_attribute *att
 		v->jpg_dma_00, v->jpg_dma_0c,
 		v->jpg_st_int, v->jpg_st_hw, v->jpg_st_mcu, v->jpg_st_brp,
 		v->jpg_st_irqs, v->jpg_st_tbl_nz, v->jpg_st_timeout,
+		v->fhd_buf_ok, v->fhd_frame_bytes, v->fhd_dpb_frames, v->fhd_dma_lo,
 		v->slots[PD10_VCODEC_SLOT_VDEC].irq_registered,
 		v->slots[PD10_VCODEC_SLOT_VENC].irq_registered,
 		v->m4u_irq_registered,
@@ -983,7 +1076,7 @@ static ssize_t vcodec_info_show(struct device *dev, struct device_attribute *att
 		atomic_read(&v->m4u_fault_hits),
 		atomic_read(&v->slots[PD10_VCODEC_SLOT_JPEG].spurious),
 		v->m4u_pt_ok, v->m4u_active, v->jpeg_parse_ok,
-		v->mtx_ok[0], v->mtx_ok[1], v->mtx_ok[2], v->mtx_ok[3], v->mtx_ok[4],
+		v->mtx_ok[0], v->mtx_ok[1], v->mtx_ok[2], v->mtx_ok[3], v->mtx_ok[4], v->mtx_ok[5],
 		v->dev_registered);
 }
 static DEVICE_ATTR_RO(vcodec_info);
@@ -1153,6 +1246,7 @@ static int pd10_vcodec_drv_probe(struct platform_device *pdev)
 	}
 
 	v->m4u_pt_ok = pd10_vcodec_selftest_m4u_pt(dev);
+	v->fhd_buf_ok = pd10_vcodec_selftest_fhd_buf(v);
 	v->jpeg_parse_ok = (pd10_jpeg_header_parse(pd10_jpeg_selftest_vec,
 						   sizeof(pd10_jpeg_selftest_vec), &g) == 0 &&
 			    g.format == PD10_JPEG_FMT_YUV420 && g.width == 16U && g.height == 16U);
@@ -1168,6 +1262,7 @@ static int pd10_vcodec_drv_probe(struct platform_device *pdev)
 		       atomic_read(&v->slots[PD10_VCODEC_SLOT_JPEG].spurious) == 0;
 	v->mtx_ok[2] = v->m4u_pt_ok && v->jpeg_parse_ok;
 	v->mtx_ok[4] = v->clk_ok && (v->vdec_sta == 0U) && (v->venc_sta == 0U);
+	v->mtx_ok[5] = v->fhd_buf_ok;
 
 	v->misc.minor = MISC_DYNAMIC_MINOR;
 	v->misc.name = "pd10-vcodec";
@@ -1202,6 +1297,9 @@ static int pd10_vcodec_drv_probe(struct platform_device *pdev)
 	dev_info(dev, "VCODEC_MTX NAME=T5_VDEC_VENC OK=%u VDEC=%08x/%08x/%08x/%08x VENC=%08x/%08x/%08x\n",
 		 v->mtx_ok[4], v->vdec_00, v->vdec_04, v->vdec_ack, v->vdec_sta,
 		 v->venc_00, v->venc_6c, v->venc_sta);
+	dev_info(dev, "VCODEC_MTX NAME=T6_FHD_1080P_BUF OK=%u FRAME_B=%u DPB_N=%u DPB_B=%u DMA=%08x M4U_MAP=%u\n",
+		 v->mtx_ok[5], v->fhd_frame_bytes, v->fhd_dpb_frames,
+		 v->fhd_dpb_bytes, v->fhd_dma_lo, v->fhd_m4u_map_ok);
 	return 0;
 }
 

@@ -34,6 +34,8 @@ typedef uint64_t __u64;
 #define PD10_VCODEC_CAP_JPEG_MMIO  (1U << 5)
 #define PD10_VCODEC_CAP_REG_IO     (1U << 6)
 #define PD10_VCODEC_CAP_MMAP_BUF   (1U << 7)
+#define PD10_VCODEC_CAP_FHD_1080P  (1U << 8)
+#define PD10_VCODEC_CAP_CACHE_SYNC (1U << 9)
 
 struct pd10_vcodec_info {
 	__u32 abi_version;
@@ -86,6 +88,16 @@ struct pd10_vcodec_jpeg_req {
 	__u32 file_brp;   /* out: JPG_CODEC +0x48 FILE_BRP */
 };
 
+#define PD10_VCODEC_SYNC_TO_DEVICE   0U
+#define PD10_VCODEC_SYNC_FROM_DEVICE 1U
+
+struct pd10_vcodec_sync_req {
+	__u32 handle;     /* in: BUF_ALLOC handle owned by fd */
+	__u32 offset;     /* in: byte offset within buffer */
+	__u32 size;       /* in: bytes to sync (0 = full remaining buffer) */
+	__u32 dir;        /* in: PD10_VCODEC_SYNC_TO_DEVICE / FROM_DEVICE */
+};
+
 #define PD10_VCODEC_IOC_MAGIC 'V'
 #define PD10_VCODEC_IOCTL_INFO       _IOR(PD10_VCODEC_IOC_MAGIC, 0x01, struct pd10_vcodec_info)
 #define PD10_VCODEC_IOCTL_HW_LOCK    _IOW(PD10_VCODEC_IOC_MAGIC, 0x02, struct pd10_vcodec_lock_req)
@@ -95,5 +107,6 @@ struct pd10_vcodec_jpeg_req {
 #define PD10_VCODEC_IOCTL_BUF_FREE   _IOW(PD10_VCODEC_IOC_MAGIC, 0x06, struct pd10_vcodec_buf_req)
 #define PD10_VCODEC_IOCTL_REG_RW     _IOWR(PD10_VCODEC_IOC_MAGIC, 0x07, struct pd10_vcodec_reg_req)
 #define PD10_VCODEC_IOCTL_JPEG_DEC   _IOWR(PD10_VCODEC_IOC_MAGIC, 0x08, struct pd10_vcodec_jpeg_req)
+#define PD10_VCODEC_IOCTL_CACHE_SYNC _IOW(PD10_VCODEC_IOC_MAGIC, 0x09, struct pd10_vcodec_sync_req)
 
 #endif /* PD10_VCODEC_UAPI_H */

@@ -35,6 +35,7 @@ static ino_t photo_ino;
 static struct timespec photo_mtime;
 static int have_photo=0, photo_mode=0, force_day=0, touch_fd=-1;
 static int photo_settings_screen=0,audio_settings_screen=0;
+static int settings_screen,settings_return;
 static const char *audio_test_request_path=AUDIO_TEST_PATH;
 static const char *audio_matrix_test_request_path="/run/pd10/audio-test-matrix-request";
 static char audio_matrix_stage[192];
@@ -691,10 +692,11 @@ int main(int argc,char **argv){
                         !photo_settings_screen && !audio_settings_screen && !music_screen &&
                         !alarm_settings_screen && !smb_log_screen && !ota_screen && !sgx_screen &&
                         !photo_night(now) && !sgx_busy;
+  int bento_anim_tick = 0;
   if(bento_home_anim && hw_msec(mono)>=bento_cube_next_ms){
-   bento_cube_phase=(bento_cube_phase+2U)&63U;
-   bento_cube_next_ms=hw_msec(mono)+250ULL;
-   dirty=1;
+   bento_cube_phase=(bento_cube_phase+1U)&63U;
+   bento_cube_next_ms=hw_msec(mono)+75ULL;
+   bento_anim_tick=1;
   }
   if(sgx_link<0)dirty|=sgx_desktop_tick(now);
   int night_visible=photo_night(now);
@@ -743,13 +745,14 @@ int main(int argc,char **argv){
   }
   if(force_day&&mono.tv_sec>=day_until){force_day=0;dirty=1;}
   now=time(NULL);if(dirty||now/60!=last){last=now/60;dirty=0;sgx_new_scene();render(now,0);hw_keys_render();render_alarm();photo_display_state("/run/pd10/photo-display.txt",now);if(!sgx_submit_view(now,0)){if(sgx_count){sgx_new_scene();render(now,0);hw_keys_render();render_alarm();}for(int y=0;y<H;y++)memcpy((char*)fb+y*f.line_length,pixels+y*W,W*2);}if(!ready){int r=open("/run/pd10/home-ready",O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(r>=0){close(r);ready=1;}}}
+  else if(bento_anim_tick&&!hw_blanked&&!sgx_busy&&!(photo_mode&&have_photo&&!night_visible)&&bento_anim_redraw(ui_daylight,strstr(music_status,"PLAY")!=NULL||strstr(music_status,"Play")!=NULL)){if(!sgx_submit_view(now,0)){for(int y=BENTO_ANIM_Y;y<BENTO_ANIM_Y+BENTO_ANIM_H;y++)memcpy((char*)fb+y*f.line_length+BENTO_ANIM_X*2,pixels+y*W+BENTO_ANIM_X,BENTO_ANIM_W*2);}}
   else if(sgx_active&&!hw_blanked&&!sgx_busy&&sgx_dots>=0&&sgx_second!=(int)(now&1)&&!sgx_submit_view(now,1))dirty=1;
   struct pollfd waits[4];nfds_t nw=0;
   if(sgx_link>=0)waits[nw++]=(struct pollfd){.fd=sgx_link,.events=POLLIN};
   if(touch_fd>=0)waits[nw++]=(struct pollfd){.fd=touch_fd,.events=POLLIN};
   if(wifi_pipe>=0)waits[nw++]=(struct pollfd){.fd=wifi_pipe,.events=POLLIN};
   if(hw_key_fd>=0)waits[nw++]=(struct pollfd){.fd=hw_key_fd,.events=POLLIN};
-  (void)poll(waits,nw,sgx_ui_animating()?150:bento_home_anim?250:(hw_keys.power_down?100:1000));
+  (void)poll(waits,nw,sgx_ui_animating()?150:bento_home_anim?75:(hw_keys.power_down?100:1000));
  }
  sgx_stop_pipe();hw_keys_close();wifi_stop();wifi_forget_form();smb_ui_clear_secrets();
  if(touch_fd>=0)close(touch_fd);

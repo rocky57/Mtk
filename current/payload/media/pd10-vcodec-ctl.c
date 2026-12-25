@@ -12,6 +12,13 @@
 
 #include "../module/pd10-vcodec-m4u.h"
 #include "../module/pd10-vcodec-uapi.h"
+#include "pd10-yuv-rgb565.h"
+
+/* Exact 1920x1080 High@L4.0 Annex-B H.264 SPS (120x68 MBs, bottom crop 8 px). */
+static const uint8_t k_test_h264_sps_1080p[] = {
+	0x00, 0x00, 0x00, 0x01, 0x67, 0x64, 0x00, 0x28,
+	0xac, 0xe5, 0x01, 0xe0, 0x08, 0x9f, 0x95,
+};
 
 static const uint8_t k_test_jpeg_16x16[] = {
 	0xff, 0xd8,
@@ -37,7 +44,11 @@ static const uint8_t k_test_jpeg_16x16[] = {
 static int cmd_selftest(void)
 {
 	struct pd10_jpeg_geom g;
+	struct pd10_h264_sps_info sps;
+	struct pd10_vdec_geom vg;
 	uint32_t samp = 0, ctrl = 0;
+	uint8_t y_blk[16 * 16], uv_blk[16 * 8];
+	uint16_t rgb[8 * 8];
 
 	if (pd10_jpeg_header_parse(k_test_jpeg_16x16, sizeof(k_test_jpeg_16x16), &g) != 0)
 		return 1;
@@ -49,8 +60,22 @@ static int cmd_selftest(void)
 	    !pd10_vcodec_reg_offset_ok(PD10_VCODEC_SLOT_VENC, PD10_VENC_INT_STA) ||
 	    pd10_vcodec_reg_offset_ok(PD10_VCODEC_SLOT_VDEC, 0x1000U))
 		return 4;
-	printf("SELFTEST_OK width=%u height=%u fmt=%u samp=0x%04x ctrl=0x%08x\n",
-	       g.width, g.height, g.format, samp, ctrl);
+	if (pd10_h264_sps_parse(k_test_h264_sps_1080p, sizeof(k_test_h264_sps_1080p), &sps) != 0 ||
+	    sps.profile_idc != 100U || sps.level_idc != 40U ||
+	    sps.width != 1920U || sps.height != 1080U || sps.max_num_ref_frames != 4U)
+		return 5;
+	if (pd10_vdec_calc_geom(sps.width, sps.height, sps.max_num_ref_frames, &vg) != 0 ||
+	    vg.aligned_w != 1920U || vg.aligned_h != 1088U ||
+	    vg.frame_bytes != 3133440U || vg.dpb_frames != 6U)
+		return 6;
+	memset(y_blk, 235, sizeof(y_blk));
+	memset(uv_blk, 128, sizeof(uv_blk));
+	if (pd10_yuv420_to_rgb565_scale(y_blk, uv_blk, NULL, 16U, 16U, 16U, 16U, rgb, 8U, 8U, 8U) != 0 ||
+	    rgb[0] != 0xffffU)
+		return 7;
+	printf("SELFTEST_OK width=%u height=%u fmt=%u samp=0x%04x ctrl=0x%08x fhd=%ux%u dpb=%u/%u rgb565=0x%04x\n",
+	       g.width, g.height, g.format, samp, ctrl,
+	       vg.width, vg.height, vg.dpb_frames, vg.frame_bytes, rgb[0]);
 	return 0;
 }
 
@@ -216,6 +241,87 @@ out:
 	return rc;
 }
 
+static int cmd_fhd_check(int fd, const char *path)
+{
+	long ps = sysconf(_SC_PAGESIZE);
+	size_t page_sz = (ps > 0) ? (size_t)ps : 4096U;
+	const uint8_t *sps_data = k_test_h264_sps_1080p;
+	size_t sps_len = sizeof(k_test_h264_sps_1080p);
+	uint8_t *file_buf = NULL;
+	struct pd10_h264_sps_info sps;
+	struct pd10_vdec_geom vg;
+	struct pd10_vcodec_buf_req fbuf = { 0 };
+	struct pd10_vcodec_sync_req sreq = { 0 };
+	struct pd10_vcodec_lock_req lk = { .slot = PD10_VCODEC_SLOT_VDEC, .timeout_ms = 500U };
+	void *fmap = MAP_FAILED;
+	uint32_t vd0 = 0, vd_sta = 0;
+	int rc = 1;
+
+	if (path) {
+		FILE *f = fopen(path, "rb");
+		if (!f) {
+			perror("fopen");
+			return 1;
+		}
+		file_buf = malloc(65536U);
+		if (!file_buf) {
+			fclose(f);
+			return 1;
+		}
+		sps_len = fread(file_buf, 1, 65536U, f);
+		fclose(f);
+		sps_data = file_buf;
+	}
+	if (pd10_h264_sps_parse(sps_data, sps_len, &sps) != 0) {
+		fprintf(stderr, "No valid H.264 Annex-B SPS found\n");
+		goto out;
+	}
+	if (pd10_vdec_calc_geom(sps.width, sps.height, sps.max_num_ref_frames, &vg) != 0) {
+		fprintf(stderr, "Resolution %ux%u exceeds MT6575 Full HD limits\n", sps.width, sps.height);
+		goto out;
+	}
+
+	fbuf.size = vg.frame_bytes;
+	if (ioctl(fd, PD10_VCODEC_IOCTL_BUF_ALLOC, &fbuf) < 0) {
+		perror("BUF_ALLOC 1080p");
+		goto out;
+	}
+	fmap = mmap(NULL, fbuf.size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, (off_t)fbuf.handle * (off_t)page_sz);
+	if (fmap == MAP_FAILED) {
+		perror("mmap 1080p");
+		goto out;
+	}
+	memset(fmap, 0x80, vg.y_bytes);
+	sreq.handle = fbuf.handle;
+	sreq.offset = 0U;
+	sreq.size = fbuf.size;
+	sreq.dir = PD10_VCODEC_SYNC_TO_DEVICE;
+	if (ioctl(fd, PD10_VCODEC_IOCTL_CACHE_SYNC, &sreq) < 0) {
+		perror("CACHE_SYNC");
+		goto out;
+	}
+	if (ioctl(fd, PD10_VCODEC_IOCTL_HW_LOCK, &lk) < 0) {
+		perror("HW_LOCK VDEC");
+		goto out;
+	}
+	if (read_slot_reg(fd, PD10_VCODEC_SLOT_VDEC, PD10_VDEC_GCON_00, &vd0) == 0 &&
+	    read_slot_reg(fd, PD10_VCODEC_SLOT_VDEC, PD10_VDEC_INT_STA, &vd_sta) == 0)
+		rc = 0;
+	(void)ioctl(fd, PD10_VCODEC_IOCTL_HW_UNLOCK, &lk);
+
+	printf("FHD_CHECK rc=%d profile=%u level=%u res=%ux%u aligned=%ux%u frame_b=%u dpb=%u total_b=%u iova=0x%08x vdec=0x%08x/0x%08x\n",
+	       rc, sps.profile_idc, sps.level_idc, vg.width, vg.height,
+	       vg.aligned_w, vg.aligned_h, vg.frame_bytes, vg.dpb_frames,
+	       vg.total_dpb_bytes, fbuf.iova, vd0, vd_sta);
+out:
+	if (fmap != MAP_FAILED)
+		munmap(fmap, fbuf.size);
+	if (fbuf.handle)
+		(void)ioctl(fd, PD10_VCODEC_IOCTL_BUF_FREE, &fbuf);
+	free(file_buf);
+	return rc;
+}
+
 int main(int argc, char **argv)
 {
 	const char *cmd = (argc > 1) ? argv[1] : "info";
@@ -235,8 +341,10 @@ int main(int argc, char **argv)
 		rc = cmd_vdec_check(fd);
 	else if (strcmp(cmd, "jpeg-test") == 0)
 		rc = cmd_jpeg_test(fd, (argc > 2) ? argv[2] : NULL);
+	else if (strcmp(cmd, "fhd-check") == 0)
+		rc = cmd_fhd_check(fd, (argc > 2) ? argv[2] : NULL);
 	else {
-		fprintf(stderr, "Usage: %s [--selftest|info|vdec-check|jpeg-test [file.jpg]]\n", argv[0]);
+		fprintf(stderr, "Usage: %s [--selftest|info|vdec-check|jpeg-test [file.jpg]|fhd-check [file.h264]]\n", argv[0]);
 		rc = 2;
 	}
 	close(fd);
