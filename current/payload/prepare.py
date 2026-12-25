@@ -72,7 +72,7 @@ def prepare(w,network=False,native_audio=False,native_wlan=False,sgx_drm=False,s
   dst='/bin/pd10-sgx-test'
   require(not any(len(x.split())>1 and x.split()[1]==dst for x in result.splitlines()),'Duplicate SGX test entry '+dst)
   result+=f'file {dst} {target}/pd10-sgx-test 0755 0 0\n'
- if (p/'pd10-vcodec-ctl').is_file():
+ if not slim_sgx_recovery and (p/'pd10-vcodec-ctl').is_file():
   dst='/bin/pd10-vcodec-ctl'
   require(not any(len(x.split())>1 and x.split()[1]==dst for x in result.splitlines()),'Duplicate VCODEC ctl entry '+dst)
   result+=f'file {dst} {target}/pd10-vcodec-ctl 0755 0 0\n'
