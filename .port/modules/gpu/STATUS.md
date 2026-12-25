@@ -1,7 +1,7 @@
 # Modul: gpu
-- Etap: **UKOŃCZONE na sprzęcie!** W `boot-633cc094` (`b230-3a64d75`) `nano-home` działa w pełnym trybie **`GPU_HYBRID` z prezentacją `DPI_DMA` (double-buffering, VSYNC)** — zero błędów, zero `FRAME_ERR`, zero błędnych pikseli.
-- Slowa kluczowe logow: mali,gpu,drm,fbdev,egl,mesa,sgx,mmsys2,c2060000,larb3,gdc,bif,irq
-- Ostatni dzialajacy punkt: `boot-633cc094` (`b230-3a64d75`): `STAGE6/7/8=PASS`, `GPU_FULLSCREEN=PASS`, `FAZA2_RESULT=PASS`, `TA_3D_64x64 BAD_PIXELS=0`, `RGB565=PASS BATCH_QUADS=3 BAD_PIXELS=0 GUARD_CHANGED=0`, `RENDERER=GPU_HYBRID PRESENT=DPI_DMA VSYNC=3 FLIPS=1 BUFFERS=2 GPU_US=130371`.
-- Ostatnia zmiana: `pd10-sgx-stage6.h` (`r6 = 0x30008000U` dla `RGB565_OUT` + zdegenerowany obiekt `dummy` zerowego pola w pustych kaflach).
-- Oczekiwane na urzadzeniu: utrzymanie `STAGE9=GPU_HYBRID`, `PRESENT=DPI_DMA`, `RGB565=PASS` i `BAD_PIXELS=0`.
-- Nastepny krok: brak wymaganych poprawek w `gpu`/`sgx_ta`. Opcjonalnie: test dłuższego działania (stabilność `FRAMES>=30`), optymalizacja `GPU_US` (aktualnie ~130 ms) lub przejście do kolejnego modułu / widoku testowego 3D.
+- Etap: Faza 6 GLES2 1024×600 (`FAZA6_CUBE_1024x600`) — fix macrotili TA->3D wdrożony lokalnie; STAGE6/7/8/9, `HARDWARE_TA3D`, `FAZA5` i `FAZA6_ZBUFFER` (64×64) już przechodzą na PD10 (`boot-78a28c8e`, `b246-b33a065`).
+- Slowa kluczowe logow: mali,gpu,drm,fbdev,egl,mesa,sgx,mmsys2,c2060000,larb3,gdc,bif,irq,FAZA6
+- Ostatni dzialajacy punkt: `boot-78a28c8e` (`b246-b33a065`): `STAGE6/7/8=PASS`, `STAGE9=GPU_HYBRID`, `PRESENT=DPI_DMA`, `TA3D_RESULT=PASS`, `FAZA5_RESULT=PASS`, `FAZA6_ZBUFFER=PASS`.
+- Ostatnia zmiana: `pd10-sgx-probe.c` — ustawiono bit 31 (`0x80000000U`, `NUMBER=16`) w `EUR_CR_TE_MTILE1` dla `>64×64` oraz dodano kompakcję in-place nagłówków regionów TA->3D (usunięcie pustych slotów `0/0` i pośrednich `BIT(31)`).
+- Oczekiwane na urzadzeniu: w `sgx-ta.txt` `FAZA6_CUBE_DBG NZ=614400 ZERO=0`, `MID != 000000`, `FAZA6_CUBE_1024x600=PASS` i `FAZA6_RESULT=PASS`.
+- Nastepny krok: przetestować na PD10 i zweryfikować `FAZA6_RESULT=PASS` w `sgx-ta.txt`.

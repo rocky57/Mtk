@@ -942,6 +942,13 @@ $result"
    fi
    if [ -c /dev/pd10-vcodec ]; then
     printf 'VCODEC_DEV=PRESENT\n'
+    if [ -x /bin/pd10-vcodec-ctl ]; then
+     $BB timeout -s KILL 5 /bin/pd10-vcodec-ctl info || :
+     $BB timeout -s KILL 5 /bin/pd10-vcodec-ctl jpeg-test || :
+     $BB timeout -s KILL 5 /bin/pd10-vcodec-ctl fhd-check || :
+    else
+     printf 'VCODEC_CTL=ABSENT\n'
+    fi
    else
     printf 'VCODEC_DEV=ABSENT\n'
    fi

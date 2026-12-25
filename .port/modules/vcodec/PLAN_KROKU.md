@@ -1,6 +1,8 @@
-# Plan 1 kroku: vcodec (Etap 3c-skip — test ominięcia handshake BRZ/MDP przez IDCT_START=1 i IDCT_SKIP)
-- Hipoteza: W `boot-6ac197e7/vcodec-probe.txt` `V1_SOI_DU` i `V2_SOI_RANGE` (`START=0, END=0`) nadal zatrzymały się na `STA=8ee11002` (`MCU=0`, `TMO=1`), podczas gdy `V4_OVF_IRQ` potwierdził DMA + IRQ SPI 16 (`INT=0x04`, `IRQS=1`, `TMO=0`). Powód: `START=0, END=0` oznacza dekodowanie wiersza 0 (inclusive), więc `JPG_CODEC` blokuje się na wyjściowym FIFO do nieuruchomionego `BRZ/MDP`.
-- Zakres: `current/payload/module/pd10-vcodec-m4u.h`, `current/payload/module/pd10-vcodec-drv.c`, `.port/modules/vcodec/STATUS.md`.
-- Zmiana: dodać `PD10_JPG_DEC_IDCT_SKIP1/2` (`0x8c/0x90`) i przetestować w `VCODEC_JPG_MTX` warianty `V2_SOI_ROW1` (`IDCT_START=1, END=1`) i `V3_SOI_SKIP` (`IDCT_SKIP1/2=0xffffffff`) obok `V1_SOI_DU` i `V4_OVF_IRQ`.
-- Weryfikacja lokalna: `test-vcodec-policy.py`, `CC=cc`/`CC=clang test-vcodec-drv.py`, `git diff --check`.
-- Weryfikacja na PD10: `vcodec-probe.txt` z `V2_SOI_ROW1` lub `V3_SOI_SKIP` `OK=1` (`INT=0x01`/`0x08`, `IRQS=1`, `TMO=0`).
+# Plan 1 kroku: vcodec (Etap 4/5 — userspace /dev/pd10-vcodec po sukcesie MTX=1/1/1/1/1/1)
+- Hipoteza: W `boot-78a28c8e/vcodec-probe.txt` (`b246-b33a065`) Etap 3c-skip **przeszedł w 100%** (`MTX=1/1/1/1/1/1`): zarówno `V2_SOI_ROW1`, jak i `V3_SOI_SKIP` dały `OK=1 INT=00000001 (EOF) STA=98011000 MCU=1 IRQS=1 TMO=0`. Ścieżka ioctl `PD10_VCODEC_IOCTL_JPEG_DEC` (`pd10_vcodec_jpeg_run_hw:329`) nadal jednak używa `RANGE_EN=0` bez `IDCT_SKIP`, więc wywołanie z userspace zablokuje się na FIFO `BRZ/MDP`, a `pd10-vcodec-ctl` nie jest jeszcze uruchamiany w `current/payload/init`.
+- Zakres: `current/payload/module/pd10-vcodec-drv.c` (`pd10_vcodec_jpeg_run_hw`), `current/payload/init` (sekcja `vcodec-probe.txt`), `.port/modules/vcodec/STATUS.md`.
+- Zmiana:
+  1. W `pd10_vcodec_jpeg_run_hw`: ustawić sprawdzone `PD10_JPG_DEC_IDCT_SKIP1/2 = 0xffffffffU` (dla standalone decode bez `BRZ/MDP`), zachowując czysty reset po przerwaniu.
+  2. W `current/payload/init` (w bloku `vcodec-probe.txt`, gdy istnieje `/dev/pd10-vcodec` i binarka `pd10-vcodec-ctl`): uruchomić `pd10-vcodec-ctl info`, `jpeg-test` i `fhd-check` z logowaniem do `vcodec-probe.txt`.
+- Weryfikacja (host): `test-vcodec-policy.py`, `CC=cc`/`CC=clang test-vcodec-drv.py`, `git diff --check`.
+- Weryfikacja (PD10): `vcodec-probe.txt` -> utrzymane `MTX=1/1/1/1/1/1` oraz `JPEG_TEST rc=0 int=0x00000001` i `FHD_CHECK rc=0` z `pd10-vcodec-ctl`.

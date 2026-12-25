@@ -853,7 +853,27 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 					bg[13] = pd10_sgx_xy(tw, 0);
 					bg[15] = pd10_sgx_xy(0, th);
 					bg[12] = bg[14] = bg[16] = 0x3f800000U;
-					ta_mem[rgn_off / 4U + (n_tiles - 1U) * 3U] |= 0x80000000U;
+					if (n_tiles > 16U) {
+						u32 *rgn = ta_mem + rgn_off / 4U;
+						u32 ti, out = 0U;
+
+						for (ti = 0U; ti < n_tiles; ti++) {
+							u32 w0 = rgn[ti * 3U];
+							u32 w1 = rgn[ti * 3U + 1U];
+							u32 w2 = rgn[ti * 3U + 2U];
+
+							if (w0 == 0U && w1 == 0U)
+								continue;
+							rgn[out * 3U] = w0 & ~0x80000000U;
+							rgn[out * 3U + 1U] = w1;
+							rgn[out * 3U + 2U] = w2;
+							out++;
+						}
+						if (out > 0U)
+							rgn[(out - 1U) * 3U] |= 0x80000000U;
+					} else {
+						ta_mem[rgn_off / 4U + (n_tiles - 1U) * 3U] |= 0x80000000U;
+					}
 					wmb();
 					writel(ta_base, sgx + SGX531_BIF_3D_REQ_BASE);
 					writel(ta_va + rgn_off, sgx + SGX531_ISP_RGN_BASE);
@@ -1914,7 +1934,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 		/* Stock 4x4 macrotile layout from MTK sgx-ta.h (mx=16, my=10 for 1024x600). */
 		ta_mx = (ta_cols + 3U) / 4U;
 		ta_my = (ta_rows + 3U) / 4U;
-		mt1 = (ta_mx << 22) | ((2U * ta_mx) << 12) | (3U * ta_mx);
+		mt1 = 0x80000000U | (ta_mx << 22) | ((2U * ta_mx) << 12) | (3U * ta_mx);
 		mt2 = (ta_my << 22) | ((2U * ta_my) << 12) | (3U * ta_my);
 		mt_stride = ta_mx * ta_my;
 	} else {
