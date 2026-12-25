@@ -112,6 +112,8 @@ typedef uint64_t u64;
 #define PD10_JPG_DEC_COMP_ID    0x000cU
 #define PD10_JPG_DEC_TOTAL_MCU  0x0010U
 #define PD10_JPG_DEC_MCU_ROW    0x0014U
+#define PD10_JPG_DEC_DU_ROW(i)  (0x0018U + ((i) << 2))
+#define PD10_JPG_DEC_DATA_UNIT(i) (0x0024U + ((i) << 2))
 #define PD10_JPG_DEC_CTRL       0x003cU
 #define PD10_JPG_DEC_TRIG       0x0040U
 #define PD10_JPG_DEC_RST        0x0044U /* write 0 then 0x10001 */
@@ -121,6 +123,9 @@ typedef uint64_t u64;
 #define PD10_JPG_DEC_INT_STA    0x0074U /* bit0=EOF, bit1=BRP, bit2=OVF, bit3=RANGE */
 #define PD10_JPG_DEC_STATUS     0x0078U
 #define PD10_JPG_DEC_RANGE_EN   0x007cU
+#define PD10_JPG_DEC_IDCT_START 0x0080U
+#define PD10_JPG_DEC_IDCT_END   0x0084U
+#define PD10_JPG_DEC_IDCT_NUM   0x0088U
 #define PD10_JPG_DEC_MCU_CNT    0x0094U
 #define PD10_JPG_DEC_BYTE_OFF   0x0170U
 

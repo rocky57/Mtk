@@ -1,10 +1,15 @@
 # Plan 1 kroku (audio)
-- Hipoteza: W `pd10-media.c:174` pojedyncze wywołanie `mpg123_read(m, buf, 65536, &bytes)` czyta z karty SD (PIO) i dekoduje naraz ~371 ms audio (`--with-cpu=generic`, `-Os`), podczas gdy cały bufor ALSA w `pd10-pcm-resample.h:10` ma tylko `2048` klatek (`42,67 ms` przy `HZ=100` / `10 ms` poll). Każdy blok `65536 B` przekraczający zapas bufora wywołuje `EPIPE` XRUN i `SNDRV_PCM_IOCTL_PREPARE` (`amp_on` -> `msleep(55)` + `msleep(25)`), dając rwące/spowolnione odtwarzanie; dodatkowo pętla `media-worker.sh` ma `$BB sleep 1` (1–2 s opóźnienia na przyciski).
-- Zakres: `current/payload/media/pd10-media.c` (rozmiar chunka `mpg123_read`), `current/payload/media/pd10-pcm-resample.h` (`PD10_PCM_BUFFER`, 32-bit interpolacja bez `int64_t` division), `current/payload/media-worker.sh` (opcjonalnie krótszy interwał reakcji) i powiązane testy (`test-resample.c`, `test-media.py`, `test-pcm-io.py`).
+- Hipoteza: Po wyrównaniu cyfrowego AFE do 0 dB (`SDM=0x1e`, `SRC2_2=0xffffffff`) odtwarzanie MP3 na poziomie `4/4` nadal jest tłumione o −12 dB (25% amplitudy, czyli ~połowa odczuwalnej głośności), ponieważ `build-media.sh:21` kompiluje `pd10-media` z `-DPD10_NATIVE_AUDIO_TEST_VOLUME=1` (`v/=4` w `pd10-media.c:183`), a kontrolka ALSA `"Speaker Playback Volume"` oraz klawisze `VOL+/VOL-` mają sztywny zakres `0..4` (skok co 25%).
+- Zakres:
+  - `current/payload/module/pd10-audio-native.c` (`MAX_SPEAKER_GAIN`, `volume_info/get/put`, `pcm_prepare`, tabela 9 stanów `0..8`)
+  - `current/payload/native/pd10-audio-control.c` (obsługa i walidacja `volume 0..8`)
+  - `current/payload/home/hardware-key-policy.h` i `current/payload/home/hardware-keys.h` (`hw_gain_step` `0..8`, `/etc/pd10-speaker-gain`, komunikat `Glosnosc: %d/8`)
+  - `current/payload/build-media.sh` i `current/payload/media/pd10-media.c` (zdjęcie `v/=4` dla MP3 + normalizacja `scale_alarm_sample` `/100` dla budzika `1..70%`)
+  - Testy: `test-audio-driver.py`, `test-audio-control.py`, `test-hardware-keys.py`, `test-pcm-io.py`
 - Zmiana:
-  1. W `pd10-media.c` zmniejszyć chunk `mpg123_read()` przy odtwarzaniu z `65536 B` (~371 ms) do `4096 B` (~23 ms), aby podawać ramki do ALSA w porcjach mniejszych niż bufor.
-  2. W `pd10-pcm-resample.h` zwiększyć `PD10_PCM_BUFFER` z `2048` (`42,67 ms`) do `3072` klatek (`12288 B` = `MAX_BYTES` w `pd10-audio-native.c` -> `64 ms` zapasu) i zastąpić 64-bitowe dzielenie `delta*phase/PD10_PCM_RATE` arytmetyką 32-bitową.
-  3. Jeśli objawem jest jednak samo zwolnione tempo/niski ton (nie rwanie ani lag UI), zmierzyć `LAST_ACTIVE_RATE CURSOR_BPS` vs `EXPECTED_BPS` podczas grania MP3 i przełączyć profil na `44100 Hz` (`AFE_DAC_CON1=0x80009`, `SRC2_1=0x73000603` jak w stock Android).
+  1. Rozszerzyć `"Speaker Playback Volume"` z `0..4` (co 25%) do `0..8` (co 12,5%) na udokumentowanych polach `(SRC2_2, SDM_GAIN ∈ {0x10 [-6 dB], 0x1e [0 dB]}, MT6329 SPK_VOL ∈ {0..5})` ze stałym krokiem 3 dB: `0/8` = mute (`SRC2_2=0`), `1/8..3/8` = `SPK_VOL 0..2 + SDM 0x10` (−18..−12 dB), `4/8` = `SPK_VOL 3 + SDM 0x10` (−9 dB, połowa skali ≈ obecny pułap), `5/8` = `SPK_VOL 4 + SDM 0x10` (−6 dB), `6/8..7/8` = `SPK_VOL 3..4 + SDM 0x1e` (−3..0 dB = pełny stock PD10 +12 dB), `8/8` = `SPK_VOL 5 + SDM 0x1e` (+3 dB zapasu w masce `0x07` `pd10-spk-policy.h`).
+  2. W `volume_put()` stosować zmianę `SDM_GAIN`/`SRC2_2` na żywo wyłącznie gdy `a->profile_on` jest aktywne (z zachowaniem oryginalnego wpisu `a->undo` do pełnego rollbacku w `close_path()`) oraz obsłużyć w `hardware-keys.h` odczyt/zapis `0..8`.
+  3. W `build-media.sh` / `pd10-media.c` wyłączyć domyślne dzielenie `v/=4` (`PD10_NATIVE_AUDIO_TEST_VOLUME=0`) i przeskalować `scale_alarm_sample()` z `/25` na `/100`, aby budzik offline (`1..70%`, domyślnie `25%`) zachował dotychczasową krzywą bez przesterowania.
 - Weryfikacja:
-  1. Host: `test-resample.c`, `test-pcm-io.py`, `test-media.py` (GCC i Clang).
-  2. PD10: płynne odtwarzanie MP3 z SD, `XRUNS=0` i `CURSOR_BPS ≈ EXPECTED_BPS` w `/sys/bus/platform/devices/c2071000.audio-diag/audio_diagnostics`.
+  1. Host (GCC i Clang): `test-audio-driver.py`, `test-audio-control.py`, `test-hardware-keys.py`, `test-pcm-io.py` oraz `python3 tools/pd10-quality.py`.
+  2. PD10: odsłuch `0/8..8/8` klawiszami `VOL+/VOL-` podczas MP3 (`0/8` cisza, `3/8–4/8` ≈ dawne `4/4`, `7/8–8/8` ~2× głośniej bez przesteru), kontrola STOP/rollbacku i budzika offline.

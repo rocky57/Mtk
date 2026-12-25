@@ -816,7 +816,11 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 				u32 tw = render->reserved[1] ? (render->reserved[1] >> 16) : 64U;
 				u32 th = render->reserved[1] ? (render->reserved[1] & 0xffffU) : 64U;
 				u32 rgn_off = (tw > 64U || th > 64U) ? 0x20000U : 0x1d000U;
-				u32 n_tiles = layout ? (layout->cols * layout->rows) : 16U;
+				u32 cols = tw / 16U;
+				u32 rows = (th + 15U) / 16U;
+				u32 n_tiles = (cols > 4U || rows > 4U) ?
+					      (16U * ((cols + 3U) / 4U) * ((rows + 3U) / 4U)) :
+					      (layout ? (layout->cols * layout->rows) : 16U);
 
 				if (ta_bo->mapped && ta_bo->cpu_addr && ta_bo->size >= rgn_off + n_tiles * 12U) {
 					u32 ta_va = (u32)ta_bo->node.start;
@@ -1906,11 +1910,20 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	/* TE / MTE / VDM + DMS vertex partitions (sgx531defs.h + SGX530/531 stock §4 steps 5-6) */
 	ta_cols = ta_w / 16U;
 	ta_rows = (ta_h + 15U) / 16U;
-	ta_mx = ta_cols;
-	ta_my = ta_rows;
-	mt1 = (ta_mx << 22) | (ta_mx << 12) | ta_mx;
-	mt2 = (ta_my << 22) | (ta_my << 12) | ta_my;
-	mt_stride = ta_mx * ta_my;
+	if (ta_cols > 4U || ta_rows > 4U) {
+		/* Stock 4x4 macrotile layout from MTK sgx-ta.h (mx=16, my=10 for 1024x600). */
+		ta_mx = (ta_cols + 3U) / 4U;
+		ta_my = (ta_rows + 3U) / 4U;
+		mt1 = (ta_mx << 22) | ((2U * ta_mx) << 12) | (3U * ta_mx);
+		mt2 = (ta_my << 22) | ((2U * ta_my) << 12) | (3U * ta_my);
+		mt_stride = ta_mx * ta_my;
+	} else {
+		ta_mx = ta_cols;
+		ta_my = ta_rows;
+		mt1 = (ta_mx << 22) | (ta_mx << 12) | ta_mx;
+		mt2 = (ta_my << 22) | (ta_my << 12) | ta_my;
+		mt_stride = ta_mx * ta_my;
+	}
 	writel(0U, sgx + 0x0204U);                      /* EUR_CR_TE_AA */
 	writel(mt1, sgx + 0x0208U);                     /* EUR_CR_TE_MTILE1 */
 	writel(mt2, sgx + 0x020cU);                     /* EUR_CR_TE_MTILE2 */
