@@ -241,7 +241,7 @@ usb_serial_worker() {
    mode=brief; [ "$count" -ne 0 ] || mode=full
    # Refresh from live sysfs; the startup snapshot may predate radio probe.
    [ "$mode" != full ] || driver_status_snapshot usb
-   $BB timeout -s KILL 8 $BB sh -c 'exec > /dev/ttyGS0; /bin/busybox stty -F /dev/ttyGS0 raw -echo clocal -hupcl; printf "\nPD10-v32.6-unified CDC ACM %s diagnostics\n" "$1"; for f in /run/pd10/runtime-revision.txt /run/pd10/boot-timing.txt /run/pd10/sd-benchmark.txt /run/pd10/emmc-benchmark.txt /run/pd10/net-status.txt /run/pd10/smb-log-status.txt /run/pd10/cast-status.txt /run/pd10/alarm-status.txt /run/pd10/cast-cache.txt /run/pd10/usb-link.txt /run/pd10/power.txt /run/pd10/power-samples.txt /run/pd10/hang-watch.txt /run/pd10/hang-trace.txt /run/pd10/wdt-status.txt /run/pd10/touch-cal.txt /run/pd10/sd-touch-cal-status.txt /run/pd10/radio-result.txt /run/pd10/wmt-uart.txt /run/pd10/wmt-ready /run/pd10/radio-hif.txt /run/pd10/wlan-status.txt /run/pd10/usb-storage.txt /run/pd10/audio-status.txt /run/pd10/audio-state.txt /run/pd10/audio-decode.txt /run/pd10/audio-play.txt /run/pd10/audio-test-status.txt /run/pd10/audio-test-result.txt /run/pd10/audio-test-mp3.txt /run/pd10/audio-play-summary.txt /run/pd10/buttons.txt /run/pd10/audio-observation.txt /sys/bus/platform/devices/c2071000.audio-diag/audio_diagnostics /run/pd10/sd-audio-export.txt /run/pd10/sd-kernel-export.txt /run/pd10/sgx-probe.txt /run/pd10/spotify-auth.log /run/pd10/photo-status.txt /run/pd10/photo-state.txt /run/pd10/photo-display.txt /run/pd10/emmc-state.txt /run/pd10/driver-status.txt /sys/bus/platform/devices/c1220000.mmc/emmc_layout; do [ ! -r "$f" ] || /bin/busybox cat "$f"; done; if [ "$1" = full ]; then for f in /run/pd10/kernel-radio-probe.txt /run/pd10/radio-failure.txt /run/pd10/wlan-first-failure.txt /run/pd10/wlan-supplicant.txt /run/pd10/wlan-supplicant.previous.txt /run/pd10/wlan-events.txt /run/pd10/wlan-worker.txt /run/pd10/stages.txt /run/pd10/sd-stage.txt /run/pd10/sd-timing.txt /run/pd10/rtc.txt /run/pd10/rtc-original.txt /run/pd10/rtc-early.txt /run/pd10/rtc-raw.txt /run/pd10/rtc-later.txt /run/pd10/unified.txt /run/pd10/home.txt /run/pd10/usb-gadget-stage.txt /run/pd10/usb-gadget-worker.txt /run/pd10/module-load.txt /run/pd10/usb-storage-worker.txt /run/pd10/photo-copy.txt /sys/bus/platform/devices/c1230000.mmc/sd_status /sys/bus/platform/devices/c0005000.gpio/sd_pins; do [ ! -r "$f" ] || /bin/busybox cat "$f"; done; for f in /run/pd10/audio-test.txt /run/pd10/audio-test-src2-late.txt /run/pd10/audio-test-src2-settled.txt /run/pd10/audio-test-matrix.txt /run/pd10/audio-test-left.txt /run/pd10/audio-test-right.txt /run/pd10/audio-hardware-test.txt /run/pd10/alarm-audio.txt; do if [ -f "$f" ]; then printf "\n=== %s ===\n" "$f"; /bin/busybox head -c 8192 "$f"; fi; done; /bin/busybox dmesg | /bin/busybox tail -n 80; else printf "=== DMESG_TAIL ===\n"; /bin/busybox dmesg | /bin/busybox tail -n 20; fi' pd10 "$mode" 2>/dev/null || :
+   $BB timeout -s KILL 8 $BB sh -c 'exec > /dev/ttyGS0; /bin/busybox stty -F /dev/ttyGS0 raw -echo clocal -hupcl; printf "\nPD10-v32.6-unified CDC ACM %s diagnostics\n" "$1"; for f in /run/pd10/runtime-revision.txt /run/pd10/boot-timing.txt /run/pd10/sd-benchmark.txt /run/pd10/emmc-benchmark.txt /run/pd10/net-status.txt /run/pd10/smb-log-status.txt /run/pd10/cast-status.txt /run/pd10/alarm-status.txt /run/pd10/cast-cache.txt /run/pd10/usb-link.txt /run/pd10/power.txt /run/pd10/power-samples.txt /run/pd10/hang-watch.txt /run/pd10/hang-trace.txt /run/pd10/wdt-status.txt /run/pd10/touch-cal.txt /run/pd10/sd-touch-cal-status.txt /run/pd10/radio-result.txt /run/pd10/wmt-uart.txt /run/pd10/wmt-ready /run/pd10/bt-probe.txt /run/pd10/gps-probe.txt /run/pd10/radio-hif.txt /run/pd10/wlan-status.txt /run/pd10/usb-storage.txt /run/pd10/audio-status.txt /run/pd10/audio-state.txt /run/pd10/audio-decode.txt /run/pd10/audio-play.txt /run/pd10/audio-test-status.txt /run/pd10/audio-test-result.txt /run/pd10/audio-test-mp3.txt /run/pd10/audio-play-summary.txt /run/pd10/buttons.txt /run/pd10/audio-observation.txt /sys/bus/platform/devices/c2071000.audio-diag/audio_diagnostics /run/pd10/sd-audio-export.txt /run/pd10/sd-kernel-export.txt /run/pd10/sgx-probe.txt /run/pd10/spotify-auth.log /run/pd10/photo-status.txt /run/pd10/photo-state.txt /run/pd10/photo-display.txt /run/pd10/emmc-state.txt /run/pd10/driver-status.txt /sys/bus/platform/devices/c1220000.mmc/emmc_layout; do [ ! -r "$f" ] || /bin/busybox cat "$f"; done; if [ "$1" = full ]; then for f in /run/pd10/kernel-radio-probe.txt /run/pd10/radio-failure.txt /run/pd10/wlan-first-failure.txt /run/pd10/wlan-supplicant.txt /run/pd10/wlan-supplicant.previous.txt /run/pd10/wlan-events.txt /run/pd10/wlan-worker.txt /run/pd10/stages.txt /run/pd10/sd-stage.txt /run/pd10/sd-timing.txt /run/pd10/rtc.txt /run/pd10/rtc-original.txt /run/pd10/rtc-early.txt /run/pd10/rtc-raw.txt /run/pd10/rtc-later.txt /run/pd10/unified.txt /run/pd10/home.txt /run/pd10/usb-gadget-stage.txt /run/pd10/usb-gadget-worker.txt /run/pd10/module-load.txt /run/pd10/usb-storage-worker.txt /run/pd10/photo-copy.txt /sys/bus/platform/devices/c1230000.mmc/sd_status /sys/bus/platform/devices/c0005000.gpio/sd_pins; do [ ! -r "$f" ] || /bin/busybox cat "$f"; done; for f in /run/pd10/audio-test.txt /run/pd10/audio-test-src2-late.txt /run/pd10/audio-test-src2-settled.txt /run/pd10/audio-test-matrix.txt /run/pd10/audio-test-left.txt /run/pd10/audio-test-right.txt /run/pd10/audio-hardware-test.txt /run/pd10/alarm-audio.txt; do if [ -f "$f" ]; then printf "\n=== %s ===\n" "$f"; /bin/busybox head -c 8192 "$f"; fi; done; /bin/busybox dmesg | /bin/busybox tail -n 80; else printf "=== DMESG_TAIL ===\n"; /bin/busybox dmesg | /bin/busybox tail -n 20; fi' pd10 "$mode" 2>/dev/null || :
    count=$(((count+1)%3))
   else count=0; fi
   $BB sleep 10
@@ -556,6 +556,33 @@ radio_quiesce() {
   else note 'RADIO unbind failed/timeout; power-off not confirmed'; fi
  else note 'RADIO no bound SDIO device; power-off not independently confirmed'; fi
 }
+bt_probe_snapshot() {
+ {
+  printf 'FORMAT=PD10_BT_PROBE_V1\n'
+  [ ! -r "$LOG/wmt-ready" ] || $BB cat "$LOG/wmt-ready"
+  if [ -e /dev/vhci ]; then printf 'VHCI_DEV=present\n'; else printf 'VHCI_DEV=missing\n'; fi
+  found_hci=0
+  for h in /sys/class/bluetooth/hci*; do
+   [ -e "$h" ] || continue
+   found_hci=1
+   hname=${h##*/}
+   printf 'HCI_NODE=%s\n' "$hname"
+   for attr in address type; do
+    [ ! -r "$h/$attr" ] || printf 'HCI_%s=%s\n' "$attr" "$($BB cat "$h/$attr" 2>/dev/null || :)"
+   done
+  done
+  printf 'HCI_FOUND=%d\n' "$found_hci"
+  if [ "$found_hci" = 1 ] && command -v hciconfig >/dev/null 2>&1; then
+   $BB timeout -s KILL 5 hciconfig -a 2>&1 || :
+  fi
+  if [ "$found_hci" = 1 ] && command -v hcitool >/dev/null 2>&1; then
+   $BB timeout -s KILL 5 hcitool dev 2>&1 || :
+   $BB timeout -s KILL 5 hcitool cmd 0x04 0x0001 2>&1 || :
+   $BB timeout -s KILL 5 hcitool cmd 0x04 0x0009 2>&1 || :
+   $BB timeout -s KILL 10 hcitool inq --length=4 2>&1 || :
+  fi
+ } > "$LOG/bt-probe.txt" 2>&1 || :
+}
 radio_worker() {
  # This worker owns SDIO registration and the ROM probe. eMMC stays
  # read-only at the controller request layer regardless of this probe.
@@ -605,7 +632,7 @@ radio_worker() {
    hw=$($BB sed -n 's/^WMT ID ACK: chip=6620 hw=\([0-9a-f]*\) rom=.*/\1/p' "$LOG/wmt-uart.txt")
   else
    $BB rm -f "$LOG/wmt-ready"
-   /bin/pd10-wmt "$wmt_mode" "$uart" /lib/firmware "$LOG/wmt-ready" > "$LOG/wmt-uart.txt" 2>&1 &
+   PD10_GPS_PROBE="$LOG/gps-probe.txt" /bin/pd10-wmt "$wmt_mode" "$uart" /lib/firmware "$LOG/wmt-ready" > "$LOG/wmt-uart.txt" 2>&1 &
    wmt_pid=$!
    waited=0; hw=''
    while [ "$waited" -lt 150 ]; do
@@ -622,6 +649,7 @@ radio_worker() {
     $BB cat "$LOG/wmt-uart.txt" > "$LOG/radio-result.txt"
     radio_quiesce; return 1
    fi
+   bt_probe_snapshot
   fi
   case "$hw" in
    8a10) wmt_rev=0x8a10;;
@@ -658,6 +686,7 @@ radio_worker() {
       note "Native MT6620 WLAN interface ${n##*/} is present"
       printf 'Native WLAN netdev %s; association not yet verified\n' "${n##*/}" > "$LOG/radio-hif.txt"
       kernel_radio_probe_snapshot wireless-interface-present
+      bt_probe_snapshot
       driver_status_snapshot radio
       if [ -n "$wmt_pid" ]; then
        note 'WMT runtime active; supervising continuous UART/STP transport'

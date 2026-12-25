@@ -116,6 +116,274 @@ static void disable_hci(int *fd,const char *reason)
  fprintf(stderr,"BT HCI bridge unavailable: %s; WMT/WLAN service retained\n",reason);
 }
 
+static int soft_io_exact(int fd,void *buf,size_t len,bool tx,int64_t deadline)
+{
+ uint8_t *p=buf;
+ while(len){
+  int64_t left=deadline-now_ms();
+  if(left<=0){errno=ETIMEDOUT;return -1;}
+  struct pollfd f={.fd=fd,.events=tx?POLLOUT:POLLIN};
+  int rc=poll(&f,1,(int)left);
+  if(rc<0&&errno==EINTR)continue;
+  if(rc<=0||!(f.revents&f.events)){if(!rc)errno=ETIMEDOUT;return -1;}
+  ssize_t n=tx?write(fd,p,len):read(fd,p,len);
+  if(n<0&&(errno==EAGAIN||errno==EINTR))continue;
+  if(n<=0){if(!n)errno=EIO;return -1;}
+  p+=n;len-=(size_t)n;
+ }
+ return 0;
+}
+static int soft_send_frame(struct link *l,uint8_t type,const uint8_t *p,size_t n,int64_t end)
+{
+ uint8_t b[MAX_FRAME+6];
+ if(!n||n>MAX_FRAME||type>=7)return -1;
+ b[0]=l->full?(uint8_t)(0x80|(l->txseq<<3)|l->ack):0x80;
+ b[1]=(uint8_t)((type<<4)|(n>>8)); b[2]=(uint8_t)n;
+ b[3]=l->full?(uint8_t)(b[0]+b[1]+b[2]):0;
+ memcpy(b+4,p,n);uint16_t c=l->full?crc16(p,n):0;b[4+n]=(uint8_t)c;b[5+n]=(uint8_t)(c>>8);
+ return soft_io_exact(l->fd,b,n+6,true,end);
+}
+static int soft_send_ack(struct link *l,int64_t end)
+{
+ uint8_t b[4]={(uint8_t)(0x80|l->ack),0,0,(uint8_t)(0x80|l->ack)};
+ return soft_io_exact(l->fd,b,sizeof b,true,end);
+}
+static int soft_recv_frame(struct link *l,struct frame *f,int64_t end)
+{
+ uint8_t h[4],c[2]; unsigned skip=0;
+ do {
+  if(soft_io_exact(l->fd,h,1,false,end))return -1;
+  if(++skip>64){errno=EPROTO;return -1;}
+ } while(h[0]==0x55||h[0]==0x7f);
+ if((h[0]&0xc0)!=0x80||soft_io_exact(l->fd,h+1,3,false,end)){errno=EPROTO;return -1;}
+ f->type=(h[1]>>4)&7; f->len=((size_t)(h[1]&15)<<8)|h[2];
+ f->seq=(h[0]>>3)&7; f->ack=h[0]&7;
+ if(f->type>=7){errno=EPROTO;return -1;}
+ f->nak=!!(h[1]&0x80); f->firmware=f->type==5||f->type==6;
+ if(f->firmware){
+  if(f->len>2048){errno=EPROTO;return -1;}
+  if(f->type==5&&!f->len)return 0;
+  if(soft_io_exact(l->fd,f->data,f->len,false,end)||soft_io_exact(l->fd,c,2,false,end))return -1;
+  return 0;
+ }
+ if(l->full){
+  if(h[3]!=(uint8_t)(h[0]+h[1]+h[2])){errno=EPROTO;return -1;}
+ } else if(h[0]!=0x80||h[3]!=0||f->nak){errno=EPROTO;return -1;}
+ if(!f->len)return (l->full&&f->type==0)?0:-1;
+ if(soft_io_exact(l->fd,f->data,f->len,false,end)||soft_io_exact(l->fd,c,2,false,end))return -1;
+ if(((uint16_t)c[0]|(uint16_t)c[1]<<8)!=(l->full?crc16(f->data,f->len):0)){errno=EPROTO;return -1;}
+ return 0;
+}
+/* Non-fatal single transaction for optional BT/GPS probes; never exits(1). */
+static int soft_exchange(struct link *l,uint8_t type,const uint8_t *cmd,size_t n,uint8_t *out,size_t expected,int timeout_ms)
+{
+ int64_t end=now_ms()+timeout_ms; bool acked=!l->full,got=false; struct frame f;
+ if(soft_send_frame(l,type,cmd,n,end))return -1;
+ while(!acked||!got){
+  if(soft_recv_frame(l,&f,end))return -1;
+  if(f.firmware){
+   if(f.type==5)return -1;
+   continue;
+  }
+  if(f.nak)return -1;
+  if(l->full){
+   if(f.ack==l->txseq)acked=true;
+   else if(f.ack!=((l->txseq+7)&7))return -1;
+   if(!f.len)continue;
+   if(f.seq==l->rxnext){
+    l->ack=f.seq;l->rxnext=(uint8_t)((f.seq+1)&7);
+    if(soft_send_ack(l,end))return -1;
+   } else if(f.seq==l->ack){
+    if(soft_send_ack(l,end))return -1;
+    continue;
+   } else return -1;
+  }
+  if(l->discard_bt&&f.type==BT)continue;
+  if(f.type!=type||got||f.len!=expected)continue;
+  memcpy(out,f.data,f.len);got=true;
+ }
+ if(l->full)l->txseq=(uint8_t)((l->txseq+1)&7);
+ return 0;
+}
+/* Reassemble H4 Event across 1+ STP BT frames without killing WLAN on failure. */
+static bool soft_bt_hci_reset(struct link *l,const uint8_t *cmd,size_t n,const uint8_t *expect,size_t k,int timeout_ms)
+{
+ int64_t end=now_ms()+timeout_ms; bool acked=!l->full,got=false; struct frame f;
+ uint8_t buf[64]; size_t used=0;
+ if(soft_send_frame(l,BT,cmd,n,end))return false;
+ while(!acked||!got){
+  if(soft_recv_frame(l,&f,end))return false;
+  if(f.firmware){
+   if(f.type==5)return false;
+   continue;
+  }
+  if(f.nak)return false;
+  if(l->full){
+   if(f.ack==l->txseq)acked=true;
+   else if(f.ack!=((l->txseq+7)&7))return false;
+   if(!f.len)continue;
+   if(f.seq==l->rxnext){
+    l->ack=f.seq;l->rxnext=(uint8_t)((f.seq+1)&7);
+    if(soft_send_ack(l,end))return false;
+   } else if(f.seq==l->ack){
+    if(soft_send_ack(l,end))return false;
+    continue;
+   } else return false;
+  }
+  if(f.type==BT&&!got){
+   size_t take=f.len;
+   if(used+take>sizeof buf)take=sizeof buf-used;
+   if(take){memcpy(buf+used,f.data,take);used+=take;}
+   if(used>=k){
+    if(memcmp(buf,expect,k)!=0){
+     if(l->full&&acked)l->txseq=(uint8_t)((l->txseq+1)&7);
+     return false;
+    }
+    got=true;
+   }
+  }
+ }
+ if(l->full)l->txseq=(uint8_t)((l->txseq+1)&7);
+ return true;
+}
+static int gps_func_ctrl_soft(struct link *l,bool on)
+{
+ const uint8_t cmd[]={1,6,2,0,2,on?1:0}; uint8_t evt[5];
+ if(soft_exchange(l,WMT,cmd,sizeof cmd,evt,sizeof evt,1500))return -1;
+ if(evt[0]!=2||evt[1]!=6)return -2;
+ return (int)evt[4];
+}
+static int gps_write_reg_soft(struct link *l,uint32_t addr,uint32_t val,uint32_t mask)
+{
+ uint8_t cmd[20]={1,8,16,0,0,1,0,1},evt[8];
+ put32(cmd+8,addr);put32(cmd+12,val);put32(cmd+16,mask);
+ if(soft_exchange(l,WMT,cmd,sizeof cmd,evt,sizeof evt,1500))return -1;
+ if(evt[0]!=2||evt[1]!=8)return -2;
+ return (int)evt[4];
+}
+static int gps_read_reg_soft(struct link *l,uint32_t addr,uint32_t *val)
+{
+ uint8_t cmd[20]={1,8,16,0,2,1,0,1},evt[16];
+ put32(cmd+8,addr);put32(cmd+16,0xffff);
+ if(soft_exchange(l,WMT,cmd,sizeof cmd,evt,sizeof evt,1500))return -1;
+ if(evt[0]!=2||evt[1]!=8||get32(evt+8)!=addr)return -2;
+ if(val)*val=get32(evt+12)&0xffff;
+ return (int)evt[4];
+}
+static void gps_listen_soft(struct link *l,int listen_ms,unsigned *frames,unsigned *bytes,uint8_t *head,size_t head_cap,size_t *head_len)
+{
+ int64_t end=now_ms()+listen_ms;
+ while(now_ms()<end){
+  int64_t left=end-now_ms();
+  if(left<=0)break;
+  struct pollfd pf={.fd=l->fd,.events=POLLIN};
+  int rc=poll(&pf,1,(int)left);
+  if(rc<0&&errno==EINTR)continue;
+  if(rc<=0||!(pf.revents&POLLIN))break;
+  struct frame f;
+  if(soft_recv_frame(l,&f,now_ms()+500))break;
+  if(f.firmware){if(f.type==5)break;continue;}
+  if(!f.len)continue;
+  if(l->full){
+   if(f.seq==l->rxnext){
+    l->ack=f.seq;l->rxnext=(uint8_t)((f.seq+1)&7);
+    (void)soft_send_ack(l,now_ms()+500);
+   } else if(f.seq==l->ack){
+    (void)soft_send_ack(l,now_ms()+500);
+    continue;
+   }
+  }
+  if(f.type==GPS){
+   (*frames)++;*bytes+=(unsigned)f.len;
+   if(*head_len<head_cap){
+    size_t copy=f.len;
+    if(copy>head_cap-*head_len)copy=head_cap-*head_len;
+    memcpy(head+*head_len,f.data,copy);*head_len+=copy;
+   }
+  }
+ }
+}
+static void gps_fmt_preview(const uint8_t *head,size_t len,char *hex_out,size_t hex_sz,char *asc_out,size_t asc_sz)
+{
+ size_t hi=0,ai=0;
+ if(!len){snprintf(hex_out,hex_sz,"-");snprintf(asc_out,asc_sz,"-");return;}
+ for(size_t i=0;i<len&&hi+3<hex_sz;i++)hi+=(size_t)snprintf(hex_out+hi,hex_sz-hi,"%02x",head[i]);
+ for(size_t i=0;i<len&&ai+1<asc_sz;i++){
+  uint8_t c=head[i];
+  asc_out[ai++]=(c>=32&&c<127&&c!=' ')?(char)c:'.';
+ }
+ asc_out[ai]='\0';
+}
+static int gps_send_raw_soft(struct link *l,const char *s,int timeout_ms)
+{
+ int64_t end=now_ms()+timeout_ms;
+ size_t len=strlen(s);
+ if(soft_send_frame(l,GPS,(const uint8_t *)s,len,end))return -1;
+ if(!l->full)return 0;
+ struct frame f;
+ while(now_ms()<end){
+  if(soft_recv_frame(l,&f,end))return -1;
+  if(f.firmware){if(f.type==5)return -1;continue;}
+  if(f.nak)return -1;
+  if(f.ack==l->txseq){
+   l->txseq=(uint8_t)((l->txseq+1)&7);
+   if(f.len&&f.seq==l->rxnext){
+    l->ack=f.seq;l->rxnext=(uint8_t)((f.seq+1)&7);
+    (void)soft_send_ack(l,end);
+   }
+   return 0;
+  }
+  if(f.len&&f.seq==l->rxnext){
+   l->ack=f.seq;l->rxnext=(uint8_t)((f.seq+1)&7);
+   (void)soft_send_ack(l,end);
+  }
+ }
+ return -1;
+}
+static void gps_probe_matrix(struct link *l,const char *out_path)
+{
+ char tmp[1024];
+ int n=snprintf(tmp,sizeof tmp,"%s.tmp.%ld",out_path,(long)getpid());
+ if(n<=0||(size_t)n>=sizeof tmp)return;
+ int fd=open(tmp,O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC|O_NOFOLLOW,0644);
+ if(fd<0)return;
+ FILE *fp=fdopen(fd,"w");
+ if(!fp){close(fd);unlink(tmp);return;}
+ fprintf(fp,"FORMAT=PD10_GPS_PROBE_V1\n");
+ const char *names[]={"M0_FUNC_ONLY","M1_SYNC_REG","M2_PMTK_PING","M3_REG_READ"};
+ for(int i=0;i<4;i++){
+  /* Restore clean baseline before every independent test. */
+  (void)gps_func_ctrl_soft(l,false);
+  (void)gps_write_reg_soft(l,0x80050110,0x0000,0x7000);
+  int fon=-1,foff=-1; unsigned rx_frames=0,rx_bytes=0;
+  uint8_t head[32]; size_t head_len=0;
+  uint32_t reg_sync=0,reg_hw=0;
+  if(i==1||i==2)(void)gps_write_reg_soft(l,0x80050110,0x3000,0x7000);
+  if(i==3){
+   (void)gps_read_reg_soft(l,0x80050110,&reg_sync);
+   (void)gps_read_reg_soft(l,0x80000000,&reg_hw);
+  }
+  fon=gps_func_ctrl_soft(l,true);
+  if(i==2){
+   (void)gps_send_raw_soft(l,"$PMTK605*31\r\n",1000);
+   (void)gps_send_raw_soft(l,"$PMTK000*32\r\n",1000);
+  }
+  if(i!=3)gps_listen_soft(l,1500,&rx_frames,&rx_bytes,head,sizeof head,&head_len);
+  foff=gps_func_ctrl_soft(l,false);
+  (void)gps_write_reg_soft(l,0x80050110,0x0000,0x7000);
+  char hex[80],asc[40];
+  gps_fmt_preview(head,head_len,hex,sizeof hex,asc,sizeof asc);
+  if(i==3)
+   fprintf(fp,"NAME=%s func_on=%d rx_frames=%u rx_bytes=%u head=%s ascii=%s func_off=%d reg_sync=0x%04x reg_hw=0x%04x\n",
+           names[i],fon,rx_frames,rx_bytes,hex,asc,foff,reg_sync,reg_hw);
+  else
+   fprintf(fp,"NAME=%s func_on=%d rx_frames=%u rx_bytes=%u head=%s ascii=%s func_off=%d\n",
+           names[i],fon,rx_frames,rx_bytes,hex,asc,foff);
+ }
+ if(fflush(fp)||fclose(fp))unlink(tmp);
+ else (void)rename(tmp,out_path);
+}
+
 /* One outstanding STP payload. Retransmit the identical payload with the
  * SAME STP sequence, which the chip de-duplicates; never manufacture a new
  * HCI command or replay it under a new sequence. Bounds and CRC errors in

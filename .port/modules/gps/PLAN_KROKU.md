@@ -1,4 +1,12 @@
-# Plan 1 kroku (gps)
-- Hipoteza: [do uzupelnienia przez diagnostyke]
-- Zakres: [konkretny plik/funkcja]
-- Zmiana: [1 maly krok]
+# Plan macierzy diagnostycznej 1 boot (gps)
+- Hipoteza: MT6620 (`hw=8a11`, patch E3) i STP działają, ale port nie ma żadnej ścieżki GPS (`WMT FUNC_CTRL(2,1)`, STP task `2`, `GPS_SYNC` reg `0x80050110` + AP `GPIO118` mode 3, `GPS_LNA` AP `GPIO187` z `mtk_stp_wmt.ko`/`mtk_stp_gps.ko`). Nie wiadomo, czy chip przyjmuje `FUNC_CTRL(2,1)` i jaki protokół płynie po STP task `2` (NMEA/`$PMTK` vs binarne ramki DSP/MNL).
+- Zakres:
+  - `current/payload/radio/pd10-wmt.c` + `current/payload/radio/stp-runtime.h`: jednorazowa, nie-fatalna macierz sondy GPS uruchamiana po `WMT_READY` (bez wpływu na `wlan0`/`hci0`), zapisująca zwartą tabelę do `/run/pd10/gps-probe.txt`.
+  - `current/payload/nanonet/smb-upload.h` + `current/payload/init`: eksport `gps-probe.txt` na SMB i USB CDC.
+- Macierz niezależnych testów (przed każdym testem stan bazowy `GPS_OFF` + restore `0x80050110=0`):
+  - `NAME=M0_FUNC_ONLY`: `WMT FUNC_CTRL(2,1)` -> nasłuch STP task `2` przez 1500 ms -> `FUNC_CTRL(2,0)`.
+  - `NAME=M1_SYNC_REG`: `WMT_SET_REG(0x80050110, val=0x3000, mask=0x7000)` + `FUNC_CTRL(2,1)` -> nasłuch STP task `2` 1500 ms -> `FUNC_CTRL(2,0)` + restore.
+  - `NAME=M2_PMTK_PING`: wariant `M1` + TX `$PMTK605*31\r\n` i `$PMTK000*32\r\n` na STP task `2` -> nasłuch 1500 ms -> `FUNC_CTRL(2,0)` + restore.
+  - `NAME=M3_REG_READ`: odczyt statusu rejestrów GPS/CLK w MT6620 (`0x80050110`, `0x80000000`) + sprawdzenie ACK/NAK dla `FUNC_CTRL(2,1)` przy aktywnym `wlan0`.
+- Logowanie per test: `NAME=... func_on=<st> rx_frames=<n> rx_bytes=<n> head=<hex32> ascii=<preview> func_off=<st>`.
+- Weryfikacja: lokalnie `test-wmt.py` + `test-stp-runtime.py` + `tools/pd10-quality.py`; na PD10 (1 boot) tabela w `gps-probe.txt` rozstrzyga obecność GPS i typ protokołu (NMEA vs binarny MNL/DSP) bez regresji `wlan0`.

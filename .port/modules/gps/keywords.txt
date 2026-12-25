@@ -1,1 +1,1 @@
-gps
+gps,stpgps,mnl,nmea,pmtk,wmt,stp,118,187

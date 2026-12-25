@@ -826,9 +826,9 @@ static int ota_persist_emmc_slot(const char *ota_dir, const char *persist_root,
   int fd = open(kpath, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
   if (fd >= 0) {
    size_t kl = strlen(cur_kernel);
-   (void)write(fd, cur_kernel, kl);
-   (void)write(fd, "\n", 1);
-   (void)fsync(fd);
+   if (write(fd, cur_kernel, kl) == (ssize_t)kl && write(fd, "\n", 1) == 1) {
+    (void)fsync(fd);
+   }
    close(fd);
   }
  }
@@ -836,9 +836,9 @@ static int ota_persist_emmc_slot(const char *ota_dir, const char *persist_root,
   int fd = open(bpath, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
   if (fd >= 0) {
    size_t bl = strlen(m->build);
-   (void)write(fd, m->build, bl);
-   (void)write(fd, "\n", 1);
-   (void)fsync(fd);
+   if (write(fd, m->build, bl) == (ssize_t)bl && write(fd, "\n", 1) == 1) {
+    (void)fsync(fd);
+   }
    close(fd);
   }
  }
@@ -859,7 +859,7 @@ static int ota_persist_emmc_slot(const char *ota_dir, const char *persist_root,
  char tpath[PATH_MAX];
  if (ota_join2(tpath, sizeof tpath, persist_root, "tries") == 0) {
   int fd = open(tpath, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
-  if (fd >= 0) { (void)write(fd, "0\n", 2); (void)fsync(fd); close(fd); }
+  if (fd >= 0) { if (write(fd, "0\n", 2) == 2) (void)fsync(fd); close(fd); }
  }
  (void)ota_touch_marker(persist_root, "pending");
  return 1;

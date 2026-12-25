@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #define WMT 4
+#define GPS 2
 #define BT 0
 #define MAX_FRAME 4095
 #define TIMEOUT_MS 2500
@@ -189,16 +190,19 @@ static uint32_t initialize(struct link *l,const char *dir,bool probe_only,bool b
 
 static bool start_bt(struct link *l)
 {
- const uint8_t on[]={1,6,2,0,0,1},evt[]={2,6,1,0,0};uint8_t r[sizeof evt];
- exchange(l,WMT,on,sizeof on,r,sizeof r,false);
+ const uint8_t on[]={1,6,2,0,0,1},off[]={1,6,2,0,0,0},evt[]={2,6,1,0,0};uint8_t r[sizeof evt];
+ if(soft_exchange(l,WMT,on,sizeof on,r,sizeof r,TIMEOUT_MS)!=0){
+  fprintf(stderr,"BT WMT function-on transport error; WLAN retained\n");return false;
+ }
  if(memcmp(r,evt,sizeof r)){
   fprintf(stderr,"BT WMT function-on rejected (status %u); WLAN retained\n",r[4]);return false;
  }
- const uint8_t reset[]={1,3,12,0},done[]={4,14,4,1,3,12,0};uint8_t h[sizeof done];
- exchange(l,BT,reset,sizeof reset,h,sizeof h,false);
- if(memcmp(h,done,sizeof h)){
-  const uint8_t off[]={1,6,2,0,0,0};l->discard_bt=true;CMD(l,off,evt);l->discard_bt=false;
-  fprintf(stderr,"BT HCI Reset rejected; no Linux HCI controller created; WLAN retained\n");return false;
+ const uint8_t reset[]={1,3,12,0},done[]={4,14,4,1,3,12,0};
+ if(!soft_bt_hci_reset(l,reset,sizeof reset,done,sizeof done,TIMEOUT_MS)){
+  l->discard_bt=true;
+  (void)soft_exchange(l,WMT,off,sizeof off,r,sizeof r,TIMEOUT_MS);
+  l->discard_bt=false;
+  fprintf(stderr,"BT HCI Reset failed or rejected; no Linux HCI controller created; WLAN retained\n");return false;
  }
  puts("BT hardware HCI Reset acknowledged; creating Linux transport endpoint");fflush(stdout);return true;
 }
@@ -226,6 +230,8 @@ int main(int argc,char **argv)
    }
   }
   publish_ready(argv[4],rev,bt_status);
+  const char *gps_probe=getenv("PD10_GPS_PROBE");
+  if(gps_probe&&gps_probe[0])gps_probe_matrix(&l,gps_probe);
   bool pending=service_loop(&l,&vhci,argv[4],rev);
   remove_ready();if(vhci>=0)close(vhci);
   if(bt_started&&!pending){
