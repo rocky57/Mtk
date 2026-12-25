@@ -32,6 +32,8 @@ typedef uint64_t u64;
 #define PD10_SMI_LARB3_BASE     0xc20c1000U /*  3 ports: G3D/G2D/Audio (owned elsewhere) */
 #define PD10_VDEC_BASE          0xc2084000U
 #define PD10_VENC_BASE          0xc2085000U
+#define PD10_JPG_DMA_BASE       0xc208e000U
+#define PD10_JPG_CODEC_BASE     0xc209b000U
 
 /* Stock GIC SPI numbers (Linux IRQ - 32; all LEVEL_LOW = 8 in MT6575). */
 #define PD10_SPI_JPEG           16U /* stock irq-after.txt: 48 jpeg_driver */

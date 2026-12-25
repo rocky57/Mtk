@@ -95,7 +95,7 @@ static void test_full_frame(void)
                          .rects={{432,8,56,48,0xff119944},{992,576,32,24,0x80001122}}};
     assert(pd10_scene_valid(&a));
     assert(pd10_scene_build(pb,pds,use,&a));
-    assert(pb[0x4000/4]==0xc0000000U);
+    assert(pb[0x4000/4]==0x44a8ffffU && pb[0x4000/4+1]==(0x2e00U/4+9) && pb[0x4000/4+2]==0xc0000000U);
     assert((pb[l.headers/4] & 0x02000000U) == 0U);
     assert((pb[l.headers/4+3*27] & 0x02000000U) == 0U);
     assert((pb[l.headers/4+3*2431] & 0xd0000000U) == 0x90000000U);

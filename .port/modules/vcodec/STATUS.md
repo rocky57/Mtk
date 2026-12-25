@@ -1,7 +1,7 @@
 # Modul: vcodec
-- Etap: Etap 3a wdrożony lokalnie (~45% bring-upu Vcodec/HW-JPEG) — poprawka SPI 79 `LEVEL_HIGH` + eksport i test 3 zegarów HW-JPEG (`120/123/124`) + test IRQ SPI 16 (`jpeg_driver`) + in-kernel self-test tablicy stron M4U 64 MiB (`M4U_PT_OK`) i parsera baseline SOF0 JPEG (`JPEG_PARSE_OK`) + działające `/dev/pd10-vcodec`
-- Slowa kluczowe logow: vcodec,vdec,venc,mfv,m4u,larb2,jpeg,c2084000,c2085000,mm10,mm11,irq
-- Ostatni dzialajacy punkt: PD10 (`boot-1f3ade36/vcodec-probe.txt`): Etap 2b uruchomił `/dev/pd10-vcodec` (`VCODEC_DEV=PRESENT`), przeczytał rejestry M4U LARB2, `VDEC`/`VENC` `SPUR=0/0`, a `M4U` SPI 79 wymagał `LEVEL_HIGH` (`4`).
-- Ostatnia zmiana: wyeksportowano zegary `120/123/124` w `clk-mt6575-pd10.c`, poprawiono SPI 79 na `LEVEL_HIGH` (`4`) i dodano zegary/IRQ JPEG SPI 16 w `unified.dts`, dodano self-testy `M4U_PT_OK` i `JPEG_PARSE_OK` + test IRQ SPI 16 w `pd10-vcodec-probe.c`, zaktualizowano `pd10-vcodec-drv.c` i `test-vcodec-policy.py`.
-- Oczekiwane na urzadzeniu: `vcodec-probe.txt` z `VCODEC_PROBE=3A CLK_OK=1 ... OK=1/1/1/1 SPUR=0/0/0/0 M4U_PT_OK=1 JPEG_PARSE_OK=1 VCODEC_DEV=1`.
-- Nastepny krok: po potwierdzeniu 10 zegarów i 4 czystych IRQ przejść do **Etapu 3b** (podpięcie fizycznego bloku MMIO sprzętowego dekodera JPEG i pierwszy sprzętowy dekod JPEG do RAM).
+- Etap: Etap 3b wdrożony lokalnie (~55% bring-upu Vcodec/HW-JPEG) — zegary LARB0 (`72/136`) + pasywna macierz MMIO `SMI_LARB0` (`0xc2081000`), `JPG_DMA` (`0xc208e000`) i `JPG_CODEC` (`0xc209b000`) w `pd10-vcodec-probe.c` + aktualizacja `unified.dts` i testów
+- Slowa kluczowe logow: vcodec,vdec,venc,mfv,m4u,larb2,larb0,jpeg,jpg_dma,jpg_codec,c2084000,c2081000,c208e000,c209b000,irq
+- Ostatni dzialajacy punkt: PD10 (`boot-18b9b94d/vcodec-probe.txt`): Etap 3a przeszedł w 100% (`VCODEC_PROBE=3A CLK_OK=1`, 10 zegarów, `LARB2=00000000/00000801/...`, `IRQ=32/33/34/35 OK=1/1/1/1 SPUR=0/0/0/0`, `M4U_PT_OK=1 JPEG_PARSE_OK=1 VCODEC_DEV=1`).
+- Ostatnia zmiana: dodano `PD10_JPG_DMA_BASE`/`PD10_JPG_CODEC_BASE` w `pd10-vcodec-m4u.h`, zegary `72/136` i regiony `smi-larb0`/`jpeg-dma`/`jpeg-codec` w `unified.dts`, pasywny odczyt `LARB0`/`JPG_DMA`/`JPG_CODEC` (`VCODEC_PROBE=3B`) w `pd10-vcodec-probe.c` oraz asercje w `test-vcodec-policy.py` i `test-vcodec-drv.py`.
+- Oczekiwane na urzadzeniu: `vcodec-probe.txt` z `VCODEC_PROBE=3B CLK_OK=1 ... LARB0_PRESENT=1 LARB0=... JPG_DMA_PRESENT=1 JPG_DMA=... JPG_CODEC_PRESENT=1 JPG_CODEC=... OK=1/1/1/1 SPUR=0/0/0/0 VCODEC_DEV=1` bez regresji wyświetlania.
+- Nastepny krok: po potwierdzeniu niezerowych/spójnych sygnatur `JPG_DMA` i `JPG_CODEC` w `boot-*` przejść do **Etapu 3c** (pierwszy sprzętowy dekod JPEG do RAM przez `/dev/pd10-vcodec`).

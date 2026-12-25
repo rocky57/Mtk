@@ -33,7 +33,7 @@ assert m_ids and m_names and m_g
 ids = [x.strip() for x in m_ids.group(1).split(',')]
 names = [x.strip() for x in m_names.group(1).split(',')]
 assert len(ids) == len(names) == int(m_g.group(1)), (len(ids), len(names), m_g.group(1))
-for cid in ('64', '65', '66', '67', '68', '69', '70', '134', '120', '123', '124'):
+for cid in ('64', '65', '66', '67', '68', '69', '70', '72', '134', '136', '120', '123', '124'):
     assert cid in ids, f'Missing Vcodec/LARB2/JPEG clock id {cid}'
 
 # Verify actual #ifdef PD10_VCODEC_PROBE preprocessing in unified.dts.
@@ -52,8 +52,8 @@ with tempfile.TemporaryDirectory() as d:
         text=True,
     )
     assert on.count('yecon,pd10-vcodec-probe') == 1, 'Vcodec probe node missing when PD10_VCODEC_PROBE=1'
-    assert 'reg = <0xc2084000 0x1000>, <0xc2085000 0x1000>, <0xc2083000 0x1000>;' in on
-    assert 'clocks = <&pd10_clk 64>, <&pd10_clk 65>, <&pd10_clk 66>, <&pd10_clk 162>, <&pd10_clk 68>, <&pd10_clk 69>, <&pd10_clk 134>, <&pd10_clk 120>, <&pd10_clk 123>, <&pd10_clk 124>;' in on
+    assert 'reg = <0xc2084000 0x1000>, <0xc2085000 0x1000>, <0xc2083000 0x1000>, <0xc2081000 0x1000>, <0xc208e000 0x1000>, <0xc209b000 0x1000>;' in on
+    assert 'clocks = <&pd10_clk 64>, <&pd10_clk 65>, <&pd10_clk 66>, <&pd10_clk 162>, <&pd10_clk 68>, <&pd10_clk 69>, <&pd10_clk 134>, <&pd10_clk 120>, <&pd10_clk 123>, <&pd10_clk 124>, <&pd10_clk 72>, <&pd10_clk 136>;' in on
     assert 'interrupts = <0 81 8>, <0 82 8>, <0 79 4>, <0 16 8>;' in on
 
-print('PASS: Vcodec Stage-3a read-only MMIO/M4U/JPEG/IRQ probe, /dev/pd10-vcodec UAPI wiring, clock table alignment, and unified.dts opt-in preprocessing')
+print('PASS: Vcodec Stage-3b read-only MMIO/M4U/JPEG/IRQ probe, /dev/pd10-vcodec UAPI wiring, clock table alignment, and unified.dts opt-in preprocessing')

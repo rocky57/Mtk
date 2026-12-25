@@ -29,7 +29,7 @@
 #define PD10_VCODEC_MAX_BUFS   16U
 #define PD10_VCODEC_MAX_BUF_SZ (4U * 1024U * 1024U)
 #define PD10_VCODEC_MAX_TMO_MS 5000U
-#define PD10_VCODEC_NCLKS      10U
+#define PD10_VCODEC_NCLKS      12U
 
 struct pd10_vcodec_buf {
 	bool in_use;
@@ -55,6 +55,9 @@ struct pd10_vcodec_probe {
 	void __iomem *vdec;
 	void __iomem *venc;
 	void __iomem *larb2;
+	void __iomem *larb0;
+	void __iomem *jpg_dma;
+	void __iomem *jpg_codec;
 	struct clk_bulk_data clks[PD10_VCODEC_NCLKS];
 	struct mutex clk_lock;
 	unsigned int clk_users;
@@ -62,11 +65,16 @@ struct pd10_vcodec_probe {
 	u32 vdec_00, vdec_04, vdec_0c, vdec_10;
 	u32 venc_00, venc_6c, venc_78;
 	u32 larb2_stat, larb2_con, larb2_70, larb2_74, larb2_mmu;
+	u32 larb0_stat, larb0_con, larb0_70, larb0_74, larb0_mmu;
+	u32 larb0_m4u_pt, larb0_m4u_ctrl, larb0_m4u_int_ctl;
+	u32 jpg_dma_00, jpg_dma_04, jpg_dma_08, jpg_dma_0c;
+	u32 jpg_00, jpg_04, jpg_90, jpg_94, jpg_100, jpg_104, jpg_270, jpg_274;
 	u32 m4u_pt, m4u_ctrl, m4u_ivrp, m4u_int_ctl, m4u_fault;
 	int vdec_irq, venc_irq, m4u_irq, jpeg_irq;
 	int vdec_irq_ret, venc_irq_ret, m4u_irq_ret, jpeg_irq_ret;
 	atomic_t vdec_spurious, venc_spurious, m4u_spurious, jpeg_spurious;
 	bool clk_ok, larb2_present, m4u_present;
+	bool larb0_present, jpg_dma_present, jpg_codec_present;
 	bool vdec_irq_ok, venc_irq_ok, m4u_irq_ok, jpeg_irq_ok;
 	bool m4u_pt_ok, jpeg_parse_ok, dev_registered;
 
@@ -403,11 +411,16 @@ static ssize_t vcodec_info_show(struct device *dev, struct device_attribute *att
 	struct pd10_vcodec_probe *s = dev_get_drvdata(dev);
 
 	return sysfs_emit(buf,
-		"VCODEC_PROBE=3A CLK_OK=%u VDEC=%08x/%08x/%08x/%08x VENC=%08x/%08x/%08x LARB2_PRESENT=%u LARB2=%08x/%08x/%08x/%08x/%08x M4U=%08x/%08x/%08x/%08x/%08x IRQ=%d/%d/%d/%d VDEC_IRQ_OK=%u VENC_IRQ_OK=%u M4U_IRQ_OK=%u JPEG_IRQ_OK=%u IRQ_RET=%d/%d/%d/%d SPUR=%d/%d/%d/%d M4U_PT_OK=%u JPEG_PARSE_OK=%u VCODEC_DEV=%u\n",
+		"VCODEC_PROBE=3B CLK_OK=%u VDEC=%08x/%08x/%08x/%08x VENC=%08x/%08x/%08x LARB2_PRESENT=%u LARB2=%08x/%08x/%08x/%08x/%08x M4U=%08x/%08x/%08x/%08x/%08x LARB0_PRESENT=%u LARB0=%08x/%08x/%08x/%08x/%08x LARB0_M4U=%08x/%08x/%08x JPG_DMA_PRESENT=%u JPG_DMA=%08x/%08x/%08x/%08x JPG_CODEC_PRESENT=%u JPG_CODEC=%08x/%08x/%08x/%08x/%08x/%08x/%08x/%08x IRQ=%d/%d/%d/%d VDEC_IRQ_OK=%u VENC_IRQ_OK=%u M4U_IRQ_OK=%u JPEG_IRQ_OK=%u IRQ_RET=%d/%d/%d/%d SPUR=%d/%d/%d/%d M4U_PT_OK=%u JPEG_PARSE_OK=%u VCODEC_DEV=%u\n",
 		s->clk_ok, s->vdec_00, s->vdec_04, s->vdec_0c, s->vdec_10,
 		s->venc_00, s->venc_6c, s->venc_78,
 		s->larb2_present, s->larb2_stat, s->larb2_con, s->larb2_70, s->larb2_74, s->larb2_mmu,
 		s->m4u_pt, s->m4u_ctrl, s->m4u_ivrp, s->m4u_int_ctl, s->m4u_fault,
+		s->larb0_present, s->larb0_stat, s->larb0_con, s->larb0_70, s->larb0_74, s->larb0_mmu,
+		s->larb0_m4u_pt, s->larb0_m4u_ctrl, s->larb0_m4u_int_ctl,
+		s->jpg_dma_present, s->jpg_dma_00, s->jpg_dma_04, s->jpg_dma_08, s->jpg_dma_0c,
+		s->jpg_codec_present, s->jpg_00, s->jpg_04, s->jpg_90, s->jpg_94,
+		s->jpg_100, s->jpg_104, s->jpg_270, s->jpg_274,
 		s->vdec_irq, s->venc_irq, s->m4u_irq, s->jpeg_irq,
 		s->vdec_irq_ok, s->venc_irq_ok, s->m4u_irq_ok, s->jpeg_irq_ok,
 		s->vdec_irq_ret, s->venc_irq_ret, s->m4u_irq_ret, s->jpeg_irq_ret,
@@ -429,11 +442,11 @@ static int pd10_vcodec_probe_fn(struct platform_device *pdev)
 {
 	static const char * const clk_names[PD10_VCODEC_NCLKS] = {
 		"vbuf", "vdec", "venc", "gdc-share", "larb2-260m", "larb2-emi", "larb2",
-		"jpeg-dma", "jpeg-dec", "jpeg-enc",
+		"jpeg-dma", "jpeg-dec", "jpeg-enc", "larb0-emi", "larb0-lcd",
 	};
 	struct device *dev = &pdev->dev;
 	struct pd10_vcodec_probe *s;
-	struct resource *larb2_res;
+	struct resource *larb2_res, *larb0_res, *jpg_dma_res, *jpg_codec_res;
 	unsigned int i;
 	int ret;
 
@@ -471,6 +484,24 @@ static int pd10_vcodec_probe_fn(struct platform_device *pdev)
 			s->larb2_present = true;
 			s->m4u_present = (resource_size(larb2_res) >= 0x1000);
 		}
+	}
+	larb0_res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "smi-larb0");
+	if (larb0_res) {
+		s->larb0 = devm_ioremap(dev, larb0_res->start, resource_size(larb0_res));
+		if (s->larb0)
+			s->larb0_present = true;
+	}
+	jpg_dma_res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "jpeg-dma");
+	if (jpg_dma_res) {
+		s->jpg_dma = devm_ioremap(dev, jpg_dma_res->start, resource_size(jpg_dma_res));
+		if (s->jpg_dma)
+			s->jpg_dma_present = true;
+	}
+	jpg_codec_res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "jpeg-codec");
+	if (jpg_codec_res) {
+		s->jpg_codec = devm_ioremap(dev, jpg_codec_res->start, resource_size(jpg_codec_res));
+		if (s->jpg_codec)
+			s->jpg_codec_present = true;
 	}
 
 	s->vdec_irq = platform_get_irq_optional(pdev, 0);
@@ -511,6 +542,32 @@ static int pd10_vcodec_probe_fn(struct platform_device *pdev)
 			s->m4u_int_ctl = readl(s->larb2 + PD10_M4U_INT_CONTROL);
 			s->m4u_fault = readl(s->larb2 + PD10_M4U_FAULT_ST);
 		}
+	}
+	if (s->larb0) {
+		s->larb0_stat = readl(s->larb0 + PD10_LARB_STAT);
+		s->larb0_con = readl(s->larb0 + PD10_LARB_CON);
+		s->larb0_70 = readl(s->larb0 + PD10_LARB_OSTD_EN);
+		s->larb0_74 = readl(s->larb0 + PD10_LARB_BWL_EN);
+		s->larb0_mmu = readl(s->larb0 + PD10_LARB_MMU_EN);
+		s->larb0_m4u_pt = readl(s->larb0 + PD10_M4U_PT_BASE);
+		s->larb0_m4u_ctrl = readl(s->larb0 + PD10_M4U_CTRL);
+		s->larb0_m4u_int_ctl = readl(s->larb0 + PD10_M4U_INT_CONTROL);
+	}
+	if (s->jpg_dma) {
+		s->jpg_dma_00 = readl(s->jpg_dma + 0x0000U);
+		s->jpg_dma_04 = readl(s->jpg_dma + 0x0004U);
+		s->jpg_dma_08 = readl(s->jpg_dma + 0x0008U);
+		s->jpg_dma_0c = readl(s->jpg_dma + 0x000cU);
+	}
+	if (s->jpg_codec) {
+		s->jpg_00 = readl(s->jpg_codec + 0x0000U);
+		s->jpg_04 = readl(s->jpg_codec + 0x0004U);
+		s->jpg_90 = readl(s->jpg_codec + 0x0090U);
+		s->jpg_94 = readl(s->jpg_codec + 0x0094U);
+		s->jpg_100 = readl(s->jpg_codec + 0x0100U);
+		s->jpg_104 = readl(s->jpg_codec + 0x0104U);
+		s->jpg_270 = readl(s->jpg_codec + 0x0270U);
+		s->jpg_274 = readl(s->jpg_codec + 0x0274U);
 	}
 
 	if (s->vdec_irq > 0) {
@@ -559,12 +616,10 @@ static int pd10_vcodec_probe_fn(struct platform_device *pdev)
 		s->dev_registered = true;
 
 	dev_info(dev,
-		 "Vcodec probe 3A: clk=%u VDEC=%08x/%08x/%08x/%08x VENC=%08x/%08x/%08x LARB2=%08x/%08x/%08x/%08x/%08x M4U=%08x/%08x/%08x/%08x/%08x IRQ=%d/%d/%d/%d OK=%u/%u/%u/%u SPUR=%d/%d/%d/%d PT=%u JPG=%u DEV=%u\n",
-		 s->clk_ok, s->vdec_00, s->vdec_04, s->vdec_0c, s->vdec_10,
-		 s->venc_00, s->venc_6c, s->venc_78,
-		 s->larb2_stat, s->larb2_con, s->larb2_70, s->larb2_74, s->larb2_mmu,
-		 s->m4u_pt, s->m4u_ctrl, s->m4u_ivrp, s->m4u_int_ctl, s->m4u_fault,
-		 s->vdec_irq, s->venc_irq, s->m4u_irq, s->jpeg_irq,
+		 "Vcodec probe 3B: clk=%u LARB0=%u(%08x/%08x) JPG_DMA=%u(%08x/%08x) JPG_CODEC=%u(%08x/%08x/%08x/%08x) OK=%u/%u/%u/%u SPUR=%d/%d/%d/%d PT=%u JPG=%u DEV=%u\n",
+		 s->clk_ok, s->larb0_present, s->larb0_stat, s->larb0_mmu,
+		 s->jpg_dma_present, s->jpg_dma_00, s->jpg_dma_04,
+		 s->jpg_codec_present, s->jpg_00, s->jpg_90, s->jpg_100, s->jpg_274,
 		 s->vdec_irq_ok, s->venc_irq_ok, s->m4u_irq_ok, s->jpeg_irq_ok,
 		 atomic_read(&s->vdec_spurious), atomic_read(&s->venc_spurious),
 		 atomic_read(&s->m4u_spurious), atomic_read(&s->jpeg_spurious),

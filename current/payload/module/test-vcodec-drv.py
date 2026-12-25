@@ -78,6 +78,8 @@ int main(void)
     assert(PD10_SMI_LARB2_BASE == 0xc2083000U);
     assert(PD10_VDEC_BASE == 0xc2084000U);
     assert(PD10_VENC_BASE == 0xc2085000U);
+    assert(PD10_JPG_DMA_BASE == 0xc208e000U);
+    assert(PD10_JPG_CODEC_BASE == 0xc209b000U);
     assert(PD10_M4U_PT_BASE == 0x0800U);
     assert(PD10_M4U_INT_CLR == 0x0a20U && PD10_M4U_INT_CLR_BIT == 0x1000U);
     assert(pd10_m4u_larb_port_count(0) == 14U);

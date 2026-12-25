@@ -481,7 +481,11 @@ static inline int pd10_scene_valid(const struct pd10_scene *a)
 
 static inline int pd10_scene_build(u32 *pb,u32 *pds,u32 *use,const struct pd10_scene *a)
 {
+ const u32 dummy_base=0x2e00U/4,dummy_off=dummy_base+9;
+ u32 *dummy=pb+dummy_base;
  u32 i;
+ memcpy(dummy,pb,20*sizeof(u32));
+ dummy[14]=dummy[16]=dummy[18]=pd10_sgx_xy(0,0);
  /* Experimental format fields from sgxtex.h and sgxtex_blit_source.
   * Require on-device readback before enabling scanout. */
  if(a->flags&PD10_RGB565_OUT){
@@ -492,8 +496,12 @@ static inline int pd10_scene_build(u32 *pb,u32 *pds,u32 *use,const struct pd10_s
  if(a->flags&PD10_RGB565_IN)
   pds[PD10_SGX_PDS_BG/4+9]=0x65000000U|(1023U<<12)|599U;
  if(a->flags&PD10_LINEAR) pds[PD10_SGX_PDS_BG/4+8]|=0x1400U;
- for(i=0;i<64*38;i++)
-  pb[PD10_SGX_PB_BYTES/4+16*i]=0xc0000000U;
+ for(i=0;i<64*38;i++){
+  u32 *s=pb+PD10_SGX_PB_BYTES/4+16*i;
+  s[0]=0x44a8ffffU;
+  s[1]=dummy_off;
+  s[2]=0xc0000000U;
+ }
  for(i=0;i<a->count;i++){
   const struct pd10_rect *r=&a->rects[i];
   u32 po=0x300+96*i,uo=0x300+32*i,off=32+64*i;
@@ -521,7 +529,8 @@ static inline int pd10_scene_build(u32 *pb,u32 *pds,u32 *use,const struct pd10_s
   for(ty=y/16;ty<=(endy-1)/16;ty++)
    for(tx=x/16;tx<=(endx-1)/16;tx++){
     u32 *s=pb+PD10_SGX_PB_BYTES/4+16*(64*ty+tx);
-    for(j=0;j<12 && s[j]!=0xc0000000U;j+=4) {}
+    if(s[1]==dummy_off) j=0;
+    else for(j=0;j<12 && s[j]!=0xc0000000U;j+=4) {}
     if(j==12) return 0;
     s[j]=s[j+2]=0x44a8ffffU;
     s[j+1]=off+9;
