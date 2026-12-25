@@ -119,22 +119,46 @@ static void bento_draw_line(int x0, int y0, int x1, int y1, uint16_t c) {
  }
 }
 
+static unsigned bento_cube_phase;
+static uint64_t bento_cube_next_ms;
+
+static int bento_sin64(unsigned idx) {
+ static const int16_t tbl[64] = {
+    0,  25,  50,  74,  98, 121, 142, 162, 181, 198, 213, 226, 237, 245, 251, 255,
+  256, 255, 251, 245, 237, 226, 213, 198, 181, 162, 142, 121,  98,  74,  50,  25,
+    0, -25, -50, -74, -98,-121,-142,-162,-181,-198,-213,-226,-237,-245,-251,-255,
+ -256,-255,-251,-245,-237,-226,-213,-198,-181,-162,-142,-121, -98, -74, -50, -25
+ };
+ return tbl[idx & 63U];
+}
+
 static void bento_wire_cube(int cx, int cy, int s, uint16_t c1, uint16_t c2) {
- int ox = s / 2, oy = s / 3;
- int x0 = cx - s, y0 = cy - s / 2, x1 = cx + s / 2, y1 = cy + s;
- int ax0 = x0 + ox, ay0 = y0 - oy, ax1 = x1 + ox, ay1 = y1 - oy;
- bento_draw_line(ax0, ay0, ax1, ay0, c2);
- bento_draw_line(ax1, ay0, ax1, ay1, c2);
- bento_draw_line(ax1, ay1, ax0, ay1, c2);
- bento_draw_line(ax0, ay1, ax0, ay0, c2);
- bento_draw_line(x0, y0, ax0, ay0, c2);
- bento_draw_line(x1, y0, ax1, ay0, c2);
- bento_draw_line(x1, y1, ax1, ay1, c2);
- bento_draw_line(x0, y1, ax0, ay1, c2);
- bento_draw_line(x0, y0, x1, y0, c1);
- bento_draw_line(x1, y0, x1, y1, c1);
- bento_draw_line(x1, y1, x0, y1, c1);
- bento_draw_line(x0, y1, x0, y0, c1);
+ static const int8_t vx[8] = {-1, 1, 1,-1,-1, 1, 1,-1};
+ static const int8_t vy[8] = {-1,-1, 1, 1,-1,-1, 1, 1};
+ static const int8_t vz[8] = {-1,-1,-1,-1, 1, 1, 1, 1};
+ static const uint8_t e0[12] = {0,1,2,3, 4,5,6,7, 0,1,2,3};
+ static const uint8_t e1[12] = {1,2,3,0, 5,6,7,4, 4,5,6,7};
+ int sy = bento_sin64(bento_cube_phase);
+ int cyr = bento_sin64(bento_cube_phase + 16U);
+ int sx = bento_sin64((bento_cube_phase / 2U) + 6U);
+ int cxr = bento_sin64((bento_cube_phase / 2U) + 22U);
+ int px[8], py[8], pz[8];
+ for (int i = 0; i < 8; i++) {
+  int x0 = vx[i] * 256, y0 = vy[i] * 256, z0 = vz[i] * 256;
+  int x1 = (x0 * cyr + z0 * sy) / 256;
+  int z1 = (-x0 * sy + z0 * cyr) / 256;
+  int y2 = (y0 * cxr - z1 * sx) / 256;
+  int z2 = (y0 * sx + z1 * cxr) / 256;
+  int den = 1024 + z2;
+  px[i] = cx + (x1 * s * 4) / den;
+  py[i] = cy + (y2 * s * 4) / den;
+  pz[i] = z2;
+ }
+ for (int i = 0; i < 12; i++) {
+  int a = e0[i], b = e1[i];
+  uint16_t col = (pz[a] + pz[b] < 0) ? c1 : c2;
+  bento_draw_line(px[a], py[a], px[b], py[b], col);
+ }
 }
 
 static void bento_background(int night, int day) {
@@ -365,17 +389,7 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
  text_clip(BENTO_RIGHT_X + 126, BENTO_ROW2_Y + 16, "renderD128", 1, emerald,
            BENTO_RIGHT_X + 122, BENTO_ROW2_Y + 12, BENTO_RIGHT_X + BENTO_TILE_W - 14, BENTO_ROW2_Y + 38);
  bento_fill_rr(BENTO_RIGHT_X + 16, BENTO_ROW2_Y + 46, BENTO_TILE_W - 32, 138, 12, rgb(7, 13, 26), 190U);
- uint16_t tile[64 * 64];
- int drew_tile = 0;
- FILE *frame = fopen("/run/pd10/triangle.rgb565", "rb");
- if (frame) {
-  if (fread(tile, sizeof tile, 1, frame) == 1) {
-   ui_scale(pixels + (BENTO_ROW2_Y + 53) * W + (BENTO_RIGHT_X + 79), W, 124, 124, tile, 64, 64);
-   drew_tile = 1;
-  }
-  fclose(frame);
- }
- if (!drew_tile) bento_wire_cube(BENTO_RIGHT_X + BENTO_TILE_W / 2, BENTO_ROW2_Y + 114, 34, sky, emerald);
+ bento_wire_cube(BENTO_RIGHT_X + BENTO_TILE_W / 2, BENTO_ROW2_Y + 115, 34, sky, emerald);
  text(BENTO_RIGHT_X + 16, BENTO_ROW2_Y + 198, "ISP/TSP + PBE Demo", 1, muted);
  text(BENTO_RIGHT_X + BENTO_TILE_W - 64, BENTO_ROW2_Y + 198, "Lab->", 1, sky);
 

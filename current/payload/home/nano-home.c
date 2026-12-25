@@ -688,6 +688,15 @@ int main(int argc,char **argv){
   dirty|=hw_keys_tick(mono);
   dirty|=sgx_tick_pipe();
   dirty|=sgx_ui_tick(hw_msec(mono), !hw_blanked && !hw_alarm());
+  int bento_home_anim = !hw_blanked && !hw_alarm() && !cal_screen && !clock_screen && !wifi_screen &&
+                        !photo_settings_screen && !audio_settings_screen && !music_screen &&
+                        !alarm_settings_screen && !smb_log_screen && !ota_screen && !sgx_screen &&
+                        !photo_night(now) && !sgx_busy;
+  if(bento_home_anim && hw_msec(mono)>=bento_cube_next_ms){
+   bento_cube_phase=(bento_cube_phase+2U)&63U;
+   bento_cube_next_ms=hw_msec(mono)+250ULL;
+   dirty=1;
+  }
   if(sgx_link<0)dirty|=sgx_desktop_tick(now);
   int night_visible=photo_night(now);
   int action=touch_action(),photo_settings_action=0;if(hw_blanked)action=0;if(action){
@@ -721,7 +730,7 @@ int main(int argc,char **argv){
   if(touch_fd>=0)waits[nw++]=(struct pollfd){.fd=touch_fd,.events=POLLIN};
   if(wifi_pipe>=0)waits[nw++]=(struct pollfd){.fd=wifi_pipe,.events=POLLIN};
   if(hw_key_fd>=0)waits[nw++]=(struct pollfd){.fd=hw_key_fd,.events=POLLIN};
-  (void)poll(waits,nw,sgx_ui_animating()?150:(hw_keys.power_down?100:1000));
+  (void)poll(waits,nw,sgx_ui_animating()?150:bento_home_anim?250:(hw_keys.power_down?100:1000));
  }
  sgx_stop_pipe();hw_keys_close();wifi_stop();wifi_forget_form();smb_ui_clear_secrets();
  if(touch_fd>=0)close(touch_fd);

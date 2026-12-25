@@ -65,7 +65,7 @@ assert 'sd_worker >>' not in i and 'remount,rw' not in i
 assert 'home-ready' in i and 'unified_worker >>' in i and i.index('insmod /lib/pd10/pd10-extra-mmc.ko')<i.index('lab_load pd10-camera-id')<i.index('lab_load pd10-audio-diag')
 assert '/c1220000.mmc/' in i and 'blockdev --setro' in i
 assert all(x in i for x in ('rtc-raw.txt','rtc-later.txt','touch-cal.txt','unified.txt','battery_status'))
-assert d.count('yecon,pd10-')==11 and '#include "pd10-home.dts"' in d and '0xc20c1200' not in d
+assert d.count('yecon,pd10-')==12 and '#include "pd10-home.dts"' in d and '0xc20c1200' not in d
 assert 'devm_ioremap(d,0xc20c1200,4)' in a and 'devm_platform_ioremap_resource(pdev,1)' not in a
 assert b.count('pd10_pack_recovery "$p/emmc/pack-normal.py"')==1 and 'trap \'rm -rf -- "$stage"\' EXIT' in b and 'make clean' not in b
 assert 'python3 "$packer"' in (p/'image/recovery.sh').read_text() and '6291456' in (p/'image/recovery.sh').read_text()
