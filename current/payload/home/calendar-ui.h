@@ -124,7 +124,7 @@ static void calendar_render(time_t now) {
   unsigned ba = (is_today || is_sel) ? 210U : 36U;
   bento_glass(x, y, 80, 66, 10, fill, fa, brd, ba);
 
-  char ds[8];
+  char ds[12];
   snprintf(ds, sizeof ds, "%d", d);
   uint16_t dfg = is_sel ? rgb(255, 255, 255) : (col >= 5 && !is_today) ? amber : white;
   text(x + (d < 10 ? 30 : 20), y + 14, ds, 2, dfg);
