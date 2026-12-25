@@ -1,8 +1,8 @@
-# Plan 1 kroku: vcodec (Etap 4/5 — userspace /dev/pd10-vcodec po sukcesie MTX=1/1/1/1/1/1)
-- Hipoteza: W `boot-78a28c8e/vcodec-probe.txt` (`b246-b33a065`) Etap 3c-skip **przeszedł w 100%** (`MTX=1/1/1/1/1/1`): zarówno `V2_SOI_ROW1`, jak i `V3_SOI_SKIP` dały `OK=1 INT=00000001 (EOF) STA=98011000 MCU=1 IRQS=1 TMO=0`. Ścieżka ioctl `PD10_VCODEC_IOCTL_JPEG_DEC` (`pd10_vcodec_jpeg_run_hw:329`) nadal jednak używa `RANGE_EN=0` bez `IDCT_SKIP`, więc wywołanie z userspace zablokuje się na FIFO `BRZ/MDP`, a `pd10-vcodec-ctl` nie jest jeszcze uruchamiany w `current/payload/init`.
-- Zakres: `current/payload/module/pd10-vcodec-drv.c` (`pd10_vcodec_jpeg_run_hw`), `current/payload/init` (sekcja `vcodec-probe.txt`), `.port/modules/vcodec/STATUS.md`.
+# Plan 1 kroku: vcodec (pakowanie pd10-vcodec-ctl do obrazu recovery)
+- Hipoteza: W `boot-428c2533/vcodec-probe.txt` (`b249-5e756eb`) cały sterownik `pd10-vcodec-drv` przechodzi w 100%: `VCODEC_DRV=5`, `CLK_OK=1 NCLKS=12`, `MTX=1/1/1/1/1/1`, `T4_JPEG_HW_DEC OK=1 INT=00000001`, `T6_FHD_1080P_BUF OK=1`, `VCODEC_DEV=PRESENT`. Jedyna brakująca rzecz to `VCODEC_CTL=ABSENT` — binarka `pd10-vcodec-ctl` (`current/payload/media/pd10-vcodec-ctl.c`) jest kompilowana tylko w teście hostowym (`test-vcodec-drv.py:210`) i nie jest pakowana do `/bin/pd10-vcodec-ctl` w obrazie recovery.
+- Zakres: skrypt budujący recovery (`rebuild.sh` / `prepare.py` — miejsce pakowania binarek ARM userspace z `current/payload/media/`).
 - Zmiana:
-  1. W `pd10_vcodec_jpeg_run_hw`: ustawić sprawdzone `PD10_JPG_DEC_IDCT_SKIP1/2 = 0xffffffffU` (dla standalone decode bez `BRZ/MDP`), zachowując czysty reset po przerwaniu.
-  2. W `current/payload/init` (w bloku `vcodec-probe.txt`, gdy istnieje `/dev/pd10-vcodec` i binarka `pd10-vcodec-ctl`): uruchomić `pd10-vcodec-ctl info`, `jpeg-test` i `fhd-check` z logowaniem do `vcodec-probe.txt`.
-- Weryfikacja (host): `test-vcodec-policy.py`, `CC=cc`/`CC=clang test-vcodec-drv.py`, `git diff --check`.
-- Weryfikacja (PD10): `vcodec-probe.txt` -> utrzymane `MTX=1/1/1/1/1/1` oraz `JPEG_TEST rc=0 int=0x00000001` i `FHD_CHECK rc=0` z `pd10-vcodec-ctl`.
+  1. Skompilować `current/payload/media/pd10-vcodec-ctl.c` jako statyczną/standardową binarkę ARMv7 i spakować jako `/bin/pd10-vcodec-ctl` w ramdisku recovery (zmieścić w limicie 6 MiB).
+  2. Istniejący blok w `current/payload/init:945-949` automatycznie uruchomi `info`, `jpeg-test` i `fhd-check`.
+- Weryfikacja (host): `test-vcodec-drv.py`, `test-vcodec-policy.py`, kontrola rozmiaru `RECOVERY <= 6291456 B`.
+- Weryfikacja (PD10): `vcodec-probe.txt` -> brak `VCODEC_CTL=ABSENT`, `JPEG_TEST rc=0 int=0x00000001`, `FHD_CHECK rc=0`.

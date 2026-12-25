@@ -1,5 +1,4 @@
-# Plan kroku — sgx_ta (weryfikacja piksel-po-pikselu BAD_PIXELS=0 dla TA_3D_64x64)
-- Hipoteza (SUKCES): W `boot-b29ea609` (`b225-ce996a8`) pełny sprzętowy potok `TA -> 3D (ISP/TSP -> PBE)` na `64×64` ZADZIAŁAŁ: `TA_3D_64x64 ERR=0 IRQ=1 EVT=80040000 BIF=00008000/00000000 NZ=4096/4096 PX0=ff00ff00`.
-- Zakres: `current/payload/gpu/pd10-sgx-test.c` (`prepare_ta`): rozszerzyć raport `TA_3D_64x64` o policzenie pikseli wewnątrz i na zewnątrz trójkąta `(8,8)-(56,8)-(8,56)` (`TRI_MATCH`, `BG_MATCH`, `BAD_PIXELS`), żeby potwierdzić kształt trójkąta piksel po pikselu.
-- Weryfikacja (host): `cc -Wall -Wextra -Werror -fsyntax-only`, `test-sgx-policy.py`, `test-renderer.py`, `git diff --check`.
-- Weryfikacja (PD10): `TA_3D_64x64 ERR=0 ... BAD_PIXELS=0` w `sgx-ta.txt` / `sgx-stage6.txt`.
+# Plan kroku: sgx_ta (regresja PASS — brak zmian wymaganych)
+- Hipoteza (STAN): W `boot-428c2533/sgx-ta.txt` (`b249-5e756eb`) sprzętowy potok `TA -> 3D` na `64×64` oraz `FAZA5` przechodzą bezbłędnie: `TA_3D_64x64 ERR=0 IRQ=1 EVT=80040000 BIF=00008000/00000000 NZ=4096/4096 BAD_PIXELS=0`, `TA3D_RESULT=PASS`, `FAZA5_RESULT=PASS`. Jedyny otwarty problem OpenGL to timeout `-110` w `1024×600` (`FAZA6_CUBE_1024x600`), ujęty w `.port/modules/gpu/PLAN_KROKU.md`.
+- Zakres: brak zmian w kodzie `sgx_ta` (utrzymanie regresji).
+- Weryfikacja (PD10): zachowanie `TA3D_RESULT=PASS`, `BAD_PIXELS=0` i `FAZA5_RESULT=PASS` w `sgx-ta.txt`.

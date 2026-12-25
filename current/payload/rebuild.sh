@@ -208,6 +208,11 @@ if [[ ${PD10_SGX_PROBE:-0} == 1 ]]; then
  arm-linux-gnueabihf-readelf -h "$p/pd10-sgx-test" | grep -Eq 'Machine:.*ARM'
  if arm-linux-gnueabihf-readelf -l "$p/pd10-sgx-test" | grep -q INTERP; then echo 'SGX test not static' >&2; exit 1; fi
 fi
+if [[ -f "$p/media/pd10-vcodec-ctl.c" ]]; then
+ pd10_cached_binary "$p/pd10-vcodec-ctl" "$PD10_CACHE_KEY" "$p/media/pd10-vcodec-ctl.c" "$p/module/pd10-vcodec-uapi.h" -- arm-linux-gnueabihf-gcc -static -Os -s -std=c11 -Wall -Wextra -Werror "$p/media/pd10-vcodec-ctl.c" -o "$p/pd10-vcodec-ctl"
+ arm-linux-gnueabihf-readelf -h "$p/pd10-vcodec-ctl" | grep -Eq 'Machine:.*ARM'
+ if arm-linux-gnueabihf-readelf -l "$p/pd10-vcodec-ctl" | grep -q INTERP; then echo 'VCODEC ctl not static' >&2; exit 1; fi
+fi
 make -C linux -j"$jobs" M="$p/module" modules
 audio_build_report="$p/native/audio-arm-build.txt"
 {

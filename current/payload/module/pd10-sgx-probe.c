@@ -617,7 +617,8 @@ static int pd10_sgx_wait_3d(struct pd10_sgx_probe *s,
 			   struct drm_pd10_sgx_render3d *render, bool large)
 {
 	void __iomem *sgx = s->sgx;
-	ktime_t deadline = ktime_add_ms(ktime_get(), large ? 400 : 40);
+	ktime_t start = ktime_get();
+	ktime_t deadline = ktime_add_ms(start, large ? 1200 : 40);
 	int i = 0;
 
 	while (ktime_before(ktime_get(), deadline)) {
@@ -633,6 +634,9 @@ static int pd10_sgx_wait_3d(struct pd10_sgx_probe *s,
 	render->bif_int_stat = readl(sgx + SGX531_BIF_INT_STAT);
 	render->bif_fault = readl(sgx + SGX531_BIF_FAULT);
 
+	if (large && !render->irq_hits)
+		dev_warn_ratelimited(s->dev, "Stage 6 wait_3d timeout: %lldms large=1\n",
+				     (long long)ktime_to_ms(ktime_sub(ktime_get(), start)));
 	if (render->bif_fault || !pd10_sgx_bif_fault_clean(render->bif_int_stat))
 		return -EIO;
 	return render->irq_hits ? 0 : -ETIMEDOUT;
@@ -871,6 +875,10 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 						}
 						if (out > 0U)
 							rgn[(out - 1U) * 3U] |= 0x80000000U;
+						if (out != n_tiles)
+							dev_info_once(s->dev,
+								      "Stage 6 rgn_compact: out=%u/%u\n",
+								      out, n_tiles);
 					} else {
 						ta_mem[rgn_off / 4U + (n_tiles - 1U) * 3U] |= 0x80000000U;
 					}
