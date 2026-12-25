@@ -58,13 +58,14 @@ static int music_resource(const char *s,const char *type){
  const char *id=s+n;return *id&&strlen(id)<=128&&music_word(id,128);
 }
 static int music_type(const char *s){
- const char *types[]={"device","cast","playlist","track","album","artist"};
+ const char *types[]={"device","cast","playlist","track","album","artist","radio"};
  for(size_t i=0;i<sizeof types/sizeof *types;i++)if(!strcmp(s,types[i]))return 1;
  return 0;
 }
 static int music_kind(const char *s){
  const char *kinds[]={"devices","cast","playlists","saved","playlist_tracks",
-  "album_tracks","artist_albums","search_track","search_album","search_artist"};
+  "album_tracks","artist_albums","search_track","search_album","search_artist",
+  "radio_presets","radio_pl","radio_top"};
  for(size_t i=0;i<sizeof kinds/sizeof *kinds;i++)if(!strcmp(s,kinds[i]))return 1;
  return 0;
 }
@@ -74,6 +75,7 @@ static int music_key_ok(const struct music_item *item){
  if(!strcmp(item->key,"-"))return (item->flags&2)!=0;
  if(!strcmp(item->type,"device"))return spotify_id_ok(item->key,128)&&*item->key;
  if(!strcmp(item->type,"cast"))return ipv4(item->key);
+ if(!strcmp(item->type,"radio"))return radio_url_ok(item->key);
  return music_resource(item->key,item->type);
 }
 static int music_private_read(const char *name,char *out,size_t cap){
@@ -334,15 +336,71 @@ static int music_spotify_command(void){
  else spotify_message("Spotify Connect command acknowledged; playback status refreshed.");
  return 0;
 }
+static int music_radio_list(void){
+ struct music_catalog catalog={.next=-1,.total=0};
+ snprintf(catalog.generation,sizeof catalog.generation,"%s",music_job.id);
+ snprintf(catalog.kind,sizeof catalog.kind,"%.23s",music_job.kind);
+ struct radio_station parsed[RADIO_M3U_MAX_STATIONS];
+ int count=0,from_remote=0;
+ if(!strcmp(music_job.kind,"radio_pl")||!strcmp(music_job.kind,"radio_top")){
+  const char *uri=!strcmp(music_job.kind,"radio_pl")?radio_browser_pl_uri:radio_browser_top_uri;
+  char *m3u=malloc(65536);
+  if(m3u){
+   int n=https_get(radio_browser_host,uri,m3u,65535);
+   if(n>0){
+    count=radio_parse_m3u(m3u,(size_t)n,parsed,RADIO_M3U_MAX_STATIONS);
+    if(count>0)from_remote=1;
+   }
+   free(m3u);
+  }
+ }
+ if(!from_remote){
+  count=RADIO_PRESET_COUNT<RADIO_M3U_MAX_STATIONS?RADIO_PRESET_COUNT:RADIO_M3U_MAX_STATIONS;
+  for(int i=0;i<count;i++)parsed[i]=radio_presets[i];
+ }
+ for(int i=0;i<count&&catalog.count<MUSIC_ROWS;i++){
+  if(!radio_url_ok(parsed[i].url)||strlen(parsed[i].url)>=sizeof catalog.rows[0].key)continue;
+  struct music_item *item=&catalog.rows[catalog.count];
+  memset(item,0,sizeof *item);
+  strcpy(item->type,"radio");
+  snprintf(item->key,sizeof item->key,"%s",parsed[i].url);
+  snprintf(item->title,sizeof item->title,"%.191s",parsed[i].name);
+  snprintf(item->subtitle,sizeof item->subtitle,"%.127s",parsed[i].group);
+  item->flags=!strcmp(parsed[i].url,cfg.radio)?1U:0U;
+  if(music_key_ok(item))catalog.count++;
+ }
+ catalog.total=catalog.count;
+ if(music_catalog_write(&catalog)){spotify_message("Radio catalog could not be published.");return -1;}
+ spotify_message(from_remote?"Radio M3U fetched from Radio Browser.":"Curated radio stations ready.");
+ return 0;
+}
 static int music_native_execute(void){
- if(music_job.listing)return music_job.cast?music_cast_list():music_spotify_list();
+ if(music_job.listing){
+  if(!strncmp(music_job.kind,"radio_",6))return music_radio_list();
+  return music_job.cast?music_cast_list():music_spotify_list();
+ }
  if(!music_job.cast)return music_spotify_command();
  if(!strcmp(music_job.action,"music_select"))return 0;
+ if(!strcmp(music_job.action,"music_play")&&!strcmp(music_job.item.type,"radio")){
+  char info[384];
+  snprintf(info,sizeof info,"%s\n%s\n%s\n",music_job.item.title,music_job.item.subtitle,music_job.item.key);
+  (void)atomic(run_dir,"radio-current.txt",info);
+  if(!local_ip(cfg.cast)||!cfg.cast[0]){
+   atomic(run_dir,"cast-status.txt","Radio selected; choose a Google Cast receiver to play.\n");
+   spotify_message("Radio station selected; pick a Cast receiver to stream.");
+   return 0;
+  }
+  int rc=cast_cmd_meta("load",music_job.item.key,cfg.cast_music_volume,0,1,music_job.item.title,music_job.item.subtitle,NULL);
+  atomic(run_dir,"cast-status.txt",rc?"CAST radio failed\n":"CAST radio acknowledged\n");
+  spotify_message(rc?"Google Cast radio failed; check receiver.":"Radio streaming on Google Cast; audibility unverified.");
+  return rc;
+ }
  const char *action=!strcmp(music_job.action,"cast_mp3")||!strcmp(music_job.action,"cast_radio")?"load":
   !strcmp(music_job.action,"cast_play")?"play":!strcmp(music_job.action,"cast_pause")?"pause":
   !strcmp(music_job.action,"cast_volume")?"volume":"stop";
  int volume=!strcmp(action,"volume")?music_job.value:cfg.cast_music_volume;
- int rc=cast_cmd(action,music_job.media,volume,0,!strcmp(music_job.action,"cast_radio"));
+ int live=!strcmp(music_job.action,"cast_radio");
+ int rc=cast_cmd_meta(action,music_job.media,volume,0,live,live?"PD10 Radio":"PD10 MP3",live?"Internet Radio":"Local Library",NULL);
  atomic(run_dir,"cast-status.txt",rc?"CAST command failed\n":"CAST command acknowledged\n");
  spotify_message(rc?"Google Cast command failed; check the selected receiver.":"Google Cast command acknowledged; audibility unverified.");return rc;
 }
@@ -353,11 +411,12 @@ static int music_native_finish(int success){
   if(!catalog||!music_catalog_read(catalog,music_job.id)){success=0;spotify_message("Music catalog readback failed; refresh to retry.");}
   else music_catalog_current=*catalog;free(catalog);
  }
- if(success&&(music_job.save_device||music_job.save_cast||music_job.save_uri||!strcmp(music_job.action,"cast_volume"))){
+ if(success&&(music_job.save_device||music_job.save_cast||music_job.save_uri||!strcmp(music_job.action,"cast_volume")||(!strcmp(music_job.action,"music_play")&&!strcmp(music_job.item.type,"radio")))){
   struct config previous=cfg;
   if(music_job.save_device)snprintf(cfg.spotify_device,sizeof cfg.spotify_device,"%.128s",music_job.item.key);
   if(music_job.save_cast)snprintf(cfg.cast,sizeof cfg.cast,"%.15s",music_job.item.key);
   if(music_job.save_uri)snprintf(cfg.spotify_uri,sizeof cfg.spotify_uri,"%s",music_job.item.key);
+  if(!strcmp(music_job.action,"music_play")&&!strcmp(music_job.item.type,"radio"))snprintf(cfg.radio,sizeof cfg.radio,"%s",music_job.item.key);
   if(!strcmp(music_job.action,"cast_volume"))cfg.cast_music_volume=music_job.value;
   int saved=config_save();
   if(saved){
@@ -400,6 +459,10 @@ static int music_prepare(struct music_request *job,const char *action,const char
   if(strcmp(arg,"-"))return 0;job->listing=1;job->cast=!strcmp(action,"cast_devices");
   strcpy(job->kind,job->cast?"cast":"devices");return 1;
  }
+ if(!strcmp(action,"radio_presets")||!strcmp(action,"radio_pl")||!strcmp(action,"radio_top")){
+  if(strcmp(arg,"-"))return 0;job->listing=1;job->cast=1;
+  snprintf(job->kind,sizeof job->kind,"%s",action);return 1;
+ }
  if(!strcmp(action,"spotify_playlists")||!strcmp(action,"spotify_saved")){
   if(!number(arg,0,100000,&job->offset))return 0;job->listing=1;
   strcpy(job->kind,!strcmp(action,"spotify_playlists")?"playlists":"saved");return 1;
@@ -426,6 +489,7 @@ static int music_prepare(struct music_request *job,const char *action,const char
    if(!strcmp(job->item.type,"device"))job->save_device=1;
    else if(!strcmp(job->item.type,"cast")&&local_ip(job->item.key))job->cast=job->save_cast=1;else return 0;
   }else{
+   if(!strcmp(job->item.type,"radio")){job->cast=1;return radio_url_ok(job->item.key);}
    if(!music_resource(job->item.key,job->item.type))return 0;job->save_uri=1;
   }
   return 1;
@@ -454,7 +518,7 @@ static void music_native_request(char *text,int listener){
  const char *error=NULL;
  if(spotify_job>0)error="Music service busy; wait for its result and tap again.\n";
  else if(alarm_active&&job.playback)error="Alarm has priority; dismiss it before changing playback.\n";
- else if(!myip[0])error="Connect Wi-Fi before using network music.\n";
+ else if(!myip[0]&&strncmp(job.kind,"radio_presets",13))error="Connect Wi-Fi before using network music.\n";
  else if(!job.cast){
   struct spotify_tokens token={0};int linked=cfg.spotify_client[0]&&spotify_token_load(&token)&&!strcmp(token.client,cfg.spotify_client);memset(&token,0,sizeof token);
   if(!linked)error="Authorize Spotify in the web panel first; playback then works from the tablet.\n";
@@ -467,7 +531,7 @@ static void music_native_request(char *text,int listener){
   }
  }
  if(error){music_message(error);music_response(id,"FAILED");return;}
- if(job.cast&&job.playback&&!job.save_cast){
+ if(job.cast&&job.playback&&!job.save_cast&&strcmp(job.item.type,"radio")){
   if(!local_ip(cfg.cast)||!cfg.cast[0]){music_message("Choose a Google Cast receiver on this Wi-Fi first.\n");music_response(id,"FAILED");return;}
   if(cast_job>0){music_message("Google Cast busy; wait for its result.\n");music_response(id,"FAILED");return;}
   if(!strcmp(action,"cast_mp3")){

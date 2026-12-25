@@ -207,25 +207,32 @@ static void bento_draw_weather_icon(int cx, int cy, int code, int day,
 }
 
 /* Unified Bento mesh background for all sub-screens (Music/Spotify, Wi-Fi,
- * Alarm, Clock, OTA, SMB, SGX, Photo/Audio settings). */
+ * Alarm, Clock, OTA, SMB, SGX, Photo/Audio settings).
+ * Cached once in RAM to eliminate 614k/frame software divisions on MT6575. */
+static uint16_t bento_sub_bg_cache[W * H];
+static int bento_sub_bg_ready;
 static void bento_sub_bg(void) {
- for (int y = 0; y < H; y++) {
-  for (int x = 0; x < W; x++) {
-   int d1 = (x - 210) * (x - 210) + (y - 110) * (y - 110);
-   int d2 = (x - 810) * (x - 810) + (y - 190) * (y - 190);
-   int d3 = (x - 520) * (x - 520) + (y - 510) * (y - 510);
-   int g1 = 92 - d1 / 2900; if (g1 < 0) g1 = 0;
-   int g2 = 105 - d2 / 3100; if (g2 < 0) g2 = 0;
-   int g3 = 72 - d3 / 3600; if (g3 < 0) g3 = 0;
-   unsigned r = 10U + (unsigned)(g2 * 2 / 3) + (unsigned)(y * 8 / H);
-   unsigned g = 17U + (unsigned)(g1 * 3 / 4) + (unsigned)(g3 / 2);
-   unsigned b = 34U + (unsigned)g1 + (unsigned)g2 + (unsigned)(g3 * 2 / 3);
-   if (r > 255) r = 255;
-   if (g > 255) g = 255;
-   if (b > 255) b = 255;
-   pixels[y * W + x] = rgb(r, g, b);
+ if (!bento_sub_bg_ready) {
+  for (int y = 0; y < H; y++) {
+   for (int x = 0; x < W; x++) {
+    int d1 = (x - 210) * (x - 210) + (y - 110) * (y - 110);
+    int d2 = (x - 810) * (x - 810) + (y - 190) * (y - 190);
+    int d3 = (x - 520) * (x - 520) + (y - 510) * (y - 510);
+    int g1 = 92 - d1 / 2900; if (g1 < 0) g1 = 0;
+    int g2 = 105 - d2 / 3100; if (g2 < 0) g2 = 0;
+    int g3 = 72 - d3 / 3600; if (g3 < 0) g3 = 0;
+    unsigned r = 10U + (unsigned)(g2 * 2 / 3) + (unsigned)(y * 8 / H);
+    unsigned g = 17U + (unsigned)(g1 * 3 / 4) + (unsigned)(g3 / 2);
+    unsigned b = 34U + (unsigned)g1 + (unsigned)g2 + (unsigned)(g3 * 2 / 3);
+    if (r > 255) r = 255;
+    if (g > 255) g = 255;
+    if (b > 255) b = 255;
+    bento_sub_bg_cache[y * W + x] = rgb(r, g, b);
+   }
   }
+  bento_sub_bg_ready = 1;
  }
+ memcpy(pixels, bento_sub_bg_cache, sizeof bento_sub_bg_cache);
  bento_fill_rr(0, 0, W, 76, 0, rgb(9, 14, 26), 178U);
  bento_hline(0, 76, W, rgb(148, 163, 184), 48U);
 }

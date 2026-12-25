@@ -686,6 +686,7 @@ int main(int argc,char **argv){
   dirty|=hw_keys_tick(mono);
   dirty|=sgx_tick_pipe();
   dirty|=sgx_ui_tick(hw_msec(mono), !hw_blanked && !hw_alarm());
+  dirty|=music_ui_tick(hw_msec(mono), !hw_blanked && !hw_alarm());
   dirty|=bento_ui_tick(hw_msec(mono));
   int bento_home_anim = !hw_blanked && !hw_alarm() && !cal_screen && !clock_screen && !calendar_screen && !settings_screen && !wifi_screen &&
                         !photo_settings_screen && !audio_settings_screen && !music_screen &&
@@ -760,7 +761,7 @@ int main(int argc,char **argv){
   if(touch_fd>=0)waits[nw++]=(struct pollfd){.fd=touch_fd,.events=POLLIN};
   if(wifi_pipe>=0)waits[nw++]=(struct pollfd){.fd=wifi_pipe,.events=POLLIN};
   if(hw_key_fd>=0)waits[nw++]=(struct pollfd){.fd=hw_key_fd,.events=POLLIN};
-  (void)poll(waits,nw,bento_ui_animating()?20:sgx_ui_animating()?150:bento_home_anim?75:(hw_keys.power_down?100:1000));
+  (void)poll(waits,nw,bento_ui_animating()?20:music_ui_animating()?100:sgx_ui_animating()?150:bento_home_anim?75:(hw_keys.power_down?100:1000));
  }
  sgx_stop_pipe();hw_keys_close();wifi_stop();wifi_forget_form();smb_ui_clear_secrets();
  if(touch_fd>=0)close(touch_fd);

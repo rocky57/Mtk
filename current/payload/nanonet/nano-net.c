@@ -35,6 +35,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "tls.h"
+#include "radio-m3u.h"
 #include "smb-upload.h"
 #include "ota-github.h"
 #ifdef NANO_MBEDTLS
@@ -261,15 +262,33 @@ static int json_str(const char*j,const char*k,char*out,size_t n){const char*p=js
 static int json_int(const char*j,const char*k,int*out){const char*p=json_key(j,k);if(!p||!isdigit((unsigned char)*p))return 0;char*end;long v=strtol(p,&end,10);if(v>INT_MAX||(*end&&*end!=','&&*end!='}'&&*end!=']'&&!isspace((unsigned char)*end)))return 0;*out=(int)v;return 1;}
 static int id_ok(const char*s){if(!*s||strlen(s)>80)return 0;for(;*s;s++)if(!isalnum((unsigned char)*s)&&!strchr("-_.:",*s))return 0;return 1;}
 static int cast_wait(TLS*t,int req,const char*want,char*out,size_t cap){char ns[128],type[80];for(int i=0;i<24;i++){int id;if(cast_recv(t,out,cap,ns,sizeof ns))return -1;if(!json_str(out,"type",type,sizeof type))continue;if(!strcmp(ns,nsheart)&&!strcmp(type,"PING")){if(cast_send(t,"receiver-0",nsheart,"{\"type\":\"PONG\"}"))return -1;continue;}if(!json_int(out,"requestId",&id)||id!=req)continue;if(!strcmp(type,want)&&!strcmp(ns,!strcmp(want,"RECEIVER_STATUS")?nsrecv:nsmedia))return 0;return -1;}return -1;}
-static int cast_volume(TLS*t,int req,int v,char*reply){char b[160];snprintf(b,sizeof b,"{\"type\":\"SET_VOLUME\",\"requestId\":%d,\"volume\":{\"level\":0.%02d}}",req,v);return cast_send(t,"receiver-0",nsrecv,b)||cast_wait(t,req,"RECEIVER_STATUS",reply,MAXMSG);}
-static int cast_cmd(const char*action,const char*media,int volume,int ramp,int live){if(!local_ip(cfg.cast)||!cfg.cast[0])return -1;int fd=connect_host(cfg.cast,"8009");if(fd<0)return -1;TLS t;if(tls_start(&t,fd,cfg.cast,0)){close(fd);return -1;}char *r=malloc(MAXMSG);char transport[96],app[96],b[2048];int rc=-1,req=1;if(!r)goto done;
+static int cast_volume(TLS*t,int req,int v,char*reply){char b[160];if(v<0)v=0;if(v>100)v=100;if(v==100)snprintf(b,sizeof b,"{\"type\":\"SET_VOLUME\",\"requestId\":%d,\"volume\":{\"level\":1.0}}",req);else snprintf(b,sizeof b,"{\"type\":\"SET_VOLUME\",\"requestId\":%d,\"volume\":{\"level\":0.%02d}}",req,v);return cast_send(t,"receiver-0",nsrecv,b)||cast_wait(t,req,"RECEIVER_STATUS",reply,MAXMSG);}
+static int cast_cmd_meta(const char*action,const char*media,int volume,int ramp,int live,const char*title,const char*subtitle,const char*image_url){if(!local_ip(cfg.cast)||!cfg.cast[0])return -1;int fd=connect_host(cfg.cast,"8009");if(fd<0)return -1;TLS t;if(tls_start(&t,fd,cfg.cast,0)){close(fd);return -1;}char *r=malloc(MAXMSG);char transport[96],app[96],b[3072];int rc=-1,req=1;if(!r)goto done;
  if(cast_send(&t,"receiver-0",nsconn,"{\"type\":\"CONNECT\"}")||cast_send(&t,"receiver-0",nsrecv,"{\"type\":\"GET_STATUS\",\"requestId\":1}")||cast_wait(&t,1,"RECEIVER_STATUS",r,MAXMSG))goto done;
  if(!strcmp(action,"volume")){rc=cast_volume(&t,++req,volume,r);goto done;}
  int playing=!strcmp(action,"load");if(!json_str(r,"appId",app,sizeof app)||strcmp(app,"CC1AD845")){if(!playing)goto done;snprintf(b,sizeof b,"{\"type\":\"LAUNCH\",\"appId\":\"CC1AD845\",\"requestId\":%d}",++req);if(cast_send(&t,"receiver-0",nsrecv,b)||cast_wait(&t,req,"RECEIVER_STATUS",r,MAXMSG))goto done;}
  if(!json_str(r,"appId",app,sizeof app)||strcmp(app,"CC1AD845")||!json_str(r,"transportId",transport,sizeof transport)||!id_ok(transport)||cast_send(&t,transport,nsconn,"{\"type\":\"CONNECT\"}"))goto done;
- if(playing){if(!url_ok(media)||strlen(media)>1000)goto done;int start=ramp&&volume>10?10:volume;if(cast_volume(&t,++req,start,r))goto done;snprintf(b,sizeof b,"{\"type\":\"LOAD\",\"requestId\":%d,\"autoplay\":true,\"media\":{\"contentId\":\"%s\",\"contentType\":\"audio/mpeg\",\"streamType\":\"%s\"}}",++req,media,live?"LIVE":"BUFFERED");if(cast_send(&t,transport,nsmedia,b)||cast_wait(&t,req,"MEDIA_STATUS",r,MAXMSG))goto done;int sid;char state[32];if(!json_int(r,"mediaSessionId",&sid)||!json_str(r,"playerState",state,sizeof state)||(!strcmp(state,"IDLE")))goto done;rc=0;if(ramp&&volume>start){for(int i=1;i<=12;i++){sleep(5);if(cast_volume(&t,++req,start+(volume-start)*i/12,r)){rc=-1;break;}}}}
+ if(playing){if(!url_ok(media)||strlen(media)>1000)goto done;int start=ramp&&volume>10?10:volume;if(cast_volume(&t,++req,start,r))goto done;
+  char emedia[1200],etitle[256],esub[256],eimg[600],meta[1200]="";
+  radio_json_escape(emedia,sizeof emedia,media);
+  const char *ctype=live?radio_content_type(media):"audio/mpeg";
+  if(title&&*title){
+   radio_json_escape(etitle,sizeof etitle,title);
+   radio_json_escape(esub,sizeof esub,subtitle&&*subtitle?subtitle:(live?"PD10 Radio":"PD10 Music"));
+   if(image_url&&*image_url&&radio_url_ok(image_url)){
+    radio_json_escape(eimg,sizeof eimg,image_url);
+    snprintf(meta,sizeof meta,",\"metadata\":{\"metadataType\":0,\"title\":\"%s\",\"subtitle\":\"%s\",\"images\":[{\"url\":\"%s\"}]}",etitle,esub,eimg);
+   }else{
+    snprintf(meta,sizeof meta,",\"metadata\":{\"metadataType\":0,\"title\":\"%s\",\"subtitle\":\"%s\"}",etitle,esub);
+   }
+  }
+  snprintf(b,sizeof b,"{\"type\":\"LOAD\",\"requestId\":%d,\"autoplay\":true,\"media\":{\"contentId\":\"%s\",\"contentType\":\"%s\",\"streamType\":\"%s\"%s}}",++req,emedia,ctype,live?"LIVE":"BUFFERED",meta);
+  if(cast_send(&t,transport,nsmedia,b)||cast_wait(&t,req,"MEDIA_STATUS",r,MAXMSG))goto done;
+  int sid;char state[32];if(!json_int(r,"mediaSessionId",&sid)||!json_str(r,"playerState",state,sizeof state)||(!strcmp(state,"IDLE")))goto done;
+  rc=0;if(ramp&&volume>start){for(int i=1;i<=12;i++){sleep(5);if(cast_volume(&t,++req,start+(volume-start)*i/12,r)){rc=-1;break;}}}}
  else {snprintf(b,sizeof b,"{\"type\":\"GET_STATUS\",\"requestId\":%d}",++req);if(cast_send(&t,transport,nsmedia,b)||cast_wait(&t,req,"MEDIA_STATUS",r,MAXMSG))goto done;int sid;if(!json_int(r,"mediaSessionId",&sid))goto done;snprintf(b,sizeof b,"{\"type\":\"%s\",\"requestId\":%d,\"mediaSessionId\":%d}",!strcmp(action,"pause")?"PAUSE":!strcmp(action,"play")?"PLAY":"STOP",++req,sid);rc=cast_send(&t,transport,nsmedia,b)||cast_wait(&t,req,"MEDIA_STATUS",r,MAXMSG);}
  done:free(r);tls_end(&t);close(fd);return rc;}
+static int cast_cmd(const char*action,const char*media,int volume,int ramp,int live){return cast_cmd_meta(action,media,volume,ramp,live,live?"PD10 Radio":"PD10 Music","Nano Home",NULL);}
 /* DNS-SD discovery: query the standard Cast service; accept only A records
  * referenced by an SRV for that service. Manual IPv4 remains available. */
 static unsigned be16(const unsigned char*p){return (unsigned)p[0]*256+p[1];}
