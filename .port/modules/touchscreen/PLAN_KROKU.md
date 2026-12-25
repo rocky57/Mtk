@@ -1,0 +1,10 @@
+# Plan 1 kroku (touchscreen)
+- Hipoteza: (1) Fallback `cal_map()` używa starej macierzy bez zamiany osi X↔Y (obcina prawą/dolną strefę, gdy `!cal_active`), choć GT827 z `yecon,stock-config` (`1024x600`) raportuje zamienione osie (`CAL PASS 0.01220 1.72486 -22.66723 0.57974 -0.02431 5.10212`); (2) kalibracja jest tylko w RAM i `nano-home` wymusza `cal_open()` przy każdym starcie.
+- Zakres: `current/payload/usb-storage.sh` (`mount_local`, `sd_touch_cal_stage`, `save_sd_touch_cal`), `current/payload/home/clock-touch-ui.h` (`cal_map`, `cal_load_sd`, `cal_queue_sd_save`, `cal_boot_tick`, `cal_touch`, `cal_render`, `clock_cal_test`), `current/payload/home/nano-home.c` (start/reopen/poll), `current/payload/init` (diagnostyka `sd-touch-cal-status.txt`).
+- Zmiana:
+  1. W `usb-storage.sh` (jedyny właściciel SD): przy `mount_local()` kopiować `$MP/pd10-touch-cal.conf` -> `/run/pd10/sd-touch-cal.conf` (lub oznaczać `sd-touch-cal.missing`, gdy pliku brak); po kalibracji obsługiwać `/run/pd10/touch-cal-save-request` bezpiecznym zapisem FAT RW (`PD10-LOG.OK`, pusty LUN/bez USB PC, bramka CID, `sync`, `flushbufs`, `lock_writes`, remount RO) do `$MP/pd10-touch-cal.conf`.
+  2. W `clock-touch-ui.h` i `nano-home.c`: poprawić fallback `cal_map()` na macierz PD10 X↔Y; przy starcie wczytywać `/run/pd10/sd-touch-cal.conf` (z oknem oczekiwania na montowanie SD); jeśli pliku brak (pierwszy run) — otworzyć kalibrację i po `CAL PASS` zlecić zapis na SD; w kolejnych uruchomieniach wczytywać macierz z SD bez ekranu kalibracji.
+  3. Dodać testy regresji hostowe (C + shell `usb-storage.sh`): pierwszy run bez pliku, zapis na SD, kolejny run z odczytem, odrzucenie uszkodzonego pliku/symlinka, blokada zapisu przy USB PC/braku `PD10-LOG.OK`, poprawne mapowanie fallbacku.
+- Weryfikacja:
+  - Host: `python3 tools/pd10-quality.py` + dedykowany test `current/payload/home/test-touch-cal.py` oraz `current/payload/storage/test-sd-config-backup.py`.
+  - Sprzęt PD10: pierwszy boot z kartą SD (`PD10-LOG.OK`) otwiera kalibrację i tworzy `pd10-touch-cal.conf`; kolejny boot wczytuje plik z SD i pomija kalibrację, a prawa strona ekranu działa poprawnie.

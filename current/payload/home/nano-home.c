@@ -675,14 +675,16 @@ int main(int argc,char **argv){
  size_t bytes=(size_t)f.line_length*H;void *fb=mmap(NULL,bytes,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);if(fb==MAP_FAILED){perror("mmap fb0");close(fd);return 1;}
  sgx_fb=fb;sgx_stride=f.line_length;
  int tty=open("/dev/tty0",O_RDWR|O_CLOEXEC);int graphics=tty>=0&&ioctl(tty,KDSETMODE,KD_GRAPHICS)==0;
- signal(SIGINT,sig);signal(SIGTERM,sig);getcaps();refresh_photo();refresh_clock_source();touch_fd=open_touch();int cal_started=touch_fd>=0;if(cal_started)cal_open();
+ signal(SIGINT,sig);signal(SIGTERM,sig);getcaps();refresh_photo();refresh_clock_source();touch_fd=open_touch();
  fprintf(stderr,"HOME G2D capabilities copy=%s blend=%s\n",caps&PD10_G2D_COPY?"PASS":"NO",caps&PD10_G2D_BLEND?"PASS":"NO");
  int ready=0;
- struct timespec mono;time_t last=(time_t)-1,reopen=0,sd_next=0,wifi_next=0;int dirty=1;
+ struct timespec mono;clock_gettime(CLOCK_MONOTONIC,&mono);
+ int cal_started=touch_fd>=0;if(cal_started)(void)cal_boot_init(mono.tv_sec);
+ time_t last=(time_t)-1,reopen=0,sd_next=0,wifi_next=0;int dirty=1;
  while(!stop){time_t now=time(NULL);clock_gettime(CLOCK_MONOTONIC,&mono);
-  if(mono.tv_sec>=sd_next){sd_next=mono.tv_sec+1;if(refresh_sd())dirty=1;if(refresh_audio())dirty=1;if(refresh_photo_diagnostics())dirty=1;if(refresh_usb())dirty=1;if(refresh_battery())dirty=1;if(refresh_photo())dirty=1;if(refresh_net())dirty=1;}
-  if(touch_fd<0&&mono.tv_sec>=reopen){reopen=mono.tv_sec+5;touch_fd=open_touch();if(touch_fd>=0){dirty=1;if(!cal_started){cal_open();cal_started=1;}}}
-  if(cal_screen&&mono.tv_sec>=cal_deadline){cal_screen=0;dirty=1;}
+  if(mono.tv_sec>=sd_next){sd_next=mono.tv_sec+1;if(refresh_sd())dirty=1;if(refresh_audio())dirty=1;if(refresh_photo_diagnostics())dirty=1;if(refresh_usb())dirty=1;if(refresh_battery())dirty=1;if(refresh_photo())dirty=1;if(refresh_net())dirty=1;int ui_busy=clock_screen||wifi_screen||photo_settings_screen||audio_settings_screen||music_screen||alarm_settings_screen||smb_log_screen||ota_screen||sgx_screen;if(cal_boot_poll(mono.tv_sec,ui_busy))dirty=1;}
+  if(touch_fd<0&&mono.tv_sec>=reopen){reopen=mono.tv_sec+5;touch_fd=open_touch();if(touch_fd>=0){dirty=1;if(!cal_started){(void)cal_boot_init(mono.tv_sec);cal_started=1;}}}
+  if(cal_screen&&mono.tv_sec>=cal_deadline){cal_screen=0;cal_manual=0;dirty=1;}
   if(wifi_poll()){if(wifi_page*5>=wifi_data.count)wifi_page=0;dirty=1;}
   if(mono.tv_sec>=wifi_next&&wifi_pid<0){wifi_next=mono.tv_sec+(wifi_screen?5:30);wifi_start(W_STATUS,NULL);}
   dirty|=hw_keys_tick(mono);

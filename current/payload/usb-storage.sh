@@ -86,6 +86,22 @@ lock_writes() { printf '0\n' > "$PARAM" && gate_locked; }
 # Only this process controls mounts and the LUN. No concurrent local FAT
 # mount while host has a writable LUN. Keep the CID gate fail-closed.
 not_mounted() { $BB awk -v d="/dev/$1" -v m="$MP" '$2==m || $1==d || $1~("^" d "p[0-9]+$"){bad=1} END{exit bad?1:0}' /proc/mounts; }
+sd_touch_cal_stage() {
+ if [ -f "$MP/pd10-touch-cal.conf" ] && [ ! -L "$MP/pd10-touch-cal.conf" ]; then
+  if [ -f "$LOG/touch-cal-save-request" ] && [ ! -L "$LOG/touch-cal-save-request" ]; then
+   return 0
+  fi
+  if $BB timeout -s KILL 5 $BB head -c 256 "$MP/pd10-touch-cal.conf" > "$LOG/sd-touch-cal.conf.tmp" 2>/dev/null &&
+     [ -s "$LOG/sd-touch-cal.conf.tmp" ]; then
+   $BB mv -f "$LOG/sd-touch-cal.conf.tmp" "$LOG/sd-touch-cal.conf"
+   $BB rm -f "$LOG/sd-touch-cal.missing"
+   return 0
+  fi
+  $BB rm -f "$LOG/sd-touch-cal.conf.tmp"
+ fi
+ [ -f "$LOG/sd-touch-cal.conf" ] || : > "$LOG/sd-touch-cal.missing"
+ return 0
+}
 mount_local() {
  id=$1; disk=${id%% *}; probe_limit=${2:-20}
  [ "$mounted" = 0 ] && lock_writes && [ "$(find_sd /sys)" = "$id" ] && not_mounted "$disk" || return 1
@@ -98,6 +114,7 @@ mount_local() {
    [ "$(find_sd /sys)" = "$id" ] || return 1
    marked=0
    if [ -f "$MP/PD10-LOG.OK" ] && [ "$($BB timeout -s KILL 5 $BB head -c 64 "$MP/PD10-LOG.OK")" = PD10-LOG-CARD ]; then marked=1; fi
+   sd_touch_cal_stage
    storage_status 'LOCAL FAT RO / MEDIA'
    return 0
   fi
@@ -626,6 +643,96 @@ backup_sd_config_impl() {
  return 0
 }
 backup_sd_config() { log_export_guard backup_sd_config_impl; }
+sd_touch_cal_status() {
+ [ "$($BB cat "$LOG/sd-touch-cal-status.txt" 2>/dev/null)" = "SD TOUCH CAL $*" ] && return 0
+ printf 'SD TOUCH CAL %s\n' "$*" > "$LOG/sd-touch-cal-status.tmp" && $BB mv -f "$LOG/sd-touch-cal-status.tmp" "$LOG/sd-touch-cal-status.txt"
+}
+sd_touch_cal_extract() {
+ $BB head -c 257 "$1" 2>/dev/null | $BB awk '
+ NR == 1 {
+  sub(/\r$/, "")
+  if ($0 ~ /^PD10CAL 1 -?[0-9]+(\.[0-9]+)? -?[0-9]+(\.[0-9]+)? -?[0-9]+(\.[0-9]+)? -?[0-9]+(\.[0-9]+)? -?[0-9]+(\.[0-9]+)? -?[0-9]+(\.[0-9]+)?$/) {
+   print $0; ok = 1
+  }
+ }
+ NR > 1 { ok = 0; exit 1 }
+ END { exit ok ? 0 : 1 }'
+}
+save_sd_touch_cal_impl() {
+ local identity disk cid candidate dev ok=0 reason='write preparation' line cur_line bb_cmd="$BB"
+ [ -f "$LOG/touch-cal-save-request" ] && [ ! -L "$LOG/touch-cal-save-request" ] || return 0
+ [ "$mounted" = 1 ] || { sd_touch_cal_status 'WAIT: karta SD nie jest zamontowana'; return 0; }
+ [ "$marked" = 1 ] || { sd_touch_cal_status 'WAIT: wymagany plik PD10-LOG.OK (PD10-LOG-CARD) na SD'; return 0; }
+ if ! sd_cfg_usb_safe || ! audio_lun_empty; then
+  sd_touch_cal_status 'WAIT: odłącz kabel USB od PC (LUN musi być pusty)'; return 0
+ fi
+ audio_busybox_ready || { sd_touch_cal_status "WAIT: $audio_tools_error"; return 0; }
+ line=$(sd_touch_cal_extract "$LOG/touch-cal-save-request") || {
+  $BB rm -f "$LOG/touch-cal-save-request"
+  sd_touch_cal_status 'FAIL: nieprawidłowy format pliku kalibracji'
+  return 0
+ }
+ $BB rm -f "$LOG/.sd-touch-cal.stage"
+ if [ -L "$LOG/.sd-touch-cal.stage" ] || ! (umask 077; printf '%s\n' "$line" > "$LOG/.sd-touch-cal.stage"); then
+  $BB rm -f "$LOG/.sd-touch-cal.stage"
+  sd_touch_cal_status 'RETRY: błąd przygotowania kalibracji w RAM'
+  return 0
+ fi
+ identity=$card; disk=${identity%% *}; cid=${identity#* }; candidate=$mounted_dev; dev=/dev/$disk
+ if ! { audio_devices_valid "$dev" "$candidate" && [ "$(find_sd /sys)" = "$identity" ] && gate_locked; }; then
+  $BB rm -f "$LOG/.sd-touch-cal.stage"
+  sd_touch_cal_status 'WAIT: karta SD lub bramka zapisu niedostępna'; return 0
+ fi
+ sd_touch_cal_status 'SAVING: zapisywanie pd10-touch-cal.conf na SD...'
+ if ! stop_local; then $BB rm -f "$LOG/.sd-touch-cal.stage"; sd_touch_cal_status 'WAIT: zatrzymywanie mediów/odmontowanie RO'; return 0; fi
+ [ -x "$bb_cmd" ] || bb_cmd=command
+ if sd_cfg_usb_safe && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] && not_mounted "$disk" &&
+    [ -w "$CIDPARAM" ] && [ -w "$PARAM" ] &&
+    printf '%s' "$cid" > "$CIDPARAM" && [ "$($BB cat "$CIDPARAM")" = "$cid" ] &&
+    [ "$(find_sd /sys)" = "$identity" ] &&
+    $BB blockdev --setrw "$dev" && $BB blockdev --setrw "$candidate" &&
+    sd_cfg_usb_safe && audio_lun_empty &&
+    printf '1\n' > "$PARAM" && [ "$(find_sd /sys)" = "$identity" ] &&
+    { case "$($BB cat "$PARAM")" in Y|1) true;; *) false;; esac; }; then
+  reason='montowanie FAT RW nie powiodło się'
+  if sd_cfg_usb_safe && audio_lun_empty && $BB timeout -s KILL 15 $BB mount -t vfat -o rw,nosuid,nodev,noexec "$candidate" "$MP"; then
+   mounted=1; mounted_dev=$candidate
+   reason='zmiana karty, podłączenie USB lub błąd zapisu'
+   if sd_cfg_usb_safe && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] &&
+      [ "$($BB timeout -s KILL 5 $BB head -c 64 "$MP/PD10-LOG.OK")" = PD10-LOG-CARD ] &&
+      [ ! -L "$MP/pd10-touch-cal.conf" ] && { [ ! -e "$MP/pd10-touch-cal.conf" ] || [ -f "$MP/pd10-touch-cal.conf" ]; } &&
+      [ ! -L "$MP/pd10-touch-cal.conf.tmp" ] && { [ ! -e "$MP/pd10-touch-cal.conf.tmp" ] || [ -f "$MP/pd10-touch-cal.conf.tmp" ]; } &&
+      $BB timeout -s KILL 15 $BB sh -c '"$3" head -c 256 "$1" > "$2.tmp" && "$3" mv -f "$2.tmp" "$2"' pd10 "$LOG/.sd-touch-cal.stage" "$MP/pd10-touch-cal.conf" "$bb_cmd"; then ok=1; fi
+   $BB timeout -s KILL 15 $BB sync || { ok=0; reason='sync failed'; }
+   if ! stop_local; then $BB rm -f "$LOG/.sd-touch-cal.stage"; lock_writes || :; sd_touch_cal_status 'ERROR: RW UNMOUNT / USB NOT EXPORTED'; return 1; fi
+  elif ! not_mounted "$disk"; then
+   $BB rm -f "$LOG/.sd-touch-cal.stage"; lock_writes || :; sd_touch_cal_status 'ERROR: MOUNT STATE UNCERTAIN / USB NOT EXPORTED'; return 1
+  fi
+ fi
+ $BB rm -f "$LOG/.sd-touch-cal.stage"
+ if [ "$(find_sd /sys)" = "$identity" ]; then
+  $BB timeout -s KILL 15 $BB blockdev --flushbufs "$dev" || { ok=0; reason='flush failed'; }
+  if ! { lock_writes && $BB blockdev --setro "$candidate" && $BB blockdev --setro "$dev"; }; then
+   sd_touch_cal_status 'ERROR: WRITE GATE OR RO RESTORE / USB NOT EXPORTED'; return 1
+  fi
+ else lock_writes || return 1; sd_touch_cal_status 'WAIT: zmieniono kartę SD'; return 0; fi
+ if [ "$ok" = 1 ]; then
+  cur_line=$(sd_touch_cal_extract "$LOG/touch-cal-save-request" 2>/dev/null) || cur_line=''
+  if [ "$cur_line" = "$line" ] || [ -z "$cur_line" ]; then $BB rm -f "$LOG/touch-cal-save-request"; fi
+  $BB rm -f "$LOG/sd-touch-cal.missing"
+  if [ ! -f "$LOG/touch-cal-save-request" ]; then
+   printf '%s\n' "$line" > "$LOG/sd-touch-cal.conf.tmp" && $BB mv -f "$LOG/sd-touch-cal.conf.tmp" "$LOG/sd-touch-cal.conf" || :
+  fi
+  sd_touch_cal_status 'OK: zapisano pd10-touch-cal.conf'
+ else
+  sd_touch_cal_status "RETRY: $reason"
+ fi
+ if sd_cfg_usb_safe; then
+  mount_local "$identity" || { sd_touch_cal_status 'RETRY: RO REMOUNT FAILED'; return 0; }
+ fi
+ return 0
+}
+save_sd_touch_cal() { log_export_guard save_sd_touch_cal_impl; }
 start_local() {
  [ "$mounted" = 1 ] && [ -z "$media_pid" ] || return 0
  $BB rm -f "$LOG/media-stop" "$LOG/audio-list.tmp" "$LOG/sd-log-export-pending"
@@ -792,6 +899,9 @@ main() {
     if [ -f "$LOG/sd-config-backup-request" ] && [ ! -L "$LOG/sd-config-backup-request" ]; then
      sd_cfg_backup_status 'WAIT: odłącz kabel USB od PC'
     fi
+    if [ -f "$LOG/touch-cal-save-request" ] && [ ! -L "$LOG/touch-cal-save-request" ]; then
+     sd_touch_cal_status 'WAIT: odłącz kabel USB od PC'
+    fi
     $BB sleep 2; continue
    fi
   fi
@@ -801,7 +911,7 @@ main() {
    card=$id; marked=0; boot_log_attempted=0; audio_saved_signature=''; audio_next_attempt=0; klog_saved_signature=''; klog_next_attempt=0; tried=''; local_after_eject=0; attached_confirmed=0
    $BB rm -f "$SLIDES/current.ppm" "$SLIDES/pending.ppm"
   fi
-  [ -n "$card" ] || { storage_status 'NO SD CARD'; audio_status 'No SD card'; photo_status 'No SD card'; if [ -f "$LOG/sd-config-backup-request" ] && [ ! -L "$LOG/sd-config-backup-request" ]; then sd_cfg_backup_status 'WAIT: włóż kartę SD z plikiem PD10-LOG.OK'; fi; $BB sleep 2; continue; }
+  [ -n "$card" ] || { storage_status 'NO SD CARD'; audio_status 'No SD card'; photo_status 'No SD card'; if [ -f "$LOG/sd-config-backup-request" ] && [ ! -L "$LOG/sd-config-backup-request" ]; then sd_cfg_backup_status 'WAIT: włóż kartę SD z plikiem PD10-LOG.OK'; fi; if [ -f "$LOG/touch-cal-save-request" ] && [ ! -L "$LOG/touch-cal-save-request" ]; then sd_touch_cal_status 'WAIT: włóż kartę SD z plikiem PD10-LOG.OK'; fi; $BB sleep 2; continue; }
   if [ "$state" = 'not attached' ]; then
    link=$($BB cat /sys/bus/platform/devices/c1210000.usb/usb_link 2>/dev/null)
    case "$link" in *'READY=1 VBUS=0 '*|*'READY=1 VBUS=1 '*|*'READY=1 VBUS=2 '*) tried=''; local_after_eject=0; attached_confirmed=0;; esac
@@ -845,6 +955,7 @@ main() {
    export_audio_logs || { storage_status 'AUDIO LOG CLEANUP FAILED / USB NOT EXPORTED'; return 1; }
    export_kernel_logs || { storage_status 'KERNEL LOG CLEANUP FAILED / USB NOT EXPORTED'; return 1; }
    backup_sd_config || { storage_status 'CONFIG BACKUP CLEANUP FAILED / USB NOT EXPORTED'; return 1; }
+   save_sd_touch_cal || { storage_status 'TOUCH CAL CLEANUP FAILED / USB NOT EXPORTED'; return 1; }
    start_local
   fi
   $BB sleep 1
