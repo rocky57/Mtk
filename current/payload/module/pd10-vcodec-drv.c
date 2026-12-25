@@ -280,6 +280,8 @@ static void pd10_jpg_dec_hw_reset(void __iomem *base)
 	(void)readl(base + PD10_JPG_DEC_INT_STA);
 }
 
+static size_t pd10_jpeg_find_sos_data(const u8 *buf, size_t len);
+
 /* Execute a single bounded MT6575 HW JPEG baseline decode kick (caller holds JPEG slot lock & clocks). */
 static int pd10_vcodec_jpeg_run_hw(struct pd10_vcodec_drv *v,
 				   const u8 *src_cpu, dma_addr_t src_dma, u32 src_size,
