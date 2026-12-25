@@ -859,26 +859,26 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 					bg[12] = bg[14] = bg[16] = 0x3f800000U;
 					if (n_tiles > 16U) {
 						u32 *rgn = ta_mem + rgn_off / 4U;
-						u32 ti, out = 0U;
+						u32 ti, empty = 0U;
 
 						for (ti = 0U; ti < n_tiles; ti++) {
 							u32 w0 = rgn[ti * 3U];
 							u32 w1 = rgn[ti * 3U + 1U];
-							u32 w2 = rgn[ti * 3U + 2U];
 
-							if (w0 == 0U && w1 == 0U)
-								continue;
-							rgn[out * 3U] = w0 & ~0x80000000U;
-							rgn[out * 3U + 1U] = w1;
-							rgn[out * 3U + 2U] = w2;
-							out++;
+							if (w0 == 0U && w1 == 0U) {
+								w0 = 0x18000000U;
+								empty++;
+							}
+							if (ti + 1U < n_tiles)
+								w0 &= ~0x80000000U;
+							else
+								w0 |= 0x80000000U;
+							rgn[ti * 3U] = w0;
 						}
-						if (out > 0U)
-							rgn[(out - 1U) * 3U] |= 0x80000000U;
-						if (out != n_tiles)
+						if (empty > 0U)
 							dev_info_once(s->dev,
-								      "Stage 6 rgn_compact: out=%u/%u\n",
-								      out, n_tiles);
+								      "Stage 6 rgn_empty: %u/%u\n",
+								      empty, n_tiles);
 					} else {
 						ta_mem[rgn_off / 4U + (n_tiles - 1U) * 3U] |= 0x80000000U;
 					}
