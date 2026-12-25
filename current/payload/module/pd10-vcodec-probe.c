@@ -77,6 +77,7 @@ struct pd10_vcodec_probe {
 	bool larb0_present, jpg_dma_present, jpg_codec_present;
 	bool vdec_irq_ok, venc_irq_ok, m4u_irq_ok, jpeg_irq_ok;
 	bool m4u_pt_ok, jpeg_parse_ok, dev_registered;
+	bool mtx_ok[5];
 
 	struct pd10_vcodec_slot slots[PD10_VCODEC_SLOT_COUNT];
 	struct mutex buf_lock;
@@ -605,6 +606,31 @@ static int pd10_vcodec_probe_fn(struct platform_device *pdev)
 
 	s->m4u_pt_ok = pd10_vcodec_selftest_m4u_pt(dev);
 	s->jpeg_parse_ok = pd10_vcodec_selftest_jpeg_parse();
+
+	s->mtx_ok[0] = s->clk_ok && s->larb0_present && s->larb2_present;
+	s->mtx_ok[1] = s->jpg_dma_present && s->jpg_codec_present;
+	s->mtx_ok[2] = (s->vdec != NULL) && (s->venc != NULL);
+	s->mtx_ok[3] = s->vdec_irq_ok && s->venc_irq_ok && s->m4u_irq_ok && s->jpeg_irq_ok &&
+		       atomic_read(&s->vdec_spurious) == 0 && atomic_read(&s->venc_spurious) == 0 &&
+		       atomic_read(&s->m4u_spurious) == 0 && atomic_read(&s->jpeg_spurious) == 0;
+	s->mtx_ok[4] = s->m4u_pt_ok && s->jpeg_parse_ok;
+
+	dev_info(dev, "VCODEC_MTX NAME=T1_CLK_LARB OK=%u CLK=%u LARB0=%u(%08x/%08x) LARB2=%u(%08x/%08x)\n",
+		 s->mtx_ok[0], s->clk_ok, s->larb0_present, s->larb0_stat, s->larb0_mmu,
+		 s->larb2_present, s->larb2_stat, s->larb2_mmu);
+	dev_info(dev, "VCODEC_MTX NAME=T2_JPG_MMIO OK=%u DMA=%u(%08x/%08x/%08x/%08x) CODEC=%u(%08x/%08x/%08x/%08x)\n",
+		 s->mtx_ok[1], s->jpg_dma_present, s->jpg_dma_00, s->jpg_dma_04, s->jpg_dma_08, s->jpg_dma_0c,
+		 s->jpg_codec_present, s->jpg_00, s->jpg_90, s->jpg_100, s->jpg_274);
+	dev_info(dev, "VCODEC_MTX NAME=T3_VDEC_VENC OK=%u VDEC=%08x/%08x/%08x/%08x VENC=%08x/%08x/%08x\n",
+		 s->mtx_ok[2], s->vdec_00, s->vdec_04, s->vdec_0c, s->vdec_10,
+		 s->venc_00, s->venc_6c, s->venc_78);
+	dev_info(dev, "VCODEC_MTX NAME=T4_IRQ_CLEAN OK=%u IRQ=%d/%d/%d/%d OK=%u/%u/%u/%u SPUR=%d/%d/%d/%d\n",
+		 s->mtx_ok[3], s->vdec_irq, s->venc_irq, s->m4u_irq, s->jpeg_irq,
+		 s->vdec_irq_ok, s->venc_irq_ok, s->m4u_irq_ok, s->jpeg_irq_ok,
+		 atomic_read(&s->vdec_spurious), atomic_read(&s->venc_spurious),
+		 atomic_read(&s->m4u_spurious), atomic_read(&s->jpeg_spurious));
+	dev_info(dev, "VCODEC_MTX NAME=T5_M4U_JPEG_SW OK=%u M4U_PT=%u JPEG_PARSE=%u\n",
+		 s->mtx_ok[4], s->m4u_pt_ok, s->jpeg_parse_ok);
 
 	s->misc.minor = MISC_DYNAMIC_MINOR;
 	s->misc.name = "pd10-vcodec";
