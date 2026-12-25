@@ -5,7 +5,10 @@ struct touch_filter {
  int slot,id[TOUCH_SLOTS],x[TOUCH_SLOTS],y[TOUCH_SLOTS];
  int finger,tracking,blocked,dropped,ax,ay,sx,sy,samples;
  int64_t start_ms;
+ int drag_active,drag_moved,drag_x0,drag_y0,drag_x1,drag_y1;
+ int swipe_ready,swipe_x0,swipe_y0,swipe_x1,swipe_y1;
 };
+static int swipe_x0,swipe_y0;
 static struct touch_filter touch_state;
 static void tf_reset(struct touch_filter *t){
  memset(t,0,sizeof(*t));t->finger=-1;
@@ -21,23 +24,35 @@ static void tf_resync(struct touch_filter *t,int fd){
 }
 static int tf_frame(struct touch_filter *t,int64_t ms,int *x,int *y){
  int count=0,s=-1;for(int i=0;i<TOUCH_SLOTS;i++)if(t->id[i]>=0){count++;s=i;}
- if(count>1){t->blocked=1;t->finger=-1;return 0;}
+ if(count>1){t->blocked=1;t->finger=-1;t->drag_active=0;t->drag_moved=0;return 0;}
  if(!count){
   int result=0;
   if(!t->blocked&&t->finger>=0&&t->samples){int64_t elapsed=ms-t->start_ms;
    if(elapsed>=35&&elapsed<=5000){*x=t->sx/t->samples;*y=t->sy/t->samples;result=elapsed>=1200?2:1;}}
-  t->blocked=0;t->finger=-1;return result;
+  else if(t->drag_active&&t->drag_moved&&(ms-t->start_ms)<=2500){
+   t->swipe_ready=1;t->swipe_x0=t->drag_x0;t->swipe_y0=t->drag_y0;
+   t->swipe_x1=t->drag_x1;t->swipe_y1=t->drag_y1;
+  }
+  t->blocked=0;t->finger=-1;t->drag_active=0;t->drag_moved=0;return result;
  }
- if(t->blocked)return 0;
+ if(t->blocked){
+  if(t->drag_active&&s==t->finger&&t->tracking==t->id[s]){
+   int px=t->x[s],py=t->y[s];
+   if(px>=0&&px<=4095&&py>=0&&py<=4095){t->drag_x1=px;t->drag_y1=py;}
+  }
+  return 0;
+ }
  int px=t->x[s],py=t->y[s];
- if(px<0||px>4095||py<0||py>4095){if(t->finger>=0)t->blocked=1;return 0;}
- if(t->finger<0){t->finger=s;t->tracking=t->id[s];t->ax=px;t->ay=py;t->start_ms=ms;t->sx=px;t->sy=py;t->samples=1;return 0;}
- if(t->finger!=s||t->tracking!=t->id[s]||ms-t->start_ms>5000||abs(px-t->ax)>80||abs(py-t->ay)>80){t->blocked=1;return 0;}
+ if(px<0||px>4095||py<0||py>4095){if(t->finger>=0){t->blocked=1;t->drag_active=0;}return 0;}
+ if(t->finger<0){t->finger=s;t->tracking=t->id[s];t->ax=px;t->ay=py;t->start_ms=ms;t->sx=px;t->sy=py;t->samples=1;t->drag_active=1;t->drag_moved=0;t->drag_x0=t->drag_x1=px;t->drag_y0=t->drag_y1=py;return 0;}
+ if(t->finger!=s||t->tracking!=t->id[s]||ms-t->start_ms>5000){t->blocked=1;t->drag_active=0;return 0;}
+ t->drag_x1=px;t->drag_y1=py;
+ if(abs(px-t->ax)>80||abs(py-t->ay)>80){t->blocked=1;t->drag_moved=1;return 0;}
  if(t->samples<64){t->sx+=px;t->sy+=py;t->samples++;}
  return 0;
 }
 static int tf_event(struct touch_filter *t,const struct input_event *e,int *x,int *y){
- if(e->type==EV_SYN&&e->code==SYN_DROPPED){t->dropped=1;t->blocked=1;t->finger=-1;return 0;}
+ if(e->type==EV_SYN&&e->code==SYN_DROPPED){t->dropped=1;t->blocked=1;t->finger=-1;t->drag_active=0;t->drag_moved=0;t->swipe_ready=0;return 0;}
  if(t->dropped)return 0;
  if(e->type==EV_ABS){
   if(e->code==ABS_MT_SLOT)t->slot=e->value;
@@ -60,6 +75,7 @@ static int touch_action(void){
   if(n!=(ssize_t)sizeof(e)){if(n==0||(n<0&&errno!=EAGAIN&&errno!=EINTR)){close(touch_fd);touch_fd=-1;}return 0;}
   if(touch_state.dropped&&e.type==EV_SYN&&e.code==SYN_REPORT){tf_resync(&touch_state,touch_fd);continue;}
   int r=tf_event(&touch_state,&e,&last_x,&last_y);if(r)return r;
+  if(touch_state.swipe_ready){touch_state.swipe_ready=0;swipe_x0=touch_state.swipe_x0;swipe_y0=touch_state.swipe_y0;last_x=touch_state.swipe_x1;last_y=touch_state.swipe_y1;return 3;}
  }
  return 0;
 }
@@ -86,6 +102,11 @@ static int tf_test(void){
  if(E(EV_ABS,ABS_MT_TRACKING_ID,2,350)||E(EV_SYN,SYN_REPORT,0,350)||E(EV_ABS,ABS_MT_TRACKING_ID,-1,440)||E(EV_SYN,SYN_REPORT,0,440)!=1||x!=240||y!=350)return 20;
  if(E(EV_ABS,ABS_MT_TRACKING_ID,3,500)||E(EV_SYN,SYN_REPORT,0,500)||E(EV_SYN,SYN_DROPPED,0,530)||E(EV_ABS,ABS_MT_TRACKING_ID,-1,550)||E(EV_SYN,SYN_REPORT,0,550))return 21;
  #undef E
+ /* Swipe gesture: finger moves > 80 raw units and lifts -> swipe_ready=1 with endpoints. */
+ tf_reset(&t);
+ t.id[0]=20;t.x[0]=150;t.y[0]=200;if(tf_frame(&t,100,&x,&y))return 24;
+ t.x[0]=450;t.y[0]=210;if(tf_frame(&t,250,&x,&y))return 25;
+ t.id[0]=-1;if(tf_frame(&t,320,&x,&y)||!t.swipe_ready||t.swipe_x0!=150||t.swipe_x1!=450)return 26;
  return 0;
 }
 #endif

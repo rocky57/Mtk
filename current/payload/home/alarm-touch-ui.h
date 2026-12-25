@@ -124,6 +124,7 @@ static int alarm_settings_send(void){
 static void alarm_settings_render(void){
  uint16_t white=rgb(235,246,251),muted=rgb(157,181,198);
  bento_sub_bg();text(32,20,"Budzik / ustawienia",2,white);
+ wifi_button(640,18,196,48,"DATA I CZAS",0,1);
  wifi_button(850,18,142,48,"WRÓĆ",0,2);
  text_wrap_clip(32,78,alarm_settings_status,1,muted,96,2,32,72,992,112);
  wifi_button(32,126,210,52,alarm_enabled?"BUDZIK: WŁĄCZONY":"BUDZIK: WYŁĄCZONY",alarm_enabled,1);
@@ -143,6 +144,7 @@ static void alarm_settings_render(void){
   alarm_settings_dirty&&!alarm_settings_pending,1);
 }
 static void alarm_settings_touch(int x,int y){
+ if(hit(x,y,640,18,196,48)){alarm_settings_screen=0;if(!alarm_settings_pending)alarm_settings_dirty=0;clock_open(time(NULL));return;}
  if(hit(x,y,850,18,142,48)){alarm_settings_screen=0;if(!alarm_settings_pending)alarm_settings_dirty=0;return;}
  if(hit(x,y,32,520,300,52)){alarm_settings_screen=0;if(!alarm_settings_pending)alarm_settings_dirty=0;return;}
  if(alarm_settings_pending||!alarm_settings_loaded)return;
