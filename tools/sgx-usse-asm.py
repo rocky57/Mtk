@@ -31,6 +31,13 @@ USE_EMITPIX2_RGB565_END = (0x00218380 | (3 << 22), 0xFB240040)
 USE_SOP2_BLEND_O0_R0_O0 = (0x10000000, 0x80848ADD)
 USE_TEX_PASS_O0_PA0 = (0xA0000000, 0x50841009)
 
+# USSE register banks (verified from SOP2 r0/o0 and OR pa0/o0 in pd10-sgx-stage6.h)
+USE_BANK_TEMP = 0  # r0..r127
+USE_BANK_OUT = 1   # o0..o127
+USE_BANK_PA = 2    # pa0..pa127
+USE_BANK_SA = 3    # sa0..sa127
+USE_BANK_NAMES = ("r", "o", "pa", "sa")
+
 # Verified vertex/TA USSE programs (sgx-ta.h, libGLESv2_mtk.so)
 USE_VS_POS_ONLY = (
     (0xA0000000, 0x28A13001),  # MOV o0, pa0 (repeat 4)
@@ -119,6 +126,28 @@ def use_mov_o0_pa0_repeat(count: int) -> Tuple[int, int]:
     """Encode vertex MOV o0, pa0 with repeat count (1..16)."""
     count = _check_u("count", count, 1, 16)
     return (0xA0000000, 0x28A10001 | ((count - 1) << 12))
+
+
+def use_or(
+    dst_bank: int,
+    dst_reg: int,
+    src1_bank: int,
+    src1_reg: int,
+    src2_bank: int,
+    src2_reg: int,
+    *,
+    end: bool = False,
+) -> Tuple[int, int]:
+    """Encode USSE bitwise OR dst, src1, src2 (generalized from verified 0xa0000000/0x50841009)."""
+    dst_bank = _check_u("dst_bank", dst_bank, 0, 3)
+    dst_reg = _check_u("dst_reg", dst_reg, 0, 127)
+    src1_bank = _check_u("src1_bank", src1_bank, 0, 3)
+    src1_reg = _check_u("src1_reg", src1_reg, 0, 127)
+    src2_bank = _check_u("src2_bank", src2_bank, 0, 3)
+    src2_reg = _check_u("src2_reg", src2_reg, 0, 127)
+    lo = (src1_bank << 30) | (src2_bank << 28) | (dst_reg << 21) | (src1_reg << 7) | src2_reg
+    hi = 0x50801008 | (0x00040000 if end else 0) | dst_bank
+    return (lo, hi)
 
 
 def use_code_base(va: int, dm_bits: int = 0) -> int:
@@ -297,6 +326,19 @@ def disasm_use_inst(lo: int, hi: int) -> str:
         return "SOP2 o0, r0, o0"
     if pair == USE_TEX_PASS_O0_PA0:
         return "OR o0, pa0, pa0"
+    if (hi & 0xFFFBFFFC) == 0x50801008:
+        db = hi & 3
+        s1b = (lo >> 30) & 3
+        s2b = (lo >> 28) & 3
+        dr = (lo >> 21) & 0x7F
+        s1r = (lo >> 7) & 0x7F
+        s2r = lo & 0x7F
+        end_s = " [end]" if (hi & 0x00040000) else ""
+        return (
+            f"OR {USE_BANK_NAMES[db]}{dr}, "
+            f"{USE_BANK_NAMES[s1b]}{s1r}, "
+            f"{USE_BANK_NAMES[s2b]}{s2r}{end_s}"
+        )
     if (hi & 0xFF000000) == 0xFC000000:
         reg = (lo >> 21) & 0x7F
         imm = (lo & 0x001FFFFF) | (((hi >> 4) & 0x1F) << 21) | (((hi >> 12) & 0x3F) << 26)

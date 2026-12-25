@@ -23,6 +23,7 @@
 #include <sys/mman.h>
 #endif
 #include "../module/pd10-sgx-uapi.h"
+#include "sgx-faza3-shaders.h"
 
 struct pd10_drm_version {
 	int version_major;
@@ -1017,6 +1018,97 @@ out_ctx:
 	return failed ? 1 : 0;
 }
 
+static int faza3_test(int fd)
+{
+	static uint32_t pixels[PD10_SGX_RENDER3D_BYTES / sizeof(uint32_t)];
+	struct drm_pd10_sgx_bo_create bo = {.size = sizeof(pixels)};
+	struct drm_pd10_sgx_ctx ctx = {.version = PD10_SGX_ABI};
+	struct drm_pd10_sgx_wait_fence wf;
+	unsigned i, passed = 0;
+	int failed = 0, err;
+
+	if (ioctl(fd, DRM_IOCTL_PD10_SGX_CTX_CREATE, &ctx) != 0 || !ctx.ctx_id) {
+		printf("FAZA3_CTX=FAIL ERRNO=%d\nFAZA3_RESULT=FAIL\n", errno);
+		return 1;
+	}
+	if (ioctl(fd, DRM_IOCTL_PD10_SGX_BO_CREATE, &bo) != 0) {
+		printf("FAZA3_BO=FAIL ERRNO=%d\n", errno);
+		failed = 1;
+		goto out_ctx;
+	}
+
+	for (i = 0; i < PD10_FAZA3_SHADER_COUNT; i++) {
+		const struct pd10_faza3_shader *sh = &pd10_faza3_shaders[i];
+		struct drm_pd10_sgx_shader_exec ex;
+		struct drm_pd10_sgx_bo_read rd;
+		uint32_t sample_fg, sample_bg;
+		int bad, ok;
+
+		memset(&ex, 0, sizeof ex);
+		ex.version = PD10_SGX_ABI;
+		ex.ctx_id = ctx.ctx_id;
+		ex.out_handle = bo.handle;
+		ex.background = sh->background;
+		ex.temps = sh->temps;
+		ex.shader_dwords = sh->dwords;
+		memcpy(ex.shader, sh->words, sh->dwords * sizeof(uint32_t));
+
+		err = ioctl(fd, DRM_IOCTL_PD10_SGX_SHADER_EXEC, &ex) ? errno : 0;
+		if (err) {
+			printf("FAZA3_%s=FAIL ERRNO=%d IRQ=%u EVT=%08x BIF=%08x/%08x US=%u\n",
+			       sh->name, err, ex.irq_hits, ex.event_status,
+			       ex.bif_int_stat, ex.bif_fault, ex.elapsed_us);
+			failed = 1;
+			continue;
+		}
+		memset(&rd, 0, sizeof rd);
+		rd.handle = bo.handle;
+		rd.size = PD10_SGX_RENDER3D_BYTES;
+		rd.user_ptr = (uint64_t)(uintptr_t)pixels;
+		if (ioctl(fd, DRM_IOCTL_PD10_SGX_BO_READ, &rd) != 0) {
+			printf("FAZA3_%s=FAIL STAGE=bo_read ERRNO=%d\n", sh->name, errno);
+			failed = 1;
+			continue;
+		}
+		sample_bg = pixels[0];
+		sample_fg = pixels[16U * PD10_SGX_RENDER3D_SIDE + 16U];
+		bad = faza2_bad_pixels(pixels, sh->background, sh->expected_rgb);
+		if (sh->exact_pixels)
+			ok = (bad == 0 && ex.irq_hits > 0U && ex.bif_fault == 0U);
+		else
+			ok = (ex.irq_hits > 0U && ex.bif_fault == 0U &&
+			      (sample_bg & 0xffffffU) == sh->background &&
+			      (sample_fg & 0xffffffU) != sh->background);
+		if (ok)
+			passed++;
+		else
+			failed = 1;
+		printf("FAZA3_%s=%s FENCE=%u IRQ=%u BIF=%08x/%08x US=%u BAD=%d FG=%08x BG=%08x WANT=%06x\n",
+		       sh->name, ok ? "PASS" : "FAIL", ex.fence, ex.irq_hits,
+		       ex.bif_int_stat, ex.bif_fault, ex.elapsed_us,
+		       bad, sample_fg, sample_bg, sh->expected_rgb);
+	}
+
+	memset(&wf, 0, sizeof wf);
+	wf.version = PD10_SGX_ABI;
+	wf.ctx_id = ctx.ctx_id;
+	wf.fence = PD10_FAZA3_SHADER_COUNT;
+	wf.timeout_ms = 500U;
+	err = ioctl(fd, DRM_IOCTL_PD10_SGX_WAIT_FENCE, &wf) ? errno : 0;
+	printf("FAZA3_FENCE=%s ERRNO=%d COMPLETED=%u/%u\n",
+	       err == 0 && wf.completed_fence >= PD10_FAZA3_SHADER_COUNT ? "PASS" : "FAIL",
+	       err, wf.completed_fence, PD10_FAZA3_SHADER_COUNT);
+	if (err || wf.completed_fence < PD10_FAZA3_SHADER_COUNT)
+		failed = 1;
+
+	(void)close_gem(fd, bo.handle);
+out_ctx:
+	(void)ioctl(fd, DRM_IOCTL_PD10_SGX_CTX_DESTROY, &ctx);
+	printf("FAZA3_SUMMARY=%u/%u\nFAZA3_RESULT=%s\n",
+	       passed, PD10_FAZA3_SHADER_COUNT, failed ? "FAIL" : "PASS");
+	return failed ? 1 : 0;
+}
+
 int main(int argc, char **argv)
 {
 	const char *dev = "/dev/dri/renderD128";
@@ -1040,6 +1132,7 @@ int main(int argc, char **argv)
 		if (!strcmp(argv[ai],"--prepare-ta")) dynamic=5;
   else if (!strcmp(argv[ai],"--prepare-ta-triangle")) dynamic=6;
   else if (!strcmp(argv[ai],"--faza2")) dynamic=7;
+  else if (!strcmp(argv[ai],"--faza3")) dynamic=8;
   else if (!strcmp(argv[ai],"--stage8")) dynamic=2;
   else if (!strcmp(argv[ai],"--blend")) dynamic=3;
   else if (!strcmp(argv[ai],"--texture")) dynamic=4;
@@ -1086,7 +1179,8 @@ int main(int argc, char **argv)
 			close(fd);
 			return 1;
 		}
-		if(dynamic==7)result=faza2_test(fd);
+		if(dynamic==8)result=faza3_test(fd);
+  else if(dynamic==7)result=faza2_test(fd);
   else if(dynamic==5||dynamic==6)result=prepare_ta(fd, dynamic==6);
   else if(dynamic>=2){
    int dir=open("/run/pd10",O_RDONLY|O_DIRECTORY|O_CLOEXEC);

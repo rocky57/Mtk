@@ -765,9 +765,22 @@ $result"
   fi
  fi
  sgx_record faza2 "STATUS=$faza2_res" "EXIT=$faza2_state" "$faza2_info"
+ faza3_state=SKIP
+ faza3_info=
+ faza3_res=SKIP
+ if [ "$geometry" = PASS ] && [ "$safe" = 1 ]; then
+  faza3_state=0
+  faza3_info=$($BB timeout -s KILL 15 /bin/pd10-sgx-test --faza3 2>&1) || faza3_state=$?
+  if [ "$faza3_state" = 0 ] && printf '%s\n' "$faza3_info" | $BB grep -qx FAZA3_RESULT=PASS; then
+   faza3_res=PASS
+  else
+   faza3_res=FAIL
+  fi
+ fi
+ sgx_record faza3 "STATUS=$faza3_res" "EXIT=$faza3_state" "$faza3_info"
  sgx_record nano-home RENDERER=CPU PHASE=STARTUP
  sgx_record queue "QUEUE=$faza2_res" "FAZA2_EXIT=$faza2_state" "$faza2_info"
- sgx_record shaders "GPU_TEXTURE=$texture" "GPU_BLEND=$blend" "FAZA2_SHADER=$faza2_res" RGB565=UNVERIFIED
+ sgx_record shaders "GPU_TEXTURE=$texture" "GPU_BLEND=$blend" "FAZA2_SHADER=$faza2_res" "FAZA3_SHADER=$faza3_res" "FAZA3_EXIT=$faza3_state" RGB565=UNVERIFIED "$faza3_info"
  sgx_record display PRESENT=FB0
  sgx_record recovery "SUBMIT_SAFE=$safe" "FAZA2_RECOVER=$faza2_res" "$faza2_info"
  sgx_summary COMPLETE
