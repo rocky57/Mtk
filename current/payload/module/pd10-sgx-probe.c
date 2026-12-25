@@ -2613,10 +2613,10 @@ static int pd10_sgx_ioctl_submit_job(struct drm_device *drm, void *data,
 			c->ctx[slot].last_bif_stat = args->bif_int_stat;
 			c->ctx[slot].last_bif_fault = args->bif_fault;
 			if (!ret) {
-				c->ctx[slot].next_fence++;
-				if (!c->ctx[slot].next_fence)
-					c->ctx[slot].next_fence = 1U;
-				c->ctx[slot].completed_fence = c->ctx[slot].next_fence;
+				c->ctx[slot].submitted_fence++;
+				if (!c->ctx[slot].submitted_fence)
+					c->ctx[slot].submitted_fence = 1U;
+				c->ctx[slot].completed_fence = c->ctx[slot].submitted_fence;
 				args->fence = c->ctx[slot].completed_fence;
 			}
 		}
