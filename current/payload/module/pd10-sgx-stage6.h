@@ -485,8 +485,11 @@ static inline int pd10_scene_build(u32 *pb,u32 *pds,u32 *use,const struct pd10_s
  u32 i;
  /* Experimental format fields from sgxtex.h and sgxtex_blit_source.
   * Require on-device readback before enabling scanout. */
- if(a->flags&PD10_RGB565_OUT)
-  use[PD10_SGX_USE_EOT/4+12]=0x00218380U|(3U<<22);
+ if(a->flags&PD10_RGB565_OUT){
+  /* Stock libGLESv2_mtk.so 0x369b4..0x36ab8: fmt[1]+0x68 = 0x30000000 (r6). */
+  use[PD10_SGX_USE_EOT/4+6]=pd10_sgx_use_limm_lo(6,0x30008000U);
+  use[PD10_SGX_USE_EOT/4+7]=pd10_sgx_use_limm_hi(0x30008000U)|0x00800000U;
+ }
  if(a->flags&PD10_RGB565_IN)
   pds[PD10_SGX_PDS_BG/4+9]=0x65000000U|(1023U<<12)|599U;
  if(a->flags&PD10_LINEAR) pds[PD10_SGX_PDS_BG/4+8]|=0x1400U;

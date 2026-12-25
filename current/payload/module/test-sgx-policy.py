@@ -104,7 +104,9 @@ static void test_full_frame(void)
     assert(pb[0x4000/4+16*2431+4]==0xc0000000U);
     assert(pb[32+14]==pd10_sgx_xy(488,8) && pb[32+16]==pd10_sgx_xy(432,56) && pb[64+18]==pd10_sgx_xy(488,56));
     assert(pds[PD10_SGX_PDS_BG/4+9]==0x653ff257U);
-    assert(use[PD10_SGX_USE_EOT/4+12]==0x00e18380U);
+    assert(use[PD10_SGX_USE_EOT/4+6]==pd10_sgx_use_limm_lo(6,0x30008000U));
+    assert(use[PD10_SGX_USE_EOT/4+7]==(pd10_sgx_use_limm_hi(0x30008000U)|0x00800000U));
+    assert(use[PD10_SGX_USE_EOT/4+12]==0x01218380U);
     a.count=4;
     a.rects[1]=a.rects[2]=a.rects[3]=a.rects[0];
     assert(!pd10_scene_build(pb,pds,use,&a));

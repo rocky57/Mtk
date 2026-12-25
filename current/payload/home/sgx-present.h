@@ -148,7 +148,8 @@ static int sgx_scene_run(struct sgx_pipe *p,const struct sgx_view *v,int check)
      expected=rgb((r->rgba>>16)&255,(r->rgba>>8)&255,r->rgba&255);
    }
    if(out[i]!=expected){
-    sgx_report("shaders","RGB565=FAIL X=%u Y=%u GOT=%04x EXPECT=%04x\n",x,y,out[i],expected);
+    sgx_report("shaders","RGB565=FAIL X=%u Y=%u GOT=%04x EXPECT=%04x P0=%04x,%04x,%04x,%04x A0=%04x\n",
+     x,y,out[i],expected,out[0],out[1],out[2],out[3],out[8*W+8]);
     bad=1;
    }
   }

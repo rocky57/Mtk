@@ -1,7 +1,7 @@
 # Modul: gpu
-- Etap: przygotowano pełny, stabilny start `nano-home` na GPU: naprawiono bit `EMPTY` (`0x02000000U` w `pd10_scene_build`), odblokowano `STAGE6=PASS` (warunkowy `STAGE6_TILE_WITH_MARKER`) oraz dodano trwały bufor DMA `s->pb_cpu` w `pd10_draw` (zero per-frame `dma_alloc_coherent`, brak fałszywego `FRAME_ERR RET=-12`).
+- Etap: w `boot-0ee3841c` (`b226-db4f405`) `nano-home` wykonał pełną klatkę `1024×600` na GPU (`IRQ=1 BIF=00008000/00000000`), zatrzymał się wyłącznie na `RGB565=FAIL X=0 Y=0 GOT=00ff EXPECT=0000`. Nałożono fix PBE `RGB565` (`r6 = 0x30008000U`) zgodny 1:1 ze stockowym `libGLESv2_mtk.so` (`0x369b4..0x36ab8`, `fmt[1]+0x68`).
 - Slowa kluczowe logow: mali,gpu,drm,fbdev,egl,mesa,sgx,mmsys2,c2060000,larb3,gdc,bif,irq
-- Ostatni dzialajacy punkt: `boot-b29ea609` (`b225-ce996a8`): `CLEAR_OK=1`, `TRIANGLES_OK=32/32`, `STAGE6_TILE_NO_MARKER=PASS`, `TA_3D_64x64 ERR=0 NZ=4096/4096 PX0=ff00ff00`.
-- Ostatnia zmiana: `current/payload/module/pd10-sgx-probe.c` (stały bufor `s->pb_cpu` + przeniesienie `FRAME_ERR` po `pd10_sgx_run_hw`).
-- Oczekiwane na urzadzeniu: `STAGE6=PASS`, `STAGE7=PASS`, `STAGE8=PASS`, `TA_3D_64x64 BAD_PIXELS=0`, `sgx-shaders.txt` z `RGB565=PASS BATCH_QUADS=3 BAD_PIXELS=0`, oraz `sgx-nano-home.txt` z `RENDERER=GPU_RASTER`/`GPU_HYBRID` (`FRAMES>=1`) zamiast `CPU_SAFE`.
-- Nastepny krok: zbudować obraz ARM, uruchomić na PD10 i sprawdzić `sgx-summary.txt`, `sgx-nano-home.txt`, `sgx-shaders.txt`, `sgx-display.txt` i `sgx-ta.txt`.
+- Ostatni dzialajacy punkt: `boot-0ee3841c` (`b226-db4f405`): `STAGE6/7/8=PASS`, `FAZA2_RESULT=PASS`, `TA_3D_64x64 BAD_PIXELS=0`, `nano-home IRQ=1 BIF=00008000/00000000`.
+- Ostatnia zmiana: `pd10-sgx-stage6.h` (`r6 = 0x30008000U`, zachowanie `eot[12] = 0x01218380U`), `test-sgx-policy.py` (asercje `eot[6..7]` i `eot[12]`), `sgx-present.h` (log `P0`/`A0` przy `RGB565=FAIL`).
+- Oczekiwane na urzadzeniu: `sgx-shaders.txt` -> `RGB565=PASS BATCH_QUADS=3 BAD_PIXELS=0 GUARD_CHANGED=0`, `sgx-nano-home.txt` -> `RENDERER=GPU_RASTER`/`GPU_HYBRID` (`FRAMES>=1`), brak `FRAME_ERR RET=-12`.
+- Nastepny krok: zbudować obraz ARM, uruchomić na PD10 i sprawdzić `sgx-shaders.txt`, `sgx-nano-home.txt`, `sgx-display.txt` i `sgx-recovery.txt`.
