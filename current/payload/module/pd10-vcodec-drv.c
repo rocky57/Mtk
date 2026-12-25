@@ -430,7 +430,7 @@ static size_t pd10_jpeg_find_sos_data(const u8 *buf, size_t len)
 static bool pd10_jpg_mtx_run_one(struct pd10_vcodec_drv *v, const char *name,
 				 const u8 *src_cpu, dma_addr_t src_dma, u32 src_size,
 				 u8 *tbl_cpu, dma_addr_t tbl_dma,
-				 u32 file_off, bool set_brp, bool range_skip)
+				 u32 file_off, u32 range_mode)
 {
 	struct pd10_vcodec_slot *sl = &v->slots[PD10_VCODEC_SLOT_JPEG];
 	struct pd10_jpeg_geom g;
@@ -452,19 +452,26 @@ static bool pd10_jpg_mtx_run_one(struct pd10_vcodec_drv *v, const char *name,
 
 	memset(tbl_cpu, 0, PD10_JPG_DEC_TBL_MIN_SZ);
 	pd10_jpg_dec_hw_reset(v->jpg_codec);
-	if (range_skip) {
+	if (range_mode == 1U) {
+		/* Row 1..1 is past row 0 (16x16 image): decode bitstream without BRZ/MDP output. */
+		writel(1U, v->jpg_codec + PD10_JPG_DEC_RANGE_EN);
+		writel(1U, v->jpg_codec + PD10_JPG_DEC_IDCT_START);
+		writel(1U, v->jpg_codec + PD10_JPG_DEC_IDCT_END);
+		writel(0U, v->jpg_codec + PD10_JPG_DEC_IDCT_NUM);
+	} else if (range_mode == 2U) {
+		/* Row 0..0 with all IDCT MCU skip bits set. */
 		writel(1U, v->jpg_codec + PD10_JPG_DEC_RANGE_EN);
 		writel(0U, v->jpg_codec + PD10_JPG_DEC_IDCT_START);
 		writel(0U, v->jpg_codec + PD10_JPG_DEC_IDCT_END);
 		writel(0U, v->jpg_codec + PD10_JPG_DEC_IDCT_NUM);
+		writel(0xffffffffU, v->jpg_codec + PD10_JPG_DEC_IDCT_SKIP1);
+		writel(0xffffffffU, v->jpg_codec + PD10_JPG_DEC_IDCT_SKIP2);
 	} else {
 		writel(0U, v->jpg_codec + PD10_JPG_DEC_RANGE_EN);
 	}
 	writel(file_pa & ~3U, v->jpg_codec + PD10_JPG_DEC_FILE_ADDR);
 	writel((1U << (file_pa & 3U)) >> 1, v->jpg_codec + PD10_JPG_DEC_BYTE_OFF);
 	writel(fsz_reg, v->jpg_codec + PD10_JPG_DEC_FILE_SIZE);
-	if (set_brp)
-		writel((file_pa + fsz_reg) & ~3U, v->jpg_codec + PD10_JPG_DEC_FILE_BRP);
 	writel(lower_32_bits(tbl_dma), v->jpg_codec + PD10_JPG_DEC_TBLS_ADDR);
 	writel(samp, v->jpg_codec + PD10_JPG_DEC_SAMP_FAC);
 	writel(ctrl, v->jpg_codec + PD10_JPG_DEC_CTRL);
@@ -555,17 +562,17 @@ static bool pd10_vcodec_selftest_jpeg_hw(struct pd10_vcodec_drv *v)
 
 	ok |= pd10_jpg_mtx_run_one(v, "V1_SOI_DU", src_cpu, src_dma,
 				   sizeof(pd10_jpeg_selftest_vec), tbl_cpu, tbl_dma,
-				   0U, false, false);
-	ok |= pd10_jpg_mtx_run_one(v, "V2_SOI_RANGE", src_cpu, src_dma,
+				   0U, 0U);
+	ok |= pd10_jpg_mtx_run_one(v, "V2_SOI_ROW1", src_cpu, src_dma,
 				   sizeof(pd10_jpeg_selftest_vec), tbl_cpu, tbl_dma,
-				   0U, false, true);
-	ok |= pd10_jpg_mtx_run_one(v, "V3_SOI_DU_BRP", src_cpu, src_dma,
+				   0U, 1U);
+	ok |= pd10_jpg_mtx_run_one(v, "V3_SOI_SKIP", src_cpu, src_dma,
 				   sizeof(pd10_jpeg_selftest_vec), tbl_cpu, tbl_dma,
-				   0U, true, false);
+				   0U, 2U);
 	if (sos_off > 0U)
 		(void)pd10_jpg_mtx_run_one(v, "V4_OVF_IRQ", src_cpu, src_dma,
 					   sizeof(pd10_jpeg_selftest_vec), tbl_cpu, tbl_dma,
-					   (u32)sos_off, false, false);
+					   (u32)sos_off, 0U);
 out:
 	if (tbl_cpu)
 		dma_free_coherent(v->dev, PD10_JPG_DEC_TBL_MIN_SZ, tbl_cpu, tbl_dma);
