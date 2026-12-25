@@ -96,7 +96,7 @@ static void test_full_frame(void)
     assert(pd10_scene_valid(&a));
     assert(pd10_scene_build(pb,pds,use,&a));
     assert(pb[0x4000/4]==0xc0000000U);
-    assert((pb[l.headers/4] & 0x02000000U) == 0x02000000U);
+    assert((pb[l.headers/4] & 0x02000000U) == 0U);
     assert((pb[l.headers/4+3*27] & 0x02000000U) == 0U);
     assert((pb[l.headers/4+3*2431] & 0xd0000000U) == 0x90000000U);
     assert(pb[0x4000/4+16*27+1]==41 && pb[0x4000/4+16*27+3]==73);

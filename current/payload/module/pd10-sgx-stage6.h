@@ -481,7 +481,6 @@ static inline int pd10_scene_valid(const struct pd10_scene *a)
 
 static inline int pd10_scene_build(u32 *pb,u32 *pds,u32 *use,const struct pd10_scene *a)
 {
- u32 *headers=pb+(PD10_SGX_PB_BYTES+64*38*64)/4;
  u32 i;
  /* Experimental format fields from sgxtex.h and sgxtex_blit_source.
   * Require on-device readback before enabling scanout. */
@@ -493,10 +492,8 @@ static inline int pd10_scene_build(u32 *pb,u32 *pds,u32 *use,const struct pd10_s
  if(a->flags&PD10_RGB565_IN)
   pds[PD10_SGX_PDS_BG/4+9]=0x65000000U|(1023U<<12)|599U;
  if(a->flags&PD10_LINEAR) pds[PD10_SGX_PDS_BG/4+8]|=0x1400U;
- for(i=0;i<64*38;i++){
+ for(i=0;i<64*38;i++)
   pb[PD10_SGX_PB_BYTES/4+16*i]=0xc0000000U;
-  headers[3*i]|=0x02000000U; /* EURASIA_REGIONHEADER0_EMPTY (confirmed by SGX531 HW TA) */
- }
  for(i=0;i<a->count;i++){
   const struct pd10_rect *r=&a->rects[i];
   u32 po=0x300+96*i,uo=0x300+32*i,off=32+64*i;
@@ -526,7 +523,6 @@ static inline int pd10_scene_build(u32 *pb,u32 *pds,u32 *use,const struct pd10_s
     u32 *s=pb+PD10_SGX_PB_BYTES/4+16*(64*ty+tx);
     for(j=0;j<12 && s[j]!=0xc0000000U;j+=4) {}
     if(j==12) return 0;
-    headers[3*(64*ty+tx)]&=~0x02000000U;
     s[j]=s[j+2]=0x44a8ffffU;
     s[j+1]=off+9;
     s[j+3]=off+41;
