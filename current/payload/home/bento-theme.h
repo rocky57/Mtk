@@ -14,12 +14,24 @@ static int bento_in_rr(int px, int py, int w, int h, int r) {
 }
 
 static void bento_fill_rr(int x, int y, int w, int h, int r, uint16_t color, unsigned alpha) {
+ if (alpha == 0 || w <= 0 || h <= 0) return;
  int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
  int x1 = x + w > W ? W : x + w, y1 = y + h > H ? H : y + h;
+ if (r < 1) {
+  for (int j = y0; j < y1; j++) {
+   uint16_t *row = pixels + j * W;
+   if (alpha >= 255U) {
+    for (int i = x0; i < x1; i++) row[i] = color;
+   } else {
+    for (int i = x0; i < x1; i++) row[i] = blend565(color, row[i], alpha);
+   }
+  }
+  return;
+ }
  for (int j = y0; j < y1; j++) {
   for (int i = x0; i < x1; i++) {
    if (bento_in_rr(i - x, j - y, w, h, r))
-    pixels[j * W + i] = blend565(color, pixels[j * W + i], alpha);
+    pixels[j * W + i] = alpha >= 255U ? color : blend565(color, pixels[j * W + i], alpha);
   }
  }
 }

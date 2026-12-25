@@ -1,8 +1,8 @@
-# Plan 1 kroku: gpu / opengl (FAZA6_CUBE_1024x600: rgn_compact -> INVALID|EMPTY)
-- Hipoteza: W `boot-4321e43c` (`b252-6d43e99`) podniesienie timeoutu do `1200 ms` nie pomogło (`wait_3d timeout: 1200ms large=1`, `ret=-110`, `evt=00000000/00000008`, `pds_pc=00020410`, `pbe_emit=00000000`, `NZ=552960`, `ZERO=61440`), a nowy log ujawnił dokładną przyczynę: `Stage 6 rgn_compact: out=2304/2560`. Kompaktowanie (pomijanie `w0==0 && w1==0`) w `pd10-sgx-probe.c:860-881` przesuwa nagłówki między macrotilami i usuwa `256` pustych slotów z siatki `2560`, przez co ISP nie kończy ramki (`PBE_END=0`).
-- Zakres: `current/payload/module/pd10-sgx-probe.c` (`pd10_sgx_run_hw`, pętla `n_tiles > 16U`).
-- Zmiana (1 mały krok):
-  1. Zamiast kompaktowania `rgn`: przejść po wszystkich `n_tiles` (`0..n_tiles-1`) w miejscu — dla `w0==0 && w1==0` wpisać `0x18000000U` (`INVALID|EMPTY`), wyzerować `BIT(31)` na każdym elemencie `ti < n_tiles - 1` i ustawić `BIT(31)` wyłącznie na `ti == n_tiles - 1`.
-  2. Zachować jednorazowe logowanie liczby oznaczonych pustych slotów (`rgn_empty: %u/%u`).
+# Plan 1 kroku: gpu / opengl (lokalizacja ZERO=61440 i macierz mt_nz[0..15])
+- Hipoteza: W `boot-78835418/sgx-ta.txt` (`b254-ef52446`) zmiana z `355aa45` (`rgn_empty=0x18000000U`) oraz timeout `1200 ms` dały **identyczny** wynik co `rgn_compact` i `400 ms`: `NZ=552960`, `ZERO=61440` (dokładnie 10%), `Q=00001f/00001f/00001f/00001f`, `MID=ff3333/ff3333/ffd91a`, `GLES2_RENDER3D_FAIL errno=110 irq=0 bif=00008000/00000000`. Ponadto `pd10-msdc-pio` zawinął `kernel-boot.log`, więc `Stage 6 rgn_empty` zniknęło z dmesg. Przed kolejną zmianą w rejestrach musimy jednym bootem zobaczyć **gdzie** dokładnie leży brakujące `61440` px i które macrotile są puste.
+- Zakres: `current/payload/gpu/pd10-sgx-test.c` (`faza6_cube_1024x600_test`), `current/payload/module/pd10-sgx-probe.c` (`pd10_sgx_run_hw`).
+- Zmiana (1-bootowa diagnostyka):
+  1. W `pd10-sgx-test.c`: podczas pętli liczącej `zero_px` (`f == 0`) policzyć i wypisać do `sgx-ta.txt`: `FAZA6_ZERO_BBOX X=%u..%u Y=%u..%u` oraz `FAZA6_TILE_EMPTY` (liczba pustych tile'ów w każdym z 4 pasm Y `0..9, 10..19, 20..29, 30..37` i 4 pasm X).
+  2. W `pd10-sgx-probe.c`: policzyć `mt_nz[16]` (liczba niepustych wpisów w każdym z 16 macrotili po `TA_SUBMIT`) oraz `empty`/`last_w0` i wypisać je jednorazowo w `dev_warn` przy `ret == -ETIMEDOUT` (plus w `init` zapisać `grep -E "rgn_empty|rgn_mt|wait_3d|post_wait3d" dmesg` do `sgx-ta.txt`, żeby nie ginęły od spamu SD).
 - Weryfikacja (host): `test-sgx-policy.py`, `test-gles2-host.py`, `git diff --check`.
-- Weryfikacja (PD10): `sgx-ta.txt` -> brak `GLES2_RENDER3D_FAIL`, `NZ=614400 ZERO=0`, `GLERR=0x0`, `FAZA6_CUBE_1024x600=PASS`, `FAZA6_RESULT=PASS`.
+- Weryfikacja (PD10): `sgx-ta.txt` -> jednoznaczna mapa `FAZA6_ZERO_BBOX` + `mt_nz[0..15]`, na podstawie której zrobimy finalny fix `FAZA6_CUBE_1024x600=PASS`.

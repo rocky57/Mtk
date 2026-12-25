@@ -702,17 +702,21 @@ int main(int argc,char **argv){
   int night_visible=photo_night(now);
   int action=touch_action(),photo_settings_action=0;if(hw_blanked)action=0;
   if(!action&&bento_home_anim&&touch_state.drag_active&&touch_state.drag_moved&&!(photo_mode&&have_photo&&!night_visible)){
-   int dy0=touch_state.drag_y0,dx0=touch_state.drag_x0,dy1=touch_state.drag_y1,dx1=touch_state.drag_x1;
-   cal_map(&dx0,&dy0);cal_map(&dx1,&dy1);
-   if(!topbar_open&&dy0<BENTO_TOP_H+24&&dy1>BENTO_TOP_H&&dy1!=topbar_drag_y){
-    topbar_drag_y=dy1;if(topbar_drag_y>BENTO_TOP_SHADE_H)topbar_drag_y=BENTO_TOP_SHADE_H;
-    topbar_anim_h=topbar_drag_y;dirty=1;
-   } else if(topbar_open&&dy0>BENTO_TOP_SHADE_H-80&&dy1<dy0){
-    int next_h=dy1;if(next_h<0)next_h=0;if(next_h>BENTO_TOP_SHADE_H)next_h=BENTO_TOP_SHADE_H;
-    if(next_h!=topbar_drag_y){topbar_drag_y=next_h;topbar_anim_h=next_h;dirty=1;}
-   } else if(!topbar_open&&!night_visible&&hit(dx0,dy0,BENTO_LEFT_X,BENTO_ROW1_Y,BENTO_LEFT_W,BENTO_HERO_H)&&abs(dx1-dx0)>10&&abs(dx1-dx0)>=abs(dy1-dy0)){
-    int ndx=dx1-dx0;
-    if(ndx!=hero_drag_dx){hero_drag_dx=ndx;dirty=1;}
+   static uint64_t drag_next_ms;
+   uint64_t now_ms=hw_msec(mono);
+   if(now_ms>=drag_next_ms){
+    int dy0=touch_state.drag_y0,dx0=touch_state.drag_x0,dy1=touch_state.drag_y1,dx1=touch_state.drag_x1;
+    cal_map(&dx0,&dy0);cal_map(&dx1,&dy1);
+    if(!topbar_open&&dy0<BENTO_TOP_H+24&&dy1>BENTO_TOP_H&&dy1!=topbar_drag_y){
+     topbar_drag_y=dy1;if(topbar_drag_y>BENTO_TOP_SHADE_H)topbar_drag_y=BENTO_TOP_SHADE_H;
+     topbar_anim_h=topbar_drag_y;dirty=1;drag_next_ms=now_ms+50ULL;
+    } else if(topbar_open&&dy0>BENTO_TOP_SHADE_H-80&&dy1<dy0){
+     int next_h=dy1;if(next_h<0)next_h=0;if(next_h>BENTO_TOP_SHADE_H)next_h=BENTO_TOP_SHADE_H;
+     if(next_h!=topbar_drag_y){topbar_drag_y=next_h;topbar_anim_h=next_h;dirty=1;drag_next_ms=now_ms+50ULL;}
+    } else if(!topbar_open&&!night_visible&&hit(dx0,dy0,BENTO_LEFT_X,BENTO_ROW1_Y,BENTO_LEFT_W,BENTO_HERO_H)&&abs(dx1-dx0)>10&&abs(dx1-dx0)>=abs(dy1-dy0)){
+     int ndx=dx1-dx0;
+     if(ndx!=hero_drag_dx){hero_drag_dx=ndx;dirty=1;drag_next_ms=now_ms+50ULL;}
+    }
    }
   }
   if(action){

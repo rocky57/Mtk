@@ -631,18 +631,25 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
   int sh = topbar_drag_y > 0 ? topbar_drag_y : topbar_anim_h;
   if (sh > BENTO_TOP_SHADE_H) sh = BENTO_TOP_SHADE_H;
   if (sh > 0) {
-   /* Smooth dimmed backdrop scrim over desktop proportional to shade height */
-   unsigned scrim_a = (unsigned)(sh * 140 / BENTO_TOP_SHADE_H);
-   if (scrim_a > 140U) scrim_a = 140U;
-   bento_fill_rr(0, 0, W, H, 0, 0, scrim_a);
+   /* Skip expensive full-screen backdrop scrim during active drag so sgx_delta()
+    * only uploads the moving shade rows instead of all 1.2 MB every frame. */
+   if (topbar_drag_y == 0) {
+    unsigned scrim_a = (unsigned)(sh * 140 / BENTO_TOP_SHADE_H);
+    if (scrim_a > 140U) scrim_a = 140U;
+    bento_fill_rr(0, sh, W, H - sh, 0, 0, scrim_a);
+   }
 
    /* Slide shade inner content from top edge (anchored to bottom=sh) */
    int sy = sh - BENTO_TOP_SHADE_H;
    int scx0 = 12, scy0 = 4, scx1 = W - 12, scy1 = 4 + sh - 2;
    uint16_t shade_top = day ? rgb(248, 250, 252) : rgb(15, 25, 46);
    uint16_t shade_bot = day ? rgb(226, 234, 244) : rgb(8, 13, 25);
-   bento_shadow_rr(8, 4, W - 16, sh, 20, 8, 95U);
-   bento_fill_rr_grad(8, 4, W - 16, sh, 20, shade_top, shade_bot, 242U);
+   if (topbar_drag_y == 0) {
+    bento_shadow_rr(8, 4, W - 16, sh, 20, 8, 95U);
+    bento_fill_rr_grad(8, 4, W - 16, sh, 20, shade_top, shade_bot, 242U);
+   } else {
+    bento_fill_rr(8, 4, W - 16, sh, 16, shade_top, 245U);
+   }
    bento_stroke_rr(8, 4, W - 16, sh, 20, card_brd, 110U);
    bento_hline(28, 5, W - 56, hi_col, 80U);
    sgx_accent(24, 6, 160, 3, sky);

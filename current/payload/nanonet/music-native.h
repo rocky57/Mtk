@@ -382,7 +382,7 @@ static int music_native_execute(void){
  if(!music_job.cast)return music_spotify_command();
  if(!strcmp(music_job.action,"music_select"))return 0;
  if(!strcmp(music_job.action,"music_play")&&!strcmp(music_job.item.type,"radio")){
-  char info[384];
+  char info[520];
   snprintf(info,sizeof info,"%s\n%s\n%s\n",music_job.item.title,music_job.item.subtitle,music_job.item.key);
   (void)atomic(run_dir,"radio-current.txt",info);
   if(!local_ip(cfg.cast)||!cfg.cast[0]){
