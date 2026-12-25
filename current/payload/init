@@ -471,22 +471,35 @@ wdt_worker() {
   printf 'WDT_STATUS=SKIPPED dev=%s identity=%s bootstatus=%s\n' "$wdt_dev" "$wdt_id" "$wdt_boot" > "$LOG/wdt-status.tmp" && $BB mv -f "$LOG/wdt-status.tmp" "$LOG/wdt-status.txt" || $BB rm -f "$LOG/wdt-status.tmp"
   return 0
  fi
+ if [ ! -e "$LOG/wdt-enable" ]; then
+  printf 'WDT_STATUS=STANDBY dev=%s identity=%s bootstatus=%s\n' "$wdt_dev" "$wdt_id" "$wdt_boot" > "$LOG/wdt-status.tmp" && $BB mv -f "$LOG/wdt-status.tmp" "$LOG/wdt-status.txt" || $BB rm -f "$LOG/wdt-status.tmp"
+  [ ! -w /dev/pmsg0 ] || printf 'PD10_WDT STANDBY identity=%s bootstatus=%s\n' "$wdt_id" "$wdt_boot" > /dev/pmsg0 2>/dev/null || :
+  return 0
+ fi
  if ! exec 3>"$wdt_dev" 2>/dev/null; then
   printf 'WDT_STATUS=OPEN_FAILED dev=%s identity=%s bootstatus=%s\n' "$wdt_dev" "$wdt_id" "$wdt_boot" > "$LOG/wdt-status.tmp" && $BB mv -f "$LOG/wdt-status.tmp" "$LOG/wdt-status.txt" || $BB rm -f "$LOG/wdt-status.tmp"
   return 1
  fi
  trap 'printf "V" >&3 2>/dev/null; exec 3>&- 2>/dev/null; printf "WDT_STATUS=DISARMED_SIGNAL\n" > "$LOG/wdt-status.txt" 2>/dev/null; exit 0' TERM INT
  wdt_tmo=$($BB cat "$wdt_sys/timeout" 2>/dev/null || printf '30')
- printf 'WDT_STATUS=ARMED dev=%s identity=%s timeout=%s bootstatus=%s\n' "$wdt_dev" "$wdt_id" "$wdt_tmo" "$wdt_boot" > "$LOG/wdt-status.tmp" && $BB mv -f "$LOG/wdt-status.tmp" "$LOG/wdt-status.txt" || $BB rm -f "$LOG/wdt-status.tmp"
+ wdt_pings=0
+ printf 'WDT_STATUS=ARMED dev=%s identity=%s timeout=%s bootstatus=%s pings=0\n' "$wdt_dev" "$wdt_id" "$wdt_tmo" "$wdt_boot" > "$LOG/wdt-status.tmp" && $BB mv -f "$LOG/wdt-status.tmp" "$LOG/wdt-status.txt" || $BB rm -f "$LOG/wdt-status.tmp"
  [ ! -w /dev/pmsg0 ] || printf 'PD10_WDT ARMED timeout=%s bootstatus=%s\n' "$wdt_tmo" "$wdt_boot" > /dev/pmsg0 2>/dev/null || :
  while :; do
   if [ -e "$LOG/wdt-disarm" ]; then
    printf 'V' >&3 2>/dev/null || :
    exec 3>&- 2>/dev/null || :
-   printf 'WDT_STATUS=DISARMED_FLAG\n' > "$LOG/wdt-status.tmp" && $BB mv -f "$LOG/wdt-status.tmp" "$LOG/wdt-status.txt" || $BB rm -f "$LOG/wdt-status.tmp"
+   printf 'WDT_STATUS=DISARMED_FLAG pings=%s\n' "$wdt_pings" > "$LOG/wdt-status.tmp" && $BB mv -f "$LOG/wdt-status.tmp" "$LOG/wdt-status.txt" || $BB rm -f "$LOG/wdt-status.tmp"
    return 0
   fi
-  printf '1' >&3 2>/dev/null || :
+  wdt_up=$(read -r _u _i < /proc/uptime && printf '%s' "$_u" || printf '?')
+  wdt_err=$(printf '1' >&3 2>&1)
+  wdt_rc=$?
+  wdt_pings=$((wdt_pings + 1))
+  printf 'WDT_STATUS=ARMED dev=%s identity=%s timeout=%s bootstatus=%s pings=%s last_rc=%s up=%s\n' "$wdt_dev" "$wdt_id" "$wdt_tmo" "$wdt_boot" "$wdt_pings" "$wdt_rc" "$wdt_up" > "$LOG/wdt-status.tmp" && $BB mv -f "$LOG/wdt-status.tmp" "$LOG/wdt-status.txt" || $BB rm -f "$LOG/wdt-status.tmp"
+  if [ "$wdt_rc" -ne 0 ] || [ "$wdt_pings" -eq 1 ]; then
+   [ ! -w /dev/pmsg0 ] || printf 'PD10_WDT PING n=%s rc=%s up=%s err=%s\n' "$wdt_pings" "$wdt_rc" "$wdt_up" "$wdt_err" > /dev/pmsg0 2>/dev/null || :
+  fi
   $BB sleep 10
  done
 }
