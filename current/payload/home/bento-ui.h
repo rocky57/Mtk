@@ -366,7 +366,7 @@ static void bento_render_mini_calendar(int ox, time_t now, int day,
   else
    bento_fill_rr_clip(bx + 2, by, cw - 4, ch, 7, rgb(255, 255, 255), 14U, cx0, cy0, cx1, cy1);
 
-  char ds[8];
+  char ds[16];
   snprintf(ds, sizeof ds, "%d", d);
   uint16_t dfg = is_sel ? rgb(255, 255, 255) : is_today ? emerald : col >= 5 ? amber : fg;
   text_clip(bx + (d < 10 ? 21 : 16), by + 8, ds, 1, dfg, cx0, cy0, cx1, cy1);
