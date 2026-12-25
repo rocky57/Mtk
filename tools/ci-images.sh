@@ -7,6 +7,7 @@ images="$root/images"; mkdir -p "$images"
 old=localhost/tabletos-pd10-toolchain:bookworm-armhf-v1
 media=localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3
 wlan=localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3-wlan-v3
+mesa=localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3-mesa-v1
 p="$repo/current/payload"; b="$repo/history/Patch-PD10-v29.3-Manjaro/payload"
 prepare() {
  local name=$1 tag=$2 dockerfile=$3 context=$4; shift 4
@@ -28,6 +29,7 @@ prepare() {
 case ${1:-all} in
  old) prepare old "$old" "$b/Dockerfile" "$b" ;;
  current) prepare media "$media" "$p/Dockerfile" "$p"; prepare wlan "$wlan" "$p/Dockerfile.wlan" "$p" --pull=never ;;
+ mesa) prepare media "$media" "$p/Dockerfile" "$p"; prepare mesa "$mesa" "$p/Dockerfile.mesa" "$p" --pull=never ;;
  all) prepare old "$old" "$b/Dockerfile" "$b"; prepare media "$media" "$p/Dockerfile" "$p"; prepare wlan "$wlan" "$p/Dockerfile.wlan" "$p" --pull=never ;;
- *) echo 'Usage: ci-images.sh [old|current|all]' >&2; exit 2;;
+ *) echo 'Usage: ci-images.sh [old|current|mesa|all]' >&2; exit 2;;
 esac

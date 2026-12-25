@@ -35,7 +35,7 @@
 #define OTA_MANIFEST_NAME        "pd10-ota-manifest.txt"
 #define OTA_MAX_MANIFEST         8192U
 #define OTA_MAX_REDIRECTS        3
-#define OTA_MAX_ITEMS            4
+#define OTA_MAX_ITEMS            10
 #define OTA_IO_TIMEOUT_SEC       15
 #define OTA_RECOVERY_MAX_BYTES   6291456U
 #define OTA_RECOVERY_REL_SECTOR  28416U
@@ -157,14 +157,21 @@ struct ota_spec {
  uint32_t max_bytes;
  mode_t mode;
  int is_kmod;
+ int is_lib;
 };
 
 static const struct ota_spec *ota_lookup_spec(const char *name) {
  static const struct ota_spec specs[OTA_MAX_ITEMS] = {
-  {"pd10-sgx-probe.ko", "lib/pd10/pd10-sgx-probe.ko", 524288U,  0644, 1},
-  {"pd10-sgx-test",     "bin/pd10-sgx-test",          524288U,  0755, 0},
-  {"nano-home",         "bin/nano-home",              3145728U, 0755, 0},
-  {"nano-net",          "bin/nano-net",               2097152U, 0755, 0}
+  {"pd10-sgx-probe.ko", "lib/pd10/pd10-sgx-probe.ko", 524288U,   0644, 1, 0},
+  {"pd10-sgx-test",     "bin/pd10-sgx-test",          524288U,   0755, 0, 0},
+  {"pd10-vcodec-ctl",   "bin/pd10-vcodec-ctl",        524288U,   0755, 0, 0},
+  {"nano-home",         "bin/nano-home",              3145728U,  0755, 0, 0},
+  {"nano-net",          "bin/nano-net",               2097152U,  0755, 0, 0},
+  {"libdrm.so.2",       "lib/pd10-mesa/libdrm.so.2",  524288U,   0644, 0, 1},
+  {"libgbm.so.1",       "lib/pd10-mesa/libgbm.so.1",  524288U,   0644, 0, 1},
+  {"libEGL.so.1",       "lib/pd10-mesa/libEGL.so.1",  1048576U,  0644, 0, 1},
+  {"libGLESv2.so.2",    "lib/pd10-mesa/libGLESv2.so.2", 1048576U, 0644, 0, 1},
+  {"sgx_dri.so",        "lib/pd10-mesa/sgx_dri.so",   16777216U, 0644, 0, 1}
  };
  for (size_t i = 0; i < OTA_MAX_ITEMS; i++)
   if (!strcmp(name, specs[i].name)) return &specs[i];
@@ -710,14 +717,152 @@ static int ota_elf_magic_ok(const char *fpath) {
  return r == 4 && m[0] == 0x7f && m[1] == 'E' && m[2] == 'L' && m[3] == 'F';
 }
 
+static int ota_stage_path(const char *ota_dir, const struct ota_spec *sp,
+                          char *out, size_t cap) {
+ if (sp->is_lib) {
+  char lib_dir[PATH_MAX];
+  if (ota_join2(lib_dir, sizeof lib_dir, ota_dir, "lib") != 0) return -1;
+  return ota_join2(out, cap, lib_dir, sp->name);
+ }
+ return ota_join2(out, cap, ota_dir, sp->name);
+}
+
 static void ota_active_path(const char *ota_dir, const char *sys_root,
                             const struct ota_spec *sp, char *out, size_t cap) {
- if (ota_join2(out, cap, ota_dir, sp->name) == 0) {
+ if (ota_stage_path(ota_dir, sp, out, cap) == 0) {
   struct stat st;
   if (lstat(out, &st) == 0 && S_ISREG(st.st_mode)) return;
  }
+ char emmc_active[PATH_MAX];
+ if (!strcmp(sys_root, "/") &&
+     ota_stage_path("/var/lib/pd10-ota/active", sp, emmc_active, sizeof emmc_active) == 0) {
+  struct stat st;
+  if (stat(emmc_active, &st) == 0 && S_ISREG(st.st_mode)) {
+   if (ota_copy_str(out, cap, emmc_active) == 0) return;
+  }
+ }
  if (!strcmp(sys_root, "/")) snprintf(out, cap, "/%s", sp->sys_subpath);
  else if (ota_join2(out, cap, sys_root, sp->sys_subpath) != 0) out[0] = 0;
+}
+
+static int ota_copy_file_atomic(const char *src, const char *dst, mode_t mode) {
+ char tmp[PATH_MAX];
+ if (snprintf(tmp, sizeof tmp, "%s.tmp.%ld", dst, (long)getpid()) >= (int)sizeof tmp) return -1;
+ int sfd = open(src, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+ if (sfd < 0) return -1;
+ (void)unlink(tmp);
+ int dfd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+ if (dfd < 0) { close(sfd); return -1; }
+ unsigned char buf[16384];
+ int ok = 1;
+ for (;;) {
+  ssize_t r = read(sfd, buf, sizeof buf);
+  if (r < 0 && errno == EINTR) continue;
+  if (r < 0) { ok = 0; break; }
+  if (r == 0) break;
+  size_t off = 0;
+  while (off < (size_t)r) {
+   ssize_t w = write(dfd, buf + off, (size_t)r - off);
+   if (w < 0 && errno == EINTR) continue;
+   if (w <= 0) { ok = 0; break; }
+   off += (size_t)w;
+  }
+  if (!ok) break;
+ }
+ close(sfd);
+ if (ok && (fchmod(dfd, mode) != 0 || fsync(dfd) != 0)) ok = 0;
+ if (close(dfd) != 0) ok = 0;
+ if (!ok || rename(tmp, dst) != 0) { (void)unlink(tmp); return -1; }
+ return 0;
+}
+
+static int ota_touch_marker(const char *ota_dir, const char *name);
+
+/* Persist verified Delta-OTA items into an inactive eMMC slot (slot-a/slot-b)
+ * with atomic symlink flip and a pending marker for emmc/init auto-rollback.
+ * Returns 1 if persisted to eMMC, 0 if eMMC state is unavailable/read-only. */
+static int ota_persist_emmc_slot(const char *ota_dir, const char *persist_root,
+                                 const struct ota_manifest *m, const char *cur_kernel) {
+ if (!persist_root || !*persist_root) return 0;
+ struct stat st;
+ if (stat(persist_root, &st) != 0 || !S_ISDIR(st.st_mode) || access(persist_root, W_OK) != 0)
+  return 0;
+ char active_link[PATH_MAX], prev_link[PATH_MAX], cur_target[64] = "";
+ if (ota_join2(active_link, sizeof active_link, persist_root, "active") != 0 ||
+     ota_join2(prev_link, sizeof prev_link, persist_root, "prev") != 0)
+  return 0;
+ ssize_t rl = readlink(active_link, cur_target, sizeof cur_target - 1);
+ if (rl > 0) cur_target[rl] = 0;
+ const char *next_slot = !strcmp(cur_target, "slot-a") ? "slot-b" : "slot-a";
+ char slot_dir[PATH_MAX], slot_lib[PATH_MAX];
+ if (ota_join2(slot_dir, sizeof slot_dir, persist_root, next_slot) != 0 ||
+     ota_join2(slot_lib, sizeof slot_lib, slot_dir, "lib") != 0)
+  return 0;
+ if (ota_ensure_dir(slot_dir) != 0 || ota_ensure_dir(slot_lib) != 0) return 0;
+
+ /* Seed next_slot with any previously active files so partial updates stay cumulative. */
+ static const char *const all_names[OTA_MAX_ITEMS] = {
+  "pd10-sgx-probe.ko", "pd10-sgx-test", "pd10-vcodec-ctl", "nano-home", "nano-net",
+  "libdrm.so.2", "libgbm.so.1", "libEGL.so.1", "libGLESv2.so.2", "sgx_dri.so"
+ };
+ for (size_t i = 0; i < OTA_MAX_ITEMS; i++) {
+  const struct ota_spec *sp = ota_lookup_spec(all_names[i]);
+  if (!sp) continue;
+  char src[PATH_MAX], dst[PATH_MAX];
+  if (ota_stage_path(ota_dir, sp, src, sizeof src) == 0 && access(src, R_OK) == 0) {
+   if (ota_stage_path(slot_dir, sp, dst, sizeof dst) != 0 ||
+       ota_copy_file_atomic(src, dst, sp->mode) != 0) return 0;
+  } else if (cur_target[0]) {
+   char old_dir[PATH_MAX];
+   if (ota_join2(old_dir, sizeof old_dir, persist_root, cur_target) == 0 &&
+       ota_stage_path(old_dir, sp, src, sizeof src) == 0 && access(src, R_OK) == 0) {
+    if (ota_stage_path(slot_dir, sp, dst, sizeof dst) != 0 ||
+        ota_copy_file_atomic(src, dst, sp->mode) != 0) return 0;
+   }
+  }
+ }
+ char kpath[PATH_MAX], bpath[PATH_MAX];
+ if (ota_join2(kpath, sizeof kpath, slot_dir, "kernel.txt") == 0) {
+  int fd = open(kpath, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
+  if (fd >= 0) {
+   size_t kl = strlen(cur_kernel);
+   (void)write(fd, cur_kernel, kl);
+   (void)write(fd, "\n", 1);
+   (void)fsync(fd);
+   close(fd);
+  }
+ }
+ if (ota_join2(bpath, sizeof bpath, slot_dir, "build.txt") == 0) {
+  int fd = open(bpath, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
+  if (fd >= 0) {
+   size_t bl = strlen(m->build);
+   (void)write(fd, m->build, bl);
+   (void)write(fd, "\n", 1);
+   (void)fsync(fd);
+   close(fd);
+  }
+ }
+ if (cur_target[0] && (!strcmp(cur_target, "slot-a") || !strcmp(cur_target, "slot-b"))) {
+  char ptmp[PATH_MAX];
+  if (ota_join2(ptmp, sizeof ptmp, persist_root, ".prev.tmp") == 0) {
+   (void)unlink(ptmp);
+   if (symlink(cur_target, ptmp) == 0) (void)rename(ptmp, prev_link);
+  }
+ }
+ char atmp[PATH_MAX];
+ if (ota_join2(atmp, sizeof atmp, persist_root, ".active.tmp") != 0) return 0;
+ (void)unlink(atmp);
+ if (symlink(next_slot, atmp) != 0 || rename(atmp, active_link) != 0) {
+  (void)unlink(atmp);
+  return 0;
+ }
+ char tpath[PATH_MAX];
+ if (ota_join2(tpath, sizeof tpath, persist_root, "tries") == 0) {
+  int fd = open(tpath, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
+  if (fd >= 0) { (void)write(fd, "0\n", 2); (void)fsync(fd); close(fd); }
+ }
+ (void)ota_touch_marker(persist_root, "pending");
+ return 1;
 }
 
 static int ota_touch_marker(const char *ota_dir, const char *name) {
@@ -744,20 +889,52 @@ static void ota_update_build_tag(const char *run_dir, const char *build) {
  if (w != n || rc != 0 || rename(tmp, dst) != 0) (void)unlink(tmp);
 }
 
-/* Executes GitHub Hot-OTA check (apply==0) or RAM apply (apply==1).
- * Writes a human-readable single-line status into status_out.
- * Returns 0 on success, -1 on failure. */
-static int ota_github_run(const char *run_dir, const char *sys_root,
-                          const char *base_url, int apply, int allow_local,
-                          int dry_exec, char *status_out, size_t status_cap) {
- if (!base_url || !*base_url) base_url = OTA_DEFAULT_BASE_URL;
- if (!sys_root || !*sys_root) sys_root = "/";
- char manifest_url[1200];
- int mn = snprintf(manifest_url, sizeof manifest_url, "%s/%s", base_url, OTA_MANIFEST_NAME);
- if (mn < 0 || (size_t)mn >= sizeof manifest_url) {
-  snprintf(status_out, status_cap, "OTA FAIL: manifest URL too long\n");
+struct ota_source {
+ int is_smb;
+ const char *base_url;
+ int allow_local;
+ const char *run_dir;
+ const char *bind_ip;
+ const char *smb_unc;
+ const char *smb_user;
+ const char *smb_pass;
+};
+
+#ifdef PD10_SMB_UPLOAD_H
+static int ota_smb_sink_cb(const unsigned char *data, size_t len, void *ctx) {
+ return ota_sink_write((struct ota_sink *)ctx, data, len);
+}
+#endif
+
+static int ota_source_fetch(const struct ota_source *src, const char *filename,
+                            struct ota_sink *sink, char *err, size_t err_cap) {
+ if (src->is_smb) {
+#ifdef PD10_SMB_UPLOAD_H
+  ota_sha256_init(&sink->sha);
+  sink->written = 0;
+  return smb_fetch_file(src->run_dir, src->bind_ip, src->smb_unc,
+                        src->smb_user, src->smb_pass, filename,
+                        sink->max_bytes, ota_smb_sink_cb, sink, NULL,
+                        err, err_cap);
+#else
+  snprintf(err, err_cap, "SMB OTA disabled");
+  return -1;
+#endif
+ }
+ char url[1200];
+ int n = snprintf(url, sizeof url, "%s/%s", src->base_url, filename);
+ if (n < 0 || (size_t)n >= sizeof url) {
+  snprintf(err, err_cap, "URL too long");
   return -1;
  }
+ return ota_http_fetch(url, sink, src->allow_local, err, err_cap);
+}
+
+static int ota_run_with_source(const char *run_dir, const char *sys_root,
+                               const char *persist_root,
+                               const struct ota_source *src, int apply,
+                               int dry_exec, char *status_out, size_t status_cap) {
+ if (!sys_root || !*sys_root) sys_root = "/";
  char manifest_buf[OTA_MAX_MANIFEST + 1];
  struct ota_sink msink;
  memset(&msink, 0, sizeof msink);
@@ -766,7 +943,7 @@ static int ota_github_run(const char *run_dir, const char *sys_root,
  msink.mem_cap = sizeof manifest_buf;
  msink.max_bytes = OTA_MAX_MANIFEST;
  char err[64] = "";
- if (ota_http_fetch(manifest_url, &msink, allow_local, err, sizeof err) != 0) {
+ if (ota_source_fetch(src, OTA_MANIFEST_NAME, &msink, err, sizeof err) != 0) {
   snprintf(status_out, status_cap, "OTA FAIL: manifest %s\n", err);
   return -1;
  }
@@ -780,8 +957,9 @@ static int ota_github_run(const char *run_dir, const char *sys_root,
  char cur_kernel[96] = "unknown";
  if (uname(&un) == 0 && un.release[0]) (void)ota_copy_str(cur_kernel, sizeof cur_kernel, un.release);
  int kernel_match = (strcmp(cur_kernel, m.kernel) == 0);
- char ota_dir[PATH_MAX];
- if (ota_join2(ota_dir, sizeof ota_dir, run_dir, "ota") != 0) {
+ char ota_dir[PATH_MAX], ota_lib[PATH_MAX];
+ if (ota_join2(ota_dir, sizeof ota_dir, run_dir, "ota") != 0 ||
+     ota_join2(ota_lib, sizeof ota_lib, ota_dir, "lib") != 0) {
   snprintf(status_out, status_cap, "OTA FAIL: ota path too long\n");
   return -1;
  }
@@ -816,26 +994,21 @@ static int ota_github_run(const char *run_dir, const char *sys_root,
            m.build, m.runtime);
   return 0;
  }
- if (ota_ensure_dir(ota_dir) != 0) {
+ if (ota_ensure_dir(ota_dir) != 0 || ota_ensure_dir(ota_lib) != 0) {
   snprintf(status_out, status_cap, "OTA FAIL: cannot prepare ota dir\n");
   return -1;
  }
  size_t applied = 0, skipped_kmod = 0;
- int sgx_updated = 0, home_updated = 0, net_updated = 0;
+ int sgx_updated = 0, home_updated = 0, net_updated = 0, mesa_updated = 0;
  for (size_t i = 0; i < m.count; i++) {
   if (!need[i]) continue;
   const struct ota_spec *sp = ota_lookup_spec(m.files[i].name);
   if (!sp) continue;
   if (sp->is_kmod && !kernel_match) { skipped_kmod++; continue; }
-  char furl[1200], tmp_name[64], tmp[PATH_MAX], dst[PATH_MAX];
-  int fn = snprintf(furl, sizeof furl, "%s/%s", base_url, sp->name);
-  if (fn < 0 || (size_t)fn >= sizeof furl) {
-   snprintf(status_out, status_cap, "OTA FAIL: URL too long for %.31s\n", sp->name);
-   return -1;
-  }
+  char tmp_name[64], tmp[PATH_MAX], dst[PATH_MAX];
   snprintf(tmp_name, sizeof tmp_name, ".%.31s.tmp.%ld", sp->name, (long)getpid());
-  if (ota_join2(tmp, sizeof tmp, ota_dir, tmp_name) != 0 ||
-      ota_join2(dst, sizeof dst, ota_dir, sp->name) != 0) {
+  if (ota_join2(tmp, sizeof tmp, sp->is_lib ? ota_lib : ota_dir, tmp_name) != 0 ||
+      ota_stage_path(ota_dir, sp, dst, sizeof dst) != 0) {
    snprintf(status_out, status_cap, "OTA FAIL: path too long for %.31s\n", sp->name);
    return -1;
   }
@@ -850,7 +1023,7 @@ static int ota_github_run(const char *run_dir, const char *sys_root,
   fsink.fd = fd;
   fsink.max_bytes = sp->max_bytes;
   err[0] = 0;
-  int frc = ota_http_fetch(furl, &fsink, allow_local, err, sizeof err);
+  int frc = ota_source_fetch(src, sp->name, &fsink, err, sizeof err);
   char got_sha[65] = "";
   if (frc == 0) ota_sha256_final(&fsink.sha, got_sha);
   int close_rc = close(fd);
@@ -872,12 +1045,16 @@ static int ota_github_run(const char *run_dir, const char *sys_root,
   if (!strcmp(sp->name, "pd10-sgx-probe.ko") || !strcmp(sp->name, "pd10-sgx-test")) sgx_updated = 1;
   else if (!strcmp(sp->name, "nano-home")) home_updated = 1;
   else if (!strcmp(sp->name, "nano-net")) net_updated = 1;
+  else if (sp->is_lib) { mesa_updated = 1; home_updated = 1; }
  }
  if (applied == 0 && skipped_kmod > 0) {
   snprintf(status_out, status_cap, "OTA SKIPPED: %.32s kernel mismatch (%.48s != %.48s)\n",
            m.build, cur_kernel, m.kernel);
   return -1;
  }
+ int persisted = 0;
+ if (applied > 0 && persist_root && *persist_root)
+  persisted = ota_persist_emmc_slot(ota_dir, persist_root, &m, cur_kernel);
  int sgx_reload_ok = 1, sgx_needs_rec = 0;
  if (sgx_updated && !dry_exec) {
   char ko[PATH_MAX];
@@ -903,14 +1080,49 @@ static int ota_github_run(const char *run_dir, const char *sys_root,
  if (net_updated) (void)ota_touch_marker(ota_dir, "restart-net");
  if (applied > 0 && sgx_reload_ok) ota_update_build_tag(run_dir, m.build);
  snprintf(status_out, status_cap,
-          "OTA OK: %.32s (%.16s) applied=%zu/%zu%s%s%s%s\n",
+          "OTA OK: %.32s (%.16s) applied=%zu/%zu%s%s%s%s%s%s\n",
           m.build, m.runtime, applied, m.count,
+          persisted ? " emmc=slot" : "",
+          mesa_updated ? " mesa=updated" : "",
           sgx_updated ? (sgx_needs_rec ? " sgx=use-recovery-ota" : sgx_reload_ok ? " sgx=reloaded" : " sgx=insmod-fail") : "",
           home_updated ? " home=restarting" : "",
           net_updated ? " net=restarting" : "",
           skipped_kmod ? " kmod=skipped-kernel-mismatch" : "");
  return sgx_reload_ok ? 0 : -1;
 }
+
+/* Executes GitHub Hot-OTA check (apply==0) or RAM/eMMC apply (apply==1).
+ * Writes a human-readable single-line status into status_out.
+ * Returns 0 on success, -1 on failure. */
+static int ota_github_run(const char *run_dir, const char *sys_root,
+                          const char *base_url, int apply, int allow_local,
+                          int dry_exec, char *status_out, size_t status_cap) {
+ struct ota_source src;
+ memset(&src, 0, sizeof src);
+ src.is_smb = 0;
+ src.base_url = (base_url && *base_url) ? base_url : OTA_DEFAULT_BASE_URL;
+ src.allow_local = allow_local;
+ const char *persist = (!sys_root || !strcmp(sys_root, "/")) ? "/var/lib/pd10-ota" : NULL;
+ return ota_run_with_source(run_dir, sys_root, persist, &src, apply, dry_exec, status_out, status_cap);
+}
+
+#ifdef PD10_SMB_UPLOAD_H
+static int ota_smb_run(const char *run_dir, const char *sys_root,
+                       const char *persist_root, const char *bind_ip,
+                       const char *unc_raw, const char *user, const char *pass,
+                       int apply, int dry_exec,
+                       char *status_out, size_t status_cap) {
+ struct ota_source src;
+ memset(&src, 0, sizeof src);
+ src.is_smb = 1;
+ src.run_dir = run_dir;
+ src.bind_ip = bind_ip;
+ src.smb_unc = (unc_raw && *unc_raw) ? unc_raw : SMB_DEFAULT_OTA_SHARE;
+ src.smb_user = user;
+ src.smb_pass = pass;
+ return ota_run_with_source(run_dir, sys_root, persist_root, &src, apply, dry_exec, status_out, status_cap);
+}
+#endif
 
 static uint32_t ota_le32(const unsigned char *p) {
  return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
@@ -1094,11 +1306,12 @@ static void ota_write_status_file(const char *run_dir, const char *msg) {
 
 /* Option A: 5-stage verified OTA flash of ONLY the 6 MiB RECOVERY partition
  * from GitHub Release pd10-ota-latest/recovery.img with full readback SHA-256. */
-static int ota_flash_recovery(const char *run_dir, const char *base_url,
-                              int allow_local, const char *emmc_dev_override,
-                              const char *layout_override, const char *unlock_override,
-                              char *status_out, size_t status_cap) {
- if (!base_url || !*base_url) base_url = OTA_DEFAULT_BASE_URL;
+static int ota_flash_recovery_with_source(const char *run_dir,
+                                          const struct ota_source *src,
+                                          const char *emmc_dev_override,
+                                          const char *layout_override,
+                                          const char *unlock_override,
+                                          char *status_out, size_t status_cap) {
  const char *layout_path = (layout_override && *layout_override)
   ? layout_override : "/sys/bus/platform/devices/c1220000.mmc/emmc_layout";
  const char *unlock_path = (unlock_override && *unlock_override)
@@ -1121,13 +1334,7 @@ static int ota_flash_recovery(const char *run_dir, const char *base_url,
  }
  uint64_t rec_off = ((uint64_t)mbr_lba + OTA_RECOVERY_REL_SECTOR) * 512ULL;
 
- /* Stage 2: download & parse GitHub manifest, requiring IMAGE recovery.img. */
- char manifest_url[1200];
- int mn = snprintf(manifest_url, sizeof manifest_url, "%s/%s", base_url, OTA_MANIFEST_NAME);
- if (mn < 0 || (size_t)mn >= sizeof manifest_url) {
-  snprintf(status_out, status_cap, "OTA RECOVERY FAIL: manifest URL too long\n");
-  return -1;
- }
+ /* Stage 2: download & parse manifest, requiring IMAGE recovery.img. */
  char manifest_buf[OTA_MAX_MANIFEST + 1];
  struct ota_sink msink;
  memset(&msink, 0, sizeof msink);
@@ -1136,7 +1343,7 @@ static int ota_flash_recovery(const char *run_dir, const char *base_url,
  msink.mem_cap = sizeof manifest_buf;
  msink.max_bytes = OTA_MAX_MANIFEST;
  char err[64] = "";
- if (ota_http_fetch(manifest_url, &msink, allow_local, err, sizeof err) != 0) {
+ if (ota_source_fetch(src, OTA_MANIFEST_NAME, &msink, err, sizeof err) != 0) {
   snprintf(status_out, status_cap, "OTA RECOVERY FAIL: manifest %s\n", err);
   return -1;
  }
@@ -1165,14 +1372,9 @@ static int ota_flash_recovery(const char *run_dir, const char *base_url,
  close(ro_fd);
 
  /* Stage 4: download recovery.img to RAM tmp, verify SHA-256 + Android/MTK headers. */
- char ota_dir[PATH_MAX], tmp_name[64], tmp[PATH_MAX], img_url[1200];
+ char ota_dir[PATH_MAX], tmp_name[64], tmp[PATH_MAX];
  if (ota_join2(ota_dir, sizeof ota_dir, run_dir, "ota") != 0 || ota_ensure_dir(ota_dir) != 0) {
   snprintf(status_out, status_cap, "OTA RECOVERY FAIL: cannot prepare ota dir\n");
-  return -1;
- }
- int un_n = snprintf(img_url, sizeof img_url, "%s/recovery.img", base_url);
- if (un_n < 0 || (size_t)un_n >= sizeof img_url) {
-  snprintf(status_out, status_cap, "OTA RECOVERY FAIL: image URL too long\n");
   return -1;
  }
  snprintf(tmp_name, sizeof tmp_name, ".recovery.tmp.%ld", (long)getpid());
@@ -1186,7 +1388,9 @@ static int ota_flash_recovery(const char *run_dir, const char *base_url,
   snprintf(status_out, status_cap, "OTA RECOVERY FAIL: tmp open failed\n");
   return -1;
  }
- ota_write_status_file(run_dir, "OTA RECOVERY RUNNING: downloading recovery.img from GitHub...\n");
+ ota_write_status_file(run_dir, src->is_smb
+  ? "OTA RECOVERY RUNNING: downloading recovery.img from SMB LAN...\n"
+  : "OTA RECOVERY RUNNING: downloading recovery.img from GitHub...\n");
  struct ota_sink fsink;
  memset(&fsink, 0, sizeof fsink);
  fsink.fd = tfd;
@@ -1196,7 +1400,7 @@ static int ota_flash_recovery(const char *run_dir, const char *base_url,
  fsink.prog_total = m.recovery_size;
  fsink.prog_next = 262144U;
  err[0] = 0;
- int frc = ota_http_fetch(img_url, &fsink, allow_local, err, sizeof err);
+ int frc = ota_source_fetch(src, "recovery.img", &fsink, err, sizeof err);
  char got_sha[65] = "";
  if (frc == 0) ota_sha256_final(&fsink.sha, got_sha);
  if (frc != 0 || fsink.written != m.recovery_size || strcmp(got_sha, m.recovery_sha256) != 0) {
@@ -1321,5 +1525,39 @@ static int ota_flash_recovery(const char *run_dir, const char *base_url,
           m.build, m.runtime, m.recovery_size / 1024U);
  return 0;
 }
+
+static int ota_flash_recovery(const char *run_dir, const char *base_url,
+                              int allow_local, const char *emmc_dev_override,
+                              const char *layout_override, const char *unlock_override,
+                              char *status_out, size_t status_cap) {
+ struct ota_source src;
+ memset(&src, 0, sizeof src);
+ src.is_smb = 0;
+ src.base_url = (base_url && *base_url) ? base_url : OTA_DEFAULT_BASE_URL;
+ src.allow_local = allow_local;
+ return ota_flash_recovery_with_source(run_dir, &src, emmc_dev_override,
+                                       layout_override, unlock_override,
+                                       status_out, status_cap);
+}
+
+#ifdef PD10_SMB_UPLOAD_H
+static int ota_smb_flash_recovery(const char *run_dir, const char *bind_ip,
+                                  const char *unc_raw, const char *user, const char *pass,
+                                  const char *emmc_dev_override,
+                                  const char *layout_override, const char *unlock_override,
+                                  char *status_out, size_t status_cap) {
+ struct ota_source src;
+ memset(&src, 0, sizeof src);
+ src.is_smb = 1;
+ src.run_dir = run_dir;
+ src.bind_ip = bind_ip;
+ src.smb_unc = (unc_raw && *unc_raw) ? unc_raw : SMB_DEFAULT_OTA_SHARE;
+ src.smb_user = user;
+ src.smb_pass = pass;
+ return ota_flash_recovery_with_source(run_dir, &src, emmc_dev_override,
+                                       layout_override, unlock_override,
+                                       status_out, status_cap);
+}
+#endif
 
 #endif

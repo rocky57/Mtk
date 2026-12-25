@@ -110,13 +110,19 @@ start_home() {
    note 'HOME: native framebuffer; touch and RAM-staged SD photos'
    case " $($BB cat /proc/cmdline) " in *' pd10.mode=home-cpu '*) export NANO_CPU_ONLY=1;; esac
    # RTC read by PID1; manual clock setting available in HOME. No NTP yet.
+   export LD_LIBRARY_PATH="/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa:/usr/lib/pd10-mesa:/lib:/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+   # Confirm any pending eMMC Delta-OTA once HOME stays alive for 8 seconds.
+   if [ -f /var/lib/pd10-ota/pending ]; then
+    ( $BB sleep 8; if $BB pidof nano-home >/dev/null 2>&1; then $BB rm -f /var/lib/pd10-ota/pending /var/lib/pd10-ota/tries; note 'OTA eMMC slot committed after healthy HOME start'; fi ) &
+   fi
    while :; do
     home_bin=/bin/nano-home
+    [ ! -x /var/lib/pd10-ota/active/nano-home ] || home_bin=/var/lib/pd10-ota/active/nano-home
     [ ! -x /run/pd10/ota/nano-home ] || home_bin=/run/pd10/ota/nano-home
     TZ='CET-1CEST,M3.5.0,M10.5.0/3' "$home_bin" 2>> "$LOG/home.txt" || note 'HOME renderer exited; back to console'
     [ -f /run/pd10/ota/restart-home ] || break
     $BB rm -f /run/pd10/ota/restart-home
-    note 'HOME restarting into RAM OTA binary'
+    note 'HOME restarting into OTA binary'
    done
    ;;
  esac
@@ -293,11 +299,12 @@ if $BB mount -t tmpfs -o size=36m,nosuid,nodev,noexec,mode=0700 tmpfs /run/pd10-
  : > /run/pd10-net/.active
  ( while :; do
     net_bin=/bin/nano-net
+    [ ! -x /var/lib/pd10-ota/active/nano-net ] || net_bin=/var/lib/pd10-ota/active/nano-net
     [ ! -x /run/pd10/ota/nano-net ] || net_bin=/run/pd10/ota/nano-net
     "$net_bin" >> "$LOG/nanonet-worker.txt" 2>&1
     [ -f /run/pd10/ota/restart-net ] || break
     $BB rm -f /run/pd10/ota/restart-net
-    note 'NANONET restarting into RAM OTA binary'
+    note 'NANONET restarting into OTA binary'
    done ) &
  # Independent read-only eMMC probe; identify the same controller as the
  # existing runtime diagnostic, never touch boot/RPMB or write data.
@@ -738,7 +745,13 @@ unified_worker() {
   [ ! -f /lib/pd10/drm_panel_orientation_quirks.ko ] || lab_load drm_panel_orientation_quirks
   [ ! -f /lib/pd10/drm.ko ] || lab_load drm
   note 'SGX STAGE4B: loading pd10-sgx-probe'
-  lab_load pd10-sgx-probe
+  sgx_ota_ko=/var/lib/pd10-ota/active/pd10-sgx-probe.ko
+  sgx_krel=$($BB uname -r 2>/dev/null || :)
+  if [ -f "$sgx_ota_ko" ] && [ -r /var/lib/pd10-ota/active/kernel.txt ] && [ "$($BB cat /var/lib/pd10-ota/active/kernel.txt)" = "$sgx_krel" ]; then
+   $BB timeout -s KILL 30 $BB insmod "$sgx_ota_ko" >> "$LOG/module-load.txt" 2>&1 || lab_load pd10-sgx-probe
+  else
+   lab_load pd10-sgx-probe
+  fi
   note 'SGX STAGE4B: pd10-sgx-probe done'
   {
    printf 'BUILD_TAG=%s\n' "$BUILD_TAG"

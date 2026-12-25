@@ -115,9 +115,34 @@ case " $($BB cat /proc/cmdline) " in
    log 'BEGIN ext4 and persistent overlay mount'
    if $BB mount -t ext4 -o rw,noatime,nodiscard,errors=remount-ro "$state_loop" /pd10-state &&
       $BB awk '$2=="/pd10-state" && $3=="ext4" && $4 ~ /^rw(,|$)/ {ok=1} END{exit !ok}' /proc/mounts &&
-      $BB mkdir -p /pd10-state/upper /pd10-state/work &&
+      $BB mkdir -p /pd10-state/upper /pd10-state/work /pd10-state/upper/var/lib/pd10-ota &&
       $BB mount -t overlay -o lowerdir=/pd10-lower,upperdir=/pd10-state/upper,workdir=/pd10-state/work,index=off overlay /pd10-root; then
     PD10_EMMC_STATE=rw
+    # Auto-rollback an unconfirmed persistent Delta-OTA slot after 2 failed boots.
+    ota_dir=/pd10-state/upper/var/lib/pd10-ota
+    if [ -f "$ota_dir/pending" ]; then
+     tries=0
+     [ ! -r "$ota_dir/tries" ] || read -r tries < "$ota_dir/tries" || tries=0
+     case "$tries" in ''|*[!0-9]*) tries=0;; esac
+     if [ "$tries" -ge 2 ]; then
+      log "OTA AUTO-ROLLBACK after $tries unconfirmed boots"
+      if [ -L "$ota_dir/prev" ]; then
+       prev_tgt=$($BB readlink "$ota_dir/prev" 2>/dev/null || :)
+       if [ -n "$prev_tgt" ] && [ -d "$ota_dir/$prev_tgt" ]; then
+        $BB ln -sfn "$prev_tgt" "$ota_dir/active"
+       else
+        $BB rm -f "$ota_dir/active"
+       fi
+      else
+       $BB rm -f "$ota_dir/active"
+      fi
+      $BB rm -f "$ota_dir/pending" "$ota_dir/tries"
+      printf 'ROLLED_BACK after %s tries\n' "$tries" > "$ota_dir/last-rollback.txt"
+     else
+      printf '%s\n' "$((tries + 1))" > "$ota_dir/tries"
+      log "OTA pending boot attempt $((tries + 1))/2"
+     fi
+    fi
     log 'END persistent overlay mount'
    else
     log 'Persistent overlay failed; retaining state for later recovery'

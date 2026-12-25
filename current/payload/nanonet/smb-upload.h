@@ -25,7 +25,8 @@
 #include <time.h>
 #include <unistd.h>
 
-#define SMB_DEFAULT_SHARE "\\\\pliki\\Dane\\PD10\\Logs"
+#define SMB_DEFAULT_SHARE     "\\\\pliki\\Dane\\PD10\\Logs"
+#define SMB_DEFAULT_OTA_SHARE "\\\\pliki\\Dane\\PD10\\OTA"
 #define SMB_MAX_LARGE_LOG 262144U
 #define SMB_MAX_SMALL_LOG 65536U
 #define SMB_CHUNK_BYTES   8192U
@@ -592,6 +593,7 @@ static int smb_tcp_connect(const char *run_dir, const char *host, const char *po
 #define SMB2_CMD_TREE_DISCONNECT 0x0004U
 #define SMB2_CMD_CREATE          0x0005U
 #define SMB2_CMD_CLOSE           0x0006U
+#define SMB2_CMD_READ            0x0008U
 #define SMB2_CMD_WRITE           0x0009U
 
 struct smb2_conn {
@@ -1006,6 +1008,154 @@ static int smb2_put_file(struct smb2_conn *c, const char *remote_path, const uns
   c->last_len = len;
  }
  return ok ? 0 : -1;
+}
+
+static void smb2_disconnect(struct smb2_conn *c);
+
+static int smb2_open_read(struct smb2_conn *c, const char *relpath, unsigned char fid[16], uint64_t *size_out) {
+ unsigned char u16[512], body[600], resp[1024];
+ size_t ulen = smb_utf16le(relpath, u16, sizeof u16, 0);
+ if (!ulen) return -1;
+ memset(body, 0, 56);
+ smb_put16(body + 0, 57);          /* StructureSize */
+ smb_put32(body + 4, 2);           /* ImpersonationLevel: Impersonation */
+ smb_put32(body + 24, 0x00120089U);/* DesiredAccess: FILE_READ_DATA|READ_ATTR|READ_CTL|SYNC */
+ smb_put32(body + 28, 0x00000080U);/* FileAttributes: NORMAL */
+ smb_put32(body + 32, 0x00000001U);/* ShareAccess: FILE_SHARE_READ */
+ smb_put32(body + 36, 1U);         /* CreateDisposition: FILE_OPEN */
+ smb_put32(body + 40, 0x00000040U);/* CreateOptions: FILE_NON_DIRECTORY_FILE */
+ smb_put16(body + 44, 64 + 56);
+ smb_put16(body + 46, (uint16_t)ulen);
+ memcpy(body + 56, u16, ulen);
+ size_t rlen = 0; uint32_t st = 1;
+ if (smb2_rpc(c, SMB2_CMD_CREATE, body, 56 + ulen, resp, sizeof resp, &rlen, &st)) return -1;
+ if (st != 0 || rlen < 64 + 80) return -1;
+ if (size_out) *size_out = smb_get64(resp + 64 + 48); /* EndOfFile */
+ memcpy(fid, resp + 64 + 64, 16);
+ return 0;
+}
+
+typedef int (*smb_read_cb)(const unsigned char *data, size_t len, void *ctx);
+
+static int smb2_get_file(struct smb2_conn *c, const char *remote_path, size_t max_bytes,
+                         smb_read_cb cb, void *ctx, size_t *got_out) {
+ unsigned char fid[16];
+ uint64_t fsize = 0;
+ if (got_out) *got_out = 0;
+ c->last_off = 0;
+ c->last_len = 0;
+ if (smb2_open_read(c, remote_path, fid, &fsize)) {
+  if (c->last_op && !strcmp(c->last_op, "ntstatus")) c->last_op = "open";
+  return -1;
+ }
+ if (fsize > (uint64_t)max_bytes) {
+  (void)smb2_close(c, fid);
+  c->last_op = "too-large";
+  return -1;
+ }
+ size_t resp_cap = 64 + 16 + SMB_CHUNK_BYTES + 256;
+ unsigned char *resp = malloc(resp_cap);
+ if (!resp) { (void)smb2_close(c, fid); c->last_op = "oom"; return -1; }
+ unsigned char req[49];
+ uint64_t off = 0;
+ int ok = 1;
+ uint32_t save_st = 0;
+ int save_err = 0;
+ const char *save_op = "read";
+ while (off < fsize) {
+  size_t want = (size_t)(fsize - off);
+  if (want > SMB_CHUNK_BYTES) want = SMB_CHUNK_BYTES;
+  memset(req, 0, sizeof req);
+  smb_put16(req + 0, 49);             /* StructureSize */
+  req[2] = 0;                         /* Padding */
+  smb_put32(req + 4, (uint32_t)want); /* Length */
+  smb_put64(req + 8, off);            /* Offset */
+  memcpy(req + 16, fid, 16);          /* FileId */
+  smb_put32(req + 32, 1U);            /* MinimumCount */
+  size_t rlen = 0; uint32_t st = 1;
+  if (smb2_rpc(c, SMB2_CMD_READ, req, sizeof req, resp, resp_cap, &rlen, &st)) {
+   save_st = c->last_status; save_err = c->last_errno;
+   save_op = (c->last_op && !strcmp(c->last_op, "ntstatus")) ? "read" : c->last_op;
+   ok = 0; break;
+  }
+  if (st == 0xC0000011U) break; /* STATUS_END_OF_FILE */
+  if (st != 0 || rlen < 64 + 16) {
+   save_st = st; save_err = 0; save_op = "read";
+   ok = 0; break;
+  }
+  uint8_t doff = resp[64 + 2];
+  uint32_t dlen = smb_get32(resp + 64 + 4);
+  if (dlen == 0) break;
+  if ((size_t)doff < 64 + 16 || (size_t)doff + (size_t)dlen > rlen || off + dlen > (uint64_t)max_bytes) {
+   save_st = st; save_err = 0; save_op = "bad-read";
+   ok = 0; break;
+  }
+  if (cb && cb(resp + doff, (size_t)dlen, ctx) != 0) {
+   save_st = 0; save_err = 0; save_op = "sink";
+   ok = 0; break;
+  }
+  off += dlen;
+  c->last_off = (size_t)off;
+ }
+ free(resp);
+ (void)smb2_close(c, fid);
+ if (!ok) {
+  c->last_status = save_st;
+  c->last_errno = save_err;
+  c->last_op = save_op;
+  return -1;
+ }
+ if (got_out) *got_out = (size_t)off;
+ return 0;
+}
+
+static int smb_fetch_file(const char *run_dir, const char *bind_ip,
+                          const char *unc_raw, const char *user, const char *pass,
+                          const char *filename, size_t max_bytes,
+                          smb_read_cb cb, void *ctx, size_t *got_out,
+                          char *err_out, size_t err_cap) __attribute__((unused));
+static int smb_fetch_file(const char *run_dir, const char *bind_ip,
+                          const char *unc_raw, const char *user, const char *pass,
+                          const char *filename, size_t max_bytes,
+                          smb_read_cb cb, void *ctx, size_t *got_out,
+                          char *err_out, size_t err_cap) {
+ struct smb_target t;
+ if (!smb_parse_unc(unc_raw, &t)) {
+  if (err_out) snprintf(err_out, err_cap, "invalid SMB share");
+  return -1;
+ }
+ if (!filename || !smb_seg_ok(filename, strlen(filename))) {
+  if (err_out) snprintf(err_out, err_cap, "invalid filename");
+  return -1;
+ }
+ char remote_path[384];
+ int rn = t.subpath[0]
+  ? snprintf(remote_path, sizeof remote_path, "%s\\%s", t.subpath, filename)
+  : snprintf(remote_path, sizeof remote_path, "%s", filename);
+ if (rn <= 0 || (size_t)rn >= sizeof remote_path) {
+  if (err_out) snprintf(err_out, err_cap, "remote path too long");
+  return -1;
+ }
+ struct smb2_conn c = {.fd = -1, .max_write = SMB_CHUNK_BYTES, .last_status = 0};
+ int dns_failed = 0;
+ char resolved_ip[16] = "";
+ c.fd = smb_tcp_connect(run_dir, t.host, t.port, bind_ip, &dns_failed, resolved_ip);
+ if (c.fd < 0) {
+  if (err_out) snprintf(err_out, err_cap, dns_failed ? "SMB DNS failed" : "SMB connect failed");
+  return -1;
+ }
+ if (smb2_negotiate(&c) || smb2_session_setup(&c, user, pass) || smb2_tree_connect(&c, t.host, t.share)) {
+  uint32_t st = c.last_status;
+  smb2_disconnect(&c);
+  if (err_out) snprintf(err_out, err_cap, "SMB session st=%08x", st);
+  return -1;
+ }
+ int rc = smb2_get_file(&c, remote_path, max_bytes, cb, ctx, got_out);
+ uint32_t st = c.last_status;
+ const char *op = c.last_op ? c.last_op : "read";
+ smb2_disconnect(&c);
+ if (rc != 0 && err_out) snprintf(err_out, err_cap, "SMB %s st=%08x", op, st);
+ return rc;
 }
 
 static void smb2_disconnect(struct smb2_conn *c) {

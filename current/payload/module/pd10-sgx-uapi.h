@@ -285,4 +285,63 @@ struct drm_pd10_sgx_shader_exec {
 #define DRM_IOCTL_PD10_SGX_SHADER_EXEC \
 	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_SHADER_EXEC, struct drm_pd10_sgx_shader_exec)
 
+/* Stage 3 (Mesa Gallium winsys): zero-copy GEM mmap, unified TA->3D job, BO wait. */
+#define PD10_CAP_MESA_WINSYS     64U
+
+#define DRM_PD10_SGX_BO_MMAP     19
+#define DRM_PD10_SGX_SUBMIT_JOB  20
+#define DRM_PD10_SGX_BO_WAIT     21
+
+#define PD10_JOB_FLAG_TA           1U
+#define PD10_JOB_FLAG_3D           2U
+#define PD10_JOB_FLAG_ZLS          4U
+#define PD10_JOB_FLAG_AUTO_RECOVER 8U
+
+struct drm_pd10_sgx_bo_mmap {
+	pd10_sgx_u32 version;  /* in: PD10_SGX_ABI */
+	pd10_sgx_u32 handle;   /* in: GEM BO handle */
+	pd10_sgx_u32 flags;    /* in: must be 0 */
+	pd10_sgx_u32 reserved; /* in: must be 0 */
+	pd10_sgx_u64 offset;   /* out: fake mmap offset for mmap(drm_fd, ...) */
+};
+
+struct drm_pd10_sgx_submit_job {
+	pd10_sgx_u32 version;      /* in: PD10_SGX_ABI */
+	pd10_sgx_u32 ctx_id;       /* in: 0 or 1..8 */
+	pd10_sgx_u32 flags;        /* in: PD10_JOB_FLAG_* */
+	pd10_sgx_u32 ta_handle;    /* in: GEM BO with TA command stream + region headers */
+	pd10_sgx_u32 rt_handle;    /* in: GEM BO for 3D render target */
+	pd10_sgx_u32 zls_handle;   /* in: optional GEM BO for depth/stencil (0 if unused) */
+	pd10_sgx_u32 width;        /* in: target width (64..1024) */
+	pd10_sgx_u32 height;       /* in: target height (64..600) */
+	pd10_sgx_u32 clear_argb;   /* in: 0xAARRGGBB background clear */
+	pd10_sgx_u32 request_base; /* in: BIF_TA_REQ_BASE (1 MiB aligned) */
+	pd10_sgx_u32 pds_va;       /* in: PDS heap base VA */
+	pd10_sgx_u32 use0_va;      /* in: pixel USE base 0 VA */
+	pd10_sgx_u32 use10_va;     /* in: vertex USE base 10 VA */
+	pd10_sgx_u32 timeout_ms;   /* in: 0 (default) or 1..2000 ms */
+	pd10_sgx_u32 fence;        /* out: completed context fence */
+	pd10_sgx_u32 ta_irq_hits;  /* out: TA_FINISHED IRQ count */
+	pd10_sgx_u32 r3d_irq_hits; /* out: PBE_END IRQ count */
+	pd10_sgx_u32 bif_int_stat; /* out: BIF_INT_STAT */
+	pd10_sgx_u32 bif_fault;    /* out: BIF_FAULT */
+	pd10_sgx_u32 elapsed_us;   /* out: total execution time in microseconds */
+};
+
+struct drm_pd10_sgx_bo_wait {
+	pd10_sgx_u32 version;     /* in: PD10_SGX_ABI */
+	pd10_sgx_u32 handle;      /* in: GEM BO handle */
+	pd10_sgx_u32 timeout_ms;  /* in: 0..2000 ms */
+	pd10_sgx_u32 flags;       /* in: must be 0 */
+	pd10_sgx_u32 busy;        /* out: 0 if idle */
+	pd10_sgx_u32 reset_count; /* out: device reset epoch */
+};
+
+#define DRM_IOCTL_PD10_SGX_BO_MMAP \
+	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_BO_MMAP, struct drm_pd10_sgx_bo_mmap)
+#define DRM_IOCTL_PD10_SGX_SUBMIT_JOB \
+	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_SUBMIT_JOB, struct drm_pd10_sgx_submit_job)
+#define DRM_IOCTL_PD10_SGX_BO_WAIT \
+	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_BO_WAIT, struct drm_pd10_sgx_bo_wait)
+
 #endif

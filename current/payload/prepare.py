@@ -10,7 +10,7 @@ old='/work/patch-v30.11'
 def require(v,msg):
  if not v:raise SystemExit(msg)
 def sha(f):return hashlib.sha256(f.read_bytes()).hexdigest()
-def prepare(w,network=False,native_audio=False,native_wlan=False,sgx_drm=False,slim_sgx_recovery=False):
+def prepare(w,network=False,native_audio=False,native_wlan=False,sgx_drm=False,slim_sgx_recovery=False,mesa_stack=False,mesa_root='/opt/pd10-mesa-armhf'):
  for f in (p/'fixture').iterdir():
   path=w/('patch-v30.11' if f.name=='init' else 'linux/drivers/clk/mediatek' if f.name=='clk-mt6575-pd10.c' else 'linux/drivers/input/touchscreen' if f.name=='pd10-gt827.c' else 'linux/drivers/i2c/busses' if f.name=='i2c-mt6575-pd10.c' else 'linux/arch/arm/boot/dts')/f.name
   require(path.is_file() and sha(path)==sha(f),'Expected exact v30.11 source: '+str(path))
@@ -76,5 +76,25 @@ def prepare(w,network=False,native_audio=False,native_wlan=False,sgx_drm=False,s
   dst='/bin/pd10-vcodec-ctl'
   require(not any(len(x.split())>1 and x.split()[1]==dst for x in result.splitlines()),'Duplicate VCODEC ctl entry '+dst)
   result+=f'file {dst} {target}/pd10-vcodec-ctl 0755 0 0\n'
+ if mesa_stack:
+  require(not slim_sgx_recovery,'Mesa runtime must never be packaged into 6 MiB Recovery image')
+  mroot=Path(mesa_root)/'lib'
+  if mroot.is_dir():
+   if not any(x.startswith('dir /lib/pd10-mesa ') for x in result.splitlines()):
+    result+='dir /lib/pd10-mesa 0755 0 0\n'
+   for so in sorted(mroot.iterdir()):
+    if not so.is_file(): continue
+    if so.name=='ld-linux-armhf.so.3':
+     dst='/lib/ld-linux-armhf.so.3'
+     mode='0755'
+    else:
+     dst='/lib/pd10-mesa/'+so.name
+     mode='0644'
+    require(not any(len(x.split())>1 and x.split()[1]==dst for x in result.splitlines()),'Duplicate Mesa entry '+dst)
+    result+=f'file {dst} {so} {mode} 0 0\n'
+  if (p/'pd10-mesa-smoke').is_file():
+   dst='/bin/pd10-mesa-smoke'
+   require(not any(len(x.split())>1 and x.split()[1]==dst for x in result.splitlines()),'Duplicate Mesa smoke entry '+dst)
+   result+=f'file {dst} {target}/pd10-mesa-smoke 0755 0 0\n'
  return result
-if __name__=='__main__':print(prepare(Path(sys.argv[1]),os.environ.get('PD10_WLAN_STACK')=='1',os.environ.get('PD10_AUDIO_NATIVE')=='1',os.environ.get('PD10_WLAN_NATIVE')=='1',os.environ.get('PD10_SGX_PROBE')=='1',os.environ.get('PD10_SGX_RECOVERY_SLIM')=='1'),end='')
+if __name__=='__main__':print(prepare(Path(sys.argv[1]),os.environ.get('PD10_WLAN_STACK')=='1',os.environ.get('PD10_AUDIO_NATIVE')=='1',os.environ.get('PD10_WLAN_NATIVE')=='1',os.environ.get('PD10_SGX_PROBE')=='1',os.environ.get('PD10_SGX_RECOVERY_SLIM')=='1',os.environ.get('PD10_MESA_STACK')=='1'),end='')

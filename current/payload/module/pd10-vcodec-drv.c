@@ -326,7 +326,10 @@ static int pd10_vcodec_jpeg_run_hw(struct pd10_vcodec_drv *v,
 		return ret;
 
 	pd10_jpg_dec_hw_reset(v->jpg_codec);
-	writel(0U, v->jpg_codec + PD10_JPG_DEC_RANGE_EN);
+	writel(1U, v->jpg_codec + PD10_JPG_DEC_RANGE_EN);
+	writel(0U, v->jpg_codec + PD10_JPG_DEC_IDCT_START);
+	writel(0U, v->jpg_codec + PD10_JPG_DEC_IDCT_END);
+	writel(0U, v->jpg_codec + PD10_JPG_DEC_IDCT_NUM);
 	writel(0xffffffffU, v->jpg_codec + PD10_JPG_DEC_IDCT_SKIP1);
 	writel(0xffffffffU, v->jpg_codec + PD10_JPG_DEC_IDCT_SKIP2);
 	writel(file_pa & ~3U, v->jpg_codec + PD10_JPG_DEC_FILE_ADDR);

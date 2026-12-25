@@ -19,6 +19,8 @@
 #include <linux/spinlock.h>
 #include <linux/uaccess.h>
 #include <linux/version.h>
+#include <linux/wait.h>
+#include <linux/mm.h>
 #include "pd10-sgx-policy.h"
 #if IS_ENABLED(CONFIG_DRM)
 #include <linux/workqueue.h>
@@ -152,6 +154,7 @@ struct pd10_sgx_probe {
 	bool dt_mmsys2_en;
 	int irq, s3_irq_ret, drm_minor;
 	atomic_t irq_spurious, irq_sw_hits, irq_ta_hits, irq_3d_hits;
+	wait_queue_head_t irq_wq;
 	enum pd10_sgx_mmio_gate gate;
 	bool mmsys2_present, mmsys2_enabled, mmsys2_504_enabled, apmixed_present;
 	bool larb3_present, larb3_m4u_bypass, gdc_present;
@@ -329,8 +332,22 @@ static void pd10_sgx_bo_free(struct drm_gem_object *obj)
 	kfree(bo);
 }
 
+static int pd10_sgx_bo_mmap(struct drm_gem_object *obj, struct vm_area_struct *vma)
+{
+	struct pd10_sgx_bo *bo = container_of(obj, struct pd10_sgx_bo, base);
+	struct pd10_sgx_probe *s = obj->dev->dev_private;
+	unsigned long size = vma->vm_end - vma->vm_start;
+
+	if (!bo->cpu_addr || size > bo->size)
+		return -EINVAL;
+	vma->vm_pgoff = 0;
+	vma->vm_flags &= ~VM_PFNMAP;
+	return dma_mmap_coherent(s->dev, vma, bo->cpu_addr, bo->dma_addr, bo->size);
+}
+
 static const struct drm_gem_object_funcs pd10_sgx_gem_funcs = {
 	.free = pd10_sgx_bo_free,
+	.mmap = pd10_sgx_bo_mmap,
 };
 
 static int pd10_sgx_ioctl_get_param(struct drm_device *drm, void *data,
@@ -618,17 +635,14 @@ static int pd10_sgx_wait_3d(struct pd10_sgx_probe *s,
 {
 	void __iomem *sgx = s->sgx;
 	ktime_t start = ktime_get();
-	ktime_t deadline = ktime_add_ms(start, large ? 1200 : 40);
-	int i = 0;
+	unsigned long timeout = msecs_to_jiffies(large ? 1200U : 40U);
 
-	while (ktime_before(ktime_get(), deadline)) {
-		if (atomic_read(&s->irq_3d_hits) ||
-		    !pd10_sgx_bif_fault_clean(readl(sgx + SGX531_BIF_INT_STAT)))
-			break;
-		udelay(large ? 20 : 10);
-		if (large && !(++i & 63))
-			cond_resched();
-	}
+	if (timeout == 0)
+		timeout = 1;
+	wait_event_timeout(s->irq_wq,
+			   atomic_read(&s->irq_3d_hits) != 0 ||
+			   !pd10_sgx_bif_fault_clean(readl(sgx + SGX531_BIF_INT_STAT)),
+			   timeout);
 	render->irq_hits = (u32)atomic_read(&s->irq_3d_hits);
 	render->event_status = READ_ONCE(s->s4f_irq_evt) | readl(sgx + SGX531_EVENT_STATUS);
 	render->bif_int_stat = readl(sgx + SGX531_BIF_INT_STAT);
@@ -1521,7 +1535,8 @@ static int pd10_caps(struct drm_device *drm, void *data, struct drm_file *file)
  *c = (struct pd10_sgx_caps){ PD10_SGX_ABI, 0, 64, PD10_SGX_BATCH_MAX };
  if (s->core_id == 0x01160000 && s->core_rev == 0x10100 && s->submit_pt_cpu)
   c->flags = PD10_SGX_CAP_TRI64 | PD10_SGX_CAP_FRAME | PD10_CAP_SCENE |
-             PD10_CAP_CTX_QUEUE | PD10_CAP_RECOVERY | PD10_CAP_SHADER_SUBMIT;
+             PD10_CAP_CTX_QUEUE | PD10_CAP_RECOVERY | PD10_CAP_SHADER_SUBMIT |
+             PD10_CAP_MESA_WINSYS;
  return 0;
 }
 
@@ -2028,18 +2043,19 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	WRITE_ONCE(s->irq_expect, true);
 	ret = irq_ret;
 	if (irq_ok) {
+		unsigned long ta_timeout = msecs_to_jiffies(40U);
+
+		if (ta_timeout == 0)
+			ta_timeout = 1;
 		writel(PD10_SGX_EVT_TA_FINISHED, sgx + SGX531_EVT_ENABLE);
 		writel(1U, sgx + SGX531_TA_KICK);
-		for (poll = 0; poll < 2000; poll++) {
-			ev_now = readl(sgx + SGX531_EVENT_STATUS);
-			ev2 = readl(sgx + SGX531_EVENT_STATUS2);
-			if (atomic_read(&s->irq_ta_hits) ||
-			    (ev_now & PD10_SGX_EVT_TA_TERMINATE) ||
-			    (ev2 & 0x10U) ||
-			    !pd10_sgx_bif_fault_clean(readl(sgx + SGX531_BIF_INT_STAT)))
-				break;
-			udelay(10);
-		}
+		wait_event_timeout(s->irq_wq,
+				   atomic_read(&s->irq_ta_hits) != 0 ||
+				   (readl(sgx + SGX531_EVENT_STATUS) & PD10_SGX_EVT_TA_TERMINATE) != 0U ||
+				   (readl(sgx + SGX531_EVENT_STATUS2) & 0x10U) != 0U ||
+				   !pd10_sgx_bif_fault_clean(readl(sgx + SGX531_BIF_INT_STAT)),
+				   ta_timeout);
+		ev_now = readl(sgx + SGX531_EVENT_STATUS);
 		ev2 = readl(sgx + SGX531_EVENT_STATUS2);
 		memreq = readl(sgx + SGX531_BIF_MEM_REQ);
 		idle = readl(mm2 + MMSYS2_MFG_IDLE);
@@ -2459,6 +2475,156 @@ out_unlock:
 	return ret;
 }
 
+static int pd10_sgx_ioctl_bo_mmap(struct drm_device *drm, void *data,
+				  struct drm_file *file)
+{
+	struct drm_pd10_sgx_bo_mmap *args = data;
+	struct drm_gem_object *obj;
+	int ret;
+
+	(void)drm;
+	if (args->version != PD10_SGX_ABI || args->flags || args->reserved)
+		return -EINVAL;
+	obj = drm_gem_object_lookup(file, args->handle);
+	if (!obj)
+		return -ENOENT;
+	ret = drm_gem_create_mmap_offset(obj);
+	if (!ret)
+		args->offset = drm_vma_node_offset_addr(&obj->vma_node);
+	drm_gem_object_put(obj);
+	return ret;
+}
+
+static int pd10_sgx_ioctl_bo_wait(struct drm_device *drm, void *data,
+				  struct drm_file *file)
+{
+	struct pd10_sgx_probe *s = drm->dev_private;
+	struct drm_pd10_sgx_bo_wait *args = data;
+	struct drm_gem_object *obj;
+
+	if (args->version != PD10_SGX_ABI || args->flags || args->timeout_ms > 2000U)
+		return -EINVAL;
+	obj = drm_gem_object_lookup(file, args->handle);
+	if (!obj)
+		return -ENOENT;
+	/* All hardware kicks currently synchronize under hw_lock; acquiring it
+	 * guarantees any prior GPU kick touching this BO has finished. */
+	if (args->timeout_ms == 0U) {
+		if (mutex_trylock(&s->hw_lock)) {
+			args->busy = 0U;
+			mutex_unlock(&s->hw_lock);
+		} else {
+			args->busy = 1U;
+		}
+	} else {
+		if (mutex_lock_interruptible(&s->hw_lock)) {
+			drm_gem_object_put(obj);
+			return -ERESTARTSYS;
+		}
+		args->busy = 0U;
+		mutex_unlock(&s->hw_lock);
+	}
+	args->reset_count = READ_ONCE(s->reset_count);
+	drm_gem_object_put(obj);
+	return args->busy ? -EBUSY : 0;
+}
+
+static int pd10_sgx_ioctl_submit_job(struct drm_device *drm, void *data,
+				     struct drm_file *file)
+{
+	struct pd10_client *c = file->driver_priv;
+	struct drm_pd10_sgx_submit_job *args = data;
+	u32 valid_flags = PD10_JOB_FLAG_TA | PD10_JOB_FLAG_3D |
+			  PD10_JOB_FLAG_ZLS | PD10_JOB_FLAG_AUTO_RECOVER;
+	ktime_t t0 = ktime_get();
+	int slot = -1, ret = 0;
+
+	if (!c || args->version != PD10_SGX_ABI || (args->flags & ~valid_flags) ||
+	    !(args->flags & (PD10_JOB_FLAG_TA | PD10_JOB_FLAG_3D)) ||
+	    args->timeout_ms > 2000U)
+		return -EINVAL;
+	if (args->width < 64U || args->width > 1024U ||
+	    args->height < 64U || args->height > 600U ||
+	    (args->width & 15U))
+		return -EINVAL;
+	if (args->ctx_id) {
+		slot = pd10_sgx_ctx_slot(args->ctx_id);
+		if (slot < 0)
+			return -EINVAL;
+		mutex_lock(&c->lock);
+		if (!c->ctx[slot].active) {
+			mutex_unlock(&c->lock);
+			return -ENOENT;
+		}
+		mutex_unlock(&c->lock);
+	}
+
+	args->ta_irq_hits = 0U;
+	args->r3d_irq_hits = 0U;
+	args->bif_int_stat = 0U;
+	args->bif_fault = 0U;
+	args->fence = 0U;
+
+	if (args->flags & PD10_JOB_FLAG_TA) {
+		struct drm_pd10_sgx_ta_submit ta;
+
+		memset(&ta, 0, sizeof(ta));
+		ta.ta_handle = args->ta_handle;
+		ta.request_base = args->request_base;
+		ta.pds_va = args->pds_va;
+		ta.use0_va = args->use0_va;
+		ta.use10_va = args->use10_va;
+		if (args->width > 64U || args->height > 64U)
+			ta.reserved[0] = (args->width << 16) | args->height;
+		ret = pd10_sgx_ioctl_ta_submit(drm, &ta, file);
+		args->ta_irq_hits = ta.irq_hits;
+		args->bif_int_stat = ta.bif_int_stat;
+		args->bif_fault = ta.bif_fault;
+	}
+
+	if (!ret && (args->flags & PD10_JOB_FLAG_3D)) {
+		struct drm_pd10_sgx_render3d r3d;
+
+		memset(&r3d, 0, sizeof(r3d));
+		r3d.out_handle = args->rt_handle;
+		r3d.scene = PD10_SGX_RENDER3D_RED;
+		r3d.event_status = args->clear_argb;
+		r3d.reserved[0] = args->ta_handle;
+		if (args->width > 64U || args->height > 64U)
+			r3d.reserved[1] = (args->width << 16) | args->height;
+		ret = pd10_sgx_ioctl_render3d(drm, &r3d, file);
+		args->r3d_irq_hits = r3d.irq_hits;
+		args->bif_int_stat = r3d.bif_int_stat;
+		args->bif_fault = r3d.bif_fault;
+	}
+
+	if (ret && (args->flags & PD10_JOB_FLAG_AUTO_RECOVER) && capable(CAP_SYS_ADMIN)) {
+		struct drm_pd10_sgx_recover rec;
+
+		memset(&rec, 0, sizeof(rec));
+		rec.version = PD10_SGX_ABI;
+		(void)pd10_sgx_ioctl_recover(drm, &rec, file);
+	}
+
+	args->elapsed_us = (u32)ktime_to_us(ktime_sub(ktime_get(), t0));
+	if (slot >= 0) {
+		mutex_lock(&c->lock);
+		if (c->ctx[slot].active) {
+			c->ctx[slot].last_bif_stat = args->bif_int_stat;
+			c->ctx[slot].last_bif_fault = args->bif_fault;
+			if (!ret) {
+				c->ctx[slot].next_fence++;
+				if (!c->ctx[slot].next_fence)
+					c->ctx[slot].next_fence = 1U;
+				c->ctx[slot].completed_fence = c->ctx[slot].next_fence;
+				args->fence = c->ctx[slot].completed_fence;
+			}
+		}
+		mutex_unlock(&c->lock);
+	}
+	return ret;
+}
+
 static const struct drm_ioctl_desc pd10_sgx_ioctls[] = {
 	DRM_IOCTL_DEF_DRV(PD10_SGX_GET_PARAM, pd10_sgx_ioctl_get_param, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_CREATE, pd10_sgx_ioctl_bo_create, DRM_RENDER_ALLOW),
@@ -2479,6 +2645,9 @@ static const struct drm_ioctl_desc pd10_sgx_ioctls[] = {
 	DRM_IOCTL_DEF_DRV(PD10_SGX_WAIT_FENCE, pd10_sgx_ioctl_wait_fence, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_RECOVER, pd10_sgx_ioctl_recover, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_SHADER_EXEC, pd10_sgx_ioctl_shader_exec, DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_MMAP, pd10_sgx_ioctl_bo_mmap, DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(PD10_SGX_SUBMIT_JOB, pd10_sgx_ioctl_submit_job, DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_WAIT, pd10_sgx_ioctl_bo_wait, DRM_RENDER_ALLOW),
 };
 
 DEFINE_DRM_GEM_FOPS(pd10_sgx_drm_fops);
@@ -2628,6 +2797,7 @@ static irqreturn_t pd10_sgx_probe_isr(int irq, void *data)
 				atomic_inc(&s->irq_ta_hits);
 			if (handled & PD10_SGX_EVT_PBE_END)
 				atomic_inc(&s->irq_3d_hits);
+			wake_up_all(&s->irq_wq);
 			return IRQ_HANDLED;
 		}
 	}
@@ -2738,6 +2908,7 @@ static int pd10_sgx_probe_fn(struct platform_device *pdev)
 	if (!s)
 		return -ENOMEM;
 	mutex_init(&s->hw_lock);
+	init_waitqueue_head(&s->irq_wq);
 	for (ci = 0; ci < PD10_SGX_NCLKS; ci++)
 		s->clks[ci].id = clk_names[ci];
 

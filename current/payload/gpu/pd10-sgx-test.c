@@ -1786,6 +1786,7 @@ static int faza6_cube_1024x600_test(void)
 		for (f = 0; f < 3; f++) {
 			float mvp[16];
 			uint32_t i, zero_px = 0, nz_px = 0;
+			uint32_t zx0 = 1024U, zx1 = 0U, zy0 = 600U, zy1 = 0U;
 
 			faza6_build_mvp(mvp, 0.35f * (float)f, 0.55f * (float)f, 1024.0f / 600.0f);
 			glClearColor(0.0f, 0.0f, 0.12f, 1.0f);
@@ -1805,20 +1806,27 @@ static int faza6_cube_1024x600_test(void)
 				uint32_t rgb = ((uint32_t)px1024[4U * i] << 16) |
 					       ((uint32_t)px1024[4U * i + 1U] << 8) |
 					       (uint32_t)px1024[4U * i + 2U];
-				if (rgb == 0U)
+				if (rgb == 0U) {
+					uint32_t px = i & 1023U, py = i >> 10;
 					zero_px++;
-				else
+					if (px < zx0) zx0 = px;
+					if (px > zx1) zx1 = px;
+					if (py < zy0) zy0 = py;
+					if (py > zy1) zy1 = py;
+				} else {
 					nz_px++;
+				}
 				if (rgb != frame_bg[f] && rgb != 0U)
 					frame_fg[f]++;
 			}
 			if (f == 0)
-				printf("FAZA6_CUBE_DBG NZ=%u ZERO=%u Q=%06x/%06x/%06x/%06x\n",
+				printf("FAZA6_CUBE_DBG NZ=%u ZERO=%u Q=%06x/%06x/%06x/%06x ZBBOX=%u..%u,%u..%u\n",
 				       nz_px, zero_px,
 				       faza6_px_rgb(px1024, 1024U, 256U, 150U),
 				       faza6_px_rgb(px1024, 1024U, 768U, 150U),
 				       faza6_px_rgb(px1024, 1024U, 8U, 592U),
-				       faza6_px_rgb(px1024, 1024U, 1016U, 592U));
+				       faza6_px_rgb(px1024, 1024U, 1016U, 592U),
+				       zero_px ? zx0 : 0U, zx1, zero_px ? zy0 : 0U, zy1);
 		}
 		cube_ok = (c_err == GL_NO_ERROR &&
 			   frame_fg[0] > 20000U && frame_fg[1] > 20000U && frame_fg[2] > 20000U &&

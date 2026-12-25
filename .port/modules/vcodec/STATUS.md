@@ -1,7 +1,7 @@
 # Modul: vcodec
-- Etap: Etap 3c-skip **PASS** na PD10 (`boot-428c2533`, `b249-5e756eb`: `MTX=1/1/1/1/1/1`, `VCODEC_DEV=PRESENT`, `VCODEC_CTL=ABSENT`); wdrożono lokalnie budowanie i pakowanie `/bin/pd10-vcodec-ctl`.
-- Slowa kluczowe logow: vcodec,VCODEC_DRV,VCODEC_MTX,VCODEC_JPG_MTX,T6_FHD_1080P_BUF,jpg_codec,larb0,irq
-- Ostatni dzialajacy punkt: `boot-428c2533/vcodec-probe.txt` (`b249-5e756eb`): `MTX=1/1/1/1/1/1`, `T4_JPEG_HW_DEC OK=1 INT=00000001 STA=98011000 MCU=1 IRQS=1 TMO=0`, `T6_FHD_1080P_BUF OK=1`, `VCODEC_DEV=PRESENT`.
-- Ostatnia zmiana: `current/payload/rebuild.sh` (statyczna kompilacja ARMv7 `pd10-vcodec-ctl`) i `current/payload/prepare.py` (pakowanie `/bin/pd10-vcodec-ctl` do ramdisku recovery, gdy plik istnieje).
-- Oczekiwane na urzadzeniu: `vcodec-probe.txt` bez `VCODEC_CTL=ABSENT`, z wynikami `pd10-vcodec-ctl info`, `jpeg-test` (`rc=0 int=0x00000001`) i `fhd-check` (`rc=0`).
-- Nastepny krok: przebudować (sprawdzić limit 6 MiB dla `RECOVERY`) i przetestować na PD10.
+- Etap: Etap 4/5 prawie domknięty — `/bin/pd10-vcodec-ctl` działa w `boot-78835418` (`info` + `fhd-check` PASS), wdrożono fix `RANGE_EN=1` + `IDCT_START/END/NUM=0` w `pd10_vcodec_jpeg_run_hw` dla `jpeg-test`.
+- Slowa kluczowe logow: vcodec,VCODEC_DRV,VCODEC_MTX,VCODEC_JPG_MTX,T6_FHD_1080P_BUF,JPEG_HW,FHD_CHECK
+- Ostatni dzialajacy punkt: `boot-78835418/vcodec-probe.txt` (`b254-ef52446`): `MTX=1/1/1/1/1/1`, `VCODEC_DEV=PRESENT`, `ABI=1 CAPS=0x000003f3`, `FHD_CHECK rc=0`.
+- Ostatnia zmiana: `pd10-vcodec-drv.c:329` — włączono `RANGE_EN=1` + `IDCT_START/END/NUM=0` przed `IDCT_SKIP1/2=0xffffffffU` (identycznie jak zweryfikowane `V3_SOI_SKIP`).
+- Oczekiwane na urzadzeniu: `vcodec-probe.txt` -> `JPEG_HW rc=0 int=0x00000001 mcu=1` oraz utrzymane `MTX=1/1/1/1/1/1` i `FHD_CHECK rc=0`.
+- Nastepny krok: zweryfikować `JPEG_HW rc=0` na PD10; potem podpięcie `BRZ/MDP` / dekodowanie okładek dla UI.
