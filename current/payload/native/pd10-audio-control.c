@@ -93,7 +93,7 @@ static int write_value(int fd, const struct snd_ctl_elem_info *info, long value)
 
 static void usage(FILE *stream)
 {
-    fputs("Usage: pd10-audio-control [status | volume 0..4 | tone]\n"
+    fputs("Usage: pd10-audio-control [status | volume 0..8 | tone]\n"
           "status: report PD10 controls; never enable a test tone\n"
           "volume: set the speaker gain code and verify control readback\n"
           "tone: explicitly request one bounded 500 ms speaker test\n"
@@ -110,14 +110,14 @@ int main(int argc, char **argv)
     long value, pcm_ready;
     int fd, result = 1;
     if (argc == 2 && (!strcmp(action, "--help") || !strcmp(action, "-h"))) { usage(stdout); return 0; }
-    if ((volume && (argc != 3 || strlen(argv[2]) != 1 || argv[2][0] < '0' || argv[2][0] > '4')) ||
+    if ((volume && (argc != 3 || strlen(argv[2]) != 1 || argv[2][0] < '0' || argv[2][0] > '8')) ||
         (tone && argc != 2) || (!volume && !tone && (strcmp(action, "status") || argc > 2))) {
         usage(stderr); return 2;
     }
     fd = find_card(volume || tone, &card, path, sizeof(path));
     if (fd < 0) { fprintf(stderr, "PD10 control unavailable: %s\n", strerror(errno)); return 1; }
     if (control_info(fd, "Speaker Playback Volume", SNDRV_CTL_ELEM_TYPE_INTEGER, volume, &gain) < 0 ||
-        gain.value.integer.min != 0 || gain.value.integer.max != 4) {
+        gain.value.integer.min != 0 || gain.value.integer.max != 8) {
         fputs("PD10 speaker volume control is unavailable or incompatible\n", stderr); goto out;
     }
     if (volume) {
@@ -127,7 +127,7 @@ int main(int argc, char **argv)
             pd10_audio_dump_diagnostics(stderr); goto out;
         }
         if (value != requested) { fputs("Speaker volume readback mismatch\n", stderr); goto out; }
-        printf("Speaker Playback Volume=%ld/4; hardware-output-unverified\n", value);
+        printf("Speaker Playback Volume=%ld/8; hardware-output-unverified\n", value);
     } else if (tone) {
         if (control_info(fd, "Speaker Test Tone", SNDRV_CTL_ELEM_TYPE_BOOLEAN, true, &test) < 0 ||
             write_value(fd, &test, 1) < 0 || read_value(fd, &test, &value) < 0) {
@@ -138,12 +138,12 @@ int main(int argc, char **argv)
         puts("Speaker test completed (500 ms request); hardware-output-unverified; confirm audibility by listening.");
         pd10_audio_dump_diagnostics(stdout);
     } else {
-        if (read_value(fd, &gain, &value) < 0 || value < 0 || value > 4 ||
+        if (read_value(fd, &gain, &value) < 0 || value < 0 || value > 8 ||
             control_info(fd, "PCM Playback Ready", SNDRV_CTL_ELEM_TYPE_BOOLEAN, false, &ready) < 0 ||
             read_value(fd, &ready, &pcm_ready) < 0 || (pcm_ready != 0 && pcm_ready != 1)) {
             fputs("PD10 audio status controls are unavailable or invalid\n", stderr); goto out;
         }
-        printf("control=%s\ndriver=PD10-native\nSpeaker Playback Volume=%ld/4\n"
+        printf("control=%s\ndriver=PD10-native\nSpeaker Playback Volume=%ld/8\n"
                "PCM Playback Ready=%ld\nhardware-output-unverified\n", path, value, pcm_ready);
         if (!pcm_ready) puts("The normal PCM route is unavailable; the speaker test uses the internal generator.");
         pd10_audio_dump_diagnostics(stdout);

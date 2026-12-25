@@ -50,7 +50,7 @@ int pd10_mock_ioctl(int fd,unsigned long request,...)
         i->type=id==1?SNDRV_CTL_ELEM_TYPE_INTEGER:SNDRV_CTL_ELEM_TYPE_BOOLEAN;
         if(mode("wrong-type"))i->type=SNDRV_CTL_ELEM_TYPE_BYTES;
         i->access=SNDRV_CTL_ELEM_ACCESS_READ|(id==2?0:SNDRV_CTL_ELEM_ACCESS_WRITE);
-        i->value.integer.min=0;i->value.integer.max=id==1?4:1;return 0;
+        i->value.integer.min=0;i->value.integer.max=id==1?8:1;return 0;
     }
     if(request==SNDRV_CTL_IOCTL_ELEM_READ){
         struct snd_ctl_elem_value *v=arg;
@@ -93,11 +93,11 @@ int pd10_mock_ioctl(int fd,unsigned long request,...)
     assert 'hardware-output-unverified' in status
     assert 'FIRST_ERROR_ATTEMPT=1 PHASE=tone-analog' in status
     assert 'PCM Playback Ready=1' in run('status',mode='pcm-ready')
-    for gain in range(5):
-        assert f'Volume={gain}/4' in run('volume',str(gain),writes=f'1:{gain}\n')
+    for gain in range(9):
+        assert f'Volume={gain}/8' in run('volume',str(gain),writes=f'1:{gain}\n')
     assert 'test completed' in run('tone',writes='3:1\n')
     assert 'Usage:' in run('--help')
-    for args in [('volume',),('volume','5'),('volume','-1'),('volume','1x'),
+    for args in [('volume',),('volume','9'),('volume','10'),('volume','-1'),('volume','1x'),
                  ('volume',' 1'),('volume','1','extra'),('tone','extra'),('invalid',),('status','extra')]:
         run(*args,expected=2)
     for mode in ('absent','multiple','missing','wrong-type','invalid-ready'):
@@ -111,4 +111,4 @@ int pd10_mock_ioctl(int fd,unsigned long request,...)
     assert run('status').count('X')==4096
     diagnostics.unlink();diagnostics.symlink_to(log)
     assert 'AUDIO_KERNEL_DIAGNOSTICS=unavailable' in run('status')
-print('PASS: real CLI selects PD10 controlC7, validates volume0..4 and explicit tone, appends bounded kernel diagnostics on status/EIO without following links, and rejects absent/ambiguous/incompatible/busy cards (mock ioctls; no hardware claim).')
+print('PASS: real CLI selects PD10 controlC7, validates volume0..8 and explicit tone, appends bounded kernel diagnostics on status/EIO without following links, and rejects absent/ambiguous/incompatible/busy cards (mock ioctls; no hardware claim).')

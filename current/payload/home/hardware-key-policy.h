@@ -26,5 +26,6 @@ static inline enum hw_action hw_key_hold(struct hw_key_policy *s,uint64_t now)
  if(s->power_down&&!s->power_long&&!s->suppress&&now-s->power_at>=1200){s->power_long=1;return HW_MENU;}
  return HW_NONE;
 }
-static inline int hw_gain_step(int gain,int direction){int n=gain+direction;return n<0?0:n>4?4:n;}
+#define HW_MAX_GAIN 8
+static inline int hw_gain_step(int gain,int direction){int n=gain+direction;return n<0?0:n>HW_MAX_GAIN?HW_MAX_GAIN:n;}
 #endif

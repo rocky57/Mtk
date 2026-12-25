@@ -360,23 +360,24 @@ static void test_gain(void)
  struct snd_ctl_elem_info info={0};struct snd_ctl_elem_value value={0};
  assert(c->info(&k,&info)==0);
  assert(info.type==SNDRV_CTL_ELEM_TYPE_INTEGER && info.count==1);
- assert(info.value.integer.min==0 && info.value.integer.max==4);
+ assert(info.value.integer.min==0 && info.value.integer.max==MAX_SPEAKER_GAIN);
+ assert(c->get(&k,&value)==0 && value.value.integer.value[0]==DEFAULT_SPEAKER_GAIN);
  int calls=host_i2c_calls;size_t writes=host_mmio_count;
  value.value.integer.value[0]=-1;assert(c->put(&k,&value)==-EINVAL);
- value.value.integer.value[0]=5;assert(c->put(&k,&value)==-EINVAL);
+ value.value.integer.value[0]=MAX_SPEAKER_GAIN+1;assert(c->put(&k,&value)==-EINVAL);
  assert(calls==host_i2c_calls && writes==host_mmio_count);
- for(long v=0;v<=4;v++){
+ for(long v=0;v<=MAX_SPEAKER_GAIN;v++){
   value.value.integer.value[0]=v;int rc=c->put(&k,&value);assert(rc==0 || rc==1);
   value.value.integer.value[0]=-1;assert(c->get(&k,&value)==0 && value.value.integer.value[0]==v);
   assert(c->put(&k,&value)==0);
  }
  assert_speaker_masks();
- puts("PASS: actual ALSA gain callback validates range, preserves state on invalid input and reads back selected gain");
+ puts("PASS: actual ALSA gain callback validates range 0..8, preserves state on invalid input and reads back selected gain");
 
  a=fixture();c=control_named("Speaker Playback Volume");
  k.private_data=a;k.private_value=c->private_value;
  assert(amp_on(a)==0);calls=host_i2c_calls;
- value.value.integer.value[0]=1;assert(c->put(&k,&value)==1);
+ value.value.integer.value[0]=2;assert(c->put(&k,&value)==1);
  int n=host_i2c_calls-calls;assert(n>0);
  assert((host_pmic[0x47]&7)==1 && (host_pmic[0x4d]&7)==1);
  assert(a->amp_on && (host_pmic[0x46]&1) && (host_pmic[0x4c]&1));
@@ -388,16 +389,44 @@ static void test_gain(void)
   if(host_pmic_log[i].reg==0x4c&&(host_pmic_log[i].value&1))enable_r=i;
  }
  assert(gain_l<enable_l&&gain_r<enable_r);
+ value.value.integer.value[0]=8;assert(c->put(&k,&value)==1);
+ assert((host_pmic[0x47]&7)==5 && (host_pmic[0x4d]&7)==5);
+ assert_speaker_masks();
  for(int fail=1;fail<=n;fail++){
   a=fixture();c=control_named("Speaker Playback Volume");
   k.private_data=a;k.private_value=c->private_value;
   assert(amp_on(a)==0);host_i2c_fail_at=host_i2c_calls+fail;
-  value.value.integer.value[0]=1;assert(c->put(&k,&value)<0);
+  value.value.integer.value[0]=2;assert(c->put(&k,&value)<0);
   assert(a->fault && !a->amp_on && !(host_pmic[0x46]&1) && !(host_pmic[0x4c]&1));
   value.value.integer.value[0]=-1;
-  assert(c->get(&k,&value)==0 && value.value.integer.value[0]==MAX_SPEAKER_GAIN);
+  assert(c->get(&k,&value)==0 && value.value.integer.value[0]==DEFAULT_SPEAKER_GAIN);
   assert_speaker_masks();
  }
+#if !PD10_AUDIO_PROFILE_SOURCE || PD10_AUDIO_SOURCE_PCM_READY
+ {
+  const u32 old_sdm=0x00007f05,old_src2_gain=0x12345678;
+  struct snd_pcm_hw_params p={.bytes=8192};
+  a=fixture();c=control_named("Speaker Playback Volume");
+  k.private_data=a;k.private_value=c->private_value;
+  host_afe[0x168/4]=old_sdm;host_afe[0x10c/4]=old_src2_gain;
+  value.value.integer.value[0]=4;assert(c->put(&k,&value)==1);
+  assert(pcm_open(&test_stream)==0 && pcm_hw_params(&test_stream,&p)==0);
+  assert(prepare_pcm_checked()==0);
+  assert((host_afe[0x168/4]&0x3f)==0x10 && (host_afe[0x10c/4]>>16)==0xffff && (host_pmic[0x47]&7)==3);
+  value.value.integer.value[0]=0;assert(c->put(&k,&value)==1);
+  assert((host_afe[0x10c/4]>>16)==0 && (host_pmic[0x47]&7)==0);
+  value.value.integer.value[0]=8;assert(c->put(&k,&value)==1);
+  assert((host_afe[0x168/4]&0x3f)==0x1e && (host_afe[0x10c/4]>>16)==0xffff && (host_pmic[0x47]&7)==5);
+  assert(pcm_hw_free(&test_stream)==0 && pcm_close(&test_stream)==0);
+  assert((host_afe[0x168/4]&0xff)==(old_sdm&0xff) && host_afe[0x10c/4]==old_src2_gain && !a->fault);
+  a=prepared();c=control_named("Speaker Playback Volume");
+  k.private_data=a;k.private_value=c->private_value;
+  host_bad_mmio=&host_afe[0x168/4];host_bad_mmio_mask=0x3f;
+  value.value.integer.value[0]=4;assert(c->put(&k,&value)==-EIO);
+  assert(a->fault && !a->amp_on && !(host_pmic[0x46]&1) && !(host_pmic[0x4c]&1));
+  host_bad_mmio=NULL;assert(pcm_close(&test_stream)==0);
+ }
+#endif
  puts("PASS: actual active-gain I2C failures disable both channels, latch fault and retain the prior selected gain");
 }
 

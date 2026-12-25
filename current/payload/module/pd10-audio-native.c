@@ -63,7 +63,9 @@
 #define DMA_BYTES 16384U
 #define MAX_PROFILE_STEPS 96U
 #define TEST_TONE_MS 500U
-#define MAX_SPEAKER_GAIN 4U
+#define MAX_SPEAKER_GAIN 8U
+#define DEFAULT_SPEAKER_GAIN 7U
+#define MAX_HW_SPEAKER_GAIN 5U
 #define SC_CLKREQ2MD BIT(25)
 #define BANK_AFE 0U
 #define BANK_ABB 1U
@@ -541,10 +543,29 @@ static void arm_pcm_timer(struct audio *a)
  spin_unlock(&a->diag_lock);
  hrtimer_start(&a->poll, expires, HRTIMER_MODE_ABS);
 }
+struct speaker_volume_step {
+ u8 spk_vol;
+ u8 sdm_gain;
+ bool mute;
+};
+/* 8 steps above 0 (12.5% per step, ~3 dB per active step) using only documented
+ * MT6575 AFE (SRC2 0=mute/0xffff=0 dB, SDM 0x10=-6 dB/0x1e=0 dB) and MT6329
+ * Class-D codes (0..5 within allowlist mask 0x07; 7/8 matches stock PD10 4,4). */
+static const struct speaker_volume_step speaker_volume_table[MAX_SPEAKER_GAIN + 1] = {
+ { 0, 0x10, true },  /* 0/8: mute */
+ { 0, 0x10, false }, /* 1/8: -18 dB */
+ { 1, 0x10, false }, /* 2/8: -15 dB */
+ { 2, 0x10, false }, /* 3/8: -12 dB (former 4/4 with v/=4) */
+ { 3, 0x10, false }, /* 4/8:  -9 dB (50% scale) */
+ { 4, 0x10, false }, /* 5/8:  -6 dB */
+ { 3, 0x1e, false }, /* 6/8:  -3 dB */
+ { 4, 0x1e, false }, /* 7/8:   0 dB (stock PD10 ceiling) */
+ { 5, 0x1e, false }, /* 8/8:  +3 dB headroom */
+};
 static int amp_on_level_locked(struct audio *a, unsigned int gain)
 {
  int rc;
- if (gain > MAX_SPEAKER_GAIN) return -EINVAL;
+ if (gain > MAX_HW_SPEAKER_GAIN) return -EINVAL;
  rc = amp_off_locked(a);
  if (rc) {
   amp_off_locked(a);
@@ -580,7 +601,29 @@ static int amp_on_level(struct audio *a, unsigned int gain)
 }
 static int amp_on(struct audio *a)
 {
- return amp_on_level(a, a->speaker_gain);
+ return amp_on_level(a, speaker_volume_table[a->speaker_gain].spk_vol);
+}
+static int apply_digital_volume(struct audio *a, unsigned int level)
+{
+ const struct speaker_volume_step *s;
+ struct pd10_audio_step steps[2];
+ size_t i;
+ if (level > MAX_SPEAKER_GAIN) return -EINVAL;
+ s = &speaker_volume_table[level];
+ steps[0] = (struct pd10_audio_step){ 0x168, PD10_AUDIO_BANK_AFE, 0x0000003f, s->sdm_gain, 0 };
+ steps[1] = (struct pd10_audio_step){ 0x10c, PD10_AUDIO_BANK_AFE, 0xffff0000, s->mute ? 0U : 0xffff0000U, 0 };
+ for (i = 0; i < ARRAY_SIZE(steps); i++) {
+  u32 old = readl(a->afe + steps[i].offset);
+  u32 next = (old & ~steps[i].mask) | steps[i].value;
+  u32 observed;
+  if (next == old) continue;
+  writel(next, a->afe + steps[i].offset);
+  observed = readl(a->afe + steps[i].offset);
+  if ((observed & steps[i].mask) != steps[i].value)
+   return audio_error(a, "volume-readback", -EIO, BANK_AFE,
+                      steps[i].offset, steps[i].mask, steps[i].value, observed);
+ }
+ return 0;
 }
 static void __iomem *step_address(struct audio *a,
                                  const struct pd10_audio_step *step)
@@ -1136,6 +1179,9 @@ static int pcm_prepare(struct snd_pcm_substream *s)
   rc = audio_irq_prepare(a, s);
   if (rc || READ_ONCE(a->irq_failed)) { if (!rc) rc = -EIO; goto fail; }
  }
+ audio_phase(a, "prepare-speaker-volume");
+ rc = apply_digital_volume(a, a->speaker_gain);
+ if (rc) goto fail;
  udelay(150);
  audio_phase(a, "prepare-amplifier");
  rc = amp_on(a);
@@ -1267,16 +1313,25 @@ static int volume_put(struct snd_kcontrol *k, struct snd_ctl_elem_value *v)
 {
  struct audio *a = snd_kcontrol_chip(k);
  long gain = v->value.integer.value[0];
+ unsigned int old_hw, new_hw;
  int rc = 0;
  if (gain < 0 || gain > MAX_SPEAKER_GAIN) return -EINVAL;
  mutex_lock(&a->path_lock);
  if (READ_ONCE(a->fault)) { rc = -EIO; goto out; }
  if (gain == a->speaker_gain) goto out;
+ old_hw = speaker_volume_table[a->speaker_gain].spk_vol;
+ new_hw = speaker_volume_table[gain].spk_vol;
  mutex_lock(&a->amp_lock);
  audio_phase(a, "speaker-volume");
- if (a->amp_on) rc = amp_on_level_locked(a, gain);
- if (rc) WRITE_ONCE(a->fault, true);
- if (!rc) { a->speaker_gain = gain; rc = 1; }
+ if (a->profile_on && !a->tone_on)
+  rc = apply_digital_volume(a, (unsigned int)gain);
+ if (!rc && a->amp_on && new_hw != old_hw)
+  rc = amp_on_level_locked(a, new_hw);
+ if (rc) {
+  amp_off_locked(a);
+  WRITE_ONCE(a->fault, true);
+ }
+ if (!rc) { a->speaker_gain = (unsigned int)gain; rc = 1; }
  mutex_unlock(&a->amp_lock);
 out:
  mutex_unlock(&a->path_lock);
@@ -1386,7 +1441,7 @@ static int probe_inner(struct platform_device *pdev)
  if (rc) return rc;
  rc = snd_devm_card_new(d, -1, "PD10", THIS_MODULE, sizeof(*a), &card);
  if (rc) return rc;
- a = card->private_data; a->dev = d; a->speaker_gain = MAX_SPEAKER_GAIN;
+ a = card->private_data; a->dev = d; a->speaker_gain = DEFAULT_SPEAKER_GAIN;
  spin_lock_init(&a->lock);
  spin_lock_init(&a->diag_lock); a->phase = "probe";
  mutex_init(&a->path_lock); mutex_init(&a->amp_lock);

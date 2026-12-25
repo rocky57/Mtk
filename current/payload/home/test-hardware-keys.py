@@ -29,7 +29,7 @@ int main(void){
  assert(hw_key_event(&s,KEY_VOLUMEDOWN,1,11201)==HW_DOWN);
  assert(hw_key_event(&s,KEY_VOLUMEDOWN,0,11300)==HW_NONE);
  assert(hw_key_event(&s,KEY_A,1,12000)==HW_NONE);
- for(int i=0;i<=4;i++){assert(hw_gain_step(i,1)==(i==4?4:i+1));assert(hw_gain_step(i,-1)==(i==0?0:i-1));}
+ for(int i=0;i<=HW_MAX_GAIN;i++){assert(hw_gain_step(i,1)==(i==HW_MAX_GAIN?HW_MAX_GAIN:i+1));assert(hw_gain_step(i,-1)==(i==0?0:i-1));}
  return 0;
 }'''
 SAVE_C=r'''
@@ -67,9 +67,9 @@ static void wait_worker(void){
 int main(void){
  assert(pipe(save_pipe)==0);int flags=fcntl(save_pipe[0],F_GETFL);assert(flags>=0&&fcntl(save_pipe[0],F_SETFL,flags|O_NONBLOCK)==0);
  uint64_t start=now_ms();hw_save_request(1,start);assert(now_ms()-start<100);
- hw_save_request(2,now_ms());hw_save_request(4,now_ms());assert(hw_save_pending==4);
+ hw_save_request(2,now_ms());hw_save_request(8,now_ms());assert(hw_save_pending==8);
  wait_worker();int values[2];assert(read(save_pipe[0],values,sizeof values)==sizeof values);
- assert(values[0]==1&&values[1]==4);
+ assert(values[0]==1&&values[1]==8);
  hw_save_request(3,now_ms());wait_worker();
  assert(!strcmp(last_hint,"Blad zapisu glosnosci")&&!strcmp(last_log,"volume-save-failed"));
  close(save_pipe[0]);close(save_pipe[1]);return 0;

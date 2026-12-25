@@ -48,10 +48,10 @@ static int hw_control(int set,int *gain){
   if(ioctl(fd,SNDRV_CTL_IOCTL_CARD_INFO,&card)<0||strncmp((char*)card.driver,"PD10-native",sizeof card.driver)){close(fd);continue;}
   struct snd_ctl_elem_info info={0};info.id.iface=SNDRV_CTL_ELEM_IFACE_MIXER;
   snprintf((char*)info.id.name,sizeof info.id.name,"Speaker Playback Volume");
-  int ok=ioctl(fd,SNDRV_CTL_IOCTL_ELEM_INFO,&info)==0&&info.type==SNDRV_CTL_ELEM_TYPE_INTEGER&&info.count==1&&info.value.integer.min==0&&info.value.integer.max==4;
+  int ok=ioctl(fd,SNDRV_CTL_IOCTL_ELEM_INFO,&info)==0&&info.type==SNDRV_CTL_ELEM_TYPE_INTEGER&&info.count==1&&info.value.integer.min==0&&info.value.integer.max==HW_MAX_GAIN;
   struct snd_ctl_elem_value v={0};v.id=info.id;
   if(ok&&set>=0){v.value.integer.value[0]=set;ok=ioctl(fd,SNDRV_CTL_IOCTL_ELEM_WRITE,&v)>=0;}
-  if(ok)ok=ioctl(fd,SNDRV_CTL_IOCTL_ELEM_READ,&v)==0&&v.value.integer.value[0]>=0&&v.value.integer.value[0]<=4&&(set<0||v.value.integer.value[0]==set);
+  if(ok)ok=ioctl(fd,SNDRV_CTL_IOCTL_ELEM_READ,&v)==0&&v.value.integer.value[0]>=0&&v.value.integer.value[0]<=HW_MAX_GAIN&&(set<0||v.value.integer.value[0]==set);
   if(ok)*gain=(int)v.value.integer.value[0];
   close(fd);return ok;
  }
@@ -60,7 +60,7 @@ static int hw_control(int set,int *gain){
 static int hw_saved_gain(void){
  char b[4];int fd=open(HW_GAIN_FILE,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);if(fd<0)return -1;
  struct stat st;ssize_t n=fstat(fd,&st)==0&&S_ISREG(st.st_mode)?read(fd,b,sizeof b):-1;close(fd);
- return n==2&&b[0]>='0'&&b[0]<='4'&&b[1]=='\n'?b[0]-'0':-1;
+ return n==2&&b[0]>='0'&&b[0]<='0'+HW_MAX_GAIN&&b[1]=='\n'?b[0]-'0':-1;
 }
 static int hw_save_gain(int gain){
  char tmp[]="/etc/.pd10-speaker-gain.XXXXXX",b[2]={(char)('0'+gain),'\n'};
@@ -103,7 +103,7 @@ static int hw_act(enum hw_action a,uint64_t now){
   int target=hw_gain_step(gain,a==HW_UP?1:-1);
   if(target!=gain&&!hw_control(target,&actual)){hw_show("Blad regulacji glosnosci",now);hw_log("volume-write-failed");return 1;}
   hw_gain=target;hw_restore_done=1;
-  char label[96];snprintf(label,sizeof label,"Glosnosc: %d/4",target);
+  char label[96];snprintf(label,sizeof label,"Glosnosc: %d/%d",target,HW_MAX_GAIN);
   hw_show(label,now);hw_log("volume");if(target!=gain)hw_save_request(target,now);return 1;
  }
  if(a==HW_MENU){

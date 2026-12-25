@@ -523,6 +523,7 @@ with tempfile.TemporaryDirectory(prefix='pd10-pcm-io-') as td:
     fixture.write_bytes(b'host MP3 decoder control-flow fixture, not real media')
     for label, flags in (
         ('48000 Hz, full decoded amplitude', []),
+        ('44100 Hz, full decoded amplitude', ['-DPD10_PCM_RATE=44100U']),
         ('48000 Hz, native conservative amplitude', ['-DPD10_NATIVE_AUDIO_TEST_VOLUME=1', '-DTEST_PCM_DIVISOR=4']),
         ('44100 Hz, native conservative amplitude', ['-DPD10_PCM_RATE=44100U', '-DPD10_NATIVE_AUDIO_TEST_VOLUME=1', '-DTEST_PCM_DIVISOR=4']),
     ):

@@ -18,7 +18,7 @@ done
 # Publish atomically only after the actual ELF is verified.
 tmp=$(mktemp "${output}.XXXXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
-arm-linux-gnueabihf-gcc -DPD10_NATIVE_AUDIO_TEST_VOLUME="${PD10_AUDIO_NATIVE:-0}" -DPD10_PCM_RATE="${PD10_AUDIO_RATE:-48000}U" -static -Os -s -ffunction-sections -fdata-sections \
+arm-linux-gnueabihf-gcc -DPD10_NATIVE_AUDIO_TEST_VOLUME="${PD10_AUDIO_TEST_VOLUME:-0}" -DPD10_PCM_RATE="${PD10_AUDIO_RATE:-48000}U" -static -Os -s -ffunction-sections -fdata-sections \
  -Wl,--gc-sections -Wall -Wextra -Werror -Wno-misleading-indentation \
  -I"$prefix/include" -I/usr/include/arm-linux-gnueabihf -idirafter /usr/include \
  "$source" "$jpeg" "$mpg" "$png" "$zlib" -lm -pthread -ldl -o "$tmp"
