@@ -16,7 +16,8 @@ for f in ('build-pd10.yml','build-recovery.yml'):
 rec=(r/'.github/workflows/build-recovery.yml').read_text();normal=(r/'.github/workflows/build-pd10.yml').read_text()
 assert 'recovery-artifact/*.img' in rec and 'PD10_IMAGE_MODE: recovery' in rec and '.pd10-recovery-cache-*' in rec
 assert 'PD10_BUILD_TAG=' in rec and 'PD10_BUILD_TAG=' in normal
-assert 'PD10_SGX_PROBE:' in rec and 'PD10_SGX_PROBE' not in normal
+assert 'PD10_SGX_PROBE:' in rec and 'PD10_SGX_PROBE:' in normal
+assert 'PD10_VCODEC_PROBE:' in rec and 'PD10_VCODEC_PROBE:' in normal
 assert '.pd10-v32-cache-*' in normal and 'out-v32.6-unified/' in normal
 for a in json.loads((r/'build-assets/manifest.json').read_text()):
  data=(r/'build-assets'/a['sha256']).read_bytes();assert len(data)==a['size'] and hashlib.sha256(data).hexdigest()==a['sha256']
@@ -47,7 +48,8 @@ print('PASS: CI routing, public build assets, true MTK header and single-file Re
 # that a previously cached toolchain includes PNG or the real WPA parser gate.
 wrapper=(r/'current/wrapper.sh.in').read_text()
 assert '--env "PD10_SGX_PROBE=$PD10_SGX_PROBE"' in wrapper
-assert 'PD10_SGX_PROBE=1 requires PD10_IMAGE_MODE=recovery' in wrapper
+assert 'PD10_SGX_PROBE=1 requires PD10_IMAGE_MODE=recovery' not in wrapper
+assert 'PD10_VCODEC_PROBE=1 requires PD10_IMAGE_MODE=recovery' not in wrapper
 assert 'module/test-sgx-policy.py' in wrapper
 start=wrapper.index('pd10_image_has_revision() {\n')
 end=wrapper.index('\n}\n',start)+3

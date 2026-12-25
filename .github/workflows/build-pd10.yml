@@ -15,6 +15,10 @@ on:
         description: 'Experimental continuous STP/HCI transport (no pairing UI)'
         type: boolean
         default: false
+      sgx_probe:
+        description: 'SGX531 GPU/DRM probe and hybrid renderer'
+        type: boolean
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -31,6 +35,8 @@ jobs:
       # ELF checks; compilation never certifies audible hardware playback.
       PD10_AUDIO_NATIVE: source
       PD10_BT_ENABLE: ${{ inputs.bluetooth && '1' || '0' }}
+      PD10_SGX_PROBE: ${{ github.event_name == 'workflow_dispatch' && inputs.sgx_probe == false && '0' || '1' }}
+      PD10_VCODEC_PROBE: '1'
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@v4

@@ -20,10 +20,8 @@ export PD10_BT_ENABLE=${PD10_BT_ENABLE:-0}
 [[ "$PD10_BT_ENABLE" == 0 || "$PD10_BT_ENABLE" == 1 ]] || { echo 'PD10_BT_ENABLE must be 0 or 1' >&2; exit 2; }
 export PD10_SGX_PROBE=${PD10_SGX_PROBE:-0}
 [[ "$PD10_SGX_PROBE" == 0 || "$PD10_SGX_PROBE" == 1 ]] || { echo 'PD10_SGX_PROBE must be 0 or 1' >&2; exit 2; }
-[[ "$PD10_SGX_PROBE" == 0 || "$PD10_IMAGE_MODE" == recovery ]] || { echo 'PD10_SGX_PROBE=1 requires PD10_IMAGE_MODE=recovery' >&2; exit 2; }
 export PD10_VCODEC_PROBE=${PD10_VCODEC_PROBE:-0}
 [[ "$PD10_VCODEC_PROBE" == 0 || "$PD10_VCODEC_PROBE" == 1 ]] || { echo 'PD10_VCODEC_PROBE must be 0 or 1' >&2; exit 2; }
-[[ "$PD10_VCODEC_PROBE" == 0 || "$PD10_IMAGE_MODE" == recovery ]] || { echo 'PD10_VCODEC_PROBE=1 requires PD10_IMAGE_MODE=recovery' >&2; exit 2; }
 export PD10_BUILD_TAG=${PD10_BUILD_TAG:-local}
 [[ "$PD10_BUILD_TAG" =~ ^[A-Za-z0-9._-]{1,32}$ ]] || { echo "Invalid PD10_BUILD_TAG: $PD10_BUILD_TAG" >&2; exit 2; }
 [[ "$PD10_BT_ENABLE" == 0 || "$wmt" == 1 ]] || { echo 'BT HCI requires WMT UART' >&2; exit 2; }
