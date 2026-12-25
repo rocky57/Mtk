@@ -827,7 +827,7 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 
 					memcpy(ta_mem + (0x19000U + PD10_SGX_USE_EOT) / 4U,
 					       s->submit_use_cpu + PD10_SGX_USE_EOT / 4U,
-					       4096U - PD10_SGX_USE_EOT);
+					       0x400U - PD10_SGX_USE_EOT);
 					if (render->event_status & 0xff000000U)
 						pd10_sgx_stage6_fragment(ta_mem + (0x19000U + PD10_SGX_USE_BG) / 4U,
 									 render->event_status);
@@ -1753,7 +1753,8 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	}
 	bo_end = bo_va + bo_size;
 	if (args->request_base != (bo_va & 0x0ff00000U) ||
-	    args->pds_va < bo_va || args->pds_va > bo_end - 256U ||
+	    (args->pds_va != args->request_base &&
+	     (args->pds_va < bo_va || args->pds_va > bo_end - 256U)) ||
 	    args->use0_va < bo_va || args->use0_va > bo_end - 256U ||
 	    args->use10_va < bo_va || args->use10_va > bo_end - 256U) {
 		drm_gem_object_put(obj);
@@ -1903,11 +1904,11 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	/* TE / MTE / VDM + DMS vertex partitions (sgx531defs.h + SGX530/531 stock §4 steps 5-6) */
 	ta_cols = ta_w / 16U;
 	ta_rows = (ta_h + 15U) / 16U;
-	ta_mx = (ta_cols + 3U) / 4U;
-	ta_my = (ta_rows + 3U) / 4U;
-	mt1 = (ta_w == 64U) ? 0x01004004U : (((3U * ta_mx) << 22) | ((2U * ta_mx) << 12) | ta_mx);
-	mt2 = (ta_h == 64U) ? 0x01004004U : (((3U * ta_my) << 22) | ((2U * ta_my) << 12) | ta_my);
-	mt_stride = (ta_w == 64U && ta_h == 64U) ? 16U : (ta_mx * ta_my);
+	ta_mx = ta_cols;
+	ta_my = ta_rows;
+	mt1 = (ta_mx << 22) | (ta_mx << 12) | ta_mx;
+	mt2 = (ta_my << 22) | (ta_my << 12) | ta_my;
+	mt_stride = ta_mx * ta_my;
 	writel(0U, sgx + 0x0204U);                      /* EUR_CR_TE_AA */
 	writel(mt1, sgx + 0x0208U);                     /* EUR_CR_TE_MTILE1 */
 	writel(mt2, sgx + 0x020cU);                     /* EUR_CR_TE_MTILE2 */

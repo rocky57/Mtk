@@ -290,7 +290,8 @@ static int pd10_vcodec_jpeg_run_hw(struct pd10_vcodec_drv *v,
 {
 	struct pd10_vcodec_slot *sl = &v->slots[PD10_VCODEC_SLOT_JPEG];
 	struct pd10_jpeg_geom g;
-	u32 samp = 0, ctrl = 0, fsz_reg, comp_id, qt_id;
+	u32 samp = 0, ctrl = 0, fsz_reg, comp_id, qt_id, file_pa;
+	size_t sos_off;
 	int seq, ret;
 	long rem;
 
@@ -298,7 +299,11 @@ static int pd10_vcodec_jpeg_run_hw(struct pd10_vcodec_drv *v,
 		return -ENODEV;
 	if (!pd10_jpeg_hw_tbl_aligned((u64)tbl_dma))
 		return -EINVAL;
-	fsz_reg = pd10_jpeg_hw_file_size_reg(src_size);
+	sos_off = pd10_jpeg_find_sos_data(src_cpu, src_size);
+	if (!sos_off || sos_off >= src_size)
+		return -EINVAL;
+	file_pa = lower_32_bits(src_dma) + (u32)sos_off;
+	fsz_reg = pd10_jpeg_hw_file_size_reg(src_size - (u32)sos_off);
 	if (!fsz_reg)
 		return -EINVAL;
 	ret = pd10_jpeg_header_parse(src_cpu, src_size, &g);
@@ -310,8 +315,8 @@ static int pd10_vcodec_jpeg_run_hw(struct pd10_vcodec_drv *v,
 
 	pd10_jpg_dec_hw_reset(v->jpg_codec);
 	writel(0U, v->jpg_codec + PD10_JPG_DEC_RANGE_EN);
-	writel(lower_32_bits(src_dma) & ~3U, v->jpg_codec + PD10_JPG_DEC_FILE_ADDR);
-	writel((1U << (lower_32_bits(src_dma) & 3U)) >> 1, v->jpg_codec + PD10_JPG_DEC_BYTE_OFF);
+	writel(file_pa & ~3U, v->jpg_codec + PD10_JPG_DEC_FILE_ADDR);
+	writel((1U << (file_pa & 3U)) >> 1, v->jpg_codec + PD10_JPG_DEC_BYTE_OFF);
 	writel(fsz_reg, v->jpg_codec + PD10_JPG_DEC_FILE_SIZE);
 	writel(lower_32_bits(tbl_dma), v->jpg_codec + PD10_JPG_DEC_TBLS_ADDR);
 	writel(samp, v->jpg_codec + PD10_JPG_DEC_SAMP_FAC);

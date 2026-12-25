@@ -113,9 +113,9 @@ int main(void)
 	glUniformMatrix4fv(1, 1, GL_FALSE, id4);
 	glEnable(GL_DEPTH_TEST);
 	glDepthFunc(GL_LESS);
-	assert(gles2_current_ispa() == 0x01200000U);
+	assert(gles2_current_ispa() == 0x00400000U);
 	glDepthFunc(GL_LEQUAL);
-	assert(gles2_current_ispa() == 0x01600000U);
+	assert(gles2_current_ispa() == 0x00c00000U);
 	glDisable(GL_DEPTH_TEST);
 	assert(gles2_current_ispa() == 0x01d00000U);
 	float v_in[3] = {0.0f, 0.0f, -0.5f}, v_out[3] = {0};

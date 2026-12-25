@@ -13,6 +13,7 @@
 #endif
 
 #include <errno.h>
+#include <stdio.h>
 #include <fcntl.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -1128,7 +1129,7 @@ static int active_target(uint32_t *handle, uint32_t *w, uint32_t *h)
 #define GL_TA_STATE_DATA  0x18000U
 #define GL_TA_PIXEL_USE   0x19000U
 #define GL_TA_PIXEL_PDS   0x1a000U
-#define GL_TA_PIXEL_USE_EXTRA 0x1f000U
+#define GL_TA_PIXEL_USE_EXTRA 0x19400U
 #define GL_TA_MAX_VERTS   256U
 #define GL_TA_MAX_INDICES 2048U
 #define GL_TA_MAX_BATCHES 16U
@@ -1162,18 +1163,19 @@ static void gles2_ta_reset_scene(void)
 
 static uint32_t gles2_current_ispa(void)
 {
+	/* SGX531 ISPA: DCMPMODE in [24:22], TAGWRITEDIS=bit21, DWRITEDIS=bit20 */
 	if (!g_depth_test_enabled)
-		return 0x01d00000U;
+		return 0x01d00000U; /* (7 << 22) | (1 << 20): ALWAYS, no depth write */
 	switch (g_depth_func) {
-	case GL_NEVER:  return 0x01000000U;
-	case GL_LESS:   return 0x01200000U;
-	case GL_EQUAL:  return 0x01400000U;
-	case GL_LEQUAL: return 0x01600000U;
-	case GL_GREATER:return 0x01800000U;
-	case GL_NOTEQUAL:return 0x01a00000U;
-	case GL_GEQUAL: return 0x01c00000U;
-	case GL_ALWAYS: return 0x01e00000U;
-	default:        return 0x01200000U;
+	case GL_NEVER:    return 0U << 22;
+	case GL_LESS:     return 1U << 22;
+	case GL_EQUAL:    return 2U << 22;
+	case GL_LEQUAL:   return 3U << 22;
+	case GL_GREATER:  return 4U << 22;
+	case GL_NOTEQUAL: return 5U << 22;
+	case GL_GEQUAL:   return 6U << 22;
+	case GL_ALWAYS:   return 7U << 22;
+	default:          return 1U << 22;
 	}
 }
 
@@ -1506,6 +1508,9 @@ static int gles2_ta_flush_scene(void)
 	ta.reserved[0] = is_large ? ((g_ta_scene.width << 16) | g_ta_scene.height) : 0U;
 	if (ioctl(g_dpy.fd, DRM_IOCTL_PD10_SGX_TA_SUBMIT, &ta) != 0 ||
 	    ta.bif_fault != 0U || ta.irq_hits == 0U) {
+		fprintf(stderr, "GLES2_TA_SUBMIT_FAIL errno=%d irq=%u bif=%08x/%08x w=%u h=%u\n",
+			errno, ta.irq_hits, ta.bif_int_stat, ta.bif_fault,
+			g_ta_scene.width, g_ta_scene.height);
 		gles2_ta_reset_scene();
 		return 0;
 	}
@@ -1519,8 +1524,12 @@ static int gles2_ta_flush_scene(void)
 	r3d.event_status = g_ta_scene.clear_argb;
 	gles2_ta_reset_scene();
 	if (ioctl(g_dpy.fd, DRM_IOCTL_PD10_SGX_RENDER3D, &r3d) != 0 ||
-	    r3d.bif_fault != 0U || r3d.irq_hits == 0U)
+	    r3d.bif_fault != 0U || r3d.irq_hits == 0U) {
+		fprintf(stderr, "GLES2_RENDER3D_FAIL errno=%d irq=%u bif=%08x/%08x w=%u h=%u\n",
+			errno, r3d.irq_hits, r3d.bif_int_stat, r3d.bif_fault,
+			g_ta_scene.width, g_ta_scene.height);
 		return 0;
+	}
 
 	return 1;
 }
