@@ -477,7 +477,7 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
    bento_action_tile(768, 56, 232, 92, violet, 38U, violet, 96U, "Ustawienia", "Wi-Fi, SMB, OTA, GPU", fg, muted);
   }
   if (sh >= 295) {
-   char gpu_info[80], sys_info[80];
+   char gpu_info[128], sys_info[128];
    bento_glass(24, 164, 520, 124, 14, card_fill, 175U, emerald, 86U);
    text_clip(40, 178, "Kompozytor GPU SGX531", 1, emerald, 36, 172, 360, 202);
    snprintf(gpu_info, sizeof gpu_info, "%s • Obiekty GPU: %u / %u",

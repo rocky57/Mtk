@@ -51,7 +51,10 @@ struct gl_program {
 	GLuint fs;
 	char attrib_name[32];
 	char uniform_name[32];
+	char mvp_name[32];
+	int has_mvp;
 	float uniform_rgba[4];
+	float uniform_mvp[16];
 };
 
 struct gl_buffer {
@@ -110,6 +113,8 @@ static GLuint g_bound_ibo = 0;
 static GLuint g_bound_tex = 0;
 static GLuint g_bound_fbo = 0;
 static int g_blend_enabled = 0;
+static int g_depth_test_enabled = 0;
+static GLenum g_depth_func = GL_LESS;
 static float g_clear_rgba[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 static int g_attrib_enabled = 0;
 static GLint g_attrib_size = 2;
@@ -195,6 +200,9 @@ static uint32_t ndc_to_px(float ndc, uint32_t dim)
 	return (uint32_t)(v + 0.5f);
 }
 
+static void gles2_ta_reset_scene(void);
+static int gles2_ta_flush_scene(void);
+
 static void reset_gl_state(int fd)
 {
 	int i;
@@ -221,10 +229,13 @@ static void reset_gl_state(int fd)
 	g_bound_tex = 0;
 	g_bound_fbo = 0;
 	g_blend_enabled = 0;
+	g_depth_test_enabled = 0;
+	g_depth_func = GL_LESS;
 	g_attrib_enabled = 0;
 	g_attrib_ptr = NULL;
 	g_attrib_vbo = 0;
 	g_gl_err = GL_NO_ERROR;
+	gles2_ta_reset_scene();
 }
 
 /* ---------------- EGL 1.4 ---------------- */
@@ -494,12 +505,26 @@ void glEnable(GLenum cap)
 {
 	if (cap == GL_BLEND)
 		g_blend_enabled = 1;
+	else if (cap == GL_DEPTH_TEST)
+		g_depth_test_enabled = 1;
 }
 
 void glDisable(GLenum cap)
 {
 	if (cap == GL_BLEND)
 		g_blend_enabled = 0;
+	else if (cap == GL_DEPTH_TEST)
+		g_depth_test_enabled = 0;
+}
+
+void glDepthFunc(GLenum func)
+{
+	if (func == GL_NEVER || func == GL_LESS || func == GL_EQUAL ||
+	    func == GL_LEQUAL || func == GL_GREATER || func == GL_NOTEQUAL ||
+	    func == GL_GEQUAL || func == GL_ALWAYS)
+		g_depth_func = func;
+	else
+		g_gl_err = GL_INVALID_ENUM;
 }
 
 void glBlendFunc(GLenum sfactor, GLenum dfactor)
@@ -519,12 +544,13 @@ void glClearColor(GLclampf red, GLclampf green, GLclampf blue, GLclampf alpha)
 void glClear(GLbitfield mask)
 {
 	(void)mask;
-	/* Clear color is applied directly by SGX531 ISP background object on draw. */
+	gles2_ta_reset_scene();
 }
 
 void glFinish(void)
 {
-	/* DRM_IOCTL_PD10_SGX_FRAME is synchronous on PBE IRQ. */
+	if (!gles2_ta_flush_scene())
+		g_gl_err = GL_INVALID_OPERATION;
 }
 
 GLuint glCreateShader(GLenum type)
@@ -635,6 +661,10 @@ GLuint glCreateProgram(void)
 			g_programs[i].used = 1;
 			g_programs[i].uniform_rgba[0] = 1.0f;
 			g_programs[i].uniform_rgba[3] = 1.0f;
+			g_programs[i].uniform_mvp[0] = 1.0f;
+			g_programs[i].uniform_mvp[5] = 1.0f;
+			g_programs[i].uniform_mvp[10] = 1.0f;
+			g_programs[i].uniform_mvp[15] = 1.0f;
 			return (GLuint)(i + 1);
 		}
 	}
@@ -672,6 +702,8 @@ void glLinkProgram(GLuint program)
 	if (!parse_decl_name(g_shaders[pr->vs - 1].source, "attribute",
 			     pr->attrib_name, sizeof pr->attrib_name))
 		strcpy(pr->attrib_name, "pos");
+	pr->has_mvp = parse_decl_name(g_shaders[pr->vs - 1].source, "uniform",
+				      pr->mvp_name, sizeof pr->mvp_name);
 	if (!parse_decl_name(g_shaders[pr->fs - 1].source, "uniform",
 			     pr->uniform_name, sizeof pr->uniform_name))
 		strcpy(pr->uniform_name, "rgba");
@@ -719,7 +751,12 @@ GLint glGetUniformLocation(GLuint program, const GLchar *name)
 {
 	if (!program || program > MAX_PROGRAMS || !g_programs[program - 1].linked || !name)
 		return -1;
-	return strcmp(g_programs[program - 1].uniform_name, name) == 0 ? 0 : -1;
+	if (strcmp(g_programs[program - 1].uniform_name, name) == 0)
+		return 0;
+	if (g_programs[program - 1].has_mvp &&
+	    strcmp(g_programs[program - 1].mvp_name, name) == 0)
+		return 1;
+	return -1;
 }
 
 void glUniform4f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3)
@@ -732,6 +769,17 @@ void glUniform4f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3)
 	g_programs[g_cur_program - 1].uniform_rgba[1] = v1;
 	g_programs[g_cur_program - 1].uniform_rgba[2] = v2;
 	g_programs[g_cur_program - 1].uniform_rgba[3] = v3;
+}
+
+void glUniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose,
+			const GLfloat *value)
+{
+	if (location != 1 || count != 1 || transpose != GL_FALSE ||
+	    !value || !g_cur_program) {
+		g_gl_err = GL_INVALID_OPERATION;
+		return;
+	}
+	memcpy(g_programs[g_cur_program - 1].uniform_mvp, value, 16U * sizeof(GLfloat));
 }
 
 /* ---------------- VBOs ---------------- */
@@ -1061,12 +1109,13 @@ static int active_target(uint32_t *handle, uint32_t *w, uint32_t *h)
 	return 1;
 }
 
-/* ---------------- Hardware TA -> 3D Multi-Triangle Pipeline (Faza 5) ---------------- */
+/* ---------------- Hardware TA -> 3D Multi-Triangle & Z-Buffer Pipeline (Faza 5/6) ---------------- */
 
 #define GL_TA_PAGES       768U
 #define GL_TA_TABLE_WORDS 16384U
-#define GL_TA_POOL        0x20000U
-#define GL_TA_BYTES       (GL_TA_POOL + 4096U * GL_TA_PAGES)
+#define GL_TA_POOL_SMALL  0x20000U
+#define GL_TA_POOL_LARGE  0x30000U
+#define GL_TA_BYTES       (GL_TA_POOL_LARGE + 4096U * GL_TA_PAGES)
 #define GL_TA_DESCRIPTOR  0x10000U
 #define GL_TA_STREAM      0x10100U
 #define GL_TA_VERTICES    0x11000U
@@ -1079,8 +1128,54 @@ static int active_target(uint32_t *handle, uint32_t *w, uint32_t *h)
 #define GL_TA_STATE_DATA  0x18000U
 #define GL_TA_PIXEL_USE   0x19000U
 #define GL_TA_PIXEL_PDS   0x1a000U
+#define GL_TA_PIXEL_USE_EXTRA 0x1f000U
 #define GL_TA_MAX_VERTS   256U
 #define GL_TA_MAX_INDICES 2048U
+#define GL_TA_MAX_BATCHES 16U
+
+struct gles2_ta_batch {
+	uint32_t argb;
+	uint32_t ispa;
+	uint32_t idx_start;
+	uint32_t idx_count;
+};
+
+struct gles2_ta_scene {
+	int pending;
+	uint32_t target_handle;
+	uint32_t width;
+	uint32_t height;
+	uint32_t clear_argb;
+	uint32_t vcount;
+	uint32_t icount;
+	uint32_t bcount;
+	float verts_xyz[GL_TA_MAX_VERTS * 3U];
+	uint16_t indices[GL_TA_MAX_INDICES];
+	struct gles2_ta_batch batches[GL_TA_MAX_BATCHES];
+};
+static struct gles2_ta_scene g_ta_scene;
+
+static void gles2_ta_reset_scene(void)
+{
+	memset(&g_ta_scene, 0, sizeof g_ta_scene);
+}
+
+static uint32_t gles2_current_ispa(void)
+{
+	if (!g_depth_test_enabled)
+		return 0x01d00000U;
+	switch (g_depth_func) {
+	case GL_NEVER:  return 0x01000000U;
+	case GL_LESS:   return 0x01200000U;
+	case GL_EQUAL:  return 0x01400000U;
+	case GL_LEQUAL: return 0x01600000U;
+	case GL_GREATER:return 0x01800000U;
+	case GL_NOTEQUAL:return 0x01a00000U;
+	case GL_GEQUAL: return 0x01c00000U;
+	case GL_ALWAYS: return 0x01e00000U;
+	default:        return 0x01200000U;
+	}
+}
 
 static uint32_t gles2_ta_doutu(uint32_t offset)
 {
@@ -1108,37 +1203,155 @@ static int gles2_ta_ensure_bo(void)
 	return 1;
 }
 
-/* Pack arbitrary screen-space mesh (<=256 verts, <=2048 indices) into TA BO
- * and execute hardware TA -> 3D (64x64) into target_handle. */
-static int gles2_ta_pack_and_draw(uint32_t target_handle, uint32_t argb,
-				  const float *verts_xy, uint32_t vcount,
-				  const uint16_t *tri_idx, uint32_t icount)
+static void gles2_transform_vertex(const struct gl_program *pr, const uint8_t *src,
+				   GLint attrib_size, uint32_t w, uint32_t h,
+				   float *out_xyz)
+{
+	float v[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+	float p[4];
+	float inv_w, z_ndc;
+	int j;
+
+	for (j = 0; j < attrib_size && j < 4; j++)
+		memcpy(&v[j], src + (size_t)j * sizeof(float), sizeof(float));
+
+	if (pr && pr->has_mvp) {
+		const float *m = pr->uniform_mvp;
+
+		for (j = 0; j < 4; j++) {
+			p[j] = m[0 * 4 + j] * v[0] + m[1 * 4 + j] * v[1] +
+			       m[2 * 4 + j] * v[2] + m[3 * 4 + j] * v[3];
+		}
+	} else {
+		memcpy(p, v, sizeof p);
+	}
+
+	if (p[3] > -1e-5f && p[3] < 1e-5f)
+		p[3] = (p[3] >= 0.0f) ? 1e-5f : -1e-5f;
+	inv_w = 1.0f / p[3];
+	out_xyz[0] = (p[0] * inv_w + 1.0f) * 0.5f * (float)w;
+	out_xyz[1] = (p[1] * inv_w + 1.0f) * 0.5f * (float)h;
+	if (out_xyz[0] < 0.0f) out_xyz[0] = 0.0f;
+	if (out_xyz[0] > (float)w) out_xyz[0] = (float)w;
+	if (out_xyz[1] < 0.0f) out_xyz[1] = 0.0f;
+	if (out_xyz[1] > (float)h) out_xyz[1] = (float)h;
+	z_ndc = p[2] * inv_w;
+	if (z_ndc < -1.0f) z_ndc = -1.0f;
+	if (z_ndc > 1.0f) z_ndc = 1.0f;
+	out_xyz[2] = (z_ndc + 1.0f) * 0.5f;
+}
+
+static int gles2_ta_add_batch(uint32_t target_handle, uint32_t w, uint32_t h,
+			      uint32_t argb, const float *verts_xyz,
+			      uint32_t vcount, const uint16_t *tri_idx,
+			      uint32_t icount)
+{
+	uint32_t vbase, ibase, i;
+	struct gles2_ta_batch *b;
+
+	if (!vcount || !icount || (icount % 3U) != 0U)
+		return 0;
+	if (g_ta_scene.pending &&
+	    (g_ta_scene.target_handle != target_handle ||
+	     g_ta_scene.width != w || g_ta_scene.height != h))
+		return 0;
+	if (g_ta_scene.bcount >= GL_TA_MAX_BATCHES ||
+	    g_ta_scene.vcount + vcount > GL_TA_MAX_VERTS ||
+	    g_ta_scene.icount + icount > GL_TA_MAX_INDICES)
+		return 0;
+
+	if (!g_ta_scene.pending) {
+		g_ta_scene.pending = 1;
+		g_ta_scene.target_handle = target_handle;
+		g_ta_scene.width = w;
+		g_ta_scene.height = h;
+		g_ta_scene.clear_argb = 0xff000000U | pack_rgb24(g_clear_rgba);
+	}
+	vbase = g_ta_scene.vcount;
+	ibase = g_ta_scene.icount;
+	memcpy(g_ta_scene.verts_xyz + vbase * 3U, verts_xyz,
+	       (size_t)vcount * 3U * sizeof(float));
+
+	b = &g_ta_scene.batches[g_ta_scene.bcount];
+	b->argb = argb;
+	b->ispa = gles2_current_ispa();
+	b->idx_start = ibase;
+	b->idx_count = 0U;
+
+	for (i = 0; i + 2U < icount; i += 3U) {
+		uint16_t i0 = tri_idx[i];
+		uint16_t i1 = tri_idx[i + 1U];
+		uint16_t i2 = tri_idx[i + 2U];
+		float x0, y0, x1, y1, x2, y2, cross;
+
+		if (i0 >= vcount || i1 >= vcount || i2 >= vcount)
+			return 0;
+		x0 = verts_xyz[3U * i0];
+		y0 = verts_xyz[3U * i0 + 1U];
+		x1 = verts_xyz[3U * i1];
+		y1 = verts_xyz[3U * i1 + 1U];
+		x2 = verts_xyz[3U * i2];
+		y2 = verts_xyz[3U * i2 + 1U];
+		cross = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+		if (cross == 0.0f)
+			continue;
+		if (cross > 0.0f) {
+			uint16_t tmp = i1;
+			i1 = i2;
+			i2 = tmp;
+		}
+		g_ta_scene.indices[ibase + b->idx_count++] = (uint16_t)(vbase + i0);
+		g_ta_scene.indices[ibase + b->idx_count++] = (uint16_t)(vbase + i1);
+		g_ta_scene.indices[ibase + b->idx_count++] = (uint16_t)(vbase + i2);
+	}
+	if (!b->idx_count)
+		return 1;
+	g_ta_scene.vcount += vcount;
+	g_ta_scene.icount += b->idx_count;
+	g_ta_scene.bcount++;
+	return 1;
+}
+
+static int gles2_ta_flush_scene(void)
 {
 	uint32_t *mem;
-	uint32_t va, req_base, first, last, i;
-	uint32_t *desc, *s, *st, *secondary, *primary, *use, *vdst;
+	uint32_t va, req_base, pool_off, first, last, cols, rows, i, b, si;
+	uint32_t *desc, *s, *vdst;
 	uint16_t *idst;
-	uint32_t valid_indices = 0;
+	int is_large;
 	struct pd10_sgx_upload up;
 	struct drm_pd10_sgx_ta_submit ta;
 	struct drm_pd10_sgx_render3d r3d;
 
-	if (!vcount || vcount > GL_TA_MAX_VERTS || !icount || (icount % 3U) != 0U ||
-	    icount > GL_TA_MAX_INDICES)
+	if (!g_ta_scene.pending)
+		return 1;
+	if (!g_ta_scene.bcount || !g_ta_scene.icount) {
+		gles2_ta_reset_scene();
+		return 1;
+	}
+	if (!gles2_ta_ensure_bo()) {
+		gles2_ta_reset_scene();
 		return 0;
-	if (!gles2_ta_ensure_bo())
-		return 0;
+	}
 
-	mem = (uint32_t *)calloc(1, GL_TA_POOL);
-	if (!mem)
+	is_large = (g_ta_scene.width > 64U || g_ta_scene.height > 64U);
+	pool_off = is_large ? GL_TA_POOL_LARGE : GL_TA_POOL_SMALL;
+	cols = g_ta_scene.width / 16U;
+	rows = (g_ta_scene.height + 15U) / 16U;
+
+	mem = (uint32_t *)calloc(1, pool_off);
+	if (!mem) {
+		gles2_ta_reset_scene();
 		return 0;
+	}
 
 	va = g_ta_bo.gpu_va;
 	req_base = va & 0x0ff00000U;
-	first = (va + GL_TA_POOL - req_base) >> 12;
+	first = (va + pool_off - req_base) >> 12;
 	last = first + GL_TA_PAGES - 1U;
 	if (!first || last >= GL_TA_TABLE_WORDS) {
 		free(mem);
+		gles2_ta_reset_scene();
 		return 0;
 	}
 
@@ -1159,7 +1372,7 @@ static int gles2_ta_pack_and_draw(uint32_t target_handle, uint32_t argb,
 	desc[13] = GL_TA_PAGES + 16U;
 	desc[14] = desc[12] > 473U ? desc[12] - 473U : 0U;
 
-	/* 2. Vertex/State/Flush/End USSE + PDS programs (64x64 => 4x4 tiles) */
+	/* 2. Vertex/Flush/End USSE + PDS programs */
 	{
 		const uint32_t vertex_use[] = { 0xa0000000U, 0x28a13001U, 0xa0200000U, 0xfb275000U };
 		const uint32_t flush_use[] = { 0U, 0xf8040140U };
@@ -1173,15 +1386,9 @@ static int gles2_ta_pack_and_draw(uint32_t target_handle, uint32_t argb,
 			gles2_ta_doutu(64U), 0U, 0U, 0U, 0x07000345U, 0xaf000000U
 		};
 		const uint32_t ep[] = {
-			0x2000U, 0U, 0U, 0U, (3U << 16) | 3U, 0x100U, 0U, 0U,
+			0x2000U, 0U, 0U, 0U, ((cols - 1U) << 16) | (rows - 1U), 0x100U, 0U, 0U,
 			gles2_ta_doutu(128U), 0U, 0U, 0U,
 			0x07030346U, 0x07070346U, 0x07080345U, 0xaf000000U
-		};
-		const uint32_t sp[] = {
-			va + GL_TA_STATE_DATA, 0x140000aU, 0U, 0U, 0U, 0U, 0U, 0U,
-			gles2_ta_doutu(192U) | 0x200000U, 0U, 0U, 0U,
-			0x87000000U, 0x90000006U, 0x07000203U,
-			0x87040000U, 0x90000006U, 0x07040203U, 0x07080305U, 0xaf000000U
 		};
 		memcpy(mem + GL_TA_USE / 4U, vertex_use, sizeof vertex_use);
 		memcpy(mem + (GL_TA_USE + 64U) / 4U, flush_use, sizeof flush_use);
@@ -1190,129 +1397,127 @@ static int gles2_ta_pack_and_draw(uint32_t target_handle, uint32_t argb,
 		memcpy(mem + GL_TA_VERTEX_PDS / 4U, vp, sizeof vp);
 		memcpy(mem + GL_TA_FLUSH_PDS / 4U, fp, sizeof fp);
 		memcpy(mem + GL_TA_END_PDS / 4U, ep, sizeof ep);
-		memcpy(mem + GL_TA_STATE_PDS / 4U, sp, sizeof sp);
 	}
 
-	/* 3. Pixel solid state + USSE shader with caller's ARGB color */
-	st = mem + GL_TA_STATE_DATA / 4U;
-	secondary = mem + GL_TA_PIXEL_PDS / 4U;
-	primary = secondary + 32;
-	use = mem + GL_TA_PIXEL_USE / 4U;
-	{
-		uint32_t px_off = (va + GL_TA_PIXEL_PDS - req_base) >> 4;
-
-		secondary[0] = 0x400U;
-		secondary[1] = 4U;
-		secondary[12] = 0x07000305U;
-		secondary[13] = 0xaf000000U;
-		primary[1] = 4U;
-		primary[16] = 0x07000305U;
-		primary[17] = 0xaf000000U;
-		use[0] = argb & 0x1fffffU;
-		use[1] = 0xfca40001U | ((argb >> 26) << 12) | (((argb >> 21) & 31U) << 4);
-		use[17] = 0xf8040140U;
-		st[0] = 0xd4c1U;
-		st[1] = 0x01d00000U;
-		st[2] = (3U << 26) | px_off;
-		st[3] = 0x20030001U;
-		st[4] = (4U << 26) | (px_off + 8U);
-		st[5] = 0x80000003U;
-		st[6] = 3U;
-		st[7] = 0x04001000U;
-		st[8] = 0x10000U;
-		st[9] = st[10] = 0U;
-	}
-
-	/* 4. Pack screen-space vertices (x, y, 0.5, 1.0) and normalized-winding indices */
+	/* 3. Vertices & indices */
 	vdst = mem + GL_TA_VERTICES / 4U;
-	for (i = 0; i < vcount; i++) {
+	for (i = 0; i < g_ta_scene.vcount; i++) {
 		float xyzw[4];
 
-		xyzw[0] = verts_xy[2U * i];
-		xyzw[1] = verts_xy[2U * i + 1U];
-		xyzw[2] = 0.5f;
+		xyzw[0] = g_ta_scene.verts_xyz[3U * i];
+		xyzw[1] = g_ta_scene.verts_xyz[3U * i + 1U];
+		xyzw[2] = g_ta_scene.verts_xyz[3U * i + 2U];
 		xyzw[3] = 1.0f;
 		memcpy(vdst + 4U * i, xyzw, sizeof xyzw);
 	}
 	idst = (uint16_t *)(mem + GL_TA_INDICES / 4U);
-	for (i = 0; i + 2U < icount; i += 3U) {
-		uint16_t i0 = tri_idx[i];
-		uint16_t i1 = tri_idx[i + 1U];
-		uint16_t i2 = tri_idx[i + 2U];
-		float x0, y0, x1, y1, x2, y2, cross;
+	memcpy(idst, g_ta_scene.indices, (size_t)g_ta_scene.icount * sizeof(uint16_t));
 
-		if (i0 >= vcount || i1 >= vcount || i2 >= vcount) {
-			free(mem);
-			return 0;
-		}
-		x0 = verts_xy[2U * i0];
-		y0 = verts_xy[2U * i0 + 1U];
-		x1 = verts_xy[2U * i1];
-		y1 = verts_xy[2U * i1 + 1U];
-		x2 = verts_xy[2U * i2];
-		y2 = verts_xy[2U * i2 + 1U];
-		cross = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
-		if (cross == 0.0f)
-			continue;
-		if (cross > 0.0f) {
-			uint16_t tmp = i1;
-			i1 = i2;
-			i2 = tmp;
-		}
-		idst[valid_indices++] = i0;
-		idst[valid_indices++] = i1;
-		idst[valid_indices++] = i2;
-	}
-	if (!valid_indices) {
-		free(mem);
-		return 0;
-	}
-
-	/* 5. VDM control stream (batch=8, task=8, rows=4, out=4) */
+	/* 4. Per-batch pixel shaders, MTE states, and VDM stream */
 	s = mem + GL_TA_STREAM / 4U;
-	s[0] = 0x40000000U | ((va + GL_TA_STATE_PDS - req_base) >> 4);
-	s[1] = 0x02022200U | (3U << 26) | 3U;
-	s[2] = 0x81c00000U | valid_indices;
-	s[3] = va + GL_TA_INDICES;
-	s[4] = 0x70000000U;
-	s[5] = 0x003fffffU;
-	s[6] = 0x70000000U | ((va + GL_TA_VERTEX_PDS - req_base) >> 4);
-	s[7] = 0x03800100U | 2U;
-	s[8] = 0x40000000U | ((va + GL_TA_FLUSH_PDS - req_base) >> 4);
-	s[9] = 0xe100U | (1U << 26);
-	s[10] = 0x60000000U | ((va + GL_TA_END_PDS - req_base) >> 4);
-	s[11] = 0x02022201U | (3U << 26);
-	s[12] = 0xc0000000U;
+	si = 0U;
+	for (b = 0; b < g_ta_scene.bcount; b++) {
+		const struct gles2_ta_batch *bt = &g_ta_scene.batches[b];
+		uint32_t st_off = GL_TA_STATE_DATA + b * 64U;
+		uint32_t sp_off = GL_TA_STATE_PDS + b * 128U;
+		uint32_t px_pds_off = GL_TA_PIXEL_PDS + b * 256U;
+		uint32_t px_use_off = (b == 0U) ? GL_TA_PIXEL_USE :
+				      (GL_TA_PIXEL_USE_EXTRA + (b - 1U) * 128U);
+		uint32_t use_rel = px_use_off - GL_TA_PIXEL_USE;
+		uint32_t px_off = (va + px_pds_off - req_base) >> 4;
+		uint32_t *st = mem + st_off / 4U;
+		uint32_t *sp = mem + sp_off / 4U;
+		uint32_t *secondary = mem + px_pds_off / 4U;
+		uint32_t *primary = secondary + 32;
+		uint32_t *use = mem + px_use_off / 4U;
 
-	/* 6. Upload TA control+geometry+clean region/TPC area (128 KiB) */
+		secondary[0] = (use_rel + 0x40U) << 4;
+		secondary[1] = 4U;
+		secondary[12] = 0x07000305U;
+		secondary[13] = 0xaf000000U;
+		primary[0] = use_rel << 4;
+		primary[1] = 4U;
+		primary[16] = 0x07000305U;
+		primary[17] = 0xaf000000U;
+
+		use[0] = bt->argb & 0x1fffffU;
+		use[1] = 0xfca40001U | ((bt->argb >> 26) << 12) | (((bt->argb >> 21) & 31U) << 4);
+		use[17] = 0xf8040140U;
+
+		st[0] = 0xd4c1U;
+		st[1] = bt->ispa;
+		st[2] = (3U << 26) | px_off;
+		st[3] = 0x20030001U;
+		st[4] = (4U << 26) | (px_off + 8U);
+		st[5] = 0x80000000U | (cols - 1U);
+		st[6] = rows - 1U;
+		st[7] = 0x04001000U;
+		st[8] = 0x10000U;
+		st[9] = st[10] = 0U;
+
+		sp[0] = va + st_off;
+		sp[1] = 0x140000aU;
+		sp[8] = gles2_ta_doutu(192U) | 0x200000U;
+		sp[12] = 0x87000000U;
+		sp[13] = 0x90000006U;
+		sp[14] = 0x07000203U;
+		sp[15] = 0x87040000U;
+		sp[16] = 0x90000006U;
+		sp[17] = 0x07040203U;
+		sp[18] = 0x07080305U;
+		sp[19] = 0xaf000000U;
+
+		s[si++] = 0x40000000U | ((va + sp_off - req_base) >> 4);
+		s[si++] = 0x02022200U | (3U << 26) | 3U;
+		s[si++] = 0x81c00000U | bt->idx_count;
+		s[si++] = va + GL_TA_INDICES + bt->idx_start * (uint32_t)sizeof(uint16_t);
+		s[si++] = 0x70000000U;
+		s[si++] = 0x003fffffU;
+		s[si++] = 0x70000000U | ((va + GL_TA_VERTEX_PDS - req_base) >> 4);
+		s[si++] = 0x03800100U | 2U;
+	}
+	s[si++] = 0x40000000U | ((va + GL_TA_FLUSH_PDS - req_base) >> 4);
+	s[si++] = 0xe100U | (1U << 26);
+	s[si++] = 0x60000000U | ((va + GL_TA_END_PDS - req_base) >> 4);
+	s[si++] = 0x02022201U | (3U << 26);
+	s[si++] = 0xc0000000U;
+
+	/* 5. Upload TA control+geometry+clean region/TPC area */
 	memset(&up, 0, sizeof up);
 	up.version = PD10_SGX_ABI;
 	up.handle = g_ta_bo.handle;
 	up.offset = 0U;
-	up.size = GL_TA_POOL;
+	up.size = pool_off;
 	up.user_ptr = (uint64_t)(uintptr_t)mem;
 	if (ioctl(g_dpy.fd, DRM_IOCTL_PD10_SGX_BO_WRITE, &up) != 0) {
 		free(mem);
+		gles2_ta_reset_scene();
 		return 0;
 	}
 	free(mem);
 
-	/* 7. Kick hardware TA (tiler) */
+	/* 6. Kick hardware TA (tiler) */
 	memset(&ta, 0, sizeof ta);
 	ta.ta_handle = g_ta_bo.handle;
 	ta.request_base = req_base;
 	ta.pds_va = req_base;
 	ta.use0_va = va + GL_TA_PIXEL_USE;
 	ta.use10_va = va + GL_TA_USE;
+	ta.reserved[0] = is_large ? ((g_ta_scene.width << 16) | g_ta_scene.height) : 0U;
 	if (ioctl(g_dpy.fd, DRM_IOCTL_PD10_SGX_TA_SUBMIT, &ta) != 0 ||
-	    ta.bif_fault != 0U || ta.irq_hits == 0U)
+	    ta.bif_fault != 0U || ta.irq_hits == 0U) {
+		gles2_ta_reset_scene();
 		return 0;
+	}
 
-	/* 8. Kick hardware 3D directly from TA TE regions into target_handle */
+	/* 7. Kick hardware 3D directly from TA TE regions into target_handle */
 	memset(&r3d, 0, sizeof r3d);
-	r3d.out_handle = target_handle;
+	r3d.out_handle = g_ta_scene.target_handle;
 	r3d.scene = PD10_SGX_RENDER3D_RED;
 	r3d.reserved[0] = g_ta_bo.handle;
+	r3d.reserved[1] = is_large ? ((g_ta_scene.width << 16) | g_ta_scene.height) : 0U;
+	r3d.reserved[2] = g_ta_scene.clear_argb;
+	gles2_ta_reset_scene();
 	if (ioctl(g_dpy.fd, DRM_IOCTL_PD10_SGX_RENDER3D, &r3d) != 0 ||
 	    r3d.bif_fault != 0U || r3d.irq_hits == 0U)
 		return 0;
@@ -1399,30 +1604,29 @@ void glDrawArrays(GLenum mode, GLint first, GLsizei count)
 		base = (const uint8_t *)g_attrib_ptr;
 	}
 
-	/* Multi-triangle mesh or strip/fan on 64x64 -> hardware TA -> 3D pipeline */
-	if ((count > 3 || mode != GL_TRIANGLES) && w == 64U && h == 64U) {
-		float verts_xy[GL_TA_MAX_VERTS * 2U];
+	/* Multi-triangle mesh, strip/fan, Z-buffer, or >64x64 -> hardware TA -> 3D pipeline */
+	if (count > 3 || mode != GL_TRIANGLES || g_depth_test_enabled || w > 64U || h > 64U) {
+		float verts_xyz[GL_TA_MAX_VERTS * 3U];
 		uint16_t raw_idx[GL_TA_MAX_VERTS];
 		uint16_t tri_idx[GL_TA_MAX_INDICES];
 		uint32_t icount, k, argb;
+		const struct gl_program *pr = &g_programs[g_cur_program - 1];
 
 		if ((uint32_t)count > GL_TA_MAX_VERTS) {
 			g_gl_err = GL_INVALID_VALUE;
 			return;
 		}
 		for (k = 0; k < (uint32_t)count; k++) {
-			float xy[2];
-
-			memcpy(xy, base + (size_t)(first + (GLint)k) * step, sizeof xy);
-			verts_xy[2U * k] = (float)ndc_to_px(xy[0], w);
-			verts_xy[2U * k + 1U] = (float)ndc_to_px(xy[1], h);
+			gles2_transform_vertex(pr, base + (size_t)(first + (GLint)k) * step,
+					       g_attrib_size, w, h, &verts_xyz[3U * k]);
 			raw_idx[k] = (uint16_t)k;
 		}
 		icount = gles2_expand_mode(mode, raw_idx, (uint32_t)count,
 					   tri_idx, GL_TA_MAX_INDICES);
-		argb = 0xff000000U | pack_rgb24(g_programs[g_cur_program - 1].uniform_rgba);
-		if (!icount || !gles2_ta_pack_and_draw(target_handle, argb, verts_xy,
-						       (uint32_t)count, tri_idx, icount))
+		argb = 0xff000000U | pack_rgb24(pr->uniform_rgba);
+		if (!icount || !gles2_ta_add_batch(target_handle, w, h, argb, verts_xyz,
+						   (uint32_t)count, tri_idx, icount) ||
+		    (!g_depth_test_enabled && !gles2_ta_flush_scene()))
 			g_gl_err = GL_INVALID_OPERATION;
 		return;
 	}
@@ -1484,8 +1688,9 @@ void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void *indices
 	size_t step, isz;
 	uint16_t raw_idx[GL_TA_MAX_INDICES];
 	uint16_t tri_idx[GL_TA_MAX_INDICES];
-	float verts_xy[GL_TA_MAX_VERTS * 2U];
+	float verts_xyz[GL_TA_MAX_VERTS * 3U];
 	uint32_t max_v = 0, icount, k, argb;
+	const struct gl_program *pr;
 
 	if ((mode != GL_TRIANGLES && mode != GL_TRIANGLE_STRIP && mode != GL_TRIANGLE_FAN) ||
 	    count < 3 || (uint32_t)count > GL_TA_MAX_INDICES ||
@@ -1494,7 +1699,7 @@ void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void *indices
 		return;
 	}
 	if (!g_dpy.initialized || !g_cur_ctx || !g_cur_program || !g_attrib_enabled ||
-	    !active_target(&target_handle, &w, &h) || w != 64U || h != 64U) {
+	    !active_target(&target_handle, &w, &h)) {
 		g_gl_err = GL_INVALID_OPERATION;
 		return;
 	}
@@ -1550,18 +1755,17 @@ void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void *indices
 		}
 		vbase = (const uint8_t *)g_attrib_ptr;
 	}
+	pr = &g_programs[g_cur_program - 1];
 	for (k = 0; k < max_v; k++) {
-		float xy[2];
-
-		memcpy(xy, vbase + (size_t)k * step, sizeof xy);
-		verts_xy[2U * k] = (float)ndc_to_px(xy[0], w);
-		verts_xy[2U * k + 1U] = (float)ndc_to_px(xy[1], h);
+		gles2_transform_vertex(pr, vbase + (size_t)k * step,
+				       g_attrib_size, w, h, &verts_xyz[3U * k]);
 	}
 	icount = gles2_expand_mode(mode, raw_idx, (uint32_t)count,
 				   tri_idx, GL_TA_MAX_INDICES);
-	argb = 0xff000000U | pack_rgb24(g_programs[g_cur_program - 1].uniform_rgba);
-	if (!icount || !gles2_ta_pack_and_draw(target_handle, argb, verts_xy,
-					       max_v, tri_idx, icount))
+	argb = 0xff000000U | pack_rgb24(pr->uniform_rgba);
+	if (!icount || !gles2_ta_add_batch(target_handle, w, h, argb, verts_xyz,
+					   max_v, tri_idx, icount) ||
+	    (!g_depth_test_enabled && !gles2_ta_flush_scene()))
 		g_gl_err = GL_INVALID_OPERATION;
 }
 
@@ -1581,6 +1785,10 @@ void glReadPixels(GLint x, GLint y, GLsizei width, GLsizei height,
 	}
 	if (!g_dpy.initialized || !active_target(&target_handle, &tw, &th) ||
 	    (uint32_t)(x + width) > tw || (uint32_t)(y + height) > th) {
+		g_gl_err = GL_INVALID_OPERATION;
+		return;
+	}
+	if (!gles2_ta_flush_scene()) {
 		g_gl_err = GL_INVALID_OPERATION;
 		return;
 	}

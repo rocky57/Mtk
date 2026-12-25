@@ -752,6 +752,9 @@ $result"
  faza5_state=SKIP
  faza5_info=
  faza5_res=SKIP
+ faza6_state=SKIP
+ faza6_info=
+ faza6_res=SKIP
  if [ "$geometry" = PASS ] && [ "$safe" = 1 ]; then
   ta_state=0
   ta_info=$($BB timeout -s KILL 5 /bin/pd10-sgx-test --prepare-ta-triangle 2>&1) || ta_state=$?
@@ -769,9 +772,16 @@ $result"
   else
    faza5_res=FAIL
   fi
+  faza6_state=0
+  faza6_info=$($BB timeout -s KILL 25 /bin/pd10-sgx-test --faza6 2>&1) || faza6_state=$?
+  if [ "$faza6_state" = 0 ] && printf '%s\n' "$faza6_info" | $BB grep -qx FAZA6_RESULT=PASS; then
+   faza6_res=PASS
+  else
+   faza6_res=FAIL
+  fi
  fi
- sgx_record ta TA=HARDWARE_TA_TEST "HARDWARE_TA3D=$ta3d_res" "FAZA5_GLES2_TA3D=$faza5_res" "PREPARE_EXIT=$ta_state" "TA3D_EXIT=$ta3d_state" "FAZA5_EXIT=$faza5_state" "$ta_info" "$ta3d_info" "$faza5_info"
- sgx_record mte "PREPARE_EXIT=$ta_state" "TA3D_EXIT=$ta3d_state" "FAZA5_EXIT=$faza5_state" "$ta_info" "$ta3d_info" "$faza5_info"
+ sgx_record ta TA=HARDWARE_TA_TEST "HARDWARE_TA3D=$ta3d_res" "FAZA5_GLES2_TA3D=$faza5_res" "FAZA6_CUBE_1024x600=$faza6_res" "PREPARE_EXIT=$ta_state" "TA3D_EXIT=$ta3d_state" "FAZA5_EXIT=$faza5_state" "FAZA6_EXIT=$faza6_state" "$ta_info" "$ta3d_info" "$faza5_info" "$faza6_info"
+ sgx_record mte "PREPARE_EXIT=$ta_state" "TA3D_EXIT=$ta3d_state" "FAZA5_EXIT=$faza5_state" "FAZA6_EXIT=$faza6_state" "$ta_info" "$ta3d_info" "$faza5_info" "$faza6_info"
  faza2_state=SKIP
  faza2_info=
  faza2_res=SKIP

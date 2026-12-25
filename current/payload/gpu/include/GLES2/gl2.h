@@ -32,11 +32,22 @@ typedef ptrdiff_t GLintptr;
 #define GL_INVALID_OPERATION      0x0502
 #define GL_OUT_OF_MEMORY          0x0505
 
+#define GL_DEPTH_BUFFER_BIT       0x00000100
 #define GL_COLOR_BUFFER_BIT       0x00004000
 #define GL_TRIANGLES              0x0004
 #define GL_TRIANGLE_STRIP         0x0005
 #define GL_TRIANGLE_FAN           0x0006
 
+#define GL_NEVER                  0x0200
+#define GL_LESS                   0x0201
+#define GL_EQUAL                  0x0202
+#define GL_LEQUAL                 0x0203
+#define GL_GREATER                0x0204
+#define GL_NOTEQUAL               0x0205
+#define GL_GEQUAL                 0x0206
+#define GL_ALWAYS                 0x0207
+
+#define GL_DEPTH_TEST             0x0B71
 #define GL_BLEND                  0x0BE2
 #define GL_DITHER                 0x0BD0
 #define GL_SRC_ALPHA              0x0302
@@ -72,6 +83,7 @@ const GLubyte *glGetString(GLenum name);
 void glViewport(GLint x, GLint y, GLsizei width, GLsizei height);
 void glEnable(GLenum cap);
 void glDisable(GLenum cap);
+void glDepthFunc(GLenum func);
 void glBlendFunc(GLenum sfactor, GLenum dfactor);
 void glClearColor(GLclampf red, GLclampf green, GLclampf blue, GLclampf alpha);
 void glClear(GLbitfield mask);
@@ -95,6 +107,8 @@ void glDeleteProgram(GLuint program);
 GLint glGetAttribLocation(GLuint program, const GLchar *name);
 GLint glGetUniformLocation(GLuint program, const GLchar *name);
 void glUniform4f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3);
+void glUniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose,
+			const GLfloat *value);
 
 void glGenBuffers(GLsizei n, GLuint *buffers);
 void glDeleteBuffers(GLsizei n, const GLuint *buffers);

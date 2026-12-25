@@ -98,6 +98,34 @@ int main(void)
 	assert(g_bound_ibo == 0);
 	assert(g_buffers[0].used == 0);
 
+	/* Verify Z-buffer state, MVP transform & multi-batch 1024x600 scene (Faza 6) */
+	const char *vs3_s = "attribute vec3 pos; uniform mat4 mvp; void main(){ gl_Position=mvp*vec4(pos,1.0); }";
+	GLuint vs3 = glCreateShader(GL_VERTEX_SHADER);
+	glShaderSource(vs3, 1, &vs3_s, NULL);
+	glCompileShader(vs3);
+	GLuint p3 = glCreateProgram();
+	glAttachShader(p3, vs3);
+	glAttachShader(p3, fs);
+	glLinkProgram(p3);
+	glUseProgram(p3);
+	assert(glGetUniformLocation(p3, "mvp") == 1);
+	static const GLfloat id4[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+	glUniformMatrix4fv(1, 1, GL_FALSE, id4);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LESS);
+	assert(gles2_current_ispa() == 0x01200000U);
+	glDepthFunc(GL_LEQUAL);
+	assert(gles2_current_ispa() == 0x01600000U);
+	glDisable(GL_DEPTH_TEST);
+	assert(gles2_current_ispa() == 0x01d00000U);
+	float v_in[3] = {0.0f, 0.0f, -0.5f}, v_out[3] = {0};
+	gles2_transform_vertex(&g_programs[p3 - 1], (const uint8_t *)v_in, 3, 1024, 600, v_out);
+	assert(v_out[0] > 511.5f && v_out[0] < 512.5f);
+	assert(v_out[1] > 299.5f && v_out[1] < 300.5f);
+	assert(v_out[2] > 0.24f && v_out[2] < 0.26f);
+	glDeleteProgram(p3);
+	glDeleteShader(vs3);
+
 	/* Verify negative shader error handling */
 	const char *bad_s = "void not_entry() {}";
 	GLuint bad_sh = glCreateShader(GL_FRAGMENT_SHADER);

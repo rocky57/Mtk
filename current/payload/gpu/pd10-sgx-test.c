@@ -1589,6 +1589,249 @@ static int faza5_ta_gles2_test(void)
 	return (quad_ok && fan_ok) ? 0 : 1;
 }
 
+static float faza6_sin(float x)
+{
+	const float pi = 3.14159265f;
+	float x2, x3, x5, x7;
+
+	while (x > pi) x -= 2.0f * pi;
+	while (x < -pi) x += 2.0f * pi;
+	x2 = x * x;
+	x3 = x2 * x;
+	x5 = x3 * x2;
+	x7 = x5 * x2;
+	return x - x3 / 6.0f + x5 / 120.0f - x7 / 5040.0f;
+}
+
+static float faza6_cos(float x)
+{
+	return faza6_sin(x + 1.57079632f);
+}
+
+static void faza6_build_mvp(float *m, float ax, float ay, float aspect)
+{
+	float cx = faza6_cos(ax), sx = faza6_sin(ax);
+	float cy = faza6_cos(ay), sy = faza6_sin(ay);
+	/* Column-major MVP: perspective(fov~60deg, aspect, 1..10) * T(0,0,-3.2) * Rx(ax) * Ry(ay) */
+	float f = 1.7320508f;
+	float fx = f / aspect;
+	float r[9];
+	int i;
+
+	r[0] = cy;       r[1] = sx * sy; r[2] = -cx * sy;
+	r[3] = 0.0f;     r[4] = cx;      r[5] = sx;
+	r[6] = sy;       r[7] = -sx * cy; r[8] = cx * cy;
+
+	for (i = 0; i < 16; i++)
+		m[i] = 0.0f;
+	/* Col 0..2 */
+	m[0] = fx * r[0]; m[1] = f * r[1]; m[2] = -1.2222f * r[2]; m[3] = -r[2];
+	m[4] = fx * r[3]; m[5] = f * r[4]; m[6] = -1.2222f * r[5]; m[7] = -r[5];
+	m[8] = fx * r[6]; m[9] = f * r[7]; m[10] = -1.2222f * r[8]; m[11] = -r[8];
+	/* Col 3: translation (0, 0, -3.2) */
+	m[12] = 0.0f;
+	m[13] = 0.0f;
+	m[14] = 3.2f * 1.2222f - 2.2222f;
+	m[15] = 3.2f;
+}
+
+static uint32_t faza6_px_rgb(const uint8_t *px, uint32_t w, uint32_t x, uint32_t y)
+{
+	size_t off = ((size_t)y * w + x) * 4U;
+
+	return ((uint32_t)px[off] << 16) | ((uint32_t)px[off + 1U] << 8) | (uint32_t)px[off + 2U];
+}
+
+static int faza6_cube_1024x600_test(void)
+{
+	static const char *vs_src =
+		"attribute vec3 pos;\n"
+		"uniform mat4 mvp;\n"
+		"void main(){ gl_Position = mvp * vec4(pos, 1.0); }\n";
+	static const char *fs_src =
+		"uniform vec4 rgba;\n"
+		"void main(){ gl_FragColor = rgba; }\n";
+	static const GLfloat z_near_v[] = {
+		-0.35f, -0.35f, -0.5f,
+		 0.35f, -0.35f, -0.5f,
+		 0.35f,  0.35f, -0.5f,
+		-0.35f,  0.35f, -0.5f
+	};
+	static const GLfloat z_far_v[] = {
+		-0.75f, -0.75f,  0.5f,
+		 0.75f, -0.75f,  0.5f,
+		 0.75f,  0.75f,  0.5f,
+		-0.75f,  0.75f,  0.5f
+	};
+	static const GLushort quad_i[] = { 0, 1, 2, 0, 2, 3 };
+	static const GLfloat cube_v[] = {
+		-1.0f, -1.0f,  1.0f,   1.0f, -1.0f,  1.0f,   1.0f,  1.0f,  1.0f,  -1.0f,  1.0f,  1.0f,
+		-1.0f, -1.0f, -1.0f,   1.0f, -1.0f, -1.0f,   1.0f,  1.0f, -1.0f,  -1.0f,  1.0f, -1.0f
+	};
+	static const GLushort cube_faces[6][6] = {
+		{ 0, 1, 2, 0, 2, 3 }, /* +Z front */
+		{ 5, 4, 7, 5, 7, 6 }, /* -Z back */
+		{ 1, 5, 6, 1, 6, 2 }, /* +X right */
+		{ 4, 0, 3, 4, 3, 7 }, /* -X left */
+		{ 3, 2, 6, 3, 6, 7 }, /* +Y top */
+		{ 4, 5, 1, 4, 1, 0 }  /* -Y bottom */
+	};
+	static const GLfloat face_rgb[6][3] = {
+		{ 1.0f, 0.2f, 0.2f },
+		{ 0.2f, 1.0f, 0.2f },
+		{ 0.2f, 0.6f, 1.0f },
+		{ 1.0f, 0.85f, 0.1f },
+		{ 1.0f, 0.2f, 1.0f },
+		{ 0.1f, 1.0f, 1.0f }
+	};
+	static const EGLint cfg_attr[] = {
+		EGL_SURFACE_TYPE, EGL_PBUFFER_BIT,
+		EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+		EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8,
+		EGL_NONE
+	};
+	static const EGLint pbuf64_attr[] = { EGL_WIDTH, 64, EGL_HEIGHT, 64, EGL_NONE };
+	static const EGLint pbuf1024_attr[] = { EGL_WIDTH, 1024, EGL_HEIGHT, 600, EGL_NONE };
+	static const EGLint ctx_attr[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
+	static uint8_t px64[64U * 64U * 4U];
+	static uint8_t px1024[1024U * 600U * 4U];
+	EGLDisplay dpy;
+	EGLConfig cfg = NULL;
+	EGLint ncfg = 0, maj = 0, min = 0;
+	EGLSurface surf64 = EGL_NO_SURFACE, surf1024 = EGL_NO_SURFACE;
+	EGLContext ctx = EGL_NO_CONTEXT;
+	GLuint vs = 0, fs = 0, prog = 0, vbo = 0;
+	GLint a_pos, u_rgba, u_mvp;
+	GLenum z_err, c_err = GL_NO_ERROR;
+	uint32_t z_mid, z_edge, z_bg;
+	uint32_t frame_fg[3] = { 0, 0, 0 }, frame_mid[3] = { 0, 0, 0 }, frame_bg[3] = { 0, 0, 0 };
+	int z_ok = 0, cube_ok = 0, f, face;
+
+	dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+	if (!eglInitialize(dpy, &maj, &min) ||
+	    !eglBindAPI(EGL_OPENGL_ES_API) ||
+	    !eglChooseConfig(dpy, cfg_attr, &cfg, 1, &ncfg) || ncfg < 1) {
+		printf("FAZA6_EGL=FAIL ERR=0x%x\nFAZA6_RESULT=FAIL\n", (unsigned)eglGetError());
+		return 1;
+	}
+	surf64 = eglCreatePbufferSurface(dpy, cfg, pbuf64_attr);
+	surf1024 = eglCreatePbufferSurface(dpy, cfg, pbuf1024_attr);
+	ctx = eglCreateContext(dpy, cfg, EGL_NO_CONTEXT, ctx_attr);
+	if (surf64 == EGL_NO_SURFACE || surf1024 == EGL_NO_SURFACE ||
+	    ctx == EGL_NO_CONTEXT || !eglMakeCurrent(dpy, surf64, surf64, ctx)) {
+		printf("FAZA6_CTX=FAIL ERR=0x%x\nFAZA6_RESULT=FAIL\n", (unsigned)eglGetError());
+		eglTerminate(dpy);
+		return 1;
+	}
+
+	vs = glCreateShader(GL_VERTEX_SHADER);
+	glShaderSource(vs, 1, &vs_src, NULL);
+	glCompileShader(vs);
+	fs = glCreateShader(GL_FRAGMENT_SHADER);
+	glShaderSource(fs, 1, &fs_src, NULL);
+	glCompileShader(fs);
+	prog = glCreateProgram();
+	glAttachShader(prog, vs);
+	glAttachShader(prog, fs);
+	glLinkProgram(prog);
+	glUseProgram(prog);
+	a_pos = glGetAttribLocation(prog, "pos");
+	u_rgba = glGetUniformLocation(prog, "rgba");
+	u_mvp = glGetUniformLocation(prog, "mvp");
+	glGenBuffers(1, &vbo);
+	glEnableVertexAttribArray((GLuint)a_pos);
+	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(GL_LESS);
+
+	/* 1. Z-buffer hardware occlusion test on 64x64 */
+	{
+		static const GLfloat id_m[16] = {
+			1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1
+		};
+		glViewport(0, 0, 64, 64);
+		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+		glUniformMatrix4fv(u_mvp, 1, GL_FALSE, id_m);
+		/* Draw near green quad FIRST, then far red quad SECOND */
+		glBindBuffer(GL_ARRAY_BUFFER, vbo);
+		glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof(z_near_v), z_near_v, GL_STATIC_DRAW);
+		glVertexAttribPointer((GLuint)a_pos, 3, GL_FLOAT, GL_FALSE, 0, (const void *)0);
+		glUniform4f(u_rgba, 0.0f, 1.0f, 0.0f, 1.0f);
+		glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, quad_i);
+
+		glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof(z_far_v), z_far_v, GL_STATIC_DRAW);
+		glVertexAttribPointer((GLuint)a_pos, 3, GL_FLOAT, GL_FALSE, 0, (const void *)0);
+		glUniform4f(u_rgba, 1.0f, 0.0f, 0.0f, 1.0f);
+		glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, quad_i);
+
+		glFinish();
+		z_err = glGetError();
+		glReadPixels(0, 0, 64, 64, GL_RGBA, GL_UNSIGNED_BYTE, px64);
+		z_mid = faza6_px_rgb(px64, 64U, 32U, 32U);
+		z_edge = faza6_px_rgb(px64, 64U, 12U, 32U);
+		z_bg = faza6_px_rgb(px64, 64U, 2U, 2U);
+		z_ok = (z_err == GL_NO_ERROR && z_mid == 0x00ff00U &&
+			z_edge == 0xff0000U && z_bg == 0x000000U);
+		printf("FAZA6_ZBUFFER=%s GLERR=0x%x MID=%06x EDGE=%06x BG=%06x\n",
+		       z_ok ? "PASS" : "FAIL", (unsigned)z_err, z_mid, z_edge, z_bg);
+	}
+
+	/* 2. Rotating 6-face 3D cube at 1024x600 (3 frames) */
+	if (eglMakeCurrent(dpy, surf1024, surf1024, ctx)) {
+		glViewport(0, 0, 1024, 600);
+		glBindBuffer(GL_ARRAY_BUFFER, vbo);
+		glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof(cube_v), cube_v, GL_STATIC_DRAW);
+		glVertexAttribPointer((GLuint)a_pos, 3, GL_FLOAT, GL_FALSE, 0, (const void *)0);
+
+		for (f = 0; f < 3; f++) {
+			float mvp[16];
+			uint32_t i;
+
+			faza6_build_mvp(mvp, 0.35f * (float)f, 0.55f * (float)f, 1024.0f / 600.0f);
+			glClearColor(0.0f, 0.0f, 0.12f, 1.0f);
+			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+			glUniformMatrix4fv(u_mvp, 1, GL_FALSE, mvp);
+			for (face = 0; face < 6; face++) {
+				glUniform4f(u_rgba, face_rgb[face][0], face_rgb[face][1],
+					    face_rgb[face][2], 1.0f);
+				glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, cube_faces[face]);
+			}
+			glFinish();
+			c_err |= glGetError();
+			glReadPixels(0, 0, 1024, 600, GL_RGBA, GL_UNSIGNED_BYTE, px1024);
+			frame_bg[f] = faza6_px_rgb(px1024, 1024U, 8U, 8U);
+			frame_mid[f] = faza6_px_rgb(px1024, 1024U, 512U, 300U);
+			for (i = 0; i < 1024U * 600U; i++) {
+				uint32_t rgb = ((uint32_t)px1024[4U * i] << 16) |
+					       ((uint32_t)px1024[4U * i + 1U] << 8) |
+					       (uint32_t)px1024[4U * i + 2U];
+				if (rgb != frame_bg[f])
+					frame_fg[f]++;
+			}
+		}
+		cube_ok = (c_err == GL_NO_ERROR &&
+			   frame_fg[0] > 20000U && frame_fg[1] > 20000U && frame_fg[2] > 20000U &&
+			   frame_mid[0] != frame_bg[0] && frame_mid[1] != frame_bg[1] &&
+			   frame_fg[0] != frame_fg[2]);
+		printf("FAZA6_CUBE_1024x600=%s GLERR=0x%x FG=%u/%u/%u MID=%06x/%06x/%06x BG=%06x\n",
+		       cube_ok ? "PASS" : "FAIL", (unsigned)c_err,
+		       frame_fg[0], frame_fg[1], frame_fg[2],
+		       frame_mid[0], frame_mid[1], frame_mid[2], frame_bg[0]);
+	}
+
+	glDeleteBuffers(1, &vbo);
+	glDeleteProgram(prog);
+	glDeleteShader(fs);
+	glDeleteShader(vs);
+	eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+	eglDestroyContext(dpy, ctx);
+	eglDestroySurface(dpy, surf1024);
+	eglDestroySurface(dpy, surf64);
+	eglTerminate(dpy);
+	puts((z_ok && cube_ok) ? "FAZA6_RESULT=PASS" : "FAZA6_RESULT=FAIL");
+	return (z_ok && cube_ok) ? 0 : 1;
+}
+
 int main(int argc, char **argv)
 {
 	const char *dev = "/dev/dri/renderD128";
@@ -1609,6 +1852,7 @@ int main(int argc, char **argv)
  if(argc==2 && !strcmp(argv[1],"--pack-ta-triangle"))return prepare_ta(-1, true);
  if(argc==2 && !strcmp(argv[1],"--faza4"))return faza4_egl_gles2_test();
  if(argc==2 && !strcmp(argv[1],"--faza5"))return faza5_ta_gles2_test();
+ if(argc==2 && !strcmp(argv[1],"--faza6"))return faza6_cube_1024x600_test();
  if (argc==2 && !strcmp(argv[1],"--reference")) return reference();
  for (ai = 1; ai < argc; ai++) {
 		if (!strcmp(argv[ai],"--prepare-ta")) dynamic=5;

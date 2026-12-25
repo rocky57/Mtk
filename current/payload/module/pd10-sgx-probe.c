@@ -812,16 +812,31 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 			struct drm_gem_object *ta_obj = drm_gem_object_lookup(file, render->reserved[0]);
 			if (ta_obj) {
 				struct pd10_sgx_bo *ta_bo = container_of(ta_obj, struct pd10_sgx_bo, base);
-				if (ta_bo->mapped && ta_bo->cpu_addr && ta_bo->size >= 0x20000U) {
+				u32 tw = render->reserved[1] ? (render->reserved[1] >> 16) : 64U;
+				u32 th = render->reserved[1] ? (render->reserved[1] & 0xffffU) : 64U;
+				u32 rgn_off = (tw > 64U || th > 64U) ? 0x20000U : 0x1d000U;
+				u32 n_tiles = layout ? (layout->cols * layout->rows) : 16U;
+
+				if (ta_bo->mapped && ta_bo->cpu_addr && ta_bo->size >= rgn_off + n_tiles * 12U) {
 					u32 ta_va = (u32)ta_bo->node.start;
 					u32 ta_base = ta_va & 0x0ff00000U;
 					u32 ta_off = ta_va - ta_base;
 					u32 *ta_mem = ta_bo->cpu_addr;
 					u32 *bg = ta_mem + 0x1c000U / 4U;
+					u32 *eot = ta_mem + (0x19000U + PD10_SGX_USE_EOT) / 4U;
 
 					memcpy(ta_mem + (0x19000U + PD10_SGX_USE_EOT) / 4U,
 					       s->submit_use_cpu + PD10_SGX_USE_EOT / 4U,
 					       4096U - PD10_SGX_USE_EOT);
+					if (render->reserved[2] & 0xff000000U)
+						pd10_sgx_stage6_fragment(ta_mem + (0x19000U + PD10_SGX_USE_BG) / 4U,
+									 render->reserved[2]);
+					if (layout) {
+						eot[0] = pd10_sgx_use_limm_lo(0, layout->pitch);
+						eot[1] = pd10_sgx_use_limm_hi(layout->pitch) | 0x00800000U;
+						eot[4] = pd10_sgx_use_limm_lo(5, layout->extent);
+						eot[5] = pd10_sgx_use_limm_hi(layout->extent) | 0x00800000U;
+					}
 					memcpy(ta_mem + 0x1b000U / 4U, s->submit_pds_cpu, 4096U);
 					memset(bg, 0, 17U * sizeof(*bg));
 					bg[0] = (3U << 26) | ((ta_off + 0x1b000U + PD10_SGX_PDS_SECONDARY) >> 4);
@@ -830,13 +845,13 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 					bg[5] = bg[8] = 0x3f800000U;
 					bg[9] = 2U;
 					bg[11] = pd10_sgx_xy(0, 0);
-					bg[13] = pd10_sgx_xy(64, 0);
-					bg[15] = pd10_sgx_xy(0, 64);
+					bg[13] = pd10_sgx_xy(tw, 0);
+					bg[15] = pd10_sgx_xy(0, th);
 					bg[12] = bg[14] = bg[16] = 0x3f800000U;
-					ta_mem[0x1d000U / 4U + 15U * 3U] |= 0x80000000U;
+					ta_mem[rgn_off / 4U + (n_tiles - 1U) * 3U] |= 0x80000000U;
 					wmb();
 					writel(ta_base, sgx + SGX531_BIF_3D_REQ_BASE);
-					writel(ta_va + 0x1d000U, sgx + SGX531_ISP_RGN_BASE);
+					writel(ta_va + rgn_off, sgx + SGX531_ISP_RGN_BASE);
 					writel(0x02000000U | ((ta_off + 0x1c000U) >> 4),
 					       sgx + SGX531_ISP_BGOBJ_ADDR);
 					writel(0x300U, sgx + SGX531_ISP_BGOBJ);
@@ -844,7 +859,7 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 					       sgx + SGX531_USE_CODE_BASE0);
 					writel(ta_base, sgx + SGX531_PDS_EXEC_BASE);
 					writel(ta_off + 0x1b000U, sgx + SGX531_PIX_EVT_ADDR);
-					writel(0x00030003U, sgx + 0x0410U);
+					writel(layout ? layout->last : 0x00030003U, sgx + 0x0410U);
 				}
 				drm_gem_object_put(ta_obj);
 			}
@@ -1096,6 +1111,7 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 	struct drm_gem_object *src = NULL;
 	u32 texture_va = 0;
 	u32 pb_bytes = PD10_SGX_PB_BYTES, target_bytes = PD10_SGX_RENDER3D_BYTES;
+	bool has_ta_layout = false;
 	int ret = -EINVAL;
 
 	if (frame) {
@@ -1105,9 +1121,18 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 			pd10_frame_compact(&layout);
 		pb_bytes = layout.bytes;
 		target_bytes = layout.target_bytes;
+	} else if (args->scene == PD10_SGX_RENDER3D_RED && args->reserved[0] && args->reserved[1]) {
+		u32 tw = args->reserved[1] >> 16;
+		u32 th = args->reserved[1] & 0xffffU;
+
+		if (!pd10_layout(&layout, tw, th))
+			return -EINVAL;
+		has_ta_layout = true;
+		target_bytes = layout.target_bytes;
 	}
 
-	if (args->scene > PD10_SGX_RENDER3D_CONTROL || args->reserved[1] ||
+	if (args->scene > PD10_SGX_RENDER3D_CONTROL ||
+	    (args->reserved[1] && !has_ta_layout) ||
 	    (args->scene != PD10_SGX_RENDER3D_RED &&
 	     args->reserved[0] > ((args->scene == PD10_SGX_RENDER3D_IN0 ||
 				   args->scene == PD10_SGX_RENDER3D_IN1) ? 15U :
@@ -1246,7 +1271,7 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 			 "Stage 6 BIF FRAME %ux%u STREAM=%x RGN=%x PB_BYTES=%u LAST=%08x PITCH=%u EXTENT=%08x\n",
 			 frame->width, frame->height, layout.streams, layout.headers,
 			 layout.bytes, layout.last, layout.pitch, layout.extent);
-	ret = pd10_sgx_run_hw(s, (u32)bo->node.start, NULL, args, frame ? &layout : NULL, file);
+	ret = pd10_sgx_run_hw(s, (u32)bo->node.start, NULL, args, (frame || has_ta_layout) ? &layout : NULL, file);
 	if (frame && ret)
 		dev_warn_ratelimited(s->dev,
 			"Stage 6 FRAME_ERR %ux%u FLAGS=%x RET=%d IRQ=%u EVT=%08x BIF=%08x/%08x\n",
@@ -1688,9 +1713,23 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	u32 bo_va, bo_size, bo_end, ev_now = 0, ev2 = 0, memreq = 0, idle = 0, clkstat = 0;
 	u32 ev_ta_fl = 0, ev_3d_fl = 0, ev_clr = 0, ev_tpc = 0;
 	bool mm2_400_en = false, mm2_504_en = false, irq_ok = false;
+	u32 ta_w = 64U, ta_h = 64U, pool_off = 0x20000U, rgn_off = 0x1d000U, tpc_off = 0x1e000U;
+	u32 ta_cols, ta_rows, ta_mx, ta_my, mt1, mt2, mt_stride;
 	int poll, ret, irq_ret;
 
-	if (args->reserved[0] || args->reserved[1] || args->reserved[2] ||
+	if (args->reserved[0]) {
+		ta_w = args->reserved[0] >> 16;
+		ta_h = args->reserved[0] & 0xffffU;
+		if (ta_w < 64U || ta_w > 1024U || (ta_w & 31U) ||
+		    ta_h < 64U || ta_h > 600U)
+			return -EINVAL;
+		if (ta_w > 64U || ta_h > 64U) {
+			pool_off = 0x30000U;
+			rgn_off = 0x20000U;
+			tpc_off = 0x28000U;
+		}
+	}
+	if (args->reserved[1] || args->reserved[2] ||
 	    (args->request_base & 0x000fffffU) || (args->pds_va & 0xffU) ||
 	    (args->use0_va & 0xffU) || (args->use10_va & 0xffU))
 		return -EINVAL;
@@ -1701,7 +1740,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	if (!obj)
 		return -ENOENT;
 	bo = container_of(obj, struct pd10_sgx_bo, base);
-	if (!bo->mapped || bo->size < PD10_SGX_TA_MIN_BYTES ||
+	if (!bo->mapped || bo->size < pool_off + 768U * 4096U ||
 	    bo->size > PD10_SGX_BO_MAX_SIZE) {
 		drm_gem_object_put(obj);
 		return -EINVAL;
@@ -1824,9 +1863,9 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(0x00000100U, sgx + 0x0b30U);
 	writel(0xffffffffU, sgx + SGX531_EVT_CLEAR);
 	writel(0xffffffffU, sgx + SGX531_EVT_CLEAR2);
-	/* DPM free-list load (sgx531defs.h + SGX530/531 stock §2.1/§2.3: N=768 pages after 0x20000 pool) */
+	/* DPM free-list load (sgx531defs.h + SGX530/531 stock §2.1/§2.3: N=768 pages after pool_off) */
 	{
-		u32 dpm_first = (bo_va + 0x20000U - args->request_base) >> 12;
+		u32 dpm_first = (bo_va + pool_off - args->request_base) >> 12;
 		u32 dpm_last = dpm_first + 768U - 1U;
 		u32 dpm_prev = (dpm_last - 1U) << 16;
 
@@ -1862,19 +1901,26 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(0x00000002U, sgx + SGX531_EVT_CLEAR2);
 
 	/* TE / MTE / VDM + DMS vertex partitions (sgx531defs.h + SGX530/531 stock §4 steps 5-6) */
+	ta_cols = ta_w / 16U;
+	ta_rows = (ta_h + 15U) / 16U;
+	ta_mx = (ta_cols + 3U) / 4U;
+	ta_my = (ta_rows + 3U) / 4U;
+	mt1 = (ta_w == 64U) ? 0x01004004U : (((3U * ta_mx) << 22) | ((2U * ta_mx) << 12) | ta_mx);
+	mt2 = (ta_h == 64U) ? 0x01004004U : (((3U * ta_my) << 22) | ((2U * ta_my) << 12) | ta_my);
+	mt_stride = (ta_w == 64U && ta_h == 64U) ? 16U : (ta_mx * ta_my);
 	writel(0U, sgx + 0x0204U);                      /* EUR_CR_TE_AA */
-	writel(0x01004004U, sgx + 0x0208U);             /* EUR_CR_TE_MTILE1 (2x2, 4x4 tiles/mtile) */
-	writel(0x01004004U, sgx + 0x020cU);             /* EUR_CR_TE_MTILE2 (2x2, 4x4 tiles/mtile) */
-	writel(0x00003003U, sgx + 0x0210U);             /* EUR_CR_TE_SCREEN (4x4 tiles) */
-	writel(0x00000010U, sgx + 0x0214U);             /* EUR_CR_TE_MTILE (stride=16) */
+	writel(mt1, sgx + 0x0208U);                     /* EUR_CR_TE_MTILE1 */
+	writel(mt2, sgx + 0x020cU);                     /* EUR_CR_TE_MTILE2 */
+	writel(((ta_rows - 1U) << 12) | (ta_cols - 1U), sgx + 0x0210U); /* EUR_CR_TE_SCREEN */
+	writel(mt_stride, sgx + 0x0214U);               /* EUR_CR_TE_MTILE */
 	writel(0x00400000U, sgx + 0x0218U);             /* EUR_CR_TE_PSG */
 	writel(bo_va + 0x10100U, sgx + 0x0238U);        /* EUR_CR_VDM_CTRL_STREAM_BASE */
 	writel(0x000001a2U, sgx + 0x023cU);             /* EUR_CR_MTE_CTRL (bit 8 NUM_PARTITIONS) */
-	writel(bo_va + 0x1d000U, sgx + 0x021cU);        /* EUR_CR_TE_PSGREGION_BASE */
-	writel(bo_va + 0x1e000U, sgx + 0x0220U);        /* EUR_CR_TE_TPC_BASE */
+	writel(bo_va + rgn_off, sgx + 0x021cU);         /* EUR_CR_TE_PSGREGION_BASE */
+	writel(bo_va + tpc_off, sgx + 0x0220U);         /* EUR_CR_TE_TPC_BASE */
 	writel(0x358637bdU, sgx + 0x0240U);             /* EUR_CR_MTE_WCOMPARE (1e-6f) */
 	writel(0x358637bdU, sgx + 0x0244U);             /* EUR_CR_MTE_WCLAMP (1e-6f) */
-	writel((63U << 12) | 63U, sgx + 0x0248U);       /* EUR_CR_MTE_SCREEN (64x64) */
+	writel(((ta_h - 1U) << 12) | (ta_w - 1U), sgx + 0x0248U); /* EUR_CR_MTE_SCREEN */
 	writel(0x00000088U, sgx + 0x0250U);             /* EUR_CR_MTE_MULTISAMPLECTL (0.5, 0.5) */
 	writel(PD10_SGX_DMS_G1 | 0x08000000U, sgx + SGX531_DMS_G1); /* EUR_CR_DMS_CTRL (4 vertex partitions) */
 
