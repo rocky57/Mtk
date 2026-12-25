@@ -522,6 +522,8 @@ static void background(int night){
  }
  pixels[y*W+x]=rgb(r,g,b);
 }}
+static void calendar_open(time_t now);
+static void settings_open(void);
 #include "bento-ui.h"
 #include "calendar-ui.h"
 #include "settings-ui.h"
