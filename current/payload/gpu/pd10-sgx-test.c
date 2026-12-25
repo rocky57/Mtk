@@ -1294,6 +1294,137 @@ out:
 	return failed ? 1 : 0;
 }
 
+static int ta_3d_handoff_test(int fd)
+{
+	static uint32_t pixels[PD10_SGX_RENDER3D_BYTES / sizeof(uint32_t)];
+	static uint32_t rgn[48], tpc[16];
+	struct ta_program plan = {4, 0, 4, 512, 4, 0, 48, TA_MTE_WORDS, 32, 16, 48};
+	const struct pd10_rect single = {8, 8, 48, 48, 0xff00ff00U};
+	struct drm_pd10_sgx_bo_create ta_bo = {.size = TA_BYTES};
+	struct drm_pd10_sgx_bo_create out_bo = {.size = sizeof(pixels)};
+	struct drm_pd10_sgx_ta_submit ta;
+	struct drm_pd10_sgx_render3d r3d;
+	struct drm_pd10_sgx_bo_read rd;
+	struct pd10_sgx_upload up;
+	struct ta_packet a;
+	uint32_t *mem = calloc(1, TA_BYTES);
+	unsigned i, rgn_nz = 0, nonzero = 0, green = 0, blue = 0, other = 0, bad = 0;
+	int err, rc = 1;
+
+	if (!mem) {
+		puts("TA3D_RESULT=FAIL REASON=oom");
+		return 1;
+	}
+	if (ioctl(fd, DRM_IOCTL_PD10_SGX_BO_CREATE, &ta_bo) != 0 || ta_bo.actual_size < TA_BYTES) {
+		printf("TA3D_TA_BO=FAIL ERRNO=%d\nTA3D_RESULT=FAIL\n", errno);
+		goto done;
+	}
+	if (ioctl(fd, DRM_IOCTL_PD10_SGX_BO_CREATE, &out_bo) != 0) {
+		printf("TA3D_OUT_BO=FAIL ERRNO=%d\nTA3D_RESULT=FAIL\n", errno);
+		goto done;
+	}
+	plan.pds_base = ta_bo.gpu_va & 0x0ff00000U;
+	if (!ta_pack(mem, TA_BYTES, ta_bo.gpu_va, &single, 1, &plan, true, &a)) {
+		puts("TA3D_PACK=FAIL\nTA3D_RESULT=FAIL");
+		goto done;
+	}
+	ta_stage_bindings(mem, &a, &plan);
+	memset(&up, 0, sizeof up);
+	up.version = PD10_SGX_ABI;
+	up.handle = ta_bo.handle;
+	up.size = TA_POOL;
+	up.user_ptr = (uint64_t)(uintptr_t)mem;
+	if (ioctl(fd, DRM_IOCTL_PD10_SGX_BO_WRITE, &up) != 0) {
+		printf("TA3D_UPLOAD=FAIL ERRNO=%d\nTA3D_RESULT=FAIL\n", errno);
+		goto done;
+	}
+
+	memset(&ta, 0, sizeof ta);
+	ta.ta_handle = ta_bo.handle;
+	ta.request_base = ta_bo.gpu_va & 0x0ff00000U;
+	ta.pds_va = ta_bo.gpu_va & 0x0ff00000U;
+	ta.use0_va = ta_bo.gpu_va + TA_PIXEL_USE;
+	ta.use10_va = ta_bo.gpu_va + TA_USE;
+	err = ioctl(fd, DRM_IOCTL_PD10_SGX_TA_SUBMIT, &ta) ? errno : 0;
+	printf("TA3D_TA=%s ERRNO=%d IRQ=%u EVENT=%08x BIF=%08x/%08x BO=%08x\n",
+	       err ? "FAIL" : "PASS", err, ta.irq_hits, ta.event_status,
+	       ta.bif_int_stat, ta.bif_fault, ta_bo.gpu_va);
+	if (err) {
+		puts("TA3D_RESULT=FAIL STAGE=ta");
+		goto done;
+	}
+
+	/* Read back hardware-generated TE region headers (0x1d000) and TPC (0x1e000). */
+	memset(rgn, 0, sizeof rgn);
+	memset(tpc, 0, sizeof tpc);
+	memset(&rd, 0, sizeof rd);
+	rd.handle = ta_bo.handle;
+	rd.offset = 0x1d000U;
+	rd.size = sizeof rgn;
+	rd.user_ptr = (uint64_t)(uintptr_t)rgn;
+	(void)ioctl(fd, DRM_IOCTL_PD10_SGX_BO_READ, &rd);
+	rd.offset = 0x1e000U;
+	rd.size = sizeof tpc;
+	rd.user_ptr = (uint64_t)(uintptr_t)tpc;
+	(void)ioctl(fd, DRM_IOCTL_PD10_SGX_BO_READ, &rd);
+	for (i = 0; i < 16U; i++)
+		rgn_nz += (rgn[3 * i] || rgn[3 * i + 1] || rgn[3 * i + 2]);
+	printf("TA3D_TE_RGN NONZERO=%u/16 R0=%08x/%08x/%08x R1=%08x/%08x/%08x R15=%08x/%08x/%08x TPC=%08x/%08x/%08x/%08x\n",
+	       rgn_nz,
+	       rgn[0], rgn[1], rgn[2],
+	       rgn[3], rgn[4], rgn[5],
+	       rgn[45], rgn[46], rgn[47],
+	       tpc[0], tpc[1], tpc[2], tpc[3]);
+
+	/* Kick hardware 3D consuming TA_BO's TE_PSGREGION_BASE (reserved[0]=ta_bo.handle). */
+	memset(&r3d, 0, sizeof r3d);
+	r3d.out_handle = out_bo.handle;
+	r3d.scene = PD10_SGX_RENDER3D_RED;
+	r3d.reserved[0] = ta_bo.handle;
+	err = ioctl(fd, DRM_IOCTL_PD10_SGX_RENDER3D, &r3d) ? errno : 0;
+	printf("TA3D_3D=%s ERRNO=%d IRQ=%u EVENT=%08x BIF=%08x/%08x\n",
+	       err ? "FAIL" : "PASS", err, r3d.irq_hits, r3d.event_status,
+	       r3d.bif_int_stat, r3d.bif_fault);
+
+	memset(pixels, 0, sizeof pixels);
+	memset(&rd, 0, sizeof rd);
+	rd.handle = out_bo.handle;
+	rd.size = sizeof pixels;
+	rd.user_ptr = (uint64_t)(uintptr_t)pixels;
+	if (ioctl(fd, DRM_IOCTL_PD10_SGX_BO_READ, &rd) != 0) {
+		printf("TA3D_READBACK=FAIL ERRNO=%d\nTA3D_RESULT=FAIL\n", errno);
+		goto done;
+	}
+	for (i = 0; i < PD10_SGX_RENDER3D_SIDE * PD10_SGX_RENDER3D_SIDE; i++) {
+		uint32_t rgb = pixels[i] & 0xffffffU;
+
+		nonzero += pixels[i] != 0U;
+		if (rgb == 0x00ff00U)
+			green++;
+		else if (rgb == 0x0000ffU)
+			blue++;
+		else
+			other++;
+	}
+	bad = (unsigned)faza2_bad_pixels(pixels, 0x0000ffU, 0x00ff00U);
+	printf("TA3D_PIXELS NONZERO=%u/4096 GREEN=%u BLUE=%u OTHER=%u BAD=%u P00=%08x P1616=%08x P3232=%08x\n",
+	       nonzero, green, blue, other, bad,
+	       pixels[0], pixels[16U * 64U + 16U], pixels[32U * 64U + 32U]);
+	if (!err && r3d.irq_hits && !r3d.bif_fault && !bad) {
+		puts("TA3D_RESULT=PASS");
+		rc = 0;
+	} else {
+		puts("TA3D_RESULT=FAIL");
+	}
+done:
+	if (out_bo.handle)
+		close_gem(fd, out_bo.handle);
+	if (ta_bo.handle)
+		close_gem(fd, ta_bo.handle);
+	free(mem);
+	return rc;
+}
+
 int main(int argc, char **argv)
 {
 	const char *dev = "/dev/dri/renderD128";
@@ -1319,6 +1450,7 @@ int main(int argc, char **argv)
   else if (!strcmp(argv[ai],"--prepare-ta-triangle")) dynamic=6;
   else if (!strcmp(argv[ai],"--faza2")) dynamic=7;
   else if (!strcmp(argv[ai],"--faza3")) dynamic=8;
+  else if (!strcmp(argv[ai],"--ta-3d")) dynamic=9;
   else if (!strcmp(argv[ai],"--stage8")) dynamic=2;
   else if (!strcmp(argv[ai],"--blend")) dynamic=3;
   else if (!strcmp(argv[ai],"--texture")) dynamic=4;
@@ -1365,7 +1497,8 @@ int main(int argc, char **argv)
 			close(fd);
 			return 1;
 		}
-		if(dynamic==8)result=faza3_test(fd);
+		if(dynamic==9)result=ta_3d_handoff_test(fd);
+  else if(dynamic==8)result=faza3_test(fd);
   else if(dynamic==7)result=faza2_test(fd);
   else if(dynamic==5||dynamic==6)result=prepare_ta(fd, dynamic==6);
   else if(dynamic>=2){

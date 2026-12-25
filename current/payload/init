@@ -746,12 +746,22 @@ $result"
  sgx_record stage9 "GPU_BACKGROUND_AVAILABLE=$eight" RENDERER=CPU PRESENT=CPU_RGB565
  ta_state=SKIP
  ta_info=
+ ta3d_state=SKIP
+ ta3d_info=
+ ta3d_res=SKIP
  if [ "$geometry" = PASS ] && [ "$safe" = 1 ]; then
   ta_state=0
   ta_info=$($BB timeout -s KILL 5 /bin/pd10-sgx-test --prepare-ta-triangle 2>&1) || ta_state=$?
+  ta3d_state=0
+  ta3d_info=$($BB timeout -s KILL 10 /bin/pd10-sgx-test --ta-3d 2>&1) || ta3d_state=$?
+  if [ "$ta3d_state" = 0 ] && printf '%s\n' "$ta3d_info" | $BB grep -qx TA3D_RESULT=PASS; then
+   ta3d_res=PASS
+  else
+   ta3d_res=FAIL
+  fi
  fi
- sgx_record ta TA=HOST_BINNING HARDWARE_TA=NOT_SUBMITTED "PREPARE_EXIT=$ta_state" "$ta_info"
- sgx_record mte "PREPARE_EXIT=$ta_state" "$ta_info"
+ sgx_record ta TA=HARDWARE_TA_TEST "HARDWARE_TA3D=$ta3d_res" "PREPARE_EXIT=$ta_state" "TA3D_EXIT=$ta3d_state" "$ta_info" "$ta3d_info"
+ sgx_record mte "PREPARE_EXIT=$ta_state" "TA3D_EXIT=$ta3d_state" "$ta_info" "$ta3d_info"
  faza2_state=SKIP
  faza2_info=
  faza2_res=SKIP
