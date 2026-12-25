@@ -91,7 +91,7 @@ assert i.index('mv "$LOG/radio-result.tmp" "$LOG/radio-result.txt"')<i.index(' r
 assert 'power_worker &' in i and 'tail -n 11' in i and 'sleep 15' in i
 assert 'while :; do $BB sleep 15; unified_snapshot; done' not in i
 assert 'count=$(((count+1)%3))' in i and 'sleep 10' in i
-assert 'poll(waits,nw,bento_ui_animating()?20:sgx_ui_animating()?150:bento_home_anim?75:(hw_keys.power_down?100:1000))' in (p/'home/nano-home.c').read_text()
+assert 'poll(waits,nw,bento_ui_animating()?20:music_ui_animating()?100:sgx_ui_animating()?150:bento_home_anim?75:(hw_keys.power_down?100:1000))' in (p/'home/nano-home.c').read_text()
 assert 'VIN_SNS=%02x VBAT_SNS=%02x TEMP_SNS=%02x' in aux
 print('PASS: radio-only detach, bounded USB reports, cached power sample loop, no charger register writes')
 
