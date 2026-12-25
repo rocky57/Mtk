@@ -290,7 +290,7 @@ static int pio_transfer(struct pd10_host *h,struct mmc_data *d)
  ktime_t deadline=ktime_add_ms(ktime_get(),2000);
  u32 st,f,v;
  unsigned int loops=h->sdio?100000:1000000;
- if(write&&(trace||!h->sdio))dev_info_ratelimited(mmc_dev(h->mmc),"%s PIO write data begin bytes=%u\n",h->sdio?"SDIO HIF":"eMMC",n);
+ if(write&&!h->sdio)dev_info_ratelimited(mmc_dev(h->mmc),"%s PIO write data begin bytes=%u\n",h->sdio?"SDIO HIF":"eMMC",n);
  while (loops-- && ktime_before(ktime_get(),deadline)) {
   before=pos;
   st=rd(h,INT);
@@ -330,7 +330,7 @@ static int pio_transfer(struct pd10_host *h,struct mmc_data *d)
    if(st&DATTO)return -ETIMEDOUT;
    if(st&DATCRC)return -EILSEQ;
    /* SDIO does not use SD-memory DAT0 programming busy. */
-   if(write&&(trace||!h->sdio))dev_info_ratelimited(mmc_dev(h->mmc),"%s PIO write done bytes=%u PS=%08x\n",h->sdio?"SDIO HIF":"eMMC",pos,rd(h,PS));
+   if(write&&!h->sdio)dev_info_ratelimited(mmc_dev(h->mmc),"%s PIO write done bytes=%u PS=%08x\n",h->sdio?"SDIO HIF":"eMMC",pos,rd(h,PS));
    return 0;
   }
   if (done && pos<n && !avail) return -EIO;
