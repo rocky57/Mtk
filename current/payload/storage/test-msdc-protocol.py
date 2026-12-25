@@ -63,6 +63,7 @@ typedef unsigned long ktime_t;
 #define FIFO_BYTES 128U
 #define mmc_dev(x) (x)
 #define dev_info_ratelimited(...) ((void)0)
+#define dev_dbg(...) ((void)0)
 #define dev_info(...) ((void)0)
 #define dev_err(...) ((void)0)
 #define mutex_lock(x) ((void)(x))
@@ -314,6 +315,7 @@ static void fake_log(const char *fmt,...) {
 }
 #define dev_info(dev,...) ((void)(dev),fake_log(__VA_ARGS__))
 #define dev_info_ratelimited(dev,...) ((void)(dev),fake_log(__VA_ARGS__))
+#define dev_dbg(dev,...) ((void)(dev))
 #define dev_warn(dev,...) ((void)(dev),fake_log(__VA_ARGS__))
 #define dev_warn_ratelimited(dev,...) ((void)(dev),fake_log(__VA_ARGS__))
 #define dev_err_ratelimited(dev,...) ((void)(dev),fake_log(__VA_ARGS__))
