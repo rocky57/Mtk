@@ -37,6 +37,7 @@ jobs:
       PD10_BT_ENABLE: ${{ inputs.bluetooth && '1' || '0' }}
       PD10_SGX_PROBE: ${{ github.event_name == 'workflow_dispatch' && inputs.sgx_probe == false && '0' || '1' }}
       PD10_VCODEC_PROBE: '1'
+      PD10_WDT_ENABLE: '1'
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@v4

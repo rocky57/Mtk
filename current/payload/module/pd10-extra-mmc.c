@@ -290,7 +290,7 @@ static int pio_transfer(struct pd10_host *h,struct mmc_data *d)
  ktime_t deadline=ktime_add_ms(ktime_get(),2000);
  u32 st,f,v;
  unsigned int loops=h->sdio?100000:1000000;
- if(write)dev_info_ratelimited(mmc_dev(h->mmc),"%s PIO write data begin bytes=%u\n",h->sdio?"SDIO HIF":"eMMC",n);
+ if(write&&(trace||!h->sdio))dev_info_ratelimited(mmc_dev(h->mmc),"%s PIO write data begin bytes=%u\n",h->sdio?"SDIO HIF":"eMMC",n);
  while (loops-- && ktime_before(ktime_get(),deadline)) {
   before=pos;
   st=rd(h,INT);
@@ -330,7 +330,7 @@ static int pio_transfer(struct pd10_host *h,struct mmc_data *d)
    if(st&DATTO)return -ETIMEDOUT;
    if(st&DATCRC)return -EILSEQ;
    /* SDIO does not use SD-memory DAT0 programming busy. */
-   if(write)dev_info_ratelimited(mmc_dev(h->mmc),"%s PIO write done bytes=%u PS=%08x\n",h->sdio?"SDIO HIF":"eMMC",pos,rd(h,PS));
+   if(write&&(trace||!h->sdio))dev_info_ratelimited(mmc_dev(h->mmc),"%s PIO write done bytes=%u PS=%08x\n",h->sdio?"SDIO HIF":"eMMC",pos,rd(h,PS));
    return 0;
   }
   if (done && pos<n && !avail) return -EIO;
@@ -461,7 +461,7 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
  raw=(c->opcode&63)|(resp<<7);
  if(d) raw|=(d->blocks>1?BIT(12):BIT(11))|(d->blksz<<16)|((d->flags&MMC_DATA_WRITE)?BIT(13):0);
  if(c->opcode==MMC_STOP_TRANSMISSION) raw|=BIT(14);
- if(trace||write)dev_info_ratelimited(mmc_dev(h->mmc),"MMC/SDIO CMD%u TX try=%u raw=%08x arg=%08x cfg=%08x ps=%08x\n",c->opcode,h->init_attempt,raw,c->arg,rd(h,CFG),rd(h,PS));
+ if(trace||(write&&!h->sdio))dev_info_ratelimited(mmc_dev(h->mmc),"MMC/SDIO CMD%u TX try=%u raw=%08x arg=%08x cfg=%08x ps=%08x\n",c->opcode,h->init_attempt,raw,c->arg,rd(h,CFG),rd(h,PS));
  wr(h,ARG,c->arg);
  if(!h->sdio&&(c->opcode==18||c->opcode==25))h->multi_started=true;
  wr(h,CMD,raw);
@@ -477,7 +477,7 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
   return err;
  }
  if((c->opcode==1||c->opcode==5)&&resp&&!h->seen_response&&!h->mmc->card){h->seen_response=true;dev_info(mmc_dev(h->mmc),"MSDC-lab CARD RESPONSE CMD%u parent=%lu edge=%s\n",c->opcode,h->parent_hz,h->sampled_falling?"falling":"rising");}
- if(trace||write)dev_info_ratelimited(mmc_dev(h->mmc),"MMC/SDIO CMD%u OK INT=%08x RESP=%08x PS=%08x\n",c->opcode,v,rd(h,RESP0),rd(h,PS));
+ if(trace||(write&&!h->sdio))dev_info_ratelimited(mmc_dev(h->mmc),"MMC/SDIO CMD%u OK INT=%08x RESP=%08x PS=%08x\n",c->opcode,v,rd(h,RESP0),rd(h,PS));
  if(resp==2) { c->resp[0]=rd(h,RESP0+12); c->resp[1]=rd(h,RESP0+8); c->resp[2]=rd(h,RESP0+4); c->resp[3]=rd(h,RESP0); }
  else if(resp) c->resp[0]=rd(h,RESP0);
  if(!h->sdio&&c->opcode==MMC_ALL_SEND_CID&&h->mmc->card)
