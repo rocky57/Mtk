@@ -378,12 +378,146 @@ static bool pd10_vcodec_selftest_m4u_pt(struct device *dev)
 	return ok;
 }
 
+static size_t pd10_jpeg_find_sos_data(const u8 *buf, size_t len)
+{
+	size_t pos = 2;
+
+	while (pos + 4 <= len) {
+		u8 m;
+		u16 slen;
+
+		if (buf[pos] != 0xffU)
+			return 0;
+		while (pos < len && buf[pos] == 0xffU)
+			pos++;
+		if (pos + 2 > len)
+			return 0;
+		m = buf[pos++];
+		if (m == 0xd9U)
+			return 0;
+		slen = ((u16)buf[pos] << 8) | buf[pos + 1];
+		if (slen < 2 || pos + slen > len)
+			return 0;
+		if (m == 0xdaU)
+			return pos + slen;
+		pos += slen;
+	}
+	return 0;
+}
+
+static bool pd10_jpg_mtx_run_one(struct pd10_vcodec_drv *v, const char *name,
+				 const u8 *src_cpu, dma_addr_t src_dma, u32 src_size,
+				 u8 *tbl_cpu, dma_addr_t tbl_dma,
+				 u32 file_off, bool set_brp, bool use_poll)
+{
+	struct pd10_vcodec_slot *sl = &v->slots[PD10_VCODEC_SLOT_JPEG];
+	struct pd10_jpeg_geom g;
+	u32 samp = 0, ctrl = 0, fsz_reg, comp_id, qt_id;
+	u32 file_pa, file_rb, tbl_rb, ctrl_rb, int_sta = 0, hw_sta, mcu, brp, larb0_s = 0;
+	u32 before_hits, irqs = 0, nz = 0, i;
+	bool tmo = true, ok = false;
+	int seq;
+
+	if (pd10_jpeg_header_parse(src_cpu, src_size, &g) != 0 ||
+	    pd10_jpeg_hw_samp_ctrl(g.format, &samp, &ctrl) != 0)
+		return false;
+	if (file_off >= src_size)
+		return false;
+	file_pa = lower_32_bits(src_dma) + file_off;
+	fsz_reg = pd10_jpeg_hw_file_size_reg(src_size - file_off);
+	if (!fsz_reg)
+		return false;
+
+	memset(tbl_cpu, 0, PD10_JPG_DEC_TBL_MIN_SZ);
+	pd10_jpg_dec_hw_reset(v->jpg_codec);
+	writel(0U, v->jpg_codec + PD10_JPG_DEC_RANGE_EN);
+	writel(file_pa & ~3U, v->jpg_codec + PD10_JPG_DEC_FILE_ADDR);
+	writel((1U << (file_pa & 3U)) >> 1, v->jpg_codec + PD10_JPG_DEC_BYTE_OFF);
+	writel(fsz_reg, v->jpg_codec + PD10_JPG_DEC_FILE_SIZE);
+	if (set_brp)
+		writel((file_pa + fsz_reg) & ~3U, v->jpg_codec + PD10_JPG_DEC_FILE_BRP);
+	writel(lower_32_bits(tbl_dma), v->jpg_codec + PD10_JPG_DEC_TBLS_ADDR);
+	writel(samp, v->jpg_codec + PD10_JPG_DEC_SAMP_FAC);
+	writel(ctrl, v->jpg_codec + PD10_JPG_DEC_CTRL);
+
+	comp_id = ((u32)g.comp_id[0] << 24) | ((u32)g.comp_id[1] << 16) | ((u32)g.comp_id[2] << 8);
+	qt_id = ((u32)g.q_id[0] << 8) | ((u32)g.q_id[1] << 4) | (u32)g.q_id[2];
+	writel(comp_id, v->jpg_codec + PD10_JPG_DEC_COMP_ID);
+	writel(qt_id, v->jpg_codec + PD10_JPG_DEC_QT_ID);
+	writel(g.total_mcu > 0U ? g.total_mcu - 1U : 0U, v->jpg_codec + PD10_JPG_DEC_TOTAL_MCU);
+	writel(g.mcu_per_row, v->jpg_codec + PD10_JPG_DEC_MCU_ROW);
+
+	file_rb = readl(v->jpg_codec + PD10_JPG_DEC_FILE_ADDR);
+	tbl_rb = readl(v->jpg_codec + PD10_JPG_DEC_TBLS_ADDR);
+	ctrl_rb = readl(v->jpg_codec + PD10_JPG_DEC_CTRL);
+
+	before_hits = (u32)atomic_read(&sl->irq_hits);
+	WRITE_ONCE(sl->last_status, 0U);
+	seq = atomic_read(&sl->irq_seq);
+	if (!use_poll && sl->irq_registered) {
+		WRITE_ONCE(sl->in_selftest, true);
+		enable_irq(sl->irq);
+	}
+	dma_wmb();
+	writel(1U, v->jpg_codec + PD10_JPG_DEC_TRIG);
+	(void)readl(v->jpg_codec + PD10_JPG_DEC_TRIG);
+
+	if (use_poll) {
+		for (i = 0; i < 50U; i++) {
+			int_sta = readl(v->jpg_codec + PD10_JPG_DEC_INT_STA);
+			if (int_sta != 0U) {
+				tmo = false;
+				break;
+			}
+			usleep_range(1000, 1200);
+		}
+	} else if (sl->irq_registered) {
+		long rem = wait_event_interruptible_timeout(
+			sl->wq, atomic_read(&sl->irq_seq) != seq,
+			msecs_to_jiffies(50U));
+		u32 latched = READ_ONCE(sl->last_status);
+		int_sta = latched ? latched : readl(v->jpg_codec + PD10_JPG_DEC_INT_STA);
+		tmo = (rem == 0);
+		disable_irq(sl->irq);
+		WRITE_ONCE(sl->in_selftest, false);
+		irqs = (u32)atomic_read(&sl->irq_hits) - before_hits;
+	}
+
+	hw_sta = readl(v->jpg_codec + PD10_JPG_DEC_STATUS);
+	mcu = readl(v->jpg_codec + PD10_JPG_DEC_MCU_CNT);
+	brp = readl(v->jpg_codec + PD10_JPG_DEC_FILE_BRP);
+	if (v->larb0)
+		larb0_s = readl(v->larb0 + PD10_LARB_STAT);
+	dma_rmb();
+	for (i = 0; i < PD10_JPG_DEC_TBL_ALIGN; i++) {
+		if (tbl_cpu[i] != 0U)
+			nz++;
+	}
+	ok = (!tmo && (int_sta & PD10_JPG_DEC_INT_EOF) != 0U);
+	if (strcmp(name, "V1_FULL_SOI") == 0 || ok) {
+		v->jpg_st_int = int_sta;
+		v->jpg_st_hw = hw_sta;
+		v->jpg_st_mcu = mcu;
+		v->jpg_st_brp = brp;
+		v->jpg_st_irqs = irqs;
+		v->jpg_st_tbl_nz = nz;
+		v->jpg_st_timeout = tmo;
+	}
+	dev_info(v->dev,
+		 "VCODEC_JPG_MTX NAME=%s OK=%u FILE=%08x/%08x TBL=%08x/%08x CTRL=%08x INT=%08x STA=%08x MCU=%u BRP=%08x LARB0=%08x IRQS=%u NZ=%u TMO=%u\n",
+		 name, ok, file_pa, file_rb, lower_32_bits(tbl_dma), tbl_rb, ctrl_rb,
+		 int_sta, hw_sta, mcu, brp, larb0_s, irqs, nz, tmo);
+
+	pd10_jpg_dec_hw_reset(v->jpg_codec);
+	return ok;
+}
+
 static bool pd10_vcodec_selftest_jpeg_hw(struct pd10_vcodec_drv *v)
 {
 	struct pd10_vcodec_slot *sl = &v->slots[PD10_VCODEC_SLOT_JPEG];
 	u8 *src_cpu = NULL, *tbl_cpu = NULL;
 	dma_addr_t src_dma = 0, tbl_dma = 0;
-	u32 before_hits, i, nz = 0;
+	size_t sos_off;
 	bool ok = false;
 
 	if (!v->jpg_codec || !sl->irq_registered)
@@ -396,30 +530,25 @@ static bool pd10_vcodec_selftest_jpeg_hw(struct pd10_vcodec_drv *v)
 
 	memset(src_cpu, 0, PD10_M4U_PAGE_SIZE);
 	memcpy(src_cpu, pd10_jpeg_selftest_vec, sizeof(pd10_jpeg_selftest_vec));
-	memset(tbl_cpu, 0, PD10_JPG_DEC_TBL_MIN_SZ);
+	sos_off = pd10_jpeg_find_sos_data(src_cpu, sizeof(pd10_jpeg_selftest_vec));
 
-	before_hits = (u32)atomic_read(&sl->irq_hits);
-	WRITE_ONCE(sl->in_selftest, true);
-	enable_irq(sl->irq);
-
-	if (pd10_vcodec_jpeg_run_hw(v, src_cpu, src_dma, sizeof(pd10_jpeg_selftest_vec),
-				    tbl_dma, PD10_VCODEC_SELFTEST_MS,
-				    &v->jpg_st_int, &v->jpg_st_hw,
-				    &v->jpg_st_mcu, &v->jpg_st_brp,
-				    &v->jpg_st_timeout) == 0) {
-		dma_rmb();
-		for (i = 0; i < PD10_JPG_DEC_TBL_ALIGN; i++) {
-			if (tbl_cpu[i] != 0U)
-				nz++;
-		}
-		v->jpg_st_tbl_nz = nz;
-		v->jpg_st_irqs = (u32)atomic_read(&sl->irq_hits) - before_hits;
-		ok = (!v->jpg_st_timeout && v->jpg_st_irqs > 0U &&
-		      (v->jpg_st_int & PD10_JPG_DEC_INT_EOF) != 0U);
-	}
-
-	disable_irq(sl->irq);
-	WRITE_ONCE(sl->in_selftest, false);
+	ok |= pd10_jpg_mtx_run_one(v, "V1_FULL_SOI", src_cpu, src_dma,
+				   sizeof(pd10_jpeg_selftest_vec), tbl_cpu, tbl_dma,
+				   0U, false, false);
+	if (sos_off > 0U)
+		ok |= pd10_jpg_mtx_run_one(v, "V2_SOS_DATA", src_cpu, src_dma,
+					   sizeof(pd10_jpeg_selftest_vec), tbl_cpu, tbl_dma,
+					   (u32)sos_off, false, false);
+	ok |= pd10_jpg_mtx_run_one(v, "V3_BRP_END", src_cpu, src_dma,
+				   sizeof(pd10_jpeg_selftest_vec), tbl_cpu, tbl_dma,
+				   0U, true, false);
+	if (sos_off > 0U)
+		ok |= pd10_jpg_mtx_run_one(v, "V4_SOS_BRP", src_cpu, src_dma,
+					   sizeof(pd10_jpeg_selftest_vec), tbl_cpu, tbl_dma,
+					   (u32)sos_off, true, false);
+	ok |= pd10_jpg_mtx_run_one(v, "V5_POLL_RAW", src_cpu, src_dma,
+				   sizeof(pd10_jpeg_selftest_vec), tbl_cpu, tbl_dma,
+				   0U, true, true);
 out:
 	if (tbl_cpu)
 		dma_free_coherent(v->dev, PD10_JPG_DEC_TBL_MIN_SZ, tbl_cpu, tbl_dma);

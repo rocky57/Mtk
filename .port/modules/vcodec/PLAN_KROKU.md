@@ -1,6 +1,11 @@
-# Plan realizacji: vcodec (Etapy 3c + 4 + 5 — pełny sterownik pd10-vcodec-drv + HW-JPEG + VDEC/VENC + CLI)
-- Hipoteza: `boot-633cc094/vcodec-probe.txt` potwierdził 100% Etapu 3b (`LARB0=0x801`, `JPG_DMA=0x10`, `JPG_CODEC 0x04=0x159b8000`, `0x100=0x3`, 12 zegarów, 4 IRQ `SPUR=0/0/0/0`). Disassembly `mt6575_vcodec_kernel_driver.ko` ujawniło ponadto zamienione `PD10_VDEC_INT_ACK`/`STA` (`0x0c/0x10`) i brak zapisu `1` do `VENC_INT_STA` (`0x78`).
-- Zakres: `pd10-vcodec-m4u.h`, `pd10-vcodec-uapi.h`, `pd10-vcodec-drv.c`, `unified.dts`, `module/Makefile`, `prepare.py`, `rebuild.sh`, `init`, `gpu/drivers.json`, `media/pd10-vcodec-ctl.c`, `test-vcodec-policy.py`, `test-vcodec-drv.py`.
-- Zmiana: (3c) rejestry MT6575 `JPG_CODEC`, `pd10_vcodec_jpeg_run_hw()`, `PD10_VCODEC_IOCTL_JPEG_DEC` i 1-bootowy test `T4_JPEG_HW_DEC`; (4) promocja `pd10-vcodec-drv.ko` z opcjonalnym M4U, `mmap()` i `vcodec_info`; (5) poprawione ACK VDEC/VENC, `PD10_VCODEC_IOCTL_REG_RW`, test `T5_VDEC_VENC` i `media/pd10-vcodec-ctl.c`.
-- Weryfikacja lokalna: `python3 tools/pd10-quality.py`, `CC=clang` + `CC=cc` dla `test-vcodec-drv.py` i `test-vcodec-policy.py`, `git diff --check`.
-- Weryfikacja na PD10: `vcodec-probe.txt` (`VCODEC_DRV=5`, `VCODEC_MTX T1..T5`, `VCODEC_DEV=PRESENT`).
+# Plan 1 kroku: vcodec (Etap 3c-mtx — 1-bootowa macierz diagnostyczna `T4_JPEG_HW_DEC` dla `STA=8ee11002`)
+- Hipoteza: W `boot-48520e0c/vcodec-probe.txt` **4 z 5 testów `pd10-vcodec-drv.ko` przeszły (`MTX=1/1/1/0/1`, `VCODEC_DRV=5`, `VCODEC_DEV=PRESENT`)**. Tylko `T4_JPEG_HW_DEC` zakończył się timeoutem (`INT=00000000 STA=8ee11002 MCU=0 BRP=fffffffc IRQS=0 TBL_NZ=0 TMO=1`). Nie wiadomo jeszcze, czy przyczyną jest: (a) wektor `FILE_ADDR` wskazujący na `SOI` (`0xFFD8`) zamiast na dane skompresowane po nagłówku `SOS` (`0xFFDA`), (b) brak ustawienia `REG_JPEG_DEC_FILE_BRP` (`+0x48`), (c) niepoprawny odczyt zwrotny rejestrów/resetu `JPG_CODEC`, czy (d) brak załączonego `INT_STA` po stronie sprzętu (niezależnie od IRQ SPI 16).
+- Zakres: `current/payload/module/pd10-vcodec-drv.c`, `.port/modules/vcodec/STATUS.md`.
+- Zmiana (niezależna 1-bootowa macierz `VCODEC_JPG_MTX`, każdy wariant robi `pd10_jpg_dec_hw_reset()` przed startem i nie przerywa pozostałych):
+  1. `V1_FULL_SOI` — `FILE_ADDR=src_dma` (od `FF D8`) + pełny readback (`FILE_RB`, `TBL_RB`, `CTRL_RB`, `INT`, `STA`, `MCU`, `BRP`, `IRQS`, `TBL_NZ`).
+  2. `V2_SOS_DATA` — `FILE_ADDR=src_dma+sos_off` (dane po nagłówku `FF DA`).
+  3. `V3_BRP_END` — jak `V1`, plus jawny zapis `FILE_BRP=(src_dma+fsz_reg)&~3U`.
+  4. `V4_SOS_BRP` — jak `V2` + jawny `FILE_BRP`.
+  5. `V5_POLL_RAW` — pasywny odczyt `INT_STA`/`STATUS` bez polegania na IRQ (rozróżnia błąd IRQ SPI 16 od braku startu HW) + stan `LARB0_STAT`.
+- Weryfikacja lokalna: `python3 current/payload/module/test-vcodec-policy.py`, `CC=cc` + `CC=clang python3 current/payload/module/test-vcodec-drv.py`, `git diff --check`.
+- Weryfikacja na PD10: `vcodec-probe.txt` z 5 liniami `VCODEC_JPG_MTX NAME=V1..V5`.

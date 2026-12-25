@@ -1824,27 +1824,33 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	writel(0x00000100U, sgx + 0x0b30U);
 	writel(0xffffffffU, sgx + SGX531_EVT_CLEAR);
 	writel(0xffffffffU, sgx + SGX531_EVT_CLEAR2);
-	/* DPM free-list load (sgx531defs.h + SGX530/531 stock §2.1/§2.3: N=768, FIRST=32, LAST=799) */
-	writel(bo_va, sgx + 0x0618U);                   /* EUR_CR_DPM_TA_ALLOC_PAGE_TABLE_BASE */
-	writel((799U << 16) | 32U, sgx + 0x061cU);      /* EUR_CR_DPM_TA_ALLOC_FREE_LIST */
-	writel(798U << 16, sgx + 0x0648U);              /* EUR_CR_DPM_TA_ALLOC (PREVIOUS) */
-	writel(0U, sgx + 0x0638U);                      /* EUR_CR_DPM_START_OF_CONTEXT_PAGES_ALLOCATED */
-	writel(768U + 16U, sgx + 0x0620U);              /* EUR_CR_DPM_TA_PAGE_THRESHOLD (N+16) */
-	writel(0U, sgx + 0x0614U);                      /* EUR_CR_DPM_PDS_PAGE_THRESHOLD (ZLS<474 -> 0) */
-	writel(768U - 477U, sgx + 0x0624U);             /* EUR_CR_DPM_ZLS_PAGE_THRESHOLD (N-477) */
-	writel((768U + 16U) | 0x00010000U, sgx + 0x0628U); /* EUR_CR_DPM_TA_GLOBAL_LIST (POLICY|(N+16)) */
-	writel(1U, sgx + 0x0684U);                      /* EUR_CR_DPM_TASK_TA_FREE_LOAD */
-	for (poll = 0; poll < 2000; poll++) {
-		ev_ta_fl = readl(sgx + SGX531_EVENT_STATUS2);
-		if (ev_ta_fl & 0x00000001U)
-			break;
-		udelay(10);
-	}
-	writel(0x00000001U, sgx + SGX531_EVT_CLEAR2);
+	/* DPM free-list load (sgx531defs.h + SGX530/531 stock §2.1/§2.3: N=768 pages after 0x20000 pool) */
+	{
+		u32 dpm_first = (bo_va + 0x20000U - args->request_base) >> 12;
+		u32 dpm_last = dpm_first + 768U - 1U;
+		u32 dpm_prev = (dpm_last - 1U) << 16;
 
-	writel(bo_va, sgx + 0x0600U);                   /* EUR_CR_DPM_3D_PAGE_TABLE_BASE */
-	writel((799U << 16) | 32U, sgx + 0x0604U);      /* EUR_CR_DPM_3D_FREE_LIST */
-	writel(798U << 16, sgx + 0x064cU);              /* EUR_CR_DPM_3D (PREVIOUS) */
+		writel(bo_va, sgx + 0x0618U);                   /* EUR_CR_DPM_TA_ALLOC_PAGE_TABLE_BASE */
+		writel((dpm_last << 16) | dpm_first, sgx + 0x061cU); /* EUR_CR_DPM_TA_ALLOC_FREE_LIST */
+		writel(dpm_prev, sgx + 0x0648U);                /* EUR_CR_DPM_TA_ALLOC (PREVIOUS) */
+		writel(0U, sgx + 0x0638U);                      /* EUR_CR_DPM_START_OF_CONTEXT_PAGES_ALLOCATED */
+		writel(768U + 16U, sgx + 0x0620U);              /* EUR_CR_DPM_TA_PAGE_THRESHOLD (N+16) */
+		writel(0U, sgx + 0x0614U);                      /* EUR_CR_DPM_PDS_PAGE_THRESHOLD (ZLS<474 -> 0) */
+		writel(768U - 477U, sgx + 0x0624U);             /* EUR_CR_DPM_ZLS_PAGE_THRESHOLD (N-477) */
+		writel((768U + 16U) | 0x00010000U, sgx + 0x0628U); /* EUR_CR_DPM_TA_GLOBAL_LIST (POLICY|(N+16)) */
+		writel(1U, sgx + 0x0684U);                      /* EUR_CR_DPM_TASK_TA_FREE_LOAD */
+		for (poll = 0; poll < 2000; poll++) {
+			ev_ta_fl = readl(sgx + SGX531_EVENT_STATUS2);
+			if (ev_ta_fl & 0x00000001U)
+				break;
+			udelay(10);
+		}
+		writel(0x00000001U, sgx + SGX531_EVT_CLEAR2);
+
+		writel(bo_va, sgx + 0x0600U);                   /* EUR_CR_DPM_3D_PAGE_TABLE_BASE */
+		writel((dpm_last << 16) | dpm_first, sgx + 0x0604U); /* EUR_CR_DPM_3D_FREE_LIST */
+		writel(dpm_prev, sgx + 0x064cU);                /* EUR_CR_DPM_3D (PREVIOUS) */
+	}
 	writel(0U, sgx + 0x0660U);                      /* EUR_CR_DPM_START_OF_3D_CONTEXT_PAGES_ALLOCATED */
 	writel(1U, sgx + 0x0680U);                      /* EUR_CR_DPM_TASK_3D_FREE_LOAD */
 	for (poll = 0; poll < 2000; poll++) {
