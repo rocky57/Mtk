@@ -116,7 +116,7 @@ static int pd10_mm1_on(struct pd10_clock *c)
  u32 v,chip,rev;
  bool on=!!(readl(c->power_status)&BIT(4));
  chip=readl(c->chip); rev=readl(c->chip+8);
- dev_info(c->dev,"MM1: chip=%08x rev=%08x power=%d mux=%04x\n",chip,rev,on,readw(c->mm_mux));
+ dev_info_once(c->dev,"MM1: chip=%08x rev=%08x power=%d mux=%04x\n",chip,rev,on,readw(c->mm_mux));
  /* Vendor E2/E3 enable_mmsys_clksrc_op; do not touch shared PLL for
   * unidentified silicon, or the E1 RTC/AUDPLL path. */
  if ((chip&0xffff)==0x6575 && (rev==0xcb00 || rev==0xcc00)) {
@@ -187,14 +187,14 @@ static int pd10_prepare(struct clk_hw *hw)
   }
   writel(BIT(bit),c->mm2+8);
   if(readl_poll_timeout(c->mm2,v,!(v&BIT(bit)),10,10000))return -EIO;
-  dev_info(c->dev,"MM2 gate %u open\n",g->id);return 0;
+  dev_dbg(c->dev,"MM2 gate %u open\n",g->id);return 0;
  }
  if (g->id>=64) {
   unsigned int bank=g->id/32-2, bit=g->id%32;
   int ret=pd10_mm1_on(c); if(ret) return ret;
   writel(BIT(bit),c->mm+0x20+bank*4);
   if (readl_poll_timeout(c->mm+bank*4,v,!(v&BIT(bit)),10,10000)) return -EIO;
-  dev_info(c->dev,"MM1 gate %u open\n",g->id); return 0;
+  dev_dbg(c->dev,"MM1 gate %u open\n",g->id); return 0;
  }
  /* WPLL enable sequence from the MT6575 vendor clock manager. Never
   * disable a shared PLL or change CPU, DRAM, or unrelated clock gates. */

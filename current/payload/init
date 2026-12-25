@@ -138,6 +138,9 @@ idle() {
 }
 $BB mount -t pstore pstore /sys/fs/pstore 2>/dev/null || :
 $BB mount -t debugfs debugfs /sys/kernel/debug 2>/dev/null || :
+[ ! -w /proc/sys/kernel/hung_task_timeout_secs ] || printf '30\n' > /proc/sys/kernel/hung_task_timeout_secs 2>/dev/null || :
+[ ! -w /proc/sys/kernel/hung_task_warnings ] || printf '10\n' > /proc/sys/kernel/hung_task_warnings 2>/dev/null || :
+[ ! -w /proc/sys/kernel/sysrq ] || printf '1\n' > /proc/sys/kernel/sysrq 2>/dev/null || :
 for f in /sys/fs/pstore/*; do [ ! -f "$f" ] || $BB cp "$f" "$LOG/previous/"; done
 BOOT_TAG=unknown
 if [ -r /proc/sys/kernel/random/boot_id ]; then
@@ -232,7 +235,7 @@ usb_serial_worker() {
    mode=brief; [ "$count" -ne 0 ] || mode=full
    # Refresh from live sysfs; the startup snapshot may predate radio probe.
    [ "$mode" != full ] || driver_status_snapshot usb
-   $BB timeout -s KILL 8 $BB sh -c 'exec > /dev/ttyGS0; /bin/busybox stty -F /dev/ttyGS0 raw -echo clocal -hupcl; printf "\nPD10-v32.6-unified CDC ACM %s diagnostics\n" "$1"; for f in /run/pd10/runtime-revision.txt /run/pd10/boot-timing.txt /run/pd10/sd-benchmark.txt /run/pd10/emmc-benchmark.txt /run/pd10/net-status.txt /run/pd10/smb-log-status.txt /run/pd10/cast-status.txt /run/pd10/alarm-status.txt /run/pd10/cast-cache.txt /run/pd10/usb-link.txt /run/pd10/power.txt /run/pd10/power-samples.txt /run/pd10/touch-cal.txt /run/pd10/sd-touch-cal-status.txt /run/pd10/radio-result.txt /run/pd10/wmt-uart.txt /run/pd10/wmt-ready /run/pd10/radio-hif.txt /run/pd10/wlan-status.txt /run/pd10/usb-storage.txt /run/pd10/audio-status.txt /run/pd10/audio-state.txt /run/pd10/audio-decode.txt /run/pd10/audio-play.txt /run/pd10/audio-test-status.txt /run/pd10/audio-test-result.txt /run/pd10/audio-test-mp3.txt /run/pd10/audio-play-summary.txt /run/pd10/buttons.txt /run/pd10/audio-observation.txt /sys/bus/platform/devices/c2071000.audio-diag/audio_diagnostics /run/pd10/sd-audio-export.txt /run/pd10/sd-kernel-export.txt /run/pd10/sgx-probe.txt /run/pd10/spotify-auth.log /run/pd10/photo-status.txt /run/pd10/photo-state.txt /run/pd10/photo-display.txt /run/pd10/emmc-state.txt /run/pd10/driver-status.txt /sys/bus/platform/devices/c1220000.mmc/emmc_layout; do [ ! -r "$f" ] || /bin/busybox cat "$f"; done; if [ "$1" = full ]; then for f in /run/pd10/kernel-radio-probe.txt /run/pd10/radio-failure.txt /run/pd10/wlan-first-failure.txt /run/pd10/wlan-supplicant.txt /run/pd10/wlan-supplicant.previous.txt /run/pd10/wlan-events.txt /run/pd10/wlan-worker.txt /run/pd10/stages.txt /run/pd10/sd-stage.txt /run/pd10/sd-timing.txt /run/pd10/rtc.txt /run/pd10/rtc-original.txt /run/pd10/rtc-early.txt /run/pd10/rtc-raw.txt /run/pd10/rtc-later.txt /run/pd10/unified.txt /run/pd10/home.txt /run/pd10/usb-gadget-stage.txt /run/pd10/usb-gadget-worker.txt /run/pd10/module-load.txt /run/pd10/usb-storage-worker.txt /run/pd10/photo-copy.txt /sys/bus/platform/devices/c1230000.mmc/sd_status /sys/bus/platform/devices/c0005000.gpio/sd_pins; do [ ! -r "$f" ] || /bin/busybox cat "$f"; done; for f in /run/pd10/audio-test.txt /run/pd10/audio-test-src2-late.txt /run/pd10/audio-test-src2-settled.txt /run/pd10/audio-test-matrix.txt /run/pd10/audio-test-left.txt /run/pd10/audio-test-right.txt /run/pd10/audio-hardware-test.txt /run/pd10/alarm-audio.txt; do if [ -f "$f" ]; then printf "\n=== %s ===\n" "$f"; /bin/busybox head -c 8192 "$f"; fi; done; /bin/busybox dmesg | /bin/busybox tail -n 80; fi' pd10 "$mode" 2>/dev/null || :
+   $BB timeout -s KILL 8 $BB sh -c 'exec > /dev/ttyGS0; /bin/busybox stty -F /dev/ttyGS0 raw -echo clocal -hupcl; printf "\nPD10-v32.6-unified CDC ACM %s diagnostics\n" "$1"; for f in /run/pd10/runtime-revision.txt /run/pd10/boot-timing.txt /run/pd10/sd-benchmark.txt /run/pd10/emmc-benchmark.txt /run/pd10/net-status.txt /run/pd10/smb-log-status.txt /run/pd10/cast-status.txt /run/pd10/alarm-status.txt /run/pd10/cast-cache.txt /run/pd10/usb-link.txt /run/pd10/power.txt /run/pd10/power-samples.txt /run/pd10/hang-watch.txt /run/pd10/hang-trace.txt /run/pd10/touch-cal.txt /run/pd10/sd-touch-cal-status.txt /run/pd10/radio-result.txt /run/pd10/wmt-uart.txt /run/pd10/wmt-ready /run/pd10/radio-hif.txt /run/pd10/wlan-status.txt /run/pd10/usb-storage.txt /run/pd10/audio-status.txt /run/pd10/audio-state.txt /run/pd10/audio-decode.txt /run/pd10/audio-play.txt /run/pd10/audio-test-status.txt /run/pd10/audio-test-result.txt /run/pd10/audio-test-mp3.txt /run/pd10/audio-play-summary.txt /run/pd10/buttons.txt /run/pd10/audio-observation.txt /sys/bus/platform/devices/c2071000.audio-diag/audio_diagnostics /run/pd10/sd-audio-export.txt /run/pd10/sd-kernel-export.txt /run/pd10/sgx-probe.txt /run/pd10/spotify-auth.log /run/pd10/photo-status.txt /run/pd10/photo-state.txt /run/pd10/photo-display.txt /run/pd10/emmc-state.txt /run/pd10/driver-status.txt /sys/bus/platform/devices/c1220000.mmc/emmc_layout; do [ ! -r "$f" ] || /bin/busybox cat "$f"; done; if [ "$1" = full ]; then for f in /run/pd10/kernel-radio-probe.txt /run/pd10/radio-failure.txt /run/pd10/wlan-first-failure.txt /run/pd10/wlan-supplicant.txt /run/pd10/wlan-supplicant.previous.txt /run/pd10/wlan-events.txt /run/pd10/wlan-worker.txt /run/pd10/stages.txt /run/pd10/sd-stage.txt /run/pd10/sd-timing.txt /run/pd10/rtc.txt /run/pd10/rtc-original.txt /run/pd10/rtc-early.txt /run/pd10/rtc-raw.txt /run/pd10/rtc-later.txt /run/pd10/unified.txt /run/pd10/home.txt /run/pd10/usb-gadget-stage.txt /run/pd10/usb-gadget-worker.txt /run/pd10/module-load.txt /run/pd10/usb-storage-worker.txt /run/pd10/photo-copy.txt /sys/bus/platform/devices/c1230000.mmc/sd_status /sys/bus/platform/devices/c0005000.gpio/sd_pins; do [ ! -r "$f" ] || /bin/busybox cat "$f"; done; for f in /run/pd10/audio-test.txt /run/pd10/audio-test-src2-late.txt /run/pd10/audio-test-src2-settled.txt /run/pd10/audio-test-matrix.txt /run/pd10/audio-test-left.txt /run/pd10/audio-test-right.txt /run/pd10/audio-hardware-test.txt /run/pd10/alarm-audio.txt; do if [ -f "$f" ]; then printf "\n=== %s ===\n" "$f"; /bin/busybox head -c 8192 "$f"; fi; done; /bin/busybox dmesg | /bin/busybox tail -n 80; else printf "=== DMESG_TAIL ===\n"; /bin/busybox dmesg | /bin/busybox tail -n 20; fi' pd10 "$mode" 2>/dev/null || :
    count=$(((count+1)%3))
   else count=0; fi
   $BB sleep 10
@@ -396,6 +399,63 @@ power_extended() {
  printf 'CPU_STAT '; $BB head -n 1 /proc/stat
  printf 'DVFS_PORT=NOT_IMPLEMENTED\n'
 }
+hang_watch_d_streak=0
+hang_watch_dumped=0
+hang_watch_sample() {
+ hw_up=$1; hw_cpu=$2; hw_bat=$3
+ hw_load=$($BB awk '{print $1,$2,$3,$4; exit}' /proc/loadavg 2>/dev/null)
+ hw_mem=$($BB awk '/^(MemTotal|MemFree|MemAvailable|Cached|Slab):/{gsub(":","",$1); printf "%s=%s ",$1,$2}' /proc/meminfo 2>/dev/null)
+ hw_home='none'
+ hw_d_cnt=0
+ hw_d_list=''
+ for hw_p in /proc/[0-9]*; do
+  [ -r "$hw_p/status" ] || continue
+  hw_pid=${hw_p#/proc/}
+  hw_comm=''; hw_st=''; hw_rss=0; hw_vc=0; hw_nvc=0
+  while IFS= read -r hw_l; do
+   case "$hw_l" in
+    Name:*) hw_comm=${hw_l#Name:}; hw_comm=${hw_comm##*[ 	]};;
+    State:*) hw_st=${hw_l#State:}; hw_st=${hw_st##*[ 	]}; hw_st=${hw_st%% *};;
+    VmRSS:*) hw_rss=${hw_l#VmRSS:}; hw_rss=${hw_rss##*[ 	]}; hw_rss=${hw_rss%% *};;
+    voluntary_ctxt_switches:*) hw_vc=${hw_l#*:}; hw_vc=${hw_vc##*[ 	]};;
+    nonvoluntary_ctxt_switches:*) hw_nvc=${hw_l#*:}; hw_nvc=${hw_nvc##*[ 	]};;
+   esac
+  done < "$hw_p/status"
+  case "$hw_comm" in
+   nano-home)
+    hw_wc=$($BB cat "$hw_p/wchan" 2>/dev/null || printf '?')
+    hw_home="pid=$hw_pid state=$hw_st rss_kb=$hw_rss wchan=$hw_wc ctxt=$hw_vc/$hw_nvc"
+    ;;
+  esac
+  if [ "$hw_st" = D ]; then
+   hw_d_cnt=$((hw_d_cnt + 1))
+   if [ "$hw_d_cnt" -le 8 ]; then
+    hw_wc=$($BB cat "$hw_p/wchan" 2>/dev/null || printf '?')
+    hw_d_list="$hw_d_list ${hw_pid}:${hw_comm}@${hw_wc}"
+   fi
+  fi
+ done
+ if [ "$hw_d_cnt" -gt 0 ]; then
+  hang_watch_d_streak=$((hang_watch_d_streak + 1))
+  if [ "$hang_watch_d_streak" -ge 2 ] && [ "$hang_watch_dumped" = 0 ]; then
+   hang_watch_dumped=1
+   [ ! -w /proc/sysrq-trigger ] || printf 'w\n' > /proc/sysrq-trigger 2>/dev/null || :
+   { printf 'HANG_TRACE uptime=%s d_cnt=%s%s\n' "$hw_up" "$hw_d_cnt" "$hw_d_list"
+     $BB dmesg 2>&1 | $BB tail -n 80; } > "$LOG/hang-trace.tmp" && $BB mv -f "$LOG/hang-trace.tmp" "$LOG/hang-trace.txt" || $BB rm -f "$LOG/hang-trace.tmp"
+  fi
+ else
+  hang_watch_d_streak=0
+  hang_watch_dumped=0
+ fi
+ { printf 'HANG_WATCH uptime=%s cpu=%s load=%s\n' "$hw_up" "$hw_cpu" "$hw_load"
+   printf 'MEM %s\n' "$hw_mem"
+   printf 'NANO_HOME %s\n' "$hw_home"
+   printf 'D_TASKS count=%s streak=%s%s\n' "$hw_d_cnt" "$hang_watch_d_streak" "$hw_d_list"
+ } > "$LOG/hang-watch.tmp" && $BB mv -f "$LOG/hang-watch.tmp" "$LOG/hang-watch.txt" || $BB rm -f "$LOG/hang-watch.tmp"
+ if [ -w /dev/pmsg0 ]; then
+  printf 'PD10_HB up=%s cpu=%s %s | %s | home=%s d=%s%s\n' "$hw_up" "$hw_cpu" "$hw_bat" "$hw_mem" "$hw_home" "$hw_d_cnt" "$hw_d_list" > /dev/pmsg0 2>/dev/null || :
+ fi
+}
 power_worker() {
  previous=''
  while :; do
@@ -422,6 +482,7 @@ power_worker() {
   $BB mv "$LOG/power.tmp" "$LOG/power.txt"
   { [ ! -r "$LOG/power-samples.txt" ] || $BB tail -n 11 "$LOG/power-samples.txt"; printf 'SAMPLE uptime=%s CPU_BUSY_PCT=%s %s | %s\n' "$stamp" "$cpu" "$battery" "$charger"; } > "$LOG/power-samples.tmp"
   $BB mv "$LOG/power-samples.tmp" "$LOG/power-samples.txt"
+  hang_watch_sample "$stamp" "$cpu" "$battery"
   $BB sleep 15
  done
 }

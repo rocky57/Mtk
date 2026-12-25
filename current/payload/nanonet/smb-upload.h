@@ -57,7 +57,7 @@ static int smb_log_entry(size_t idx, const char **name_out, size_t *max_out) {
   "kernel-boot.log", "pstore-previous.txt"
  };
  static const char *const small[] = {
-  "power.txt", "power-samples.txt", "audio-test.txt",
+  "power.txt", "power-samples.txt", "hang-watch.txt", "hang-trace.txt", "audio-test.txt",
   "audio-test-src2-late.txt", "audio-test-src2-settled.txt",
   "audio-test-left.txt", "audio-test-right.txt",
   "audio-hardware-test.txt", "audio-test-status.txt",
