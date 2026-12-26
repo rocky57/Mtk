@@ -75,7 +75,8 @@ static int smb_log_entry(size_t idx, const char **name_out, size_t *max_out) {
   "usb-storage.txt", "usb-storage-worker.txt",
   "sd-stage.txt", "sd-timing.txt", "radio-result.txt",
   "wmt-uart.txt", "wmt-ready", "bt-probe.txt", "gps-probe.txt", "wlan-status.txt", "home.txt",
-  "emmc-state.txt", "rtc.txt", "rtc-raw.txt", "ota-status.txt"
+  "emmc-state.txt", "rtc.txt", "rtc-raw.txt", "ota-status.txt",
+  "radio-local-status.txt", "radio-local.log"
  };
  size_t nlarge = sizeof large / sizeof *large;
  size_t nsmall = sizeof small / sizeof *small;

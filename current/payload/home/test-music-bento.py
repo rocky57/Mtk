@@ -89,21 +89,21 @@ int main(int argc, char **argv) {{
  bento_sub_bg();
  assert(pixels[300 * W + 512] == p0);
 
- /* 2. Render all 4 tabs and verify no crash + distinct visuals */
+ /* 2. Render all 3 source tabs (MP3 | RADIO | SPOTIFY) and verify no crash */
  music_open();
  assert(music_screen == 1 && music_tab == 0);
  music_render();
  /* Switch to RADIO tab via segmented bar hit */
- music_touch(350, 105);
+ music_touch(500, 105);
  assert(music_tab == 3);
  music_render();
  /* Switch to SPOTIFY tab */
- music_touch(600, 105);
+ music_touch(820, 105);
  assert(music_tab == 1);
  music_render();
- /* Switch to CAST tab */
- music_touch(850, 105);
- assert(music_tab == 2);
+ /* Back to MP3 tab */
+ music_touch(180, 105);
+ assert(music_tab == 0);
  music_render();
 
  /* 3. Animation tick advances when playing, halts when alarm blocks */
@@ -157,8 +157,15 @@ int main(int argc, char **argv) {{
  assert(music_allowed("radio_stop_local"));
  music_pending = 0;
  music_list_kind = 0;
- music_touch(700, 38); /* header CAST pill */
- assert(music_tab == 2 && music_list_kind == 4);
+ music_output_cast = 0;
+ music_cast_device[0] = 0;
+ music_touch(700, 38); /* header shared GŁOŚNIK <-> CAST switcher */
+ assert(music_output_cast == 1 && music_list_kind == 4);
+ music_render();
+ /* Tapping again switches back to local speaker */
+ music_list_kind = 0;
+ music_touch(700, 38);
+ assert(music_output_cast == 0);
  music_render();
 
  puts("PASS: Bento Music UI (4 tabs, cached bg, cover validation, live anim, radio+cast actions)");

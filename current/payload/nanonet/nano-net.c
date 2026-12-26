@@ -736,7 +736,16 @@ static int radio_stream_worker(const char *initial_url,int volume){
   }
   break;
  }
- if(status<200||status>=300){if(tls_on)tls_end(&t);if(fd>=0)close(fd);return 1;}
+ if(status<200||status>=300){
+  char sb[128];snprintf(sb,sizeof sb,"HTTP=%d FAIL\n",status);
+  (void)atomic(run_dir,"radio-local-status.txt",sb);
+  if(tls_on)tls_end(&t);if(fd>=0)close(fd);return 1;
+ }
+ char ctype[64]="unknown";
+ (void)hdr(hdrbuf,"Content-Type",ctype,sizeof ctype);
+ for(char *q=ctype;*q;q++)if((unsigned char)*q<32||*q==';'){*q=0;break;}
+ char rlog[PATH_MAX]="";
+ (void)path(rlog,sizeof rlog,run_dir,"radio-local.log");
  int pfd[2];
  if(pipe(pfd)){if(tls_on)tls_end(&t);close(fd);return 1;}
  char volarg[8];snprintf(volarg,sizeof volarg,"%d",volume);
@@ -744,6 +753,10 @@ static int radio_stream_worker(const char *initial_url,int volume){
  if(media<0){close(pfd[0]);close(pfd[1]);if(tls_on)tls_end(&t);close(fd);return 1;}
  if(!media){
   dup2(pfd[0],STDIN_FILENO);
+  if(rlog[0]){
+   int lf=open(rlog,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW|O_CLOEXEC,0600);
+   if(lf>=0){dup2(lf,STDOUT_FILENO);dup2(lf,STDERR_FILENO);close(lf);}
+  }
   close(pfd[0]);close(pfd[1]);
   if(tls_on)tls_end(&t);
   close(fd);
@@ -751,7 +764,11 @@ static int radio_stream_worker(const char *initial_url,int volume){
   _exit(127);
  }
  close(pfd[0]);
- (void)atomic(run_dir,"radio-local-status.txt","Radio gra na głośniku PD10\n");
+ {
+  char sb[160];
+  snprintf(sb,sizeof sb,"HTTP=%d CT=%.48s STREAMING\n",status,ctype[0]?ctype:"unknown");
+  (void)atomic(run_dir,"radio-local-status.txt",sb);
+ }
  if(blen){
   size_t sent=0;
   while(sent<blen){
@@ -780,6 +797,12 @@ static int radio_stream_worker(const char *initial_url,int volume){
  kill(media,SIGTERM);
  int mst=0;
  while(waitpid(media,&mst,0)<0&&errno==EINTR){}
+ {
+  int mrc=WIFEXITED(mst)?WEXITSTATUS(mst):WIFSIGNALED(mst)?128+WTERMSIG(mst):-1;
+  char sb[160];
+  snprintf(sb,sizeof sb,"HTTP=%d CT=%.48s MEDIA_RC=%d\n",status,ctype[0]?ctype:"unknown",mrc);
+  (void)atomic(run_dir,"radio-local-status.txt",sb);
+ }
  return 0;
 }
 static int radio_local_start(int listener,const char *url,int volume){
