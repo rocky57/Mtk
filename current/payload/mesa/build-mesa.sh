@@ -158,11 +158,12 @@ else
  found_glapi=$(find "$OUT_DIR/stage/usr/lib" -name "libglapi.so.0*" \( -type f -o -type l \) | head -n 1 || true)
  [[ -n "$found_glapi" ]] && cp -L "$found_glapi" "$OUT_DIR/lib/libglapi.so.0"
  dri_so=$(find "$OUT_DIR/stage/usr/lib" -path '*/dri/*_dri.so' \( -type f -o -type l \) | head -n 1 || true)
+ [[ -n "$dri_so" ]] || dri_so=$(find "$OUT_DIR/stage/usr/lib" -name 'libgallium-*.so*' \( -type f -o -type l \) | head -n 1 || true)
  if [[ -n "$dri_so" ]]; then
   cp -L "$dri_so" "$OUT_DIR/lib/sgx_dri.so"
   ln -sfn ../lib/sgx_dri.so "$OUT_DIR/dri/${GALLIUM_DRIVER}_dri.so"
  else
-  echo "Missing built Gallium DRI module (*_dri.so)" >&2
+  echo "Missing built Gallium DRI/libgallium module" >&2
   exit 1
  fi
  for g_so in "$OUT_DIR"/stage/usr/lib/*/libgallium-*.so* "$OUT_DIR"/stage/usr/lib/libgallium-*.so*; do
