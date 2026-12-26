@@ -57,9 +57,10 @@ if [[ ! -d "$MESA_SRC/src/gallium" && "${PD10_FETCH_POWERVR_SGX:-0}" == "1" ]]; 
  tar -xzf "$SGX_TAR" -C "$TMP_FETCH/powervr_sgx" --strip-components=1
  SGX_OVERLAY_SRC="$TMP_FETCH/powervr_sgx/mesa"
  SGX_PATCH_DIR="$TMP_FETCH/powervr_sgx/mesa/patches"
- if [[ -d "$TMP_FETCH/powervr_sgx/include/drm-uapi" ]]; then
+ pvr_uapi=$(find "$TMP_FETCH/powervr_sgx" -name 'powervr_sgx_drm.h' | head -n 1 || true)
+ if [[ -n "$pvr_uapi" ]]; then
   mkdir -p "$MESA_SRC/include/drm-uapi"
-  cp -a "$TMP_FETCH/powervr_sgx/include/drm-uapi/." "$MESA_SRC/include/drm-uapi/"
+  cp -f "$pvr_uapi" "$MESA_SRC/include/drm-uapi/powervr_sgx_drm.h"
  fi
 elif [[ ! -d "$MESA_SRC/src/gallium" && "${PD10_FETCH_DEBIAN_MESA:-0}" == "1" ]]; then
  TMP_FETCH=$(mktemp -d)
