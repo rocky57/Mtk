@@ -385,14 +385,8 @@ static int music_native_execute(void){
   char info[640];
   snprintf(info,sizeof info,"%s\n%s\n%s\n",music_job.item.title,music_job.item.subtitle,music_job.item.key);
   (void)atomic(run_dir,"radio-current.txt",info);
-  if(!local_ip(cfg.cast)||!cfg.cast[0]){
-   atomic(run_dir,"cast-status.txt","Radio selected; choose a Google Cast receiver to play.\n");
-   spotify_message("Radio station selected; pick a Cast receiver to stream.");
-   return 0;
-  }
-  int rc=cast_cmd_meta("load",music_job.item.key,cfg.cast_music_volume,0,1,music_job.item.title,music_job.item.subtitle,NULL);
-  atomic(run_dir,"cast-status.txt",rc?"CAST radio failed\n":"CAST radio acknowledged\n");
-  spotify_message(rc?"Google Cast radio failed; check receiver.":"Radio streaming on Google Cast; audibility unverified.");
+  int rc=radio_local_start(-1,music_job.item.key,cfg.cast_music_volume>0?cfg.cast_music_volume:60);
+  spotify_message(rc?"Could not start local radio stream.":"Radio playing on PD10 speaker.");
   return rc;
  }
  const char *action=!strcmp(music_job.action,"cast_mp3")||!strcmp(music_job.action,"cast_radio")?"load":

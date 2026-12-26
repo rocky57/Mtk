@@ -1022,7 +1022,7 @@ static void reap(void){int st;pid_t p;while((p=waitpid(-1,&st,WNOHANG))>0){
   int native=music_job.active,ok=WIFEXITED(st)&&WEXITSTATUS(st)==0;
   if(native)ok=music_native_finish(ok);else {music_player_import();(void)music_selection();}
   if(!WIFEXITED(st)){spotify_message("Spotify worker timed out or stopped; retry after checking the connection.");music_message("Spotify request stopped; see result below.\n");}
-  else if(!ok)music_message("Spotify request failed; see result below.\n");
+  else if(!ok)music_message((music_job.active&&music_job.cast)?"Radio/Cast request failed; see result below.\n":"Spotify request failed; see result below.\n");
   else music_message("Spotify request completed.\n");
   if(native){(void)music_response(music_job.id,ok?"DONE":"FAILED");memset(&music_job,0,sizeof music_job);}
   (void)atomic(run_dir,"spotify-worker.txt",ok?"DONE\n":"FAILED\n");
