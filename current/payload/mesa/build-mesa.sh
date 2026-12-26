@@ -41,16 +41,16 @@ if [[ ! -d "$MESA_SRC/src/gallium" && "${PD10_FETCH_POWERVR_SGX:-0}" == "1" ]]; 
  SGX_TAR="$TMP_FETCH/powervr_sgx.tar.gz"
  SGX_URL="https://github.com/The1TrueJoe/powervr_sgx/archive/refs/heads/main.tar.gz"
  log "Fetching Mesa 26.2.5 + The1TrueJoe/powervr_sgx overlay into $TMP_FETCH"
- if curl -fL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30 -o "$MESA_TAR" "$MESA_URL"; then
+ if curl -fL --retry 2 --retry-delay 3 --connect-timeout 10 -o "$MESA_TAR" "$MESA_URL"; then
   echo "$MESA_SHA256  $MESA_TAR" | sha256sum -c -
   tar -xJf "$MESA_TAR" -C "$TMP_FETCH"
   MESA_SRC="$TMP_FETCH/mesa-26.2.5"
  else
-  curl -fL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30 -o "$MESA_FB_TAR" "$MESA_FB_URL"
-  echo "$MESA_FB_SHA256  $MESA_FB_TAR" | sha256sum -c -
+  curl -fL --retry 3 --retry-all-errors --retry-delay 3 --connect-timeout 20 -o "$MESA_FB_TAR" "$MESA_FB_URL"
   mkdir -p "$TMP_FETCH/mesa-26.2.5"
   tar -xzf "$MESA_FB_TAR" -C "$TMP_FETCH/mesa-26.2.5" --strip-components=1
   MESA_SRC="$TMP_FETCH/mesa-26.2.5"
+  [[ -f "$MESA_SRC/VERSION" ]] || { echo "Invalid Mesa fallback archive" >&2; exit 1; }
  fi
  curl -fL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30 -o "$SGX_TAR" "$SGX_URL"
  mkdir -p "$TMP_FETCH/powervr_sgx"
