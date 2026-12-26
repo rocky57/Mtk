@@ -104,6 +104,22 @@ else
   cp -f "$SGX_WINSYS_DIR/sgx_winsys_pd10.h" "$SGX_WINSYS_DIR/sgx_winsys_pd10.c" "$MESA_SRC/src/gallium/winsys/sgx/drm/"
   if [[ -f "$SGX_WINSYS_DIR/sgx_pd10_backend.c" ]]; then
    cp -f "$SGX_WINSYS_DIR/sgx_pd10_backend.c" "$MESA_SRC/src/gallium/winsys/sgx/drm/sgx_powervr_sgx.c"
+   python3 - "$MESA_SRC/src/gallium/winsys/sgx/drm/sgx_frame.c" <<'PY'
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+# Accept "pd10-sgx" wherever sgx_frame.c checks DRM driver name for powervr_sgx / powervr-sgx
+s2 = re.sub(
+    r'(!?\s*strcmp\s*\(\s*([^,]+),\s*"(powervr[-_]sgx)"\s*\)\s*(?:==\s*0|!=\s*0)?)',
+    lambda m: f'(strcmp({m.group(2)}, "{m.group(3)}") == 0 || strcmp({m.group(2)}, "pd10-sgx") == 0)'
+    if '!=' not in m.group(1) and not m.group(1).lstrip().startswith('!')
+    else f'(strcmp({m.group(2)}, "{m.group(3)}") != 0 && strcmp({m.group(2)}, "pd10-sgx") != 0)',
+    s,
+)
+if s2 != s:
+    p.write_text(s2)
+    print("[pd10-mesa-build] Patched sgx_frame.c to accept pd10-sgx")
+PY
    uapi_src="$SGX_WINSYS_DIR/../module/pd10-sgx-uapi.h"
    [[ -f "$uapi_src" ]] || uapi_src="$SGX_WINSYS_DIR/module/pd10-sgx-uapi.h"
    [[ -f "$uapi_src" ]] && cp -f "$uapi_src" "$MESA_SRC/src/gallium/winsys/sgx/drm/pd10-sgx-uapi.h"

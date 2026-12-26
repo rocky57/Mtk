@@ -1,9 +1,10 @@
-# PLAN KROKU: mesa (Stage 4B.3 — wymuszenie sterownika sgx dla pd10-sgx)
+# PLAN KROKU: mesa (Stage 4B.3 — akceptacja pd10-sgx w sgx_frame.c)
 
-## Obserwacja (`boot-6a9fbb5e/mesa-probe.txt`, `b293-701201d`)
-- `LIBGL_DEBUG=verbose` i `EGL_LOG_LEVEL=debug` są aktywne, ale brak jakiegokolwiek wpisu `[sgx_pd10] open ...`.
-- `pd10-sgx-probe.c:2671` rejestruje `drm_driver.name = "pd10-sgx"`.
-- Mesa `loader` / `dri2` nie mapuje nazwy `"pd10-sgx"` na sterownik Gallium `"sgx"`, więc `dri2_create_screen` odpada przed wywołaniem `sgxws_powervr_sgx_dev_create()`.
+## Obserwacja (`boot-87ffb1e0/mesa-probe.txt`, `b294-d56f6d3`)
+- `MESA_LOADER_DRIVER_OVERRIDE=sgx` zadziałało: Mesa ładuje sterownik `sgx`.
+- `sgx` odpada w `sgxws_dev_create()` z komunikatem:
+  `MESA: error: sgx: no SGX kernel driver on fd 5 (pd10-sgx): -19` (`-ENODEV`).
+- `sgxws_powervr_sgx_dev_create()` w `sgx_pd10_backend.c` nie jest jeszcze wywoływane, bo `sgx_frame.c` odrzuca nazwę DRM drivera `"pd10-sgx"` (oczekuje nazwy upstreamowej, np. `"powervr_sgx"`).
 
 ## Plan 1 małego kroku
-1. W `current/payload/init` przy uruchomieniu `pd10-mesa-smoke` dodać `MESA_LOADER_DRIVER_OVERRIDE=sgx` (bez zmiany innych plików).
+1. W `current/payload/mesa/build-mesa.sh` (zaraz po skopiowaniu `sgx_pd10_backend.c`) załatać `src/gallium/winsys/sgx/drm/sgx_frame.c` krótkim skryptem Pythona: znaleźć miejsce z `"no SGX kernel driver on fd"` / porównaniem nazwy DRM drivera i dopisać obsługę `"pd10-sgx"` tak, aby wywoływało `sgxws_powervr_sgx_dev_create(fd, opts, &dev)`.
