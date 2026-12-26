@@ -1,8 +1,13 @@
-# Plan 1 kroku (gps)
-- Hipoteza: Deasemblacja `wmt_core_reg_rw_raw` w stockowym `mtk_stp_wmt.ko` (`0x1350: movne r3,#1; moveq r3,#2`) wyjaśnia w 100% wynik `boot-74ff4db9/gps-probe.txt`: `gps_write_reg_soft()` w `stp-runtime.h:268` wysyła błędny sub-opcode `cmd[4]=0` zamiast `1` (zapis), a gdy MT6620 potwierdzi STP (`acked=true`) i odrzuci komendę inną długością/timeoutem, `soft_exchange()` nie inkrementuje `l->txseq` — zatruwając sekwencję STP dla wszystkich kolejnych komend (dlatego dopiero surowe TX w `M2` przesunęło `txseq` i odblokowało `func_off=0`).
+# Plan macierzy diagnostycznej 1 boot (gps)
+- Hipoteza: W `boot-8c88e1f9/gps-probe.txt` wszystkie komendy WMT przeszły z `err=-` (`reg_hw=0x8a11`, `reg_sync=0x4434`, `wr=0`, `func_on=0`, `func_off=0`), więc MT6620 przyjmuje zasilanie GPS. Jednak `rx_frames=0` na `STP task=2` — sonda odrzuca ramki z innych `task` (`1,3,4,6`), słucha tylko 1.2 s po `func_on` (bez dłuższego startu DSP) i nadpisuje `0x80050110` wartością `0x0000` zamiast oryginalnego `0x4434`.
 - Zakres:
-  - `current/payload/radio/stp-runtime.h` (`gps_write_reg_soft`): poprawić `cmd[4]` z `0` na `1` (`{1,8,16,0,1,1,0,1}` -> oczekiwane 8 B `{2,8,4,0,status,0,0,1}`).
-  - `current/payload/radio/stp-runtime.h` (`soft_exchange`): przesuwać `l->txseq = (l->txseq + 1) & 7` natychmiast w chwili `f.ack == l->txseq` (`acked=true`) oraz przyjmować odpowiedź `f.type == type` także przy `f.len != expected` (logując faktyczne `f.len` i bajt statusu zamiast czekać do timeoutu).
-  - `current/payload/radio/stp-runtime.h` (`gps_listen_soft`): przekazywać `vhci` do nasłuchu GPS, aby ramki `BT` nie przepadały w oknie `1500 ms`.
-- Weryfikacja lokalna: `python3 current/payload/radio/test-wmt.py` (dodać test regresji `PD10_GPS_PROBE` z `cmd[4]==1` i zachowaniem `txseq`), `git diff --check`.
-- Weryfikacja na PD10 (1 boot po zielonym CI): `M0_READ_HW` zwraca `reg_hw=0x8a11`, `M2_SYNC_REG` dostaje `wr=0`, a `M1..M3` zwracają rzeczywisty `func_on` i ramki `STP task=2` bez psucia `txseq` dla `hci0`/`wlan0`.
+  - `current/payload/radio/stp-runtime.h` (`gps_probe_matrix`, `gps_record_frame`, `gps_listen_soft`):
+    1. Zapisać oryginalne `orig_sync` (`0x4434`) przed testami i **przywracać `orig_sync`** zamiast `0x0000` po każdym teście.
+    2. Zliczać ramki dla **wszystkich** `STP task` (`tmask`/`other_n`/`fw6_n`) w `gps_probe_matrix()`, aby nie przegapić odpowiedzi spoza `task=2`.
+    3. Rozszerzyć jednobootową macierz o niezależne warianty:
+       - `M0_READ_HW`: odczyt `0x80000000` (`0x8a11`) i `0x80050110` (`orig_sync`).
+       - `M1_LONG_LISTEN`: `func_on=0` + nasłuch **3000 ms** na wszystkich `STP task` + odczyt `0x80050110` w trakcie ON.
+       - `M2_SYNC_PMTK`: `write_reg(0x80050110, 0x3000, 0x7000)` + `func_on=0` + TX `$PMTK605*31\r\n` i `$PMTK817,0*20\r\n` + nasłuch **2500 ms** + restore `orig_sync`.
+       - `M3_TASK_SCAN`: `func_on=0` + wysłanie `$PMTK000*32\r\n` na `task=2` + zrzut `other_n`/`fw6_n`/`tmask` i ewentualnego `head` (32 B).
+- Weryfikacja lokalna: `PD10_TEST_FIRMWARE=drivers/system_etc_firmware python3 current/payload/radio/test-wmt.py`, `git diff --check`.
+- Weryfikacja na PD10 (1 boot): `gps-probe.txt` rozstrzyga, czy GPS odpowiada na innym `STP task` / `FW_MSG(6)` albo po dłuższym oknie 3 s, i czy `0x80050110` wraca czysto do `orig_sync`.
