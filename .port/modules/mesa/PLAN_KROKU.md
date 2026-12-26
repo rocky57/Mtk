@@ -1,8 +1,10 @@
-# Plan 1 kroku: mesa (Etap 4B.2 — `dri_gbm.so` i `GBM_BACKENDS_PATH` dla Mesy 26.2.5)
-- Hipoteza: W `boot-510d8db4/mesa-probe.txt` (`b285-f24efd7`) Mesa 26.2.5 (`sgx`) nie znajduje `/usr/lib/gbm/dri_gbm.so` (`MESA-LOADER: failed to open dri: /usr/lib/gbm/dri_gbm.so`), ponieważ `build-mesa.sh` nie kopiuje `dri_gbm.so` z `stage/usr/lib/gbm/` do `$OUT_DIR/lib/`, a `init` nie ustawia `GBM_BACKENDS_PATH`.
-- Zakres: `current/payload/mesa/build-mesa.sh`, `current/payload/init`.
+# Plan 1 kroku: mesa (Etap 4B.3 — adapter `sgx_pd10.c` dla `sgxws.h` → `pd10-sgx-uapi.h`)
+- Stan po `boot-0d3d8a09/mesa-probe.txt` (`b286-e2ab59b`):
+  - `dri_gbm.so` załadowało się poprawnie (zniknął błąd `failed to open dri`).
+  - `MESA-EGL: warning: DRI2: failed to create screen` -> `MESA_SMOKE=FAIL REASON=eglInitialize drm_fd=3`, ponieważ `sgx_powervr_sgx.c` w `sgx_dri.so` wywołuje ioctle z `powervr_sgx_drm.h`, których nie ma w naszym `pd10-sgx-probe.ko` (`pd10-sgx-uapi.h`).
+- Zakres: `current/payload/mesa/build-mesa.sh`, nowy adapter `current/payload/mesa/sgx_pd10_winsys.c` (implementujący backend `sgxws.h` na bazie `pd10-sgx-uapi.h`).
 - Zmiana:
-  1. W `current/payload/mesa/build-mesa.sh` skopiować `dri_gbm.so` z `$OUT_DIR/stage/usr/lib/gbm/dri_gbm.so` do `$OUT_DIR/lib/dri_gbm.so`.
-  2. W `current/payload/init` ustawić `GBM_BACKENDS_PATH="/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa"` oraz usunąć wymuszenie `kms_swrast` dla `MESA_LOADER_DRIVER_OVERRIDE` (żeby ładował się `sgx`).
-- Weryfikacja (host): `bash -n current/payload/mesa/build-mesa.sh`, `sh -n current/payload/init`, `python3 current/payload/mesa/test-mesa-build-policy.py`.
-- Weryfikacja (PD10): `mesa-probe.txt` bez błędu `dri_gbm.so`.
+  1. Sprawdzić interfejs `sgxws.h` i `sgx_powervr_sgx.c` z `The1TrueJoe/powervr_sgx`.
+  2. Zaimplementować minimalny backend `sgx_pd10` (`sgxws_open`, `bo_alloc`, `bo_map`, `ctx_create`, `submit`) używający `DRM_IOCTL_PD10_SGX_*` zamiast `powervr_sgx_drm.h` i podmienić go w `build-mesa.sh`.
+- Weryfikacja (host): `bash -n current/payload/mesa/build-mesa.sh`, `python3 current/payload/mesa/test-mesa-build-policy.py`.
+- Weryfikacja (PD10): `mesa-probe.txt` -> `DRI2` tworzy ekran `PowerVR SGX 531` (`MESA_SMOKE=PASS`).

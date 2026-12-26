@@ -102,6 +102,12 @@ else
   log "NOTE: src/gallium/drivers/sgx absent in $MESA_SRC; building headless EGL+GLES2+GBM with $GALLIUM_DRIVER (no LLVM) + PD10 SGX531 DRM winsys"
  elif [[ "$GALLIUM_DRIVER" == "sgx" && -d "$MESA_SRC/src/gallium/winsys/sgx/drm" ]]; then
   cp -f "$SGX_WINSYS_DIR/sgx_winsys_pd10.h" "$SGX_WINSYS_DIR/sgx_winsys_pd10.c" "$MESA_SRC/src/gallium/winsys/sgx/drm/"
+  if [[ -f "$SGX_WINSYS_DIR/sgx_pd10_backend.c" ]]; then
+   cp -f "$SGX_WINSYS_DIR/sgx_pd10_backend.c" "$MESA_SRC/src/gallium/winsys/sgx/drm/sgx_powervr_sgx.c"
+   uapi_src="$SGX_WINSYS_DIR/../module/pd10-sgx-uapi.h"
+   [[ -f "$uapi_src" ]] || uapi_src="$SGX_WINSYS_DIR/module/pd10-sgx-uapi.h"
+   [[ -f "$uapi_src" ]] && cp -f "$uapi_src" "$MESA_SRC/src/gallium/winsys/sgx/drm/pd10-sgx-uapi.h"
+  fi
   log "Injected PD10 DRM winsys adapter into src/gallium/winsys/sgx/drm"
  fi
 

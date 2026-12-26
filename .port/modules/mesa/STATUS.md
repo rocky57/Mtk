@@ -1,5 +1,4 @@
 # Status: mesa
-- **Etap 4B.1 PASS w CI** (`b285-f24efd7`): Mesa 26.2.5 + `sgx` (`NIR -> USSE`) skompilowana i spakowana na ARMv7.
-- **Kolejna blokada (Etap 4B.2)** w `boot-510d8db4/mesa-probe.txt`:
-  - `MESA-LOADER: failed to open dri: /usr/lib/gbm/dri_gbm.so: cannot open shared object file` -> `MESA_SMOKE=FAIL REASON=eglInitialize`.
+- **Etap 4B.2 PASS na sprzęcie** (`boot-0d3d8a09`, `b286-e2ab59b`): `dri_gbm.so` ładuje się poprawnie.
+- **Kolejna blokada (Etap 4B.3)**: `DRI2: failed to create screen` (`MESA_SMOKE=FAIL REASON=eglInitialize`), bo `sgx_powervr_sgx.c` wywołuje ioctle `powervr_sgx_drm.h` zamiast `pd10-sgx-uapi.h`.
 - Plan w `.port/modules/mesa/PLAN_KROKU.md`.
