@@ -46,6 +46,7 @@ typedef struct mpg123_handle_struct { int unused; } mpg123_handle;
 #define MPG123_OK 0
 #define MPG123_DONE (-12)
 #define MPG123_NEW_FORMAT (-11)
+#define MPG123_NEED_MORE (-10)
 #define MPG123_ENC_SIGNED_16 0xd0
 
 struct reply { int rc, error; snd_pcm_sframes_t frames; int cancel; };
@@ -157,6 +158,10 @@ static mpg123_handle *mpg123_new(const char *unused,int *error)
 static void mpg123_delete(mpg123_handle *h) { assert(h==&handle); }
 static int mpg123_open(mpg123_handle *h,const char *path)
 { assert(h==&handle&&path);return MPG123_OK; }
+static int mpg123_open_feed(mpg123_handle *h)
+{ assert(h==&handle);return MPG123_OK; }
+static int mpg123_feed(mpg123_handle *h,const unsigned char *p,size_t n)
+{ assert(h==&handle&&(p||!n));return MPG123_OK; }
 static int mpg123_getformat(mpg123_handle *h,long *rate,int *channels,int *enc)
 { assert(h==&handle);*rate=decode_rate;*channels=decode_channels;*enc=MPG123_ENC_SIGNED_16;return MPG123_OK; }
 static int mpg123_read(mpg123_handle *h,unsigned char *p,size_t n,size_t *got)
@@ -221,6 +226,7 @@ static int test_matrix_tone(unsigned seconds,int envelope,unsigned channels,unsi
 int main(int argc,char **argv)
 {
  assert(argc==2);unsigned char data[4096]={0};struct pcm_sink sink;
+ (void)play_stream; /* stdin stream path is wired via main(); compiled here for type checks */
  unsigned parsed_volume=0;
  assert(parse_alarm_volume("1",&parsed_volume)&&parsed_volume==1);
  assert(parse_alarm_volume("70",&parsed_volume)&&parsed_volume==70);
