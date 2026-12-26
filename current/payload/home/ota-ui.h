@@ -127,7 +127,8 @@ static int ota_ui_send(const char *cmd) {
  snprintf(ota_ui_hint, sizeof ota_ui_hint, "%s",
           !strcmp(cmd, "REBOOT_RECOVERY") ? "Restartuję tablet do trybu RECOVERY..." :
           !strcmp(cmd, "REBOOT") ? "Restartuję tablet (tryb normalny)..." :
-          !strcmp(cmd, "FLASH_RECOVERY") ? "Wysłano żądanie zapisu RECOVERY (eMMC)..." :
+          !strcmp(cmd, "SMB_APPLY") ? "Wysłano żądanie aktualizacji przez SMB..." :
+         !strcmp(cmd, "FLASH_RECOVERY") ? "Wysłano żądanie zapisu RECOVERY (eMMC)..." :
           !strcmp(cmd, "APPLY") ? "Wysłano żądanie aktualizacji UI (RAM)..." : "Wysłano żądanie sprawdzenia GitHub...");
  return 1;
 }
@@ -186,7 +187,8 @@ static void ota_ui_render(void) {
  text_wrap_clip(52, 196, ota_live_status, 1, white, 88, 3, 52, 192, 976, 286);
 
  wifi_button(32, 316, 464, 58, "SPRAWDŹ GITHUB", 0, 1);
- wifi_button(528, 316, 464, 58, "AKTUALIZUJ UI (RAM)", ota_ui_pending, 1);
+ wifi_button(528, 316, 226, 58, "AKTUALIZUJ (GITHUB)", ota_ui_pending, 1);
+ wifi_button(766, 316, 226, 58, "AKTUALIZUJ (SMB)", ota_ui_pending, 1);
  wifi_button(32, 388, 560, 58, "ZAINSTALUJ PEŁNY RECOVERY (eMMC)", ota_ui_pending, 1);
  wifi_button(608, 388, 384, 58, "ZAPISZ WI-FI + SMB NA SD", 0, 1);
  wifi_button(32, 456, 464, 48, "REBOOT (NORMAL)", ota_ui_pending, 1);
@@ -200,7 +202,8 @@ static void ota_ui_render(void) {
 static void ota_ui_touch(int x, int y) {
  if (hit(x, y, 850, 18, 142, 48)) { ota_ui_close(); return; }
  if (hit(x, y, 32, 316, 464, 58)) { (void)ota_ui_send("CHECK"); return; }
- if (hit(x, y, 528, 316, 464, 58)) { (void)ota_ui_send("APPLY"); return; }
+ if (hit(x, y, 528, 316, 226, 58)) { (void)ota_ui_send("APPLY"); return; }
+ if (hit(x, y, 766, 316, 226, 58)) { (void)ota_ui_send("SMB_APPLY"); return; }
  if (hit(x, y, 32, 388, 560, 58)) { (void)ota_ui_send("FLASH_RECOVERY"); return; }
  if (hit(x, y, 608, 388, 384, 58)) { ota_ui_request_sd_backup(); return; }
  if (hit(x, y, 32, 456, 464, 48)) { (void)ota_ui_send("REBOOT"); return; }

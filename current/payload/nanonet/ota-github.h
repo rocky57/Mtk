@@ -424,8 +424,17 @@ struct ota_sink {
  const char *prog_label;
  size_t prog_total;
  size_t prog_next;
+ uint64_t prog_start_ms;
+ uint64_t prog_last_ms;
  struct ota_sha256_ctx sha;
 };
+
+static uint64_t ota_mono_ms(void) {
+ struct timespec ts;
+ if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 1;
+ uint64_t ms = (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)(ts.tv_nsec / 1000000L);
+ return ms ? ms : 1;
+}
 
 static int ota_sink_write(struct ota_sink *s, const unsigned char *data, size_t n) {
  if (!n) return 0;
@@ -444,13 +453,29 @@ static int ota_sink_write(struct ota_sink *s, const unsigned char *data, size_t 
   memcpy(s->mem + s->written, data, n);
  }
  s->written += n;
- if (s->prog_run_dir && s->prog_label && s->prog_total &&
-     (s->written >= s->prog_next || s->written >= s->prog_total)) {
-  char prog[128];
-  snprintf(prog, sizeof prog, "OTA RECOVERY DOWNLOADING: %u/%u KiB (%.32s)...\n",
-           (unsigned)(s->written / 1024U), (unsigned)(s->prog_total / 1024U), s->prog_label);
-  ota_write_status_file(s->prog_run_dir, prog);
-  s->prog_next = s->written + 262144U;
+ if (s->prog_run_dir && s->prog_label) {
+  uint64_t now_ms = ota_mono_ms();
+  if (!s->prog_start_ms) { s->prog_start_ms = now_ms; s->prog_last_ms = now_ms; }
+  if (now_ms - s->prog_last_ms >= 500 || s->written >= s->prog_next ||
+      (s->prog_total && s->written >= s->prog_total)) {
+   uint64_t elapsed_ms = now_ms > s->prog_start_ms ? now_ms - s->prog_start_ms : 1;
+   unsigned kbps = (unsigned)((uint64_t)s->written * 1000ULL / (elapsed_ms * 1024ULL));
+   unsigned w_mb = (unsigned)(s->written / 1048576U);
+   unsigned w_frac = (unsigned)((s->written % 1048576U) * 100ULL / 1048576U);
+   char prog[160];
+   if (s->prog_total) {
+    unsigned t_mb = (unsigned)(s->prog_total / 1048576U);
+    unsigned t_frac = (unsigned)((s->prog_total % 1048576U) * 100ULL / 1048576U);
+    snprintf(prog, sizeof prog, "OTA DOWNLOADING %.24s: %u.%02u/%u.%02u MB (%u KB/s)\n",
+             s->prog_label, w_mb, w_frac, t_mb, t_frac, kbps);
+   } else {
+    snprintf(prog, sizeof prog, "OTA DOWNLOADING %.24s: %u.%02u MB (%u KB/s)\n",
+             s->prog_label, w_mb, w_frac, kbps);
+   }
+   ota_write_status_file(s->prog_run_dir, prog);
+   s->prog_last_ms = now_ms;
+   s->prog_next = s->written + 262144U;
+  }
  }
  return 0;
 }
@@ -1025,6 +1050,9 @@ static int ota_run_with_source(const char *run_dir, const char *sys_root,
   memset(&fsink, 0, sizeof fsink);
   fsink.fd = fd;
   fsink.max_bytes = sp->max_bytes;
+  fsink.prog_run_dir = run_dir;
+  fsink.prog_label = sp->name;
+  fsink.prog_total = m.files[i].size;
   err[0] = 0;
   int frc = ota_source_fetch(src, sp->name, &fsink, err, sizeof err);
   char got_sha[65] = "";

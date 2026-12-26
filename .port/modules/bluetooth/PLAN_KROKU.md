@@ -1,6 +1,6 @@
 # Plan 1 kroku (bluetooth)
-- Hipoteza: W `boot-8c88e1f9` (Recovery `b270-f8b8cba`, 5164 KiB) `BT_HCI_REQUESTED=0`, `VHCI_DEV=missing`, `HCI_FOUND=0`, ponieważ `.github/workflows/build-recovery.yml:42` nadal ma domyślnie `PD10_BT_ENABLE=0` (tylko `build-pd10.yml` ma `1`). Dlatego poprawki z `b1b28d9`/`f8b8cba` (`service_loop()`, `txseq`, `pd10-wmt bt-probe`) nie zostały jeszcze przetestowane na PD10 z włączonym `VHCI`.
+- Hipoteza: W `boot-5645b63c` (eMMC) warstwa sprzętowa i transportowa Bluetooth przez `pd10-wmt` + `hci_vhci` działa w pełni: `wmt-ready` ma `bluetooth=hci0`, `BT_HCI_REQUESTED=1`, `HCI_DEVICES=1`, `bt-probe.txt` raportuje `BT_IOCTL_DEV=hci0 bdaddr=5C:E2:F4:06:1C:63 acl_mtu=1021 cmd_tx=78 evt_rx=78 err_rx=0 err_tx=0` (zgodne ze stockowym adresem z `bluetooth/radio-camera.txt`). Jedynym brakiem jest `up=0` (`HCIDEVUP` -> `ENOSYS=38` przy braku demona userspace BlueZ/mgmt) oraz brak stosu BlueZ (`bluetoothd`/`bluetoothctl`) i UI parowania.
 - Zakres:
-  - `.github/workflows/build-recovery.yml`: ustawić domyślnie `bluetooth: default: true` i `PD10_BT_ENABLE: ${{ github.event_name == 'workflow_dispatch' && inputs.bluetooth == false && '0' || '1' }}` (identycznie jak `build-pd10.yml`; Recovery ma ~1 MiB zapasu poniżej limitu 6 291 456 B).
-- Weryfikacja lokalna: `git diff --check`, sprawdzenie YAML w `.github/workflows/build-recovery.yml`.
-- Weryfikacja na PD10 (1 boot Recovery/eMMC): `BT_HCI_REQUESTED=1`, `HCI_DEVICES=1`, `bluetooth=hci0` w `wmt-ready`, brak `Opcode 0x c03 failed: -110` oraz linia `BT_IOCTL_DEV=hci0 bdaddr=... up=1 running=1` w `bt-probe.txt` przy działającym `wlan0`.
+  - Transport jądra (`hci0` + `pd10-wmt` + `wlan0`): zweryfikowany na PD10 (`boot-5645b63c`), bez dalszych zmian w `pd10-wmt.c`/`stp-runtime.h`.
+  - Następny krok (osobny etap userspace): integracja pakietów `bluez` (`bluetoothd`, `bluetoothctl`) w rootfs + panel Bluetooth w `current/payload/home/` (skanowanie i parowanie).
+- Weryfikacja: na PD10 po dodaniu BlueZ — `bluetoothctl power on` -> `scan on` -> parowanie przy aktywnym `wlan0`.
