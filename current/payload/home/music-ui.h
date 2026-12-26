@@ -168,7 +168,7 @@ static int music_selection(void){
  snprintf(music_spotify_key,sizeof music_spotify_key,"%s",spkey);snprintf(music_cast_key,sizeof music_cast_key,"%s",castkey);music_volume=volume;music_cast_volume=cast_volume;return changed;
 }
 static int music_allowed(const char *action){
- const char *a[]={"spotify_play","spotify_pause","spotify_next","spotify_previous","spotify_state","spotify_devices","spotify_playlists","spotify_saved","spotify_search","spotify_volume","cast_devices","cast_mp3","cast_radio","cast_play","cast_pause","cast_stop","cast_volume","music_open","music_select","music_play","music_page","radio_presets","radio_pl","radio_top"};
+ const char *a[]={"spotify_play","spotify_pause","spotify_next","spotify_previous","spotify_state","spotify_devices","spotify_playlists","spotify_saved","spotify_search","spotify_volume","cast_devices","cast_mp3","cast_radio","cast_play","cast_pause","cast_stop","cast_volume","music_open","music_select","music_play","music_page","radio_presets","radio_pl","radio_top","radio_play_local","radio_stop_local"};
  for(size_t i=0;i<sizeof a/sizeof *a;i++)if(!strcmp(action,a[i]))return 1;return 0;
 }
 static int music_send(const char *action,const char *arg,int listing){
@@ -516,8 +516,8 @@ static void music_render(void){
   music_pill_btn(294,286,212,50,"STACJE PL",1,0);
   music_pill_btn(522,286,212,50,"M3U POLSKA",0,2);
   music_pill_btn(750,286,212,50,"M3U ŚWIAT",0,3);
-  music_pill_btn(294,356,212,52,"WYŚLIJ NA CAST",1,3);
-  music_pill_btn(522,356,212,52,"PAUZA",0,0);
+  music_pill_btn(294,356,212,52,"GŁOŚNIK",1,2);
+  music_pill_btn(522,356,212,52,"CAST",0,3);
   music_pill_btn(750,356,212,52,"STOP",0,0);
   /* Volume bar */
   int dv=music_vol_anim>=0?music_vol_anim:music_cast_volume;
@@ -567,7 +567,7 @@ static void music_render(void){
 
  /* Footer status bar */
  text_wrap_clip(32,536,music_pending?"Trwa polecenie...":music_tab?music_status:music_local_hint,1,white,96,1,32,532,992,558);
- text_wrap_clip(32,568,music_tab==1?spotify_status:music_tab==2?"MP3 i radio streamowane z metadanymi na Google Cast.":music_tab==3?"Radio Browser M3U + lokalne presety stacji PL/świat.":"Cache tła Bento • płynne animacje bez blokowania budzika.",1,muted,96,1,32,564,992,592);
+ text_wrap_clip(32,568,music_tab==1?"Spotify Connect steruje głośnikiem zewnętrznym (Web API nie zwraca strumienia audio).":music_tab==2?"MP3 i radio streamowane z metadanymi na Google Cast.":music_tab==3?"GŁOŚNIK gra przez pd10-media z priorytetem budzika; CAST wysyła na Chromecast.":"Cache tła Bento • płynne animacje bez blokowania budzika.",1,muted,96,1,32,564,992,592);
 }
 
 static void music_touch(int x,int y){
@@ -611,9 +611,9 @@ static void music_touch(int x,int y){
   if(hit(x,y,294,286,212,50))music_browse(11);
   else if(hit(x,y,522,286,212,50))music_browse(12);
   else if(hit(x,y,750,286,212,50))music_browse(13);
-  else if(hit(x,y,294,356,212,52))music_command("cast_radio");
-  else if(hit(x,y,522,356,212,52))music_command("cast_pause");
-  else if(hit(x,y,750,356,212,52))music_command("cast_stop");
+  else if(hit(x,y,294,356,212,52))music_command("radio_play_local");
+  else if(hit(x,y,522,356,212,52))music_command("cast_radio");
+  else if(hit(x,y,750,356,212,52))music_command("radio_stop_local");
   else if(hit(x,y,294,428,64,44)||hit(x,y,622,428,64,44)){
    int next=music_cast_volume+(x<400?-5:5);if(next<0)next=0;if(next>70)next=70;
    char arg[8];snprintf(arg,sizeof arg,"%d",next);

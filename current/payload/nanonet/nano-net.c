@@ -640,7 +640,165 @@ static int current_track(void){char b[32];int n;return line(cache_dir,"track",b,
 static int media_url(char*b,size_t n,int radio){if(radio){if(!url_ok(cfg.radio))return 0;snprintf(b,n,"%s",cfg.radio);return 1;}if(current_track()!=cfg.track)return 0;char p[PATH_MAX];struct stat st;if(!path(p,sizeof p,cache_dir,"music.mp3")||lstat(p,&st)||!S_ISREG(st.st_mode)||st.st_size<=0||st.st_size>MAXMP3)return 0;int x=snprintf(b,n,"http://%s:%u/media/%s",myip,webport,media_token);return x>0&&(size_t)x<n;}
 static int range(const char*s,uint64_t size,uint64_t*start,uint64_t*end){if(!s[0]){*start=0;*end=size-1;return 0;}if(strncmp(s,"bytes=",6)||strchr(s,','))return -1;const char*p=s+6;char*e;errno=0;if(*p=='-'){uint64_t k=strtoull(p+1,&e,10);if(errno||e==p+1||*e||!k)return -1;if(k>size)k=size;*start=size-k;*end=size-1;return 1;}if(!isdigit((unsigned char)*p))return -1;uint64_t a=strtoull(p,&e,10);if(errno||*e!='-'||a>=size)return -1;p=e+1;uint64_t b=size-1;if(*p){if(!isdigit((unsigned char)*p))return -1;errno=0;b=strtoull(p,&e,10);if(errno||*e||b<a)return -1;if(b>=size)b=size-1;}*start=a;*end=b;return 1;}
 static void serve_mp3(int fd,const char*request,int head){char p[PATH_MAX],r[128]="",h[512];if(!path(p,sizeof p,cache_dir,"music.mp3")){reply(fd,404,"Not Found",NULL,"No MP3");return;}int f=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);struct stat st;if(f<0||fstat(f,&st)||!S_ISREG(st.st_mode)||st.st_size<=0||st.st_size>MAXMP3||current_track()!=served_track){if(f>=0)close(f);reply(fd,404,"Not Found",NULL,"MP3 not ready");return;}(void)hdr(request,"Range",r,sizeof r);uint64_t a,b,size=(uint64_t)st.st_size;int k=range(r,size,&a,&b);if(k<0){char ext[128];snprintf(ext,sizeof ext,"Content-Range: bytes */%llu\r\n",(unsigned long long)size);reply(fd,416,"Range Not Satisfiable",ext,"Invalid range");close(f);return;}uint64_t remain=b-a+1;char ext[128]="";if(k)snprintf(ext,sizeof ext,"Content-Range: bytes %llu-%llu/%llu\r\n",(unsigned long long)a,(unsigned long long)b,(unsigned long long)size);int n=snprintf(h,sizeof h,"HTTP/1.1 %s\r\nConnection: close\r\nContent-Type: audio/mpeg\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %llu\r\n%s\r\n",k?"206 Partial Content":"200 OK",(unsigned long long)remain,ext);if(n<0||(size_t)n>=sizeof h||send_all(fd,h,(size_t)n)||head||lseek(f,(off_t)a,SEEK_SET)<0){close(f);return;}char buf[8192];while(remain){ssize_t z=read(f,buf,remain>sizeof buf?sizeof buf:(size_t)remain);if(z<=0||send_all(fd,buf,(size_t)z))break;remain-=(uint64_t)z;}close(f);}
-static int active_client=-1;static pid_t cast_job=0,sync_job=0,agenda_job=0,alarm_tone_job=0,test_tone_job=0,spotify_job=0,alarm_config_job=0,smb_upload_job=0,smb_config_job=0,ota_job=0;static int ota_job_apply=0;static struct config alarm_config_pending,smb_config_pending;static char alarm_config_request_id[40],smb_config_request_id[40];static uint64_t smb_last_sig=0,smb_pending_sig=0;static time_t next_smb_upload=0;static int want_smb_upload=0;static int media_jobs=0,alarm_active=0,alarm_key=-1,alarm_cast_pending=0,alarm_remote_requested=0;static time_t snooze_at=0,alarm_retry_at=0;static int want_sync=1;static time_t mono_time(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return t.tv_sec;}
+static int active_client=-1;static pid_t cast_job=0,sync_job=0,agenda_job=0,alarm_tone_job=0,test_tone_job=0,spotify_job=0,alarm_config_job=0,smb_upload_job=0,smb_config_job=0,ota_job=0,radio_local_job=0;static int ota_job_apply=0;
+static void radio_local_stop(void){
+ if(radio_local_job>0){
+  kill(radio_local_job,SIGTERM);
+  int st=0;
+  for(int i=0;i<15;i++){
+   pid_t r=waitpid(radio_local_job,&st,WNOHANG);
+   if(r==radio_local_job||r<0)break;
+   usleep(20000);
+  }
+  if(waitpid(radio_local_job,&st,WNOHANG)==0){
+   kill(radio_local_job,SIGKILL);
+   while(waitpid(radio_local_job,&st,0)<0&&errno==EINTR){}
+  }
+  radio_local_job=0;
+ }
+ (void)atomic(run_dir,"radio-local-status.txt","Radio lokalne zatrzymane\n");
+}
+static int radio_parse_stream_url(const char *url,int *use_tls,char *host,size_t hcap,char *port,size_t pcap,char *uri,size_t ucap){
+ if(!radio_url_ok(url))return 0;
+ const char *p;
+ if(!strncmp(url,"https://",8)){*use_tls=1;p=url+8;snprintf(port,pcap,"443");}
+ else if(!strncmp(url,"http://",7)){*use_tls=0;p=url+7;snprintf(port,pcap,"80");}
+ else return 0;
+ const char *slash=strchr(p,'/');
+ size_t auth_len=slash?(size_t)(slash-p):strlen(p);
+ if(!auth_len||auth_len>=hcap)return 0;
+ char auth[256];
+ if(auth_len>=sizeof auth)return 0;
+ memcpy(auth,p,auth_len);auth[auth_len]=0;
+ char *colon=strrchr(auth,':');
+ if(colon&&!strchr(colon,']')){
+  *colon++=0;
+  int pv=0;if(!number(colon,1,65535,&pv))return 0;
+  snprintf(port,pcap,"%d",pv);
+ }
+ if(!auth[0]||strlen(auth)>=hcap)return 0;
+ snprintf(host,hcap,"%s",auth);
+ snprintf(uri,ucap,"%s",slash?slash:"/");
+ return 1;
+}
+static int radio_stream_worker(const char *initial_url,int volume){
+ char url[RADIO_M3U_URL_CAP];
+ snprintf(url,sizeof url,"%s",initial_url);
+ char program[PATH_MAX];
+ if(test_mode){if(!path(program,sizeof program,run_dir,"pd10-media-mock"))return 1;}
+ else snprintf(program,sizeof program,"/bin/pd10-media");
+ int fd=-1,use_tls=0,tls_on=0,status=0;
+ TLS t;
+ memset(&t,0,sizeof t);
+ char hdrbuf[4096],body0[4096];
+ size_t hlen=0,blen=0;
+ for(int hop=0;hop<4;hop++){
+  char host[256],port[16],uri[RADIO_M3U_URL_CAP];
+  if(!radio_parse_stream_url(url,&use_tls,host,sizeof host,port,sizeof port,uri,sizeof uri))return 1;
+  fd=connect_host(host,port);
+  if(fd<0)return 1;
+  if(use_tls){
+   if(tls_start(&t,fd,host,1)){close(fd);return 1;}
+   tls_on=1;
+  }
+  char req[1200];
+  int rn=snprintf(req,sizeof req,"GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: NanoHome-PD10\r\nAccept: */*\r\nConnection: close\r\n\r\n",uri,host);
+  if(rn<0||(size_t)rn>=sizeof req){if(tls_on)tls_end(&t);close(fd);return 1;}
+  if(tls_on?tls_all(&t,req,(size_t)rn,1):send_all(fd,req,(size_t)rn)){
+   if(tls_on)tls_end(&t);close(fd);return 1;
+  }
+  hlen=0;blen=0;char *end=NULL;
+  while(hlen<sizeof hdrbuf-1){
+   ssize_t n=tls_on?tls_read(&t,hdrbuf+hlen,sizeof hdrbuf-1-hlen):recv(fd,hdrbuf+hlen,sizeof hdrbuf-1-hlen,0);
+   if(n<=0)break;
+   hlen+=(size_t)n;hdrbuf[hlen]=0;
+   end=strstr(hdrbuf,"\r\n\r\n");
+   if(end)break;
+  }
+  if(!end||strncmp(hdrbuf,"HTTP/1.",7)||hlen<12||!isdigit((unsigned char)hdrbuf[9])||!isdigit((unsigned char)hdrbuf[10])||!isdigit((unsigned char)hdrbuf[11])){
+   if(tls_on)tls_end(&t);close(fd);return 1;
+  }
+  status=(hdrbuf[9]-'0')*100+(hdrbuf[10]-'0')*10+(hdrbuf[11]-'0');
+  size_t off=(size_t)(end-hdrbuf)+4;
+  blen=hlen>off?hlen-off:0;
+  if(blen>sizeof body0)blen=sizeof body0;
+  if(blen)memcpy(body0,hdrbuf+off,blen);
+  *end=0;
+  if(status==301||status==302||status==303||status==307||status==308){
+   char loc[RADIO_M3U_URL_CAP]="";
+   if(hdr(hdrbuf,"Location",loc,sizeof loc)&&radio_url_ok(loc)){
+    snprintf(url,sizeof url,"%s",loc);
+    if(tls_on){tls_end(&t);tls_on=0;}
+    close(fd);fd=-1;
+    continue;
+   }
+   if(tls_on)tls_end(&t);close(fd);return 1;
+  }
+  break;
+ }
+ if(status<200||status>=300){if(tls_on)tls_end(&t);if(fd>=0)close(fd);return 1;}
+ int pfd[2];
+ if(pipe(pfd)){if(tls_on)tls_end(&t);close(fd);return 1;}
+ char volarg[8];snprintf(volarg,sizeof volarg,"%d",volume);
+ pid_t media=fork();
+ if(media<0){close(pfd[0]);close(pfd[1]);if(tls_on)tls_end(&t);close(fd);return 1;}
+ if(!media){
+  dup2(pfd[0],STDIN_FILENO);
+  close(pfd[0]);close(pfd[1]);
+  if(tls_on)tls_end(&t);
+  close(fd);
+  execl(program,program,"mp3-stream",volarg,(char*)NULL);
+  _exit(127);
+ }
+ close(pfd[0]);
+ (void)atomic(run_dir,"radio-local-status.txt","Radio gra na głośniku PD10\n");
+ if(blen){
+  size_t sent=0;
+  while(sent<blen){
+   ssize_t w=write(pfd[1],body0+sent,blen-sent);
+   if(w<0&&errno==EINTR)continue;
+   if(w<=0)break;
+   sent+=(size_t)w;
+  }
+ }
+ char chunk[8192];
+ for(;;){
+  ssize_t n=tls_on?tls_read(&t,chunk,sizeof chunk):recv(fd,chunk,sizeof chunk,0);
+  if(n<=0)break;
+  size_t sent=0;
+  while(sent<(size_t)n){
+   ssize_t w=write(pfd[1],chunk+sent,(size_t)n-sent);
+   if(w<0&&errno==EINTR)continue;
+   if(w<=0){n=-1;break;}
+   sent+=(size_t)w;
+  }
+  if(n<0)break;
+ }
+ close(pfd[1]);
+ if(tls_on)tls_end(&t);
+ close(fd);
+ kill(media,SIGTERM);
+ int mst=0;
+ while(waitpid(media,&mst,0)<0&&errno==EINTR){}
+ return 0;
+}
+static int radio_local_start(int listener,const char *url,int volume){
+ if(!radio_url_ok(url))return -1;
+ if(volume<1)volume=1;if(volume>100)volume=100;
+ radio_local_stop();
+ pid_t p=fork();
+ if(p<0)return -1;
+ if(!p){
+  if(listener>=0)close(listener);
+  if(active_client>=0)close(active_client);
+  signal(SIGTERM,SIG_DFL);
+  signal(SIGPIPE,SIG_IGN);
+  _exit(radio_stream_worker(url,volume));
+ }
+ radio_local_job=p;
+ (void)atomic(run_dir,"radio-local-status.txt","Łączenie ze stacją radiową...\n");
+ return 0;
+}static struct config alarm_config_pending,smb_config_pending;static char alarm_config_request_id[40],smb_config_request_id[40];static uint64_t smb_last_sig=0,smb_pending_sig=0;static time_t next_smb_upload=0;static int want_smb_upload=0;static int media_jobs=0,alarm_active=0,alarm_key=-1,alarm_cast_pending=0,alarm_remote_requested=0;static time_t snooze_at=0,alarm_retry_at=0;static int want_sync=1;static time_t mono_time(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return 0;return t.tv_sec;}
 enum audio_test_kind { AUDIO_TEST_NONE, AUDIO_TEST_PCM, AUDIO_TEST_AMPLIFIER, AUDIO_TEST_PCM_LEFT, AUDIO_TEST_PCM_RIGHT, AUDIO_TEST_PCM_LATE, AUDIO_TEST_PCM_SETTLED, AUDIO_TEST_MATRIX, AUDIO_TEST_MP3 };
 static enum audio_test_kind test_tone_kind=AUDIO_TEST_NONE;
 static int test_tone_preempted=0;
@@ -796,7 +954,8 @@ static int ota_start_worker(int listener,int mode){
  return 0;
 }
 static void reap(void){int st;pid_t p;while((p=waitpid(-1,&st,WNOHANG))>0){
- if(p==cast_job){cast_job=0;int ok=WIFEXITED(st)&&WEXITSTATUS(st)==0;if(!ok)atomic(run_dir,"cast-status.txt","CAST failed or timed out\n");if(alarm_cast_pending){alarm_cast_pending=0;if(alarm_active&&!ok&&!alarm_tone_job)alarm_retry_at=mono_time();}}
+ if(p==radio_local_job){radio_local_job=0;(void)atomic(run_dir,"radio-local-status.txt","Radio lokalne zatrzymane\n");}
+ else if(p==cast_job){cast_job=0;int ok=WIFEXITED(st)&&WEXITSTATUS(st)==0;if(!ok)atomic(run_dir,"cast-status.txt","CAST failed or timed out\n");if(alarm_cast_pending){alarm_cast_pending=0;if(alarm_active&&!ok&&!alarm_tone_job)alarm_retry_at=mono_time();}}
  else if(p==alarm_config_job){
   alarm_config_job=0;int code=WIFEXITED(st)?WEXITSTATUS(st):2;
   if(code==0||code==2){cfg=alarm_config_pending;alarm_config_advance();alarm_config_response(alarm_config_request_id,code==0?"SAVED":"UNCERTAIN");}
@@ -1337,7 +1496,7 @@ static int daemon_run(void){
   alarm_tick(fd);offline_actions(fd);if(fd<0){sleep(1);continue;}
   struct pollfd p={fd,POLLIN,0};if(poll(&p,1,1000)>0&&(p.revents&POLLIN)){struct sockaddr_in a;socklen_t z=sizeof a;int c=accept4(fd,(void*)&a,&z,SOCK_CLOEXEC);if(c>=0){char peer[16]="";inet_ntop(AF_INET,&a.sin_addr,peer,sizeof peer);active_client=c;handle(c,fd,peer);active_client=-1;close(c);}}
  }
- if(fd>=0)close(fd);cancel_cast();stop_alarm_tone();alarm_pcm_priority(0);if(spotify_job>0){kill(spotify_job,SIGKILL);while(waitpid(spotify_job,NULL,0)<0&&errno==EINTR){}spotify_job=0;}if(alarm_config_job>0){kill(alarm_config_job,SIGKILL);while(waitpid(alarm_config_job,NULL,0)<0&&errno==EINTR){}alarm_config_job=0;}if(smb_config_job>0){kill(smb_config_job,SIGKILL);while(waitpid(smb_config_job,NULL,0)<0&&errno==EINTR){}smb_config_job=0;}if(smb_upload_job>0){kill(smb_upload_job,SIGKILL);while(waitpid(smb_upload_job,NULL,0)<0&&errno==EINTR){}smb_upload_job=0;}if(ota_job>0){kill(ota_job,SIGKILL);while(waitpid(ota_job,NULL,0)<0&&errno==EINTR){}ota_job=0;}if(test_tone_job>0)kill(test_tone_job,SIGTERM);if(sync_job>0)kill(sync_job,SIGKILL);if(agenda_job>0)kill(agenda_job,SIGKILL);return 0;
+ if(fd>=0)close(fd);radio_local_stop();cancel_cast();stop_alarm_tone();alarm_pcm_priority(0);if(spotify_job>0){kill(spotify_job,SIGKILL);while(waitpid(spotify_job,NULL,0)<0&&errno==EINTR){}spotify_job=0;}if(alarm_config_job>0){kill(alarm_config_job,SIGKILL);while(waitpid(alarm_config_job,NULL,0)<0&&errno==EINTR){}alarm_config_job=0;}if(smb_config_job>0){kill(smb_config_job,SIGKILL);while(waitpid(smb_config_job,NULL,0)<0&&errno==EINTR){}smb_config_job=0;}if(smb_upload_job>0){kill(smb_upload_job,SIGKILL);while(waitpid(smb_upload_job,NULL,0)<0&&errno==EINTR){}smb_upload_job=0;}if(ota_job>0){kill(ota_job,SIGKILL);while(waitpid(ota_job,NULL,0)<0&&errno==EINTR){}ota_job=0;}if(test_tone_job>0)kill(test_tone_job,SIGTERM);if(sync_job>0)kill(sync_job,SIGKILL);if(agenda_job>0)kill(agenda_job,SIGKILL);return 0;
 }
 #ifndef NANO_LIBRARY
 int main(int argc,char**argv){umask(077);setenv("TZ",TZ_WARSAW,1);tzset();signal(SIGPIPE,SIG_IGN);signal(SIGTERM,stop);signal(SIGINT,stop);if(argc==4&&!strcmp(argv[1],"--bench")&&(!strcmp(argv[3],"SD")||!strcmp(argv[3],"eMMC")))return bench_read(argv[2],argv[3]);if(argc!=1){

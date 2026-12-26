@@ -463,6 +463,9 @@ static int music_prepare(struct music_request *job,const char *action,const char
   if(strcmp(arg,"-"))return 0;job->listing=1;job->cast=1;
   snprintf(job->kind,sizeof job->kind,"%s",action);return 1;
  }
+ if(!strcmp(action,"radio_play_local")||!strcmp(action,"radio_stop_local")){
+  if(strcmp(arg,"-"))return 0;job->cast=1;job->playback=!strcmp(action,"radio_play_local");return 1;
+ }
  if(!strcmp(action,"spotify_playlists")||!strcmp(action,"spotify_saved")){
   if(!number(arg,0,100000,&job->offset))return 0;job->listing=1;
   strcpy(job->kind,!strcmp(action,"spotify_playlists")?"playlists":"saved");return 1;
@@ -531,6 +534,21 @@ static void music_native_request(char *text,int listener){
   }
  }
  if(error){music_message(error);music_response(id,"FAILED");return;}
+ if(!strcmp(action,"radio_stop_local")){
+  radio_local_stop();
+  music_message("Local radio stopped.\n");
+  music_response(id,"DONE");
+  return;
+ }
+ if(!strcmp(action,"radio_play_local")){
+  if(alarm_active){music_message("Alarm has priority; dismiss it first.\n");music_response(id,"FAILED");return;}
+  if(!myip[0]){music_message("Connect Wi-Fi before playing internet radio.\n");music_response(id,"FAILED");return;}
+  if(!radio_url_ok(cfg.radio)){music_message("Select a radio station first.\n");music_response(id,"FAILED");return;}
+  int rc=radio_local_start(listener,cfg.radio,cfg.cast_music_volume>0?cfg.cast_music_volume:60);
+  music_message(rc?"Could not start local radio stream.\n":"Local radio started on PD10 speaker.\n");
+  music_response(id,rc?"FAILED":"DONE");
+  return;
+ }
  if(job.cast&&job.playback&&!job.save_cast&&strcmp(job.item.type,"radio")){
   if(!local_ip(cfg.cast)||!cfg.cast[0]){music_message("Choose a Google Cast receiver on this Wi-Fi first.\n");music_response(id,"FAILED");return;}
   if(cast_job>0){music_message("Google Cast busy; wait for its result.\n");music_response(id,"FAILED");return;}
@@ -555,6 +573,7 @@ static void music_native_cancel(const char *message){
  music_response(music_job.id,"FAILED");memset(&music_job,0,sizeof music_job);atomic(run_dir,"spotify-worker.txt","FAILED\n");
 }
 static void music_alarm_preempt(void){
+ radio_local_stop();
  if(music_job.playback)music_native_cancel("Music request stopped: alarm has priority.\n");
 }
 #endif

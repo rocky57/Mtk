@@ -149,10 +149,12 @@ int main(int argc, char **argv) {{
  music_load_cover();
  assert(music_cover_ok == 0);
 
- /* 6. Radio catalog action allowed & header CAST pill opens Cast discovery */
+ /* 6. Radio catalog & local speaker actions allowed & header CAST pill opens Cast discovery */
  assert(music_allowed("radio_presets"));
  assert(music_allowed("radio_pl"));
  assert(music_allowed("radio_top"));
+ assert(music_allowed("radio_play_local"));
+ assert(music_allowed("radio_stop_local"));
  music_pending = 0;
  music_list_kind = 0;
  music_touch(700, 38); /* header CAST pill */

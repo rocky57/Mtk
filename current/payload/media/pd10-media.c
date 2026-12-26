@@ -25,10 +25,12 @@ typedef struct mpg123_handle_struct mpg123_handle;
 extern int mpg123_init(void);extern void mpg123_exit(void);
 extern mpg123_handle *mpg123_new(const char *,int *);extern void mpg123_delete(mpg123_handle *);
 extern int mpg123_open(mpg123_handle *,const char *);extern int mpg123_getformat(mpg123_handle *,long *,int *,int *);
+extern int mpg123_open_feed(mpg123_handle *);extern int mpg123_feed(mpg123_handle *,const unsigned char *,size_t);
 extern int mpg123_read(mpg123_handle *,unsigned char *,size_t,size_t *);
 #define MPG123_OK 0
 #define MPG123_DONE (-12)
 #define MPG123_NEW_FORMAT (-11)
+#define MPG123_NEED_MORE (-10)
 #define MPG123_ENC_SIGNED_16 0xd0
 #else
 #include <mpg123.h>
@@ -218,6 +220,68 @@ done:
  free(buf);if(m)mpg123_delete(m);mpg123_exit();return rc;
 }
 static int play(const char *path,int test){return play_segment(path,test,0,100);}
+static int play_stream(unsigned volume){
+ if(volume<1||volume>100)return 2;
+ if(mpg123_init()!=MPG123_OK)return 3;
+ int err=0,rc=3,fd=-1,ch=0,enc=0,have_fmt=0,eof=0;long rate=0;int convert=0;
+ struct pd10_resampler rs={0};struct pcm_sink sink={.fd=-1};
+ mpg123_handle *m=mpg123_new(NULL,&err);
+ unsigned char *inbuf=malloc(16384),*outbuf=malloc(65536);
+ if(!m||!inbuf||!outbuf||mpg123_open_feed(m)!=MPG123_OK)goto done;
+ while(!stopped&&!matrix_expired){
+  if(!eof){
+   ssize_t got=read(STDIN_FILENO,inbuf,16384);
+   if(got<0&&errno==EINTR)continue;
+   if(got<=0)eof=1;
+   else if(mpg123_feed(m,inbuf,(size_t)got)!=MPG123_OK){rc=3;goto done;}
+  }
+  while(!stopped&&!matrix_expired){
+   size_t bytes=0;
+   int x=mpg123_read(m,outbuf,65536,&bytes);
+   if(x==MPG123_NEW_FORMAT){
+    if(mpg123_getformat(m,&rate,&ch,&enc)!=MPG123_OK||
+       (ch!=1&&ch!=2)||rate<8000||rate>48000||enc!=MPG123_ENC_SIGNED_16){rc=3;goto done;}
+    if(!have_fmt){
+     convert=rate!=PD10_PCM_RATE||ch!=2;
+     if(convert&&pd10_resample_init(&rs,(unsigned)rate,(unsigned)ch)){rc=3;goto done;}
+     fd=pcm(PD10_PCM_RATE,2);
+     if(fd<0){rc=pcm_setup_failed("RADIO");goto done;}
+     sink.fd=fd;sink.channels=2;sink.frame_limit=0;have_fmt=1;
+     fprintf(stderr,"RADIO stream PCM ready rate=%ld ch=%d\n",rate,ch);
+    }
+    continue;
+   }
+   if(bytes&&have_fmt){
+    if(bytes%((unsigned)ch*2)){rc=3;goto done;}
+    if(ch==2)mp3_stereo_to_mono(outbuf,bytes);
+    if(volume<100)for(size_t i=0;i<bytes;i+=2){
+     int16_t v=(int16_t)((uint16_t)outbuf[i]|((uint16_t)outbuf[i+1]<<8));
+     v=scale_alarm_sample(v,volume);
+     outbuf[i]=(unsigned char)v;outbuf[i+1]=(unsigned char)((uint16_t)v>>8);
+    }
+    if(convert?pd10_resample_push(&rs,outbuf,bytes,resample_sink,&sink):pcm_write(&sink,outbuf,bytes/((unsigned)ch*2))){rc=5;goto done;}
+   }
+   if(x==MPG123_NEED_MORE)break;
+   if(x==MPG123_DONE){rc=have_fmt?0:3;goto finish;}
+   if(x!=MPG123_OK){rc=3;goto done;}
+  }
+  if(eof){rc=have_fmt?0:3;break;}
+ }
+ finish:
+ if(stopped)rc=130;
+ if(!rc&&fd>=0){
+  if(convert)pd10_resample_finish(&rs,resample_sink,&sink);
+  (void)ioctl(fd,SNDRV_PCM_IOCTL_DRAIN);
+ }
+ done:
+ if(stopped)rc=130;
+ if(fd>=0){
+  if(rc)ioctl(fd,SNDRV_PCM_IOCTL_DROP);
+  close(fd);
+ }
+ free(inbuf);free(outbuf);if(m)mpg123_delete(m);mpg123_exit();
+ return rc;
+}
 /* Quarter-wave lookup with interpolation: a continuous diagnostic sine needs
  * no floating point on the ARM target. Phase is measured in sample-rate units,
  * so 440/1000 Hz remain exact at both supported PCM rates (44100 and 48000). */
@@ -496,7 +560,10 @@ int main(int argc,char **argv){struct sigaction sa={.sa_handler=stop};sigemptyse
   argc==3&&!strcmp(argv[1],"mp3-play-dram-irq")?4:
   argc==3&&!strcmp(argv[1],"mp3-play-sysram-irq")?5:0;
  int play_cmd=argc==3&&(!strcmp(argv[1],"mp3-play")||mp3_transport);
- if(alarm_cmd||test_cmd||play_cmd||matrix_cmd){
+ int stream_cmd=(argc==2||argc==3)&&!strcmp(argv[1],"mp3-stream");
+ unsigned stream_volume=60;
+ if(stream_cmd&&argc==3&&!parse_alarm_volume(argv[2],&stream_volume))return 2;
+ if(alarm_cmd||test_cmd||play_cmd||matrix_cmd||stream_cmd){
   pcm_preemptible=!alarm_cmd;
   int lockfd=pcm_owner_acquire("/run/pd10/pcm-owner.lock","/run/pd10/alarm-pcm-priority",alarm_cmd);
   if(lockfd<0)return 75;
@@ -518,7 +585,7 @@ int main(int argc,char **argv){struct sigaction sa={.sa_handler=stop};sigemptyse
    }else setvbuf(results,NULL,_IONBF,0);
   }
   int rc=matrix_cmd?audio_matrix(tone_signal,matrix_publish_stage,pd10_audio_safe_to_retry,argc==3?argv[2]:NULL,results):alarm_mp3_cmd?alarm_mp3(alarm_mp3_path,alarm_volume):alarm_tone_cmd?tone_signal_volume(0,TONE_ALARM,3,880,alarm_volume):
-   test_cmd?tone_signal(3,0,left_cmd?1U:right_cmd?2U:3U,silence_cmd?0U:high_cmd?1000U:440U):play_segment(argv[2],0,0,100);
+   stream_cmd?play_stream(stream_volume):test_cmd?tone_signal(3,0,left_cmd?1U:right_cmd?2U:3U,silence_cmd?0U:high_cmd?1000U:440U):play_segment(argv[2],0,0,100);
   if(results&&fclose(results)!=0&&!rc)rc=5;
   if(matrix_cmd&&!results&&!rc)rc=5;
   close(lockfd);return rc;
