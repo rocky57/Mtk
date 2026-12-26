@@ -107,15 +107,7 @@ def emulate(exe,rev,case):
   os.close(slave);os.close(master)
   tmp.cleanup()
 
-with tempfile.TemporaryDirectory() as td:
- exe=str(Path(td)/'wmt');subprocess.run(['cc','-std=c11','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation',str(p/'radio/pd10-wmt.c'),'-o',exe],check=True)
- assert crc(b'123456789')==0xbb3d
- for rev,case in [(0x8a10,'ok'),(0x8a11,'ok'),(0x8a30,'ok'),(0x8a10,'wrong-chip'),(0x8a00,'wrong-rev'),(0x8a10,'patch-nack'),(0x8a30,'bad-crc')]:emulate(exe,rev,case)
- emulate(exe,0x8a11,'serve')
- if not Path('/dev/vhci').exists():emulate(exe,0x8a11,'serve-no-vhci')
- else:print('SKIP: absence-of-VHCI test; this host has a real /dev/vhci (not touched)')
- bp=subprocess.run([exe,'bt-probe'],capture_output=True,text=True,check=True)
- assert 'BT_IOCTL' in bp.stdout,bp.stdout
+def emulate_gps_probe(exe,td):
  gps_out=Path(td)/'gps-probe.txt';ready=Path(td)/'gps-ready'
  master,slave=pty.openpty()
  proc=subprocess.Popen([exe,'serve',os.ttyname(slave),str(firmware),str(ready)],env={**os.environ,'PD10_GPS_PROBE':str(gps_out)},stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
@@ -182,3 +174,14 @@ with tempfile.TemporaryDirectory() as td:
  finally:
   if proc.poll() is None:proc.kill();proc.communicate()
   os.close(slave);os.close(master)
+
+with tempfile.TemporaryDirectory() as td:
+ exe=str(Path(td)/'wmt');subprocess.run(['cc','-std=c11','-O2','-Wall','-Wextra','-Werror','-Wno-misleading-indentation',str(p/'radio/pd10-wmt.c'),'-o',exe],check=True)
+ assert crc(b'123456789')==0xbb3d
+ for rev,case in [(0x8a10,'ok'),(0x8a11,'ok'),(0x8a30,'ok'),(0x8a10,'wrong-chip'),(0x8a00,'wrong-rev'),(0x8a10,'patch-nack'),(0x8a30,'bad-crc')]:emulate(exe,rev,case)
+ emulate(exe,0x8a11,'serve')
+ if not Path('/dev/vhci').exists():emulate(exe,0x8a11,'serve-no-vhci')
+ else:print('SKIP: absence-of-VHCI test; this host has a real /dev/vhci (not touched)')
+ bp=subprocess.run([exe,'bt-probe'],capture_output=True,text=True,check=True)
+ assert 'BT_IOCTL' in bp.stdout,bp.stdout
+ emulate_gps_probe(exe,td)

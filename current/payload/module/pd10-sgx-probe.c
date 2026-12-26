@@ -836,8 +836,10 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 				u32 rgn_off = (tw > 64U || th > 64U) ? 0x20000U : 0x1d000U;
 				u32 cols = tw / 16U;
 				u32 rows = (th + 15U) / 16U;
+				u32 ta_mx = (((cols + 3U) / 4U) + 3U) & ~3U;
+				u32 ta_my = (((rows + 3U) / 4U) + 3U) & ~3U;
 				u32 n_tiles = (cols > 4U || rows > 4U) ?
-					      (16U * ((cols + 3U) / 4U) * ((rows + 3U) / 4U)) :
+					      (16U * ta_mx * ta_my) :
 					      (layout ? (layout->cols * layout->rows) : 16U);
 
 				if (ta_bo->mapped && ta_bo->cpu_addr && ta_bo->size >= rgn_off + n_tiles * 12U) {
@@ -873,26 +875,31 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 					bg[12] = bg[14] = bg[16] = 0x3f800000U;
 					if (n_tiles > 16U) {
 						u32 *rgn = ta_mem + rgn_off / 4U;
-						u32 ti, empty = 0U;
+						u32 ti, valid = 0U;
 
 						for (ti = 0U; ti < n_tiles; ti++) {
 							u32 w0 = rgn[ti * 3U];
 							u32 w1 = rgn[ti * 3U + 1U];
+							u32 w2 = rgn[ti * 3U + 2U];
 
-							if (w0 == 0U && w1 == 0U) {
-								w0 = 0x18000000U;
-								empty++;
-							}
-							if (ti + 1U < n_tiles)
-								w0 &= ~0x80000000U;
-							else
-								w0 |= 0x80000000U;
-							rgn[ti * 3U] = w0;
+							if (w0 == 0U && w1 == 0U)
+								continue;
+							rgn[valid * 3U] = w0 & ~0x80000000U;
+							rgn[valid * 3U + 1U] = w1;
+							rgn[valid * 3U + 2U] = w2;
+							valid++;
 						}
-						if (empty > 0U)
-							dev_info_once(s->dev,
-								      "Stage 6 rgn_empty: %u/%u\n",
-								      empty, n_tiles);
+						if (valid == 0U) {
+							rgn[0] = 0x98000000U;
+							rgn[1] = 0U;
+							rgn[2] = 0U;
+							valid = 1U;
+						} else {
+							rgn[(valid - 1U) * 3U] |= 0x80000000U;
+						}
+						dev_info_once(s->dev,
+							      "Stage 6 rgn_compact: %u/%u (expected %u)\n",
+							      valid, n_tiles, cols * rows);
 					} else {
 						ta_mem[rgn_off / 4U + (n_tiles - 1U) * 3U] |= 0x80000000U;
 					}
@@ -1775,7 +1782,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 		if (ta_w > 64U || ta_h > 64U) {
 			pool_off = 0x30000U;
 			rgn_off = 0x20000U;
-			tpc_off = 0x28000U;
+			tpc_off = 0x2a000U;
 		}
 	}
 	if (args->reserved[1] || args->reserved[2] ||
@@ -1954,9 +1961,10 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	ta_cols = ta_w / 16U;
 	ta_rows = (ta_h + 15U) / 16U;
 	if (ta_cols > 4U || ta_rows > 4U) {
-		/* Stock 4x4 macrotile layout from MTK sgx-ta.h (mx=16, my=10 for 1024x600). */
-		ta_mx = (ta_cols + 3U) / 4U;
-		ta_my = (ta_rows + 3U) / 4U;
+		/* Stock 4x4 macrotile layout from MTK SGXAddRenderTarget (sgx-ta.h:223):
+		 * 16-MT dimensions align to 4x4 supertiles (mx=16, my=12 for 1024x600). */
+		ta_mx = (((ta_cols + 3U) / 4U) + 3U) & ~3U;
+		ta_my = (((ta_rows + 3U) / 4U) + 3U) & ~3U;
 		mt1 = 0x80000000U | (ta_mx << 22) | ((2U * ta_mx) << 12) | (3U * ta_mx);
 		mt2 = (ta_my << 22) | ((2U * ta_my) << 12) | (3U * ta_my);
 		mt_stride = ta_mx * ta_my;
