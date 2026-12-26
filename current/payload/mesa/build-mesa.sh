@@ -157,6 +157,8 @@ else
  done
  found_glapi=$(find "$OUT_DIR/stage/usr/lib" -name "libglapi.so.0*" \( -type f -o -type l \) | head -n 1 || true)
  [[ -n "$found_glapi" ]] && cp -L "$found_glapi" "$OUT_DIR/lib/libglapi.so.0"
+ found_gbm_dri=$(find "$OUT_DIR/stage/usr/lib" -name "dri_gbm.so*" \( -type f -o -type l \) | head -n 1 || true)
+ [[ -n "$found_gbm_dri" ]] && cp -L "$found_gbm_dri" "$OUT_DIR/lib/dri_gbm.so"
  dri_so=$(find "$OUT_DIR/stage/usr/lib" -path '*/dri/*_dri.so' \( -type f -o -type l \) | head -n 1 || true)
  [[ -n "$dri_so" ]] || dri_so=$(find "$OUT_DIR/stage/usr/lib" -name 'libgallium-*.so*' \( -type f -o -type l \) | head -n 1 || true)
  if [[ -n "$dri_so" ]]; then

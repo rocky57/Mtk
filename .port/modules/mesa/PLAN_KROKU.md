@@ -1,11 +1,8 @@
-# Plan 1 kroku: mesa (Etap 4B — integracja Gallium `sgx` z `The1TrueJoe/powervr_sgx`)
-- Stan po `boot-3e28d056/mesa-probe.txt` (`b277-273e954`):
-  - **Etap 4A PASS**: `SGX_WINSYS_PD10=PASS CORE=0x01160000 REV=0x00010100 VA_BITS=28 BO_VA=0x00b23000 MMAP=1`
-  - **Etap 4A PASS**: `MESA_SMOKE=PASS PLATFORM=gbm EGL=1.4 VENDOR="Mesa/X.org" RENDERER="softpipe" VERSION="OpenGL ES 3.1 Mesa 22.3.6"`
-- Cel Etapu 4B: zastąpić `softpipe` sprzętowym Gallium driverem `sgx` (`NIR -> USSE`) dla SGX531 (`0x01160000 rev 0x00010100`) podłączonym do `pd10-sgx-probe.ko` przez `sgx_winsys_pd10`.
-- Zakres kroku 4B.1: `current/payload/Dockerfile.mesa`, `current/payload/mesa/build-mesa.sh` (oraz adapter `winsys/sgx/drm` dla `pd10-sgx-uapi.h`).
+# Plan 1 kroku: mesa (Etap 4B.2 — `dri_gbm.so` i `GBM_BACKENDS_PATH` dla Mesy 26.2.5)
+- Hipoteza: W `boot-510d8db4/mesa-probe.txt` (`b285-f24efd7`) Mesa 26.2.5 (`sgx`) nie znajduje `/usr/lib/gbm/dri_gbm.so` (`MESA-LOADER: failed to open dri: /usr/lib/gbm/dri_gbm.so`), ponieważ `build-mesa.sh` nie kopiuje `dri_gbm.so` z `stage/usr/lib/gbm/` do `$OUT_DIR/lib/`, a `init` nie ustawia `GBM_BACKENDS_PATH`.
+- Zakres: `current/payload/mesa/build-mesa.sh`, `current/payload/init`.
 - Zmiana:
-  1. W `build-mesa.sh` dodać opcję pobrania/wklejenia `src/gallium/drivers/sgx`, `src/gallium/winsys/sgx/drm`, `src/sgx` z `The1TrueJoe/powervr_sgx` (lub lokalnego snapshotu) do drzewa Mesy 22.3.6 oraz podpięcia `sgx` do `meson.build` / `targets/dri/target.c` jako `pd10-sgx_dri.so` / `sgx_dri.so`.
-  2. Zbudować `sgx_dri.so` z prawdziwym `__driDriverGetExtensions_pd10_sgx` / `__driDriverGetExtensions_sgx` i przetestować `pd10-mesa-smoke` bez `MESA_LOADER_DRIVER_OVERRIDE=kms_swrast`.
-- Weryfikacja (host): `bash -n current/payload/mesa/build-mesa.sh`, `python3 current/payload/mesa/test-mesa-build-policy.py`.
-- Weryfikacja (PD10): `mesa-probe.txt` -> `RENDERER="PowerVR SGX 531"` (zamiast `softpipe`).
+  1. W `current/payload/mesa/build-mesa.sh` skopiować `dri_gbm.so` z `$OUT_DIR/stage/usr/lib/gbm/dri_gbm.so` do `$OUT_DIR/lib/dri_gbm.so`.
+  2. W `current/payload/init` ustawić `GBM_BACKENDS_PATH="/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa"` oraz usunąć wymuszenie `kms_swrast` dla `MESA_LOADER_DRIVER_OVERRIDE` (żeby ładował się `sgx`).
+- Weryfikacja (host): `bash -n current/payload/mesa/build-mesa.sh`, `sh -n current/payload/init`, `python3 current/payload/mesa/test-mesa-build-policy.py`.
+- Weryfikacja (PD10): `mesa-probe.txt` bez błędu `dri_gbm.so`.
