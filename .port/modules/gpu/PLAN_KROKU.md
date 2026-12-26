@@ -1,8 +1,8 @@
-# Plan 1 kroku: gpu / opengl (lokalizacja ZERO=61440 i macierz mt_nz[0..15])
-- Hipoteza: W `boot-78835418/sgx-ta.txt` (`b254-ef52446`) zmiana z `355aa45` (`rgn_empty=0x18000000U`) oraz timeout `1200 ms` dały **identyczny** wynik co `rgn_compact` i `400 ms`: `NZ=552960`, `ZERO=61440` (dokładnie 10%), `Q=00001f/00001f/00001f/00001f`, `MID=ff3333/ff3333/ffd91a`, `GLES2_RENDER3D_FAIL errno=110 irq=0 bif=00008000/00000000`. Ponadto `pd10-msdc-pio` zawinął `kernel-boot.log`, więc `Stage 6 rgn_empty` zniknęło z dmesg. Przed kolejną zmianą w rejestrach musimy jednym bootem zobaczyć **gdzie** dokładnie leży brakujące `61440` px i które macrotile są puste.
-- Zakres: `current/payload/gpu/pd10-sgx-test.c` (`faza6_cube_1024x600_test`), `current/payload/module/pd10-sgx-probe.c` (`pd10_sgx_run_hw`).
-- Zmiana (1-bootowa diagnostyka):
-  1. W `pd10-sgx-test.c`: podczas pętli liczącej `zero_px` (`f == 0`) policzyć i wypisać do `sgx-ta.txt`: `FAZA6_ZERO_BBOX X=%u..%u Y=%u..%u` oraz `FAZA6_TILE_EMPTY` (liczba pustych tile'ów w każdym z 4 pasm Y `0..9, 10..19, 20..29, 30..37` i 4 pasm X).
-  2. W `pd10-sgx-probe.c`: policzyć `mt_nz[16]` (liczba niepustych wpisów w każdym z 16 macrotili po `TA_SUBMIT`) oraz `empty`/`last_w0` i wypisać je jednorazowo w `dev_warn` przy `ret == -ETIMEDOUT` (plus w `init` zapisać `grep -E "rgn_empty|rgn_mt|wait_3d|post_wait3d" dmesg` do `sgx-ta.txt`, żeby nie ginęły od spamu SD).
-- Weryfikacja (host): `test-sgx-policy.py`, `test-gles2-host.py`, `git diff --check`.
-- Weryfikacja (PD10): `sgx-ta.txt` -> jednoznaczna mapa `FAZA6_ZERO_BBOX` + `mt_nz[0..15]`, na podstawie której zrobimy finalny fix `FAZA6_CUBE_1024x600=PASS`.
+# Plan 1 kroku: gpu (fix FAZA6_CUBE_1024x600 wg stockowego macrotile 4x4)
+- Hipoteza: W `boot-74ff4db9/sgx-ta.txt` `ZBBOX=128..1023,32..479` (`ty=2..29`, przed `Y3=30 -> y=480`) i `ZERO=61440` (`240` kafli) wynikają z `ta_my = (38+3)/4 = 10` (`10 % 4 == 2`) w `pd10-sgx-probe.c:1959` oraz dopisywania pustych slotów `(0,0)` spoza `TE_SCREEN` w `pd10-sgx-probe.c:883`. Stockowy `SGXAddRenderTarget` (`sgx-ta.h:223`) wyrównuje wymiary macrotile w trybie 16-MT do supertili 4x4 (`mx=16, my=12`, `mt_stride=192`).
+- Zakres: `current/payload/module/pd10-sgx-probe.c` (`pd10_sgx_ioctl_ta_submit`, `pd10_sgx_run_hw`).
+- Zmiana (1 mały krok naprawczy):
+  1. W `pd10_sgx_ioctl_ta_submit`: dla `ta_cols > 4 || ta_rows > 4` wyrównać `ta_mx = (((ta_cols + 3U) / 4U) + 3U) & ~3U` (`16`) i `ta_my = (((ta_rows + 3U) / 4U) + 3U) & ~3U` (`12`, `mt_stride=192`), a `tpc_off` przesunąć z `0x28000U` na `0x2a000U` (3072 slotów * 12 B = `0x9000` B < `0xa000` B, przed `pool_off=0x30000U`).
+  2. W `pd10_sgx_run_hw` (`n_tiles > 16`): przeliczyć dokładnie te same `ta_mx`/`ta_my` i przepisać in-place do zwartego strumienia `ISP_RGN_BASE` wyłącznie kafle mieszczące się w `cols x rows` dla każdego z 16 macrotili (`2432` kafle dla 1024x600; ewentualny slot `0/0` wewnątrz ekranu uzupełnić `0x18000000U | (tx << 17) | (ty << 1)`), ustawiając bit `0x80000000U` (`END`) wyłącznie na ostatnim (`2431`) kaflu.
+- Weryfikacja (host): `python3 current/payload/module/test-sgx-policy.py`, `python3 current/payload/gpu/test-gles2-host.py`, `git diff --check`.
+- Weryfikacja (PD10): `sgx-ta.txt` -> `FAZA6_CUBE_1024x600=PASS GLERR=0x0`, `ZERO=0`, brak `GLES2_RENDER3D_FAIL errno=110`.

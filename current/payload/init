@@ -580,6 +580,9 @@ bt_probe_snapshot() {
    done
   done
   printf 'HCI_FOUND=%d\n' "$found_hci"
+  if [ "$found_hci" = 1 ] && [ -x /bin/pd10-wmt ]; then
+   $BB timeout -s KILL 8 /bin/pd10-wmt bt-probe 2>&1 || :
+  fi
   if [ "$found_hci" = 1 ] && command -v hciconfig >/dev/null 2>&1; then
    $BB timeout -s KILL 5 hciconfig -a 2>&1 || :
   fi

@@ -1,9 +1,8 @@
 # Plan 1 kroku (gps)
-- Hipoteza: W `boot-74ff4db9/gps-probe.txt` wszystkie `func_on=-1`, a `reg_sync=0x0000 reg_hw=0x0000` (nawet stały rejestr `0x80000000` nie zwrócił `0x8a11`!), choć `M2` zwróciło `func_off=0`. Przyczyna: `soft_exchange()` zwraca niemy `-1` (bez przyczyny/ramki/txseq), ignoruje kody błędów `write_reg`/`read_reg`, i działa synchronicznie przed `service_loop()` (blokując `hci0`).
+- Hipoteza: Deasemblacja `wmt_core_reg_rw_raw` w stockowym `mtk_stp_wmt.ko` (`0x1350: movne r3,#1; moveq r3,#2`) wyjaśnia w 100% wynik `boot-74ff4db9/gps-probe.txt`: `gps_write_reg_soft()` w `stp-runtime.h:268` wysyła błędny sub-opcode `cmd[4]=0` zamiast `1` (zapis), a gdy MT6620 potwierdzi STP (`acked=true`) i odrzuci komendę inną długością/timeoutem, `soft_exchange()` nie inkrementuje `l->txseq` — zatruwając sekwencję STP dla wszystkich kolejnych komend (dlatego dopiero surowe TX w `M2` przesunęło `txseq` i odblokowało `func_off=0`).
 - Zakres:
-  - `current/payload/radio/pd10-wmt.c` + `current/payload/radio/stp-runtime.h`:
-    1. Przenieść `gps_probe_matrix()` **za** start pętli `service_loop()` (wywoływana raz z bezpiecznego momentu po rejestracji `hci0` lub osobno w trybie `PD10_GPS_PROBE`, **nie** blokując `hci0` `Opcode 0x0c03`).
-    2. W `soft_exchange()` dodać zwartą diagnostykę ostatniego błędu (`rc`, `errno`, `rx_type`, `rx_len`, `txseq`, `f.ack`, `rx_head4`) logowaną w `gps-probe.txt` per test (`err=...`).
-    3. Najpierw zrobić czysty test `M0_READ_HW` (`0x80000000` -> oczekiwane `0x8a11` przed jakąkolwiek operacją `GPS`), a potem `M1_FUNC_ONLY` (`FUNC_CTRL(2,1)` bez zapisu `0x80050110`), `M2_SYNC_REG`, `M3_PMTK_PING` z pełnym sprawdzaniem zwrotów i bezpiecznym pominięciem kolejnego kroku jeśli `write_reg` nie przeszedł.
-- Weryfikacja lokalna: `python3 current/payload/radio/test-wmt.py`, `git diff --check`.
-- Weryfikacja na PD10 (1 boot): `M0_READ_HW` zwraca `0x8a11` (potwierdza zdrowy `txseq` STP), `gps-probe.txt` podaje dokładny `func_on`/`err` bez blokowania `hci0` ani `wlan0`.
+  - `current/payload/radio/stp-runtime.h` (`gps_write_reg_soft`): poprawić `cmd[4]` z `0` na `1` (`{1,8,16,0,1,1,0,1}` -> oczekiwane 8 B `{2,8,4,0,status,0,0,1}`).
+  - `current/payload/radio/stp-runtime.h` (`soft_exchange`): przesuwać `l->txseq = (l->txseq + 1) & 7` natychmiast w chwili `f.ack == l->txseq` (`acked=true`) oraz przyjmować odpowiedź `f.type == type` także przy `f.len != expected` (logując faktyczne `f.len` i bajt statusu zamiast czekać do timeoutu).
+  - `current/payload/radio/stp-runtime.h` (`gps_listen_soft`): przekazywać `vhci` do nasłuchu GPS, aby ramki `BT` nie przepadały w oknie `1500 ms`.
+- Weryfikacja lokalna: `python3 current/payload/radio/test-wmt.py` (dodać test regresji `PD10_GPS_PROBE` z `cmd[4]==1` i zachowaniem `txseq`), `git diff --check`.
+- Weryfikacja na PD10 (1 boot po zielonym CI): `M0_READ_HW` zwraca `reg_hw=0x8a11`, `M2_SYNC_REG` dostaje `wr=0`, a `M1..M3` zwracają rzeczywisty `func_on` i ramki `STP task=2` bez psucia `txseq` dla `hci0`/`wlan0`.

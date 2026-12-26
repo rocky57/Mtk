@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <termios.h>
 #include <time.h>
@@ -206,10 +207,47 @@ static bool start_bt(struct link *l)
  }
  puts("BT hardware HCI Reset acknowledged; creating Linux transport endpoint");fflush(stdout);return true;
 }
+static int bt_probe_cmd(void)
+{
+#ifdef __linux__
+ struct pd10_hci_stats {
+  uint32_t err_rx,err_tx,cmd_tx,evt_rx,acl_tx,acl_rx,sco_tx,sco_rx,byte_rx,byte_tx;
+ };
+ struct pd10_hci_dev_info {
+  uint16_t dev_id; char name[8]; uint8_t bdaddr[6]; uint32_t flags; uint8_t type;
+  uint8_t features[8]; uint32_t pkt_type,link_policy,link_mode;
+  uint16_t acl_mtu,acl_pkts,sco_mtu,sco_pkts; struct pd10_hci_stats stat;
+ };
+ int sk=socket(31,SOCK_RAW|SOCK_CLOEXEC,1);
+ if(sk<0){printf("BT_IOCTL_SOCKET_ERR=%d (%s)\n",errno,strerror(errno));return 0;}
+ unsigned count=0;
+ for(int id=0;id<4;id++){
+  struct pd10_hci_dev_info di; memset(&di,0,sizeof di); di.dev_id=(uint16_t)id;
+  if(ioctl(sk,_IOR('H',211,int),&di)<0)continue;
+  int up_rc=0,up_err=0;
+  if(!(di.flags&1)){
+   if(ioctl(sk,_IOW('H',201,int),id)<0&&errno!=EALREADY){up_rc=-1;up_err=errno;}
+   memset(&di,0,sizeof di); di.dev_id=(uint16_t)id;
+   (void)ioctl(sk,_IOR('H',211,int),&di);
+  }
+  printf("BT_IOCTL_DEV=%.8s bdaddr=%02X:%02X:%02X:%02X:%02X:%02X flags=0x%x up=%u running=%u up_rc=%d up_err=%d acl_mtu=%u cmd_tx=%u evt_rx=%u byte_rx=%u byte_tx=%u err_rx=%u err_tx=%u\n",
+         di.name,di.bdaddr[5],di.bdaddr[4],di.bdaddr[3],di.bdaddr[2],di.bdaddr[1],di.bdaddr[0],
+         di.flags,di.flags&1U,(di.flags>>2)&1U,up_rc,up_err,di.acl_mtu,
+         di.stat.cmd_tx,di.stat.evt_rx,di.stat.byte_rx,di.stat.byte_tx,di.stat.err_rx,di.stat.err_tx);
+  count++;
+ }
+ printf("BT_IOCTL_COUNT=%u\n",count);
+ close(sk);
+#else
+ puts("BT_IOCTL=unsupported_host_os");
+#endif
+ return 0;
+}
 int main(int argc,char **argv)
 {
+ if(argc==2&&!strcmp(argv[1],"bt-probe"))return bt_probe_cmd();
  bool serve=argc>=2&&(!strcmp(argv[1],"serve")||!strcmp(argv[1],"serve-bt"));
- if((serve&&argc!=5)||(!serve&&(argc!=4||(strcmp(argv[1],"probe")&&strcmp(argv[1],"init")&&strcmp(argv[1],"init-bt-test"))))){fprintf(stderr,"Usage: pd10-wmt {probe|init|init-bt-test} UART firmware-dir\n       pd10-wmt {serve|serve-bt} UART firmware-dir ready-file\n");return 2;}
+ if((serve&&argc!=5)||(!serve&&(argc!=4||(strcmp(argv[1],"probe")&&strcmp(argv[1],"init")&&strcmp(argv[1],"init-bt-test"))))){fprintf(stderr,"Usage: pd10-wmt {probe|init|init-bt-test} UART firmware-dir\n       pd10-wmt {serve|serve-bt} UART firmware-dir ready-file\n       pd10-wmt bt-probe\n");return 2;}
  int fd=open(argv[2],O_RDWR|O_NOCTTY|O_NONBLOCK|O_CLOEXEC);if(fd<0)fail("open UART");
  if(ioctl(fd,TIOCEXCL))fail("exclusive UART");struct termios t;if(tcgetattr(fd,&t))fail("tcgetattr");cfmakeraw(&t);t.c_cflag&=~(CRTSCTS|HUPCL|PARENB|CSTOPB|CSIZE);t.c_cflag|=CS8|CLOCAL|CREAD;
  if(cfsetispeed(&t,B115200)||cfsetospeed(&t,B115200)||tcsetattr(fd,TCSANOW,&t)||tcflush(fd,TCIOFLUSH))fail("UART configure");

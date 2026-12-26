@@ -114,3 +114,71 @@ with tempfile.TemporaryDirectory() as td:
  emulate(exe,0x8a11,'serve')
  if not Path('/dev/vhci').exists():emulate(exe,0x8a11,'serve-no-vhci')
  else:print('SKIP: absence-of-VHCI test; this host has a real /dev/vhci (not touched)')
+ bp=subprocess.run([exe,'bt-probe'],capture_output=True,text=True,check=True)
+ assert 'BT_IOCTL' in bp.stdout,bp.stdout
+ gps_out=Path(td)/'gps-probe.txt';ready=Path(td)/'gps-ready'
+ master,slave=pty.openpty()
+ proc=subprocess.Popen([exe,'serve',os.ttyname(slave),str(firmware),str(ready)],env={**os.environ,'PD10_GPS_PROBE':str(gps_out)},stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+ try:
+  full=False;seq=0;hostseq=0;reg_writes=[];pmtk=[];m1_short=False
+  def rd(n):
+   b=b'';end=time.monotonic()+6
+   while len(b)<n:
+    assert select.select([master],[],[],max(0,end-time.monotonic()))[0],('gps-timeout',n,len(b))
+    b+=os.read(master,n-len(b))
+   return b
+  def tx(data,task=4):
+   nonlocal seq
+   h=bytes([0x80|((seq<<3)|hostseq if full else 0),(task<<4)|(len(data)>>8),len(data)&255]);h+=bytes([sum(h)&255 if full else 0]);c=crc(data) if full else 0
+   os.write(master,h+data+struct.pack('<H',c))
+   if full:
+    ack=rd(4);assert ack==bytes([0x80|seq,0,0,0x80|seq]),ack;seq=(seq+1)&7
+  deadline=time.monotonic()+20
+  while not gps_out.exists():
+   assert proc.poll() is None and time.monotonic()<deadline,'gps-probe deadline'
+   if not select.select([master],[],[],0.05)[0]:continue
+   x=rd(1)
+   if x==b'\xff':tx(bytes([2,3,2,0,0,3]));continue
+   h=x+rd(3);n=((h[1]&15)<<8)|h[2];task=h[1]>>4;b=rd(n);c=rd(2)
+   if full:
+    assert h[0]==0x80|(hostseq<<3)|((seq-1)&7),(h,hostseq,seq)
+    assert h[3]==sum(h[:3])&255 and c==struct.pack('<H',crc(b))
+   if task==2:
+    pmtk.append(b);tx(b'$PMTK705,AXN_2.10*35\r\n',task=2);hostseq=(hostseq+1)&7;continue
+   op=b[1]
+   if op==8 and b[4]==2:
+    a=int.from_bytes(b[8:12],'little');v={0x80000008:0x6620,0x80000000:0x8a11,0x80000004:0x8a10,0x80050110:0x0000}[a]
+    tx(bytes([2,8,12,0,0,0,0,1])+struct.pack('<II',a,v))
+   elif op==8 and b[4]==1:
+    assert b[:8]==bytes([1,8,16,0,1,1,0,1]),b
+    reg_writes.append((int.from_bytes(b[8:12],'little'),int.from_bytes(b[12:16],'little'),int.from_bytes(b[16:20],'little')))
+    tx(bytes([2,8,4,0,0,0,0,1]))
+   elif op==1:tx(bytes([2,1,1,0,0]))
+   elif op==7:tx(bytes([2,7,1,0,0]))
+   elif op==0x10:tx(bytes([2,0x10,1,0,0]))
+   elif op==4:
+    if b[4]==2:tx(bytes([2,4,6,0,0,2,0,0xc2,1,0]))
+    elif b[4]==4:tx(bytes([2,4,6,0,0,4])+(bytes([0xdf,0x0e,0x68,1]) if full else bytes([0x11,0,0,0])))
+    elif b[4]==1:tx(bytes([2,4,2,0,0,1]))
+    elif b[4]==3:tx(bytes([2,4,2,0,0,3]));full=True;continue
+   elif op==6:
+    assert b[:5]==bytes([1,6,2,0,2]),b
+    if b[5]==1 and not m1_short:m1_short=True;tx(bytes([2,6,0]))
+    else:tx(bytes([2,6,1,0,0]))
+   else:raise AssertionError(b)
+   if full:hostseq=(hostseq+1)&7
+  # Ordinary runtime STP frame after matrix must still have synchronized seq.
+  hostseq=(hostseq+7)&7;tx(b'status',task=4)
+  proc.terminate();out,err=proc.communicate(timeout=5)
+  assert proc.returncode==0,(out,err)
+  report=gps_out.read_text()
+  assert 'NAME=M0_READ_HW r_hw=0 reg_hw=0x8a11 r_sync=0 reg_sync=0x0000' in report,report
+  assert 'NAME=M1_FUNC_ONLY wr=0 func_on=-1' in report and 'err=on:len/' in report,report
+  assert 'NAME=M2_SYNC_REG wr=0 func_on=0' in report,report
+  assert 'NAME=M3_PMTK_PING wr=0 func_on=0 rx_frames=2' in report and '$PMTK705' in report,report
+  assert reg_writes==[(0x80050110,0x3000,0x7000),(0x80050110,0,0x7000),(0x80050110,0x3000,0x7000),(0x80050110,0,0x7000)],reg_writes
+  assert pmtk==[b'$PMTK605*31\r\n',b'$PMTK000*32\r\n'],pmtk
+  print('PASS: WMT GPS probe matrix cmd[4]=1, task=2 RX, and txseq recovery')
+ finally:
+  if proc.poll() is None:proc.kill();proc.communicate()
+  os.close(slave);os.close(master)

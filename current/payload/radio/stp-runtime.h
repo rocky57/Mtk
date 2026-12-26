@@ -181,43 +181,62 @@ static void soft_set_err(const char *stage,int err,uint8_t txseq,int ack,int typ
  snprintf(soft_last_err,sizeof soft_last_err,"%s/e%d/tx%u/ack%d/t%d/l%zu",
           stage,err,(unsigned)txseq,ack,type,len);
 }
-static int soft_exchange(struct link *l,uint8_t type,const uint8_t *cmd,size_t n,uint8_t *out,size_t expected,int timeout_ms)
+static int soft_exchange_ctx(struct link *l,uint8_t type,const uint8_t *cmd,size_t n,uint8_t *out,size_t expected,int timeout_ms,struct h4_rx *h4,int *vhci,const char *ready,uint32_t rev)
 {
  soft_last_err[0]='\0';
- int64_t end=now_ms()+timeout_ms; bool acked=!l->full,got=false; struct frame f;
- if(soft_send_frame(l,type,cmd,n,end)){soft_set_err("tx",errno,l->txseq,-1,type,n);return -1;}
+ uint8_t sent_seq=l->txseq;
+ int64_t end=now_ms()+timeout_ms; bool acked=!l->full,got=false,bad_len=false; struct frame f;
+ if(soft_send_frame(l,type,cmd,n,end)){soft_set_err("tx",errno,sent_seq,-1,type,n);return -1;}
  while(!acked||!got){
-  if(soft_recv_frame(l,&f,end)){soft_set_err("rx",errno,l->txseq,-1,type,expected);return -1;}
+  if(soft_recv_frame(l,&f,end)){soft_set_err("rx",errno,sent_seq,-1,type,expected);return -1;}
   if(f.firmware){
-   if(f.type==5){soft_set_err("fw5",EIO,l->txseq,-1,f.type,f.len);return -1;}
+   if(f.type==5){soft_set_err("fw5",EIO,sent_seq,-1,f.type,f.len);return -1;}
    continue;
   }
-  if(f.nak){soft_set_err("nak",EPROTO,l->txseq,(int)f.ack,f.type,f.len);return -1;}
+  if(f.nak){soft_set_err("nak",EPROTO,sent_seq,(int)f.ack,f.type,f.len);return -1;}
   if(l->full){
-   if(f.ack==l->txseq)acked=true;
-   else if(f.ack!=((l->txseq+7)&7)){soft_set_err("ack",EPROTO,l->txseq,(int)f.ack,f.type,f.len);return -1;}
+   if(!acked){
+    if(f.ack==sent_seq){acked=true;l->txseq=(uint8_t)((sent_seq+1)&7);}
+    else if(f.ack!=((sent_seq+7)&7)){soft_set_err("ack",EPROTO,sent_seq,(int)f.ack,f.type,f.len);return -1;}
+   } else if(f.ack!=sent_seq){
+    soft_set_err("ack2",EPROTO,sent_seq,(int)f.ack,f.type,f.len);return -1;
+   }
    if(!f.len)continue;
    if(f.seq==l->rxnext){
     l->ack=f.seq;l->rxnext=(uint8_t)((f.seq+1)&7);
-    if(soft_send_ack(l,end)){soft_set_err("sack",errno,l->txseq,(int)f.ack,f.type,f.len);return -1;}
+    if(soft_send_ack(l,end)){soft_set_err("sack",errno,sent_seq,(int)f.ack,f.type,f.len);return -1;}
    } else if(f.seq==l->ack){
-    if(soft_send_ack(l,end)){soft_set_err("dack",errno,l->txseq,(int)f.ack,f.type,f.len);return -1;}
+    if(soft_send_ack(l,end)){soft_set_err("dack",errno,sent_seq,(int)f.ack,f.type,f.len);return -1;}
     continue;
-   } else {soft_set_err("seq",EPROTO,l->txseq,(int)f.seq,f.type,f.len);return -1;}
+   } else {soft_set_err("seq",EPROTO,sent_seq,(int)f.seq,f.type,f.len);return -1;}
   }
-  if(l->discard_bt&&f.type==BT)continue;
-  if(f.type!=type||got||f.len!=expected){
-   if(!got)soft_set_err("mis",EPROTO,l->txseq,(int)f.ack,f.type,f.len);
+  if(f.type==BT){
+   if(!l->discard_bt&&h4&&vhci&&*vhci>=0&&h4_receive(h4,*vhci,f.data,f.len)){
+    disable_hci(vhci,"invalid HCI stream or VHCI write failed");h4->used=0;
+    if(ready)publish_ready(ready,rev,"unavailable");
+   }
+   if(type!=BT)continue;
+  }
+  if(f.type!=type||got){
+   if(!got)soft_set_err("mis",EPROTO,sent_seq,(int)f.ack,f.type,f.len);
    continue;
+  }
+  if(f.len!=expected){
+   soft_set_err("len",EPROTO,sent_seq,f.len>=5?(int)f.data[4]:(int)f.ack,f.type,f.len);
+   bad_len=true;got=true;continue;
   }
   memcpy(out,f.data,f.len);got=true;
  }
- if(l->full)l->txseq=(uint8_t)((l->txseq+1)&7);
- return 0;
+ return bad_len?-1:0;
+}
+static int soft_exchange(struct link *l,uint8_t type,const uint8_t *cmd,size_t n,uint8_t *out,size_t expected,int timeout_ms)
+{
+ return soft_exchange_ctx(l,type,cmd,n,out,expected,timeout_ms,NULL,NULL,NULL,0);
 }
 /* Reassemble H4 Event across 1+ STP BT frames without killing WLAN on failure. */
 static bool soft_bt_hci_reset(struct link *l,const uint8_t *cmd,size_t n,const uint8_t *expect,size_t k,int timeout_ms)
 {
+ uint8_t sent_seq=l->txseq;
  int64_t end=now_ms()+timeout_ms; bool acked=!l->full,got=false; struct frame f;
  uint8_t buf[64]; size_t used=0;
  if(soft_send_frame(l,BT,cmd,n,end))return false;
@@ -229,8 +248,10 @@ static bool soft_bt_hci_reset(struct link *l,const uint8_t *cmd,size_t n,const u
   }
   if(f.nak)return false;
   if(l->full){
-   if(f.ack==l->txseq)acked=true;
-   else if(f.ack!=((l->txseq+7)&7))return false;
+   if(!acked){
+    if(f.ack==sent_seq){acked=true;l->txseq=(uint8_t)((sent_seq+1)&7);}
+    else if(f.ack!=((sent_seq+7)&7))return false;
+   } else if(f.ack!=sent_seq)return false;
    if(!f.len)continue;
    if(f.seq==l->rxnext){
     l->ack=f.seq;l->rxnext=(uint8_t)((f.seq+1)&7);
@@ -245,42 +266,57 @@ static bool soft_bt_hci_reset(struct link *l,const uint8_t *cmd,size_t n,const u
    if(used+take>sizeof buf)take=sizeof buf-used;
    if(take){memcpy(buf+used,f.data,take);used+=take;}
    if(used>=k){
-    if(memcmp(buf,expect,k)!=0){
-     if(l->full&&acked)l->txseq=(uint8_t)((l->txseq+1)&7);
-     return false;
-    }
+    if(memcmp(buf,expect,k)!=0)return false;
     got=true;
    }
   }
  }
- if(l->full)l->txseq=(uint8_t)((l->txseq+1)&7);
  return true;
 }
-static int gps_func_ctrl_soft(struct link *l,bool on)
+struct gps_ctx { struct h4_rx *h4; int *vhci; const char *ready; uint32_t rev; };
+struct gps_rx_cap { unsigned frames,bytes; uint8_t head[32]; size_t head_len; };
+static void gps_record_frame(struct gps_ctx *ctx,struct gps_rx_cap *cap,const struct frame *f)
+{
+ if(f->type==BT&&ctx&&ctx->h4&&ctx->vhci&&*ctx->vhci>=0){
+  if(h4_receive(ctx->h4,*ctx->vhci,f->data,f->len)){
+   disable_hci(ctx->vhci,"invalid HCI stream or VHCI write failed");ctx->h4->used=0;
+   if(ctx->ready)publish_ready(ctx->ready,ctx->rev,"unavailable");
+  }
+ } else if(f->type==GPS&&cap){
+  cap->frames++;cap->bytes+=(unsigned)f->len;
+  if(cap->head_len<sizeof cap->head){
+   size_t copy=f->len;
+   if(copy>sizeof cap->head-cap->head_len)copy=sizeof cap->head-cap->head_len;
+   memcpy(cap->head+cap->head_len,f->data,copy);cap->head_len+=copy;
+  }
+ }
+}
+static int gps_func_ctrl_soft(struct link *l,bool on,struct gps_ctx *ctx)
 {
  const uint8_t cmd[]={1,6,2,0,2,on?1:0}; uint8_t evt[5];
- if(soft_exchange(l,WMT,cmd,sizeof cmd,evt,sizeof evt,1500))return -1;
+ if(soft_exchange_ctx(l,WMT,cmd,sizeof cmd,evt,sizeof evt,1500,ctx?ctx->h4:NULL,ctx?ctx->vhci:NULL,ctx?ctx->ready:NULL,ctx?ctx->rev:0))return -1;
  if(evt[0]!=2||evt[1]!=6)return -2;
  return (int)evt[4];
 }
-static int gps_write_reg_soft(struct link *l,uint32_t addr,uint32_t val,uint32_t mask)
+static int gps_write_reg_soft(struct link *l,uint32_t addr,uint32_t val,uint32_t mask,struct gps_ctx *ctx)
 {
- uint8_t cmd[20]={1,8,16,0,0,1,0,1},evt[8];
+ /* Stock mtk_stp_wmt.ko wmt_core_reg_rw_raw: cmd[4]=1 for write, 2 for read. */
+ uint8_t cmd[20]={1,8,16,0,1,1,0,1},evt[8];
  put32(cmd+8,addr);put32(cmd+12,val);put32(cmd+16,mask);
- if(soft_exchange(l,WMT,cmd,sizeof cmd,evt,sizeof evt,1500))return -1;
+ if(soft_exchange_ctx(l,WMT,cmd,sizeof cmd,evt,sizeof evt,1500,ctx?ctx->h4:NULL,ctx?ctx->vhci:NULL,ctx?ctx->ready:NULL,ctx?ctx->rev:0))return -1;
  if(evt[0]!=2||evt[1]!=8)return -2;
  return (int)evt[4];
 }
-static int gps_read_reg_soft(struct link *l,uint32_t addr,uint32_t *val)
+static int gps_read_reg_soft(struct link *l,uint32_t addr,uint32_t *val,struct gps_ctx *ctx)
 {
  uint8_t cmd[20]={1,8,16,0,2,1,0,1},evt[16];
  put32(cmd+8,addr);put32(cmd+16,0xffff);
- if(soft_exchange(l,WMT,cmd,sizeof cmd,evt,sizeof evt,1500))return -1;
+ if(soft_exchange_ctx(l,WMT,cmd,sizeof cmd,evt,sizeof evt,1500,ctx?ctx->h4:NULL,ctx?ctx->vhci:NULL,ctx?ctx->ready:NULL,ctx?ctx->rev:0))return -1;
  if(evt[0]!=2||evt[1]!=8||get32(evt+8)!=addr)return -2;
  if(val)*val=get32(evt+12)&0xffff;
  return (int)evt[4];
 }
-static void gps_listen_soft(struct link *l,int listen_ms,unsigned *frames,unsigned *bytes,uint8_t *head,size_t head_cap,size_t *head_len)
+static void gps_listen_soft(struct link *l,int listen_ms,struct gps_ctx *ctx,struct gps_rx_cap *cap)
 {
  int64_t end=now_ms()+listen_ms;
  while(now_ms()<end){
@@ -301,16 +337,9 @@ static void gps_listen_soft(struct link *l,int listen_ms,unsigned *frames,unsign
    } else if(f.seq==l->ack){
     (void)soft_send_ack(l,now_ms()+500);
     continue;
-   }
+   } else continue;
   }
-  if(f.type==GPS){
-   (*frames)++;*bytes+=(unsigned)f.len;
-   if(*head_len<head_cap){
-    size_t copy=f.len;
-    if(copy>head_cap-*head_len)copy=head_cap-*head_len;
-    memcpy(head+*head_len,f.data,copy);*head_len+=copy;
-   }
-  }
+  gps_record_frame(ctx,cap,&f);
  }
 }
 static void gps_fmt_preview(const uint8_t *head,size_t len,char *hex_out,size_t hex_sz,char *asc_out,size_t asc_sz)
@@ -324,8 +353,9 @@ static void gps_fmt_preview(const uint8_t *head,size_t len,char *hex_out,size_t 
  }
  asc_out[ai]='\0';
 }
-static int gps_send_raw_soft(struct link *l,const char *s,int timeout_ms)
+static int gps_send_raw_soft(struct link *l,const char *s,int timeout_ms,struct gps_ctx *ctx,struct gps_rx_cap *cap)
 {
+ uint8_t sent_seq=l->txseq;
  int64_t end=now_ms()+timeout_ms;
  size_t len=strlen(s);
  if(soft_send_frame(l,GPS,(const uint8_t *)s,len,end))return -1;
@@ -335,22 +365,23 @@ static int gps_send_raw_soft(struct link *l,const char *s,int timeout_ms)
   if(soft_recv_frame(l,&f,end))return -1;
   if(f.firmware){if(f.type==5)return -1;continue;}
   if(f.nak)return -1;
-  if(f.ack==l->txseq){
-   l->txseq=(uint8_t)((l->txseq+1)&7);
-   if(f.len&&f.seq==l->rxnext){
+  bool done=(f.ack==sent_seq);
+  if(done)l->txseq=(uint8_t)((sent_seq+1)&7);
+  else if(f.ack!=((sent_seq+7)&7))return -1;
+  if(f.len){
+   if(f.seq==l->rxnext){
     l->ack=f.seq;l->rxnext=(uint8_t)((f.seq+1)&7);
     (void)soft_send_ack(l,end);
+    gps_record_frame(ctx,cap,&f);
+   } else if(f.seq==l->ack){
+    (void)soft_send_ack(l,end);
    }
-   return 0;
   }
-  if(f.len&&f.seq==l->rxnext){
-   l->ack=f.seq;l->rxnext=(uint8_t)((f.seq+1)&7);
-   (void)soft_send_ack(l,end);
-  }
+  if(done)return 0;
  }
  return -1;
 }
-static void gps_probe_matrix(struct link *l,const char *out_path)
+static void gps_probe_matrix(struct link *l,const char *out_path,struct gps_ctx *ctx)
 {
  char tmp[1024];
  int n=snprintf(tmp,sizeof tmp,"%s.tmp.%ld",out_path,(long)getpid());
@@ -362,40 +393,40 @@ static void gps_probe_matrix(struct link *l,const char *out_path)
  fprintf(fp,"FORMAT=PD10_GPS_PROBE_V1\n");
  const char *names[]={"M0_READ_HW","M1_FUNC_ONLY","M2_SYNC_REG","M3_PMTK_PING"};
  for(int i=0;i<4;i++){
-  int fon=-1,foff=-1,wrc=0,r1=-1,r2=-1; unsigned rx_frames=0,rx_bytes=0;
-  uint8_t head[32]; size_t head_len=0;
+  int fon=-1,foff=-1,wrc=0,r1=-1,r2=-1;
+  struct gps_rx_cap cap={0};
   uint32_t reg_sync=0,reg_hw=0;
   char err[96]="-";
   if(i==0){
-   r2=gps_read_reg_soft(l,0x80000000,&reg_hw);
+   r2=gps_read_reg_soft(l,0x80000000,&reg_hw,ctx);
    if(r2<0&&soft_last_err[0])snprintf(err,sizeof err,"hw:%s",soft_last_err);
-   r1=gps_read_reg_soft(l,0x80050110,&reg_sync);
+   r1=gps_read_reg_soft(l,0x80050110,&reg_sync,ctx);
    if(r1<0&&soft_last_err[0])snprintf(err,sizeof err,"sync:%s",soft_last_err);
    fprintf(fp,"NAME=%s r_hw=%d reg_hw=0x%04x r_sync=%d reg_sync=0x%04x err=%s\n",
            names[i],r2,reg_hw,r1,reg_sync,err);
    continue;
   }
   /* Restore clean baseline before each functional test. */
-  (void)gps_func_ctrl_soft(l,false);
+  (void)gps_func_ctrl_soft(l,false,ctx);
   if(i==2||i==3){
-   wrc=gps_write_reg_soft(l,0x80050110,0x3000,0x7000);
+   wrc=gps_write_reg_soft(l,0x80050110,0x3000,0x7000,ctx);
    if(wrc<0&&soft_last_err[0])snprintf(err,sizeof err,"wr:%s",soft_last_err);
   }
   if(wrc>=0){
-   fon=gps_func_ctrl_soft(l,true);
+   fon=gps_func_ctrl_soft(l,true,ctx);
    if(fon<0&&soft_last_err[0])snprintf(err,sizeof err,"on:%s",soft_last_err);
    if(i==3&&fon>=0){
-    (void)gps_send_raw_soft(l,"$PMTK605*31\r\n",1000);
-    (void)gps_send_raw_soft(l,"$PMTK000*32\r\n",1000);
+    (void)gps_send_raw_soft(l,"$PMTK605*31\r\n",1000,ctx,&cap);
+    (void)gps_send_raw_soft(l,"$PMTK000*32\r\n",1000,ctx,&cap);
    }
-   gps_listen_soft(l,1500,&rx_frames,&rx_bytes,head,sizeof head,&head_len);
+   gps_listen_soft(l,1200,ctx,&cap);
   }
-  foff=gps_func_ctrl_soft(l,false);
-  if(i==2||i==3)(void)gps_write_reg_soft(l,0x80050110,0x0000,0x7000);
+  foff=gps_func_ctrl_soft(l,false,ctx);
+  if(i==2||i==3)(void)gps_write_reg_soft(l,0x80050110,0x0000,0x7000,ctx);
   char hex[80],asc[40];
-  gps_fmt_preview(head,head_len,hex,sizeof hex,asc,sizeof asc);
+  gps_fmt_preview(cap.head,cap.head_len,hex,sizeof hex,asc,sizeof asc);
   fprintf(fp,"NAME=%s wr=%d func_on=%d rx_frames=%u rx_bytes=%u head=%s ascii=%s func_off=%d err=%s\n",
-          names[i],wrc,fon,rx_frames,rx_bytes,hex,asc,foff,err);
+          names[i],wrc,fon,cap.frames,cap.bytes,hex,asc,foff,err);
  }
  if(fflush(fp)||fclose(fp))unlink(tmp);
  else (void)rename(tmp,out_path);
@@ -416,8 +447,9 @@ static bool service_loop(struct link *l,int *vhci,const char *ready,uint32_t rev
  int64_t gps_arm_at=now_ms()+(*vhci>=0?8000:3000);
  while(!service_stop) {
   if(!gps_probe_done&&!pending_len&&now_ms()>=gps_arm_at){
+   struct gps_ctx gctx={.h4=&h4,.vhci=vhci,.ready=ready,.rev=rev};
    gps_probe_done=true;
-   gps_probe_matrix(l,gps_probe);
+   gps_probe_matrix(l,gps_probe,&gctx);
   }
   struct pollfd pf[2]={{.fd=l->fd,.events=POLLIN},
                        {.fd=*vhci,.events=pending_len?0:POLLIN}};

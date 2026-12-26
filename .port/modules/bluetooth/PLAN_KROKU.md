@@ -1,8 +1,7 @@
 # Plan 1 kroku (bluetooth)
-- Hipoteza: W `boot-74ff4db9` `BT_HCI_REQUESTED=1`, `HCI_DEVICES=1`, `BT hardware HCI Reset acknowledged` i `device: 'hci0': device_add` (`t=30.61s`), ale jądro zgłasza `Bluetooth: hci0: Opcode 0x c03 failed: -110` (`t=32.66s`), bo `gps_probe_matrix()` uruchomiła się synchronicznie **przed** `service_loop()` i zablokowała obsługę `/dev/vhci` (i `wmt-ready` został na `bluetooth=hci-pending`).
+- Hipoteza: Najnowszy log na SMB to nadal `boot-74ff4db9` (sprzed `b1b28d9`, bo CI dla `b1b28d9`/`33bb374` padło na preflight audio z `3bf80e4`). Jednak audyt `HEAD` (`33bb374`) ujawnia 2 luki dla BT: (1) błąd długości/timeout w `soft_exchange()` po `acked=true` nie inkrementuje `l->txseq`, co po sondzie GPS rozsynchronizuje STP i zabije `hci0` (`ACK outside current window`); (2) w rootfs brak `hciconfig`/`hcitool` i atrybutu sysfs `address`, więc `bt-probe.txt` nie odczyta `BD_ADDR` ani flag `HCI_UP`/`HCI_RUNNING`.
 - Zakres:
-  - `current/payload/radio/pd10-wmt.c`: **usunąć** wywołanie `gps_probe_matrix()` sprzed `service_loop()` (sonda GPS musi być wyzwalana wyłącznie po rejestracji `hci0` i nie może blokować `/dev/vhci` ani `WMT_READY`).
-  - `current/payload/init` (`bt_probe_snapshot`): dodać krótkie oczekiwanie (do 5 s) na `bluetooth=hci*` w `wmt-ready` i opcjonalny `hciconfig`/`hcitool` (z `wlan0` działającym równolegle).
-- Zmiana: 1 mały krok odblokowujący `service_loop()` natychmiast po `create_vhci()`/`publish_ready()`.
+  - `current/payload/radio/stp-runtime.h` (`soft_exchange`, `soft_bt_hci_reset`, `gps_listen_soft`): inkrementować `l->txseq` natychmiast po odebraniu `f.ack == l->txseq` oraz przekazywać ewentualne ramki `f.type == BT` do `h4_receive(*vhci)` podczas nasłuchu GPS.
+  - `current/payload/radio/pd10-wmt.c` + `current/payload/init` (`bt_probe_snapshot`): dodać subkomendę `/bin/pd10-wmt bt-probe` używającą `AF_BLUETOOTH` (`BTPROTO_HCI`, `HCIGETDEVINFO`, opcjonalnie `HCIDEVUP`) do zapisu realnego `BD_ADDR`, flag `UP/RUNNING` i liczników RX/TX `hci0` w `bt-probe.txt`.
 - Weryfikacja lokalna: `python3 current/payload/radio/test-wmt.py`, `sh -n current/payload/init`, `git diff --check`.
-- Weryfikacja na PD10 (1 boot): brak `Opcode 0x c03 failed: -110` w `kernel-boot.log`, `bluetooth=hci0` w `wmt-ready`, oraz aktywne `hci0` równolegle z `wlan0`.
+- Weryfikacja na PD10 (1 boot po zielonym CI): brak `Opcode 0x c03 failed: -110`, `bluetooth=hci0` w `wmt-ready`, a `bt-probe.txt` pokazuje niezerowy `BD_ADDR` i zdrowe liczniki `hci0` równolegle z `wlan0`.

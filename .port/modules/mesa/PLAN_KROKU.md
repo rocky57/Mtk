@@ -1,0 +1,9 @@
+# Plan 1 kroku: mesa (Etap 4A — realny build Mesa + powervr_sgx i GitHub Release OTA na eMMC)
+- Hipoteza: `Dockerfile.mesa` nie pobiera jeszcze źródeł Mesy ani `The1TrueJoe/powervr_sgx` (`mesa/` `NIR -> USSE`) i nie kopiuje `sgx_winsys_pd10.{c,h}`, więc `build-mesa.sh` budował tylko bazę `glibc/libdrm`; równocześnie `build-pd10.yml` zapisuje paczkę eMMC OTA wyłącznie jako artefakt Actions zamiast publikować ją do tagu Release `pd10-ota-latest` używanego przez przycisk OTA na tablecie (`ota-status.txt`).
+- Zakres: `current/payload/Dockerfile.mesa`, `current/payload/mesa/build-mesa.sh`, `current/payload/prepare.py`, `current/payload/init`, `.github/workflows/build-pd10.yml`.
+- Zmiana (Etap 4A):
+  1. `Dockerfile.mesa` + `build-mesa.sh`: skopiować `sgx_winsys_pd10.{c,h}` oraz `pd10-mesa-smoke.c`, pobrać przypięte archiwum Mesy + katalog `mesa/` z `The1TrueJoe/powervr_sgx` (MIT), przełączyć profil rdzenia z SGX545 na SGX531 (`0x01160000`, `rev 0x00010100`, 28-bit VA, USSE 64-bit) i zbudować realne `libgbm.so.1`, `libEGL.so.1`, `libGLESv2.so.2`, `sgx_dri.so` + `pd10-mesa-smoke` (`<= 24 MiB`, eMMC-only).
+  2. `prepare.py` + `init` + `log-export`: na `eMMC` uruchamiać `pd10-mesa-smoke` przy starcie (jeśli `/lib/pd10-mesa` lub `/var/lib/pd10-ota/active/lib` istnieje) i eksportować `mesa-probe.txt` na udział SMB.
+  3. `.github/workflows/build-pd10.yml`: domyślnie publikować `pd10-ota-manifest.txt` + binarki i biblioteki `.so` Mesy z `system-ota-bundle` do GitHub Release `pd10-ota-latest`, aby standardowy przycisk OTA na eMMC aktualizował system i Mesę bezpośrednio z GitHuba.
+- Weryfikacja (host/CI): `test-mesa-build-policy.py`, `test-sgx-winsys.py`, `test-smb-ota.py`, `build-pd10.yml` (`mesa_stack=true`).
+- Weryfikacja (PD10 eMMC): kliknięcie przycisku OTA pobiera build z `pd10-ota-latest` do slotu A/B, a kolejny boot wystawia `mesa-probe.txt` (`GBM/EGL/GLES2=PASS`) na SMB.
