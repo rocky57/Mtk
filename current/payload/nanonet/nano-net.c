@@ -64,7 +64,7 @@ static int equal(const char*a,const char*b);
 static int url_decode(char*s);
 static void music_native_clear(void);
 static int music_spotify_state(void);
-static int path(char*out,size_t n,const char*dir,const char*name){int r=snprintf(out,n,"%s/%s",dir,name);return r>=0&&(size_t)r<n;}
+static int path(char*out,size_t n,const char*dir,const char*name){size_t dl=strlen(dir),nl=strlen(name);if(dl+1+nl>=n)return 0;memcpy(out,dir,dl);out[dl]='/';memcpy(out+dl+1,name,nl+1);return 1;}
 static int read_bounded(const char*dir,const char*name,char*out,size_t cap){
  char p[PATH_MAX];if(cap<2||!path(p,sizeof p,dir,name))return -1;int fd=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);if(fd<0)return -1;
  struct stat st;if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size<0||(uintmax_t)st.st_size>=cap){close(fd);return -1;}
