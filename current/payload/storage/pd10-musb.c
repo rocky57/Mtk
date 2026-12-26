@@ -76,7 +76,8 @@ static void pd10_link_work(struct work_struct *work)
  bound=!!musb->gadget_driver&&!!musb->g.udc;state=musb->g.state;reset=atomic_read(&u->reset_count);
  spin_unlock_irqrestore(&musb->lock,flags);
  if(bound){
-  action=pd10_link_step(&u->policy,vbus==3&&peripheral,state<USB_STATE_DEFAULT,reset);
+  bool vbus_ok=peripheral&&(vbus==3||(vbus==2&&state>=USB_STATE_ATTACHED));
+  action=pd10_link_step(&u->policy,vbus_ok,state<USB_STATE_DEFAULT,reset);
   switch(action){
   case PD10_ATTACH:usb_udc_vbus_handler(&musb->g,true);break;
   case PD10_DETACH:usb_udc_vbus_handler(&musb->g,false);break;
