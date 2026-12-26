@@ -1044,6 +1044,7 @@ $result"
     LD_LIBRARY_PATH="/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa:/lib:/usr/lib" \
     LIBGL_DRIVERS_PATH="/run/pd10/mesa-dri:/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa" \
     GBM_DRIVERS_PATH="/run/pd10/mesa-dri:/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa" \
+    MESA_LOADER_DRIVER_OVERRIDE="${MESA_LOADER_DRIVER_OVERRIDE:-kms_swrast}" \
      $BB timeout -s KILL 8 "$mesa_smoke_bin" /dev/dri/renderD128 || printf 'MESA_SMOKE_EXIT=%s\n' "$?"
    else
     printf 'MESA_SMOKE_BIN=ABSENT\n'

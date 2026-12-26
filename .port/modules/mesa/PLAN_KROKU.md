@@ -1,10 +1,10 @@
-# Plan 1 kroku: mesa (alias pd10-sgx_dri.so + eksport symboli libpd10_sgx_winsys.so)
-- Hipoteza: W `boot-5645b63c/mesa-probe.txt` (`b270-a24cc07`) biblioteki `libgbm.so.1`, `libEGL.so.1` i `libGLESv2.so.2` załadowały się poprawnie (`MESA_LIBS gbm=1 egl=1 gles2=1 drm_fd=3`, `EGL=1.4`), ale:
-  1. Mesa szuka sterownika DRI o nazwie jądrowej `pd10-sgx_dri.so` (z myślnikiem), a `init` tworzył alias `pd10_sgx_dri.so` (z podkreśleniem).
-  2. `SGX_WINSYS_PD10=SKIP`: `pd10-mesa-smoke.c` wywołuje `dlsym` dla `pd10_sgx_winsys_open` / `pd10_sgx_bo_create` itd., które muszą być widoczne w `libpd10_sgx_winsys.so`.
-- Zakres: `current/payload/init`, `current/payload/mesa/pd10-mesa-smoke.c` / `sgx_winsys_pd10.h`.
+# Plan 1 kroku: mesa (Etap 4B — `__driDriverExtensions` w `sgx_dri.so`)
+- Hipoteza: W `boot-c752914b/mesa-probe.txt` (`b273-246ad87`) `SGX_WINSYS_PD10=PASS CORE=0x01160000 REV=0x00010100 VA_BITS=28 BO_VA=0x00b23000 MMAP=1` przeszło na sprzęcie, ale Mesa loader odrzucił `pd10-sgx_dri.so` komunikatem:
+  `MESA-LOADER: driver exports no extensions (/run/pd10/mesa-dri/pd10-sgx_dri.so: undefined symbol: __driDriverExtensions)`
+  ponieważ `sgx_dri.so` nie ma podpiętego `gallium/targets/dri` (symbolu `__driDriverExtensions` / `__driDriverGetExtensions_sgx`).
+- Zakres: `current/payload/mesa/build-mesa.sh` (+ ewentualnie `current/payload/mesa/sgx_dri_stub.c` lub integracja `The1TrueJoe/powervr_sgx` `src/gallium/drivers/sgx` + `targets/dri`).
 - Zmiana:
-  1. W `current/payload/init` dodać alias `pd10-sgx_dri.so` w `/run/pd10/mesa-dri/`.
-  2. Zweryfikować eksport symboli w `libpd10_sgx_winsys.so` / `pd10-mesa-smoke.c` tak, by `SGX_WINSYS_PD10=PASS` oraz `MESA_SMOKE=PASS` przeszły na `renderD128`.
-- Weryfikacja (host): `sh -n current/payload/init`, `test-mesa-build-policy.py`, `test-sgx-winsys.py`.
-- Weryfikacja (PD10): `mesa-probe.txt` -> `SGX_WINSYS_PD10=PASS` oraz `MESA_SMOKE=PASS`.
+  1. Sprawdzić jak `mesa/build-mesa.sh` buduje `sgx_dri.so` i podpiąć `sgx` pod `src/gallium/targets/dri/target.c` (`__driDriverExtensions`) albo zintegrować `src/gallium/drivers/sgx` z `The1TrueJoe/powervr_sgx`.
+  2. Zweryfikować w `mesa-probe.txt`, że `MESA-LOADER` ładuje `pd10-sgx_dri.so` bez `undefined symbol: __driDriverExtensions`.
+- Weryfikacja (host): `bash -n current/payload/mesa/build-mesa.sh`, `python3 current/payload/mesa/test-mesa-build-policy.py`.
+- Weryfikacja (PD10): `mesa-probe.txt` -> `MESA_SMOKE=PASS`.
