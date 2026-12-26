@@ -29,7 +29,39 @@ TMP_FETCH=""
 cleanup() { [[ -z "$TMP_FETCH" ]] || rm -rf "$TMP_FETCH"; }
 trap cleanup EXIT
 
-if [[ ! -d "$MESA_SRC/src/gallium" && "${PD10_FETCH_DEBIAN_MESA:-0}" == "1" ]]; then
+if [[ ! -d "$MESA_SRC/src/gallium" && "${PD10_FETCH_POWERVR_SGX:-0}" == "1" ]]; then
+ TMP_FETCH=$(mktemp -d)
+ MESA_VERSION="26.2.5"
+ MESA_TAR="$TMP_FETCH/mesa-26.2.5.tar.xz"
+ MESA_URL="https://archive.mesa3d.org/mesa-26.2.5.tar.xz"
+ MESA_SHA256="794b3d1729075dae7ebd47c7283b7ca0cdb5dec668f7f11cc0a5d82f6138a0a5"
+ MESA_FB_TAR="$TMP_FETCH/mesa-26.2.5-gitlab.tar.gz"
+ MESA_FB_URL="https://gitlab.freedesktop.org/mesa/mesa/-/archive/mesa-26.2.5/mesa-mesa-26.2.5.tar.gz"
+ MESA_FB_SHA256="ff22016690626c557b981e6b44ea7dc0a27143abb57e366c70be441a793bd307"
+ SGX_TAR="$TMP_FETCH/powervr_sgx.tar.gz"
+ SGX_URL="https://github.com/The1TrueJoe/powervr_sgx/archive/refs/heads/main.tar.gz"
+ log "Fetching Mesa 26.2.5 + The1TrueJoe/powervr_sgx overlay into $TMP_FETCH"
+ if curl -fL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30 -o "$MESA_TAR" "$MESA_URL"; then
+  echo "$MESA_SHA256  $MESA_TAR" | sha256sum -c -
+  tar -xJf "$MESA_TAR" -C "$TMP_FETCH"
+  MESA_SRC="$TMP_FETCH/mesa-26.2.5"
+ else
+  curl -fL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30 -o "$MESA_FB_TAR" "$MESA_FB_URL"
+  echo "$MESA_FB_SHA256  $MESA_FB_TAR" | sha256sum -c -
+  mkdir -p "$TMP_FETCH/mesa-26.2.5"
+  tar -xzf "$MESA_FB_TAR" -C "$TMP_FETCH/mesa-26.2.5" --strip-components=1
+  MESA_SRC="$TMP_FETCH/mesa-26.2.5"
+ fi
+ curl -fL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30 -o "$SGX_TAR" "$SGX_URL"
+ mkdir -p "$TMP_FETCH/powervr_sgx"
+ tar -xzf "$SGX_TAR" -C "$TMP_FETCH/powervr_sgx" --strip-components=1
+ SGX_OVERLAY_SRC="$TMP_FETCH/powervr_sgx/mesa"
+ SGX_PATCH_DIR="$TMP_FETCH/powervr_sgx/mesa/patches"
+ if [[ -d "$TMP_FETCH/powervr_sgx/include/drm-uapi" ]]; then
+  mkdir -p "$MESA_SRC/include/drm-uapi"
+  cp -a "$TMP_FETCH/powervr_sgx/include/drm-uapi/." "$MESA_SRC/include/drm-uapi/"
+ fi
+elif [[ ! -d "$MESA_SRC/src/gallium" && "${PD10_FETCH_DEBIAN_MESA:-0}" == "1" ]]; then
  TMP_FETCH=$(mktemp -d)
  log "Fetching authenticated Debian Bookworm Mesa source package into $TMP_FETCH"
  (cd "$TMP_FETCH" && apt-get source mesa)
@@ -42,12 +74,9 @@ fi
 if [[ ! -d "$MESA_SRC/src/gallium" ]]; then
  log "MESA source tree not present at $MESA_SRC; staging runtime glibc/libdrm base only"
 else
- if [[ -n "$SGX_OVERLAY_SRC" && -d "$SGX_OVERLAY_SRC/src/gallium/drivers/sgx" ]]; then
+ if [[ -n "$SGX_OVERLAY_SRC" && -d "$SGX_OVERLAY_SRC/src" ]]; then
   log "Overlaying Gallium sgx NIR->USSE tree from $SGX_OVERLAY_SRC"
-  cp -a "$SGX_OVERLAY_SRC/src/gallium/drivers/sgx" "$MESA_SRC/src/gallium/drivers/"
-  if [[ -d "$SGX_OVERLAY_SRC/src/gallium/winsys/sgx" ]]; then
-   cp -a "$SGX_OVERLAY_SRC/src/gallium/winsys/sgx" "$MESA_SRC/src/gallium/winsys/"
-  fi
+  cp -a "$SGX_OVERLAY_SRC/src/." "$MESA_SRC/src/"
  fi
 
  if [[ -n "$SGX_PATCH_DIR" && -d "$SGX_PATCH_DIR" ]]; then
@@ -81,6 +110,8 @@ else
  has_opt lmsensors && extra_opts+=(-Dlmsensors=disabled)
  has_opt glvnd && extra_opts+=(-Dglvnd=false)
  has_opt osmesa && extra_opts+=(-Dosmesa=false)
+ has_opt xmlconfig && extra_opts+=(-Dxmlconfig=disabled)
+ has_opt shader-cache && extra_opts+=(-Dshader-cache=disabled)
 
  BUILD_DIR="$MESA_SRC/build-pd10-armhf"
  rm -rf "$BUILD_DIR"
@@ -131,6 +162,10 @@ else
   echo "Missing built Gallium DRI module (*_dri.so)" >&2
   exit 1
  fi
+ for g_so in "$OUT_DIR"/stage/usr/lib/*/libgallium-*.so* "$OUT_DIR"/stage/usr/lib/libgallium-*.so*; do
+  [[ -e "$g_so" ]] || continue
+  cp -L "$g_so" "$OUT_DIR/lib/$(basename "$g_so")"
+ done
  rm -rf "$OUT_DIR/stage" "$BUILD_DIR"
 fi
 

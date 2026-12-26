@@ -1,7 +1,11 @@
-# Plan 1 kroku: mesa (Etap 4A/4B — `pd10-mesa-smoke.c` config na GBM)
-- Hipoteza: W `boot-ea29cb49/mesa-probe.txt` (`b274-81e05a9`) `MESA_LOADER_DRIVER_OVERRIDE=kms_swrast` usunął błąd loadera DRI (`EGL=1.4`, `SGX_WINSYS_PD10=PASS`), ale `pd10-mesa-smoke.c` zwraca `MESA_SMOKE=FAIL REASON=context-or-surface PLATFORM=gbm`, ponieważ żąda `EGL_SURFACE_TYPE, EGL_PBUFFER_BIT` w `eglChooseConfig` na `PLATFORM=gbm` (a Mesa `egl_dri2` dla GBM wystawia `EGL_WINDOW_BIT`, nie `EGL_PBUFFER_BIT`).
-- Zakres: `current/payload/mesa/pd10-mesa-smoke.c` (plus ewentualnie `ota-github.h` jeśli trzeba; `pd10-mesa-smoke` jest w `OTA_ITEMS` więc aktualizuje się też przez SMB/GitHub OTA!).
+# Plan 1 kroku: mesa (Etap 4B — integracja Gallium `sgx` z `The1TrueJoe/powervr_sgx`)
+- Stan po `boot-3e28d056/mesa-probe.txt` (`b277-273e954`):
+  - **Etap 4A PASS**: `SGX_WINSYS_PD10=PASS CORE=0x01160000 REV=0x00010100 VA_BITS=28 BO_VA=0x00b23000 MMAP=1`
+  - **Etap 4A PASS**: `MESA_SMOKE=PASS PLATFORM=gbm EGL=1.4 VENDOR="Mesa/X.org" RENDERER="softpipe" VERSION="OpenGL ES 3.1 Mesa 22.3.6"`
+- Cel Etapu 4B: zastąpić `softpipe` sprzętowym Gallium driverem `sgx` (`NIR -> USSE`) dla SGX531 (`0x01160000 rev 0x00010100`) podłączonym do `pd10-sgx-probe.ko` przez `sgx_winsys_pd10`.
+- Zakres kroku 4B.1: `current/payload/Dockerfile.mesa`, `current/payload/mesa/build-mesa.sh` (oraz adapter `winsys/sgx/drm` dla `pd10-sgx-uapi.h`).
 - Zmiana:
-  1. W `pd10-mesa-smoke.c` spróbować `EGL_WINDOW_BIT` z `gbm_surface_create` + `eglCreateWindowSurface` na GBM, a jeśli `eglChooseConfig` z `EGL_PBUFFER_BIT` zwróci 0 na GBM — pominąć `EGL_PBUFFER_BIT` (użyć `EGL_WINDOW_BIT` / surfaceless) lub zalogować `ncfg`, `eglGetError()`, `EGL_VENDOR`/`EGL_VERSION`, żeby jednoznacznie przejść do `MESA_SMOKE=PASS`.
-- Weryfikacja (host): `python3 current/payload/mesa/test-mesa-build-policy.py`, `python3 current/payload/mesa/test-sgx-winsys.py`.
-- Weryfikacja (PD10): `mesa-probe.txt` -> `MESA_SMOKE=PASS` z `VENDOR`, `RENDERER`, `VERSION`, `CLEAR_RGB=00ff40`.
+  1. W `build-mesa.sh` dodać opcję pobrania/wklejenia `src/gallium/drivers/sgx`, `src/gallium/winsys/sgx/drm`, `src/sgx` z `The1TrueJoe/powervr_sgx` (lub lokalnego snapshotu) do drzewa Mesy 22.3.6 oraz podpięcia `sgx` do `meson.build` / `targets/dri/target.c` jako `pd10-sgx_dri.so` / `sgx_dri.so`.
+  2. Zbudować `sgx_dri.so` z prawdziwym `__driDriverGetExtensions_pd10_sgx` / `__driDriverGetExtensions_sgx` i przetestować `pd10-mesa-smoke` bez `MESA_LOADER_DRIVER_OVERRIDE=kms_swrast`.
+- Weryfikacja (host): `bash -n current/payload/mesa/build-mesa.sh`, `python3 current/payload/mesa/test-mesa-build-policy.py`.
+- Weryfikacja (PD10): `mesa-probe.txt` -> `RENDERER="PowerVR SGX 531"` (zamiast `softpipe`).

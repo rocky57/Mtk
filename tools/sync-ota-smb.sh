@@ -10,12 +10,12 @@ if [[ ! -d "$DEST_DIR" ]]; then
   exit 1
 fi
 
-CURL_ARGS=(-fsSL --retry 3 --retry-delay 2)
+CURL_ARGS=(-fsSL --retry 5 --retry-all-errors --retry-delay 2)
 if [[ -n "${GITHUB_TOKEN:-}" ]]; then
   CURL_ARGS+=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
 fi
 
-TMP_DIR="$(mktemp -d "${DEST_DIR}/.ota-sync.XXXXXX")"
+TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 echo "Pobieranie pd10-ota-manifest.txt z $BASE_URL..."
@@ -38,9 +38,9 @@ while read -r kind name size sha; do
       echo "BŁĄD SHA256 dla $name: oczekiwano $sha, jest $got_sha" >&2
       exit 1
     fi
-    mv -f "${TMP_DIR}/${name}" "${DEST_DIR}/${name}"
+    cp -f "${TMP_DIR}/${name}" "${DEST_DIR}/${name}"
   fi
-done < "${TMP_DIR}/pd10-ota-manifest.txt"
+done < <(tr -d '\r' < "${TMP_DIR}/pd10-ota-manifest.txt")
 
-mv -f "${TMP_DIR}/pd10-ota-manifest.txt" "${DEST_DIR}/pd10-ota-manifest.txt"
+cp -f "${TMP_DIR}/pd10-ota-manifest.txt" "${DEST_DIR}/pd10-ota-manifest.txt"
 echo "Gotowe: zsynchronizowano OTA do $DEST_DIR"
