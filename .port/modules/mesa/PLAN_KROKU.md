@@ -1,9 +1,10 @@
-# Plan 1 kroku: mesa (Etap 4A — realny build Mesa + powervr_sgx i GitHub Release OTA na eMMC)
-- Hipoteza: `Dockerfile.mesa` nie pobiera jeszcze źródeł Mesy ani `The1TrueJoe/powervr_sgx` (`mesa/` `NIR -> USSE`) i nie kopiuje `sgx_winsys_pd10.{c,h}`, więc `build-mesa.sh` budował tylko bazę `glibc/libdrm`; równocześnie `build-pd10.yml` zapisuje paczkę eMMC OTA wyłącznie jako artefakt Actions zamiast publikować ją do tagu Release `pd10-ota-latest` używanego przez przycisk OTA na tablecie (`ota-status.txt`).
-- Zakres: `current/payload/Dockerfile.mesa`, `current/payload/mesa/build-mesa.sh`, `current/payload/prepare.py`, `current/payload/init`, `.github/workflows/build-pd10.yml`.
-- Zmiana (Etap 4A):
-  1. `Dockerfile.mesa` + `build-mesa.sh`: skopiować `sgx_winsys_pd10.{c,h}` oraz `pd10-mesa-smoke.c`, pobrać przypięte archiwum Mesy + katalog `mesa/` z `The1TrueJoe/powervr_sgx` (MIT), przełączyć profil rdzenia z SGX545 na SGX531 (`0x01160000`, `rev 0x00010100`, 28-bit VA, USSE 64-bit) i zbudować realne `libgbm.so.1`, `libEGL.so.1`, `libGLESv2.so.2`, `sgx_dri.so` + `pd10-mesa-smoke` (`<= 24 MiB`, eMMC-only).
-  2. `prepare.py` + `init` + `log-export`: na `eMMC` uruchamiać `pd10-mesa-smoke` przy starcie (jeśli `/lib/pd10-mesa` lub `/var/lib/pd10-ota/active/lib` istnieje) i eksportować `mesa-probe.txt` na udział SMB.
-  3. `.github/workflows/build-pd10.yml`: domyślnie publikować `pd10-ota-manifest.txt` + binarki i biblioteki `.so` Mesy z `system-ota-bundle` do GitHub Release `pd10-ota-latest`, aby standardowy przycisk OTA na eMMC aktualizował system i Mesę bezpośrednio z GitHuba.
-- Weryfikacja (host/CI): `test-mesa-build-policy.py`, `test-sgx-winsys.py`, `test-smb-ota.py`, `build-pd10.yml` (`mesa_stack=true`).
-- Weryfikacja (PD10 eMMC): kliknięcie przycisku OTA pobiera build z `pd10-ota-latest` do slotu A/B, a kolejny boot wystawia `mesa-probe.txt` (`GBM/EGL/GLES2=PASS`) na SMB.
+# Plan 1 kroku: mesa (alias pd10-sgx_dri.so + eksport symboli libpd10_sgx_winsys.so)
+- Hipoteza: W `boot-5645b63c/mesa-probe.txt` (`b270-a24cc07`) biblioteki `libgbm.so.1`, `libEGL.so.1` i `libGLESv2.so.2` załadowały się poprawnie (`MESA_LIBS gbm=1 egl=1 gles2=1 drm_fd=3`, `EGL=1.4`), ale:
+  1. Mesa szuka sterownika DRI o nazwie jądrowej `pd10-sgx_dri.so` (z myślnikiem), a `init` tworzył alias `pd10_sgx_dri.so` (z podkreśleniem).
+  2. `SGX_WINSYS_PD10=SKIP`: `pd10-mesa-smoke.c` wywołuje `dlsym` dla `pd10_sgx_winsys_open` / `pd10_sgx_bo_create` itd., które muszą być widoczne w `libpd10_sgx_winsys.so`.
+- Zakres: `current/payload/init`, `current/payload/mesa/pd10-mesa-smoke.c` / `sgx_winsys_pd10.h`.
+- Zmiana:
+  1. W `current/payload/init` dodać alias `pd10-sgx_dri.so` w `/run/pd10/mesa-dri/`.
+  2. Zweryfikować eksport symboli w `libpd10_sgx_winsys.so` / `pd10-mesa-smoke.c` tak, by `SGX_WINSYS_PD10=PASS` oraz `MESA_SMOKE=PASS` przeszły na `renderD128`.
+- Weryfikacja (host): `sh -n current/payload/init`, `test-mesa-build-policy.py`, `test-sgx-winsys.py`.
+- Weryfikacja (PD10): `mesa-probe.txt` -> `SGX_WINSYS_PD10=PASS` oraz `MESA_SMOKE=PASS`.

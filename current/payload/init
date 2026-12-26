@@ -1036,7 +1036,7 @@ $result"
    done
    if [ -n "$dri_src" ]; then
     $BB mkdir -p /run/pd10/mesa-dri
-    for alias in sgx_dri.so pd10_sgx_dri.so kms_swrast_dri.so swrast_dri.so; do
+    for alias in sgx_dri.so pd10-sgx_dri.so pd10_sgx_dri.so kms_swrast_dri.so swrast_dri.so; do
      $BB ln -sfn "$dri_src" "/run/pd10/mesa-dri/$alias"
     done
    fi

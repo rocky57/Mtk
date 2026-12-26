@@ -40,26 +40,7 @@ typedef unsigned int EGLenum;
 #define GL_RGBA             0x1908U
 #define GL_UNSIGNED_BYTE    0x1401U
 
-struct smoke_sgx_screen {
- int drm_fd;
- int owns_fd;
- uint32_t abi_version;
- uint32_t core_id;
- uint32_t core_rev;
- uint32_t caps;
- uint32_t va_bits;
- uint32_t page_size;
- uint32_t ctx_id;
-};
-
-struct smoke_sgx_bo {
- uint32_t handle;
- uint32_t size;
- uint32_t gpu_va;
- uint32_t flags;
- void *map;
- int is_mmap;
-};
+#include "sgx_winsys_pd10.h"
 
 static const char *safe_str(const unsigned char *s) {
  return s ? (const char *)s : "(null)";
@@ -71,40 +52,40 @@ static void probe_sgx_winsys(int drm_fd) {
   printf("SGX_WINSYS_PD10=ABSENT\n");
   return;
  }
- typedef int (*ws_open_fn)(int, struct smoke_sgx_screen *);
- typedef void (*ws_close_fn)(struct smoke_sgx_screen *);
- typedef int (*ws_bo_create_fn)(struct smoke_sgx_screen *, uint32_t, uint32_t, struct smoke_sgx_bo *);
- typedef void *(*ws_bo_map_fn)(struct smoke_sgx_screen *, struct smoke_sgx_bo *);
- typedef void (*ws_bo_destroy_fn)(struct smoke_sgx_screen *, struct smoke_sgx_bo *);
+ typedef int (*ws_init_fn)(struct pd10_ws *, int, int, pd10_ws_ioctl_fn);
+ typedef void (*ws_close_fn)(struct pd10_ws *);
+ typedef int (*ws_bo_create_fn)(struct pd10_ws *, uint32_t, struct pd10_ws_bo *);
+ typedef void *(*ws_bo_map_fn)(struct pd10_ws_bo *);
+ typedef void (*ws_bo_destroy_fn)(struct pd10_ws_bo *);
 
- ws_open_fn p_open = (ws_open_fn)dlsym(ws_lib, "pd10_sgx_winsys_open");
- ws_close_fn p_close = (ws_close_fn)dlsym(ws_lib, "pd10_sgx_winsys_close");
- ws_bo_create_fn p_bo_create = (ws_bo_create_fn)dlsym(ws_lib, "pd10_sgx_bo_create");
- ws_bo_map_fn p_bo_map = (ws_bo_map_fn)dlsym(ws_lib, "pd10_sgx_bo_map");
- ws_bo_destroy_fn p_bo_destroy = (ws_bo_destroy_fn)dlsym(ws_lib, "pd10_sgx_bo_destroy");
- if (!p_open || !p_close || !p_bo_create || !p_bo_map || !p_bo_destroy || drm_fd < 0) {
+ ws_init_fn p_init = (ws_init_fn)dlsym(ws_lib, "pd10_ws_init_fd");
+ ws_close_fn p_close = (ws_close_fn)dlsym(ws_lib, "pd10_ws_close");
+ ws_bo_create_fn p_bo_create = (ws_bo_create_fn)dlsym(ws_lib, "pd10_ws_bo_create");
+ ws_bo_map_fn p_bo_map = (ws_bo_map_fn)dlsym(ws_lib, "pd10_ws_bo_map");
+ ws_bo_destroy_fn p_bo_destroy = (ws_bo_destroy_fn)dlsym(ws_lib, "pd10_ws_bo_destroy");
+ if (!p_init || !p_close || !p_bo_create || !p_bo_map || !p_bo_destroy || drm_fd < 0) {
   printf("SGX_WINSYS_PD10=SKIP drm_fd=%d\n", drm_fd);
   dlclose(ws_lib);
   return;
  }
- struct smoke_sgx_screen scr;
- memset(&scr, 0, sizeof scr);
- int rc = p_open(drm_fd, &scr);
+ struct pd10_ws ws;
+ memset(&ws, 0, sizeof ws);
+ int rc = p_init(&ws, drm_fd, 0, NULL);
  if (rc != 0) {
   printf("SGX_WINSYS_PD10=FAIL rc=%d\n", rc);
   dlclose(ws_lib);
   return;
  }
- struct smoke_sgx_bo bo;
+ struct pd10_ws_bo bo;
  memset(&bo, 0, sizeof bo);
- int bo_rc = p_bo_create(&scr, 4096U, 0U, &bo);
- void *ptr = (bo_rc == 0) ? p_bo_map(&scr, &bo) : NULL;
- printf("SGX_WINSYS_PD10=%s CORE=0x%08x REV=0x%08x CAPS=0x%x VA_BITS=%u CTX=%u BO_VA=0x%08x MMAP=%d\n",
+ int bo_rc = p_bo_create(&ws, 4096U, &bo);
+ void *ptr = (bo_rc == 0) ? p_bo_map(&bo) : NULL;
+ printf("SGX_WINSYS_PD10=%s CORE=0x%08x REV=0x%08x VA_BITS=%u BO_VA=0x%08x MMAP=%d\n",
         (bo_rc == 0 && ptr != NULL) ? "PASS" : "FAIL",
-        scr.core_id, scr.core_rev, scr.caps, scr.va_bits, scr.ctx_id,
-        bo.gpu_va, bo.is_mmap);
- if (bo_rc == 0) p_bo_destroy(&scr, &bo);
- p_close(&scr);
+        ws.core_id, ws.core_rev, ws.bif_va_bits,
+        bo.gpu_va, bo.map_is_mmap);
+ if (bo_rc == 0) p_bo_destroy(&bo);
+ p_close(&ws);
  dlclose(ws_lib);
 }
 
