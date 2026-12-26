@@ -1042,6 +1042,7 @@ $result"
    fi
    if [ -n "$mesa_smoke_bin" ]; then
     LD_LIBRARY_PATH="/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa:/lib:/usr/lib" \
+    LIBGL_DEBUG=verbose EGL_LOG_LEVEL=debug \
     LIBGL_DRIVERS_PATH="/run/pd10/mesa-dri:/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa" \
     GBM_DRIVERS_PATH="/run/pd10/mesa-dri:/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa" \
     GBM_BACKENDS_PATH="/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa" \

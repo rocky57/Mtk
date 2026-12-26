@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
@@ -215,6 +216,8 @@ int sgxws_open_powervr_sgx(int fd, const struct sgxws_opts *opts,
  struct drm_pd10_sgx_param param;
  memset(&param, 0, sizeof(param));
  int rc = pd10_xioctl(fd, DRM_IOCTL_PD10_SGX_GET_PARAM, &param);
+ fprintf(stderr, "[sgx_pd10] open fd=%d get_param rc=%d core=0x%08x rev=0x%08x\n",
+         fd, rc, param.core_id, param.core_rev);
  if (rc) return rc;
 
  struct pd10_kif_dev *kd = calloc(1, sizeof(*kd));
