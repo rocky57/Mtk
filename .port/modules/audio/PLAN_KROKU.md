@@ -1,15 +1,11 @@
 # Plan 1 kroku (audio)
-- Hipoteza: Brak odtwarzania MP3/radia i niestabilność wynikają z braku logowania błędów z `pd10-media mp3-stream` (błędy PCM `EBUSY=75`/`ENODEV=4`/dekoder giną), przedwczesnego statusu `"Radio gra"`, kolizji blokady `/run/pd10/pcm-owner.lock` między MP3 a radiem oraz braku obsługi chunked/nie-MP3 w `radio_stream_worker()`; dodatkowo brak aktualnego logu sprzętowego (`/Volumes/Dane/PD10/Logs` i `Downloads/PD10-USB-*.log` niedostępne).
+- Hipoteza: W `boot-087f1c3e` (`v32.21`) `HARDWARE_TONE` działa (`LAST_ERROR_ATTEMPT=0`), ale wszystkie testy `pd10-media` (`pcm`, `pcm-right`, `mp3-selftest`) kończą się `SERVICE_STATE=FAILED` bez logów `audio-test*.txt` na SMB, co oznacza cichy błąd uruchomienia lub `EBUSY`/`ENODEV`/`PCM_IO` w `pd10-media`.
 - Zakres:
-  - `current/payload/nanonet/nano-net.c` (`radio_stream_worker`, `radio_local_stop`, `reap`)
-  - `current/payload/nanonet/music-native.h` (`music_native_execute`, `radio_play_local`, wzajemne wykluczanie MP3/radio)
-  - `current/payload/media/pd10-media.c` (`play_stream` diagnoza `rc`/`errno`/`stderr`)
-  - `current/payload/home/music-ui.h` (jeden wspólny przełącznik wyjścia `GŁOŚNIK / CAST` w nagłówku zamiast 5 przycisków Cast + odczyt `radio-local-status.txt`)
-- Zmiana (diagnostyka + stabilizacja):
-  1. W `radio_stream_worker()` przekierować `stderr` potomka `pd10-media` do `/run/pd10/radio-local.log` i zapisywać rzeczywisty kod `HTTP`, `Content-Type`, liczbę przekierowań oraz `exit code` `pd10-media` (`WEXITSTATUS`) do `/run/pd10/radio-local-status.txt`.
-  2. Przed startem `radio_play_local` zatrzymać poprzednie lokalne MP3 (i odwrotnie), żeby uniknąć `75 (EBUSY)` na `/run/pd10/pcm-owner.lock`.
-  3. Ustawiać status `"Radio gra"` dopiero po odebraniu pierwszych bajtów z dekodera/otwarciu strumienia (nie przed `execl`).
-  4. Skonsolidować UI do **3 zakładek (`MP3 | RADIO | SPOTIFY`)** i **jednego wspólnego przycisku wyjścia (`GŁOŚNIK` / `CAST: <nazwa>`)** w nagłówku.
+  - `current/payload/nanonet/nano-net.c` (`reap()` dla `test_tone_job`, zapis `WEXITSTATUS`/`WTERMSIG` do `audio-test-status.txt`)
+  - `current/payload/media/pd10-media.c` (spójny komunikat błędu `pcm_setup_failed` / `play_segment`)
+- Zmiana:
+  1. W `reap()` (`nano-net.c`) przy zakończeniu `test_tone_job` z błędem zapisać do `audio-test-status.txt` dokładny kod wyjścia (`RC=%d` lub `SIG=%d`) zamiast ogólnego `"see matching PCM test log"`.
+  2. Zweryfikować, dlaczego `audio-test.txt` nie powstał lub nie został wysłany na SMB przy `SERVICE_STATE=FAILED`.
 - Weryfikacja:
-  1. Host (GCC/Clang): `test-radio-m3u.py`, `test-music-bento.py`, `test-pcm-owner.py`, `test-pcm-io.py`, `test-net.py` (CI Linux).
-  2. PD10: zamontować `/Volumes/Dane/PD10/Logs` lub pobrać `radio-local-status.txt`, `radio-local.log` i `audio-test-result.txt`, żeby potwierdzić kod wyjścia `pd10-media` i `HTTP`/`Content-Type` stacji.
+  1. Host (GCC/Clang): `test-pcm-owner.py`, `test-pcm-io.py`, `test-audio-control.py`.
+  2. PD10: uruchomić `TEST PCM` i sprawdzić dokładny `RC=` w `audio-test-status.txt` na SMB.

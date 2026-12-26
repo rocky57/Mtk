@@ -1043,7 +1043,7 @@ static void reap(void){int st;pid_t p;while((p=waitpid(-1,&st,WNOHANG))>0){
   else if(WIFEXITED(st)&&WEXITSTATUS(st)==74&&test_tone_kind==AUDIO_TEST_MATRIX)atomic(run_dir,"audio-test-status.txt","Audio matrix stopped: PCM shutdown unverified; see audio-test-matrix.txt\n");
   else if(WIFEXITED(st)&&WEXITSTATUS(st)==75)atomic(run_dir,"audio-test-status.txt","Sound test busy: exclusive PCM access unavailable\n");
   else if(WIFEXITED(st)&&WEXITSTATUS(st)==130){atomic(run_dir,"audio-test-status.txt","Sound test cancelled\n");result="STOPPED";}
-  else atomic(run_dir,"audio-test-status.txt","Sound test failed; see matching PCM test log\n");
+  else{char sb[96];if(WIFEXITED(st))snprintf(sb,sizeof sb,"Sound test failed (RC=%d); see matching PCM test log\n",WEXITSTATUS(st));else if(WIFSIGNALED(st))snprintf(sb,sizeof sb,"Sound test failed (SIG=%d); see matching PCM test log\n",WTERMSIG(st));else snprintf(sb,sizeof sb,"Sound test failed; see matching PCM test log\n");atomic(run_dir,"audio-test-status.txt",sb);}
   audio_test_result(test_tone_kind,result);test_tone_kind=AUDIO_TEST_NONE;test_tone_preempted=0;
  }
  else if(p==sync_job)sync_job=0;else if(p==agenda_job)agenda_job=0;else if(media_jobs>0)media_jobs--;
