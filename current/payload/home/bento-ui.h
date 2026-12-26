@@ -121,7 +121,7 @@ static void bento_draw_line(int x0, int y0, int x1, int y1, uint16_t c) {
 }
 
 static unsigned bento_cube_phase;
-static uint64_t bento_cube_next_ms;
+__attribute__((unused)) static uint64_t bento_cube_next_ms;
 static int topbar_open, topbar_drag_y, topbar_anim_h;
 static int hero_page, hero_slide_x, hero_drag_dx;
 static uint64_t bento_ui_anim_next_ms;
