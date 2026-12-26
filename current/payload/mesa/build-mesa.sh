@@ -146,7 +146,7 @@ else
  ninja -C "$BUILD_DIR" -j"${JOBS:-$(nproc)}"
  DESTDIR="$OUT_DIR/stage" ninja -C "$BUILD_DIR" install
 
- for lib in libgbm.so.1 libEGL.so.1 libGLESv2.so.2 libglapi.so.0; do
+ for lib in libgbm.so.1 libEGL.so.1 libGLESv2.so.2; do
   found=$(find "$OUT_DIR/stage/usr/lib" -name "${lib}*" \( -type f -o -type l \) | head -n 1 || true)
   if [[ -n "$found" ]]; then
    cp -L "$found" "$OUT_DIR/lib/$lib"
@@ -155,6 +155,8 @@ else
    exit 1
   fi
  done
+ found_glapi=$(find "$OUT_DIR/stage/usr/lib" -name "libglapi.so.0*" \( -type f -o -type l \) | head -n 1 || true)
+ [[ -n "$found_glapi" ]] && cp -L "$found_glapi" "$OUT_DIR/lib/libglapi.so.0"
  dri_so=$(find "$OUT_DIR/stage/usr/lib" -path '*/dri/*_dri.so' \( -type f -o -type l \) | head -n 1 || true)
  if [[ -n "$dri_so" ]]; then
   cp -L "$dri_so" "$OUT_DIR/lib/sgx_dri.so"
