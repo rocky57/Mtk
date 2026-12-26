@@ -1,8 +1,8 @@
 # Plan 1 kroku (bluetooth)
-- Hipoteza: W `boot-78835418` MT6620 (`hw=8a11`, patch E3) i pełny STP działają, ale `BT_HCI_REQUESTED=0` i `HCI_DEVICES=0`, bo `.github/workflows/build-pd10.yml` ustawia `PD10_BT_ENABLE=0` (brak `CONFIG_BT_HCIVHCI`, `/dev/vhci` i `yecon,bt-hci`). Dodatkowo `start_bt()` w `pd10-wmt.c` używa fatalnego `exchange()` (timeout/fragmentacja zabiłyby `wlan0`), a SMB nie wysyła `wmt-ready` ani telemetrii `hci0`.
+- Hipoteza: W `boot-74ff4db9` `BT_HCI_REQUESTED=1`, `HCI_DEVICES=1`, `BT hardware HCI Reset acknowledged` i `device: 'hci0': device_add` (`t=30.61s`), ale jądro zgłasza `Bluetooth: hci0: Opcode 0x c03 failed: -110` (`t=32.66s`), bo `gps_probe_matrix()` uruchomiła się synchronicznie **przed** `service_loop()` i zablokowała obsługę `/dev/vhci` (i `wmt-ready` został na `bluetooth=hci-pending`).
 - Zakres:
-  - `.github/workflows/build-pd10.yml`: domyślne `PD10_BT_ENABLE: '1'` dla obrazu eMMC (Recovery bez zmian — limit 6 MiB).
-  - `current/payload/radio/pd10-wmt.c` (`start_bt`, `exchange`): bezpieczny odbiór `WMT FUNC_CTRL(0,1)` + `HCI Reset` z reasemblacją H4 i fallbackiem `bt_status="unavailable"` bez `exit(1)` (zachowanie `wlan0`).
-  - `current/payload/init` + `current/payload/nanonet/smb-upload.h`: zapis `/run/pd10/bt-probe.txt` (`wmt-ready`, `/sys/class/bluetooth/hci0/*`, raw HCI `Read Local Version` + `Read BD_ADDR` + krótki Inquiry) i dodanie `wmt-ready`, `bt-probe.txt` do listy SMB.
-- Weryfikacja lokalna: `python3 current/payload/radio/test-wmt.py`, `python3 current/payload/radio/test-stp-runtime.py`, `python3 current/payload/network/test-kconfig.py`, `python3 tools/pd10-quality.py`.
-- Weryfikacja na PD10 (1 boot): `driver-status.txt` pokazuje `BT_HCI_REQUESTED=1`, `HCI_DEVICES=1`; `wmt-ready` ma `bluetooth=hci0`; `bt-probe.txt` zwraca rzeczywistą wersję HCI i BD_ADDR przy równoległym działaniu `wlan0`.
+  - `current/payload/radio/pd10-wmt.c`: **usunąć** wywołanie `gps_probe_matrix()` sprzed `service_loop()` (sonda GPS musi być wyzwalana wyłącznie po rejestracji `hci0` i nie może blokować `/dev/vhci` ani `WMT_READY`).
+  - `current/payload/init` (`bt_probe_snapshot`): dodać krótkie oczekiwanie (do 5 s) na `bluetooth=hci*` w `wmt-ready` i opcjonalny `hciconfig`/`hcitool` (z `wlan0` działającym równolegle).
+- Zmiana: 1 mały krok odblokowujący `service_loop()` natychmiast po `create_vhci()`/`publish_ready()`.
+- Weryfikacja lokalna: `python3 current/payload/radio/test-wmt.py`, `sh -n current/payload/init`, `git diff --check`.
+- Weryfikacja na PD10 (1 boot): brak `Opcode 0x c03 failed: -110` w `kernel-boot.log`, `bluetooth=hci0` w `wmt-ready`, oraz aktywne `hci0` równolegle z `wlan0`.

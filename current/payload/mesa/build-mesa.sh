@@ -8,7 +8,8 @@ MESA_SRC="${PD10_MESA_SRC:-/tmp/mesa-src}"
 MESA_VERSION="${PD10_MESA_VERSION:-24.3.4}"
 GALLIUM_DRIVER="${PD10_MESA_DRIVER:-sgx}"
 SGX_PATCH_DIR="${PD10_SGX_PATCH_DIR:-}"
-CROSS_FILE="${PD10_MESA_CROSS_FILE:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/cross-armhf.ini}"
+SGX_WINSYS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CROSS_FILE="${PD10_MESA_CROSS_FILE:-${SGX_WINSYS_DIR}/cross-armhf.ini}"
 MAX_BUNDLE_BYTES=$((24 * 1024 * 1024))
 
 log() { printf '[pd10-mesa-build] %s\n' "$*"; }
@@ -37,6 +38,9 @@ else
  if [[ "$GALLIUM_DRIVER" == "sgx" && ! -d "$MESA_SRC/src/gallium/drivers/sgx" ]]; then
   log "NOTE: src/gallium/drivers/sgx absent in $MESA_SRC; falling back to softpipe bring-up driver"
   GALLIUM_DRIVER="softpipe"
+ elif [[ "$GALLIUM_DRIVER" == "sgx" && -d "$MESA_SRC/src/gallium/winsys/sgx/drm" ]]; then
+  cp -f "$SGX_WINSYS_DIR/sgx_winsys_pd10.h" "$SGX_WINSYS_DIR/sgx_winsys_pd10.c" "$MESA_SRC/src/gallium/winsys/sgx/drm/"
+  log "Injected PD10 DRM winsys adapter into src/gallium/winsys/sgx/drm"
  fi
 
  BUILD_DIR="$MESA_SRC/build-pd10-armhf"

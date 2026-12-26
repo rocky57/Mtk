@@ -230,8 +230,6 @@ int main(int argc,char **argv)
    }
   }
   publish_ready(argv[4],rev,bt_status);
-  const char *gps_probe=getenv("PD10_GPS_PROBE");
-  if(gps_probe&&gps_probe[0])gps_probe_matrix(&l,gps_probe);
   bool pending=service_loop(&l,&vhci,argv[4],rev);
   remove_ready();if(vhci>=0)close(vhci);
   if(bt_started&&!pending){

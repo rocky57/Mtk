@@ -559,7 +559,15 @@ radio_quiesce() {
 bt_probe_snapshot() {
  {
   printf 'FORMAT=PD10_BT_PROBE_V1\n'
-  [ ! -r "$LOG/wmt-ready" ] || $BB cat "$LOG/wmt-ready"
+  if [ -r "$LOG/wmt-ready" ]; then
+   bw=0
+   while [ "$bw" -lt 5 ]; do
+    $BB grep -q 'bluetooth=hci[0-9]' "$LOG/wmt-ready" 2>/dev/null && break
+    $BB grep -q 'bluetooth=\(disabled\|unavailable\)' "$LOG/wmt-ready" 2>/dev/null && break
+    bw=$((bw+1)); $BB sleep 1
+   done
+   $BB cat "$LOG/wmt-ready"
+  fi
   if [ -e /dev/vhci ]; then printf 'VHCI_DEV=present\n'; else printf 'VHCI_DEV=missing\n'; fi
   found_hci=0
   for h in /sys/class/bluetooth/hci*; do

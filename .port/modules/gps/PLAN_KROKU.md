@@ -1,12 +1,9 @@
-# Plan macierzy diagnostycznej 1 boot (gps)
-- Hipoteza: MT6620 (`hw=8a11`, patch E3) i STP działają, ale port nie ma żadnej ścieżki GPS (`WMT FUNC_CTRL(2,1)`, STP task `2`, `GPS_SYNC` reg `0x80050110` + AP `GPIO118` mode 3, `GPS_LNA` AP `GPIO187` z `mtk_stp_wmt.ko`/`mtk_stp_gps.ko`). Nie wiadomo, czy chip przyjmuje `FUNC_CTRL(2,1)` i jaki protokół płynie po STP task `2` (NMEA/`$PMTK` vs binarne ramki DSP/MNL).
+# Plan 1 kroku (gps)
+- Hipoteza: W `boot-74ff4db9/gps-probe.txt` wszystkie `func_on=-1`, a `reg_sync=0x0000 reg_hw=0x0000` (nawet stały rejestr `0x80000000` nie zwrócił `0x8a11`!), choć `M2` zwróciło `func_off=0`. Przyczyna: `soft_exchange()` zwraca niemy `-1` (bez przyczyny/ramki/txseq), ignoruje kody błędów `write_reg`/`read_reg`, i działa synchronicznie przed `service_loop()` (blokując `hci0`).
 - Zakres:
-  - `current/payload/radio/pd10-wmt.c` + `current/payload/radio/stp-runtime.h`: jednorazowa, nie-fatalna macierz sondy GPS uruchamiana po `WMT_READY` (bez wpływu na `wlan0`/`hci0`), zapisująca zwartą tabelę do `/run/pd10/gps-probe.txt`.
-  - `current/payload/nanonet/smb-upload.h` + `current/payload/init`: eksport `gps-probe.txt` na SMB i USB CDC.
-- Macierz niezależnych testów (przed każdym testem stan bazowy `GPS_OFF` + restore `0x80050110=0`):
-  - `NAME=M0_FUNC_ONLY`: `WMT FUNC_CTRL(2,1)` -> nasłuch STP task `2` przez 1500 ms -> `FUNC_CTRL(2,0)`.
-  - `NAME=M1_SYNC_REG`: `WMT_SET_REG(0x80050110, val=0x3000, mask=0x7000)` + `FUNC_CTRL(2,1)` -> nasłuch STP task `2` 1500 ms -> `FUNC_CTRL(2,0)` + restore.
-  - `NAME=M2_PMTK_PING`: wariant `M1` + TX `$PMTK605*31\r\n` i `$PMTK000*32\r\n` na STP task `2` -> nasłuch 1500 ms -> `FUNC_CTRL(2,0)` + restore.
-  - `NAME=M3_REG_READ`: odczyt statusu rejestrów GPS/CLK w MT6620 (`0x80050110`, `0x80000000`) + sprawdzenie ACK/NAK dla `FUNC_CTRL(2,1)` przy aktywnym `wlan0`.
-- Logowanie per test: `NAME=... func_on=<st> rx_frames=<n> rx_bytes=<n> head=<hex32> ascii=<preview> func_off=<st>`.
-- Weryfikacja: lokalnie `test-wmt.py` + `test-stp-runtime.py` + `tools/pd10-quality.py`; na PD10 (1 boot) tabela w `gps-probe.txt` rozstrzyga obecność GPS i typ protokołu (NMEA vs binarny MNL/DSP) bez regresji `wlan0`.
+  - `current/payload/radio/pd10-wmt.c` + `current/payload/radio/stp-runtime.h`:
+    1. Przenieść `gps_probe_matrix()` **za** start pętli `service_loop()` (wywoływana raz z bezpiecznego momentu po rejestracji `hci0` lub osobno w trybie `PD10_GPS_PROBE`, **nie** blokując `hci0` `Opcode 0x0c03`).
+    2. W `soft_exchange()` dodać zwartą diagnostykę ostatniego błędu (`rc`, `errno`, `rx_type`, `rx_len`, `txseq`, `f.ack`, `rx_head4`) logowaną w `gps-probe.txt` per test (`err=...`).
+    3. Najpierw zrobić czysty test `M0_READ_HW` (`0x80000000` -> oczekiwane `0x8a11` przed jakąkolwiek operacją `GPS`), a potem `M1_FUNC_ONLY` (`FUNC_CTRL(2,1)` bez zapisu `0x80050110`), `M2_SYNC_REG`, `M3_PMTK_PING` z pełnym sprawdzaniem zwrotów i bezpiecznym pominięciem kolejnego kroku jeśli `write_reg` nie przeszedł.
+- Weryfikacja lokalna: `python3 current/payload/radio/test-wmt.py`, `git diff --check`.
+- Weryfikacja na PD10 (1 boot): `M0_READ_HW` zwraca `0x8a11` (potwierdza zdrowy `txseq` STP), `gps-probe.txt` podaje dokładny `func_on`/`err` bez blokowania `hci0` ani `wlan0`.
