@@ -208,6 +208,8 @@ static const struct sgxws_kif pd10_kif = {
 struct sgxws_opts;
 int sgxws_open_powervr_sgx(int fd, const struct sgxws_opts *opts,
                            struct sgxws_dev **out);
+int sgxws_powervr_sgx_dev_create(int fd, const struct sgxws_opts *opts,
+                                 struct sgxws_dev **out);
 
 int sgxws_open_powervr_sgx(int fd, const struct sgxws_opts *opts,
                            struct sgxws_dev **out) {
@@ -233,4 +235,9 @@ int sgxws_open_powervr_sgx(int fd, const struct sgxws_opts *opts,
  kd->base.heap_base[SGX_HEAP_VTXSHADER] = 0x00400000U;
  *out = &kd->base;
  return 0;
+}
+
+int sgxws_powervr_sgx_dev_create(int fd, const struct sgxws_opts *opts,
+                                 struct sgxws_dev **out) {
+ return sgxws_open_powervr_sgx(fd, opts, out);
 }
