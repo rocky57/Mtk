@@ -3,6 +3,7 @@ LABEL org.tabletos.pd10.mesa-revision="2"
 COPY enable-debian-sources.sh /tmp/pd10-enable-debian-sources.sh
 COPY mesa/cross-armhf.ini mesa/build-mesa.sh mesa/sgx_winsys_pd10.h mesa/sgx_winsys_pd10.c mesa/pd10-mesa-smoke.c /tmp/pd10-mesa/
 COPY module/pd10-sgx-uapi.h /tmp/pd10-mesa/module/pd10-sgx-uapi.h
+COPY module/pd10-sgx-uapi.h /tmp/module/pd10-sgx-uapi.h
 RUN bash /tmp/pd10-enable-debian-sources.sh /etc/apt && \
     apt-get update -qq && \
     apt-get install -y --no-install-recommends \
@@ -11,4 +12,4 @@ RUN bash /tmp/pd10-enable-debian-sources.sh /etc/apt && \
     chmod +x /tmp/pd10-mesa/build-mesa.sh && \
     PD10_FETCH_DEBIAN_MESA=1 PD10_MESA_CROSS_FILE=/tmp/pd10-mesa/cross-armhf.ini \
       bash /tmp/pd10-mesa/build-mesa.sh /opt/pd10-mesa-armhf && \
-    rm -rf /var/lib/apt/lists/* /tmp/pd10-enable-debian-sources.sh /tmp/pd10-mesa
+    rm -rf /var/lib/apt/lists/* /tmp/pd10-enable-debian-sources.sh /tmp/pd10-mesa /tmp/module
