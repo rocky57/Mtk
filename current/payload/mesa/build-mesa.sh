@@ -96,7 +96,7 @@ else
   -Dvulkan-drivers= \
   -Dplatforms= \
   -Dglx=disabled \
-  -Dopengl=false \
+  -Dopengl=true \
   -Dgles1=disabled \
   -Dgles2=enabled \
   -Degl=enabled \
