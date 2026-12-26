@@ -5,9 +5,10 @@ set -Eeuo pipefail
 
 OUT_DIR="${1:-/opt/pd10-mesa-armhf}"
 MESA_SRC="${PD10_MESA_SRC:-/tmp/mesa-src}"
-MESA_VERSION="${PD10_MESA_VERSION:-24.3.4}"
+MESA_VERSION="${PD10_MESA_VERSION:-bookworm}"
 GALLIUM_DRIVER="${PD10_MESA_DRIVER:-sgx}"
 SGX_PATCH_DIR="${PD10_SGX_PATCH_DIR:-}"
+SGX_OVERLAY_SRC="${PD10_SGX_SRC:-}"
 SGX_WINSYS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CROSS_FILE="${PD10_MESA_CROSS_FILE:-${SGX_WINSYS_DIR}/cross-armhf.ini}"
 MAX_BUNDLE_BYTES=$((24 * 1024 * 1024))
@@ -18,15 +19,37 @@ require_tool() {
  command -v "$1" >/dev/null 2>&1 || { echo "Missing required tool: $1" >&2; exit 1; }
 }
 
-for tool in arm-linux-gnueabihf-gcc arm-linux-gnueabihf-readelf arm-linux-gnueabihf-strip meson ninja; do
+for tool in arm-linux-gnueabihf-gcc arm-linux-gnueabihf-g++ arm-linux-gnueabihf-readelf arm-linux-gnueabihf-strip pkg-config meson ninja; do
  require_tool "$tool"
 done
 
-mkdir -p "$OUT_DIR/lib" "$OUT_DIR/dri"
+mkdir -p "$OUT_DIR/lib" "$OUT_DIR/dri" "$OUT_DIR/bin"
+
+TMP_FETCH=""
+cleanup() { [[ -z "$TMP_FETCH" ]] || rm -rf "$TMP_FETCH"; }
+trap cleanup EXIT
+
+if [[ ! -d "$MESA_SRC/src/gallium" && "${PD10_FETCH_DEBIAN_MESA:-0}" == "1" ]]; then
+ TMP_FETCH=$(mktemp -d)
+ log "Fetching authenticated Debian Bookworm Mesa source package into $TMP_FETCH"
+ (cd "$TMP_FETCH" && apt-get source mesa)
+ fetched=$(find "$TMP_FETCH" -mindepth 1 -maxdepth 1 -type d -name 'mesa-*' | head -n 1 || true)
+ [[ -n "$fetched" && -d "$fetched/src/gallium" ]] || { echo "Failed to unpack Debian Mesa source" >&2; exit 1; }
+ MESA_SRC="$fetched"
+ MESA_VERSION=$(basename "$fetched" | sed 's/^mesa-//')
+fi
 
 if [[ ! -d "$MESA_SRC/src/gallium" ]]; then
  log "MESA source tree not present at $MESA_SRC; staging runtime glibc/libdrm base only"
 else
+ if [[ -n "$SGX_OVERLAY_SRC" && -d "$SGX_OVERLAY_SRC/src/gallium/drivers/sgx" ]]; then
+  log "Overlaying Gallium sgx NIR->USSE tree from $SGX_OVERLAY_SRC"
+  cp -a "$SGX_OVERLAY_SRC/src/gallium/drivers/sgx" "$MESA_SRC/src/gallium/drivers/"
+  if [[ -d "$SGX_OVERLAY_SRC/src/gallium/winsys/sgx" ]]; then
+   cp -a "$SGX_OVERLAY_SRC/src/gallium/winsys/sgx" "$MESA_SRC/src/gallium/winsys/"
+  fi
+ fi
+
  if [[ -n "$SGX_PATCH_DIR" && -d "$SGX_PATCH_DIR" ]]; then
   for p in "$SGX_PATCH_DIR"/*.patch; do
    [[ -f "$p" ]] || continue
@@ -35,13 +58,29 @@ else
   done
  fi
 
+ opt_file=""
+ [[ -f "$MESA_SRC/meson_options.txt" ]] && opt_file="$MESA_SRC/meson_options.txt"
+ [[ -f "$MESA_SRC/meson.options" ]] && opt_file="$MESA_SRC/meson.options"
+ has_opt() { [[ -n "$opt_file" ]] && grep -Eq "option\(['\"]$1['\"]" "$opt_file"; }
+
  if [[ "$GALLIUM_DRIVER" == "sgx" && ! -d "$MESA_SRC/src/gallium/drivers/sgx" ]]; then
-  log "NOTE: src/gallium/drivers/sgx absent in $MESA_SRC; falling back to softpipe bring-up driver"
-  GALLIUM_DRIVER="softpipe"
+  if [[ -n "$opt_file" ]] && grep -Eq "'softpipe'" "$opt_file"; then
+   GALLIUM_DRIVER="softpipe"
+  else
+   GALLIUM_DRIVER="swrast"
+  fi
+  log "NOTE: src/gallium/drivers/sgx absent in $MESA_SRC; building headless EGL+GLES2+GBM with $GALLIUM_DRIVER (no LLVM) + PD10 SGX531 DRM winsys"
  elif [[ "$GALLIUM_DRIVER" == "sgx" && -d "$MESA_SRC/src/gallium/winsys/sgx/drm" ]]; then
   cp -f "$SGX_WINSYS_DIR/sgx_winsys_pd10.h" "$SGX_WINSYS_DIR/sgx_winsys_pd10.c" "$MESA_SRC/src/gallium/winsys/sgx/drm/"
   log "Injected PD10 DRM winsys adapter into src/gallium/winsys/sgx/drm"
  fi
+
+ extra_opts=()
+ has_opt dri3 && extra_opts+=(-Ddri3=disabled)
+ has_opt zstd && extra_opts+=(-Dzstd=disabled)
+ has_opt lmsensors && extra_opts+=(-Dlmsensors=disabled)
+ has_opt glvnd && extra_opts+=(-Dglvnd=false)
+ has_opt osmesa && extra_opts+=(-Dosmesa=false)
 
  BUILD_DIR="$MESA_SRC/build-pd10-armhf"
  rm -rf "$BUILD_DIR"
@@ -69,7 +108,8 @@ else
   -Dgallium-nine=false \
   -Dvalgrind=disabled \
   -Dlibunwind=disabled \
-  -Dbuild-tests=false
+  -Dbuild-tests=false \
+  "${extra_opts[@]}"
 
  ninja -C "$BUILD_DIR" -j"${JOBS:-$(nproc)}"
  DESTDIR="$OUT_DIR/stage" ninja -C "$BUILD_DIR" install
@@ -78,21 +118,54 @@ else
   found=$(find "$OUT_DIR/stage/usr/lib" -name "${lib}*" \( -type f -o -type l \) | head -n 1 || true)
   if [[ -n "$found" ]]; then
    cp -L "$found" "$OUT_DIR/lib/$lib"
+  else
+   echo "Missing built Mesa library: $lib" >&2
+   exit 1
   fi
  done
- dri_so=$(find "$OUT_DIR/stage/usr/lib" -path '*/dri/*_dri.so' | head -n 1 || true)
+ dri_so=$(find "$OUT_DIR/stage/usr/lib" -path '*/dri/*_dri.so' \( -type f -o -type l \) | head -n 1 || true)
  if [[ -n "$dri_so" ]]; then
   cp -L "$dri_so" "$OUT_DIR/lib/sgx_dri.so"
   ln -sfn ../lib/sgx_dri.so "$OUT_DIR/dri/${GALLIUM_DRIVER}_dri.so"
+ else
+  echo "Missing built Gallium DRI module (*_dri.so)" >&2
+  exit 1
  fi
- rm -rf "$OUT_DIR/stage"
+ rm -rf "$OUT_DIR/stage" "$BUILD_DIR"
 fi
 
-# Collect minimal ARMv7 glibc + libdrm runtime needed by dynamically linked Mesa .so
+# Build native PD10 SGX531 DRM/GEM winsys shared library + dynamic Mesa/SGX smoke binary
+UAPI_INC="$SGX_WINSYS_DIR/../module"
+[[ -f "$UAPI_INC/pd10-sgx-uapi.h" ]] || UAPI_INC="$SGX_WINSYS_DIR/module"
+if [[ -f "$SGX_WINSYS_DIR/sgx_winsys_pd10.c" && -f "$UAPI_INC/pd10-sgx-uapi.h" ]]; then
+ log "Building libpd10_sgx_winsys.so (SGX531 0x01160000 rev 0x00010100 DRM/GEM adapter)"
+ arm-linux-gnueabihf-gcc -std=gnu11 -Os -fPIC -shared \
+  -mcpu=cortex-a9 -mfpu=vfpv3-d16 -mfloat-abi=hard \
+  -Wall -Wextra -Werror \
+  -I"$SGX_WINSYS_DIR" -I"$UAPI_INC" \
+  "$SGX_WINSYS_DIR/sgx_winsys_pd10.c" \
+  -Wl,-soname,libpd10_sgx_winsys.so \
+  -o "$OUT_DIR/lib/libpd10_sgx_winsys.so"
+fi
+
+if [[ -f "$SGX_WINSYS_DIR/pd10-mesa-smoke.c" ]]; then
+ log "Building dynamic ARMv7 pd10-mesa-smoke probe"
+ arm-linux-gnueabihf-gcc -std=gnu11 -Os -s \
+  -mcpu=cortex-a9 -mfpu=vfpv3-d16 -mfloat-abi=hard \
+  -Wall -Wextra -Werror \
+  -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3 \
+  -Wl,-rpath,/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa \
+  "$SGX_WINSYS_DIR/pd10-mesa-smoke.c" -ldl \
+  -o "$OUT_DIR/bin/pd10-mesa-smoke"
+ arm-linux-gnueabihf-readelf -h "$OUT_DIR/bin/pd10-mesa-smoke" | grep -Eq 'Machine:.*ARM'
+fi
+
+# Collect minimal ARMv7 glibc + C++ + libdrm runtime needed by dynamically linked Mesa .so
 ARM_LIB=/usr/arm-linux-gnueabihf/lib
 SYS_ARM_LIB=/usr/lib/arm-linux-gnueabihf
 copy_arm_lib() {
  local name=$1
+ [[ -f "$OUT_DIR/lib/$name" ]] && return 0
  local src=""
  for dir in "$SYS_ARM_LIB" "$ARM_LIB" /lib/arm-linux-gnueabihf; do
   if [[ -e "$dir/$name" ]]; then src="$dir/$name"; break; fi
@@ -103,8 +176,16 @@ copy_arm_lib() {
  fi
 }
 
-for dep in ld-linux-armhf.so.3 libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libgcc_s.so.1 libz.so.1 libexpat.so.1 libdrm.so.2; do
+for dep in ld-linux-armhf.so.3 libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libgcc_s.so.1 libstdc++.so.6 libatomic.so.1 libz.so.1 libexpat.so.1 libdrm.so.2; do
  copy_arm_lib "$dep"
+done
+
+# Auto-resolve any transitive DT_NEEDED shared libraries from the ARMhf sysroot
+for pass in 1 2 3; do
+ needed=$(arm-linux-gnueabihf-readelf -d "$OUT_DIR"/lib/*.so* "$OUT_DIR"/bin/* 2>/dev/null | awk -F'[][]' '/NEEDED/{print $2}' | sort -u || true)
+ for soname in $needed; do
+  copy_arm_lib "$soname"
+ done
 done
 
 # Strip non-essential debug sections where safe (never strip ld-linux dynamic loader symbols)
@@ -128,5 +209,5 @@ fi
  printf 'MESA_BUNDLE_BYTES=%s\n' "$total_bytes"
 } > "$OUT_DIR/mesa-build-info.txt"
 
-(cd "$OUT_DIR/lib" && sha256sum ./*.so* > "$OUT_DIR/SHA256SUMS-mesa")
-log "Prepared PD10 Mesa runtime in $OUT_DIR ($total_bytes bytes, driver=$GALLIUM_DRIVER)"
+(cd "$OUT_DIR" && find lib bin -maxdepth 1 -type f -exec sha256sum {} + | sort > SHA256SUMS-mesa)
+log "PASS: Mesa ARMv7 bundle staged in $OUT_DIR ($total_bytes bytes <= $MAX_BUNDLE_BYTES)"

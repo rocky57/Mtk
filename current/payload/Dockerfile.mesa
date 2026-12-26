@@ -1,13 +1,14 @@
-FROM localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3
-LABEL org.tabletos.pd10.mesa-revision="1"
+FROM localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3-wlan-v3
+LABEL org.tabletos.pd10.mesa-revision="2"
 COPY enable-debian-sources.sh /tmp/pd10-enable-debian-sources.sh
-COPY mesa/cross-armhf.ini mesa/build-mesa.sh /tmp/pd10-mesa/
+COPY mesa/cross-armhf.ini mesa/build-mesa.sh mesa/sgx_winsys_pd10.h mesa/sgx_winsys_pd10.c mesa/pd10-mesa-smoke.c /tmp/pd10-mesa/
+COPY module/pd10-sgx-uapi.h /tmp/pd10-mesa/module/pd10-sgx-uapi.h
 RUN bash /tmp/pd10-enable-debian-sources.sh /etc/apt && \
     apt-get update -qq && \
     apt-get install -y --no-install-recommends \
-      meson ninja-build python3-mako python3-yaml bison flex \
+      g++-arm-linux-gnueabihf pkg-config meson ninja-build python3-mako python3-yaml bison flex patch \
       libdrm-dev:armhf zlib1g-dev:armhf libexpat1-dev:armhf libelf-dev:armhf && \
     chmod +x /tmp/pd10-mesa/build-mesa.sh && \
-    PD10_MESA_CROSS_FILE=/tmp/pd10-mesa/cross-armhf.ini \
+    PD10_FETCH_DEBIAN_MESA=1 PD10_MESA_CROSS_FILE=/tmp/pd10-mesa/cross-armhf.ini \
       bash /tmp/pd10-mesa/build-mesa.sh /opt/pd10-mesa-armhf && \
     rm -rf /var/lib/apt/lists/* /tmp/pd10-enable-debian-sources.sh /tmp/pd10-mesa

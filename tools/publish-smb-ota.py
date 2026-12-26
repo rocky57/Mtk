@@ -18,13 +18,16 @@ ALLOWED_FILES = {
     'pd10-sgx-probe.ko': 1048576,
     'pd10-sgx-test': 524288,
     'pd10-vcodec-ctl': 524288,
+    'pd10-mesa-smoke': 524288,
     'nano-home': 3145728,
     'nano-net': 2097152,
     'libdrm.so.2': 524288,
+    'libglapi.so.0': 1048576,
     'libgbm.so.1': 524288,
     'libEGL.so.1': 1048576,
     'libGLESv2.so.2': 1048576,
     'sgx_dri.so': 16777216,
+    'libpd10_sgx_winsys.so': 1048576,
 }
 RECOVERY_MAX = 6291456
 

@@ -22,6 +22,9 @@ export PD10_SGX_PROBE=${PD10_SGX_PROBE:-0}
 [[ "$PD10_SGX_PROBE" == 0 || "$PD10_SGX_PROBE" == 1 ]] || { echo 'PD10_SGX_PROBE must be 0 or 1' >&2; exit 2; }
 export PD10_VCODEC_PROBE=${PD10_VCODEC_PROBE:-0}
 [[ "$PD10_VCODEC_PROBE" == 0 || "$PD10_VCODEC_PROBE" == 1 ]] || { echo 'PD10_VCODEC_PROBE must be 0 or 1' >&2; exit 2; }
+export PD10_MESA_STACK=${PD10_MESA_STACK:-0}
+[[ "$PD10_MESA_STACK" == 0 || "$PD10_MESA_STACK" == 1 ]] || { echo 'PD10_MESA_STACK must be 0 or 1' >&2; exit 2; }
+[[ "$PD10_MESA_STACK" == 0 || "$PD10_IMAGE_MODE" == emmc ]] || { echo 'PD10_MESA_STACK=1 is supported only in emmc mode (never in 6 MiB recovery)' >&2; exit 2; }
 export PD10_BUILD_TAG=${PD10_BUILD_TAG:-local}
 [[ "$PD10_BUILD_TAG" =~ ^[A-Za-z0-9._-]{1,32}$ ]] || { echo "Invalid PD10_BUILD_TAG: $PD10_BUILD_TAG" >&2; exit 2; }
 [[ "$PD10_BT_ENABLE" == 0 || "$wmt" == 1 ]] || { echo 'BT HCI requires WMT UART' >&2; exit 2; }
@@ -184,6 +187,16 @@ if [[ "$wlan" == 1 ]]; then
 fi
 image_id=$(podman image inspect --format '{{.Id}}' "$image")
 [[ -n "$image_id" ]]
+if [[ "${PD10_MESA_STACK:-0}" == 1 ]]; then
+ echo 'Optional eMMC-only Mesa Gallium (no LLVM) ARMv7 runtime stack enabled.'
+ mesa_image=localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3-mesa-v1
+ if ! pd10_image_has_revision "$mesa_image" org.tabletos.pd10.mesa-revision 2; then
+  if ! podman build --pull=never -t "$mesa_image" -f "$payload/Dockerfile.mesa" "$payload" 2>&1 | tee "$work/build-v31.2-unified-mesa-toolchain.log"; then
+   echo 'Optional Mesa toolchain failed. No prior image changed.' >&2; exit 1
+  fi
+ fi
+ image=$mesa_image
+fi
 kcache=$(bash "$p/cache/prepare-cache.sh" "$work" "$image_id")
 cache_key=$(cat "$kcache/identity")
 if [[ "$PD10_IMAGE_MODE" == recovery ]]; then cache_key="$cache_key-recovery"; fi
@@ -193,7 +206,7 @@ build_log="$work/build-v32.6-unified.log"
 if [[ "$PD10_IMAGE_MODE" == recovery ]]; then build_log="$work/build-v32.6-recovery.log"; fi
 printf '[PD10] log: %s\n' "$build_log"
 set +e
-podman run --rm --network none --volume "$work:/work:rw" --volume "$kcache/linux:/work/linux:rw" --workdir /work --env "PD10_IMAGE_MODE=$PD10_IMAGE_MODE" --env "PD10_BUILD_TAG=$PD10_BUILD_TAG" --env "PD10_CACHE_KEY=$cache_key" --env "JOBS=$jobs" --env "PD10_WDT_ENABLE=$wdt" --env "PD10_MSDC_DMA=$dma" --env "PD10_BMA_ACTIVE=$bma" --env "PD10_WMT_UART=$wmt" --env "PD10_EMMC_WIDE=$wide" --env "PD10_EMMC_DMA=$emmc_dma" --env "PD10_WMT_BT_TEST=$bt" --env "PD10_BT_ENABLE=$PD10_BT_ENABLE" --env "PD10_SGX_PROBE=$PD10_SGX_PROBE" --env "PD10_VCODEC_PROBE=$PD10_VCODEC_PROBE" --env "PD10_USB_SPEED=$usb_speed" --env "PD10_WLAN_STACK=$wlan" --env "PD10_AUDIO_NATIVE=$audio_native" --env "PD10_WLAN_NATIVE=$wlan_native" "$image" bash /work/patch-v31.2-unified/rebuild.sh 2>&1 | tee "$build_log"
+podman run --rm --network none --volume "$work:/work:rw" --volume "$kcache/linux:/work/linux:rw" --workdir /work --env "PD10_IMAGE_MODE=$PD10_IMAGE_MODE" --env "PD10_BUILD_TAG=$PD10_BUILD_TAG" --env "PD10_CACHE_KEY=$cache_key" --env "JOBS=$jobs" --env "PD10_WDT_ENABLE=$wdt" --env "PD10_MSDC_DMA=$dma" --env "PD10_BMA_ACTIVE=$bma" --env "PD10_WMT_UART=$wmt" --env "PD10_EMMC_WIDE=$wide" --env "PD10_EMMC_DMA=$emmc_dma" --env "PD10_WMT_BT_TEST=$bt" --env "PD10_BT_ENABLE=$PD10_BT_ENABLE" --env "PD10_SGX_PROBE=$PD10_SGX_PROBE" --env "PD10_VCODEC_PROBE=$PD10_VCODEC_PROBE" --env "PD10_MESA_STACK=${PD10_MESA_STACK:-0}" --env "PD10_USB_SPEED=$usb_speed" --env "PD10_WLAN_STACK=$wlan" --env "PD10_AUDIO_NATIVE=$audio_native" --env "PD10_WLAN_NATIVE=$wlan_native" "$image" bash /work/patch-v31.2-unified/rebuild.sh 2>&1 | tee "$build_log"
 statuses=("${PIPESTATUS[@]}"); set -e
 status=${statuses[0]}; if (( status == 0 && statuses[1] != 0 )); then status=${statuses[1]}; fi
 (( status == 0 )) || { echo "Failed; send $build_log. Prior published images retained." >&2; exit "$status"; }

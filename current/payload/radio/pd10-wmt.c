@@ -218,8 +218,9 @@ static int bt_probe_cmd(void)
   uint8_t features[8]; uint32_t pkt_type,link_policy,link_mode;
   uint16_t acl_mtu,acl_pkts,sco_mtu,sco_pkts; struct pd10_hci_stats stat;
  };
- int sk=socket(31,SOCK_RAW|SOCK_CLOEXEC,1);
+ int sk=socket(31,SOCK_RAW,1);
  if(sk<0){printf("BT_IOCTL_SOCKET_ERR=%d (%s)\n",errno,strerror(errno));return 0;}
+ (void)fcntl(sk,F_SETFD,FD_CLOEXEC);
  unsigned count=0;
  for(int id=0;id<4;id++){
   struct pd10_hci_dev_info di; memset(&di,0,sizeof di); di.dev_id=(uint16_t)id;

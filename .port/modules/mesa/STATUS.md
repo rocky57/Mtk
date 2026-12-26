@@ -1,7 +1,7 @@
 # Modul: mesa
-- Etap: Etapy 1–3 gotowe; tablet działa na `eMMC SYSTEM` (`rw`, `boot-74ff4db9` `v32.21`). Brakuje Etapu 4A: pobrania źródeł Mesy + `The1TrueJoe/powervr_sgx` (`mesa/` `NIR -> USSE`) w `Dockerfile.mesa`, wpięcia `sgx_winsys_pd10`, spakowania `pd10-mesa-smoke` (`mesa-probe.txt`) i publikacji eMMC OTA do GitHub Release `pd10-ota-latest`.
-- Slowa kluczowe logow: mesa,gbm,egl,gles2,sgx_dri,nir,usse,pd10-mesa-smoke,pd10-ota
-- Ostatni dzialajacy punkt: `boot-74ff4db9`: jądro Etapu 3 (`wait_event_timeout` IRQ, `PD10_CAP_MESA_WINSYS`) stabilne na eMMC `rw`.
-- Ostatnia zmiana: `current/payload/mesa/*` (`cross-armhf.ini`, `build-mesa.sh`, `sgx_winsys_pd10.c/.h`, `pd10-mesa-smoke.c`), `Dockerfile.mesa`.
-- Oczekiwane na urzadzeniu: przycisk GitHub OTA na eMMC pobiera paczkę z `pd10-ota-latest` (w tym `.so` Mesy), a `pd10-mesa-smoke` zapisuje `mesa-probe.txt` na SMB.
-- Nastepny krok: `/port-patch mesa` (Etap 4A).
+- Etap: Wdrożono Etap 4A: `Dockerfile.mesa` + `build-mesa.sh` budują z `apt-get source mesa` bez LLVM ARMv7 `libgbm.so.1`, `libEGL.so.1`, `libGLESv2.so.2`, `libglapi.so.0`, `sgx_dri.so` + `libpd10_sgx_winsys.so` oraz dynamiczny `pd10-mesa-smoke` (eMMC-only `<= 24 MiB`).
+- Slowa kluczowe logow: mesa,gbm,egl,gles2,sgx_dri,MESA_SMOKE,SGX_WINSYS_PD10,pd10-ota
+- Ostatni dzialajacy punkt: `boot-8c88e1f9` (`b270-f8b8cba`): eMMC `rw`, `load=0.86`, `D_TASKS=0`, jądro Etapu 3 stabilne.
+- Ostatnia zmiana: `Dockerfile.mesa`, `mesa/build-mesa.sh`, `mesa/cross-armhf.ini`, `mesa/pd10-mesa-smoke.c`, `wrapper.sh.in`, `rebuild.sh`, `init`, `nanonet/smb-upload.h`, `nanonet/ota-github.h`, `tools/publish-smb-ota.py`, `.github/workflows/build-pd10.yml`.
+- Oczekiwane na urzadzeniu: `build-pd10.yml` publikuje paczkę eMMC + Mesa `.so` do GitHub Release `pd10-ota-latest` (działa zwykły przycisk OTA na tablecie), a start eMMC wystawia `mesa-probe.txt` (`SGX_WINSYS_PD10=PASS` + `MESA_SMOKE=PASS`) na SMB.
+- Nastepny krok: po potwierdzeniu `mesa-probe.txt` na PD10 — podpięcie backendu Gallium `sgx` (`NIR -> USSE` dla SGX531) bezpośrednio do `sgx_dri.so` (Etap 4B).

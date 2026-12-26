@@ -22,9 +22,9 @@ on:
       mesa_stack:
         description: 'Build Mesa Gallium (no LLVM) ARMv7 runtime for eMMC SYSTEM + OTA bundle'
         type: boolean
-        default: false
+        default: true
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: mtk-pd10-build-${{ github.ref_name }}
   cancel-in-progress: false
@@ -40,7 +40,7 @@ jobs:
       PD10_AUDIO_NATIVE: source
       PD10_BT_ENABLE: ${{ github.event_name == 'workflow_dispatch' && inputs.bluetooth == false && '0' || '1' }}
       PD10_SGX_PROBE: ${{ github.event_name == 'workflow_dispatch' && inputs.sgx_probe == false && '0' || '1' }}
-      PD10_MESA_STACK: ${{ inputs.mesa_stack && '1' || '0' }}
+      PD10_MESA_STACK: ${{ (github.event_name != 'workflow_dispatch' || inputs.mesa_stack) && '1' || '0' }}
       PD10_VCODEC_PROBE: '1'
       PD10_WDT_ENABLE: '1'
       PYTHONDONTWRITEBYTECODE: '1'
@@ -103,7 +103,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: /home/runner/.cache/mtk-pd10-ci/images/mesa.*
-          key: mtk-mesa-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ci-images.sh', 'current/payload/Dockerfile.mesa', 'current/payload/mesa/**') }}
+          key: mtk-mesa-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ci-images.sh', 'current/payload/Dockerfile.mesa', 'current/payload/mesa/**', 'current/payload/module/pd10-sgx-uapi.h') }}
       - name: Prepare or load Mesa ARMv7 toolchain
         if: env.PD10_MESA_STACK == '1'
         run: bash tools/ci-images.sh mesa
@@ -163,12 +163,34 @@ jobs:
           out="$MTK_CI_ROOT/base/work/out-v32.6-unified"
           ota_dir="$MTK_CI_ROOT/system-ota-bundle"
           rm -rf "$ota_dir"
+          rt_ver=$(tr -d '\r\n' < current/payload/runtime-version 2>/dev/null || echo 'v32.6')
           krel=$(awk -F= '/^KERNEL_RELEASE=/{print $2; exit}' "$out/audio-arm-build.txt" 2>/dev/null || echo '5.19.0-rc4-tabletos-nano-pd10-v29.2+')
-          args=(--dest "$ota_dir" --build "b${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:7}" --runtime "v32.6" --kernel "$krel")
+          args=(--dest "$ota_dir" --build "b${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:7}" --runtime "$rt_ver" --kernel "$krel")
           for f in pd10-sgx-probe.ko nano-home nano-net; do
             [[ -f "$out/$f" ]] && args+=(--file "$out/$f")
           done
+          for f in pd10-sgx-test pd10-vcodec-ctl pd10-mesa-smoke libdrm.so.2 libglapi.so.0 libgbm.so.1 libEGL.so.1 libGLESv2.so.2 sgx_dri.so libpd10_sgx_winsys.so; do
+            [[ -f "$out/ota-extra/$f" ]] && args+=(--file "$out/ota-extra/$f")
+          done
           python3 tools/publish-smb-ota.py "${args[@]}"
+      - name: Publish GitHub eMMC Delta-OTA bundle (pd10-ota-latest)
+        if: steps.build.outcome == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ota="$MTK_CI_ROOT/system-ota-bundle"
+          test -s "$ota/pd10-ota-manifest.txt"
+          tag=pd10-ota-latest
+          notes="Rolling eMMC A/B + RAM Delta-OTA bundle (including Mesa Gallium ARMv7 when enabled) from commit ${GITHUB_SHA:0:7} (build b${GITHUB_RUN_NUMBER})."
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "PD10 Hot-OTA (latest main)" --notes "$notes"
+          else
+            gh release edit "$tag" --target "$GITHUB_SHA" --notes "$notes"
+          fi
+          shopt -s nullglob
+          assets=("$ota"/*)
+          [[ ${#assets[@]} -gt 0 ]]
+          gh release upload "$tag" "${assets[@]}" --clobber
       - name: Upload fast Delta-OTA bundle artifact
         if: steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4

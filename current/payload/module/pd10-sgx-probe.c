@@ -881,8 +881,10 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 							u32 w0 = rgn[ti * 3U];
 							u32 w1 = rgn[ti * 3U + 1U];
 							u32 w2 = rgn[ti * 3U + 2U];
+							u32 tx = (w0 >> 17) & 0x1ffU;
+							u32 ty = (w0 >> 1) & 0x3ffU;
 
-							if (w0 == 0U && w1 == 0U)
+							if ((w0 == 0U && w1 == 0U) || tx >= cols || ty >= rows)
 								continue;
 							rgn[valid * 3U] = w0 & ~0x80000000U;
 							rgn[valid * 3U + 1U] = w1;

@@ -213,6 +213,12 @@ if [[ ${PD10_SGX_RECOVERY_SLIM:-0} != 1 && -f "$p/media/pd10-vcodec-ctl.c" ]]; t
  arm-linux-gnueabihf-readelf -h "$p/pd10-vcodec-ctl" | grep -Eq 'Machine:.*ARM'
  if arm-linux-gnueabihf-readelf -l "$p/pd10-vcodec-ctl" | grep -q INTERP; then echo 'VCODEC ctl not static' >&2; exit 1; fi
 fi
+if [[ ${PD10_MESA_STACK:-0} == 1 && ${PD10_SGX_RECOVERY_SLIM:-0} != 1 && -f /opt/pd10-mesa-armhf/bin/pd10-mesa-smoke ]]; then
+ cp -f /opt/pd10-mesa-armhf/bin/pd10-mesa-smoke "$p/pd10-mesa-smoke"
+ chmod 0755 "$p/pd10-mesa-smoke"
+ arm-linux-gnueabihf-readelf -h "$p/pd10-mesa-smoke" | grep -Eq 'Machine:.*ARM'
+fi
+python3 "$p/prepare.py" /work > "$p/unified-rootfs.list"
 make -C linux -j"$jobs" M="$p/module" modules
 audio_build_report="$p/native/audio-arm-build.txt"
 {
@@ -508,7 +514,17 @@ if [[ -s /work/out-v30.24-unified/SHA256SUMS ]]; then (cd /work/out-v30.24-unifi
  fi
  arm-linux-gnueabihf-gcc --version | head -n1
 } > "$stage/build-report.txt"
-(cd "$stage"; sha256sum *.img *.dtb *.dts *.ko zImage kernel.config README-PL.txt STOCK-EVIDENCE.txt *.sh Prepare-PD10-photos.py nano-home pd10-media pd10-wmt nano-net build-report.txt audio-arm-build.txt CHANGES-v30.22.txt CHANGES-v30.23.txt CHANGES-v31.2.3.txt CHANGES-v31.2.4.txt CHANGES-v31.2.5.txt CHANGES-v31.2.6.txt CHANGES-v31.2.7.txt CHANGES-v32.0.txt CHANGES-v32.1.txt CHANGES-v32.2.txt CHANGES-v32.3.txt CHANGES-v32.6.txt INSTALL-PL.txt system-rootfs.cpio system-id.txt image-size-report.txt PD10-PORT-STATUS.txt MT6620-SOURCE-REVISION PD10-PORT-CHANGES.txt pd10-symbols.txt firmware-mt6620/* > SHA256SUMS; if [[ -d network ]]; then sha256sum network/* >> SHA256SUMS; fi; if [[ -f pd10-audio-profile.h ]]; then sha256sum pd10-audio-profile*.h >> SHA256SUMS; fi; if [[ -f pd10-audio-source-profile.h ]]; then sha256sum pd10-audio-source-profile.h >> SHA256SUMS; fi; if [[ -f pd10-audio-control ]]; then sha256sum pd10-audio-control >> SHA256SUMS; fi; sha256sum -c SHA256SUMS)
+mkdir -p "$stage/ota-extra"
+for bin_extra in pd10-sgx-test pd10-vcodec-ctl pd10-mesa-smoke; do
+ [[ ! -f "$p/$bin_extra" ]] || cp -f "$p/$bin_extra" "$stage/ota-extra/$bin_extra"
+done
+if [[ ${PD10_MESA_STACK:-0} == 1 && -d /opt/pd10-mesa-armhf/lib ]]; then
+ for mesa_so in libdrm.so.2 libglapi.so.0 libgbm.so.1 libEGL.so.1 libGLESv2.so.2 sgx_dri.so libpd10_sgx_winsys.so; do
+  [[ ! -f "/opt/pd10-mesa-armhf/lib/$mesa_so" ]] || cp -Lf "/opt/pd10-mesa-armhf/lib/$mesa_so" "$stage/ota-extra/$mesa_so"
+ done
+ [[ ! -f /opt/pd10-mesa-armhf/mesa-build-info.txt ]] || cp -f /opt/pd10-mesa-armhf/mesa-build-info.txt "$stage/mesa-build-info.txt"
+fi
+(cd "$stage"; sha256sum *.img *.dtb *.dts *.ko zImage kernel.config README-PL.txt STOCK-EVIDENCE.txt *.sh Prepare-PD10-photos.py nano-home pd10-media pd10-wmt nano-net build-report.txt audio-arm-build.txt CHANGES-v30.22.txt CHANGES-v30.23.txt CHANGES-v31.2.3.txt CHANGES-v31.2.4.txt CHANGES-v31.2.5.txt CHANGES-v31.2.6.txt CHANGES-v31.2.7.txt CHANGES-v32.0.txt CHANGES-v32.1.txt CHANGES-v32.2.txt CHANGES-v32.3.txt CHANGES-v32.6.txt INSTALL-PL.txt system-rootfs.cpio system-id.txt image-size-report.txt PD10-PORT-STATUS.txt MT6620-SOURCE-REVISION PD10-PORT-CHANGES.txt pd10-symbols.txt firmware-mt6620/* > SHA256SUMS; if [[ -d network ]]; then sha256sum network/* >> SHA256SUMS; fi; if [[ -d ota-extra ]] && compgen -G "ota-extra/*" >/dev/null; then sha256sum ota-extra/* >> SHA256SUMS; fi; if [[ -f mesa-build-info.txt ]]; then sha256sum mesa-build-info.txt >> SHA256SUMS; fi; if [[ -f pd10-audio-profile.h ]]; then sha256sum pd10-audio-profile*.h >> SHA256SUMS; fi; if [[ -f pd10-audio-source-profile.h ]]; then sha256sum pd10-audio-source-profile.h >> SHA256SUMS; fi; if [[ -f pd10-audio-control ]]; then sha256sum pd10-audio-control >> SHA256SUMS; fi; sha256sum -c SHA256SUMS)
 dest=/work/out-v32.6-candidate
 if [[ -e "$dest" ]]; then mv "$dest" "$(mktemp -d /work/.unified-previous-XXXXXXXX)/out-v32.6-candidate"; fi
 mv "$stage" "$dest"

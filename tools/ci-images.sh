@@ -29,7 +29,7 @@ prepare() {
 case ${1:-all} in
  old) prepare old "$old" "$b/Dockerfile" "$b" ;;
  current) prepare media "$media" "$p/Dockerfile" "$p"; prepare wlan "$wlan" "$p/Dockerfile.wlan" "$p" --pull=never ;;
- mesa) prepare media "$media" "$p/Dockerfile" "$p"; prepare mesa "$mesa" "$p/Dockerfile.mesa" "$p" --pull=never ;;
+ mesa) prepare media "$media" "$p/Dockerfile" "$p"; prepare wlan "$wlan" "$p/Dockerfile.wlan" "$p" --pull=never; prepare mesa "$mesa" "$p/Dockerfile.mesa" "$p" --pull=never ;;
  all) prepare old "$old" "$b/Dockerfile" "$b"; prepare media "$media" "$p/Dockerfile" "$p"; prepare wlan "$wlan" "$p/Dockerfile.wlan" "$p" --pull=never ;;
  *) echo 'Usage: ci-images.sh [old|current|mesa|all]' >&2; exit 2;;
 esac

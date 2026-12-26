@@ -111,6 +111,8 @@ start_home() {
    case " $($BB cat /proc/cmdline) " in *' pd10.mode=home-cpu '*) export NANO_CPU_ONLY=1;; esac
    # RTC read by PID1; manual clock setting available in HOME. No NTP yet.
    export LD_LIBRARY_PATH="/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa:/usr/lib/pd10-mesa:/lib:/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+   export LIBGL_DRIVERS_PATH="/run/pd10/mesa-dri:/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa:/usr/lib/pd10-mesa"
+   export GBM_DRIVERS_PATH="$LIBGL_DRIVERS_PATH"
    # Confirm any pending eMMC Delta-OTA once HOME stays alive for 8 seconds.
    if [ -f /var/lib/pd10-ota/pending ]; then
     ( $BB sleep 8; if $BB pidof nano-home >/dev/null 2>&1; then $BB rm -f /var/lib/pd10-ota/pending /var/lib/pd10-ota/tries; note 'OTA eMMC slot committed after healthy HOME start'; fi ) &
@@ -1020,6 +1022,33 @@ $result"
    fi
    $BB dmesg | $BB grep -iE 'vcodec|VCODEC_MTX|c2084000|c2085000' | $BB tail -n 25
   } > "$LOG/vcodec-probe.tmp" 2>&1 && $BB mv -f "$LOG/vcodec-probe.tmp" "$LOG/vcodec-probe.txt" || $BB rm -f "$LOG/vcodec-probe.tmp"
+ fi
+ mesa_smoke_bin=''
+ for cand in /run/pd10/ota/pd10-mesa-smoke /var/lib/pd10-ota/active/pd10-mesa-smoke /bin/pd10-mesa-smoke; do
+  if [ -x "$cand" ]; then mesa_smoke_bin=$cand; break; fi
+ done
+ if [ -n "$mesa_smoke_bin" ] || [ -d /lib/pd10-mesa ] || [ -d /var/lib/pd10-ota/active/lib ]; then
+  {
+   printf 'BUILD_TAG=%s\n' "$BUILD_TAG"
+   dri_src=''
+   for d in /run/pd10/ota/lib /var/lib/pd10-ota/active/lib /lib/pd10-mesa; do
+    if [ -f "$d/sgx_dri.so" ]; then dri_src="$d/sgx_dri.so"; break; fi
+   done
+   if [ -n "$dri_src" ]; then
+    $BB mkdir -p /run/pd10/mesa-dri
+    for alias in sgx_dri.so pd10_sgx_dri.so kms_swrast_dri.so swrast_dri.so; do
+     $BB ln -sfn "$dri_src" "/run/pd10/mesa-dri/$alias"
+    done
+   fi
+   if [ -n "$mesa_smoke_bin" ]; then
+    LD_LIBRARY_PATH="/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa:/lib:/usr/lib" \
+    LIBGL_DRIVERS_PATH="/run/pd10/mesa-dri:/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa" \
+    GBM_DRIVERS_PATH="/run/pd10/mesa-dri:/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa" \
+     $BB timeout -s KILL 8 "$mesa_smoke_bin" /dev/dri/renderD128 || printf 'MESA_SMOKE_EXIT=%s\n' "$?"
+   else
+    printf 'MESA_SMOKE_BIN=ABSENT\n'
+   fi
+  } > "$LOG/mesa-probe.tmp" 2>&1 && $BB mv -f "$LOG/mesa-probe.tmp" "$LOG/mesa-probe.txt" || $BB rm -f "$LOG/mesa-probe.tmp"
  fi
  unified_snapshot
  if [ -f /lib/pd10/pd10-audio-native.ko ]; then
