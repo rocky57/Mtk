@@ -683,7 +683,7 @@ static int radio_parse_stream_url(const char *url,int *use_tls,char *host,size_t
 }
 static int radio_stream_worker(const char *initial_url,int volume){
  char url[RADIO_M3U_URL_CAP];
- snprintf(url,sizeof url,"%s",initial_url);
+ snprintf(url,sizeof url,"%.511s",initial_url);
  char program[PATH_MAX];
  if(test_mode){if(!path(program,sizeof program,run_dir,"pd10-media-mock"))return 1;}
  else snprintf(program,sizeof program,"/bin/pd10-media");
