@@ -54,12 +54,22 @@ static void pd10_dev_destroy(struct sgxws_dev *d) {
  free(d);
 }
 
+static struct pd10_kif_bo *pd10_find_bo(struct pd10_kif_dev *kd,
+                                        const struct sgxws_bo *bo) {
+ if (!kd || !bo) return NULL;
+ for (struct pd10_kif_bo *kb = kd->bos; kb; kb = kb->next) {
+  if (kb->bo == bo || (bo->va && kb->gpu_va == bo->va))
+   return kb;
+ }
+ return NULL;
+}
+
 static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
-                         enum sgx_heap heap, uint32_t size, uint32_t align,
-                         uint32_t flags) {
+                         enum sgx_heap heap, uint32_t attribs, uint32_t size,
+                         uint32_t align) {
  (void)heap;
+ (void)attribs;
  (void)align;
- (void)flags;
  struct pd10_kif_dev *kd = pd10_dev(d);
  struct drm_pd10_sgx_bo_create req;
  memset(&req, 0, sizeof(req));
@@ -143,7 +153,7 @@ static int pd10_code_reset(struct sgxws_dev *d, struct sgxws_bo *bo) {
 }
 
 static int pd10_ctx_init(struct sgxws_ctx *ctx) {
- (void)ctx;
+ fprintf(stderr, "[sgx_pd10] ctx_init ctx=%p\n", (void *)ctx);
  return 0;
 }
 
@@ -152,7 +162,7 @@ static void pd10_ctx_fini(struct sgxws_ctx *ctx) {
 }
 
 static int pd10_rt_init(struct sgxws_ctx *ctx, struct sgxws_rt *rt) {
- (void)ctx; (void)rt;
+ fprintf(stderr, "[sgx_pd10] rt_init ctx=%p rt=%p\n", (void *)ctx, (void *)rt);
  return 0;
 }
 
@@ -160,14 +170,29 @@ static void pd10_rt_fini(struct sgxws_ctx *ctx, struct sgxws_rt *rt) {
  (void)ctx; (void)rt;
 }
 
-static int pd10_kick(struct sgxws_ctx *ctx, uint32_t seq) {
- (void)ctx; (void)seq;
- return 0;
+static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
+ if (!c || !c->dev) return -EINVAL;
+ struct pd10_kif_dev *kd = pd10_dev(c->dev);
+ struct pd10_kif_bo *ta_bo = pd10_find_bo(kd, &c->vdm.bo);
+ struct drm_pd10_sgx_submit_job req;
+ memset(&req, 0, sizeof(req));
+ req.version = PD10_SGX_ABI;
+ req.flags = PD10_JOB_FLAG_TA | PD10_JOB_FLAG_3D | PD10_JOB_FLAG_AUTO_RECOVER;
+ req.ta_handle = ta_bo ? ta_bo->handle : 0;
+ req.width = c->rt ? c->rt->w : 0;
+ req.height = c->rt ? c->rt->h : 0;
+ req.pds_va = c->pds_pix.bo.va;
+ req.timeout_ms = 500;
+ int rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_SUBMIT_JOB, &req);
+ fprintf(stderr, "[sgx_pd10] kick seq=%u ta=%u %ux%u rc=%d fence=%u\n",
+         seq, req.ta_handle, req.width, req.height, rc, req.fence);
+ return rc;
 }
 
 static int pd10_wait_seq(struct sgxws_ctx *ctx, uint32_t seq,
                          unsigned int timeout_ms) {
- (void)ctx; (void)seq; (void)timeout_ms;
+ fprintf(stderr, "[sgx_pd10] wait_seq ctx=%p seq=%u timeout=%u\n",
+         (void *)ctx, seq, timeout_ms);
  return 0;
 }
 
