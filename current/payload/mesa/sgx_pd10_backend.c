@@ -9,7 +9,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-#include "sgxws.h"
+#include "sgx_frame.h"
 #include "pd10-sgx-uapi.h"
 
 struct pd10_kif_dev {
