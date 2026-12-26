@@ -1,10 +1,7 @@
-# Plan 1 kroku: mesa (Etap 4B — `__driDriverExtensions` w `sgx_dri.so`)
-- Hipoteza: W `boot-c752914b/mesa-probe.txt` (`b273-246ad87`) `SGX_WINSYS_PD10=PASS CORE=0x01160000 REV=0x00010100 VA_BITS=28 BO_VA=0x00b23000 MMAP=1` przeszło na sprzęcie, ale Mesa loader odrzucił `pd10-sgx_dri.so` komunikatem:
-  `MESA-LOADER: driver exports no extensions (/run/pd10/mesa-dri/pd10-sgx_dri.so: undefined symbol: __driDriverExtensions)`
-  ponieważ `sgx_dri.so` nie ma podpiętego `gallium/targets/dri` (symbolu `__driDriverExtensions` / `__driDriverGetExtensions_sgx`).
-- Zakres: `current/payload/mesa/build-mesa.sh` (+ ewentualnie `current/payload/mesa/sgx_dri_stub.c` lub integracja `The1TrueJoe/powervr_sgx` `src/gallium/drivers/sgx` + `targets/dri`).
+# Plan 1 kroku: mesa (Etap 4A/4B — `pd10-mesa-smoke.c` config na GBM)
+- Hipoteza: W `boot-ea29cb49/mesa-probe.txt` (`b274-81e05a9`) `MESA_LOADER_DRIVER_OVERRIDE=kms_swrast` usunął błąd loadera DRI (`EGL=1.4`, `SGX_WINSYS_PD10=PASS`), ale `pd10-mesa-smoke.c` zwraca `MESA_SMOKE=FAIL REASON=context-or-surface PLATFORM=gbm`, ponieważ żąda `EGL_SURFACE_TYPE, EGL_PBUFFER_BIT` w `eglChooseConfig` na `PLATFORM=gbm` (a Mesa `egl_dri2` dla GBM wystawia `EGL_WINDOW_BIT`, nie `EGL_PBUFFER_BIT`).
+- Zakres: `current/payload/mesa/pd10-mesa-smoke.c` (plus ewentualnie `ota-github.h` jeśli trzeba; `pd10-mesa-smoke` jest w `OTA_ITEMS` więc aktualizuje się też przez SMB/GitHub OTA!).
 - Zmiana:
-  1. Sprawdzić jak `mesa/build-mesa.sh` buduje `sgx_dri.so` i podpiąć `sgx` pod `src/gallium/targets/dri/target.c` (`__driDriverExtensions`) albo zintegrować `src/gallium/drivers/sgx` z `The1TrueJoe/powervr_sgx`.
-  2. Zweryfikować w `mesa-probe.txt`, że `MESA-LOADER` ładuje `pd10-sgx_dri.so` bez `undefined symbol: __driDriverExtensions`.
-- Weryfikacja (host): `bash -n current/payload/mesa/build-mesa.sh`, `python3 current/payload/mesa/test-mesa-build-policy.py`.
-- Weryfikacja (PD10): `mesa-probe.txt` -> `MESA_SMOKE=PASS`.
+  1. W `pd10-mesa-smoke.c` spróbować `EGL_WINDOW_BIT` z `gbm_surface_create` + `eglCreateWindowSurface` na GBM, a jeśli `eglChooseConfig` z `EGL_PBUFFER_BIT` zwróci 0 na GBM — pominąć `EGL_PBUFFER_BIT` (użyć `EGL_WINDOW_BIT` / surfaceless) lub zalogować `ncfg`, `eglGetError()`, `EGL_VENDOR`/`EGL_VERSION`, żeby jednoznacznie przejść do `MESA_SMOKE=PASS`.
+- Weryfikacja (host): `python3 current/payload/mesa/test-mesa-build-policy.py`, `python3 current/payload/mesa/test-sgx-winsys.py`.
+- Weryfikacja (PD10): `mesa-probe.txt` -> `MESA_SMOKE=PASS` z `VENDOR`, `RENDERER`, `VERSION`, `CLEAR_RGB=00ff40`.

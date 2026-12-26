@@ -27,6 +27,9 @@ typedef unsigned int EGLenum;
 #define EGL_OPENGL_ES_API   0x30A0U
 #define EGL_SURFACE_TYPE    0x3033
 #define EGL_PBUFFER_BIT     0x0001
+#define EGL_WINDOW_BIT      0x0004
+#define GBM_FORMAT_XRGB8888 0x34325258U
+#define GBM_BO_USE_RENDERING (1U << 2)
 #define EGL_RENDERABLE_TYPE 0x3040
 #define EGL_OPENGL_ES2_BIT  0x0004
 #define EGL_CONTEXT_CLIENT_VERSION 0x3098
@@ -118,14 +121,18 @@ int main(int argc, char **argv) {
 
  typedef void *(*gbm_create_fn)(int);
  typedef void (*gbm_destroy_fn)(void *);
+ typedef void *(*gbm_surf_create_fn)(void *, uint32_t, uint32_t, uint32_t, uint32_t);
+ typedef void (*gbm_surf_destroy_fn)(void *);
  typedef EGLDisplay (*eglGetDisplay_fn)(void *);
  typedef EGLBoolean (*eglInitialize_fn)(EGLDisplay, EGLint *, EGLint *);
  typedef EGLBoolean (*eglBindAPI_fn)(EGLenum);
  typedef EGLBoolean (*eglChooseConfig_fn)(EGLDisplay, const EGLint *, EGLConfig *, EGLint, EGLint *);
  typedef EGLContext (*eglCreateContext_fn)(EGLDisplay, EGLConfig, EGLContext, const EGLint *);
  typedef EGLSurface (*eglCreatePbufferSurface_fn)(EGLDisplay, EGLConfig, const EGLint *);
+ typedef EGLSurface (*eglCreateWindowSurface_fn)(EGLDisplay, EGLConfig, void *, const EGLint *);
  typedef EGLBoolean (*eglMakeCurrent_fn)(EGLDisplay, EGLSurface, EGLSurface, EGLContext);
  typedef EGLBoolean (*eglTerminate_fn)(EGLDisplay);
+ typedef EGLint (*eglGetError_fn)(void);
  typedef const unsigned char *(*glGetString_fn)(unsigned int);
  typedef void (*glClearColor_fn)(float, float, float, float);
  typedef void (*glClear_fn)(unsigned int);
@@ -133,14 +140,18 @@ int main(int argc, char **argv) {
 
  gbm_create_fn p_gbm_create = gbm_lib ? (gbm_create_fn)dlsym(gbm_lib, "gbm_create_device") : NULL;
  gbm_destroy_fn p_gbm_destroy = gbm_lib ? (gbm_destroy_fn)dlsym(gbm_lib, "gbm_device_destroy") : NULL;
+ gbm_surf_create_fn p_gbm_surf_create = gbm_lib ? (gbm_surf_create_fn)dlsym(gbm_lib, "gbm_surface_create") : NULL;
+ gbm_surf_destroy_fn p_gbm_surf_destroy = gbm_lib ? (gbm_surf_destroy_fn)dlsym(gbm_lib, "gbm_surface_destroy") : NULL;
  eglGetDisplay_fn p_get_dpy = (eglGetDisplay_fn)dlsym(egl_lib, "eglGetDisplay");
  eglInitialize_fn p_init = (eglInitialize_fn)dlsym(egl_lib, "eglInitialize");
  eglBindAPI_fn p_bind = (eglBindAPI_fn)dlsym(egl_lib, "eglBindAPI");
  eglChooseConfig_fn p_cfg = (eglChooseConfig_fn)dlsym(egl_lib, "eglChooseConfig");
  eglCreateContext_fn p_ctx = (eglCreateContext_fn)dlsym(egl_lib, "eglCreateContext");
  eglCreatePbufferSurface_fn p_pbuf = (eglCreatePbufferSurface_fn)dlsym(egl_lib, "eglCreatePbufferSurface");
+ eglCreateWindowSurface_fn p_win = (eglCreateWindowSurface_fn)dlsym(egl_lib, "eglCreateWindowSurface");
  eglMakeCurrent_fn p_cur = (eglMakeCurrent_fn)dlsym(egl_lib, "eglMakeCurrent");
  eglTerminate_fn p_term = (eglTerminate_fn)dlsym(egl_lib, "eglTerminate");
+ eglGetError_fn p_err = (eglGetError_fn)dlsym(egl_lib, "eglGetError");
  glGetString_fn p_glstr = (glGetString_fn)dlsym(gl_lib, "glGetString");
  glClearColor_fn p_clear_color = (glClearColor_fn)dlsym(gl_lib, "glClearColor");
  glClear_fn p_clear = (glClear_fn)dlsym(gl_lib, "glClear");
@@ -167,7 +178,12 @@ int main(int argc, char **argv) {
   }
  }
  p_bind(EGL_OPENGL_ES_API);
- static const EGLint cfg_attr[] = {
+ static const EGLint win_attr[] = {
+  EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+  EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+  EGL_NONE
+ };
+ static const EGLint pb_cfg_attr[] = {
   EGL_SURFACE_TYPE, EGL_PBUFFER_BIT,
   EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
   EGL_NONE
@@ -178,30 +194,40 @@ int main(int argc, char **argv) {
  EGLint ncfg = 0;
  EGLContext ctx = EGL_NO_CONTEXT;
  EGLSurface surf = EGL_NO_SURFACE;
+ void *gbm_surf = NULL;
  int ok = 0;
- if (p_cfg(dpy, cfg_attr, &cfg, 1, &ncfg) && ncfg > 0) {
+ if (gbm_dev && p_gbm_surf_create && p_win &&
+     p_cfg(dpy, win_attr, &cfg, 1, &ncfg) && ncfg > 0) {
   ctx = p_ctx(dpy, cfg, EGL_NO_CONTEXT, ctx_attr);
-  surf = p_pbuf(dpy, cfg, pb_attr);
-  if (ctx != EGL_NO_CONTEXT && (surf != EGL_NO_SURFACE || p_cur(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, ctx))) {
-   if (surf == EGL_NO_SURFACE || p_cur(dpy, surf, surf, ctx)) {
-    uint8_t px[4] = {0, 0, 0, 0};
-    if (surf != EGL_NO_SURFACE && p_clear_color && p_clear && p_read_px) {
-     p_clear_color(0.0f, 1.0f, 0.25f, 1.0f);
-     p_clear(GL_COLOR_BUFFER_BIT);
-     p_read_px(32, 32, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
-    }
-    printf("MESA_SMOKE=PASS PLATFORM=%s EGL=%d.%d VENDOR=\"%s\" RENDERER=\"%s\" VERSION=\"%s\" CLEAR_RGB=%02x%02x%02x\n",
-           platform_used, maj, min,
-           safe_str(p_glstr(GL_VENDOR)),
-           safe_str(p_glstr(GL_RENDERER)),
-           safe_str(p_glstr(GL_VERSION)),
-           px[0], px[1], px[2]);
-    ok = 1;
+  gbm_surf = p_gbm_surf_create(gbm_dev, 64, 64, GBM_FORMAT_XRGB8888, GBM_BO_USE_RENDERING);
+  if (ctx != EGL_NO_CONTEXT && gbm_surf)
+   surf = p_win(dpy, cfg, gbm_surf, NULL);
+ }
+ if (ctx == EGL_NO_CONTEXT && p_cfg(dpy, pb_cfg_attr, &cfg, 1, &ncfg) && ncfg > 0) {
+  ctx = p_ctx(dpy, cfg, EGL_NO_CONTEXT, ctx_attr);
+  if (ctx != EGL_NO_CONTEXT) surf = p_pbuf(dpy, cfg, pb_attr);
+ }
+ if (ctx != EGL_NO_CONTEXT && (surf != EGL_NO_SURFACE || p_cur(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, ctx))) {
+  if (surf == EGL_NO_SURFACE || p_cur(dpy, surf, surf, ctx)) {
+   uint8_t px[4] = {0, 0, 0, 0};
+   if (surf != EGL_NO_SURFACE && p_clear_color && p_clear && p_read_px) {
+    p_clear_color(0.0f, 1.0f, 0.25f, 1.0f);
+    p_clear(GL_COLOR_BUFFER_BIT);
+    p_read_px(32, 32, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
    }
+   printf("MESA_SMOKE=PASS PLATFORM=%s EGL=%d.%d VENDOR=\"%s\" RENDERER=\"%s\" VERSION=\"%s\" CLEAR_RGB=%02x%02x%02x\n",
+          platform_used, maj, min,
+          safe_str(p_glstr(GL_VENDOR)),
+          safe_str(p_glstr(GL_RENDERER)),
+          safe_str(p_glstr(GL_VERSION)),
+          px[0], px[1], px[2]);
+   ok = 1;
   }
  }
- if (!ok) printf("MESA_SMOKE=FAIL REASON=context-or-surface PLATFORM=%s EGL=%d.%d\n", platform_used, maj, min);
+ if (!ok) printf("MESA_SMOKE=FAIL REASON=context-or-surface PLATFORM=%s EGL=%d.%d ncfg=%d err=0x%04x\n",
+                 platform_used, maj, min, (int)ncfg, p_err ? (unsigned)p_err() : 0U);
  p_term(dpy);
+ if (gbm_surf && p_gbm_surf_destroy) p_gbm_surf_destroy(gbm_surf);
  if (gbm_dev && p_gbm_destroy) p_gbm_destroy(gbm_dev);
  if (drm_fd >= 0) close(drm_fd);
  dlclose(gl_lib);
