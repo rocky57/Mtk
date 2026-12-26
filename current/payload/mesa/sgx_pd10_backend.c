@@ -2,6 +2,7 @@
 /* PD10 (MT6575 SGX531 0x01160000 rev 0x00010100) kernel backend for
  * Mesa Gallium sgx winsys (implements sgxws_kif over pd10-sgx-uapi.h). */
 #include <errno.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,21 +10,25 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+#include "sgxws.h"
 #include "sgx_frame.h"
 #include "pd10-sgx-uapi.h"
 
 struct pd10_kif_dev {
+ struct sgxws_dev base;
  int fd;
- uint32_t next_seq;
 };
 
 struct pd10_kif_bo {
  uint32_t handle;
- uint64_t mmap_offset;
  uint32_t size;
  uint32_t gpu_va;
  void *cpu;
 };
+
+static struct pd10_kif_dev *pd10_dev(struct sgxws_dev *d) {
+ return (struct pd10_kif_dev *)d;
+}
 
 static int pd10_xioctl(int fd, unsigned long req, void *arg) {
  int r;
@@ -34,8 +39,6 @@ static int pd10_xioctl(int fd, unsigned long req, void *arg) {
 }
 
 static void pd10_dev_destroy(struct sgxws_dev *d) {
- if (!d) return;
- free(d->kif_priv);
  free(d);
 }
 
@@ -44,7 +47,7 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
                          bool cpu_map) {
  (void)heap;
  (void)align;
- struct pd10_kif_dev *kd = (struct pd10_kif_dev *)d->kif_priv;
+ struct pd10_kif_dev *kd = pd10_dev(d);
  struct drm_pd10_sgx_bo_create req;
  memset(&req, 0, sizeof(req));
  req.size = (uint32_t)(size ? size : 4096U);
@@ -66,7 +69,6 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
    free(kb);
    return rc;
   }
-  kb->mmap_offset = mreq.offset;
   void *p = mmap(NULL, kb->size, PROT_READ | PROT_WRITE, MAP_SHARED,
                  kd->fd, (off_t)mreq.offset);
   if (p == MAP_FAILED) {
@@ -117,49 +119,42 @@ static int pd10_bo_wait(const struct sgxws_bo *bo, unsigned timeout_ms) {
 }
 
 static int pd10_code_upload(struct sgxws_dev *d, struct sgxws_bo *bo,
-                            uint32_t off, const void *src, uint32_t bytes) {
- (void)d;
- if (!bo || !bo->map || !src) return -EINVAL;
- if (off + bytes > bo->size) return -EINVAL;
- memcpy((uint8_t *)bo->map + off, src, bytes);
+                            uint32_t off, uint32_t bytes) {
+ (void)d; (void)bo; (void)off; (void)bytes;
  return 0;
 }
 
-static void pd10_code_reset(struct sgxws_dev *d, struct sgxws_bo *bo) {
+static int pd10_code_reset(struct sgxws_dev *d, struct sgxws_bo *bo) {
  (void)d; (void)bo;
-}
-
-static int pd10_ctx_init(struct sgxws_dev *d, struct sgxws_ctx *ctx,
-                         const struct sgxws_ctx_cfg *cfg) {
- (void)d; (void)ctx; (void)cfg;
  return 0;
 }
 
-static void pd10_ctx_fini(struct sgxws_dev *d, struct sgxws_ctx *ctx) {
- (void)d; (void)ctx;
-}
-
-static int pd10_rt_init(struct sgxws_dev *d, struct sgxws_rt *rt,
-                        const struct sgxws_rt_cfg *cfg) {
- (void)d; (void)rt; (void)cfg;
+static int pd10_ctx_init(struct sgxws_ctx *ctx) {
+ (void)ctx;
  return 0;
 }
 
-static void pd10_rt_fini(struct sgxws_dev *d, struct sgxws_rt *rt) {
- (void)d; (void)rt;
+static void pd10_ctx_fini(struct sgxws_ctx *ctx) {
+ (void)ctx;
 }
 
-static int pd10_kick(struct sgxws_dev *d, struct sgxws_ctx *ctx,
-                     const struct sgxws_kick_req *req, uint64_t *seq_out) {
- (void)ctx; (void)req;
- struct pd10_kif_dev *kd = (struct pd10_kif_dev *)d->kif_priv;
- if (seq_out) *seq_out = ++kd->next_seq;
+static int pd10_rt_init(struct sgxws_ctx *ctx, struct sgxws_rt *rt) {
+ (void)ctx; (void)rt;
  return 0;
 }
 
-static int pd10_wait_seq(struct sgxws_dev *d, uint64_t seq,
-                         unsigned timeout_ms) {
- (void)d; (void)seq; (void)timeout_ms;
+static void pd10_rt_fini(struct sgxws_ctx *ctx, struct sgxws_rt *rt) {
+ (void)ctx; (void)rt;
+}
+
+static int pd10_kick(struct sgxws_ctx *ctx, uint32_t seq) {
+ (void)ctx; (void)seq;
+ return 0;
+}
+
+static int pd10_wait_seq(struct sgxws_ctx *ctx, uint32_t seq,
+                         unsigned int timeout_ms) {
+ (void)ctx; (void)seq; (void)timeout_ms;
  return 0;
 }
 
@@ -168,12 +163,13 @@ static bool pd10_vis_ok(struct sgxws_dev *d) {
  return true;
 }
 
-static void pd10_reset_probe(struct sgxws_dev *d) {
- (void)d;
+static void pd10_reset_probe(struct sgxws_ctx *ctx) {
+ (void)ctx;
 }
 
-static void pd10_rendered(struct sgxws_dev *d) {
+static int pd10_rendered(struct sgxws_dev *d) {
  (void)d;
+ return 0;
 }
 
 static const struct sgxws_kif pd10_kif = {
@@ -200,31 +196,25 @@ static const struct sgxws_kif pd10_kif = {
 int sgxws_open_powervr_sgx(int fd, const struct sgxws_opts *opts,
                            struct sgxws_dev **out) {
  (void)opts;
- struct drm_pd10_sgx_info info;
- memset(&info, 0, sizeof(info));
- int rc = pd10_xioctl(fd, DRM_IOCTL_PD10_SGX_GET_INFO, &info);
+ struct drm_pd10_sgx_param param;
+ memset(&param, 0, sizeof(param));
+ int rc = pd10_xioctl(fd, DRM_IOCTL_PD10_SGX_GET_PARAM, &param);
  if (rc) return rc;
 
- struct sgxws_dev *d = calloc(1, sizeof(*d));
  struct pd10_kif_dev *kd = calloc(1, sizeof(*kd));
- if (!d || !kd) {
-  free(d);
-  free(kd);
-  return -ENOMEM;
- }
+ if (!kd) return -ENOMEM;
  kd->fd = fd;
- d->kif = &pd10_kif;
- d->kif_priv = kd;
- d->info.core_id = info.core_id;
- d->info.core_revision = info.core_rev;
- d->info.rt_max_width = 2048;
- d->info.rt_max_height = 2048;
- d->info.rt_max_samples = 1;
- d->heap_base[SGX_HEAP_GENERAL] = 0x00400000U;
- d->heap_base[SGX_HEAP_PDSPIXEL] = 0x00400000U;
- d->heap_base[SGX_HEAP_PDSVERTEX] = 0x00400000U;
- d->heap_base[SGX_HEAP_PIXSHADER] = 0x00400000U;
- d->heap_base[SGX_HEAP_VTXSHADER] = 0x00400000U;
- *out = d;
+ kd->base.kif = &pd10_kif;
+ kd->base.info.core_id = param.core_id;
+ kd->base.info.core_revision = param.core_rev;
+ kd->base.info.rt_max_width = 2048;
+ kd->base.info.rt_max_height = 2048;
+ kd->base.info.rt_max_samples = 1;
+ kd->base.heap_base[SGX_HEAP_GENERAL] = 0x00400000U;
+ kd->base.heap_base[SGX_HEAP_PDSPIXEL] = 0x00400000U;
+ kd->base.heap_base[SGX_HEAP_PDSVERTEX] = 0x00400000U;
+ kd->base.heap_base[SGX_HEAP_PIXSHADER] = 0x00400000U;
+ kd->base.heap_base[SGX_HEAP_VTXSHADER] = 0x00400000U;
+ *out = &kd->base;
  return 0;
 }
