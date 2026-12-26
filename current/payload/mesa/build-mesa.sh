@@ -112,6 +112,11 @@ else
  has_opt osmesa && extra_opts+=(-Dosmesa=false)
  has_opt xmlconfig && extra_opts+=(-Dxmlconfig=disabled)
  has_opt shader-cache && extra_opts+=(-Dshader-cache=disabled)
+ has_opt shared-glapi && extra_opts+=(-Dshared-glapi=enabled)
+ has_opt gallium-va && extra_opts+=(-Dgallium-va=disabled)
+ has_opt gallium-vdpau && extra_opts+=(-Dgallium-vdpau=disabled)
+ has_opt gallium-xa && extra_opts+=(-Dgallium-xa=disabled)
+ has_opt gallium-nine && extra_opts+=(-Dgallium-nine=false)
 
  BUILD_DIR="$MESA_SRC/build-pd10-armhf"
  rm -rf "$BUILD_DIR"
@@ -132,11 +137,6 @@ else
   -Dgles2=enabled \
   -Degl=enabled \
   -Dgbm=enabled \
-  -Dshared-glapi=enabled \
-  -Dgallium-va=disabled \
-  -Dgallium-vdpau=disabled \
-  -Dgallium-xa=disabled \
-  -Dgallium-nine=false \
   -Dvalgrind=disabled \
   -Dlibunwind=disabled \
   -Dbuild-tests=false \
