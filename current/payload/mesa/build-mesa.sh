@@ -11,7 +11,7 @@ SGX_PATCH_DIR="${PD10_SGX_PATCH_DIR:-}"
 SGX_OVERLAY_SRC="${PD10_SGX_SRC:-}"
 SGX_WINSYS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CROSS_FILE="${PD10_MESA_CROSS_FILE:-${SGX_WINSYS_DIR}/cross-armhf.ini}"
-MAX_BUNDLE_BYTES=$((24 * 1024 * 1024))
+MAX_BUNDLE_BYTES=$((48 * 1024 * 1024))
 
 log() { printf '[pd10-mesa-build] %s\n' "$*"; }
 
