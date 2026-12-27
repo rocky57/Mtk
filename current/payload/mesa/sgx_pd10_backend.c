@@ -245,8 +245,9 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
  req.use10_va = c->dev->heap_base[SGX_HEAP_VTXSHADER];
  req.timeout_ms = 500;
  int rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_SUBMIT_JOB, &req);
- fprintf(stderr, "[sgx_pd10] kick seq=%u ta=%u rt=%u %ux%u rc=%d fence=%u\n",
-         seq, req.ta_handle, req.rt_handle, req.width, req.height, rc, req.fence);
+ fprintf(stderr, "[sgx_pd10] kick seq=%u ta=%u rt=%u %ux%u req=0x%x pds=0x%x u0=0x%x u10=0x%x rc=%d fence=%u\n",
+         seq, req.ta_handle, req.rt_handle, req.width, req.height,
+         req.request_base, req.pds_va, req.use0_va, req.use10_va, rc, req.fence);
  return rc;
 }
 
