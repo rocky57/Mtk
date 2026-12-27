@@ -1,8 +1,9 @@
-# PLAN KROKU: mesa (Stage 4B.3 — przekazanie rt_handle w pd10_kick)
+# PLAN KROKU: mesa (Stage 4B.3 — diagnoza rt_handle w pd10_kick)
 
-## Obserwacja (`boot-f4ce58a5/mesa-probe.txt`, `b304-d0695dd`)
-- `MESA_SMOKE=PASS PLATFORM=gbm EGL=1.5 VENDOR="Mesa" RENDERER="PowerVR SGX545 (ISP counters)" VERSION="OpenGL ES 3.0 Mesa 26.2.5"`.
-- `pd10_kick` wywołuje `DRM_IOCTL_PD10_SGX_SUBMIT_JOB` dla `32x32` i `64x64`, ale dostaje `rc=-22` (`-EINVAL`), bo `req.rt_handle == 0` (wymagany przy `PD10_JOB_FLAG_3D`).
+## Obserwacja (`boot-94827225/mesa-probe.txt`, `b305-812358e`)
+- `MESA_SMOKE=PASS PLATFORM=gbm EGL=1.5 VENDOR="Mesa" RENDERER="PowerVR SGX545 (ISP counters)" VERSION="OpenGL ES 3.0 Mesa 26.2.5" CLEAR_RGB=000000`.
+- `frame 0` (`32x32`) odpada w `pd10_sgx_submit_job` na `width < 64U` (`-EINVAL`).
+- `frame 1` (`64x64`) nadal dostaje `rc=-22` (`-EINVAL`).
 
 ## Plan 1 małego kroku
-1. W `current/payload/mesa/sgx_pd10_backend.c` w `pd10_kick`: znaleźć `rt_bo` dla render targetu (`c->target`) i przekazać `req.rt_handle = rt_bo->handle` do `DRM_IOCTL_PD10_SGX_SUBMIT_JOB`.
+1. W `current/payload/mesa/sgx_pd10_backend.c` w `pd10_kick()` dodać `rt=%u` (`req.rt_handle`) do logu `fprintf(stderr, "[sgx_pd10] kick ...")`, żeby potwierdzić, czy `c->target.bo` daje niezerowy `rt_handle`.

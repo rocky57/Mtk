@@ -211,8 +211,8 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
  req.pds_va = c->pds_pix.bo.va;
  req.timeout_ms = 500;
  int rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_SUBMIT_JOB, &req);
- fprintf(stderr, "[sgx_pd10] kick seq=%u ta=%u %ux%u rc=%d fence=%u\n",
-         seq, req.ta_handle, req.width, req.height, rc, req.fence);
+ fprintf(stderr, "[sgx_pd10] kick seq=%u ta=%u rt=%u %ux%u rc=%d fence=%u\n",
+         seq, req.ta_handle, req.rt_handle, req.width, req.height, rc, req.fence);
  return rc;
 }
 
