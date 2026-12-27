@@ -1,14 +1,12 @@
-# Plan naprawczy: mesa (punkty 1-3 do pełnego renderowania + nano-home)
+# Plan kroku diagnostyczno-naprawczego: mesa (`TA_SUBMIT ret=-110`, `BIF=00008000` czysty!)
 
-## Krok 1 (bieżący patch): Pule `pds_pool` i `usse_pool` (`Assertion 'v <= max' failed`)
-- **Cel**: Zamknąć `Assertion 'v <= max'` w `pvr_packet_helpers.h:79` i utrzymać wszystkie alokacje `PDS` w jednym wyrównanym oknie `1 MiB` oraz `USSE` w jednym wyrównanym oknie `512 KiB`.
-- **Zmiana (`current/payload/mesa/sgx_pd10_backend.c`)**:
-  - Dodać `pds_pool` (`2 MiB` -> okno `1 MiB` dla `PDSPIXEL`/`PDSVERTEX`) i `usse_pool` (`1 MiB` -> okno `512 KiB` dla `PIXSHADER`/`VTXSHADER`) z sub-alokatorem w `pd10_bo_alloc()` i ochroną przed `munmap` w `pd10_bo_free()` / `pd10_dev_destroy()`.
-- **Oczekiwany efekt**: `TA_SUBMIT done: ret=0 irq=1 BIF=00008000/00000000`, przejście do `render3d` w `submit_job`.
+## Hipoteza
+W `boot-6e66cdd4` `pds_pool`/`usse_pool` wyeliminowały BIF fault (`BIF=00008000/00000000`) i `Assertion 'v <= max'`, ale `TA_SUBMIT` kończy się `-110` (`event2=0x10`, `pds_pc=0012c05c`), ponieważ `build-mesa.sh` mapuje `0x01160000` na `&sgx_cores[0]` (**SGX545**), przez co Mesa generuje słowa VDM/PDS dla SGX545 (np. `vdm[0]=0x4004b014` → SGX531 czyta `0x4b014<<2=0x12c050` w pustym obszarze zamiast właściwego offsetu PDS).
 
-## Krok 2 (kolejny po boocie): `render3d` w `submit_job` i `CLEAR_RGB != 000000`
-- Po uzyskaniu `ta_ret=0` sprawdzić w `kernel-boot.log` wynik `pd10_sgx_ioctl_render3d()` (`r3d_ret`, `BIF`, `PBE_END`) oraz `CLEAR_RGB` w `mesa-probe.txt`.
-- Dopasować w `pd10-sgx-probe.c` / `sgx_pd10_backend.c` parametry `rt_handle` / PBE / `use0_va` pod render 3D z Mesy.
+## Zakres zmian
+1. `current/payload/mesa/build-mesa.sh` (patch `sgx_core.c`): zamiast na sztywno `&sgx_cores[0]` (SGX545), wyszukać w `sgx_cores[]` wpis odpowiadający **SGX531** lub **SGX530** (a jeśli brak, zalogować dostępne wpisy w trakcie buildu i użyć najbliższego `SGX53x`).
+2. `current/payload/home/mesa-gl.h`: dodać `fflush(stderr)` i krótki trace etapów `mesa_gl_init()` (`gbm`, `eglInit`, `cfg`, `surf`, `ctx`, `shaders`), żeby zobaczyć dokładnie na czym zatrzymuje się `nano-home` po `open fd=6`.
 
-## Krok 3 (finalny): `nano-home` na Mesie (`mesa-gl.h` / `sgx-present.h`)
-- Po uzyskaniu `CLEAR_RGB != 000000` w `pd10-mesa-smoke`, sprawdzić logi `home.txt` / `sgx-nano-home.txt` i doprowadzić `mesa_gl_init(W, H)` w `nano-home` do `mesa_active=1` zamiast `RENDERER=CPU_SAFE`.
+## Weryfikacja
+- Host: `bash -n current/payload/mesa/build-mesa.sh && python3 current/payload/mesa/test-mesa-build-policy.py && python3 current/payload/home/test-sgx-ui.py`.
+- Sprzęt: w `mesa-probe.txt` `RENDERER` ma wskazywać `SGX530`/`SGX531`, a w `kernel-boot.log` `TA_SUBMIT done: ret=0 irq=1`.

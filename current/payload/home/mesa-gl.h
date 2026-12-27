@@ -165,14 +165,16 @@ static int mesa_gl_init(int width, int height)
  }
 
  g_mesa_gl.gbm_dev = g_mesa_gl.gbm_create_device(g_mesa_gl.drm_fd);
- if (!g_mesa_gl.gbm_dev) { fprintf(stderr, "[mesa-gl] gbm_create_device failed\n"); mesa_gl_shutdown(); return -1; }
+ if (!g_mesa_gl.gbm_dev) { fprintf(stderr, "[mesa-gl] gbm_create_device failed\n"); fflush(stderr); mesa_gl_shutdown(); return -1; }
+ fprintf(stderr, "[mesa-gl] step=gbm_ok\n"); fflush(stderr);
 
  g_mesa_gl.egl_dpy = g_mesa_gl.eglGetDisplay(g_mesa_gl.gbm_dev);
  if (!g_mesa_gl.egl_dpy || !g_mesa_gl.eglInitialize(g_mesa_gl.egl_dpy, NULL, NULL)) {
-  fprintf(stderr, "[mesa-gl] eglInitialize failed\n");
+  fprintf(stderr, "[mesa-gl] eglInitialize failed\n"); fflush(stderr);
   mesa_gl_shutdown();
   return -1;
  }
+ fprintf(stderr, "[mesa-gl] step=egl_init_ok\n"); fflush(stderr);
  g_mesa_gl.eglBindAPI(0x30A0); /* EGL_OPENGL_ES_API */
 
  const int cfg_attr[] = {
@@ -199,10 +201,11 @@ static int mesa_gl_init(int width, int height)
  g_mesa_gl.egl_surf = g_mesa_gl.eglCreateWindowSurface(g_mesa_gl.egl_dpy, cfg, g_mesa_gl.gbm_surf, NULL);
  if (!g_mesa_gl.egl_ctx || !g_mesa_gl.egl_surf ||
      !g_mesa_gl.eglMakeCurrent(g_mesa_gl.egl_dpy, g_mesa_gl.egl_surf, g_mesa_gl.egl_surf, g_mesa_gl.egl_ctx)) {
-  fprintf(stderr, "[mesa-gl] eglMakeCurrent failed ctx=%p surf=%p\n", g_mesa_gl.egl_ctx, g_mesa_gl.egl_surf);
+  fprintf(stderr, "[mesa-gl] eglMakeCurrent failed ctx=%p surf=%p\n", g_mesa_gl.egl_ctx, g_mesa_gl.egl_surf); fflush(stderr);
   mesa_gl_shutdown();
   return -1;
  }
+ fprintf(stderr, "[mesa-gl] step=egl_current_ok\n"); fflush(stderr);
 
  static const char *vs_src =
   "attribute vec2 aPos;\n"
