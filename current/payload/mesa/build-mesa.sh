@@ -112,18 +112,21 @@ m_call = re.search(r'sgxws_powervr_sgx_dev_create\s*\(\s*([^,]+)\s*,\s*([^,]+)\s
 if m_call:
     fd_v, opt_v, dev_v = m_call.group(1).strip(), m_call.group(2).strip(), m_call.group(3).strip()
     s2 = re.sub(
-        r'([ \t]*)(mesa_loge\s*\(\s*"sgx:\s*no SGX kernel driver[^\n]*\n(?:[ \t]*drmFreeVersion[^\n]*\n)?[ \t]*return\s+NULL\s*;)',
+        r'([ \t]*)(mesa_loge\s*\(\s*"sgx:\s*no SGX kernel driver.*?return\s+NULL\s*;)',
         rf'\1if (sgxws_powervr_sgx_dev_create({fd_v}, {opt_v}, &{dev_v}) == 0) goto pd10_dev_ok;\n\1\2\n\1pd10_dev_ok:;',
         s,
         count=1,
+        flags=re.DOTALL,
     )
     if s2 != s:
         p.write_text(s2)
         print(f"[pd10-mesa-build] Patched sgx_frame.c: fallback to sgxws_powervr_sgx_dev_create({fd_v}, {opt_v}, &{dev_v})")
     else:
-        print("[pd10-mesa-build] WARNING: sgx_frame.c mesa_loge pattern not matched")
+        print("[pd10-mesa-build] ERROR: sgx_frame.c mesa_loge pattern not matched", file=sys.stderr)
+        sys.exit(1)
 else:
-    print("[pd10-mesa-build] WARNING: sgxws_powervr_sgx_dev_create call not found in sgx_frame.c")
+    print("[pd10-mesa-build] ERROR: sgxws_powervr_sgx_dev_create call not found in sgx_frame.c", file=sys.stderr)
+    sys.exit(1)
 PY
    uapi_src="$SGX_WINSYS_DIR/../module/pd10-sgx-uapi.h"
    [[ -f "$uapi_src" ]] || uapi_src="$SGX_WINSYS_DIR/module/pd10-sgx-uapi.h"

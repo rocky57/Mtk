@@ -1,9 +1,10 @@
-# PLAN KROKU: mesa (Stage 4B.3 — dokończenie sgxws_dev_create po open_powervr_sgx)
+# PLAN KROKU: mesa (Stage 4B.3 — pewne patchowanie sgx_frame.c z asercją w CI)
 
-## Obserwacja (`boot-c30d4660/mesa-probe.txt`, `b298-fe8c929`)
-- `[sgx_pd10] open fd=5 get_param rc=0 core=0x01160000 rev=0x00010100` — backend PD10 został wywołany i zwrócił sukces!
-- Zaraz potem następuje `Segmentation fault` (`MESA_SMOKE_EXIT=139`).
-- Powód: nasz patch w `build-mesa.sh` wstawił `if (sgxws_powervr_sgx_dev_create(...) == 0) return dev_v;` przed `mesa_loge("sgx: no SGX kernel driver...")`, przez co `sgxws_dev_create()` wyszło przedwcześnie bez ustawienia `d->core`, `d->usse_base_index`, `d->slots` itd. (`d->core == NULL` -> SIGSEGV).
+## Obserwacja (`boot-51938896/mesa-probe.txt`, `b299-3dfb955`)
+- Wróciło `MESA: error: sgx: no SGX kernel driver on fd 5 (pd10-sgx): -19`, ponieważ regex z `drmFreeVersion` nie trafił w `sgx_frame.c` (w `b298-fe8c929` prostszy regex na `mesa_loge` trafił i wywołał `[sgx_pd10] open ...`).
 
 ## Plan 1 małego kroku
-1. W `current/payload/mesa/build-mesa.sh` zmienić patch w `sgx_frame.c`: zamiast `return dev_v;`, użyć `goto` lub `if (sgxws_powervr_sgx_dev_create(...) != 0)` tylko dla bloku błędu `mesa_loge`, tak aby przy `rc == 0` wykonanie przeszło dalej przez resztę `sgxws_dev_create()` (inicjalizację `d->core` itd.).
+1. W `current/payload/mesa/build-mesa.sh`:
+   - Dopasować blok od `mesa_loge("sgx: no SGX kernel driver` aż do najbliższego `return NULL;` (`re.DOTALL`, bez zakładania `drmFreeVersion`).
+   - Wstawić `if (sgxws_powervr_sgx_dev_create(fd_v, opt_v, &dev_v) == 0) goto pd10_dev_ok;` przed `mesa_loge` oraz `pd10_dev_ok:;` po `return NULL;`.
+   - Jeśli `sgx_frame.c` nie zostanie zmodyfikowane, przerwać `build-mesa.sh` błędem (`sys.exit(1)`), żeby CI nigdy nie zbudowało niezałatanego `sgx_frame.c`.
