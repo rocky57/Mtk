@@ -112,8 +112,8 @@ m_call = re.search(r'sgxws_powervr_sgx_dev_create\s*\(\s*([^,]+)\s*,\s*([^,]+)\s
 if m_call:
     fd_v, opt_v, dev_v = m_call.group(1).strip(), m_call.group(2).strip(), m_call.group(3).strip()
     s2 = re.sub(
-        r'([ \t]*)(mesa_loge\s*\(\s*"sgx:\s*no SGX kernel driver)',
-        rf'\1if (sgxws_powervr_sgx_dev_create({fd_v}, {opt_v}, &{dev_v}) == 0) return {dev_v};\n\1\2',
+        r'([ \t]*)(mesa_loge\s*\(\s*"sgx:\s*no SGX kernel driver[^\n]*\n(?:[ \t]*drmFreeVersion[^\n]*\n)?[ \t]*return\s+NULL\s*;)',
+        rf'\1if (sgxws_powervr_sgx_dev_create({fd_v}, {opt_v}, &{dev_v}) == 0) goto pd10_dev_ok;\n\1\2\n\1pd10_dev_ok:;',
         s,
         count=1,
     )

@@ -1,9 +1,9 @@
-# PLAN KROKU: mesa (Stage 4B.3 — bezwarunkowe wywołanie sgxws_powervr_sgx_dev_create w sgx_frame.c)
+# PLAN KROKU: mesa (Stage 4B.3 — dokończenie sgxws_dev_create po open_powervr_sgx)
 
-## Obserwacja (`boot-77ab4964/mesa-probe.txt`, `b297-7670a8f`)
-- Nadal `MESA: error: sgx: no SGX kernel driver on fd 5 (pd10-sgx): -19` i brak `[sgx_pd10] open ...`.
-- Regex `strcmp(..., "powervr[-_]sgx|pvr")` w `build-mesa.sh` nie trafił w warunek w `sgx_frame.c`.
+## Obserwacja (`boot-c30d4660/mesa-probe.txt`, `b298-fe8c929`)
+- `[sgx_pd10] open fd=5 get_param rc=0 core=0x01160000 rev=0x00010100` — backend PD10 został wywołany i zwrócił sukces!
+- Zaraz potem następuje `Segmentation fault` (`MESA_SMOKE_EXIT=139`).
+- Powód: nasz patch w `build-mesa.sh` wstawił `if (sgxws_powervr_sgx_dev_create(...) == 0) return dev_v;` przed `mesa_loge("sgx: no SGX kernel driver...")`, przez co `sgxws_dev_create()` wyszło przedwcześnie bez ustawienia `d->core`, `d->usse_base_index`, `d->slots` itd. (`d->core == NULL` -> SIGSEGV).
 
 ## Plan 1 małego kroku
-1. W `current/payload/mesa/build-mesa.sh` w skrypcie Pythona dla `sgx_frame.c`:
-   - Zamiast zgadywać nazwę w `strcmp`, w funkcji `sgxws_dev_create` znaleźć wywołanie `mesa_loge("sgx: no SGX kernel driver on fd %d (%s): %d", ...)` (lub `return NULL;` zaraz po nim) i jeśli nie było jeszcze naszego patcha, przed tym komunikatem błędu wstawić próbę `if (sgxws_powervr_sgx_dev_create(fd, opts, &d) == 0) return d;` (używając dokładnych nazw zmiennych z `sgxws_dev_create`).
+1. W `current/payload/mesa/build-mesa.sh` zmienić patch w `sgx_frame.c`: zamiast `return dev_v;`, użyć `goto` lub `if (sgxws_powervr_sgx_dev_create(...) != 0)` tylko dla bloku błędu `mesa_loge`, tak aby przy `rc == 0` wykonanie przeszło dalej przez resztę `sgxws_dev_create()` (inicjalizację `d->core` itd.).
