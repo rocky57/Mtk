@@ -125,7 +125,9 @@ static const char *charger_label(int s){
 static int refresh_battery(void){int a=load_battery("/sys/bus/i2c/devices/0-0060/battery_status",&battery);int b=load_charger_state("/run/pd10/power.txt");return a||b;}
 static int gpu=-1; static unsigned int caps=0; static volatile sig_atomic_t stop;
 static uint16_t rgb(unsigned r,unsigned g,unsigned b){return (uint16_t)(((r>>3)<<11)|((g>>2)<<5)|(b>>3));}
-static void rect(int x,int y,int w,int h,uint16_t c){for(int j=y;j<y+h;j++)for(int i=x;i<x+w;i++)if(i>=0&&i<W&&j>=0&&j<H)pixels[j*W+i]=c;}
+static int sgx_mesa_on(void);
+static void sgx_accent(int x,int y,int w,int h,uint16_t c);
+static void rect(int x,int y,int w,int h,uint16_t c){if(sgx_mesa_on()){sgx_accent(x,y,w,h,c);return;}for(int j=y;j<y+h;j++)for(int i=x;i<x+w;i++)if(i>=0&&i<W&&j>=0&&j<H)pixels[j*W+i]=c;}
 static uint16_t blend565(uint16_t s,uint16_t d,unsigned a);
 static unsigned utf8_next(const char **s){
  const unsigned char*p=(const unsigned char*)*s;unsigned c=p[0];size_t n;unsigned value,min;

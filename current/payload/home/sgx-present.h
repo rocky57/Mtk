@@ -5,6 +5,7 @@
 #include <sys/wait.h>
 #include <stdarg.h>
 #include <dlfcn.h>
+#include "mesa-gl.h"
 #ifndef SGX_PIPE_IOCTL
 #define SGX_PIPE_IOCTL(fd,op,arg) ioctl(fd,op,arg)
 #endif
@@ -14,8 +15,10 @@ struct sgx_view {
  uint16_t image[W*H];
  struct pd10_rect accents[PD10_RECT_MAX];
  unsigned count,offset,bytes;
+ int mesa_active;
 };
 static struct sgx_view *sgx_shared;
+static int sgx_mesa_on(void){ return sgx_shared && sgx_shared->mesa_active; }
 static struct pd10_rect sgx_accents[PD10_RECT_MAX];
 static char sgx_tag[80];
 static unsigned sgx_count;
@@ -241,10 +244,20 @@ static void sgx_compositor(int link)
  alarm(5);
  if(sgx_open_pipe(&p))goto fail;
  alarm(0);
+ if(mesa_gl_init(W,H)==0)sgx_shared->mesa_active=1;
  if(send(link,&ack,1,MSG_NOSIGNAL)!=1)goto done;
  while(recv(link,&ack,1,0)==1){
   alarm(5);
   if(sgx_scene_run(&p,sgx_shared,0))goto fail;
+  if(g_mesa_gl.ready){
+   mesa_gl_begin_frame(0xff000000U);
+   mesa_gl_draw_rgb565(0,0,W,H,sgx_shared->image);
+   for(unsigned i=0;i<sgx_shared->count&&i<PD10_RECT_MAX;i++){
+    struct pd10_rect r=sgx_shared->accents[i];
+    mesa_gl_draw_rect(r.x,r.y,r.w,r.h,sgx_expand(r.colour));
+   }
+   mesa_gl_end_frame();
+  }
   alarm(0);
   if(p.frames==1||!(p.frames%30)||p.frames==1000){
    const char *present=p.raster?"CPU_RGB565":"DPI_DMA";
