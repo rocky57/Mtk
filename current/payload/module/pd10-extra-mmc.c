@@ -727,6 +727,7 @@ static irqreturn_t pd10_sdio_irq(int irq,void *dev_id)
 {
  struct pd10_host *h=dev_id;
  if(!(rd(h,INT)&BIT(1)))return IRQ_NONE;
+ change(h,INTEN,BIT(1),0);
  wr(h,INT,BIT(1));
  mmc_signal_sdio_irq(h->mmc);
  return IRQ_HANDLED;
