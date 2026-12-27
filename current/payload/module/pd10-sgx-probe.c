@@ -2579,7 +2579,6 @@ static int pd10_sgx_ioctl_submit_job(struct drm_device *drm, void *data,
 		struct drm_pd10_sgx_ta_submit ta;
 
 		memset(&ta, 0, sizeof(ta));
-		ta.version = PD10_SGX_ABI;
 		ta.ta_handle = args->ta_handle;
 		ta.request_base = args->request_base;
 		ta.pds_va = args->pds_va;
@@ -2597,7 +2596,6 @@ static int pd10_sgx_ioctl_submit_job(struct drm_device *drm, void *data,
 		struct drm_pd10_sgx_render3d r3d;
 
 		memset(&r3d, 0, sizeof(r3d));
-		r3d.version = PD10_SGX_ABI;
 		r3d.out_handle = args->rt_handle;
 		r3d.scene = PD10_SGX_RENDER3D_RED;
 		r3d.event_status = args->clear_argb;
