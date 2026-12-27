@@ -1,8 +1,8 @@
-# Status: mesa
+# Status modułu: mesa (SGX531, Linux 5.19)
 
-- **Etap 4A PASS na sprzęcie** (`boot-3e28d056`, `b277-273e954`): `SGX_WINSYS_PD10=PASS CORE=0x01160000 REV=0x00010100 VA_BITS=28 BO_VA=0x00b23000 MMAP=1`.
-- **Etap 4B.1 & 4B.2 PASS na sprzęcie** (`boot-0d3d8a09`, `b286-e2ab59b`): Mesa 26.2.5 (`sgx` `NIR->USSE`) cross-kompiluje się na ARMv7, `dri_gbm.so` i `libgallium-26.2.5.so` ładują się poprawnie.
-- **Etap 4B.3 PASS (`MESA_SMOKE=PASS`) na sprzęcie** (`boot-f4ce58a5`, `b304-d0695dd`):
-  - `MESA_SMOKE=PASS PLATFORM=gbm EGL=1.5 VENDOR="Mesa" RENDERER="PowerVR SGX545 (ISP counters)" VERSION="OpenGL ES 3.0 Mesa 26.2.5"`.
-  - Pozostało dopięcie `rt_handle` w `pd10_kick()` (`DRM_IOCTL_PD10_SGX_SUBMIT_JOB` zwraca `-22` przy `rt_handle=0`).
-- Plan bieżącego kroku w `.port/modules/mesa/PLAN_KROKU.md`.
+- **Ostatni test sprzętowy (`boot-c7c1e328`, `b321-37963d4`)**: `MESA_SMOKE=PASS` (`OpenGL ES 3.0 Mesa 26.2.5`), `seq=1` (`32x32`) odrzucone (`-EINVAL`), `seq=2` (`64x64`) `TA_SUBMIT done: ret=-5 irq=0 BIF=0000c020/00000000 pds_pc=00000000`, `pds=00888000` obcięte przez `PDS_EXEC_BASE` do `00800000`.
+- **Zmieniono**:
+  - `current/payload/mesa/sgx_pd10_backend.c` (`pd10_kick()`): kopiowanie VDM od `vdm_off = c->vdm_start - c->vdm.bo.va` zamiast od `0`, `req.pds_va = c->pds_pix.bo.va & ~0xFFFFFU`, log `vdm_off` i `vdm[0..3]`.
+  - `current/payload/module/pd10-sgx-probe.c` (`pd10_sgx_ioctl_ta_submit()`): przy `ret == -EIO` log `TA_VDM -EIO: vdm=...` spod `bo_va + 0x10100U`.
+- **Oczekiwane na urządzeniu**: `vdm != 0`, `TA_SUBMIT done: ret=0 irq=1 BIF=00008000/00000000 pds_pc > 0`.
+- **Następny krok**: weryfikacja `kernel-boot.log` i `mesa-probe.txt` po kolejnym boocie (oraz sprawdzenie `r3d_ret` / `CLEAR_RGB`).

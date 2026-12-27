@@ -229,11 +229,21 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
    }
   }
   if (kd->ta_scratch_handle && kd->ta_scratch_cpu && ta_bo->cpu) {
+   uint32_t vdm_off = 0;
+   if (c->vdm_start >= c->vdm.bo.va && c->vdm_start < c->vdm.bo.va + ta_bo->size)
+    vdm_off = c->vdm_start - c->vdm.bo.va;
+   uint32_t avail = ta_bo->size > vdm_off ? ta_bo->size - vdm_off : 0;
    uint32_t max_copy = kd->ta_scratch_size > 0x10100U ? kd->ta_scratch_size - 0x10100U : 0;
-   uint32_t copy_len = ta_bo->size < max_copy ? ta_bo->size : max_copy;
+   uint32_t copy_len = avail < max_copy ? avail : max_copy;
    memset(kd->ta_scratch_cpu, 0, kd->ta_scratch_size);
    if (copy_len)
-    memcpy((uint8_t *)kd->ta_scratch_cpu + 0x10100U, ta_bo->cpu, copy_len);
+    memcpy((uint8_t *)kd->ta_scratch_cpu + 0x10100U,
+           (const uint8_t *)ta_bo->cpu + vdm_off, copy_len);
+   const uint32_t *vdm_w = (const uint32_t *)((const uint8_t *)kd->ta_scratch_cpu + 0x10100U);
+   fprintf(stderr, "[sgx_pd10] vdm_start=0x%x base=0x%x off=0x%x copy=%u vdm=%08x/%08x/%08x/%08x\n",
+           c->vdm_start, c->vdm.bo.va, vdm_off, copy_len,
+           copy_len >= 16 ? vdm_w[0] : 0, copy_len >= 16 ? vdm_w[1] : 0,
+           copy_len >= 16 ? vdm_w[2] : 0, copy_len >= 16 ? vdm_w[3] : 0);
    ta_handle = kd->ta_scratch_handle;
   }
  }
@@ -246,7 +256,7 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
  req.width = c->rt ? c->rt->w : 0;
  req.height = c->rt ? c->rt->h : 0;
  req.request_base = kd->ta_scratch_va ? (kd->ta_scratch_va & 0x0ff00000U) : (c->dev->heap_base[SGX_HEAP_GENERAL] & ~0xFFFFFU);
- req.pds_va = c->pds_pix.bo.va;
+ req.pds_va = c->pds_pix.bo.va & ~0xFFFFFU;
  req.use0_va = c->dev->heap_base[SGX_HEAP_PIXSHADER];
  req.use10_va = c->dev->heap_base[SGX_HEAP_VTXSHADER];
  req.timeout_ms = 500;

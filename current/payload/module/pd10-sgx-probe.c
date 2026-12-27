@@ -2086,6 +2086,12 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 			ret = args->irq_hits ? 0 : -ETIMEDOUT;
 	}
 	dma_rmb();
+	if (ret == -EIO && bo->vaddr && bo_size >= 0x10110U) {
+		const u32 *vdm_w = (const u32 *)((const u8 *)bo->vaddr + 0x10100U);
+
+		dev_info(s->dev, "TA_VDM -EIO: vdm=%08x/%08x/%08x/%08x\n",
+			 vdm_w[0], vdm_w[1], vdm_w[2], vdm_w[3]);
+	}
 	dev_info(s->dev,
 		 "TA_SUBMIT done: ret=%d irq=%u event=%08x event2=%08x BIF=%08x/%08x memreq=%08x idle=%08x clkstat=%08x\n",
 		 ret, args->irq_hits, args->event_status, ev2,
