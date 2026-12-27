@@ -104,26 +104,26 @@ else
   cp -f "$SGX_WINSYS_DIR/sgx_winsys_pd10.h" "$SGX_WINSYS_DIR/sgx_winsys_pd10.c" "$MESA_SRC/src/gallium/winsys/sgx/drm/"
   if [[ -f "$SGX_WINSYS_DIR/sgx_pd10_backend.c" ]]; then
    cp -f "$SGX_WINSYS_DIR/sgx_pd10_backend.c" "$MESA_SRC/src/gallium/winsys/sgx/drm/sgx_powervr_sgx.c"
-   python3 - "$MESA_SRC/src/gallium/winsys/sgx/drm/sgx_frame.c" "$MESA_SRC/src/gallium/winsys/sgx/drm/sgx_drm_winsys.c" <<'PY'
+   python3 - "$MESA_SRC/src/gallium/winsys/sgx/drm/sgx_frame.c" <<'PY'
 import pathlib, re, sys
-for arg in sys.argv[1:]:
-    p = pathlib.Path(arg)
-    if not p.exists():
-        continue
-    s = p.read_text()
-    for i, line in enumerate(s.splitlines(), 1):
-        if "no SGX kernel driver" in line or "sgxws_powervr_sgx_dev_create" in line:
-            print(f"[pd10-mesa-build] {p.name}:{i}: {line}")
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+m_call = re.search(r'sgxws_powervr_sgx_dev_create\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*&\s*([^)]+)\s*\)', s)
+if m_call:
+    fd_v, opt_v, dev_v = m_call.group(1).strip(), m_call.group(2).strip(), m_call.group(3).strip()
     s2 = re.sub(
-        r'(!?\s*strcmp\s*\(\s*([^,]+),\s*"(powervr[-_]sgx|pvr)"\s*\)\s*(?:==\s*0|!=\s*0)?)',
-        lambda m: f'(strcmp({m.group(2)}, "{m.group(3)}") == 0 || strcmp({m.group(2)}, "pd10-sgx") == 0)'
-        if '!=' not in m.group(1) and not m.group(1).lstrip().startswith('!')
-        else f'(strcmp({m.group(2)}, "{m.group(3)}") != 0 && strcmp({m.group(2)}, "pd10-sgx") != 0)',
+        r'([ \t]*)(mesa_loge\s*\(\s*"sgx:\s*no SGX kernel driver)',
+        rf'\1if (sgxws_powervr_sgx_dev_create({fd_v}, {opt_v}, &{dev_v}) == 0) return {dev_v};\n\1\2',
         s,
+        count=1,
     )
     if s2 != s:
         p.write_text(s2)
-        print(f"[pd10-mesa-build] Patched {p.name} to accept pd10-sgx")
+        print(f"[pd10-mesa-build] Patched sgx_frame.c: fallback to sgxws_powervr_sgx_dev_create({fd_v}, {opt_v}, &{dev_v})")
+    else:
+        print("[pd10-mesa-build] WARNING: sgx_frame.c mesa_loge pattern not matched")
+else:
+    print("[pd10-mesa-build] WARNING: sgxws_powervr_sgx_dev_create call not found in sgx_frame.c")
 PY
    uapi_src="$SGX_WINSYS_DIR/../module/pd10-sgx-uapi.h"
    [[ -f "$uapi_src" ]] || uapi_src="$SGX_WINSYS_DIR/module/pd10-sgx-uapi.h"
