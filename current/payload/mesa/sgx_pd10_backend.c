@@ -208,7 +208,10 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
  req.rt_handle = rt_bo ? rt_bo->handle : 0;
  req.width = c->rt ? c->rt->w : 0;
  req.height = c->rt ? c->rt->h : 0;
+ req.request_base = c->dev->heap_base[SGX_HEAP_GENERAL] & ~0xFFFFFU;
  req.pds_va = c->pds_pix.bo.va;
+ req.use0_va = c->dev->heap_base[SGX_HEAP_PIXSHADER];
+ req.use10_va = c->dev->heap_base[SGX_HEAP_VTXSHADER];
  req.timeout_ms = 500;
  int rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_SUBMIT_JOB, &req);
  fprintf(stderr, "[sgx_pd10] kick seq=%u ta=%u rt=%u %ux%u rc=%d fence=%u\n",
