@@ -28,6 +28,9 @@ struct pd10_kif_dev {
  struct sgxws_dev base;
  int fd;
  struct pd10_kif_bo *bos;
+ uint32_t ta_scratch_handle;
+ uint32_t ta_scratch_size;
+ void *ta_scratch_cpu;
 };
 
 static struct pd10_kif_dev *g_pd10_kd = NULL;
@@ -53,6 +56,7 @@ static void pd10_dev_destroy(struct sgxws_dev *d) {
   free(kb);
   kb = next;
  }
+ if (kd->ta_scratch_cpu) munmap(kd->ta_scratch_cpu, kd->ta_scratch_size);
  free(d);
 }
 
@@ -200,11 +204,38 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
  struct pd10_kif_dev *kd = pd10_dev(c->dev);
  struct pd10_kif_bo *ta_bo = pd10_find_bo(kd, &c->vdm.bo);
  struct pd10_kif_bo *rt_bo = pd10_find_bo(kd, c->target.bo);
+ uint32_t ta_handle = ta_bo ? ta_bo->handle : 0;
+ if (ta_bo && ta_bo->size < 0x320000U) {
+  if (!kd->ta_scratch_handle) {
+   struct drm_pd10_sgx_bo_create breq;
+   memset(&breq, 0, sizeof(breq));
+   breq.size = 0x320000U;
+   if (pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_CREATE, &breq) == 0) {
+    struct drm_pd10_sgx_bo_mmap mreq;
+    memset(&mreq, 0, sizeof(mreq));
+    mreq.version = PD10_SGX_ABI;
+    mreq.handle = breq.handle;
+    if (pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_MMAP, &mreq) == 0) {
+     void *p = mmap(NULL, breq.size, PROT_READ | PROT_WRITE, MAP_SHARED,
+                    kd->fd, (off_t)mreq.offset);
+     if (p != MAP_FAILED) {
+      kd->ta_scratch_handle = breq.handle;
+      kd->ta_scratch_size = breq.size;
+      kd->ta_scratch_cpu = p;
+     }
+    }
+   }
+  }
+  if (kd->ta_scratch_handle && kd->ta_scratch_cpu && ta_bo->cpu) {
+   memcpy(kd->ta_scratch_cpu, ta_bo->cpu, ta_bo->size);
+   ta_handle = kd->ta_scratch_handle;
+  }
+ }
  struct drm_pd10_sgx_submit_job req;
  memset(&req, 0, sizeof(req));
  req.version = PD10_SGX_ABI;
  req.flags = PD10_JOB_FLAG_TA | PD10_JOB_FLAG_3D | PD10_JOB_FLAG_AUTO_RECOVER;
- req.ta_handle = ta_bo ? ta_bo->handle : 0;
+ req.ta_handle = ta_handle;
  req.rt_handle = rt_bo ? rt_bo->handle : 0;
  req.width = c->rt ? c->rt->w : 0;
  req.height = c->rt ? c->rt->h : 0;
