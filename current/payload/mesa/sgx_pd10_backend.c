@@ -199,11 +199,13 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
  if (!c || !c->dev) return -EINVAL;
  struct pd10_kif_dev *kd = pd10_dev(c->dev);
  struct pd10_kif_bo *ta_bo = pd10_find_bo(kd, &c->vdm.bo);
+ struct pd10_kif_bo *rt_bo = pd10_find_bo(kd, c->target.bo);
  struct drm_pd10_sgx_submit_job req;
  memset(&req, 0, sizeof(req));
  req.version = PD10_SGX_ABI;
  req.flags = PD10_JOB_FLAG_TA | PD10_JOB_FLAG_3D | PD10_JOB_FLAG_AUTO_RECOVER;
  req.ta_handle = ta_bo ? ta_bo->handle : 0;
+ req.rt_handle = rt_bo ? rt_bo->handle : 0;
  req.width = c->rt ? c->rt->w : 0;
  req.height = c->rt ? c->rt->h : 0;
  req.pds_va = c->pds_pix.bo.va;

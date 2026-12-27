@@ -4,6 +4,7 @@
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <stdarg.h>
+#include <dlfcn.h>
 #ifndef SGX_PIPE_IOCTL
 #define SGX_PIPE_IOCTL(fd,op,arg) ioctl(fd,op,arg)
 #endif

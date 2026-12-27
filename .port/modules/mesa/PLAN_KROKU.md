@@ -1,8 +1,8 @@
-# PLAN KROKU: mesa (Stage 4B.3 — ustawienie mreq.version = PD10_SGX_ABI w BO_MMAP)
+# PLAN KROKU: mesa (Stage 4B.3 — przekazanie rt_handle w pd10_kick)
 
-## Obserwacja (`boot-314a2c63/mesa-probe.txt`, `b303-10d6652`)
-- `[sgx_pd10] bo_mmap heap=6 handle=1 rc=-22` (`-EINVAL`).
-- Powód: `struct drm_pd10_sgx_bo_mmap` wymaga `mreq.version = PD10_SGX_ABI`, a `pd10_bo_alloc` zostawiało `mreq.version = 0`.
+## Obserwacja (`boot-f4ce58a5/mesa-probe.txt`, `b304-d0695dd`)
+- `MESA_SMOKE=PASS PLATFORM=gbm EGL=1.5 VENDOR="Mesa" RENDERER="PowerVR SGX545 (ISP counters)" VERSION="OpenGL ES 3.0 Mesa 26.2.5"`.
+- `pd10_kick` wywołuje `DRM_IOCTL_PD10_SGX_SUBMIT_JOB` dla `32x32` i `64x64`, ale dostaje `rc=-22` (`-EINVAL`), bo `req.rt_handle == 0` (wymagany przy `PD10_JOB_FLAG_3D`).
 
 ## Plan 1 małego kroku
-1. W `current/payload/mesa/sgx_pd10_backend.c` w `pd10_bo_alloc` dodać `mreq.version = PD10_SGX_ABI;` przed `DRM_IOCTL_PD10_SGX_BO_MMAP`.
+1. W `current/payload/mesa/sgx_pd10_backend.c` w `pd10_kick`: znaleźć `rt_bo` dla render targetu (`c->target`) i przekazać `req.rt_handle = rt_bo->handle` do `DRM_IOCTL_PD10_SGX_SUBMIT_JOB`.

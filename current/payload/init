@@ -121,6 +121,10 @@ start_home() {
     home_bin=/bin/nano-home
     [ ! -x /var/lib/pd10-ota/active/nano-home ] || home_bin=/var/lib/pd10-ota/active/nano-home
     [ ! -x /run/pd10/ota/nano-home ] || home_bin=/run/pd10/ota/nano-home
+    MESA_LOADER_DRIVER_OVERRIDE=sgx \
+    LIBGL_DRIVERS_PATH="/run/pd10/mesa-dri:/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa" \
+    GBM_DRIVERS_PATH="/run/pd10/mesa-dri:/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa" \
+    GBM_BACKENDS_PATH="/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa" \
     TZ='CET-1CEST,M3.5.0,M10.5.0/3' "$home_bin" 2>> "$LOG/home.txt" || note 'HOME renderer exited; back to console'
     [ -f /run/pd10/ota/restart-home ] || break
     $BB rm -f /run/pd10/ota/restart-home
