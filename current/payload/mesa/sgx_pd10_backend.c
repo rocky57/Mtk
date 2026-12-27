@@ -30,6 +30,8 @@ struct pd10_kif_dev {
  struct pd10_kif_bo *bos;
 };
 
+static struct pd10_kif_dev *g_pd10_kd = NULL;
+
 static struct pd10_kif_dev *pd10_dev(struct sgxws_dev *d) {
  return (struct pd10_kif_dev *)d;
 }
@@ -75,7 +77,11 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
  memset(&req, 0, sizeof(req));
  req.size = size ? size : 4096U;
  int rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_CREATE, &req);
- if (rc) return rc;
+ if (rc) {
+  fprintf(stderr, "[sgx_pd10] bo_create heap=%d size=%u rc=%d\n",
+          (int)heap, req.size, rc);
+  return rc;
+ }
 
  struct pd10_kif_bo *kb = calloc(1, sizeof(*kb));
  if (!kb) return -ENOMEM;
@@ -89,14 +95,19 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
  mreq.handle = req.handle;
  rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_MMAP, &mreq);
  if (rc) {
+  fprintf(stderr, "[sgx_pd10] bo_mmap heap=%d handle=%u rc=%d\n",
+          (int)heap, req.handle, rc);
   free(kb);
   return rc;
  }
  void *p = mmap(NULL, kb->size, PROT_READ | PROT_WRITE, MAP_SHARED,
                 kd->fd, (off_t)mreq.offset);
  if (p == MAP_FAILED) {
+  int err = -errno;
+  fprintf(stderr, "[sgx_pd10] mmap heap=%d size=%u err=%d\n",
+          (int)heap, kb->size, err);
   free(kb);
-  return -errno;
+  return err;
  }
  kb->cpu = p;
 
@@ -142,8 +153,11 @@ static int pd10_bo_export(struct sgxws_dev *d, const struct sgxws_bo *bo,
 }
 
 static int pd10_bo_kms_handle(const struct sgxws_bo *bo, uint32_t *handle) {
- (void)bo; (void)handle;
- return -ENOTSUP;
+ if (!bo || !handle || !g_pd10_kd) return -EINVAL;
+ struct pd10_kif_bo *kb = pd10_find_bo(g_pd10_kd, bo);
+ if (!kb) return -ENOENT;
+ *handle = kb->handle;
+ return 0;
 }
 
 static int pd10_bo_wait(const struct sgxws_bo *bo, unsigned timeout_ms) {
@@ -258,6 +272,7 @@ int sgxws_open_powervr_sgx(int fd, const struct sgxws_opts *opts,
  struct pd10_kif_dev *kd = calloc(1, sizeof(*kd));
  if (!kd) return -ENOMEM;
  kd->fd = fd;
+ g_pd10_kd = kd;
  kd->base.kif = &pd10_kif;
  kd->base.info.core_id = param.core_id;
  kd->base.info.core_revision = param.core_rev;
