@@ -21,13 +21,27 @@ struct pd10_kif_bo {
  uint32_t size;
  uint32_t gpu_va;
  void *cpu;
+ bool is_suballoc;
  struct pd10_kif_bo *next;
+};
+
+struct pd10_pool {
+ uint32_t handle;
+ uint32_t raw_size;
+ uint32_t raw_va;
+ void *raw_cpu;
+ uint32_t base_va;
+ void *base_cpu;
+ uint32_t cap;
+ uint32_t used;
 };
 
 struct pd10_kif_dev {
  struct sgxws_dev base;
  int fd;
  struct pd10_kif_bo *bos;
+ struct pd10_pool pds_pool;
+ struct pd10_pool usse_pool;
  uint32_t ta_scratch_handle;
  uint32_t ta_scratch_size;
  uint32_t ta_scratch_va;
@@ -53,12 +67,55 @@ static void pd10_dev_destroy(struct sgxws_dev *d) {
  struct pd10_kif_bo *kb = kd->bos;
  while (kb) {
   struct pd10_kif_bo *next = kb->next;
-  if (kb->cpu) munmap(kb->cpu, kb->size);
+  if (!kb->is_suballoc && kb->cpu) munmap(kb->cpu, kb->size);
   free(kb);
   kb = next;
  }
+ if (kd->pds_pool.raw_cpu) munmap(kd->pds_pool.raw_cpu, kd->pds_pool.raw_size);
+ if (kd->usse_pool.raw_cpu) munmap(kd->usse_pool.raw_cpu, kd->usse_pool.raw_size);
  if (kd->ta_scratch_cpu) munmap(kd->ta_scratch_cpu, kd->ta_scratch_size);
  free(d);
+}
+
+static int pd10_pool_alloc(struct pd10_kif_dev *kd, struct pd10_pool *pool,
+                           uint32_t raw_size, uint32_t window,
+                           uint32_t size, uint32_t align,
+                           uint32_t *out_va, void **out_cpu) {
+ if (!pool->handle) {
+  struct drm_pd10_sgx_bo_create req;
+  memset(&req, 0, sizeof(req));
+  req.size = raw_size;
+  int rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_CREATE, &req);
+  if (rc) return rc;
+  struct drm_pd10_sgx_bo_mmap mreq;
+  memset(&mreq, 0, sizeof(mreq));
+  mreq.version = PD10_SGX_ABI;
+  mreq.handle = req.handle;
+  rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_MMAP, &mreq);
+  if (rc) return rc;
+  void *p = mmap(NULL, req.size, PROT_READ | PROT_WRITE, MAP_SHARED,
+                 kd->fd, (off_t)mreq.offset);
+  if (p == MAP_FAILED) return -errno;
+  uint32_t aligned_va = (req.gpu_va + window - 1U) & ~(window - 1U);
+  uint32_t shift = aligned_va - req.gpu_va;
+  pool->handle = req.handle;
+  pool->raw_size = req.size;
+  pool->raw_va = req.gpu_va;
+  pool->raw_cpu = p;
+  pool->base_va = aligned_va;
+  pool->base_cpu = (uint8_t *)p + shift;
+  pool->cap = req.size > shift ? req.size - shift : 0;
+  if (pool->cap > window) pool->cap = window;
+  pool->used = 0;
+ }
+ uint32_t a = align > 64U ? align : 64U;
+ uint32_t off = (pool->used + a - 1U) & ~(a - 1U);
+ uint32_t sz = size ? size : 4096U;
+ if (off > pool->cap || sz > pool->cap - off) return -ENOMEM;
+ pool->used = off + sz;
+ *out_va = pool->base_va + off;
+ *out_cpu = (uint8_t *)pool->base_cpu + off;
+ return 0;
 }
 
 static struct pd10_kif_bo *pd10_find_bo(struct pd10_kif_dev *kd,
@@ -74,10 +131,43 @@ static struct pd10_kif_bo *pd10_find_bo(struct pd10_kif_dev *kd,
 static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
                          enum sgx_heap heap, uint32_t attribs, uint32_t size,
                          uint32_t align) {
- (void)heap;
  (void)attribs;
- (void)align;
  struct pd10_kif_dev *kd = pd10_dev(d);
+ if (heap == SGX_HEAP_PDSPIXEL || heap == SGX_HEAP_PDSVERTEX ||
+     heap == SGX_HEAP_PIXSHADER || heap == SGX_HEAP_VTXSHADER) {
+  bool is_pds = (heap == SGX_HEAP_PDSPIXEL || heap == SGX_HEAP_PDSVERTEX);
+  struct pd10_pool *pool = is_pds ? &kd->pds_pool : &kd->usse_pool;
+  uint32_t raw_sz = is_pds ? 0x200000U : 0x100000U;
+  uint32_t win_sz = is_pds ? 0x100000U : 0x80000U;
+  uint32_t va = 0;
+  void *cpu = NULL;
+  int rc = pd10_pool_alloc(kd, pool, raw_sz, win_sz, size, align, &va, &cpu);
+  if (rc) {
+   fprintf(stderr, "[sgx_pd10] pool_alloc heap=%d size=%u rc=%d\n",
+           (int)heap, size, rc);
+   return rc;
+  }
+  struct pd10_kif_bo *kb = calloc(1, sizeof(*kb));
+  if (!kb) return -ENOMEM;
+  kb->bo = bo;
+  kb->handle = pool->handle;
+  kb->size = size ? size : 4096U;
+  kb->gpu_va = va;
+  kb->cpu = cpu;
+  kb->is_suballoc = true;
+  kb->next = kd->bos;
+  kd->bos = kb;
+  if (is_pds) {
+   d->heap_base[SGX_HEAP_PDSPIXEL] = pool->base_va;
+   d->heap_base[SGX_HEAP_PDSVERTEX] = pool->base_va;
+  } else {
+   d->heap_base[SGX_HEAP_PIXSHADER] = pool->base_va;
+   d->heap_base[SGX_HEAP_VTXSHADER] = pool->base_va;
+  }
+  bo->va = kb->gpu_va;
+  bo->map = kb->cpu;
+  return 0;
+ }
  struct drm_pd10_sgx_bo_create req;
  memset(&req, 0, sizeof(req));
  req.size = size ? size : 4096U;
@@ -141,7 +231,7 @@ static void pd10_bo_free(struct sgxws_dev *d, struct sgxws_bo *bo) {
   struct pd10_kif_bo *kb = *pp;
   if (kb->bo == bo) {
    *pp = kb->next;
-   if (kb->cpu) munmap(kb->cpu, kb->size);
+   if (!kb->is_suballoc && kb->cpu) munmap(kb->cpu, kb->size);
    free(kb);
    break;
   }

@@ -103,12 +103,17 @@ static int mesa_gl_init(int width, int height)
 {
  if (g_mesa_gl.ready) return 0;
  g_mesa_gl.drm_fd = open("/dev/dri/renderD128", O_RDWR | O_CLOEXEC);
- if (g_mesa_gl.drm_fd < 0) return -1;
+ if (g_mesa_gl.drm_fd < 0) {
+  fprintf(stderr, "[mesa-gl] open renderD128 failed\n");
+  return -1;
+ }
 
  g_mesa_gl.lib_gbm = dlopen("libgbm.so.1", RTLD_LAZY);
  g_mesa_gl.lib_egl = dlopen("libEGL.so.1", RTLD_LAZY);
  g_mesa_gl.lib_gles = dlopen("libGLESv2.so.2", RTLD_LAZY);
  if (!g_mesa_gl.lib_gbm || !g_mesa_gl.lib_egl || !g_mesa_gl.lib_gles) {
+  fprintf(stderr, "[mesa-gl] dlopen failed gbm=%p egl=%p gles=%p (%s)\n",
+          g_mesa_gl.lib_gbm, g_mesa_gl.lib_egl, g_mesa_gl.lib_gles, dlerror());
   mesa_gl_shutdown();
   return -1;
  }
@@ -160,10 +165,11 @@ static int mesa_gl_init(int width, int height)
  }
 
  g_mesa_gl.gbm_dev = g_mesa_gl.gbm_create_device(g_mesa_gl.drm_fd);
- if (!g_mesa_gl.gbm_dev) { mesa_gl_shutdown(); return -1; }
+ if (!g_mesa_gl.gbm_dev) { fprintf(stderr, "[mesa-gl] gbm_create_device failed\n"); mesa_gl_shutdown(); return -1; }
 
  g_mesa_gl.egl_dpy = g_mesa_gl.eglGetDisplay(g_mesa_gl.gbm_dev);
  if (!g_mesa_gl.egl_dpy || !g_mesa_gl.eglInitialize(g_mesa_gl.egl_dpy, NULL, NULL)) {
+  fprintf(stderr, "[mesa-gl] eglInitialize failed\n");
   mesa_gl_shutdown();
   return -1;
  }
@@ -178,6 +184,7 @@ static int mesa_gl_init(int width, int height)
  mesa_egl_config_t cfg = NULL;
  int ncfg = 0;
  if (!g_mesa_gl.eglChooseConfig(g_mesa_gl.egl_dpy, cfg_attr, &cfg, 1, &ncfg) || ncfg < 1) {
+  fprintf(stderr, "[mesa-gl] eglChooseConfig failed ncfg=%d\n", ncfg);
   mesa_gl_shutdown();
   return -1;
  }
@@ -185,13 +192,14 @@ static int mesa_gl_init(int width, int height)
  g_mesa_gl.gbm_surf = g_mesa_gl.gbm_surface_create(g_mesa_gl.gbm_dev,
                                                    (uint32_t)width, (uint32_t)height,
                                                    0x34325241U /* AR24 */, 1U);
- if (!g_mesa_gl.gbm_surf) { mesa_gl_shutdown(); return -1; }
+ if (!g_mesa_gl.gbm_surf) { fprintf(stderr, "[mesa-gl] gbm_surface_create failed\n"); mesa_gl_shutdown(); return -1; }
 
  const int ctx_attr[] = { 0x3098, 2, 0x3038 }; /* EGL_CONTEXT_CLIENT_VERSION = 2 */
  g_mesa_gl.egl_ctx = g_mesa_gl.eglCreateContext(g_mesa_gl.egl_dpy, cfg, NULL, ctx_attr);
  g_mesa_gl.egl_surf = g_mesa_gl.eglCreateWindowSurface(g_mesa_gl.egl_dpy, cfg, g_mesa_gl.gbm_surf, NULL);
  if (!g_mesa_gl.egl_ctx || !g_mesa_gl.egl_surf ||
      !g_mesa_gl.eglMakeCurrent(g_mesa_gl.egl_dpy, g_mesa_gl.egl_surf, g_mesa_gl.egl_surf, g_mesa_gl.egl_ctx)) {
+  fprintf(stderr, "[mesa-gl] eglMakeCurrent failed ctx=%p surf=%p\n", g_mesa_gl.egl_ctx, g_mesa_gl.egl_surf);
   mesa_gl_shutdown();
   return -1;
  }

@@ -248,6 +248,7 @@ static void sgx_compositor(int link)
  if(mesa_rc==0)sgx_shared->mesa_active=1;
  fprintf(stderr,"[nano-home] mesa_gl_init rc=%d active=%d renderer=%s\n",
          mesa_rc,sgx_shared->mesa_active,g_mesa_gl.renderer);
+ fflush(stderr);
  if(send(link,&ack,1,MSG_NOSIGNAL)!=1)goto done;
  while(recv(link,&ack,1,0)==1){
   alarm(5);
@@ -264,7 +265,7 @@ static void sgx_compositor(int link)
   alarm(0);
   if(p.frames==1||!(p.frames%30)||p.frames==1000){
    const char *present=p.raster?"CPU_RGB565":"DPI_DMA";
-   const char *mode=p.raster?"GPU_RASTER":"GPU_HYBRID";
+   const char *mode=g_mesa_gl.ready?"MESA_GLES2":(p.raster?"GPU_RASTER":"GPU_HYBRID");
    if(p.frames==1)sgx_summary_mode(mode,present);
    sgx_report("display","FORMAT=RGB565 PRESENT=%s VSYNC=%u FLIPS=%u BUFFERS=2\n",present,p.vsync,p.raster?0:p.frames);
    sgx_report("queue","TICKET=%u IRQ=%u GPU_US=%u RECTANGLES=%u\n",p.wait.ticket,p.wait.irq,p.wait.elapsed_us,sgx_shared->count);

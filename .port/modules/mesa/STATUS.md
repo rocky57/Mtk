@@ -1,8 +1,7 @@
 # Status modułu: mesa (SGX531, Linux 5.19)
 
-- **Ostatni test sprzętowy (`boot-0596c991`, `b324-c0891d7`)**: `pds=0` dało `BIF_FAULT=00000000` (`pds_pc=00000000`); `SGX531_PDS_EXEC_BASE` wymaga niezerowej bazy `1 MiB` zsynchronizowanej z `heap_base[SGX_HEAP_PDSPIXEL/PDSVERTEX]`.
-- **Zmieniono**:
-  - `current/payload/mesa/sgx_pd10_backend.c` (`pd10_bo_alloc()`): ustawiono `d->heap_base[SGX_HEAP_PDSPIXEL/PDSVERTEX] = kb->gpu_va & ~0xFFFFFU`.
-  - `current/payload/mesa/sgx_pd10_backend.c` (`pd10_kick()`): ustawiono `req.pds_va = c->dev->heap_base[SGX_HEAP_PDSVERTEX]` (z fallbackiem `c->pds_pix.bo.va & ~0xFFFFFU`).
-- **Oczekiwane na urządzeniu**: `TA_SUBMIT done: ret=0 irq=1 BIF=00008000/00000000 pds_pc > 0`.
-- **Następny krok**: weryfikacja `kernel-boot.log` i `mesa-probe.txt` po kolejnym boocie (`r3d_ret`, `CLEAR_RGB`).
+- **Ostatni test sprzętowy (`boot-d06dd149`, `b326-fda8b2f`)**: `seq=2` (`64x64`) wywołało `Assertion 'v <= max' failed` w `pvr_packet_helpers.h:79` (alokacje `PDS`/`USSE` wyszły poza okno `1 MiB` / `512 KiB`).
+- **Zmieniono (Krok 1 planu)**:
+  - `current/payload/mesa/sgx_pd10_backend.c`: dodano pule `pds_pool` (`2 MiB` -> okno `1 MiB`) i `usse_pool` (`1 MiB` -> okno `512 KiB`) z sub-alokatorem w `pd10_bo_alloc()` oraz ochroną przed `munmap` w `pd10_bo_free()` / `pd10_dev_destroy()`.
+- **Oczekiwane na urządzeniu**: brak `Assertion 'v <= max'`, `TA_SUBMIT done: ret=0 irq=1 BIF=00008000/00000000`, wejście w `render3d`.
+- **Następne kroki (z `PLAN_KROKU.md`)**: Krok 2 (`render3d` i `CLEAR_RGB != 000000`), Krok 3 (`nano-home` / `mesa-gl.h` zamiast `CPU_SAFE`).

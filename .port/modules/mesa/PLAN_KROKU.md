@@ -1,12 +1,14 @@
-# Plan kroku diagnostyczno-naprawczego: mesa (`BIF_FAULT=00000000` przy `pds=0`)
+# Plan naprawczy: mesa (punkty 1-3 do pełnego renderowania + nano-home)
 
-## Hipoteza
-`pds=0` w `boot-0596c991` powoduje `BIF_FAULT=00000000` (`pds_pc=00000000`), ponieważ `SGX531_PDS_EXEC_BASE` nie może wynosić `0`. Wcześniejsze `BIF_FAULT=01459000` (`boot-e9c81701`) wynikało z tego, że `heap_base[SGX_HEAP_PDSPIXEL/PDSVERTEX]` nie było ustawione na bazę `1 MiB` (`kb->gpu_va & ~0xFFFFFU`), więc `sgx_frame.c` wpisywał pełny VA zamiast offsetu względem `PDS_EXEC_BASE`.
+## Krok 1 (bieżący patch): Pule `pds_pool` i `usse_pool` (`Assertion 'v <= max' failed`)
+- **Cel**: Zamknąć `Assertion 'v <= max'` w `pvr_packet_helpers.h:79` i utrzymać wszystkie alokacje `PDS` w jednym wyrównanym oknie `1 MiB` oraz `USSE` w jednym wyrównanym oknie `512 KiB`.
+- **Zmiana (`current/payload/mesa/sgx_pd10_backend.c`)**:
+  - Dodać `pds_pool` (`2 MiB` -> okno `1 MiB` dla `PDSPIXEL`/`PDSVERTEX`) i `usse_pool` (`1 MiB` -> okno `512 KiB` dla `PIXSHADER`/`VTXSHADER`) z sub-alokatorem w `pd10_bo_alloc()` i ochroną przed `munmap` w `pd10_bo_free()` / `pd10_dev_destroy()`.
+- **Oczekiwany efekt**: `TA_SUBMIT done: ret=0 irq=1 BIF=00008000/00000000`, przejście do `render3d` w `submit_job`.
 
-## Zakres zmian
-1. `current/payload/mesa/sgx_pd10_backend.c` (`pd10_bo_alloc()`): dla `SGX_HEAP_PDSPIXEL` i `SGX_HEAP_PDSVERTEX` ustawiać `d->heap_base[heap] = kb->gpu_va & ~0xFFFFFU` (analogicznie do `PIXSHADER`/`VTXSHADER`).
-2. `current/payload/mesa/sgx_pd10_backend.c` (`pd10_kick()`): przywrócić `req.pds_va = c->dev->heap_base[SGX_HEAP_PDSVERTEX] ? c->dev->heap_base[SGX_HEAP_PDSVERTEX] : (c->pds_pix.bo.va & ~0xFFFFFU)`.
+## Krok 2 (kolejny po boocie): `render3d` w `submit_job` i `CLEAR_RGB != 000000`
+- Po uzyskaniu `ta_ret=0` sprawdzić w `kernel-boot.log` wynik `pd10_sgx_ioctl_render3d()` (`r3d_ret`, `BIF`, `PBE_END`) oraz `CLEAR_RGB` w `mesa-probe.txt`.
+- Dopasować w `pd10-sgx-probe.c` / `sgx_pd10_backend.c` parametry `rt_handle` / PBE / `use0_va` pod render 3D z Mesy.
 
-## Weryfikacja
-- Host: `python3 current/payload/mesa/test-mesa-build-policy.py`.
-- Sprzęt: w `kernel-boot.log` dla `ta=13` oczekiwane `TA_SUBMIT done: ret=0 irq=1 BIF=00008000/00000000 pds_pc > 0`.
+## Krok 3 (finalny): `nano-home` na Mesie (`mesa-gl.h` / `sgx-present.h`)
+- Po uzyskaniu `CLEAR_RGB != 000000` w `pd10-mesa-smoke`, sprawdzić logi `home.txt` / `sgx-nano-home.txt` i doprowadzić `mesa_gl_init(W, H)` w `nano-home` do `mesa_active=1` zamiast `RENDERER=CPU_SAFE`.
