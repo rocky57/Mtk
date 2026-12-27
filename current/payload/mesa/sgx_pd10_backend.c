@@ -121,6 +121,10 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
      d->heap_base[heap] == 0x00400000U) {
   d->heap_base[heap] = kb->gpu_va & ~0x7FFFFU;
  }
+ if ((heap == SGX_HEAP_PDSPIXEL || heap == SGX_HEAP_PDSVERTEX) &&
+     d->heap_base[heap] == 0x00400000U) {
+  d->heap_base[heap] = kb->gpu_va & ~0xFFFFFU;
+ }
 
  kb->next = kd->bos;
  kd->bos = kb;
@@ -256,7 +260,7 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
  req.width = c->rt ? c->rt->w : 0;
  req.height = c->rt ? c->rt->h : 0;
  req.request_base = kd->ta_scratch_va ? (kd->ta_scratch_va & 0x0ff00000U) : (c->dev->heap_base[SGX_HEAP_GENERAL] & ~0xFFFFFU);
- req.pds_va = 0U;
+ req.pds_va = c->dev->heap_base[SGX_HEAP_PDSVERTEX] ? c->dev->heap_base[SGX_HEAP_PDSVERTEX] : (c->pds_pix.bo.va & ~0xFFFFFU);
  req.use0_va = c->dev->heap_base[SGX_HEAP_PIXSHADER];
  req.use10_va = c->dev->heap_base[SGX_HEAP_VTXSHADER];
  req.timeout_ms = 500;
