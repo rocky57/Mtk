@@ -1,6 +1,7 @@
-# Plan 1 kroku: wifi (dodanie `interrupts` dla `mmc@c1240000` w DTS, aby uruchomić `MMC_CAP_SDIO_IRQ`)
-- Hipoteza: W `current/payload/unified.dts:22` węzeł `mmc@c1240000` nie ma właściwości `interrupts`, więc `platform_get_irq_optional(pdev, 0)` w `pd10-extra-mmc.c` zwraca `-ENXIO` i `MMC_CAP_SDIO_IRQ` nie jest włączane — jądro nadal używa 10 ms pollingu `sdio_irq_thread` (~100 KB/s).
-- Zakres: `current/payload/unified.dts`.
-- Zmiana (`unified.dts:22`): dodać `interrupts = <0 42 8>;` (MT6575 MSDC3 SPI 42, level-low) do `mmc@c1240000`.
-- Weryfikacja lokalna: `python3 tools/pd10-quality.py` / `test.py`.
-- Weryfikacja na PD10: wpis `PD10 SDIO3 hardware IRQ=... enabled` w `dmesg` oraz wyraźny wzrost prędkości pobierania powyżej ~100 KB/s.
+# Plan 1 kroku: wifi (naprawa sprzętowego `SDIOIRQ` w `pd10-extra-mmc.c`)
+- Hipoteza: `MMC_CAP_SDIO_IRQ` wyłączyło 10 ms polling `CCCR_INTx`, ale przerwania sprzętowe nie docierają do `wlan_mt6620` (`scan completion not confirmed - retry`), bo: (1) `pd10_hw_init():177` zeruje `SDC_CFG` `BIT(20)` (`SDIOIDE`), więc MSDC3 nie wykrywa przerwań na `DAT1`; (2) `exec_cmd():460` kasuje wszystkie bity `INT` włącznie z `BIT(1)` (`SDIOIRQ`); (3) `pd10_enable_sdio_irq():723` kasuje `INT` `BIT(1)` przy włączaniu.
+- Zakres: `current/payload/module/pd10-extra-mmc.c`.
+- Zmiana 1 (`:177`): ustawić `BIT(19)|BIT(20)` w `SDC_CFG` dla `h->sdio` (`SDIO` + `SDIOIDE`).
+- Zmiana 2 (`:460`): w `exec_cmd()` nie kasować `BIT(1)` (`wr(h,INT,rd(h,INT)&~BIT(1));`).
+- Zmiana 3 (`:723`): w `pd10_enable_sdio_irq()` nie kasować `INT` `BIT(1)` przy włączaniu (`change(h,INTEN,BIT(1),enable?BIT(1):0);`).
+- Weryfikacja na PD10: `wlan0` łączy się z siecią (brak `scan completion not confirmed - retry`), logi SMB ruszają i prędkość pobierania rośnie powyżej ~100 KB/s.

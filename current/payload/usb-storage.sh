@@ -309,7 +309,7 @@ export_audio_logs_impl() {
       [ "$( $BB timeout -s KILL 5 $BB head -c 64 "$MP/PD10-LOG.OK")" = PD10-LOG-CARD ] && audio_copy_logs; then ok=1; fi
    # Always finish and sync an in-progress transaction, even if a cable was
    # plugged in. main() cannot attach a LUN until this function has returned.
-   $BB timeout -s KILL 15 $BB sync || { ok=0; reason='sync failed'; }
+   $BB timeout -s KILL 45 $BB sync || { ok=0; reason='sync failed'; }
    if ! stop_local; then lock_writes || :; audio_export_status 'ERROR RW UNMOUNT / USB NOT EXPORTED'; return 1; fi
   elif ! not_mounted "$disk"; then
    lock_writes || :; audio_export_status 'ERROR MOUNT STATE UNCERTAIN / USB NOT EXPORTED'; return 1
@@ -438,7 +438,7 @@ export_kernel_logs_impl() {
    reason='card marker changed, USB reconnected or file copy failed'
    if audio_disconnected && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] &&
       [ "$($BB timeout -s KILL 5 $BB head -c 64 "$MP/PD10-LOG.OK")" = PD10-LOG-CARD ] && klog_copy_logs; then ok=1; fi
-   $BB timeout -s KILL 15 $BB sync || { ok=0; reason='sync failed'; }
+   $BB timeout -s KILL 45 $BB sync || { ok=0; reason='sync failed'; }
    if ! stop_local; then lock_writes || :; klog_export_status 'ERROR RW UNMOUNT / USB NOT EXPORTED'; return 1; fi
   elif ! not_mounted "$disk"; then
    lock_writes || :; klog_export_status 'ERROR MOUNT STATE UNCERTAIN / USB NOT EXPORTED'; return 1
@@ -618,7 +618,7 @@ backup_sd_config_impl() {
    reason='zmiana karty, podłączenie USB lub błąd zapisu'
    if sd_cfg_usb_safe && audio_lun_empty && [ "$(find_sd /sys)" = "$identity" ] &&
       [ "$($BB timeout -s KILL 5 $BB head -c 64 "$MP/PD10-LOG.OK")" = PD10-LOG-CARD ] && sd_cfg_copy_files; then ok=1; fi
-   $BB timeout -s KILL 15 $BB sync || { ok=0; reason='sync failed'; }
+   $BB timeout -s KILL 45 $BB sync || { ok=0; reason='sync failed'; }
    if ! stop_local; then $BB rm -rf "$LOG/.sd-cfg-snapshot"; lock_writes || :; sd_cfg_backup_status 'ERROR: RW UNMOUNT / USB NOT EXPORTED'; return 1; fi
   elif ! not_mounted "$disk"; then
    $BB rm -rf "$LOG/.sd-cfg-snapshot"; lock_writes || :; sd_cfg_backup_status 'ERROR: MOUNT STATE UNCERTAIN / USB NOT EXPORTED'; return 1
@@ -703,7 +703,7 @@ save_sd_touch_cal_impl() {
       [ ! -L "$MP/pd10-touch-cal.conf" ] && { [ ! -e "$MP/pd10-touch-cal.conf" ] || [ -f "$MP/pd10-touch-cal.conf" ]; } &&
       [ ! -L "$MP/pd10-touch-cal.conf.tmp" ] && { [ ! -e "$MP/pd10-touch-cal.conf.tmp" ] || [ -f "$MP/pd10-touch-cal.conf.tmp" ]; } &&
       $BB timeout -s KILL 15 $BB sh -c '"$3" head -c 256 "$1" > "$2.tmp" && "$3" mv -f "$2.tmp" "$2"' pd10 "$LOG/.sd-touch-cal.stage" "$MP/pd10-touch-cal.conf" "$bb_cmd"; then ok=1; fi
-   $BB timeout -s KILL 15 $BB sync || { ok=0; reason='sync failed'; }
+   $BB timeout -s KILL 45 $BB sync || { ok=0; reason='sync failed'; }
    if ! stop_local; then $BB rm -f "$LOG/.sd-touch-cal.stage"; lock_writes || :; sd_touch_cal_status 'ERROR: RW UNMOUNT / USB NOT EXPORTED'; return 1; fi
   elif ! not_mounted "$disk"; then
    $BB rm -f "$LOG/.sd-touch-cal.stage"; lock_writes || :; sd_touch_cal_status 'ERROR: MOUNT STATE UNCERTAIN / USB NOT EXPORTED'; return 1
