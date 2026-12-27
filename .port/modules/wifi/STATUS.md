@@ -1,7 +1,7 @@
 # Modul: wifi
-- Etap: Naprawa sprzętowego `SDIOIRQ` (`SDIOIDE` + ochrona `INT[1]`) oraz timeoutu `sync` eksportu logów SD
-- Slowa kluczowe logow: wlan,sdio,c1240000,mt6620,SDIO3 hardware IRQ,OID Timeout,SD KERNEL LOG V1
-- Ostatni dzialajacy punkt: PD10 (`wlan0` z pollingiem ~100 KiB/s; sprzętowe IRQ włączone ale nie docierało bez `SDIOIDE`).
-- Ostatnia zmiana: w `pd10-extra-mmc.c` włączono `SDIOIDE` (`BIT(20)` w `SDC_CFG`) i usunięto kasowanie `INT[1]` w `exec_cmd()` oraz `pd10_enable_sdio_irq()`; w `usb-storage.sh` zwiększono timeout `sync` przy eksporcie logów SD z 15 s do 45 s.
-- Oczekiwane na urzadzeniu: połączenie `wlan0` (brak `OID Timeout` / `scan completion not confirmed`), szybsze pobieranie (>100 KiB/s) oraz `SD KERNEL LOG V1 SAVED`.
+- Etap: Usunięcie niedziałającego DAT1 IRQ i wdrożenie adaptacyjnego fast-poll SDIO (`pd10-sdio-poll`)
+- Slowa kluczowe logow: wlan,sdio,c1240000,mt6620,adaptive fast-poll,OID Timeout
+- Ostatni dzialajacy punkt: PD10 (`wlan0` z pollingiem ~100 KiB/s; sprzętowe DAT1 IRQ nie działało bo stock `msdc3_hw flags=0x1090` używa EINT).
+- Ostatnia zmiana: usunięto `interrupts = <0 42 8>;` z `unified.dts` i zastąpiono `devm_request_irq` w `pd10-extra-mmc.c` wątkiem `pd10-sdio-poll` (100 us przy aktywnym CMD53, 10 ms w bezczynności).
+- Oczekiwane na urzadzeniu: stabilne połączenie `wlan0` (brak `OID Timeout`), działające logi SMB i prędkość pobierania wyraźnie >100 KiB/s.
 - Nastepny krok: commit + push -> build CI -> test na PD10.

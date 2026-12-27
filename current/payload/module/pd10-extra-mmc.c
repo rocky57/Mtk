@@ -13,6 +13,7 @@
 #include <linux/delay.h>
 #include <linux/ktime.h>
 #include <linux/workqueue.h>
+#include <linux/kthread.h>
 #include <linux/scatterlist.h>
 #include <linux/dma-mapping.h>
 #include <linux/mmc/host.h>
@@ -101,6 +102,9 @@ struct pd10_host {
  u32 eco;
  unsigned long parent_hz;
  struct work_struct work;
+ struct task_struct *sdio_poll_task;
+ atomic_t sdio_irq_en;
+ unsigned long sdio_last_xfer;
  struct mmc_request *mrq;
  int ios_err;
  unsigned int hz;
@@ -494,6 +498,7 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
   recover_host(h);return -EIO;
  }
  if(d) {
+  if(h->sdio && c->opcode==53) WRITE_ONCE(h->sdio_last_xfer,jiffies);
   rc=use_dma?dma_transfer(h,d,n):pio_transfer(h,d);
   if(!rc && !h->sdio && c->opcode==8 && n==512) {
    mutex_lock(&h->layout_lock);
@@ -720,16 +725,29 @@ static void pd10_enable_sdio_irq(struct mmc_host *mmc,int enable)
 {
  struct pd10_host *h=mmc_priv(mmc);
  if(!h->sdio)return;
- change(h,INTEN,BIT(1),enable?BIT(1):0);
+ atomic_set(&h->sdio_irq_en,enable?1:0);
+ if(enable && h->sdio_poll_task)wake_up_process(h->sdio_poll_task);
 }
-static irqreturn_t pd10_sdio_irq(int irq,void *dev_id)
+static int pd10_sdio_poll_fn(void *data)
 {
- struct pd10_host *h=dev_id;
- if(!(rd(h,INT)&BIT(1)))return IRQ_NONE;
- change(h,INTEN,BIT(1),0);
- wr(h,INT,BIT(1));
- mmc_signal_sdio_irq(h->mmc);
- return IRQ_HANDLED;
+ struct pd10_host *h=data;
+ while(!kthread_should_stop()){
+  if(!atomic_read(&h->sdio_irq_en)){
+   set_current_state(TASK_INTERRUPTIBLE);
+   if(!atomic_read(&h->sdio_irq_en)&&!kthread_should_stop())schedule();
+   __set_current_state(TASK_RUNNING);
+   continue;
+  }
+  if(time_before(jiffies,READ_ONCE(h->sdio_last_xfer)+msecs_to_jiffies(200))){
+   udelay(100);
+   cond_resched();
+  }else{
+   schedule_timeout_interruptible(1);
+  }
+  if(atomic_read(&h->sdio_irq_en)&&!kthread_should_stop())
+   mmc_signal_sdio_irq(h->mmc);
+ }
+ return 0;
 }
 static int pd10_get_ro(struct mmc_host *mmc){struct pd10_host *h=mmc_priv(mmc);return h->sdio||h->write_failed;} /* writes gated in exec_cmd */
 static const struct mmc_host_ops ops={.request=pd10_request,.set_ios=pd10_set_ios,.get_cd=pd10_get_cd,.get_ro=pd10_get_ro,.enable_sdio_irq=pd10_enable_sdio_irq,.multi_io_quirk=pd10_read_quirk,.card_busy=pd10_card_busy,.init_card=pd10_init_card};
@@ -884,10 +902,12 @@ static int pd10_probe(struct platform_device *pdev)
  mmc->max_req_size=h->sdio?(wlan_runtime?PD10_SDIO_RUNTIME_MAX:PD10_FW_WIRE):mmc->max_blk_count*512;
  mmc->max_seg_size=mmc->max_req_size; mmc->max_segs=h->sdio?1:PD10_READ_BLOCKS;
  if(h->sdio){
-  int irq=platform_get_irq_optional(pdev,0);
-  if(irq>0 && !devm_request_irq(&pdev->dev,irq,pd10_sdio_irq,0,dev_name(&pdev->dev),h)){
+  h->sdio_poll_task=kthread_run(pd10_sdio_poll_fn,h,"pd10-sdio-poll");
+  if(!IS_ERR(h->sdio_poll_task)){
    mmc->caps|=MMC_CAP_SDIO_IRQ;
-   dev_info(&pdev->dev,"PD10 SDIO3 hardware IRQ=%d enabled\n",irq);
+   dev_info(&pdev->dev,"PD10 SDIO3 adaptive fast-poll IRQ enabled\n");
+  }else{
+   h->sdio_poll_task=NULL;
   }
  }
  dev_info(&pdev->dev,"PD10 %s mode=%s wide=%u max_blk_count=%u f_max=%u\n",
@@ -905,7 +925,8 @@ static int pd10_probe(struct platform_device *pdev)
   if(rc){device_remove_file(&pdev->dev,&dev_attr_emmc_layout);mmc_remove_host(mmc);cancel_work_sync(&h->work);h->host_added=false;goto free;}
  }
  return 0;
-free: platform_set_drvdata(pdev,NULL); dma_release(h); mmc_free_host(mmc); return rc;
+free: if(h->sdio_poll_task){kthread_stop(h->sdio_poll_task);h->sdio_poll_task=NULL;}
+ platform_set_drvdata(pdev,NULL); dma_release(h); mmc_free_host(mmc); return rc;
 }
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6,11,0)
 static void pd10_remove(struct platform_device *pdev)
@@ -921,6 +942,7 @@ static int pd10_remove(struct platform_device *pdev)
   device_remove_file(&pdev->dev,&dev_attr_emmc_layout);
  }
  if(h->host_added)mmc_remove_host(mmc);
+ if(h->sdio_poll_task){kthread_stop(h->sdio_poll_task);h->sdio_poll_task=NULL;}
  cancel_work_sync(&h->work); dma_release(h); mmc_free_host(mmc);
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6,11,0)
  return 0;

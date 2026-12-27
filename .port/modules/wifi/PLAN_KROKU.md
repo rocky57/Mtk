@@ -1,7 +1,6 @@
-# Plan 1 kroku: wifi (naprawa sprzętowego `SDIOIRQ` w `pd10-extra-mmc.c`)
-- Hipoteza: `MMC_CAP_SDIO_IRQ` wyłączyło 10 ms polling `CCCR_INTx`, ale przerwania sprzętowe nie docierają do `wlan_mt6620` (`scan completion not confirmed - retry`), bo: (1) `pd10_hw_init():177` zeruje `SDC_CFG` `BIT(20)` (`SDIOIDE`), więc MSDC3 nie wykrywa przerwań na `DAT1`; (2) `exec_cmd():460` kasuje wszystkie bity `INT` włącznie z `BIT(1)` (`SDIOIRQ`); (3) `pd10_enable_sdio_irq():723` kasuje `INT` `BIT(1)` przy włączaniu.
-- Zakres: `current/payload/module/pd10-extra-mmc.c`.
-- Zmiana 1 (`:177`): ustawić `BIT(19)|BIT(20)` w `SDC_CFG` dla `h->sdio` (`SDIO` + `SDIOIDE`).
-- Zmiana 2 (`:460`): w `exec_cmd()` nie kasować `BIT(1)` (`wr(h,INT,rd(h,INT)&~BIT(1));`).
-- Zmiana 3 (`:723`): w `pd10_enable_sdio_irq()` nie kasować `INT` `BIT(1)` przy włączaniu (`change(h,INTEN,BIT(1),enable?BIT(1):0);`).
-- Weryfikacja na PD10: `wlan0` łączy się z siecią (brak `scan completion not confirmed - retry`), logi SMB ruszają i prędkość pobierania rośnie powyżej ~100 KB/s.
+# Plan 1 kroku: wifi (usunięcie niedziałającego DAT1 IRQ i szybki adaptacyjny polling SDIO)
+- Hipoteza: `STOCK-EVIDENCE.txt:5` potwierdza `msdc3_hw flags=0x1090` (`MSDC_EXT_SDIO_IRQ=0x80` na EINT, a NIE `MSDC_SDIO_IRQ=0x40` na `DAT1`). Dodanie `interrupts = <0 42 8>;` i sprzętowego `DAT1` IRQ wyłączyło polling `CCCR_INTx`, a przerwania nigdy nie przychodziły (`OID Timeout` / `scan completion not confirmed`). Wcześniejszy limit ~100 KB/s (identyczny przy 8 i 25 MHz) wynikał ze spania `sdio_irq_thread` po 1 jiffy (10 ms przy `CONFIG_HZ=100`, `highres=off`) po każdym pakiecie.
+- Zakres: `current/payload/unified.dts`, `current/payload/module/pd10-extra-mmc.c`.
+- Zmiana 1 (`unified.dts:22`): usunąć błędne `interrupts = <0 42 8>;` z `mmc@c1240000`.
+- Zmiana 2 (`pd10-extra-mmc.c`): usunąć niedziałający `devm_request_irq`/`pd10_sdio_irq` na `DAT1` i zastąpić go lekkim wątkiem `sdio_poll_thread` pod `MMC_CAP_SDIO_IRQ`: gdy był ruch `CMD53` w ostatnich 200 ms -> `udelay(100); cond_resched();` (~5 kHz zamiast 100 Hz), a w bezczynności -> `schedule_timeout_interruptible(1)` (10 ms, 0% dodatkowego CPU).
+- Weryfikacja na PD10: `wlan0` odzyskuje połączenie (brak `OID Timeout` / `scan completion not confirmed`), logi SMB wracają, a prędkość pobierania rośnie wyraźnie powyżej ~100 KB/s.
