@@ -1,11 +1,13 @@
-# PLAN KROKU: mesa (Stage 4B.3 — obsługa SGX531 0x01160000 rev 0x00010100 w sgx_core.c)
+# PLAN KROKU: mesa (Stage 4B.3 — okno 512 KiB dla USSE + walidacja mmap w bo_alloc)
 
-## Obserwacja (`boot-08ff28e4/mesa-probe.txt`, `b300-0ca2667`)
-- `[sgx_pd10] open fd=5 get_param rc=0 core=0x01160000 rev=0x00010100` — `sgx_frame.c` poprawnie wywołuje `sgxws_powervr_sgx_dev_create()` i idzie dalej!
-- Następny krok w `sgxws_dev_create()` odpada z komunikatem:
-  `MESA: error: sgx: SGX core id 0x1160000 revision 0x10100 has no description (sgx_core.c)`
+## Obserwacja (`boot-11b62f11/mesa-probe.txt`, `b301-86d3f57`)
+- `eglInitialize()` i `ctx_init` przeszły! (`[sgx_pd10] open ...`, `[sgx_pd10] ctx_init ctx=0x511500`).
+- Następnie:
+  `MESA: info: sgx: program code past the first 512 KiB window (vertex heap)`
+  `Segmentation fault` (`MESA_SMOKE_EXIT=139`).
+- Powód: `heap_base[SGX_HEAP_PIXSHADER/VTXSHADER]` było na sztywno `0x00400000U`, podczas gdy `pd10-sgx-probe.ko` przydziela `gpu_va` w okolicach `0x00b23000` (offset > 512 KiB). Dodatkowo `pd10_bo_alloc` nie zwracało błędu, gdy `mmap` się nie powiodło (`bo->map == NULL`).
 
 ## Plan 1 małego kroku
-1. W `current/payload/mesa/build-mesa.sh` (obok patcha `sgx_frame.c`) załatać `src/sgx/common/sgx_core.c`:
-   - W funkcji wyszukującej `struct sgx_core` (tam gdzie jest `"has no description (sgx_core.c)"` lub `sgx_core_find`), jeśli `core_id == 0x01160000`, zwrócić pierwszy opis SGX530/531 z tablicy (lub zignorować różnicę rewizji dla `0x01160000`).
-   - Dodać `sys.exit(1)` w CI, jeśli patch `sgx_core.c` nie trafi.
+1. W `current/payload/mesa/sgx_pd10_backend.c` w `pd10_bo_alloc`:
+   - Zwracać błąd, jeśli `DRM_IOCTL_PD10_SGX_BO_MMAP` lub `mmap()` się nie powiedzie (nigdy nie zwracać `0` z `bo->map == NULL`).
+   - Dla `SGX_HEAP_PIXSHADER` i `SGX_HEAP_VTXSHADER`: przy pierwszym przydziale na tym heapie ustawić `d->heap_base[heap] = kb->gpu_va & ~0x7FFFFU` (wyrównanie do 512 KiB), aby `gpu_va - heap_base` mieściło się w oknie 512 KiB.

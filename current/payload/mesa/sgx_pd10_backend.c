@@ -88,11 +88,21 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
  memset(&mreq, 0, sizeof(mreq));
  mreq.handle = req.handle;
  rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_MMAP, &mreq);
- if (rc == 0) {
-  void *p = mmap(NULL, kb->size, PROT_READ | PROT_WRITE, MAP_SHARED,
-                 kd->fd, (off_t)mreq.offset);
-  if (p != MAP_FAILED)
-   kb->cpu = p;
+ if (rc) {
+  free(kb);
+  return rc;
+ }
+ void *p = mmap(NULL, kb->size, PROT_READ | PROT_WRITE, MAP_SHARED,
+                kd->fd, (off_t)mreq.offset);
+ if (p == MAP_FAILED) {
+  free(kb);
+  return -errno;
+ }
+ kb->cpu = p;
+
+ if ((heap == SGX_HEAP_PIXSHADER || heap == SGX_HEAP_VTXSHADER) &&
+     d->heap_base[heap] == 0x00400000U) {
+  d->heap_base[heap] = kb->gpu_va & ~0x7FFFFU;
  }
 
  kb->next = kd->bos;
