@@ -1818,7 +1818,7 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	}
 	bo_end = bo_va + bo_size;
 	if (args->request_base != (bo_va & 0x0ff00000U) ||
-	    !args->pds_va || args->pds_va >= 0x0f000000U ||
+	    args->pds_va >= 0x0f000000U ||
 	    !args->use0_va || args->use0_va >= 0x0f000000U ||
 	    !args->use10_va || args->use10_va >= 0x0f000000U) {
 		drm_gem_object_put(obj);
