@@ -530,8 +530,10 @@ static void pd10_sgx_ta_log_bif_map(struct pd10_sgx_probe *s, u32 va)
 	if (!s)
 		return;
 	dev_info(s->dev,
-		 "TA_BIF_MAP va=%08x pte00400=%08x pte00413=%08x pte00417=%08x pte00419=%08x bif_ctrl=%08x\n",
+		 "TA_BIF_MAP va=%08x pte_va=%08x pte_vdm=%08x pte00400=%08x pte00413=%08x pte00417=%08x pte00419=%08x bif_ctrl=%08x\n",
 		 va,
+		 pd10_sgx_ta_pte_val(s, va),
+		 pd10_sgx_ta_pte_val(s, va + 0x10100U),
 		 pd10_sgx_ta_pte_val(s, 0x00400000U),
 		 pd10_sgx_ta_pte_val(s, 0x00413000U),
 		 pd10_sgx_ta_pte_val(s, 0x00417000U),
