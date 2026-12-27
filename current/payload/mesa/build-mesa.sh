@@ -128,6 +128,25 @@ else:
     print("[pd10-mesa-build] ERROR: sgxws_powervr_sgx_dev_create call not found in sgx_frame.c", file=sys.stderr)
     sys.exit(1)
 PY
+   python3 - "$MESA_SRC/src/sgx/common/sgx_core.c" <<'PY'
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+m_arr = re.search(r'static\s+const\s+struct\s+sgx_core\s+(\w+)\s*\[', s)
+m_fn = re.search(r'const\s+struct\s+sgx_core\s*\*\s*\w+\s*\(\s*uint32_t\s+(\w+)\s*,', s)
+if m_arr and m_fn:
+    arr, arg = m_arr.group(1), m_fn.group(1)
+    s2 = re.sub(r'(\n[ \t]*)(return\s+NULL\s*;)', rf'\1if ({arg} == 0x01160000U) return &{arr}[0];\1\2', s, count=1)
+    if s2 != s:
+        p.write_text(s2)
+        print(f"[pd10-mesa-build] Patched sgx_core.c: fallback 0x01160000 -> &{arr}[0]")
+    else:
+        print("[pd10-mesa-build] ERROR: return NULL not found in sgx_core.c", file=sys.stderr)
+        sys.exit(1)
+else:
+    print("[pd10-mesa-build] ERROR: sgx_core array/fn not matched in sgx_core.c", file=sys.stderr)
+    sys.exit(1)
+PY
    uapi_src="$SGX_WINSYS_DIR/../module/pd10-sgx-uapi.h"
    [[ -f "$uapi_src" ]] || uapi_src="$SGX_WINSYS_DIR/module/pd10-sgx-uapi.h"
    [[ -f "$uapi_src" ]] && cp -f "$uapi_src" "$MESA_SRC/src/gallium/winsys/sgx/drm/pd10-sgx-uapi.h"

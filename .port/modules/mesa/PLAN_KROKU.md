@@ -1,10 +1,11 @@
-# PLAN KROKU: mesa (Stage 4B.3 — pewne patchowanie sgx_frame.c z asercją w CI)
+# PLAN KROKU: mesa (Stage 4B.3 — obsługa SGX531 0x01160000 rev 0x00010100 w sgx_core.c)
 
-## Obserwacja (`boot-51938896/mesa-probe.txt`, `b299-3dfb955`)
-- Wróciło `MESA: error: sgx: no SGX kernel driver on fd 5 (pd10-sgx): -19`, ponieważ regex z `drmFreeVersion` nie trafił w `sgx_frame.c` (w `b298-fe8c929` prostszy regex na `mesa_loge` trafił i wywołał `[sgx_pd10] open ...`).
+## Obserwacja (`boot-08ff28e4/mesa-probe.txt`, `b300-0ca2667`)
+- `[sgx_pd10] open fd=5 get_param rc=0 core=0x01160000 rev=0x00010100` — `sgx_frame.c` poprawnie wywołuje `sgxws_powervr_sgx_dev_create()` i idzie dalej!
+- Następny krok w `sgxws_dev_create()` odpada z komunikatem:
+  `MESA: error: sgx: SGX core id 0x1160000 revision 0x10100 has no description (sgx_core.c)`
 
 ## Plan 1 małego kroku
-1. W `current/payload/mesa/build-mesa.sh`:
-   - Dopasować blok od `mesa_loge("sgx: no SGX kernel driver` aż do najbliższego `return NULL;` (`re.DOTALL`, bez zakładania `drmFreeVersion`).
-   - Wstawić `if (sgxws_powervr_sgx_dev_create(fd_v, opt_v, &dev_v) == 0) goto pd10_dev_ok;` przed `mesa_loge` oraz `pd10_dev_ok:;` po `return NULL;`.
-   - Jeśli `sgx_frame.c` nie zostanie zmodyfikowane, przerwać `build-mesa.sh` błędem (`sys.exit(1)`), żeby CI nigdy nie zbudowało niezałatanego `sgx_frame.c`.
+1. W `current/payload/mesa/build-mesa.sh` (obok patcha `sgx_frame.c`) załatać `src/sgx/common/sgx_core.c`:
+   - W funkcji wyszukującej `struct sgx_core` (tam gdzie jest `"has no description (sgx_core.c)"` lub `sgx_core_find`), jeśli `core_id == 0x01160000`, zwrócić pierwszy opis SGX530/531 z tablicy (lub zignorować różnicę rewizji dla `0x01160000`).
+   - Dodać `sys.exit(1)` w CI, jeśli patch `sgx_core.c` nie trafi.
