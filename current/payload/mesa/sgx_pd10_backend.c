@@ -92,6 +92,7 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
 
  struct drm_pd10_sgx_bo_mmap mreq;
  memset(&mreq, 0, sizeof(mreq));
+ mreq.version = PD10_SGX_ABI;
  mreq.handle = req.handle;
  rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_MMAP, &mreq);
  if (rc) {

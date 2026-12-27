@@ -1,9 +1,8 @@
-# PLAN KROKU: mesa (Stage 4B.3 — diagnoza błędu w sgxws_ctx_create)
+# PLAN KROKU: mesa (Stage 4B.3 — ustawienie mreq.version = PD10_SGX_ABI w BO_MMAP)
 
-## Obserwacja (`boot-0a30296a/mesa-probe.txt`, `b302-b02734b`)
-- `eglInitialize()` przeszło (`PLATFORM=gbm EGL=1.5`).
-- `Segmentation fault` ustąpiło.
-- `pd10-mesa-smoke` odpada na `sgx: context creation failed` (`REASON=context-or-surface ncfg=0 err=0x3000`) zaraz po `[sgx_pd10] ctx_init ctx=0x4c4500`.
+## Obserwacja (`boot-314a2c63/mesa-probe.txt`, `b303-10d6652`)
+- `[sgx_pd10] bo_mmap heap=6 handle=1 rc=-22` (`-EINVAL`).
+- Powód: `struct drm_pd10_sgx_bo_mmap` wymaga `mreq.version = PD10_SGX_ABI`, a `pd10_bo_alloc` zostawiało `mreq.version = 0`.
 
 ## Plan 1 małego kroku
-1. W `current/payload/mesa/sgx_pd10_backend.c` dodać logowanie błędów (`rc != 0`) w `pd10_bo_alloc` (`BO_CREATE`, `BO_MMAP`, `mmap`), żeby w jednym boocie zobaczyć dokładną przyczynę `sgx: context creation failed`.
+1. W `current/payload/mesa/sgx_pd10_backend.c` w `pd10_bo_alloc` dodać `mreq.version = PD10_SGX_ABI;` przed `DRM_IOCTL_PD10_SGX_BO_MMAP`.
