@@ -2587,6 +2587,8 @@ static int pd10_sgx_ioctl_submit_job(struct drm_device *drm, void *data,
 		if (args->width > 64U || args->height > 64U)
 			ta.reserved[0] = (args->width << 16) | args->height;
 		ret = pd10_sgx_ioctl_ta_submit(drm, &ta, file);
+		dev_info(drm->dev, "submit_job: ta_ret=%d ta=%u %ux%u\n",
+			 ret, args->ta_handle, args->width, args->height);
 		args->ta_irq_hits = ta.irq_hits;
 		args->bif_int_stat = ta.bif_int_stat;
 		args->bif_fault = ta.bif_fault;
@@ -2603,6 +2605,8 @@ static int pd10_sgx_ioctl_submit_job(struct drm_device *drm, void *data,
 		if (args->width > 64U || args->height > 64U)
 			r3d.reserved[1] = (args->width << 16) | args->height;
 		ret = pd10_sgx_ioctl_render3d(drm, &r3d, file);
+		dev_info(drm->dev, "submit_job: r3d_ret=%d rt=%u %ux%u\n",
+			 ret, args->rt_handle, args->width, args->height);
 		args->r3d_irq_hits = r3d.irq_hits;
 		args->bif_int_stat = r3d.bif_int_stat;
 		args->bif_fault = r3d.bif_fault;
