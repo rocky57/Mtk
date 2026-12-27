@@ -30,7 +30,7 @@ log 'BEGIN clock and GPIO providers'
 load clk-mt6575-pd10 || stop 'clock provider'
 load gpio-mt6575-pd10 || stop 'GPIO provider'
 emmc_cap=8000000
-sdio_cap=8000000
+sdio_cap=25000000
 case " $($BB cat /proc/cmdline) " in *' pd10.emmc=slow '*) emmc_cap=1000000;; esac
 case " $($BB cat /proc/cmdline) " in *' pd10.sdio=slow '*) sdio_cap=1000000;; esac
 log "BEGIN eMMC host; read cap=$emmc_cap write cap=1000000 sdio cap=$sdio_cap"

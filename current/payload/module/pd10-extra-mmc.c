@@ -716,8 +716,23 @@ static void pd10_init_card(struct mmc_host *mmc,struct mmc_card *card)
   * core before EXT_CSD decoding, rather than retrying a blocked CMD6. */
  if(!h->sdio&&mmc_card_mmc(card))card->quirks|=MMC_QUIRK_BROKEN_HPI;
 }
+static void pd10_enable_sdio_irq(struct mmc_host *mmc,int enable)
+{
+ struct pd10_host *h=mmc_priv(mmc);
+ if(!h->sdio)return;
+ if(enable){wr(h,INT,BIT(1));change(h,INTEN,BIT(1),BIT(1));}
+ else change(h,INTEN,BIT(1),0);
+}
+static irqreturn_t pd10_sdio_irq(int irq,void *dev_id)
+{
+ struct pd10_host *h=dev_id;
+ if(!(rd(h,INT)&BIT(1)))return IRQ_NONE;
+ wr(h,INT,BIT(1));
+ mmc_signal_sdio_irq(h->mmc);
+ return IRQ_HANDLED;
+}
 static int pd10_get_ro(struct mmc_host *mmc){struct pd10_host *h=mmc_priv(mmc);return h->sdio||h->write_failed;} /* writes gated in exec_cmd */
-static const struct mmc_host_ops ops={.request=pd10_request,.set_ios=pd10_set_ios,.get_cd=pd10_get_cd,.get_ro=pd10_get_ro,.multi_io_quirk=pd10_read_quirk,.card_busy=pd10_card_busy,.init_card=pd10_init_card};
+static const struct mmc_host_ops ops={.request=pd10_request,.set_ios=pd10_set_ios,.get_cd=pd10_get_cd,.get_ro=pd10_get_ro,.enable_sdio_irq=pd10_enable_sdio_irq,.multi_io_quirk=pd10_read_quirk,.card_busy=pd10_card_busy,.init_card=pd10_init_card};
 static ssize_t emmc_layout_show(struct device *dev,struct device_attribute *attr,char *buf)
 {
  struct mmc_host *mmc=dev_get_drvdata(dev);
@@ -867,9 +882,14 @@ static int pd10_probe(struct platform_device *pdev)
  mmc->max_blk_count=h->sdio?(wlan_runtime?32:9):(h->dma_buf?32:pd10_emmc_pio_blocks(mmc->f_max,h->emmc_wide));
  mmc->max_blk_size=512;
  mmc->max_req_size=h->sdio?(wlan_runtime?PD10_SDIO_RUNTIME_MAX:PD10_FW_WIRE):mmc->max_blk_count*512;
- /* No MMC_CAP_SDIO_IRQ: use Linux MMC core's native polling fallback,
-  * not invented interrupt delivery or hard-coded DAT1 edge handling. */
  mmc->max_seg_size=mmc->max_req_size; mmc->max_segs=h->sdio?1:PD10_READ_BLOCKS;
+ if(h->sdio){
+  int irq=platform_get_irq_optional(pdev,0);
+  if(irq>0 && !devm_request_irq(&pdev->dev,irq,pd10_sdio_irq,0,dev_name(&pdev->dev),h)){
+   mmc->caps|=MMC_CAP_SDIO_IRQ;
+   dev_info(&pdev->dev,"PD10 SDIO3 hardware IRQ=%d enabled\n",irq);
+  }
+ }
  dev_info(&pdev->dev,"PD10 %s mode=%s wide=%u max_blk_count=%u f_max=%u\n",
    h->sdio?"SDIO3":"eMMC0",h->dma_buf?"basic-DMA":"PIO",h->emmc_wide,
    mmc->max_blk_count,mmc->f_max);
