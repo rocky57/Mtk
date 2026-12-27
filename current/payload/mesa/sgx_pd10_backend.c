@@ -30,6 +30,7 @@ struct pd10_kif_dev {
  struct pd10_kif_bo *bos;
  uint32_t ta_scratch_handle;
  uint32_t ta_scratch_size;
+ uint32_t ta_scratch_va;
  void *ta_scratch_cpu;
 };
 
@@ -221,6 +222,7 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
      if (p != MAP_FAILED) {
       kd->ta_scratch_handle = breq.handle;
       kd->ta_scratch_size = breq.size;
+      kd->ta_scratch_va = breq.gpu_va;
       kd->ta_scratch_cpu = p;
      }
     }
@@ -239,10 +241,10 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
  req.rt_handle = rt_bo ? rt_bo->handle : 0;
  req.width = c->rt ? c->rt->w : 0;
  req.height = c->rt ? c->rt->h : 0;
- req.request_base = c->dev->heap_base[SGX_HEAP_GENERAL] & ~0xFFFFFU;
- req.pds_va = c->pds_pix.bo.va;
- req.use0_va = c->dev->heap_base[SGX_HEAP_PIXSHADER];
- req.use10_va = c->dev->heap_base[SGX_HEAP_VTXSHADER];
+ req.request_base = kd->ta_scratch_va ? (kd->ta_scratch_va & 0x0ff00000U) : (c->dev->heap_base[SGX_HEAP_GENERAL] & ~0xFFFFFU);
+ req.pds_va = kd->ta_scratch_va ? kd->ta_scratch_va : c->pds_pix.bo.va;
+ req.use0_va = kd->ta_scratch_va ? kd->ta_scratch_va : c->dev->heap_base[SGX_HEAP_PIXSHADER];
+ req.use10_va = kd->ta_scratch_va ? kd->ta_scratch_va : c->dev->heap_base[SGX_HEAP_VTXSHADER];
  req.timeout_ms = 500;
  int rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_SUBMIT_JOB, &req);
  fprintf(stderr, "[sgx_pd10] kick seq=%u ta=%u rt=%u %ux%u req=0x%x pds=0x%x u0=0x%x u10=0x%x rc=%d fence=%u\n",
