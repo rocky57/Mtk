@@ -2592,6 +2592,9 @@ static int pd10_sgx_ioctl_submit_job(struct drm_device *drm, void *data,
 		if (args->width > 64U || args->height > 64U)
 			ta.reserved[0] = (args->width << 16) | args->height;
 		ret = pd10_sgx_ioctl_ta_submit(drm, &ta, file);
+		if (ret == -EIO)
+			dev_info(drm->dev, "ta_submit -EIO: ta=%u req=0x%x pds=0x%x u0=0x%x u10=0x%x\n",
+				 ta.ta_handle, ta.request_base, ta.pds_va, ta.use0_va, ta.use10_va);
 		dev_info(drm->dev, "submit_job: ta_ret=%d ta=%u %ux%u\n",
 			 ret, args->ta_handle, args->width, args->height);
 		args->ta_irq_hits = ta.irq_hits;

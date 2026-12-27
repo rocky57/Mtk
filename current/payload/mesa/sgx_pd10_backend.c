@@ -229,7 +229,11 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
    }
   }
   if (kd->ta_scratch_handle && kd->ta_scratch_cpu && ta_bo->cpu) {
-   memcpy(kd->ta_scratch_cpu, ta_bo->cpu, ta_bo->size);
+   uint32_t max_copy = kd->ta_scratch_size > 0x10100U ? kd->ta_scratch_size - 0x10100U : 0;
+   uint32_t copy_len = ta_bo->size < max_copy ? ta_bo->size : max_copy;
+   memset(kd->ta_scratch_cpu, 0, kd->ta_scratch_size);
+   if (copy_len)
+    memcpy((uint8_t *)kd->ta_scratch_cpu + 0x10100U, ta_bo->cpu, copy_len);
    ta_handle = kd->ta_scratch_handle;
   }
  }
