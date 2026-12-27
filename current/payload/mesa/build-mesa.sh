@@ -137,13 +137,12 @@ m_fn = re.search(r'const\s+struct\s+sgx_core\s*\*\s*\w+\s*\(\s*uint32_t\s+(\w+)\
 if m_arr and m_fn:
     arr, arg = m_arr.group(1), m_fn.group(1)
     idx = 0
-    m_blk = re.search(rf'static\s+const\s+struct\s+sgx_core\s+{arr}\s*\[\s*\]\s*=\s*\{{(.*?)\n\}};', s, re.DOTALL)
-    if m_blk:
-        entries = re.findall(r'\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}', m_blk.group(1))
-        for i, ent in enumerate(entries):
-            if '531' in ent or '530' in ent or 'host_tiled' in ent:
-                idx = i
-                break
+    names = re.findall(r'\.name\s*=\s*"([^"]+)"', s)
+    print(f"[pd10-mesa-build] sgx_core.c entries: {names}")
+    for i, nm in enumerate(names):
+        if '531' in nm or '530' in nm or '535' in nm:
+            idx = i
+            break
     s2 = re.sub(r'(\n[ \t]*)(return\s+NULL\s*;)', rf'\1if ({arg} == 0x01160000U) return &{arr}[{idx}];\1\2', s, count=1)
     if s2 != s:
         p.write_text(s2)

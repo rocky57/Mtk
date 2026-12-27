@@ -186,19 +186,23 @@ static int mesa_gl_init(int width, int height)
  mesa_egl_config_t cfg = NULL;
  int ncfg = 0;
  if (!g_mesa_gl.eglChooseConfig(g_mesa_gl.egl_dpy, cfg_attr, &cfg, 1, &ncfg) || ncfg < 1) {
-  fprintf(stderr, "[mesa-gl] eglChooseConfig failed ncfg=%d\n", ncfg);
+  fprintf(stderr, "[mesa-gl] eglChooseConfig failed ncfg=%d\n", ncfg); fflush(stderr);
   mesa_gl_shutdown();
   return -1;
  }
+ fprintf(stderr, "[mesa-gl] step=cfg_ok ncfg=%d\n", ncfg); fflush(stderr);
 
  g_mesa_gl.gbm_surf = g_mesa_gl.gbm_surface_create(g_mesa_gl.gbm_dev,
                                                    (uint32_t)width, (uint32_t)height,
                                                    0x34325241U /* AR24 */, 1U);
- if (!g_mesa_gl.gbm_surf) { fprintf(stderr, "[mesa-gl] gbm_surface_create failed\n"); mesa_gl_shutdown(); return -1; }
+ if (!g_mesa_gl.gbm_surf) { fprintf(stderr, "[mesa-gl] gbm_surface_create failed\n"); fflush(stderr); mesa_gl_shutdown(); return -1; }
+ fprintf(stderr, "[mesa-gl] step=surf_ok\n"); fflush(stderr);
 
  const int ctx_attr[] = { 0x3098, 2, 0x3038 }; /* EGL_CONTEXT_CLIENT_VERSION = 2 */
  g_mesa_gl.egl_ctx = g_mesa_gl.eglCreateContext(g_mesa_gl.egl_dpy, cfg, NULL, ctx_attr);
+ fprintf(stderr, "[mesa-gl] step=ctx_ok ctx=%p\n", g_mesa_gl.egl_ctx); fflush(stderr);
  g_mesa_gl.egl_surf = g_mesa_gl.eglCreateWindowSurface(g_mesa_gl.egl_dpy, cfg, g_mesa_gl.gbm_surf, NULL);
+ fprintf(stderr, "[mesa-gl] step=winsurf_ok surf=%p\n", g_mesa_gl.egl_surf); fflush(stderr);
  if (!g_mesa_gl.egl_ctx || !g_mesa_gl.egl_surf ||
      !g_mesa_gl.eglMakeCurrent(g_mesa_gl.egl_dpy, g_mesa_gl.egl_surf, g_mesa_gl.egl_surf, g_mesa_gl.egl_ctx)) {
   fprintf(stderr, "[mesa-gl] eglMakeCurrent failed ctx=%p surf=%p\n", g_mesa_gl.egl_ctx, g_mesa_gl.egl_surf); fflush(stderr);

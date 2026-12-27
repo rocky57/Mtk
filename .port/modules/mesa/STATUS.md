@@ -1,8 +1,8 @@
 # Status modułu: mesa (SGX531, Linux 5.19)
 
-- **Ostatni test sprzętowy (`boot-6e66cdd4`, `b331-80d65f5`)**: `BIF=00008000/00000000` (czysty!), brak `Assertion 'v <= max'`, ale `TA_SUBMIT done: ret=-110` (`pds_pc=0012c05c`), bo `sgx_core.c` mapował `0x01160000` na `&sgx_cores[0]` (SGX545).
+- **Ostatni test sprzętowy (`boot-42a72605`, `b332-c352edf`)**: `mesa-probe.txt` nadal raportował `SGX545` (regex `build-mesa.sh` nie trafił w `sgx_cores[]`), a `nano-home` doszedł do `step=egl_init_ok`.
 - **Zmieniono**:
-  - `current/payload/mesa/build-mesa.sh`: wybór wpisu `531`/`530`/`host_tiled` w `sgx_cores[]` zamiast `&sgx_cores[0]`.
-  - `current/payload/home/mesa-gl.h`: trace etapów z `fflush(stderr)` w `mesa_gl_init()`.
-- **Oczekiwane na urządzeniu**: `RENDERER` wskazujący SGX530/531, `TA_SUBMIT done: ret=0 irq=1`, oraz widoczny trace `[mesa-gl] step=...` w `home.txt`.
-- **Następny krok**: weryfikacja `kernel-boot.log`, `mesa-probe.txt` i `home.txt` po kolejnym boocie.
+  - `current/payload/mesa/build-mesa.sh`: wyszukiwanie `.name` w `sgx_core.c` (`531`/`530`/`535`) i wydruk listy rdzeni w logu buildu.
+  - `current/payload/home/mesa-gl.h`: trace `step=cfg_ok`, `step=surf_ok`, `step=ctx_ok`, `step=winsurf_ok` z `fflush(stderr)`.
+- **Oczekiwane na urządzeniu**: właściwy `RENDERER` w `mesa-probe.txt` i dokładny krok po `egl_init_ok` w `home.txt`.
+- **Następny krok**: weryfikacja logów po kolejnym boocie.
