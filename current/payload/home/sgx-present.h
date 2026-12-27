@@ -254,7 +254,7 @@ static void sgx_compositor(int link)
    mesa_gl_draw_rgb565(0,0,W,H,sgx_shared->image);
    for(unsigned i=0;i<sgx_shared->count&&i<PD10_RECT_MAX;i++){
     struct pd10_rect r=sgx_shared->accents[i];
-    mesa_gl_draw_rect(r.x,r.y,r.w,r.h,r.argb);
+    mesa_gl_draw_rect(r.x,r.y,r.w,r.h,r.rgba);
    }
    mesa_gl_end_frame();
   }
