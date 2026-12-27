@@ -1789,8 +1789,11 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	}
 	if (args->reserved[1] || args->reserved[2] ||
 	    (args->request_base & 0x000fffffU) || (args->pds_va & 0xffU) ||
-	    (args->use0_va & 0xffU) || (args->use10_va & 0xffU))
+	    (args->use0_va & 0xffU) || (args->use10_va & 0xffU)) {
+		dev_info(drm->dev, "ta_submit: bad align/res req=0x%x pds=0x%x u0=0x%x u10=0x%x\n",
+			 args->request_base, args->pds_va, args->use0_va, args->use10_va);
 		return -EINVAL;
+	}
 	if (!sgx || !mm2 || !larb3 || !gdc || !s->mmu_pd_cpu || !s->stage4f_ran)
 		return -ENODEV;
 
@@ -1800,6 +1803,8 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 	bo = container_of(obj, struct pd10_sgx_bo, base);
 	if (!bo->mapped || bo->size < pool_off + 768U * 4096U ||
 	    bo->size > PD10_SGX_BO_MAX_SIZE) {
+		dev_info(drm->dev, "ta_submit: bad bo mapped=%d size=%u need=%u\n",
+			 bo->mapped, bo->size, pool_off + 768U * 4096U);
 		drm_gem_object_put(obj);
 		return -EINVAL;
 	}
