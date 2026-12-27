@@ -244,7 +244,10 @@ static void sgx_compositor(int link)
  alarm(5);
  if(sgx_open_pipe(&p))goto fail;
  alarm(0);
- if(mesa_gl_init(W,H)==0)sgx_shared->mesa_active=1;
+ int mesa_rc=mesa_gl_init(W,H);
+ if(mesa_rc==0)sgx_shared->mesa_active=1;
+ fprintf(stderr,"[nano-home] mesa_gl_init rc=%d active=%d renderer=%s\n",
+         mesa_rc,sgx_shared->mesa_active,g_mesa_gl.renderer);
  if(send(link,&ack,1,MSG_NOSIGNAL)!=1)goto done;
  while(recv(link,&ack,1,0)==1){
   alarm(5);
