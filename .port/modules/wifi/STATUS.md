@@ -1,7 +1,7 @@
 # Modul: wifi
-- Etap: Usunięcie niedziałającego DAT1 IRQ i wdrożenie adaptacyjnego fast-poll SDIO (`pd10-sdio-poll`)
-- Slowa kluczowe logow: wlan,sdio,c1240000,mt6620,adaptive fast-poll,OID Timeout
-- Ostatni dzialajacy punkt: PD10 (`wlan0` z pollingiem ~100 KiB/s; sprzętowe DAT1 IRQ nie działało bo stock `msdc3_hw flags=0x1090` używa EINT).
-- Ostatnia zmiana: usunięto `interrupts = <0 42 8>;` z `unified.dts` i zastąpiono `devm_request_irq` w `pd10-extra-mmc.c` wątkiem `pd10-sdio-poll` (100 us przy aktywnym CMD53, 10 ms w bezczynności).
-- Oczekiwane na urzadzeniu: stabilne połączenie `wlan0` (brak `OID Timeout`), działające logi SMB i prędkość pobierania wyraźnie >100 KiB/s.
+- Etap: Naprawa wyścigu `Wi-Fi interface not detected` w `nano-home` oraz diagnostyka + 1 retry `radio_worker` w `init`
+- Slowa kluczowe logow: wlan,sdio,c1240000,mt6620,radio-failure,WLAN DIAG,Wi-Fi ready
+- Ostatni dzialajacy punkt: PD10 (`WMT READY` przechodzi, `wlan0` rejestruje się w ~40 s).
+- Ostatnia zmiana: `wifi-backend.h` nie kopiuje już starego komunikatu błędu po pojawieniu się `wlan0`; `nano-home.c` odpytuje `W_STATUS` co 3 s przy braku interfejsu i robi auto-`W_SCAN` na ekranie Wi-Fi; `init` loguje `wlan_mt6620`/`/sys/class/net`/`ip link show wlan0` i robi 1 retry `radio_worker`.
+- Oczekiwane na urzadzeniu: menu Wi-Fi samo wykrywa `wlan0` bez restartu; przy błędzie radia `radio_worker` ponawia próbę i zapisuje diagnostykę w `radio-failure.txt`.
 - Nastepny krok: commit + push -> build CI -> test na PD10.

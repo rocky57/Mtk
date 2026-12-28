@@ -197,7 +197,7 @@ static int wifi_poll(void){
  if(wifi_pid<0)return 0;struct wifi_result r;ssize_t n=read(wifi_pipe,&r,sizeof(r));if(n<0&&(errno==EAGAIN||errno==EINTR))return 0;
  close(wifi_pipe);wifi_pipe=-1;while(waitpid(wifi_pid,NULL,0)<0&&errno==EINTR){}wifi_pid=-1;
  if(n!=(ssize_t)sizeof(r)){wifi_data.state=W_ERROR;wifi_msg(&wifi_data,"Wi-Fi worker failed");return 1;}
- struct wifi_result old=wifi_data;if(wifi_pending==W_STATUS&&r.state!=W_ERROR&&r.state!=W_NO_DEVICE&&r.state!=W_NO_SERVICE){memcpy(r.message,old.message,sizeof(r.message));}
+ struct wifi_result old=wifi_data;if(wifi_pending==W_STATUS&&r.state!=W_ERROR&&r.state!=W_NO_DEVICE&&r.state!=W_NO_SERVICE){if(old.state!=W_NO_DEVICE&&old.state!=W_NO_SERVICE)memcpy(r.message,old.message,sizeof(r.message));else wifi_msg(&r,r.state==W_ASSOC?"Connecting...":"Wi-Fi ready");}
  if(!r.scanned&&r.state!=W_NO_DEVICE&&r.state!=W_NO_SERVICE&&!strcmp(old.iface,r.iface)){r.count=old.count;memcpy(r.list,old.list,sizeof(r.list));}
  wifi_data=r;return 1;
 }

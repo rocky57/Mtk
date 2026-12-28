@@ -719,6 +719,7 @@ radio_worker() {
    done
    note 'Native MT6620 probe did not register a wireless interface'
    radio_failure_snapshot no-wireless-interface
+   { printf '=== WLAN DIAG ===\n'; $BB lsmod 2>/dev/null | $BB grep wlan_mt6620 || printf 'wlan_mt6620: not loaded\n'; $BB ls -la /sys/class/net 2>/dev/null; $BB ip link show wlan0 2>&1 || :; } >> "$LOG/radio-failure.txt"
    { $BB dmesg | $BB grep -Ei 'PD10 MT6620|PD10 SDIO|PD10 RX port|PD10 TX port|wlan|cfg80211' | $BB tail -n 60; $BB cat "$LOG/radio-load.txt"; } > "$LOG/radio-result.txt"
    printf 'Native WLAN probe failed; full kernel trace saved in radio-failure.txt\n' > "$LOG/radio-hif.txt"
    radio_quiesce; return 1
@@ -764,7 +765,7 @@ unified_worker() {
  unified_snapshot
  # Independent radio work cannot delay camera or audio just because
  # the ROM upload is slow. No concurrent unified_snapshot writers.
- radio_worker >> "$LOG/radio-worker.txt" 2>&1 &
+ (radio_worker || { $BB sleep 3; radio_worker; }) >> "$LOG/radio-worker.txt" 2>&1 &
  lab_load pd10-camera-id
  # b158: one writer, atomic replacements. A hang leaves a phase checkpoint.
  sgx_record() {

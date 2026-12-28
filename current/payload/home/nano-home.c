@@ -683,8 +683,9 @@ int main(int argc,char **argv){
   if(mono.tv_sec>=sd_next){sd_next=mono.tv_sec+1;if(refresh_sd())dirty=1;if(refresh_audio())dirty=1;if(refresh_photo_diagnostics())dirty=1;if(refresh_usb())dirty=1;if(refresh_battery())dirty=1;if(refresh_photo())dirty=1;if(refresh_net())dirty=1;int ui_busy=clock_screen||calendar_screen||settings_screen||wifi_screen||photo_settings_screen||audio_settings_screen||music_screen||alarm_settings_screen||smb_log_screen||ota_screen||sgx_screen;if(cal_boot_poll(mono.tv_sec,ui_busy))dirty=1;}
   if(touch_fd<0&&mono.tv_sec>=reopen){reopen=mono.tv_sec+5;touch_fd=open_touch();if(touch_fd>=0){dirty=1;if(!cal_started){(void)cal_boot_init(mono.tv_sec);cal_started=1;}}}
   if(cal_screen&&mono.tv_sec>=cal_deadline){cal_screen=0;cal_manual=0;dirty=1;}
-  if(wifi_poll()){if(wifi_page*5>=wifi_data.count)wifi_page=0;dirty=1;}
-  if(mono.tv_sec>=wifi_next&&wifi_pid<0){wifi_next=mono.tv_sec+(wifi_screen?5:30);wifi_start(W_STATUS,NULL);}
+  int prev_wstate=wifi_data.state;
+  if(wifi_poll()){if(wifi_page*5>=wifi_data.count)wifi_page=0;dirty=1;if(wifi_screen&&(prev_wstate==W_NO_DEVICE||prev_wstate==W_NO_SERVICE)&&wifi_data.state==W_IDLE&&wifi_pid<0)wifi_start(W_SCAN,NULL);}
+  if(mono.tv_sec>=wifi_next&&wifi_pid<0){int wwait=(wifi_data.state==W_NO_DEVICE||wifi_data.state==W_NO_SERVICE)?3:(wifi_screen?5:30);wifi_next=mono.tv_sec+wwait;wifi_start(W_STATUS,NULL);}
   dirty|=hw_keys_tick(mono);
   dirty|=sgx_tick_pipe();
   dirty|=sgx_ui_tick(hw_msec(mono), !hw_blanked && !hw_alarm());

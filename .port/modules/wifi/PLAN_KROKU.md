@@ -1,6 +1,8 @@
-# Plan 1 kroku: wifi (usunięcie niedziałającego DAT1 IRQ i szybki adaptacyjny polling SDIO)
-- Hipoteza: `STOCK-EVIDENCE.txt:5` potwierdza `msdc3_hw flags=0x1090` (`MSDC_EXT_SDIO_IRQ=0x80` na EINT, a NIE `MSDC_SDIO_IRQ=0x40` na `DAT1`). Dodanie `interrupts = <0 42 8>;` i sprzętowego `DAT1` IRQ wyłączyło polling `CCCR_INTx`, a przerwania nigdy nie przychodziły (`OID Timeout` / `scan completion not confirmed`). Wcześniejszy limit ~100 KB/s (identyczny przy 8 i 25 MHz) wynikał ze spania `sdio_irq_thread` po 1 jiffy (10 ms przy `CONFIG_HZ=100`, `highres=off`) po każdym pakiecie.
-- Zakres: `current/payload/unified.dts`, `current/payload/module/pd10-extra-mmc.c`.
-- Zmiana 1 (`unified.dts:22`): usunąć błędne `interrupts = <0 42 8>;` z `mmc@c1240000`.
-- Zmiana 2 (`pd10-extra-mmc.c`): usunąć niedziałający `devm_request_irq`/`pd10_sdio_irq` na `DAT1` i zastąpić go lekkim wątkiem `sdio_poll_thread` pod `MMC_CAP_SDIO_IRQ`: gdy był ruch `CMD53` w ostatnich 200 ms -> `udelay(100); cond_resched();` (~5 kHz zamiast 100 Hz), a w bezczynności -> `schedule_timeout_interruptible(1)` (10 ms, 0% dodatkowego CPU).
-- Weryfikacja na PD10: `wlan0` odzyskuje połączenie (brak `OID Timeout` / `scan completion not confirmed`), logi SMB wracają, a prędkość pobierania rośnie wyraźnie powyżej ~100 KB/s.
+# Plan 1 kroku: wifi (usunięcie wyścigu w `nano-home` + diagnostyka i ponowienie `radio_worker`)
+- Hipoteza: W `boot-5fae10a7` WMT przeszło poprawnie (`WMT READY`), a snapshot logu powstał w `33.96 s` (zanim `wlan0` wstaje w ~40 s). Gdy `nano-home` startuje przed `wlan0`: (1) `wifi-backend.h:200` kopiuje `old.message` (`"Wi-Fi interface not detected"`) do nowego stanu po starcie `wlan0`; (2) `nano-home.c:687` odświeża `W_STATUS` tylko co 30 s; (3) jeśli `radio_worker()` w `init` nie wykryje `wlan0` za 1. razem, kończy się bez ponowienia.
+- Zakres: `current/payload/home/wifi-backend.h`, `current/payload/home/nano-home.c`, `current/payload/init`.
+- Zmiana 1 (`wifi-backend.h:200`): nie kopiować `old.message`, gdy `old.state == W_NO_DEVICE || old.state == W_NO_SERVICE`.
+- Zmiana 2 (`nano-home.c:687`): gdy `wifi_data.state == W_NO_DEVICE || wifi_data.state == W_NO_SERVICE`, odświeżać `W_STATUS` co `3 s` zamiast `30 s` (na ekranie Wi-Fi po pojawieniu się interfejsu automatycznie odpalić `W_SCAN`).
+- Zmiana 3 (`init` `radio_worker`): przy braku `wlan0` zalogować stan `wlan_mt6620`, `/sys/class/net` i `ip link show wlan0` do `$LOG/radio-failure.txt` oraz ponowić próbę startu radia (1 retry).
+- Weryfikacja lokalna: `sh -n current/payload/init`, testy `nano-home`.
+- Weryfikacja na PD10: menu Wi-Fi samo znika z `Wi-Fi interface not detected` po pojawieniu się `wlan0` bez restartu.
