@@ -208,6 +208,7 @@ def pack(stage, version='32.6'):
         state=Path(tmp)/'state.ext4';make_state(state,marker)
         combined=Path(tmp)/SYSTEM;combine(image,state,combined,marker)
         os.replace(combined,stage/SYSTEM)
+        os.replace(image,stage/'system.squashfs')
     # Raw USER mapping requires the tablet's EXT_CSD, not a guessed constant.
     (stage/'FLASH-LAYOUT.tsv').write_text('partition\tfile\tlegacy_linear_hex\tmax_bytes\tactual_bytes\n'+
         f'ANDROID\t{SYSTEM}\t0x034E4000\t{CAP}\t{CAP}\n'+

@@ -19,6 +19,7 @@ ALLOWED_FILES = {
     'pd10-sgx-test': 524288,
     'pd10-vcodec-ctl': 524288,
     'pd10-mesa-smoke': 524288,
+    'pd10-mesa-mini': 524288,
     'nano-home': 3145728,
     'nano-net': 2097152,
     'libdrm.so.2': 524288,
@@ -30,6 +31,8 @@ ALLOWED_FILES = {
     'libpd10_sgx_winsys.so': 1048576,
 }
 RECOVERY_MAX = 6291456
+BOOTIMG_MAX = 6291456
+SQUASH_MAX = 134217728
 
 
 def sha256_file(path: Path) -> tuple[int, str]:
@@ -62,6 +65,8 @@ def main() -> int:
     ap.add_argument('--file', action='append', default=[],
                     help='Artifact path (repeatable); basename must be whitelisted')
     ap.add_argument('--recovery', help='Optional recovery.img path (<= 6291456 B)')
+    ap.add_argument('--bootimg', help='Optional boot.img (BOOTIMG) path (<= 6291456 B)')
+    ap.add_argument('--system-squash', help='Optional system.squashfs path (<= 134217728 B)')
     args = ap.parse_args()
 
     dest = Path(args.dest)
@@ -103,6 +108,30 @@ def main() -> int:
             raise SystemExit(f'Invalid ANDROID! magic in {rec}')
         atomic_copy(rec, dest / 'recovery.img')
         lines.append(f'IMAGE recovery.img {size} {digest}')
+
+    if args.bootimg:
+        boot = Path(args.bootimg)
+        if not boot.is_file():
+            raise SystemExit(f'Missing bootimg: {boot}')
+        size, digest = sha256_file(boot)
+        if size == 0 or size > BOOTIMG_MAX:
+            raise SystemExit(f'BOOTIMG exceeds 6 MiB limit: {size}')
+        if boot.read_bytes()[:8] != b'ANDROID!':
+            raise SystemExit(f'Invalid ANDROID! magic in {boot}')
+        atomic_copy(boot, dest / 'boot.img')
+        lines.append(f'IMAGE boot.img {size} {digest}')
+
+    if args.system_squash:
+        sq = Path(args.system_squash)
+        if not sq.is_file():
+            raise SystemExit(f'Missing system.squashfs: {sq}')
+        size, digest = sha256_file(sq)
+        if size == 0 or size > SQUASH_MAX:
+            raise SystemExit(f'system.squashfs exceeds 128 MiB limit: {size}')
+        if sq.read_bytes()[:4] != b'hsqs':
+            raise SystemExit(f'Invalid SquashFS magic in {sq}')
+        atomic_copy(sq, dest / 'system.squashfs')
+        lines.append(f'IMAGE system.squashfs {size} {digest}')
 
     if len(lines) == 4:
         raise SystemExit('Nothing to publish (pass at least one --file or --recovery)')

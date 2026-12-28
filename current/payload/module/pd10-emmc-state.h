@@ -50,4 +50,26 @@ static inline int pd10_emmc_recovery_write_ok_at(int unlocked,int user,int block
  end=mbr_lba+PD10_RECOVERY_END_REL;
  return arg>=start&&arg<end&&blocks<=end-arg;
 }
+/* Full-system OTA gate (opt-in via sysfs ota_full_unlock):
+ * - BOOTIMG: legacy linear 0x00DE0000..0x013E0000 (6 MiB) -> MBR+16128, 12288 sectors.
+ * - SYSTEM SquashFS: first 128 MiB of ANDROID -> MBR+96032, 262144 sectors (preserves scratch+ext4 state). */
+#define PD10_BOOTIMG_REL_SECTOR  16128U
+#define PD10_BOOTIMG_SECTORS     12288U
+#define PD10_BOOTIMG_END_REL     (PD10_BOOTIMG_REL_SECTOR+PD10_BOOTIMG_SECTORS)
+#define PD10_SQUASH_END_REL      (PD10_SYSTEM_REL_SECTOR+PD10_SQUASH_SECTORS)
+static inline int pd10_emmc_full_ota_write_ok_at(int unlocked,int user,int blockaddr,int cache_off,
+ unsigned int capacity,unsigned int op,unsigned int arg,unsigned int blksz,
+ unsigned int blocks,int dma,unsigned int mbr_lba)
+{
+ unsigned int b_start,b_end,s_start,s_end;
+ if(!unlocked || !user || !blockaddr || !cache_off || !pd10_emmc_capacity_ok(capacity) || blksz!=512 || !blocks || blocks>32)return 0;
+ if(!((op==24&&blocks==1)||(op==25&&blocks>1&&(dma||blocks<=16))))return 0;
+ if(mbr_lba>PD10_SCATTER_MBR_BYTES/512U || PD10_SQUASH_END_REL>capacity-mbr_lba)return 0;
+ b_start=mbr_lba+PD10_BOOTIMG_REL_SECTOR;
+ b_end=mbr_lba+PD10_BOOTIMG_END_REL;
+ s_start=mbr_lba+PD10_SYSTEM_REL_SECTOR;
+ s_end=mbr_lba+PD10_SQUASH_END_REL;
+ if(arg>=b_start&&arg<b_end&&blocks<=b_end-arg)return 1;
+ return arg>=s_start&&arg<s_end&&blocks<=s_end-arg;
+}
 #endif

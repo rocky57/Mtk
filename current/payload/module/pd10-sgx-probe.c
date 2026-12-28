@@ -1217,6 +1217,7 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 	u32 *pb, i, colour;
 	bool single_tile = args->scene >= PD10_SGX_RENDER3D_PBE_TILE;
 	struct pd10_frame_layout layout;
+	struct pd10_sgx_frame clear_frame;
 	struct drm_gem_object *src = NULL;
 	u32 texture_va = 0;
 	u32 pb_bytes = PD10_SGX_PB_BYTES, target_bytes = PD10_SGX_RENDER3D_BYTES;
@@ -1230,7 +1231,7 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 			pd10_frame_compact(&layout);
 		pb_bytes = layout.bytes;
 		target_bytes = layout.target_bytes;
-	} else if (args->scene == PD10_SGX_RENDER3D_RED && args->reserved[0] && args->reserved[1]) {
+	} else if (args->scene == PD10_SGX_RENDER3D_RED && args->reserved[1]) {
 		u32 tw = args->reserved[1] >> 16;
 		u32 th = args->reserved[1] & 0xffffU;
 
@@ -1238,6 +1239,15 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 			return -EINVAL;
 		has_ta_layout = true;
 		target_bytes = layout.target_bytes;
+		if (!args->reserved[0]) {
+			memset(&clear_frame, 0, sizeof(clear_frame));
+			clear_frame.version = PD10_SGX_ABI;
+			clear_frame.width = tw;
+			clear_frame.height = th;
+			clear_frame.background = args->event_status & 0xffffffU;
+			pb_bytes = layout.bytes;
+			frame = &clear_frame;
+		}
 	}
 
 	if (args->scene > PD10_SGX_RENDER3D_CONTROL ||
@@ -1375,7 +1385,7 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 		s->submit_pt_cpu[pd10_sgx_bif_pt_index(PD10_SGX_PB_VA + i)] =
 			pd10_sgx_bif_entry(pb_dma + i);
 
-	if (frame && !job)
+	if (frame && !job && !has_ta_layout)
 		dev_info(s->dev,
 			 "Stage 6 BIF FRAME %ux%u STREAM=%x RGN=%x PB_BYTES=%u LAST=%08x PITCH=%u EXTENT=%08x\n",
 			 frame->width, frame->height, layout.streams, layout.headers,

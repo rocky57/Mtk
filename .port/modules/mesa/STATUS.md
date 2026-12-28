@@ -1,8 +1,9 @@
 # Status modułu: mesa (SGX531, Linux 5.19)
 
-- **Ostatni test sprzętowy (`boot-2b684605`, `b356-b0b981e`)**: `hang-watch.txt` pokazał `NANO_HOME pid=452 state=R wchan=0 ctxt=133/18937` (100% CPU w userspace) przez wzajemną rekurencję ogonową `rect() -> sgx_accent() -> rect()` po ustawieniu `sgx_shared->mesa_active = 1`.
+- **Ostatni test sprzętowy (`boot-e0915b04`, `b358-dd11092`)**: `nano-home` już nie wisi (`RENDERER=MESA_GLES2 FRAMES=30`, `state=S`), ale każda klatka `1024x600` zwracała `submit_job: r3d_ret=-22` i robiła `FAZA2 RECOVER` (pasek górny rozwijał się 15 s), a `pd10-mesa-mini` nie trafiło do obrazu (`prepare.py` go nie pakowało).
 - **Zmieniono**:
-  - `current/payload/home/nano-home.c`: usunięto `if(sgx_mesa_on()){sgx_accent(...);return;}` z `rect()` oraz tymczasowy 5-sekundowy heartbeat `hb_next`.
-  - `current/payload/home/sgx-present.h`: usunięto nieużywane `sgx_mesa_on()`.
-- **Oczekiwane na urządzeniu**: koniec 100% CPU w `hang-watch.txt`, żywy ekran `nano-home`, `parent=ack_recv` → `step=frame1_mesa_ok`, `RENDERER=MESA_GLES2` w `sgx-nano-home.txt` oraz 10 s demo `pd10-mesa-mini` w `mesa-mini.txt`.
-- **Następny krok**: build CI/OTA i weryfikacja na PD10.
+  - `current/payload/module/pd10-sgx-probe.c`: w `pd10_draw()` obsłużono `args->reserved[1]` (`1024x600`) również bez `ta_handle` (`reserved[0] == 0`) przez lokalny `clear_frame` (`pd10_layout` + `pd10_frame_state`), eliminując `r3d_ret=-22` i `FAZA2 RECOVER`.
+  - `current/payload/mesa/sgx_pd10_backend.c`: dodano skan pierwszego niezerowego offsetu `ta_bo->cpu` (`vdm_scan`) przy `empty_vdm=1`.
+  - `current/payload/prepare.py` + `current/payload/nanonet/ota-github.h`: dodano `/bin/pd10-mesa-mini` do `unified-rootfs.list` i OTA (`OTA_MAX_ITEMS=14`).
+- **Oczekiwane na urządzeniu**: koniec `r3d_ret=-22` i `FAZA2 RECOVER`, płynny pasek górny, `kick ... rc=0` oraz `mesa-mini.txt` z `MINI_MESA=PASS`.
+- **Następny krok**: zweryfikować `boot-*` (`home.txt` + `vdm_scan`, `mesa-mini.txt`, `kernel-boot.log`).

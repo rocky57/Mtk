@@ -128,6 +128,7 @@ static int ota_ui_send(const char *cmd) {
           !strcmp(cmd, "REBOOT_RECOVERY") ? "Restartuję tablet do trybu RECOVERY..." :
           !strcmp(cmd, "REBOOT") ? "Restartuję tablet (tryb normalny)..." :
           !strcmp(cmd, "SMB_APPLY") ? "Wysłano żądanie aktualizacji przez SMB..." :
+         !strcmp(cmd, "FLASH_FULL_SYSTEM") ? "Wysłano żądanie pełnej aktualizacji (BOOTIMG + SYSTEM)..." :
          !strcmp(cmd, "FLASH_RECOVERY") ? "Wysłano żądanie zapisu RECOVERY (eMMC)..." :
           !strcmp(cmd, "APPLY") ? "Wysłano żądanie aktualizacji UI (RAM)..." : "Wysłano żądanie sprawdzenia GitHub...");
  return 1;
@@ -189,14 +190,15 @@ static void ota_ui_render(void) {
  wifi_button(32, 316, 464, 58, "SPRAWDŹ GITHUB", 0, 1);
  wifi_button(528, 316, 226, 58, "AKTUALIZUJ (GITHUB)", ota_ui_pending, 1);
  wifi_button(766, 316, 226, 58, "AKTUALIZUJ (SMB)", ota_ui_pending, 1);
- wifi_button(32, 388, 560, 58, "ZAINSTALUJ PEŁNY RECOVERY (eMMC)", ota_ui_pending, 1);
- wifi_button(608, 388, 384, 58, "ZAPISZ WI-FI + SMB NA SD", 0, 1);
+ wifi_button(32, 388, 360, 58, "PEŁNY SYSTEM (BOOT+SYS)", ota_ui_pending, 1);
+ wifi_button(404, 388, 284, 58, "PEŁNY RECOVERY (eMMC)", ota_ui_pending, 1);
+ wifi_button(700, 388, 292, 58, "KOPIA WI-FI/SMB NA SD", 0, 1);
  wifi_button(32, 456, 464, 48, "REBOOT (NORMAL)", ota_ui_pending, 1);
  wifi_button(528, 456, 464, 48, "REBOOT RECOVERY", ota_ui_pending, 1);
 
  text_wrap_clip(32, 512, ota_ui_hint, 1, warn, 112, 2, 32, 510, 992, 544);
  text_wrap_clip(32, 546, ota_sd_backup_status, 1, mint, 112, 2, 32, 544, 992, 578);
- text(32, 580, "Bezpieczeństwo: BOOTIMG i ANDROID zablokowane w kernelu (tylko partycja RECOVERY).", 1, muted);
+ text(32, 580, "PEŁNY SYSTEM zapisuje BOOTIMG + SYSTEM SquashFS (Wi-Fi/state nietknięte) z readbackiem SHA-256.", 1, muted);
 }
 
 static void ota_ui_touch(int x, int y) {
@@ -204,8 +206,9 @@ static void ota_ui_touch(int x, int y) {
  if (hit(x, y, 32, 316, 464, 58)) { (void)ota_ui_send("CHECK"); return; }
  if (hit(x, y, 528, 316, 226, 58)) { (void)ota_ui_send("APPLY"); return; }
  if (hit(x, y, 766, 316, 226, 58)) { (void)ota_ui_send("SMB_APPLY"); return; }
- if (hit(x, y, 32, 388, 560, 58)) { (void)ota_ui_send("FLASH_RECOVERY"); return; }
- if (hit(x, y, 608, 388, 384, 58)) { ota_ui_request_sd_backup(); return; }
+ if (hit(x, y, 32, 388, 360, 58)) { (void)ota_ui_send("FLASH_FULL_SYSTEM"); return; }
+ if (hit(x, y, 404, 388, 284, 58)) { (void)ota_ui_send("FLASH_RECOVERY"); return; }
+ if (hit(x, y, 700, 388, 292, 58)) { ota_ui_request_sd_backup(); return; }
  if (hit(x, y, 32, 456, 464, 48)) { (void)ota_ui_send("REBOOT"); return; }
  if (hit(x, y, 528, 456, 464, 48)) { (void)ota_ui_send("REBOOT_RECOVERY"); return; }
 }

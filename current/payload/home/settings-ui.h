@@ -47,7 +47,7 @@ static void settings_render(void) {
  snprintf(subs[5], sizeof subs[5], "Tryb: %s • %s", photo_mode_name(), have_photo ? "Zdjęcie OK" : "Brak zdjęcia");
  snprintf(subs[6], sizeof subs[6], "%.50s", clock_source);
  snprintf(subs[7], sizeof subs[7], "%s", cal_active ? "Skalibrowany (SD)" : "Domyślny profil PD10");
- snprintf(subs[8], sizeof subs[8], "%s", bt_data.status[0] ? bt_data.status : "Skanuj urządzenia (hci0)");
+ snprintf(subs[8], sizeof subs[8], "%.50s", bt_data.status[0] ? bt_data.status : "Skanuj urządzenia (hci0)");
 
  uint16_t accents[9] = {sky, emerald, sky, emerald, violet, amber, sky, violet, amber};
 

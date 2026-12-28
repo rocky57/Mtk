@@ -935,6 +935,8 @@ static int ota_start_worker(int listener,int mode){
  if(ota_job>0)return -2;
  if(!myip[0]){atomic(run_dir,"ota-status.txt","OTA OFFLINE: connect Wi-Fi first\n");return -1;}
  atomic(run_dir,"ota-status.txt",
+  mode==7?"OTA FULL RUNNING: pobieranie BOOTIMG + SYSTEM z SMB LAN...\n":
+  mode==6?"OTA FULL RUNNING: pobieranie BOOTIMG + SYSTEM z GitHub...\n":
   mode==5?"OTA RECOVERY RUNNING: verifying eMMC and fetching SMB LAN recovery.img...\n":
   mode==4?"OTA RUNNING: downloading and verifying SMB LAN Delta-OTA bundle...\n":
   mode==3?"OTA RUNNING: checking SMB LAN OTA manifest...\n":
@@ -945,7 +947,7 @@ static int ota_start_worker(int listener,int mode){
  if(child==0){
   if(listener>=0)close(listener);
   if(active_client>=0)close(active_client);
-  alarm((mode==2||mode==5)?1800:90);
+  alarm((mode==6||mode==7)?2400:(mode==2||mode==5)?1800:90);
   const char *base=test_mode?getenv("PD10_OTA_TEST_URL"):NULL;
   const char *root=test_mode?getenv("PD10_OTA_TEST_ROOT"):NULL;
   const char *persist=test_mode?getenv("PD10_OTA_TEST_PERSIST"):"/var/lib/pd10-ota";
@@ -954,7 +956,15 @@ static int ota_start_worker(int listener,int mode){
   const char *unl=test_mode?getenv("PD10_OTA_TEST_EMMC_UNLOCK"):NULL;
   char st[256]="";
   int rc;
-  if(mode>=3){
+  if(mode==6){
+   rc=ota_flash_full_system(run_dir,base,test_mode,dev,lay,unl,st,sizeof st);
+  }else if(mode==7){
+   char pass[129]="";
+   (void)smb_pass_load(pass,sizeof pass);
+   const char *unc=cfg.smb_ota_share[0]?cfg.smb_ota_share:SMB_DEFAULT_OTA_SHARE;
+   rc=ota_smb_flash_full_system(run_dir,myip,unc,cfg.smb_user,pass,dev,lay,unl,st,sizeof st);
+   smb_zero(pass,sizeof pass);
+  }else if(mode>=3){
    char pass[129]="";
    (void)smb_pass_load(pass,sizeof pass);
    const char *unc=cfg.smb_ota_share[0]?cfg.smb_ota_share:SMB_DEFAULT_OTA_SHARE;
@@ -1282,9 +1292,11 @@ static void ota_local_action(int listener){
  if(!strcmp(cmd,"CHECK"))mode=0;
  else if(!strcmp(cmd,"APPLY"))mode=1;
  else if(!strcmp(cmd,"FLASH_RECOVERY"))mode=2;
+ else if(!strcmp(cmd,"FLASH_FULL_SYSTEM"))mode=6;
  else if(!strcmp(cmd,"SMB_CHECK"))mode=3;
  else if(!strcmp(cmd,"SMB_APPLY"))mode=4;
  else if(!strcmp(cmd,"SMB_FLASH_RECOVERY"))mode=5;
+ else if(!strcmp(cmd,"SMB_FLASH_FULL_SYSTEM"))mode=7;
  else {ota_action_response(id,"FAILED");return;}
  if(!myip[0]){ota_action_response(id,"OFFLINE");atomic(run_dir,"ota-status.txt","OTA OFFLINE: connect Wi-Fi first\n");return;}
  if(ota_job>0){ota_action_response(id,"BUSY");return;}
@@ -1338,7 +1350,7 @@ static int apply_form(char*body,char*action,size_t n,struct config*draft,const c
  if(!(seen&2U)){if(n<5){smb_zero(smb_pass_new,sizeof smb_pass_new);return 403;}strcpy(action,"save");}
  if(!strcmp(action,"save")&&*callback&&**callback)strcpy(action,"spotify_callback");
  if(!strcmp(action,"spotify_callback")&&(!*callback||!**callback))invalid="Paste the full Spotify redirect callback URL.";
- const char*valid[]={"save","sync","discover","mp3","radio","pause","play","stop","volume","snooze","clearics","bench","smb_upload","smb_clear_pass","ota_check","ota_apply","ota_flash_recovery","ota_smb_check","ota_smb_apply","ota_smb_flash_recovery","ota_reboot","ota_reboot_recovery","sd_backup_config","spotify_auth","spotify_callback","spotify_disconnect","spotify_devices","spotify_playlists","spotify_saved","spotify_search","spotify_select","spotify_transfer","spotify_play","spotify_pause","spotify_next","spotify_previous","spotify_state"};
+ const char*valid[]={"save","sync","discover","mp3","radio","pause","play","stop","volume","snooze","clearics","bench","smb_upload","smb_clear_pass","ota_check","ota_apply","ota_flash_recovery","ota_flash_full_system","ota_smb_check","ota_smb_apply","ota_smb_flash_recovery","ota_smb_flash_full_system","ota_reboot","ota_reboot_recovery","sd_backup_config","spotify_auth","spotify_callback","spotify_disconnect","spotify_devices","spotify_playlists","spotify_saved","spotify_search","spotify_select","spotify_transfer","spotify_play","spotify_pause","spotify_next","spotify_previous","spotify_state"};
  int ok=0;for(size_t i=0;i<sizeof valid/sizeof *valid;i++)if(!strcmp(action,valid[i]))ok=1;
  if(!ok&&!invalid)invalid="Invalid action";
  /* An unchanged speaker from a previous WLAN must not prevent unrelated

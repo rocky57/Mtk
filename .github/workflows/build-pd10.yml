@@ -169,9 +169,11 @@ jobs:
           for f in pd10-sgx-probe.ko nano-home nano-net; do
             [[ -f "$out/$f" ]] && args+=(--file "$out/$f")
           done
-          for f in pd10-sgx-test pd10-vcodec-ctl pd10-mesa-smoke libdrm.so.2 libglapi.so.0 libgbm.so.1 libEGL.so.1 libGLESv2.so.2 sgx_dri.so libpd10_sgx_winsys.so; do
+          for f in pd10-sgx-test pd10-vcodec-ctl pd10-mesa-smoke pd10-mesa-mini libdrm.so.2 libglapi.so.0 libgbm.so.1 libEGL.so.1 libGLESv2.so.2 sgx_dri.so libpd10_sgx_winsys.so; do
             [[ -f "$out/ota-extra/$f" ]] && args+=(--file "$out/ota-extra/$f")
           done
+          [[ -f "$out/boot-pd10-nano-v32.6-EXPERIMENTAL.img" ]] && args+=(--bootimg "$out/boot-pd10-nano-v32.6-EXPERIMENTAL.img")
+          [[ -f "$out/system.squashfs" ]] && args+=(--system-squash "$out/system.squashfs")
           python3 tools/publish-smb-ota.py "${args[@]}"
       - name: Publish GitHub eMMC Delta-OTA bundle (pd10-ota-latest)
         if: steps.build.outcome == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'

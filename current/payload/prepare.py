@@ -92,9 +92,10 @@ def prepare(w,network=False,native_audio=False,native_wlan=False,sgx_drm=False,s
      mode='0644'
     require(not any(len(x.split())>1 and x.split()[1]==dst for x in result.splitlines()),'Duplicate Mesa entry '+dst)
     result+=f'file {dst} {so} {mode} 0 0\n'
-  if (p/'pd10-mesa-smoke').is_file():
-   dst='/bin/pd10-mesa-smoke'
-   require(not any(len(x.split())>1 and x.split()[1]==dst for x in result.splitlines()),'Duplicate Mesa smoke entry '+dst)
-   result+=f'file {dst} {target}/pd10-mesa-smoke 0755 0 0\n'
+  for mbin in ('pd10-mesa-smoke', 'pd10-mesa-mini'):
+   if (p/mbin).is_file():
+    dst='/bin/'+mbin
+    require(not any(len(x.split())>1 and x.split()[1]==dst for x in result.splitlines()),'Duplicate Mesa entry '+dst)
+    result+=f'file {dst} {target}/{mbin} 0755 0 0\n'
  return result
 if __name__=='__main__':print(prepare(Path(sys.argv[1]),os.environ.get('PD10_WLAN_STACK')=='1',os.environ.get('PD10_AUDIO_NATIVE')=='1',os.environ.get('PD10_WLAN_NATIVE')=='1',os.environ.get('PD10_SGX_PROBE')=='1',os.environ.get('PD10_SGX_RECOVERY_SLIM')=='1',os.environ.get('PD10_MESA_STACK')=='1'),end='')

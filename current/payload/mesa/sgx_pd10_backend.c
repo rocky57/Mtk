@@ -343,6 +343,15 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
            copy_len >= 16 ? vdm_w[2] : 0, copy_len >= 16 ? vdm_w[3] : 0);
    empty_vdm = (copy_len < 16) ||
                (!vdm_w[0] && !vdm_w[1] && !vdm_w[2] && !vdm_w[3]);
+   if (empty_vdm) {
+    const uint32_t *all_w = (const uint32_t *)ta_bo->cpu;
+    uint32_t n_words = ta_bo->size / 4U, nz_off = 0xffffffffU, nz_val = 0U;
+    for (uint32_t wi = 0; wi < n_words; wi++) {
+     if (all_w[wi]) { nz_off = wi * 4U; nz_val = all_w[wi]; break; }
+    }
+    fprintf(stderr, "[sgx_pd10] vdm_scan size=%u first_nz_off=0x%x val=0x%08x\n",
+            ta_bo->size, nz_off, nz_val);
+   }
    ta_handle = kd->ta_scratch_handle;
   }
  }

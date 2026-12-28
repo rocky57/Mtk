@@ -36,11 +36,15 @@
 #define OTA_MANIFEST_NAME        "pd10-ota-manifest.txt"
 #define OTA_MAX_MANIFEST         8192U
 #define OTA_MAX_REDIRECTS        3
-#define OTA_MAX_ITEMS            13
+#define OTA_MAX_ITEMS            14
 #define OTA_IO_TIMEOUT_SEC       15
 #define OTA_RECOVERY_MAX_BYTES   6291456U
 #define OTA_RECOVERY_REL_SECTOR  28416U
 #define OTA_RECOVERY_SECTORS     12288U
+#define OTA_BOOTIMG_MAX_BYTES    6291456U
+#define OTA_BOOTIMG_REL_SECTOR   16128U
+#define OTA_SYSTEM_MAX_BYTES     134217728U
+#define OTA_SYSTEM_REL_SECTOR    96032U
 #define OTA_EMMC_RAW_SECTORS     7634944U
 #define OTA_EMMC_MAX_MBR_LBA     12288U
 
@@ -167,6 +171,7 @@ static const struct ota_spec *ota_lookup_spec(const char *name) {
   {"pd10-sgx-test",     "bin/pd10-sgx-test",          524288U,   0755, 0, 0},
   {"pd10-vcodec-ctl",   "bin/pd10-vcodec-ctl",        524288U,   0755, 0, 0},
   {"pd10-mesa-smoke",   "bin/pd10-mesa-smoke",        524288U,   0755, 0, 0},
+  {"pd10-mesa-mini",    "bin/pd10-mesa-mini",         524288U,   0755, 0, 0},
   {"nano-home",         "bin/nano-home",              3145728U,  0755, 0, 0},
   {"nano-net",          "bin/nano-net",               2097152U,  0755, 0, 0},
   {"libdrm.so.2",       "lib/pd10-mesa/libdrm.so.2",  524288U,   0644, 0, 1},
@@ -197,6 +202,12 @@ struct ota_manifest {
  int has_recovery;
  uint32_t recovery_size;
  char recovery_sha256[65];
+ int has_bootimg;
+ uint32_t bootimg_size;
+ char bootimg_sha256[65];
+ int has_system;
+ uint32_t system_size;
+ char system_sha256[65];
 };
 
 static int ota_safe_token(const char *s, size_t max_len) {
@@ -268,22 +279,35 @@ static int ota_parse_manifest(const char *text, size_t len, struct ota_manifest 
    e->size = (uint32_t)fsize;
    memcpy(e->sha256, fsha, 65);
   } else if (!strncmp(line, "IMAGE ", 6)) {
-   if (m->has_recovery) return -1;
    char iname[32], isha[68];
    unsigned long isize = 0;
    int consumed = 0;
    if (sscanf(line + 6, "%31s %lu %67s%n", iname, &isize, isha, &consumed) != 3 ||
-       line[6 + consumed] != 0) return -1;
-   if (strcmp(iname, "recovery.img") != 0 || isize < 4096 ||
-       isize > OTA_RECOVERY_MAX_BYTES || !ota_hex64_ok(isha)) return -1;
-   m->has_recovery = 1;
-   m->recovery_size = (uint32_t)isize;
-   memcpy(m->recovery_sha256, isha, 65);
+       line[6 + consumed] != 0 || !ota_hex64_ok(isha)) return -1;
+   if (strcmp(iname, "recovery.img") == 0) {
+    if (m->has_recovery || isize < 4096 || isize > OTA_RECOVERY_MAX_BYTES) return -1;
+    m->has_recovery = 1;
+    m->recovery_size = (uint32_t)isize;
+    memcpy(m->recovery_sha256, isha, 65);
+   } else if (strcmp(iname, "boot.img") == 0) {
+    if (m->has_bootimg || isize < 4096 || isize > OTA_BOOTIMG_MAX_BYTES) return -1;
+    m->has_bootimg = 1;
+    m->bootimg_size = (uint32_t)isize;
+    memcpy(m->bootimg_sha256, isha, 65);
+   } else if (strcmp(iname, "system.squashfs") == 0) {
+    if (m->has_system || isize < 4096 || isize > OTA_SYSTEM_MAX_BYTES) return -1;
+    m->has_system = 1;
+    m->system_size = (uint32_t)isize;
+    memcpy(m->system_sha256, isha, 65);
+   } else {
+    return -1;
+   }
   } else {
    return -1;
   }
  }
- return (saw_header && m->build[0] && m->runtime[0] && m->kernel[0] && (m->count > 0 || m->has_recovery)) ? 0 : -1;
+ return (saw_header && m->build[0] && m->runtime[0] && m->kernel[0] &&
+         (m->count > 0 || m->has_recovery || (m->has_bootimg && m->has_system))) ? 0 : -1;
 }
 
 static int ota_host_allowed(const char *host, int allow_local) {
@@ -831,7 +855,7 @@ static int ota_persist_emmc_slot(const char *ota_dir, const char *persist_root,
 
  /* Seed next_slot with any previously active files so partial updates stay cumulative. */
  static const char *const all_names[OTA_MAX_ITEMS] = {
-  "pd10-sgx-probe.ko", "pd10-sgx-test", "pd10-vcodec-ctl", "pd10-mesa-smoke", "nano-home", "nano-net",
+  "pd10-sgx-probe.ko", "pd10-sgx-test", "pd10-vcodec-ctl", "pd10-mesa-smoke", "pd10-mesa-mini", "nano-home", "nano-net",
   "libdrm.so.2", "libglapi.so.0", "libgbm.so.1", "libEGL.so.1", "libGLESv2.so.2", "sgx_dri.so", "libpd10_sgx_winsys.so"
  };
  for (size_t i = 0; i < OTA_MAX_ITEMS; i++) {
@@ -1589,6 +1613,241 @@ static int ota_smb_flash_recovery(const char *run_dir, const char *bind_ip,
  return ota_flash_recovery_with_source(run_dir, &src, emmc_dev_override,
                                        layout_override, unlock_override,
                                        status_out, status_cap);
+}
+#endif
+
+static int ota_write_raw_part(int wfd, int src_fd, uint64_t part_off, uint32_t img_size,
+                              uint32_t max_bytes, uint32_t hdr_len, const char *run_dir,
+                              const char *build, const char *label) {
+ unsigned char chunk[32768];
+ uint32_t done = hdr_len;
+ uint32_t next_sync = hdr_len + 524288U;
+ while (done < img_size) {
+  uint32_t rem = img_size - done;
+  size_t want = rem > sizeof chunk ? sizeof chunk : rem;
+  if (ota_pread_all(src_fd, chunk, want, done) != 0) return -1;
+  size_t pad = (want + 511U) & ~511U;
+  if (pad > want) memset(chunk + want, 0, pad - want);
+  if (done + pad > max_bytes) return -1;
+  if (ota_pwrite_all(wfd, chunk, pad, part_off + done) != 0) return -1;
+  done += (uint32_t)want;
+  if (done >= next_sync || done == img_size) {
+#ifdef __linux__
+   if (fdatasync(wfd) != 0) return -1;
+#else
+   if (fsync(wfd) != 0) return -1;
+#endif
+   char prog[160];
+   snprintf(prog, sizeof prog, "OTA FULL %s: %u/%u KiB (%.32s)...\n",
+            label, done / 1024U, img_size / 1024U, build);
+   ota_write_status_file(run_dir, prog);
+   next_sync = done + 524288U;
+  }
+ }
+ if (hdr_len > 0) {
+  if (ota_pread_all(src_fd, chunk, hdr_len, 0) != 0 ||
+      ota_pwrite_all(wfd, chunk, (hdr_len + 511U) & ~511U, part_off) != 0)
+   return -1;
+ }
+ return fsync(wfd) == 0 ? 0 : -1;
+}
+
+static int ota_download_verified_image(const struct ota_source *src, const char *name,
+                                       const char *tmp_path, uint32_t expected_size,
+                                       const char *expected_sha, uint32_t max_bytes,
+                                       const char *run_dir, const char *label,
+                                       int *fd_out, char *err_out, size_t err_cap) {
+ (void)unlink(tmp_path);
+ int fd = open(tmp_path, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+ if (fd < 0) { snprintf(err_out, err_cap, "tmp open failed"); return -1; }
+ struct ota_sink sink;
+ memset(&sink, 0, sizeof sink);
+ sink.fd = fd;
+ sink.max_bytes = max_bytes;
+ sink.prog_run_dir = run_dir;
+ sink.prog_label = label;
+ sink.prog_total = expected_size;
+ sink.prog_next = 262144U;
+ err_out[0] = 0;
+ int rc = ota_source_fetch(src, name, &sink, err_out, err_cap);
+ char got_sha[65] = "";
+ if (rc == 0) ota_sha256_final(&sink.sha, got_sha);
+ if (rc != 0 || sink.written != expected_size || strcmp(got_sha, expected_sha) != 0) {
+  close(fd);
+  (void)unlink(tmp_path);
+  if (rc == 0 && sink.written != expected_size) snprintf(err_out, err_cap, "size mismatch");
+  else if (rc == 0) snprintf(err_out, err_cap, "SHA256 mismatch");
+  return -1;
+ }
+ *fd_out = fd;
+ return 0;
+}
+
+static int ota_flash_full_system_with_source(const char *run_dir,
+                                             const struct ota_source *src,
+                                             const char *emmc_dev_override,
+                                             const char *layout_override,
+                                             const char *unlock_override,
+                                             char *status_out, size_t status_cap) {
+ const char *layout_path = (layout_override && *layout_override)
+  ? layout_override : "/sys/bus/platform/devices/c1220000.mmc/emmc_layout";
+ const char *unlock_path = (unlock_override && *unlock_override)
+  ? unlock_override : "/sys/bus/platform/devices/c1220000.mmc/ota_full_unlock";
+ char emmc_dev[PATH_MAX];
+ if (emmc_dev_override && *emmc_dev_override) {
+  if (ota_copy_str(emmc_dev, sizeof emmc_dev, emmc_dev_override) != 0) {
+   snprintf(status_out, status_cap, "OTA FULL FAIL: ścieżka eMMC za długa\n");
+   return -1;
+  }
+ } else if (ota_find_emmc_block_dev(emmc_dev, sizeof emmc_dev) != 0) {
+  snprintf(status_out, status_cap, "OTA FULL FAIL: nie znaleziono urządzenia eMMC\n");
+  return -1;
+ }
+ uint32_t mbr_lba = 0;
+ if (ota_read_emmc_layout(layout_path, &mbr_lba) != 0) {
+  snprintf(status_out, status_cap, "OTA FULL FAIL: EXT_CSD emmc_layout niezweryfikowany\n");
+  return -1;
+ }
+ char m_buf[OTA_MAX_MANIFEST + 1];
+ struct ota_sink msink;
+ memset(&msink, 0, sizeof msink);
+ msink.fd = -1;
+ msink.mem = m_buf;
+ msink.mem_cap = sizeof m_buf;
+ msink.max_bytes = OTA_MAX_MANIFEST;
+ char err[64] = "";
+ if (ota_source_fetch(src, OTA_MANIFEST_NAME, &msink, err, sizeof err) != 0) {
+  snprintf(status_out, status_cap, "OTA FULL FAIL: manifest (%s)\n", err);
+  return -1;
+ }
+ m_buf[msink.written] = 0;
+ struct ota_manifest m;
+ if (ota_parse_manifest(m_buf, msink.written, &m) != 0 || !m.has_bootimg || !m.has_system) {
+  snprintf(status_out, status_cap, "OTA FULL FAIL: manifest nie zawiera boot.img + system.squashfs\n");
+  return -1;
+ }
+ char ota_dir[PATH_MAX], boot_tmp[PATH_MAX], sys_tmp[PATH_MAX];
+ if (ota_join2(ota_dir, sizeof ota_dir, run_dir, "ota") != 0 || ota_ensure_dir(ota_dir) != 0 ||
+     ota_join2(boot_tmp, sizeof boot_tmp, ota_dir, ".boot.tmp") != 0 ||
+     ota_join2(sys_tmp, sizeof sys_tmp, ota_dir, ".system.tmp") != 0) {
+  snprintf(status_out, status_cap, "OTA FULL FAIL: błąd ścieżki tmp\n");
+  return -1;
+ }
+ ota_write_status_file(run_dir, "OTA FULL: pobieranie boot.img...\n");
+ int bfd = -1, sfd = -1;
+ if (ota_download_verified_image(src, "boot.img", boot_tmp, m.bootimg_size, m.bootimg_sha256,
+                                 OTA_BOOTIMG_MAX_BYTES, run_dir, m.build, &bfd, err, sizeof err) != 0) {
+  snprintf(status_out, status_cap, "OTA FULL FAIL: boot.img (%s)\n", err);
+  return -1;
+ }
+ ota_write_status_file(run_dir, "OTA FULL: pobieranie system.squashfs...\n");
+ if (ota_download_verified_image(src, "system.squashfs", sys_tmp, m.system_size, m.system_sha256,
+                                 OTA_SYSTEM_MAX_BYTES, run_dir, m.build, &sfd, err, sizeof err) != 0) {
+  close(bfd); (void)unlink(boot_tmp);
+  snprintf(status_out, status_cap, "OTA FULL FAIL: system.squashfs (%s)\n", err);
+  return -1;
+ }
+ unsigned char bmag[8] = {0}, smag[4] = {0};
+ if (ota_pread_all(bfd, bmag, 8, 0) != 0 || memcmp(bmag, "ANDROID!", 8) != 0 ||
+     ota_pread_all(sfd, smag, 4, 0) != 0 || memcmp(smag, "hsqs", 4) != 0) {
+  close(bfd); close(sfd);
+  (void)unlink(boot_tmp); (void)unlink(sys_tmp);
+  snprintf(status_out, status_cap, "OTA FULL FAIL: niepoprawny nagłówek ANDROID! lub SquashFS\n");
+  return -1;
+ }
+ if (ota_write_sysfs_token(unlock_path, "UNLOCK-FULL-SYSTEM-OTA\n") != 0) {
+  close(bfd); close(sfd);
+  (void)unlink(boot_tmp); (void)unlink(sys_tmp);
+  snprintf(status_out, status_cap, "OTA FULL FAIL: brak bramki ota_full_unlock (wgraj raz przez USB)\n");
+  return -1;
+ }
+ uint64_t sys_off = ((uint64_t)mbr_lba + (uint64_t)OTA_SYSTEM_REL_SECTOR) * 512ULL;
+ uint64_t boot_off = ((uint64_t)mbr_lba + (uint64_t)OTA_BOOTIMG_REL_SECTOR) * 512ULL;
+ int write_ok = 0;
+#ifdef __linux__
+ int is_blk = 0;
+ struct stat dst_st;
+ if (lstat(emmc_dev, &dst_st) == 0 && S_ISBLK(dst_st.st_mode)) is_blk = 1;
+ if (is_blk) {
+  int ctl = open(emmc_dev, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+  if (ctl >= 0) { int ro_zero = 0; (void)ioctl(ctl, BLKROSET, &ro_zero); close(ctl); }
+ }
+#endif
+ int wfd = open(emmc_dev, O_RDWR | O_NOFOLLOW | O_CLOEXEC);
+ if (wfd >= 0) {
+  write_ok = (ota_write_raw_part(wfd, sfd, sys_off, m.system_size, OTA_SYSTEM_MAX_BYTES,
+                                 4096U, run_dir, m.build, "SYSTEM") == 0 &&
+              ota_write_raw_part(wfd, bfd, boot_off, m.bootimg_size, OTA_BOOTIMG_MAX_BYTES,
+                                 2048U, run_dir, m.build, "BOOTIMG") == 0);
+#ifdef __linux__
+  if (is_blk) {
+   (void)ioctl(wfd, BLKFLSBUF, 0);
+   int ro_one = 1;
+   (void)ioctl(wfd, BLKROSET, &ro_one);
+  }
+#endif
+  if (close(wfd) != 0) write_ok = 0;
+ }
+ (void)ota_write_sysfs_token(unlock_path, "LOCK\n");
+ close(bfd); close(sfd);
+ (void)unlink(boot_tmp); (void)unlink(sys_tmp);
+ if (!write_ok) {
+  snprintf(status_out, status_cap, "OTA FULL FAIL: błąd zapisu eMMC (bramka zablokowana)\n");
+  return -1;
+ }
+ ota_write_status_file(run_dir, "OTA FULL VERIFYING: readback SHA-256 SYSTEM + BOOTIMG...\n");
+ int vfd = open(emmc_dev, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+ if (vfd < 0) {
+  snprintf(status_out, status_cap, "OTA FULL FAIL: błąd otwarcia do readbacku\n");
+  return -1;
+ }
+ char rb_sys[65] = "", rb_boot[65] = "";
+ int rb_ok = (ota_hash_range_fd(vfd, sys_off, m.system_size, rb_sys, run_dir, m.build) == 0 &&
+              strcmp(rb_sys, m.system_sha256) == 0 &&
+              ota_hash_range_fd(vfd, boot_off, m.bootimg_size, rb_boot, run_dir, m.build) == 0 &&
+              strcmp(rb_boot, m.bootimg_sha256) == 0);
+ close(vfd);
+ if (!rb_ok) {
+  snprintf(status_out, status_cap, "OTA FULL FAIL: niezgodność readback SHA-256!\n");
+  return -1;
+ }
+ snprintf(status_out, status_cap,
+          "OTA FULL OK: %.32s BOOTIMG(%u KiB)+SYSTEM(%u KiB) SHA-256 OK — zrestartuj tablet!\n",
+          m.build, m.bootimg_size / 1024U, m.system_size / 1024U);
+ return 0;
+}
+
+static int __attribute__((unused)) ota_flash_full_system(const char *run_dir, const char *base_url,
+                                 int allow_local, const char *emmc_dev_override,
+                                 const char *layout_override, const char *unlock_override,
+                                 char *status_out, size_t status_cap) {
+ struct ota_source src;
+ memset(&src, 0, sizeof src);
+ src.is_smb = 0;
+ src.base_url = (base_url && *base_url) ? base_url : OTA_DEFAULT_BASE_URL;
+ src.allow_local = allow_local;
+ return ota_flash_full_system_with_source(run_dir, &src, emmc_dev_override,
+                                          layout_override, unlock_override,
+                                          status_out, status_cap);
+}
+
+#ifdef PD10_SMB_UPLOAD_H
+static int __attribute__((unused)) ota_smb_flash_full_system(const char *run_dir, const char *bind_ip,
+                                     const char *unc_raw, const char *user, const char *pass,
+                                     const char *emmc_dev_override,
+                                     const char *layout_override, const char *unlock_override,
+                                     char *status_out, size_t status_cap) {
+ struct ota_source src;
+ memset(&src, 0, sizeof src);
+ src.is_smb = 1;
+ src.run_dir = run_dir;
+ src.bind_ip = bind_ip;
+ src.smb_unc = (unc_raw && *unc_raw) ? unc_raw : SMB_DEFAULT_OTA_SHARE;
+ src.smb_user = user;
+ src.smb_pass = pass;
+ return ota_flash_full_system_with_source(run_dir, &src, emmc_dev_override,
+                                          layout_override, unlock_override,
+                                          status_out, status_cap);
 }
 #endif
 

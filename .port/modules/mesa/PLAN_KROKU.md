@@ -1,15 +1,16 @@
-# Plan kroku: mesa (SGX531, Linux 5.19)
+# Plan kroku: mesa (fix r3d_ret=-22 na 1024x600 + pakowanie pd10-mesa-mini + VDM)
 
-- **Log sprzętowy**: `boot-2b684605` (`b356-b0b981e`): `hang-watch.txt` pokazuje `NANO_HOME pid=452 state=R wchan=0 ctxt=133/18937` (100% CPU w userspace, 0 dobrowolnych przełączeń przez 150 s, zero wzrostu stosu).
-- **Root cause (100% potwierdzone w kodzie)**: Wzajemna rekurencja ogonowa (`-Os` → nieskończona pętla 100% CPU bez stack overflow) między `rect()` a `sgx_accent()`:
-  - `nano-home.c:130`: `rect()` przy `sgx_mesa_on()` (`sgx_shared->mesa_active == 1`) wywołuje `sgx_accent()` i robi `return`.
-  - `sgx-present.h:53`: `sgx_accent()` przy `!sgx_active || sgx_count >= PD10_RECT_MAX || hw_menu || hw_alarm()` wywołuje z powrotem `rect()`.
-  - Gdy tylko dziecko ustawi `sgx_shared->mesa_active = 1` (jeszcze przed `ack` -> `sgx_active == 0`, a także po 32. prostokącie), rodzic wpada w `rect() -> sgx_accent() -> rect()` na zawsze.
+- **Log sprzętowy**: `boot-e0915b04` (`b358-dd11092`, flash USB):
+  - Pasek górny rozwija się 15 s klatka po klatce, bo każda klatka `1024x600` zwraca `submit_job: r3d_ret=-22` i odpala pełny reset `FAZA2 RECOVER` w `pd10-sgx-probe.c:1233-1244` (`has_ta_layout` wymaga `reserved[0] != 0`, a `pd10_kick` zeruje `ta_handle` przy `empty_vdm=1`).
+  - `pd10-mesa-mini` w ogóle nie trafiło do `system-rootfs.cpio` ani OTA, bo nie było dopisane w `prepare.py:95` ani `ota-github.h:169,834`.
 - **Zakres**:
-  - `current/payload/home/nano-home.c` (linia 130: `rect()`)
-  - `current/payload/home/sgx-present.h` (opcjonalnie: usunąć zbędny heartbeat/tymczasowe logi)
-- **Zmiana (1 mały krok)**:
-  - Usunąć `if(sgx_mesa_on()){sgx_accent(x,y,w,h,c);return;}` z `rect()` w `nano-home.c:130` — `rect()` zawsze rysuje do bufora `pixels` (który idzie jako tekstura RGB565 do Mesy i jako fallback na `fb0`), a `sgx_accent()` bezpiecznie deleguje fallback do `rect()`.
+  - `current/payload/module/pd10-sgx-probe.c` (`pd10_draw` linie 1233–1245)
+  - `current/payload/mesa/sgx_pd10_backend.c` (`pd10_kick` log pierwszego niezerowego offsetu w `ta_bo->cpu`)
+  - `current/payload/prepare.py` + `current/payload/nanonet/ota-github.h` (dodanie `/bin/pd10-mesa-mini`)
+- **Zmiana (1 krok)**:
+  1. W `pd10_draw()` obsłużyć `args->reserved[1]` (`1024x600`) również przy `args->reserved[0] == 0` (użyć `clear_frame` -> `pd10_layout` + `pd10_frame_state`), eliminując `r3d_ret=-22` i pętlę `FAZA2 RECOVER`.
+  2. W `sgx_pd10_backend.c` przy `empty_vdm=1` zalogować pierwszy niezerowy offset w `ta_bo->cpu`.
+  3. W `prepare.py` i `ota-github.h` dodać `pd10-mesa-mini` analogicznie do `pd10-mesa-smoke`.
 - **Weryfikacja**:
-  - Na hoście: `python3 current/payload/home/test-sgx-ui.py` + `python3 current/payload/home/test-alarm-ui.py`.
-  - Na urządzeniu: brak 100% CPU w `hang-watch.txt`, żywy ekran `nano-home`, `parent=ack_recv` → `step=frame1_enter` → `step=frame1_mesa_ok` oraz `RENDERER=MESA_GLES2` w `sgx-nano-home.txt`.
+  - Host: `test-mesa-build-policy.py`, `test-sgx-ui.py`, `git diff --check`.
+  - PD10: brak `r3d_ret=-22` i `FAZA2 RECOVER`, płynny pasek górny, `mesa-mini.txt` obecne z `MINI_MESA=PASS`.
