@@ -678,8 +678,9 @@ int main(int argc,char **argv){
  int ready=0;
  struct timespec mono;clock_gettime(CLOCK_MONOTONIC,&mono);
  int cal_started=touch_fd>=0;if(cal_started)(void)cal_boot_init(mono.tv_sec);
- time_t last=(time_t)-1,reopen=0,sd_next=0,wifi_next=0;int dirty=1;
+ time_t last=(time_t)-1,reopen=0,sd_next=0,wifi_next=0,hb_next=0;int dirty=1;
  while(!stop){time_t now=time(NULL);clock_gettime(CLOCK_MONOTONIC,&mono);
+  if(mono.tv_sec>=hb_next){hb_next=mono.tv_sec+5;fprintf(stderr,"[nano-home] loop t=%ld link=%d act=%d busy=%d dirty=%d\n",(long)mono.tv_sec,sgx_link,sgx_active,sgx_busy,dirty);fflush(stderr);}
   if(mono.tv_sec>=sd_next){sd_next=mono.tv_sec+1;if(refresh_sd())dirty=1;if(refresh_audio())dirty=1;if(refresh_photo_diagnostics())dirty=1;if(refresh_usb())dirty=1;if(refresh_battery())dirty=1;if(refresh_photo())dirty=1;if(refresh_net())dirty=1;int ui_busy=clock_screen||calendar_screen||settings_screen||wifi_screen||photo_settings_screen||audio_settings_screen||music_screen||alarm_settings_screen||smb_log_screen||ota_screen||sgx_screen;if(cal_boot_poll(mono.tv_sec,ui_busy))dirty=1;}
   if(touch_fd<0&&mono.tv_sec>=reopen){reopen=mono.tv_sec+5;touch_fd=open_touch();if(touch_fd>=0){dirty=1;if(!cal_started){(void)cal_boot_init(mono.tv_sec);cal_started=1;}}}
   if(cal_screen&&mono.tv_sec>=cal_deadline){cal_screen=0;cal_manual=0;dirty=1;}

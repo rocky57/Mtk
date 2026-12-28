@@ -303,7 +303,7 @@ static void sgx_compositor(int link)
     mesa_gl_draw_rect(r.x,r.y,r.w,r.h,r.rgba);
    }
    mesa_gl_end_frame();
-   if(p.frames==1){ fprintf(stderr,"[nano-home] step=frame1_mesa_ok\n"); fflush(stderr); }
+   if(p.frames==1){ fprintf(stderr,"[nano-home] step=frame1_mesa_ok tex=%dx%d rects=%u\n",g_mesa_gl.ui_tex_w,g_mesa_gl.ui_tex_h,sgx_shared->count); fflush(stderr); }
   }
   alarm(0);
   if(p.frames==1||!(p.frames%30)||p.frames==1000){
@@ -321,6 +321,7 @@ done:
  if(p.fd>=0)close(p.fd);
  _exit(0);
 fail:
+ fprintf(stderr,"[nano-home] sgx_fail phase=%s frames=%u irq=%u bif=%08x/%08x\n",p.phase?p.phase:"?",p.frames,p.wait.irq,p.wait.bif,p.wait.fault); fflush(stderr);
  sgx_report("recovery","FAIL_PHASE=%s FRAMES=%u IRQ=%u BIF=%08x/%08x\n",p.phase,p.frames,p.wait.irq,p.wait.bif,p.wait.fault);
  if(p.fd>=0)close(p.fd);
  sgx_report("display","PRESENT=FB0 FALLBACK_PHASE=%s\n",p.phase);
@@ -340,7 +341,11 @@ static void sgx_stop_pipe(void)
 static int sgx_tick_pipe(void)
 {
  if(sgx_disabled){
-  if(sgx_pid>0&&waitpid(sgx_pid,NULL,WNOHANG)==sgx_pid)sgx_pid=0;
+  int st=0;
+  if(sgx_pid>0&&waitpid(sgx_pid,&st,WNOHANG)==sgx_pid){
+   fprintf(stderr,"[nano-home] child_reaped pid=%d exit=%d sig=%d\n",(int)sgx_pid,WIFEXITED(st)?WEXITSTATUS(st):-1,WIFSIGNALED(st)?WTERMSIG(st):0); fflush(stderr);
+   sgx_pid=0;
+  }
   return 0;
  }
  if(sgx_link>=0){
@@ -348,6 +353,7 @@ static int sgx_tick_pipe(void)
   ssize_t n=recv(sgx_link,&ack,1,MSG_DONTWAIT);
   if(n<0&&(errno==EAGAIN||errno==EINTR))return 0;
   if(n!=1){
+   fprintf(stderr,"[nano-home] parent=recv_fail n=%zd errno=%d\n",n,errno); fflush(stderr);
    sgx_stop_pipe();
    sgx_report("nano-home","RENDERER=CPU_SAFE\n");
    sgx_report("stage9","RENDERER=CPU_SAFE PRESENT=CPU_RGB565\n");
@@ -409,6 +415,7 @@ static int sgx_submit_view(time_t now,int animate)
   sgx_shared->count-=2;
  }
  if(send(sgx_link,"F",1,MSG_NOSIGNAL|MSG_DONTWAIT)!=1){
+  fprintf(stderr,"[nano-home] parent=send_fail errno=%d\n",errno); fflush(stderr);
   sgx_stop_pipe();
   return 0;
  }
