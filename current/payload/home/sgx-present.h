@@ -18,7 +18,6 @@ struct sgx_view {
  int mesa_active;
 };
 static struct sgx_view *sgx_shared;
-static int sgx_mesa_on(void){ return sgx_shared && sgx_shared->mesa_active; }
 static struct pd10_rect sgx_accents[PD10_RECT_MAX];
 static char sgx_tag[80];
 static unsigned sgx_count;

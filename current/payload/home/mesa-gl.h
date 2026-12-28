@@ -317,7 +317,7 @@ static void mesa_gl_end_frame(void)
  g_mesa_gl.eglSwapBuffers(g_mesa_gl.egl_dpy, g_mesa_gl.egl_surf);
 }
 
-static uint32_t mesa_gl_hash_rgb565(const uint16_t *pix, int w, int h)
+static __attribute__((unused)) uint32_t mesa_gl_hash_rgb565(const uint16_t *pix, int w, int h)
 {
  uint32_t n = (uint32_t)w * (uint32_t)h;
  uint32_t hval = 2166136261U ^ n;
@@ -329,7 +329,7 @@ static uint32_t mesa_gl_hash_rgb565(const uint16_t *pix, int w, int h)
  return hval;
 }
 
-static void mesa_gl_draw_rgb565(int x, int y, int w, int h, const uint16_t *pix)
+static __attribute__((unused)) void mesa_gl_draw_rgb565(int x, int y, int w, int h, const uint16_t *pix)
 {
  if (!g_mesa_gl.ready || !g_mesa_gl.prog_tex || !pix || w <= 0 || h <= 0) return;
  static const float quad[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
