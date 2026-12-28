@@ -245,6 +245,20 @@ static void sgx_child_sig(int sig,siginfo_t *info,void *uctx){
  void *lr=uc?(void *)uc->uc_mcontext.__arm_lr:NULL;
  fprintf(stderr,"[nano-home] mesa_sig=%d addr=%p pc=%p lr=%p\n",
          sig,info?info->si_addr:NULL,pc,lr);
+ {
+  FILE *mf=fopen("/proc/self/maps","r");
+  if(mf){
+   char line[256];
+   unsigned long p=(unsigned long)pc,lo=0,hi=0;
+   while(fgets(line,sizeof line,mf)){
+    if(sscanf(line,"%lx-%lx",&lo,&hi)==2&&p>=lo&&p<hi){
+     fprintf(stderr,"[nano-home] map=%s",line);
+     break;
+    }
+   }
+   fclose(mf);
+  }
+ }
 #else
  (void)uctx;
  fprintf(stderr,"[nano-home] mesa_sig=%d addr=%p\n",sig,info?info->si_addr:NULL);
