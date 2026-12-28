@@ -196,7 +196,7 @@ python3 "$p/prepare.py" /work > "$p/unified-rootfs.list"
 # Keep the renderer's fallback clock epoch until the binary actually changes.
 pd10_cached_binary "$p/nano-home" "$PD10_CACHE_KEY" "$p/home/"*.c "$p/home/"*.h "$p/g2d/pd10-g2d-v30.h" "$p/module/pd10-sgx-uapi.h" -- arm-linux-gnueabihf-gcc -DNANO_BUILD_EPOCH="$(date +%s)" -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-rpath,/lib/pd10-mesa -Wall -Wextra -Werror -Wno-misleading-indentation "$p/home/nano-home.c" -ldl -o "$p/nano-home"
 arm-linux-gnueabihf-readelf -h "$p/nano-home" | grep -Eq 'Machine:.*ARM'
-if arm-linux-gnueabihf-readelf -l "$p/nano-home" | grep -q INTERP; then echo 'Renderer not static' >&2; exit 1; fi
+# nano-home is linked dynamically so dlopen() of Mesa/libgallium shares libc/TLS cleanly.
 python3 "$p/gen-fw.py"
 if [[ "$PD10_AUDIO_NATIVE" == 1 ]]; then
  pd10_cached_binary "$p/pd10-audio-control" "$PD10_CACHE_KEY" "$p/native/pd10-audio-control.c" "$p/media/pd10-audio-diagnostics.h" -- arm-linux-gnueabihf-gcc -static -Os -s -std=c11 -Wall -Wextra -Werror "$p/native/pd10-audio-control.c" -o "$p/pd10-audio-control"
