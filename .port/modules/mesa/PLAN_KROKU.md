@@ -1,12 +1,12 @@
 # Plan kroku: mesa (SGX531, Linux 5.19)
 
-- **Log sprzętowy**: `boot-27b7f847` (`b338-04b1d19`, `RUNTIME_REVISION=v32.21`)
-- **Postęp**: Ścieżka stronnicowana dla BO > `4 MiB` zadziałała w 100% — `ctx_init` i `rt_init` przeszły czysto, zero błędów/oopsów w kernelu.
-- **Hipoteza**: `pd10-mesa-smoke` (oraz `nano-home` za `step=surf_ok`) zatrzymuje się teraz w kompilatorze shaderów Mesy na asercji `../src/sgx/compiler/sgx_nir.c:4478: sgx_lower: Assertion 's->options == &options' failed.` (test równości wskaźnika `s->options` względem lokalnego/statycznego `&options` z innej jednostki translacji).
+- **Log sprzętowy**: `boot-980b6962` (`b341-dbf497e`, `RUNTIME_REVISION=v32.21`)
+- **Kamień milowy**: `MESA_SMOKE=PASS PLATFORM=gbm EGL=1.4 VENDOR="Mesa" RENDERER="PowerVR SGX530 (ISP counters)" VERSION="OpenGL ES 2.0 Mesa 26.2.5" CLEAR_RGB=000000`.
+- **Hipoteza**: W klatce clear-only (`0 objects`) Mesa wysyła pusty strumień VDM (`vdm=00000000/00000000/00000000/00000000`), przez co `TA_SUBMIT` zwraca `-5` (`BIF=0000c020/00000000`), a `pd10_sgx_ioctl_submit_job()` pomija `render3d` — stąd `CLEAR_RGB=000000`.
 - **Zakres**:
-  - `current/payload/mesa/build-mesa.sh` (patch na `src/sgx/compiler/sgx_nir.c` w trakcie budowania Mesy)
+  - `current/payload/mesa/sgx_pd10_backend.c` (`pd10_kick`)
 - **Zmiana (1 mały krok)**:
-  - W `current/payload/mesa/build-mesa.sh` dodać minimalny patch (Python/sed) zmieniający `assert(s->options == &options);` w `src/sgx/compiler/sgx_nir.c` na `assert(s->options != NULL);` (albo podmienić na faktyczne `s->options = &options;` jeśli opcje są niekompletne — do sprawdzenia przy budowie).
+  - W `pd10_kick()` przed wywołaniem `DRM_IOCTL_PD10_SGX_SUBMIT_JOB` sprawdzić, czy `vdm[0..3]` są zerowe (`0 objects`); jeśli tak, nie wysyłać pustego TA (`req.ta_handle = 0`), tylko sam `render3d` (jeśli backend/ioctl na to pozwala) albo zalogować przyczynę `0 objects` i zwrócić `r3d_ret`.
 - **Weryfikacja**:
-  - Na hoście: `bash -n current/payload/mesa/build-mesa.sh && python3 current/payload/mesa/test-mesa-build-policy.py`.
-  - Na urządzeniu: w `mesa-probe.txt` brak `Assertion 's->options == &options' failed`, wynik `MESA_SMOKE=PASS` / `RENDERER=...`, oraz w `home.txt` przejście za `step=surf_ok` do `step=ctx_ok` / `RENDERER=MESA_GLES2`.
+  - Na hoście: `python3 current/payload/mesa/test-mesa-build-policy.py`.
+  - Na urządzeniu: w `mesa-probe.txt` i `kernel-boot.log` brak `ta_ret=-5`, pojawienie się `r3d_ret=0` oraz `CLEAR_RGB != 000000`.

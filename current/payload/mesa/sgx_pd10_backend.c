@@ -302,6 +302,7 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
  struct pd10_kif_bo *ta_bo = pd10_find_bo(kd, &c->vdm.bo);
  struct pd10_kif_bo *rt_bo = pd10_find_bo(kd, c->target.bo);
  uint32_t ta_handle = ta_bo ? ta_bo->handle : 0;
+ int empty_vdm = 0;
  if (ta_bo && ta_bo->size < 0x320000U) {
   if (!kd->ta_scratch_handle) {
    struct drm_pd10_sgx_bo_create breq;
@@ -340,14 +341,16 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
            c->vdm_start, c->vdm.bo.va, vdm_off, copy_len,
            copy_len >= 16 ? vdm_w[0] : 0, copy_len >= 16 ? vdm_w[1] : 0,
            copy_len >= 16 ? vdm_w[2] : 0, copy_len >= 16 ? vdm_w[3] : 0);
+   empty_vdm = (copy_len < 16) ||
+               (!vdm_w[0] && !vdm_w[1] && !vdm_w[2] && !vdm_w[3]);
    ta_handle = kd->ta_scratch_handle;
   }
  }
  struct drm_pd10_sgx_submit_job req;
  memset(&req, 0, sizeof(req));
  req.version = PD10_SGX_ABI;
- req.flags = PD10_JOB_FLAG_TA | PD10_JOB_FLAG_3D | PD10_JOB_FLAG_AUTO_RECOVER;
- req.ta_handle = ta_handle;
+ req.flags = (empty_vdm ? 0U : PD10_JOB_FLAG_TA) | PD10_JOB_FLAG_3D | PD10_JOB_FLAG_AUTO_RECOVER;
+ req.ta_handle = empty_vdm ? 0U : ta_handle;
  req.rt_handle = rt_bo ? rt_bo->handle : 0;
  req.width = c->rt ? c->rt->w : 0;
  req.height = c->rt ? c->rt->h : 0;

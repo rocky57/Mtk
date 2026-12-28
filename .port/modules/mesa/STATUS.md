@@ -1,7 +1,7 @@
 # Status modułu: mesa (SGX531, Linux 5.19)
 
-- **Ostatni test sprzętowy (`boot-27b7f847`, `b338-04b1d19`)**: stronnicowane BO > `4 MiB` przeszło (`ctx_init` i `rt_init` OK, zero błędów w kernelu); `pd10-mesa-smoke` zatrzymał się na `sgx_nir.c:4478: sgx_lower: Assertion 's->options == &options' failed.`
+- **Ostatni test sprzętowy (`boot-980b6962`, `b341-dbf497e`)**: **`MESA_SMOKE=PASS` (`PowerVR SGX530`, EGL 1.4, OpenGL ES 2.0 Mesa 26.2.5)**! W klatce clear-only (`0 objects`) pusty VDM dał `ta_ret=-5` i pominął `render3d` (`CLEAR_RGB=000000`).
 - **Zmieniono**:
-  - `current/payload/mesa/build-mesa.sh`: dodano patch na `src/sgx/compiler/sgx_nir.c` zamieniający `assert(s->options == &options);` na `assert(s->options != NULL);`.
-- **Oczekiwane na urządzeniu**: brak asercji w `sgx_nir.c`, przejście `pd10-mesa-smoke` i `nano-home` za `step=surf_ok` do `step=ctx_ok` / `RENDERER=MESA_GLES2`.
-- **Następny krok**: build CI/OTA (z przebudową Mesy) i weryfikacja `mesa-probe.txt`, `home.txt` i `kernel-boot.log`.
+  - `current/payload/mesa/sgx_pd10_backend.c`: w `pd10_kick()` dla pustego VDM (`vdm[0..3] == 0`) pomija `PD10_JOB_FLAG_TA` (`ta_handle = 0`) i uruchamia sam `PD10_JOB_FLAG_3D`.
+- **Oczekiwane na urządzeniu**: brak `ta_ret=-5`, `r3d_ret=0` i `CLEAR_RGB != 000000` w `mesa-probe.txt` / `kernel-boot.log`.
+- **Następny krok**: build CI/OTA i weryfikacja `mesa-probe.txt`, `kernel-boot.log` i `home.txt`.
