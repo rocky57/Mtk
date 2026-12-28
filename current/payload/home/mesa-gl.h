@@ -77,6 +77,9 @@ struct mesa_gl_state {
  void (*glBindTexture)(unsigned int target, mesa_gl_uint_t tex);
  void (*glTexParameteri)(unsigned int target, unsigned int pname, int param);
  void (*glTexImage2D)(unsigned int target, int level, int ifmt, int w, int h, int border, unsigned int fmt, unsigned int type, const void *data);
+ void (*glTexSubImage2D)(unsigned int target, int level, int xoff, int yoff, int w, int h, unsigned int fmt, unsigned int type, const void *data);
+ int ui_tex_w, ui_tex_h;
+ uint32_t ui_tex_hash;
  void (*glActiveTexture)(unsigned int tex);
  void (*glUniform1i)(mesa_gl_int_t loc, int v);
  void (*glReadPixels)(int x, int y, int w, int h, unsigned int fmt, unsigned int type, void *data);
@@ -155,6 +158,7 @@ static int mesa_gl_init(int width, int height)
  g_mesa_gl.glBindTexture = dlsym(g_mesa_gl.lib_gles, "glBindTexture");
  g_mesa_gl.glTexParameteri = dlsym(g_mesa_gl.lib_gles, "glTexParameteri");
  g_mesa_gl.glTexImage2D = dlsym(g_mesa_gl.lib_gles, "glTexImage2D");
+ g_mesa_gl.glTexSubImage2D = dlsym(g_mesa_gl.lib_gles, "glTexSubImage2D");
  g_mesa_gl.glActiveTexture = dlsym(g_mesa_gl.lib_gles, "glActiveTexture");
  g_mesa_gl.glUniform1i = dlsym(g_mesa_gl.lib_gles, "glUniform1i");
  g_mesa_gl.glReadPixels = dlsym(g_mesa_gl.lib_gles, "glReadPixels");
@@ -313,6 +317,18 @@ static void mesa_gl_end_frame(void)
  g_mesa_gl.eglSwapBuffers(g_mesa_gl.egl_dpy, g_mesa_gl.egl_surf);
 }
 
+static uint32_t mesa_gl_hash_rgb565(const uint16_t *pix, int w, int h)
+{
+ uint32_t n = (uint32_t)w * (uint32_t)h;
+ uint32_t hval = 2166136261U ^ n;
+ for (uint32_t i = 0; i < n; i += 64U) {
+  hval ^= pix[i];
+  hval *= 16777619U;
+ }
+ if (n) { hval ^= pix[n - 1U]; hval *= 16777619U; }
+ return hval;
+}
+
 static void mesa_gl_draw_rgb565(int x, int y, int w, int h, const uint16_t *pix)
 {
  if (!g_mesa_gl.ready || !g_mesa_gl.prog_tex || !pix || w <= 0 || h <= 0) return;
@@ -321,9 +337,23 @@ static void mesa_gl_draw_rgb565(int x, int y, int w, int h, const uint16_t *pix)
  float ny = 1.0f - (2.0f * (y + h)) / g_mesa_gl.height;
  float nw = (2.0f * w) / g_mesa_gl.width;
  float nh = (2.0f * h) / g_mesa_gl.height;
+ uint32_t hash = mesa_gl_hash_rgb565(pix, w, h);
  g_mesa_gl.glBindTexture(0x0DE1, g_mesa_gl.ui_tex);
- g_mesa_gl.glTexImage2D(0x0DE1, 0, 0x1907 /* GL_RGB */, w, h, 0,
-                        0x1907 /* GL_RGB */, 0x8363 /* GL_UNSIGNED_SHORT_5_6_5 */, pix);
+ if (w != g_mesa_gl.ui_tex_w || h != g_mesa_gl.ui_tex_h) {
+  g_mesa_gl.glTexImage2D(0x0DE1, 0, 0x1907 /* GL_RGB */, w, h, 0,
+                         0x1907 /* GL_RGB */, 0x8363 /* GL_UNSIGNED_SHORT_5_6_5 */, pix);
+  g_mesa_gl.ui_tex_w = w;
+  g_mesa_gl.ui_tex_h = h;
+  g_mesa_gl.ui_tex_hash = hash;
+ } else if (hash != g_mesa_gl.ui_tex_hash) {
+  if (g_mesa_gl.glTexSubImage2D)
+   g_mesa_gl.glTexSubImage2D(0x0DE1, 0, 0, 0, w, h,
+                             0x1907 /* GL_RGB */, 0x8363 /* GL_UNSIGNED_SHORT_5_6_5 */, pix);
+  else
+   g_mesa_gl.glTexImage2D(0x0DE1, 0, 0x1907 /* GL_RGB */, w, h, 0,
+                          0x1907 /* GL_RGB */, 0x8363 /* GL_UNSIGNED_SHORT_5_6_5 */, pix);
+  g_mesa_gl.ui_tex_hash = hash;
+ }
  g_mesa_gl.glUseProgram(g_mesa_gl.prog_tex);
  g_mesa_gl.glUniform4f(g_mesa_gl.loc_tex_rect, nx, ny, nw, nh);
  if (g_mesa_gl.glActiveTexture) g_mesa_gl.glActiveTexture(0x84C0);

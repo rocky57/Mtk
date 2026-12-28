@@ -288,9 +288,12 @@ static void sgx_compositor(int link)
  alarm(5);
  if(sgx_open_pipe(&p))goto fail;
  alarm(0);
+ fprintf(stderr,"[nano-home] step=pipe_ok\n"); fflush(stderr);
  if(send(link,&ack,1,MSG_NOSIGNAL)!=1)goto done;
+ fprintf(stderr,"[nano-home] step=ack_sent\n"); fflush(stderr);
  while(recv(link,&ack,1,0)==1){
-  alarm(5);
+  if(p.frames==0){ fprintf(stderr,"[nano-home] step=frame1_enter\n"); fflush(stderr); }
+  alarm(15);
   if(sgx_scene_run(&p,sgx_shared,0))goto fail;
   if(g_mesa_gl.ready){
    mesa_gl_begin_frame(0xff000000U);
@@ -300,6 +303,7 @@ static void sgx_compositor(int link)
     mesa_gl_draw_rect(r.x,r.y,r.w,r.h,r.rgba);
    }
    mesa_gl_end_frame();
+   if(p.frames==1){ fprintf(stderr,"[nano-home] step=frame1_mesa_ok\n"); fflush(stderr); }
   }
   alarm(0);
   if(p.frames==1||!(p.frames%30)||p.frames==1000){
