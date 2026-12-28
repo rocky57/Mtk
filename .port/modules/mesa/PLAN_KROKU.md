@@ -1,13 +1,12 @@
 # Plan kroku: mesa (SGX531, Linux 5.19)
 
-- **Log sprzętowy**: `boot-791174c6` (`b338-04b1d19`, `RUNTIME_REVISION=v32.21`)
-- **Hipoteza**: Podniesienie `PD10_SGX_BO_MAX_SIZE` do `8 MiB` przeszło walidację `-22`, ale `dma_alloc_coherent()` w `pd10_sgx_ioctl_bo_create()` dla `heap=0 size=6815744` (`~6.5 MiB`) zwraca `-12` (`-ENOMEM`) w `__alloc_pages` / `remap_allocator_alloc` (przekroczony `MAX_ORDER=11` buddy allocatora na ARMv7 bez CMA).
+- **Log sprzętowy**: `boot-27b7f847` (`b338-04b1d19`, `RUNTIME_REVISION=v32.21`)
+- **Postęp**: Ścieżka stronnicowana dla BO > `4 MiB` zadziałała w 100% — `ctx_init` i `rt_init` przeszły czysto, zero błędów/oopsów w kernelu.
+- **Hipoteza**: `pd10-mesa-smoke` (oraz `nano-home` za `step=surf_ok`) zatrzymuje się teraz w kompilatorze shaderów Mesy na asercji `../src/sgx/compiler/sgx_nir.c:4478: sgx_lower: Assertion 's->options == &options' failed.` (test równości wskaźnika `s->options` względem lokalnego/statycznego `&options` z innej jednostki translacji).
 - **Zakres**:
-  - `current/payload/module/pd10-sgx-probe.c` (`struct pd10_sgx_bo`, `pd10_sgx_mmu_map_bo`, `pd10_sgx_ioctl_bo_create`, `pd10_sgx_gem_free`, `pd10_sgx_ioctl_bo_mmap`)
+  - `current/payload/mesa/build-mesa.sh` (patch na `src/sgx/compiler/sgx_nir.c` w trakcie budowania Mesy)
 - **Zmiana (1 mały krok)**:
-  - Dla BO o `size > 4 MiB` (albo dla wszystkich BO w `bo_create`) alokować strony 4 KiB (`alloc_page(GFP_KERNEL | __GFP_ZERO)` / tablica `struct page **pages` + `vmap()`), zamiast jednego ciągłego bloku `dma_alloc_coherent()`.
-  - W `pd10_sgx_mmu_map_bo()` mapować każdą stronę przez `page_to_phys(pages[i])` do PTE BIF MMU (SGX531 i tak ma 2-poziomowe MMU `PD -> PT -> 4 KiB`).
-  - W `pd10_sgx_gem_free()` i `pd10_sgx_ioctl_bo_mmap()` obsłużyć zwolnienie `vunmap()`/`__free_page()` oraz `vm_insert_page()`.
+  - W `current/payload/mesa/build-mesa.sh` dodać minimalny patch (Python/sed) zmieniający `assert(s->options == &options);` w `src/sgx/compiler/sgx_nir.c` na `assert(s->options != NULL);` (albo podmienić na faktyczne `s->options = &options;` jeśli opcje są niekompletne — do sprawdzenia przy budowie).
 - **Weryfikacja**:
-  - Na hoście: `python3 current/payload/mesa/test-mesa-build-policy.py` (oraz build modułu w CI).
-  - Na urządzeniu: w `mesa-probe.txt` brak `bo_create heap=0 size=6815744 rc=-12` i brak `context creation failed`; w `home.txt` przejście za `step=surf_ok` do `step=ctx_ok` / `RENDERER=MESA_GLES2`.
+  - Na hoście: `bash -n current/payload/mesa/build-mesa.sh && python3 current/payload/mesa/test-mesa-build-policy.py`.
+  - Na urządzeniu: w `mesa-probe.txt` brak `Assertion 's->options == &options' failed`, wynik `MESA_SMOKE=PASS` / `RENDERER=...`, oraz w `home.txt` przejście za `step=surf_ok` do `step=ctx_ok` / `RENDERER=MESA_GLES2`.

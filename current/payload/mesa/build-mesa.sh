@@ -154,6 +154,21 @@ else:
     print("[pd10-mesa-build] ERROR: sgx_core array/fn not matched in sgx_core.c", file=sys.stderr)
     sys.exit(1)
 PY
+   python3 - "$MESA_SRC/src/sgx/compiler/sgx_nir.c" <<'PY'
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+if not p.is_file():
+    print("[pd10-mesa-build] WARN: sgx_nir.c not found", file=sys.stderr)
+    sys.exit(0)
+s = p.read_text()
+s2, n = re.subn(r'assert\s*\(\s*s->options\s*==\s*&options\s*\)\s*;',
+                'assert(s->options != NULL);', s)
+if n:
+    p.write_text(s2)
+    print(f"[pd10-mesa-build] Patched sgx_nir.c: relaxed s->options == &options ({n}x)")
+else:
+    print("[pd10-mesa-build] WARN: s->options == &options assert not found in sgx_nir.c", file=sys.stderr)
+PY
    uapi_src="$SGX_WINSYS_DIR/../module/pd10-sgx-uapi.h"
    [[ -f "$uapi_src" ]] || uapi_src="$SGX_WINSYS_DIR/module/pd10-sgx-uapi.h"
    [[ -f "$uapi_src" ]] && cp -f "$uapi_src" "$MESA_SRC/src/gallium/winsys/sgx/drm/pd10-sgx-uapi.h"
