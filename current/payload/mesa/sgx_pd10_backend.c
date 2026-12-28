@@ -40,7 +40,8 @@ struct pd10_kif_dev {
  struct sgxws_dev base;
  int fd;
  struct pd10_kif_bo *bos;
- struct pd10_pool pds_pool;
+ struct pd10_pool pds_pix_pool;
+ struct pd10_pool pds_vtx_pool;
  struct pd10_pool usse_pool;
  uint32_t ta_scratch_handle;
  uint32_t ta_scratch_size;
@@ -71,7 +72,8 @@ static void pd10_dev_destroy(struct sgxws_dev *d) {
   free(kb);
   kb = next;
  }
- if (kd->pds_pool.raw_cpu) munmap(kd->pds_pool.raw_cpu, kd->pds_pool.raw_size);
+ if (kd->pds_pix_pool.raw_cpu) munmap(kd->pds_pix_pool.raw_cpu, kd->pds_pix_pool.raw_size);
+ if (kd->pds_vtx_pool.raw_cpu) munmap(kd->pds_vtx_pool.raw_cpu, kd->pds_vtx_pool.raw_size);
  if (kd->usse_pool.raw_cpu) munmap(kd->usse_pool.raw_cpu, kd->usse_pool.raw_size);
  if (kd->ta_scratch_cpu) munmap(kd->ta_scratch_cpu, kd->ta_scratch_size);
  free(d);
@@ -136,9 +138,10 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
  if (heap == SGX_HEAP_PDSPIXEL || heap == SGX_HEAP_PDSVERTEX ||
      heap == SGX_HEAP_PIXSHADER || heap == SGX_HEAP_VTXSHADER) {
   bool is_pds = (heap == SGX_HEAP_PDSPIXEL || heap == SGX_HEAP_PDSVERTEX);
-  struct pd10_pool *pool = is_pds ? &kd->pds_pool : &kd->usse_pool;
-  uint32_t raw_sz = is_pds ? 0x800000U : 0x100000U;
-  uint32_t win_sz = is_pds ? 0x400000U : 0x80000U;
+  struct pd10_pool *pool = (heap == SGX_HEAP_PDSPIXEL) ? &kd->pds_pix_pool :
+                           (heap == SGX_HEAP_PDSVERTEX) ? &kd->pds_vtx_pool : &kd->usse_pool;
+  uint32_t raw_sz = is_pds ? 0x400000U : 0x100000U;
+  uint32_t win_sz = is_pds ? 0x200000U : 0x80000U;
   uint32_t va = 0;
   void *cpu = NULL;
   int rc = pd10_pool_alloc(kd, pool, raw_sz, win_sz, size, align, &va, &cpu);
@@ -158,8 +161,7 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
   kb->next = kd->bos;
   kd->bos = kb;
   if (is_pds) {
-   d->heap_base[SGX_HEAP_PDSPIXEL] = pool->base_va;
-   d->heap_base[SGX_HEAP_PDSVERTEX] = pool->base_va;
+   d->heap_base[heap] = pool->base_va;
   } else {
    d->heap_base[SGX_HEAP_PIXSHADER] = pool->base_va;
    d->heap_base[SGX_HEAP_VTXSHADER] = pool->base_va;
