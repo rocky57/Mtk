@@ -355,6 +355,7 @@ static int sgx_tick_pipe(void)
    return 1;
   }
   int dirty=!sgx_active||sgx_pending;
+  if(!sgx_active){ fprintf(stderr,"[nano-home] parent=ack_recv dirty=%d\n",dirty); fflush(stderr); }
   sgx_active=1;
   sgx_busy=sgx_pending=0;
   return dirty;
@@ -397,6 +398,7 @@ static int sgx_submit_view(time_t now,int animate)
  if(sgx_busy){sgx_pending=1;return 1;}
  if(animate)sgx_shared->offset=sgx_shared->bytes=0;
  else sgx_delta(sgx_shared,!sgx_view_sent);
+ if(!sgx_view_sent){ fprintf(stderr,"[nano-home] parent=submit_f1\n"); fflush(stderr); }
  sgx_view_sent=1;
  sgx_second=(int)(now&1);
  sgx_shared->count=sgx_count;
