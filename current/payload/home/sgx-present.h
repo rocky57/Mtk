@@ -235,9 +235,29 @@ static void sgx_summary_mode(const char *mode,const char *present)
  fclose(in);
 }
 
+#if defined(__arm__)
+#include <ucontext.h>
+#endif
 static void sgx_child_sig(int sig,siginfo_t *info,void *uctx){
+#if defined(__arm__)
+ ucontext_t *uc=(ucontext_t *)uctx;
+ void *pc=uc?(void *)uc->uc_mcontext.arm_pc:NULL;
+ void *lr=uc?(void *)uc->uc_mcontext.arm_lr:NULL;
+ Dl_info di;
+ memset(&di,0,sizeof di);
+ if(pc&&dladdr(pc,&di))
+  fprintf(stderr,"[nano-home] mesa_sig=%d addr=%p pc=%p (%s+0x%lx %s) lr=%p\n",
+          sig,info?info->si_addr:NULL,pc,
+          di.dli_sname?di.dli_sname:"?",
+          di.dli_saddr?(unsigned long)((uintptr_t)pc-(uintptr_t)di.dli_saddr):0UL,
+          di.dli_fname?di.dli_fname:"?",lr);
+ else
+  fprintf(stderr,"[nano-home] mesa_sig=%d addr=%p pc=%p lr=%p\n",
+          sig,info?info->si_addr:NULL,pc,lr);
+#else
  (void)uctx;
  fprintf(stderr,"[nano-home] mesa_sig=%d addr=%p\n",sig,info?info->si_addr:NULL);
+#endif
  fflush(stderr);
  _exit(128+sig);
 }

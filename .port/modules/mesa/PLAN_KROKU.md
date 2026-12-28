@@ -1,14 +1,12 @@
 # Plan kroku: mesa (SGX531, Linux 5.19)
 
-- **Log sprzętowy**: `boot-6df1d911` (`b346-4505a38`, `RUNTIME_REVISION=v32.21`)
-- **Stan**: `pd10-mesa-smoke` **`MESA_SMOKE=PASS CLEAR_RGB=0000ff`**. W `home.txt` dalej `[mesa-gl] step=ctx_enter w=1024 h=600` -> `[nano-home] mesa_sig=11` (`SIGSEGV`) mimo wyrównania `cfg_attr`, kolejności `eglCreateContext` i `XR24` / `GBM_BO_USE_RENDERING`.
-- **Hipoteza**: Różnica między `pd10-mesa-smoke.c` a `mesa-gl.h` to m.in. flagi `dlopen` (`RTLD_LAZY` vs `RTLD_NOW | RTLD_LOCAL`). Dodatkowo przy `SIGSEGV` nie mamy jeszcze adresu błędu (`si_addr`) ani `backrace`/`dladdr`, żeby od razu wskazać konkretną funkcję w Mesie.
+- **Log sprzętowy**: `boot-e9246dc4` (`b347-0f3f3f3`, `RUNTIME_REVISION=v32.21`)
+- **Odkrycie**: `[nano-home] mesa_sig=11 addr=0x4` — czysty **NULL pointer dereference (`NULL + 4`)** wewnątrz `eglCreateContext()`, zanim w ogóle dojdzie do `pd10_ctx_init()`.
+- **Hipoteza**: Bez dokładnego adresu instrukcji (`arm_pc`) i `dladdr()` nie da się jednoznacznie wskazać, która struktura w `libEGL.so.1` / `sgx_dri.so` ma `NULL` (zwłaszcza że `pd10-mesa-smoke` z tymi samymi parametrami działa i daje `MESA_SMOKE=PASS CLEAR_RGB=0000ff`).
 - **Zakres**:
-  - `current/payload/home/mesa-gl.h` (`dlopen` flags)
-  - `current/payload/home/sgx-present.h` (`sgx_child_sig` -> `SA_SIGINFO` z `si_addr` i `pc`)
+  - `current/payload/home/sgx-present.h` (`sgx_child_sig`)
 - **Zmiana (1 mały krok)**:
-  - W `mesa-gl.h` zmienić `dlopen(..., RTLD_LAZY)` na `RTLD_NOW | RTLD_LOCAL` (identycznie jak w działającym `pd10-mesa-smoke.c`).
-  - W `sgx-present.h` zamienić `signal(...)` w `sgx_compositor()` na `sigaction(..., SA_SIGINFO)` i wypisać `[nano-home] mesa_sig=%d addr=%p`.
+  - W `sgx_child_sig()` pod `#if defined(__arm__)` odczytać `arm_pc` i `arm_lr` z `ucontext_t`, wywołać `dladdr()` i wypisać `[nano-home] mesa_sig=%d addr=%p pc=%p (%s+%#lx %s) lr=%p` (bezpieczny fallback na hoście).
 - **Weryfikacja**:
   - Na hoście: `python3 current/payload/home/test-sgx-ui.py`.
-  - Na urządzeniu: w `home.txt` brak `mesa_sig=11` i `RENDERER=MESA_GLES2` (albo dokładny `addr=` przy `SIGSEGV`).
+  - Na urządzeniu: w `home.txt` dostać dokładną bibliotekę, funkcję i offset dla `addr=0x4`.

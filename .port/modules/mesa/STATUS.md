@@ -1,8 +1,7 @@
 # Status modułu: mesa (SGX531, Linux 5.19)
 
-- **Ostatni test sprzętowy (`boot-6df1d911`, `b346-4505a38`)**: `pd10-mesa-smoke` **`MESA_SMOKE=PASS CLEAR_RGB=0000ff`**. `nano-home` dalej daje `mesa_sig=11` w `eglCreateContext()`.
+- **Ostatni test sprzętowy (`boot-e9246dc4`, `b347-0f3f3f3`)**: `pd10-mesa-smoke` **`MESA_SMOKE=PASS CLEAR_RGB=0000ff`**. `nano-home` daje `mesa_sig=11 addr=0x4` wewnątrz `eglCreateContext()` przed `pd10_ctx_init()`.
 - **Zmieniono**:
-  - `current/payload/home/mesa-gl.h`: `dlopen` zmienione z `RTLD_LAZY` na `RTLD_NOW | RTLD_LOCAL`.
-  - `current/payload/home/sgx-present.h`: `sgx_child_sig` zmienione na `sigaction(..., SA_SIGINFO)` z wypisaniem `addr=%p` (`si_addr`).
-- **Oczekiwane na urządzeniu**: brak `mesa_sig=11` i `RENDERER=MESA_GLES2` (albo dokładny `addr=` przy `SIGSEGV`).
-- **Następny krok**: build CI/OTA i sprawdzenie `home.txt` / `sgx-nano-home.txt`.
+  - `current/payload/home/sgx-present.h`: rozszerzono `sgx_child_sig()` pod `#if defined(__arm__)` o `arm_pc`, `arm_lr` i `dladdr()`.
+- **Oczekiwane na urządzeniu**: dokładny symbol/biblioteka/offset dla `addr=0x4` w `home.txt`.
+- **Następny krok**: build CI/OTA i sprawdzenie `home.txt`.
