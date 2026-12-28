@@ -600,7 +600,7 @@ bt_probe_snapshot() {
   fi
  } > "$LOG/bt-probe.txt" 2>&1 || :
 }
-radio_worker() {
+radio_worker_once() {
  # This worker owns SDIO registration and the ROM probe. eMMC stays
  # read-only at the controller request layer regardless of this probe.
  note 'UNIFIED BEGIN pd10-extra-mmc'
@@ -744,6 +744,9 @@ radio_worker() {
  $BB mv "$LOG/radio-result.tmp" "$LOG/radio-result.txt"
  radio_quiesce
 }
+radio_worker() {
+ radio_worker_once || { $BB sleep 3; radio_worker_once; }
+}
 unified_worker() {
  # Do not let a failed optional probe delay the initial desktop. Audio
  # shares LARB3 with G2D and only runs after the renderer has probed G2D.
@@ -765,7 +768,7 @@ unified_worker() {
  unified_snapshot
  # Independent radio work cannot delay camera or audio just because
  # the ROM upload is slow. No concurrent unified_snapshot writers.
- (radio_worker || { $BB sleep 3; radio_worker; }) >> "$LOG/radio-worker.txt" 2>&1 &
+ radio_worker >> "$LOG/radio-worker.txt" 2>&1 &
  lab_load pd10-camera-id
  # b158: one writer, atomic replacements. A hang leaves a phase checkpoint.
  sgx_record() {
