@@ -109,9 +109,9 @@ static int mesa_gl_init(int width, int height)
   return -1;
  }
 
- g_mesa_gl.lib_gbm = dlopen("libgbm.so.1", RTLD_LAZY);
- g_mesa_gl.lib_egl = dlopen("libEGL.so.1", RTLD_LAZY);
- g_mesa_gl.lib_gles = dlopen("libGLESv2.so.2", RTLD_LAZY);
+ g_mesa_gl.lib_gbm = dlopen("libgbm.so.1", RTLD_NOW | RTLD_LOCAL);
+ g_mesa_gl.lib_egl = dlopen("libEGL.so.1", RTLD_NOW | RTLD_LOCAL);
+ g_mesa_gl.lib_gles = dlopen("libGLESv2.so.2", RTLD_NOW | RTLD_LOCAL);
  if (!g_mesa_gl.lib_gbm || !g_mesa_gl.lib_egl || !g_mesa_gl.lib_gles) {
   fprintf(stderr, "[mesa-gl] dlopen failed gbm=%p egl=%p gles=%p (%s)\n",
           g_mesa_gl.lib_gbm, g_mesa_gl.lib_egl, g_mesa_gl.lib_gles, dlerror());
