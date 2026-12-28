@@ -21,7 +21,7 @@ static inline int pd10_emmc_write_ok_at(int enabled,int user,int blockaddr,int c
 {
  unsigned int scratch,state,end;
  if(!enabled || !user || !blockaddr || !cache_off || !pd10_emmc_capacity_ok(capacity) || blksz!=512 || !blocks || blocks>32)return 0;
- if(!((op==24&&blocks==1)||(op==25&&blocks>1&&dma)))return 0;
+ if(!((op==24&&blocks==1)||(op==25&&blocks>1&&(dma||blocks<=16))))return 0;
  /* Reject unknown/unbounded mapping before adding, then check every end.
   * A zero MBR LBA can be a real layout; it is not an implicit fallback. */
  if(mbr_lba>PD10_SCATTER_MBR_BYTES/512U || PD10_END_REL_SECTOR>capacity-mbr_lba)return 0;

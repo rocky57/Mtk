@@ -201,7 +201,7 @@ struct mmc_host { struct { unsigned clock; } ios; unsigned f_max,actual_clock,ma
 struct scatterlist { unsigned char *buf; };
 struct mmc_command { unsigned opcode,arg,flags; int error; };
 struct mmc_data { unsigned blksz,blocks,flags,bytes_xfered,sg_len; int error; struct scatterlist *sg; };
-struct pd10_host { struct mmc_host *mmc; bool sdio,emmc_wide,dma_poisoned,read_qualified,read_multi,ota_recovery_unlocked; void *dma_buf; unsigned io_limit,hz; int ios_err; unsigned char reference[512],probe_buf[512],buf[16384]; };
+struct pd10_host { struct mmc_host *mmc; bool sdio,emmc_wide,dma_poisoned,read_qualified,read_multi,ota_recovery_unlocked,state_rw; void *dma_buf; unsigned io_limit,hz; int ios_err; unsigned char reference[512],probe_buf[512],buf[16384]; };
 static unsigned fail_at,steps,clock_calls,reset_calls,poison_at;
 static void sg_init_one(struct scatterlist *s,void *b,unsigned n){assert(n==512);s->buf=b;}
 static int clock_set(struct pd10_host*h,unsigned hz){clock_calls++;h->hz=hz;h->mmc->actual_clock=hz;return 0;}
@@ -225,6 +225,8 @@ int main(void){
   d.flags=MMC_DATA_WRITE;assert(!pd10_data_clock(&h,&d)&&h.hz==1000000);
   h.ota_recovery_unlocked=true;assert(!pd10_data_clock(&h,&d)&&h.hz==8000000);
   h.ota_recovery_unlocked=false;assert(!pd10_data_clock(&h,&d)&&h.hz==1000000);
+  h.state_rw=true;assert(!pd10_data_clock(&h,&d)&&h.hz==8000000);
+  h.state_rw=false;assert(!pd10_data_clock(&h,&d)&&h.hz==1000000);
   d.flags=MMC_DATA_READ;assert(!pd10_data_clock(&h,&d)&&h.hz==8000000);
   h.hz=h.io_limit=1000000;h.read_qualified=h.read_multi=false;fail_at=4000000;steps=0;
   pd10_qualify_reads(&h,&cmd,&d);assert(steps==2&&h.hz==1000000&&h.read_qualified&&!h.read_multi);

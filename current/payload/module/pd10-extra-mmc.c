@@ -93,7 +93,7 @@ struct pd10_host {
  bool sdio;
  bool wmt_hold,host_added,emmc_wide;
  struct mutex wmt_lock;
- bool ext_seen,cache_active,write_failed,multi_started,ota_recovery_unlocked;
+ bool ext_seen,cache_active,write_failed,multi_started,ota_recovery_unlocked,state_rw;
  bool reinit_cid_ok;
  struct mutex layout_lock;
  struct pd10_emmc_layout layout;
@@ -396,10 +396,10 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
  unsigned int n=0;
  bool trace=(c->opcode==0 || c->opcode==1 || c->opcode==2 || c->opcode==5 || c->opcode==8 || c->opcode==3 || c->opcode==9 || c->opcode==7) && !h->mmc->card;
  bool write=d && (d->flags&MMC_DATA_WRITE),use_dma=false;
- bool rec_pio=!h->sdio && READ_ONCE(h->ota_recovery_unlocked);
+ bool fast_pio=!h->sdio && (READ_ONCE(h->ota_recovery_unlocked) || h->state_rw);
  int rc;
  if(!h->sdio && c->opcode==6) trace=true;
- if(!h->sdio&&(c->opcode==18||c->opcode==25)&&(!d||d->blksz!=512||d->blocks<2||(c->opcode==25&&!h->dma_buf&&(!rec_pio||d->blocks>PD10_READ_BLOCKS))))return -EOPNOTSUPP;
+ if(!h->sdio&&(c->opcode==18||c->opcode==25)&&(!d||d->blksz!=512||d->blocks<2||(c->opcode==25&&!h->dma_buf&&(!fast_pio||d->blocks>PD10_READ_BLOCKS))))return -EOPNOTSUPP;
  if(h->dma_poisoned)return -EIO;
  if (h->ios_err || !h->hz) return h->ios_err ?: -EIO;
  /* Reject all unsupported or persistent commands before touching MMIO. */
@@ -445,7 +445,7 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
   }else if((d->blocks!=1||n>512)&&!((!h->sdio&&c->opcode==18)||
       (h->sdio&&wlan_runtime&&pd10_sdio_runtime_ok(c->opcode,c->arg,1,0,d->blksz,d->blocks))))return -EOPNOTSUPP;
   use_dma=h->dma_buf&&pd10_dma_eligible(c->opcode,n,h->sdio);
-  if(!h->sdio&&c->opcode==25&&!use_dma&&(!rec_pio||d->blocks>PD10_READ_BLOCKS))return -EOPNOTSUPP;
+  if(!h->sdio&&c->opcode==25&&!use_dma&&(!fast_pio||d->blocks>PD10_READ_BLOCKS))return -EOPNOTSUPP;
   if(use_dma){
    if(rd(h,DMA_CFG)&DMA_ACTIVE){h->dma_poisoned=true;h->ios_err=-EIO;return -EIO;}
    if(write)memcpy(h->dma_buf,h->buf,n);
@@ -611,7 +611,7 @@ static int pd10_read_quirk(struct mmc_card *card,unsigned int direction,int bloc
 {
  struct pd10_host *h=mmc_priv(card->host);
  if(h->sdio||h->dma_buf)return blocks;
- if(direction==MMC_DATA_WRITE&&READ_ONCE(h->ota_recovery_unlocked)&&READ_ONCE(h->read_multi))
+ if(direction==MMC_DATA_WRITE&&(READ_ONCE(h->ota_recovery_unlocked)||h->state_rw)&&READ_ONCE(h->read_multi))
   return blocks>(int)PD10_READ_BLOCKS?(int)PD10_READ_BLOCKS:blocks;
  return pd10_read_multi_count(READ_ONCE(h->read_multi),direction==MMC_DATA_READ,blocks);
 }
@@ -621,11 +621,11 @@ static int pd10_read_quirk(struct mmc_card *card,unsigned int direction,int bloc
 static int pd10_data_clock(struct pd10_host *h,struct mmc_data *d)
 {
  unsigned int wanted;
- bool fast_rec;
+ bool fast_wr;
  if(h->sdio||!d)return 0;
  if(h->ios_err)return h->ios_err;
- fast_rec=(d->flags&MMC_DATA_WRITE)&&READ_ONCE(h->ota_recovery_unlocked)&&READ_ONCE(h->read_qualified);
- wanted=((d->flags&MMC_DATA_WRITE)&&!fast_rec)?min(h->mmc->ios.clock,PD10_SAFE_HZ):min(h->mmc->ios.clock,h->io_limit);
+ fast_wr=(d->flags&MMC_DATA_WRITE)&&(READ_ONCE(h->ota_recovery_unlocked)||h->state_rw)&&READ_ONCE(h->read_qualified);
+ wanted=((d->flags&MMC_DATA_WRITE)&&!fast_wr)?min(h->mmc->ios.clock,PD10_SAFE_HZ):min(h->mmc->ios.clock,h->io_limit);
  if(!wanted||wanted==h->hz)return 0;
  h->ios_err=clock_set(h,wanted);
  if(h->ios_err){int err=h->ios_err;pd10_downgrade(h);return err;}
@@ -861,6 +861,7 @@ static int pd10_probe(struct platform_device *pdev)
  if(!mmc) return -ENOMEM;
  h=mmc_priv(mmc); h->mmc=mmc; h->io_limit=PD10_SAFE_HZ; INIT_WORK(&h->work,pd10_work);
  h->sdio=of_device_is_compatible(pdev->dev.of_node,"yecon,pd10-msdc3-sdio-lab");
+ h->state_rw=!h->sdio&&emmc_state_rw;
  h->emmc_wide=!h->sdio&&of_property_read_bool(pdev->dev.of_node,"yecon,emmc-wide");
  h->wmt_hold=h->sdio&&of_property_read_bool(pdev->dev.of_node,"yecon,wmt-before-sdio");
  mutex_init(&h->wmt_lock);
