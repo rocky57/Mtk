@@ -198,6 +198,8 @@ struct pd10_sgx_bo {
 	struct drm_mm_node node;
 	void *cpu_addr;
 	dma_addr_t dma_addr;
+	struct page **pages;
+	u32 npages;
 	size_t size;
 	bool mapped;
  u64 generation;
@@ -221,7 +223,8 @@ static int pd10_sgx_mmu_map_bo(struct pd10_sgx_probe *s, struct pd10_sgx_bo *bo)
 		u32 va = (u32)bo->node.start + (i << 12);
 		u32 pd_i = pd10_sgx_bif_pd_index(va);
 		u32 pt_i = pd10_sgx_bif_pt_index(va);
-		dma_addr_t pa = bo->dma_addr + ((dma_addr_t)i << 12);
+		dma_addr_t pa = bo->pages ? (dma_addr_t)page_to_phys(bo->pages[i]) :
+				(bo->dma_addr + ((dma_addr_t)i << 12));
 		u32 pte = pd10_sgx_bif_entry((unsigned long long)pa);
 
 		if (!pte) {
@@ -326,8 +329,19 @@ static void pd10_sgx_bo_free(struct drm_gem_object *obj)
 	struct pd10_sgx_probe *s = obj->dev->dev_private;
 
 	pd10_sgx_mmu_unmap_bo(s, bo);
-	if (bo->cpu_addr)
+	if (bo->pages) {
+		u32 i;
+
+		if (bo->cpu_addr)
+			vunmap(bo->cpu_addr);
+		for (i = 0; i < bo->npages; i++) {
+			if (bo->pages[i])
+				__free_page(bo->pages[i]);
+		}
+		kvfree(bo->pages);
+	} else if (bo->cpu_addr) {
 		dma_free_coherent(s->dev, bo->size, bo->cpu_addr, bo->dma_addr);
+	}
 	drm_gem_object_release(obj);
 	kfree(bo);
 }
@@ -342,6 +356,17 @@ static int pd10_sgx_bo_mmap(struct drm_gem_object *obj, struct vm_area_struct *v
 		return -EINVAL;
 	vma->vm_pgoff = 0;
 	vma->vm_flags &= ~VM_PFNMAP;
+	if (bo->pages) {
+		u32 i, n = (u32)(size >> 12);
+
+		for (i = 0; i < n; i++) {
+			int r = vm_insert_page(vma, vma->vm_start + ((unsigned long)i << 12),
+					       bo->pages[i]);
+			if (r)
+				return r;
+		}
+		return 0;
+	}
 	return dma_mmap_coherent(s->dev, vma, bo->cpu_addr, bo->dma_addr, bo->size);
 }
 
@@ -394,13 +419,38 @@ static int pd10_sgx_ioctl_bo_create(struct drm_device *drm, void *data,
 	bo->base.funcs = &pd10_sgx_gem_funcs;
 	drm_gem_private_object_init(drm, &bo->base, size);
 
-	bo->cpu_addr = dma_alloc_coherent(s->dev, size, &bo->dma_addr, GFP_KERNEL);
-	if (!bo->cpu_addr || !pd10_sgx_bif_dir_aligned((unsigned long long)bo->dma_addr) ||
-	    ((unsigned long long)bo->dma_addr + size - 1ULL) > 0xffffffffULL) {
-		drm_gem_object_put(&bo->base);
-		return -ENOMEM;
+	if (size > (4U * 1024U * 1024U)) {
+		u32 i, np = (u32)(size >> 12);
+
+		bo->pages = kvmalloc_array(np, sizeof(*bo->pages), GFP_KERNEL | __GFP_ZERO);
+		if (!bo->pages) {
+			drm_gem_object_put(&bo->base);
+			return -ENOMEM;
+		}
+		bo->npages = np;
+		for (i = 0; i < np; i++) {
+			bo->pages[i] = alloc_page(GFP_KERNEL | __GFP_ZERO);
+			if (!bo->pages[i] ||
+			    (unsigned long long)page_to_phys(bo->pages[i]) > 0xfffff000ULL) {
+				drm_gem_object_put(&bo->base);
+				return -ENOMEM;
+			}
+		}
+		bo->cpu_addr = vmap(bo->pages, np, VM_MAP, PAGE_KERNEL);
+		if (!bo->cpu_addr) {
+			drm_gem_object_put(&bo->base);
+			return -ENOMEM;
+		}
+		bo->dma_addr = (dma_addr_t)page_to_phys(bo->pages[0]);
+	} else {
+		bo->cpu_addr = dma_alloc_coherent(s->dev, size, &bo->dma_addr, GFP_KERNEL);
+		if (!bo->cpu_addr || !pd10_sgx_bif_dir_aligned((unsigned long long)bo->dma_addr) ||
+		    ((unsigned long long)bo->dma_addr + size - 1ULL) > 0xffffffffULL) {
+			drm_gem_object_put(&bo->base);
+			return -ENOMEM;
+		}
+		memset(bo->cpu_addr, 0, size);
 	}
-	memset(bo->cpu_addr, 0, size);
 
 	ret = pd10_sgx_mmu_map_bo(s, bo);
 	if (ret) {
