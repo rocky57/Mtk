@@ -49,6 +49,7 @@ struct mesa_gl_state {
  mesa_egl_display_t (*eglGetDisplay)(void *native_display);
  int (*eglInitialize)(mesa_egl_display_t dpy, int *maj, int *min);
  int (*eglBindAPI)(unsigned int api);
+ int (*eglGetError)(void);
  int (*eglChooseConfig)(mesa_egl_display_t dpy, const int *attrib, mesa_egl_config_t *configs, int size, int *num);
  mesa_egl_context_t (*eglCreateContext)(mesa_egl_display_t dpy, mesa_egl_config_t cfg, mesa_egl_context_t share, const int *attrib);
  mesa_egl_surface_t (*eglCreateWindowSurface)(mesa_egl_display_t dpy, mesa_egl_config_t cfg, void *win, const int *attrib);
@@ -126,6 +127,7 @@ static int mesa_gl_init(int width, int height)
  g_mesa_gl.eglGetDisplay = dlsym(g_mesa_gl.lib_egl, "eglGetDisplay");
  g_mesa_gl.eglInitialize = dlsym(g_mesa_gl.lib_egl, "eglInitialize");
  g_mesa_gl.eglBindAPI = dlsym(g_mesa_gl.lib_egl, "eglBindAPI");
+ g_mesa_gl.eglGetError = dlsym(g_mesa_gl.lib_egl, "eglGetError");
  g_mesa_gl.eglChooseConfig = dlsym(g_mesa_gl.lib_egl, "eglChooseConfig");
  g_mesa_gl.eglCreateContext = dlsym(g_mesa_gl.lib_egl, "eglCreateContext");
  g_mesa_gl.eglCreateWindowSurface = dlsym(g_mesa_gl.lib_egl, "eglCreateWindowSurface");
@@ -199,10 +201,11 @@ static int mesa_gl_init(int width, int height)
  fprintf(stderr, "[mesa-gl] step=surf_ok\n"); fflush(stderr);
 
  const int ctx_attr[] = { 0x3098, 2, 0x3038 }; /* EGL_CONTEXT_CLIENT_VERSION = 2 */
+ fprintf(stderr, "[mesa-gl] step=ctx_enter w=%d h=%d\n", width, height); fflush(stderr);
  g_mesa_gl.egl_ctx = g_mesa_gl.eglCreateContext(g_mesa_gl.egl_dpy, cfg, NULL, ctx_attr);
- fprintf(stderr, "[mesa-gl] step=ctx_ok ctx=%p\n", g_mesa_gl.egl_ctx); fflush(stderr);
+ fprintf(stderr, "[mesa-gl] step=ctx_ok ctx=%p err=0x%x\n", g_mesa_gl.egl_ctx, g_mesa_gl.eglGetError ? g_mesa_gl.eglGetError() : 0); fflush(stderr);
  g_mesa_gl.egl_surf = g_mesa_gl.eglCreateWindowSurface(g_mesa_gl.egl_dpy, cfg, g_mesa_gl.gbm_surf, NULL);
- fprintf(stderr, "[mesa-gl] step=winsurf_ok surf=%p\n", g_mesa_gl.egl_surf); fflush(stderr);
+ fprintf(stderr, "[mesa-gl] step=winsurf_ok surf=%p err=0x%x\n", g_mesa_gl.egl_surf, g_mesa_gl.eglGetError ? g_mesa_gl.eglGetError() : 0); fflush(stderr);
  if (!g_mesa_gl.egl_ctx || !g_mesa_gl.egl_surf ||
      !g_mesa_gl.eglMakeCurrent(g_mesa_gl.egl_dpy, g_mesa_gl.egl_surf, g_mesa_gl.egl_surf, g_mesa_gl.egl_ctx)) {
   fprintf(stderr, "[mesa-gl] eglMakeCurrent failed ctx=%p surf=%p\n", g_mesa_gl.egl_ctx, g_mesa_gl.egl_surf); fflush(stderr);
