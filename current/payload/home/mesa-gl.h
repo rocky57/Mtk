@@ -180,9 +180,8 @@ static int mesa_gl_init(int width, int height)
  g_mesa_gl.eglBindAPI(0x30A0); /* EGL_OPENGL_ES_API */
 
  const int cfg_attr[] = {
-  0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3021, 8,
-  0x3040, 4, /* EGL_RENDERABLE_TYPE = EGL_OPENGL_ES2_BIT */
   0x3033, 4, /* EGL_SURFACE_TYPE = EGL_WINDOW_BIT */
+  0x3040, 4, /* EGL_RENDERABLE_TYPE = EGL_OPENGL_ES2_BIT */
   0x3038
  };
  mesa_egl_config_t cfg = NULL;
@@ -194,16 +193,17 @@ static int mesa_gl_init(int width, int height)
  }
  fprintf(stderr, "[mesa-gl] step=cfg_ok ncfg=%d\n", ncfg); fflush(stderr);
 
- g_mesa_gl.gbm_surf = g_mesa_gl.gbm_surface_create(g_mesa_gl.gbm_dev,
-                                                   (uint32_t)width, (uint32_t)height,
-                                                   0x34325241U /* AR24 */, 1U);
- if (!g_mesa_gl.gbm_surf) { fprintf(stderr, "[mesa-gl] gbm_surface_create failed\n"); fflush(stderr); mesa_gl_shutdown(); return -1; }
- fprintf(stderr, "[mesa-gl] step=surf_ok\n"); fflush(stderr);
-
  const int ctx_attr[] = { 0x3098, 2, 0x3038 }; /* EGL_CONTEXT_CLIENT_VERSION = 2 */
  fprintf(stderr, "[mesa-gl] step=ctx_enter w=%d h=%d\n", width, height); fflush(stderr);
  g_mesa_gl.egl_ctx = g_mesa_gl.eglCreateContext(g_mesa_gl.egl_dpy, cfg, NULL, ctx_attr);
  fprintf(stderr, "[mesa-gl] step=ctx_ok ctx=%p err=0x%x\n", g_mesa_gl.egl_ctx, g_mesa_gl.eglGetError ? g_mesa_gl.eglGetError() : 0); fflush(stderr);
+
+ g_mesa_gl.gbm_surf = g_mesa_gl.gbm_surface_create(g_mesa_gl.gbm_dev,
+                                                   (uint32_t)width, (uint32_t)height,
+                                                   0x34325258U /* XR24 */, 4U /* GBM_BO_USE_RENDERING */);
+ if (!g_mesa_gl.gbm_surf) { fprintf(stderr, "[mesa-gl] gbm_surface_create failed\n"); fflush(stderr); mesa_gl_shutdown(); return -1; }
+ fprintf(stderr, "[mesa-gl] step=surf_ok\n"); fflush(stderr);
+
  g_mesa_gl.egl_surf = g_mesa_gl.eglCreateWindowSurface(g_mesa_gl.egl_dpy, cfg, g_mesa_gl.gbm_surf, NULL);
  fprintf(stderr, "[mesa-gl] step=winsurf_ok surf=%p err=0x%x\n", g_mesa_gl.egl_surf, g_mesa_gl.eglGetError ? g_mesa_gl.eglGetError() : 0); fflush(stderr);
  if (!g_mesa_gl.egl_ctx || !g_mesa_gl.egl_surf ||

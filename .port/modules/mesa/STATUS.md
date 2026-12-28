@@ -1,7 +1,7 @@
 # Status modułu: mesa (SGX531, Linux 5.19)
 
-- **Ostatni test sprzętowy (`boot-adf744c7`, `b344-e94de60`)**: `pd10-mesa-smoke` nadal **`MESA_SMOKE=PASS CLEAR_RGB=0000ff`**. W `home.txt` pojawiło się `[mesa-gl] step=ctx_enter w=1024 h=600`, ale brak `[sgx_pd10] ctx_init` i brak `step=ctx_ok` (`RENDERER=CPU_SAFE`).
+- **Ostatni test sprzętowy (`boot-4f736ae7`, `b345-7d82b1d`)**: `pd10-mesa-smoke` **`MESA_SMOKE=PASS CLEAR_RGB=0000ff`**. `nano-home` wywalał się sygnałem **`mesa_sig=11` (`SIGSEGV`)** w `eglCreateContext()` przed `pd10_ctx_init()`.
 - **Zmieniono**:
-  - `current/payload/home/sgx-present.h`: dodano `sgx_child_sig()` dla `SIGSEGV`/`SIGABRT`/`SIGILL`/`SIGBUS` w procesie potomnym `sgx_compositor()`.
-- **Oczekiwane na urządzeniu**: zobaczyć dokładny `mesa_sig=<nr>` w `home.txt`, jeśli `eglCreateContext()` pada przed `pd10_ctx_init()`.
-- **Następny krok**: build CI/OTA i sprawdzenie `home.txt`.
+  - `current/payload/home/mesa-gl.h`: wyrównano `mesa_gl_init()` do działającego `pd10-mesa-smoke.c` (minimalne `cfg_attr`, `eglCreateContext` przed `gbm_surface_create`, `GBM_FORMAT_XRGB8888` + `GBM_BO_USE_RENDERING`).
+- **Oczekiwane na urządzeniu**: brak `mesa_sig=11`, pojawienie się `[sgx_pd10] ctx_init`, `step=ctx_ok`, `step=egl_current_ok` w `home.txt` i `RENDERER=MESA_GLES2` w `sgx-nano-home.txt`.
+- **Następny krok**: build CI/OTA i sprawdzenie `home.txt` / `sgx-nano-home.txt`.
