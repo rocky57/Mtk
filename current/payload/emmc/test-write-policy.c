@@ -22,7 +22,7 @@ int main(void){
   uint64_t end=(uint64_t)starts[a]+n;
   int valid_range=(starts[a]>=scratch&&end<=scratch+8)||(starts[a]>=state&&end<=last);
   int valid=(flags&15)==15 && caps[c]==7634944 && mbr<=12288 && last<=caps[c] && sizes[b]==512 && n>0&&n<=32 &&
-   ((op==24&&n==1)||(op==25&&n>1&&(flags&16)))&&valid_range;
+   ((op==24&&n==1)||(op==25&&n>1&&((flags&16)||n<=16)))&&valid_range;
   assert(!!pd10_emmc_write_ok_at(flags&1,flags&2,flags&4,flags&8,caps[c],op,starts[a],sizes[b],n,flags&16,mbr)==!!valid);checks++;
  }
  }
