@@ -100,7 +100,7 @@
 
 #define PD10_SGX_VA_START    0x00400000ULL
 #define PD10_SGX_VA_SIZE     0x0ec00000ULL /* 0x00400000..0x0effffff inside 28-bit BIF */
-#define PD10_SGX_BO_MAX_SIZE (4U * 1024U * 1024U)
+#define PD10_SGX_BO_MAX_SIZE (8U * 1024U * 1024U)
 #define PD10_SGX_NCLKS       7U
 
 #define MMSYS2_MFG_CTL       0x0000 /* 0xc20c0400 */

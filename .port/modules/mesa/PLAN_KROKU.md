@@ -1,11 +1,11 @@
-# Plan kroku diagnostyczno-naprawczego: mesa (`pool_alloc heap=6 rc=-22` dla 8 MiB)
+# Plan kroku: mesa (SGX531, Linux 5.19)
 
-## Hipoteza
-`pd10_sgx_ioctl_bo_create()` w kernelu odrzuca pojedynczy BO > `4 MiB` z `-EINVAL` (`-22`), więc wspólna `pds_pool` o rozmiarze `8 MiB` (`0x800000U`) nie może się zaalokować.
-
-## Zakres zmian
-1. `current/payload/mesa/sgx_pd10_backend.c`: rozdzielić `pds_pool` na dwie osobne pule po `4 MiB` (`raw_sz=0x400000U`, `win_sz=0x200000U`): `pds_pix_pool` (dla `SGX_HEAP_PDSPIXEL`) i `pds_vtx_pool` (dla `SGX_HEAP_PDSVERTEX`), z osobnym `d->heap_base[heap] = pool->base_va` oraz `munmap` w `pd10_dev_destroy()`.
-
-## Weryfikacja
-- Host: `python3 current/payload/mesa/test-mesa-build-policy.py`.
-- Sprzęt: brak `pool_alloc ... rc=-22/-12`, przejście `eglCreateContext` w `nano-home` (`step=ctx_ok`) i `TA_SUBMIT` z rdzeniem SGX530/531 w `kernel-boot.log`.
+- **Log sprzętowy**: `boot-6badc01e` (`b338-04b1d19`, `RUNTIME_REVISION=v32.21`)
+- **Hipoteza**: Rozdzielenie `pds_pix_pool` i `pds_vtx_pool` przeszło `heap=6` i `heap=7`, a teraz `sgx_pd10_backend.c` zatrzymuje się na pierwszym BO dla `SGX_HEAP_GENERAL` (`bo_create heap=0 size=6815744 rc=-22`, ~6.5 MiB), które przekracza limit `PD10_SGX_BO_MAX_SIZE` (4 MiB) w `pd10-sgx-probe.c`.
+- **Zakres**:
+  - `current/payload/module/pd10-sgx-probe.c` (linia 103: `PD10_SGX_BO_MAX_SIZE`)
+- **Zmiana (1 mały krok)**:
+  - Podnieść `PD10_SGX_BO_MAX_SIZE` z `(4U * 1024U * 1024U)` na `(8U * 1024U * 1024U)` (8 MiB), aby `pd10_sgx_ioctl_bo_create()` przepuścił alokację `heap=0 size=6815744` (`~6.5 MiB`) z zachowaniem ochrony zakresu MMU i `dma_alloc_coherent()`.
+- **Weryfikacja**:
+  - Na hoście: `python3 current/payload/mesa/test-mesa-build-policy.py` (oraz build modułu w CI).
+  - Na urządzeniu: w `mesa-probe.txt` brak `bo_create heap=0 size=6815744 rc=-22` i brak `context creation failed`; w `home.txt` przejście za `step=surf_ok` do `step=ctx_ok` / `RENDERER=MESA_GLES2`; w `kernel-boot.log` `TA_SUBMIT done: ret=0` i sprawdzenie `r3d_ret` / `CLEAR_RGB`.

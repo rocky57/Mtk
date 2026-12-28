@@ -1,7 +1,7 @@
 # Status modułu: mesa (SGX531, Linux 5.19)
 
-- **Ostatni test sprzętowy (`boot-22547812`, `b335-2455db9`)**: `pool_alloc heap=6 ... rc=-22` (`-EINVAL`), bo `pd10_sgx_ioctl_bo_create()` odrzuca pojedynczy BO > `4 MiB`.
+- **Ostatni test sprzętowy (`boot-6badc01e`, `b338-04b1d19`)**: rozdzielenie `pds_pix_pool`/`pds_vtx_pool` przeszło `heap=6` i `heap=7`, ale `bo_create heap=0 size=6815744 rc=-22` (`~6.5 MiB` > `PD10_SGX_BO_MAX_SIZE` `4 MiB`).
 - **Zmieniono**:
-  - `current/payload/mesa/sgx_pd10_backend.c`: rozdzielono `pds_pool` na osobne `pds_pix_pool` i `pds_vtx_pool` po `4 MiB` (`raw_sz=0x400000U`, `win_sz=0x200000U`), z osobnym `d->heap_base[heap]`.
-- **Oczekiwane na urządzeniu**: brak `pool_alloc rc=-22/-12`, przejście `eglCreateContext` w `nano-home` (`step=ctx_ok`) i `TA_SUBMIT` z rdzeniem SGX530/531.
-- **Następny krok**: weryfikacja `kernel-boot.log`, `mesa-probe.txt` i `home.txt` po kolejnym boocie.
+  - `current/payload/module/pd10-sgx-probe.c`: podniesiono `PD10_SGX_BO_MAX_SIZE` z `4 MiB` na `8 MiB` (`8U * 1024U * 1024U`).
+- **Oczekiwane na urządzeniu**: brak `bo_create heap=0 size=6815744 rc=-22` (i sprawdzenie, czy `dma_alloc_coherent()` nie zwróci `-12`), przejście `nano-home` za `step=surf_ok` do `step=ctx_ok` / `RENDERER=MESA_GLES2`.
+- **Następny krok**: build CI/OTA i weryfikacja `mesa-probe.txt`, `home.txt` i `kernel-boot.log`.
