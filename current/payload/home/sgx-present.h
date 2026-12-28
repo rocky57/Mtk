@@ -235,12 +235,21 @@ static void sgx_summary_mode(const char *mode,const char *present)
  fclose(in);
 }
 
+static void sgx_child_sig(int sig){
+ fprintf(stderr,"[nano-home] mesa_sig=%d\n",sig);
+ fflush(stderr);
+ _exit(128+sig);
+}
 static void sgx_compositor(int link)
 {
  struct sgx_pipe p={.fd=-1};
  unsigned char ack=1;
  signal(SIGALRM,SIG_DFL);
  signal(SIGTERM,SIG_DFL);
+ signal(SIGSEGV,sgx_child_sig);
+ signal(SIGABRT,sgx_child_sig);
+ signal(SIGILL,sgx_child_sig);
+ signal(SIGBUS,sgx_child_sig);
  alarm(5);
  if(sgx_open_pipe(&p))goto fail;
  alarm(0);

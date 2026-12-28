@@ -1,7 +1,7 @@
 # Status modułu: mesa (SGX531, Linux 5.19)
 
-- **Ostatni test sprzętowy (`boot-5a786ffa`, `b343-bd97dae`)**: **`MESA_SMOKE=PASS` (`PowerVR SGX530`, `OpenGL ES 2.0 Mesa 26.2.5`, `rc=0`, `CLEAR_RGB=0000ff`)**!
+- **Ostatni test sprzętowy (`boot-adf744c7`, `b344-e94de60`)**: `pd10-mesa-smoke` nadal **`MESA_SMOKE=PASS CLEAR_RGB=0000ff`**. W `home.txt` pojawiło się `[mesa-gl] step=ctx_enter w=1024 h=600`, ale brak `[sgx_pd10] ctx_init` i brak `step=ctx_ok` (`RENDERER=CPU_SAFE`).
 - **Zmieniono**:
-  - `current/payload/home/mesa-gl.h`: dodano `eglGetError()` oraz logi `step=ctx_enter w=%d h=%d` i `err=0x%x` przy `eglCreateContext()` / `eglCreateWindowSurface()`.
-- **Oczekiwane na urządzeniu**: w `home.txt` zobaczyć `step=ctx_enter`, `step=ctx_ok`, `err=0x%x` (lub przejście do `RENDERER=MESA_GLES2`).
-- **Następny krok**: build CI/OTA i sprawdzenie `home.txt` oraz `sgx-nano-home.txt`.
+  - `current/payload/home/sgx-present.h`: dodano `sgx_child_sig()` dla `SIGSEGV`/`SIGABRT`/`SIGILL`/`SIGBUS` w procesie potomnym `sgx_compositor()`.
+- **Oczekiwane na urządzeniu**: zobaczyć dokładny `mesa_sig=<nr>` w `home.txt`, jeśli `eglCreateContext()` pada przed `pd10_ctx_init()`.
+- **Następny krok**: build CI/OTA i sprawdzenie `home.txt`.

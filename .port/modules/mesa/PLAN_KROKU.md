@@ -1,13 +1,13 @@
 # Plan kroku: mesa (SGX531, Linux 5.19)
 
-- **Log sprzętowy**: `boot-5a786ffa` (`b343-bd97dae`, `RUNTIME_REVISION=v32.21`)
-- **Kamień milowy**:
-  `MESA_SMOKE=PASS PLATFORM=gbm EGL=1.4 VENDOR="Mesa" RENDERER="PowerVR SGX530 (ISP counters)" VERSION="OpenGL ES 2.0 Mesa 26.2.5" CLEAR_RGB=0000ff` (`kick seq=1 ta=0 rt=6 rc=0`).
-- **Hipoteza**: W `nano-home` (`home.txt`) `mesa_gl_init()` przechodzi `gbm_ok`, `egl_init_ok`, `cfg_ok ncfg=1` i `surf_ok`, a potem zatrzymuje się cicho w `eglCreateContext()` (brak `step=ctx_ok`) — prawdopodobnie przez brak `eglBindAPI(EGL_OPENGL_ES_API)` albo niezgodny `ctx_attr` / rozmiar `width x height` względem `pd10-mesa-smoke`.
+- **Log sprzętowy**: `boot-adf744c7` (`b344-e94de60`, `RUNTIME_REVISION=v32.21`)
+- **Stan**: `pd10-mesa-smoke` nadal **`MESA_SMOKE=PASS CLEAR_RGB=0000ff`**. W `home.txt` pojawiło się `[mesa-gl] step=ctx_enter w=1024 h=600`, ale brak `[sgx_pd10] ctx_init` i brak `step=ctx_ok`.
+- **Hipoteza**: `nano-home` nie dociera nawet do `pd10_ctx_init()` — `eglCreateContext()` blokuje się albo wywraca wątek `sgx_compositor` jeszcze przed `sgx_pd10_backend.c:ctx_init` (ew. `nano-home` wypisuje `RENDERER=CPU_SAFE` zanim `mesa_gl_init()` zdąży zakończyć `eglCreateContext()`).
 - **Zakres**:
-  - `current/payload/home/mesa-gl.h` (`mesa_gl_init`)
+  - `current/payload/home/sgx-present.h` (`sgx_compositor` / zapis `RENDERER=`)
+  - `current/payload/home/mesa-gl.h` (log przed/po `eglCreateContext` / `pthread` stack)
 - **Zmiana (1 mały krok)**:
-  - Dodać wywołanie `eglBindAPI(0x30A0 /* EGL_OPENGL_ES_API */)` przed `eglCreateContext()` (jeśli brak) oraz `eglGetError()` i log `w=%d h=%d err=0x%x` przy błędzie lub powrocie z `eglCreateContext()` / `eglCreateWindowSurface()`.
+  - Sprawdzić w `sgx-present.h`, czy `RENDERER=CPU_SAFE` jest wypisywany **przed** zakończeniem `mesa_gl_init()` i zwiększyć/ustawić rozmiar stosu wątku kompozytora lub uruchomić `mesa_gl_init()` synchronicznie przed pierwszym zapisem `sgx-nano-home.txt`.
 - **Weryfikacja**:
   - Na hoście: `python3 current/payload/home/test-sgx-ui.py`.
-  - Na urządzeniu: w `home.txt` przejście za `step=surf_ok` do `step=ctx_ok`, `step=winsurf_ok`, `step=egl_current_ok` oraz `RENDERER=MESA_GLES2` w `sgx-nano-home.txt`.
+  - Na urządzeniu: w `home.txt` pojawienie się `[sgx_pd10] ctx_init` i `step=ctx_ok`, a w `sgx-nano-home.txt` `RENDERER=MESA_GLES2`.
