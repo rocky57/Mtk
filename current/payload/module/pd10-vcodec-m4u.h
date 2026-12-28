@@ -32,7 +32,10 @@ typedef uint64_t u64;
 #define PD10_SMI_LARB3_BASE     0xc20c1000U /*  3 ports: G3D/G2D/Audio (owned elsewhere) */
 #define PD10_VDEC_BASE          0xc2084000U
 #define PD10_VENC_BASE          0xc2085000U
+#define PD10_MMSYS1_CFG_BASE    0xc2080000U
+#define PD10_RGB_ROT0_BASE      0xc208a000U
 #define PD10_JPG_DMA_BASE       0xc208e000U
+#define PD10_BRZ_BASE           0xc2095000U
 #define PD10_JPG_CODEC_BASE     0xc209b000U
 
 /* Stock GIC SPI numbers (Linux IRQ - 32; all LEVEL_LOW = 8 in MT6575). */
@@ -52,7 +55,10 @@ typedef uint64_t u64;
 #define PD10_CLK_MM10_LARB2_EMI     69U
 #define PD10_CLK_MM10_LARB2_ACP_EMI 70U
 #define PD10_CLK_MM10_LARB0_EMI     72U
+#define PD10_CLK_MM11_RGB_ROT0     108U
 #define PD10_CLK_MM11_JPEG_DMA     120U
+#define PD10_CLK_MM11_BRZ_MOUT     121U
+#define PD10_CLK_MM11_BRZ          122U
 #define PD10_CLK_MM11_JPEG_DEC     123U
 #define PD10_CLK_MM11_JPEG_ENC     124U
 #define PD10_CLK_MM12_LARB2        134U

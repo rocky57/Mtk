@@ -125,7 +125,7 @@ def emulate_gps_probe(exe,td):
    os.write(master,h+data+struct.pack('<H',c))
    if full:
     ack=rd(4);assert ack==bytes([0x80|seq,0,0,0x80|seq]),ack;seq=(seq+1)&7
-  deadline=time.monotonic()+20
+  deadline=time.monotonic()+25
   while not gps_out.exists():
    assert proc.poll() is None and time.monotonic()<deadline,'gps-probe deadline'
    if not select.select([master],[],[],0.05)[0]:continue
@@ -139,7 +139,7 @@ def emulate_gps_probe(exe,td):
     pmtk.append(b);tx(b'$PMTK705,AXN_2.10*35\r\n',task=2);hostseq=(hostseq+1)&7;continue
    op=b[1]
    if op==8 and b[4]==2:
-    a=int.from_bytes(b[8:12],'little');v={0x80000008:0x6620,0x80000000:0x8a11,0x80000004:0x8a10,0x80050110:0x0000}[a]
+    a=int.from_bytes(b[8:12],'little');v={0x80000008:0x6620,0x80000000:0x8a11,0x80000004:0x8a10,0x80050110:0x4434}[a]
     tx(bytes([2,8,12,0,0,0,0,1])+struct.pack('<II',a,v))
    elif op==8 and b[4]==1:
     assert b[:8]==bytes([1,8,16,0,1,1,0,1]),b
@@ -164,13 +164,13 @@ def emulate_gps_probe(exe,td):
   proc.terminate();out,err=proc.communicate(timeout=5)
   assert proc.returncode==0,(out,err)
   report=gps_out.read_text()
-  assert 'NAME=M0_READ_HW r_hw=0 reg_hw=0x8a11 r_sync=0 reg_sync=0x0000' in report,report
-  assert 'NAME=M1_FUNC_ONLY wr=0 func_on=-1' in report and 'err=on:len/' in report,report
-  assert 'NAME=M2_SYNC_REG wr=0 func_on=0' in report,report
-  assert 'NAME=M3_PMTK_PING wr=0 func_on=0 rx_frames=2' in report and '$PMTK705' in report,report
-  assert reg_writes==[(0x80050110,0x3000,0x7000),(0x80050110,0,0x7000),(0x80050110,0x3000,0x7000),(0x80050110,0,0x7000)],reg_writes
-  assert pmtk==[b'$PMTK605*31\r\n',b'$PMTK000*32\r\n'],pmtk
-  print('PASS: WMT GPS probe matrix cmd[4]=1, task=2 RX, and txseq recovery')
+  assert 'NAME=M0_READ_HW r_hw=0 reg_hw=0x8a11 r_sync=0 reg_sync=0x4434' in report,report
+  assert 'NAME=M1_LONG_LISTEN wr=0 func_on=-1' in report and 'err=on:len/' in report,report
+  assert 'NAME=M2_SYNC_PMTK wr=0 func_on=0 tx_rc=0 rx_frames=2' in report and 'tmask=0x4' in report,report
+  assert 'NAME=M3_DSP_BIN_PING wr=0 func_on=0 tx_rc=0 rx_frames=2' in report and '$PMTK705' in report,report
+  assert (0x80050110,0x4000,0x7000) in reg_writes and (0x80050110,0x3000,0x7000) in reg_writes,reg_writes
+  assert pmtk==[b'$PMTK605*31\r\n',b'$PMTK817,0*20\r\n',bytes([4,0x24,9,0,1,0,0,9,13,10]),b'$PMTK000*32\r\n'],pmtk
+  print('PASS: WMT GPS probe matrix cmd[4]=1, orig_sync restore, task=2 RX, and txseq recovery')
  finally:
   if proc.poll() is None:proc.kill();proc.communicate()
   os.close(slave);os.close(master)

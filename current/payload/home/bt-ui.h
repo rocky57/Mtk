@@ -1,0 +1,228 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* Bluetooth (MT6620 / hci0) Settings UI and non-blocking HCI inquiry scanner. */
+#ifndef NANO_BT_UI_H
+#define NANO_BT_UI_H
+
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+
+#define BT_MAX_DEVS 12
+#define BT_AF_BLUETOOTH 31
+#define BT_PROTO_HCI 1
+#define BT_HCIDEVUP   _IOW('H', 201, int)
+#define BT_HCIINQUIRY _IOR('H', 240, int)
+
+struct bt_inquiry_info {
+ uint8_t bdaddr[6];
+ uint8_t pscan_rep_mode;
+ uint8_t pscan_period_mode;
+ uint8_t pscan_mode;
+ uint8_t dev_class[3];
+ uint16_t clock_offset;
+} __attribute__((packed));
+
+struct bt_inquiry_req {
+ uint16_t dev_id;
+ uint16_t flags;
+ uint8_t lap[3];
+ uint8_t length;
+ uint8_t num_rsp;
+};
+
+struct bt_dev_entry {
+ char addr[20];
+ char cls[24];
+};
+
+struct bt_scan_result {
+ int hci_ok;
+ int count;
+ char local_addr[24];
+ char status[96];
+ struct bt_dev_entry devs[BT_MAX_DEVS];
+};
+
+static int bt_screen;
+static int bt_scanning;
+static pid_t bt_pid = -1;
+static int bt_pipe = -1;
+static struct bt_scan_result bt_data;
+
+static void bt_read_probe_info(struct bt_scan_result *r)
+{
+ FILE *f = fopen("/run/pd10/bt-probe.txt", "r");
+ if (!f) return;
+ char line[256];
+ while (fgets(line, sizeof line, f)) {
+  if (strstr(line, "HCI_FOUND=1")) r->hci_ok = 1;
+  char *bd = strstr(line, "bdaddr=");
+  if (bd) {
+   bd += 7;
+   size_t n = 0;
+   while (n < 17 && bd[n] && bd[n] != ' ' && bd[n] != '\n' && bd[n] != '\r') n++;
+   if (n > 0) snprintf(r->local_addr, sizeof r->local_addr, "%.*s", (int)n, bd);
+  }
+ }
+ fclose(f);
+}
+
+static struct bt_scan_result bt_do_scan(void)
+{
+ struct bt_scan_result r;
+ memset(&r, 0, sizeof r);
+ snprintf(r.local_addr, sizeof r.local_addr, "brak");
+ bt_read_probe_info(&r);
+
+ int fd = socket(BT_AF_BLUETOOTH, SOCK_RAW | SOCK_CLOEXEC, BT_PROTO_HCI);
+ if (fd < 0) {
+  snprintf(r.status, sizeof r.status, "Brak gniazda HCI (errno=%d)", errno);
+  return r;
+ }
+ int up_rc = ioctl(fd, BT_HCIDEVUP, 0);
+ int up_err = up_rc < 0 ? errno : 0;
+ if (up_rc < 0 && up_err != EALREADY) {
+  snprintf(r.status, sizeof r.status, "hci0 nieaktywne (HCIDEVUP errno=%d)", up_err);
+  close(fd);
+  return r;
+ }
+ r.hci_ok = 1;
+
+ size_t buf_sz = sizeof(struct bt_inquiry_req) + BT_MAX_DEVS * sizeof(struct bt_inquiry_info);
+ uint8_t *buf = calloc(1, buf_sz);
+ if (!buf) {
+  snprintf(r.status, sizeof r.status, "Brak pamieci na skan HCI");
+  close(fd);
+  return r;
+ }
+ struct bt_inquiry_req *req = (struct bt_inquiry_req *)buf;
+ req->dev_id = 0;
+ req->flags = 1; /* IREQ_CACHE_FLUSH */
+ req->lap[0] = 0x33; req->lap[1] = 0x8b; req->lap[2] = 0x9e;
+ req->length = 4; /* ~5.12s inquiry */
+ req->num_rsp = BT_MAX_DEVS;
+
+ if (ioctl(fd, BT_HCIINQUIRY, (unsigned long)buf) < 0) {
+  snprintf(r.status, sizeof r.status, "Blad skanowania HCI (errno=%d)", errno);
+  free(buf);
+  close(fd);
+  return r;
+ }
+
+ int n = req->num_rsp;
+ if (n > BT_MAX_DEVS) n = BT_MAX_DEVS;
+ struct bt_inquiry_info *info = (struct bt_inquiry_info *)(buf + sizeof(*req));
+ for (int i = 0; i < n; i++) {
+  const uint8_t *a = info[i].bdaddr;
+  snprintf(r.devs[i].addr, sizeof r.devs[i].addr, "%02X:%02X:%02X:%02X:%02X:%02X",
+           a[5], a[4], a[3], a[2], a[1], a[0]);
+  unsigned cod = ((unsigned)info[i].dev_class[2] << 16) |
+                 ((unsigned)info[i].dev_class[1] << 8) |
+                 (unsigned)info[i].dev_class[0];
+  snprintf(r.devs[i].cls, sizeof r.devs[i].cls, "CoD 0x%06x", cod);
+ }
+ r.count = n;
+ if (n > 0) snprintf(r.status, sizeof r.status, "Znaleziono urzadzen: %d", n);
+ else snprintf(r.status, sizeof r.status, "Brak urzadzen Bluetooth w zasiegu");
+ free(buf);
+ close(fd);
+ return r;
+}
+
+static void bt_ui_start_scan(void)
+{
+ if (bt_pid > 0) return;
+ int f[2];
+ if (pipe(f)) return;
+ fcntl(f[0], F_SETFL, O_NONBLOCK);
+ fcntl(f[0], F_SETFD, FD_CLOEXEC);
+ fcntl(f[1], F_SETFD, FD_CLOEXEC);
+ pid_t pid = fork();
+ if (pid < 0) { close(f[0]); close(f[1]); return; }
+ if (!pid) {
+  close(f[0]);
+  struct bt_scan_result r = bt_do_scan();
+  ssize_t n;
+  do { n = write(f[1], &r, sizeof r); } while (n < 0 && errno == EINTR);
+  close(f[1]);
+  _exit(0);
+ }
+ close(f[1]);
+ bt_pipe = f[0];
+ bt_pid = pid;
+ bt_scanning = 1;
+ snprintf(bt_data.status, sizeof bt_data.status, "Skanowanie Bluetooth (hci0)...");
+}
+
+static int bt_ui_poll(void)
+{
+ if (bt_pid < 0 || bt_pipe < 0) return 0;
+ struct bt_scan_result r;
+ ssize_t n = read(bt_pipe, &r, sizeof r);
+ if (n < 0 && (errno == EAGAIN || errno == EINTR)) return 0;
+ close(bt_pipe);
+ bt_pipe = -1;
+ while (waitpid(bt_pid, NULL, 0) < 0 && errno == EINTR) {}
+ bt_pid = -1;
+ bt_scanning = 0;
+ if (n == (ssize_t)sizeof r) bt_data = r;
+ else snprintf(bt_data.status, sizeof bt_data.status, "Blad odczytu wyniku skanu BT");
+ return 1;
+}
+
+static void bt_ui_open(void)
+{
+ bt_screen = 1;
+ if (!bt_data.local_addr[0]) {
+  memset(&bt_data, 0, sizeof bt_data);
+  snprintf(bt_data.local_addr, sizeof bt_data.local_addr, "brak");
+  bt_read_probe_info(&bt_data);
+ }
+ bt_ui_start_scan();
+}
+
+static void bt_ui_render(void)
+{
+ uint16_t white = rgb(235, 246, 251), muted = rgb(157, 181, 198);
+ uint16_t sky = rgb(56, 189, 248), emerald = rgb(52, 211, 153);
+ uint16_t card_fill = rgb(15, 23, 42), card_brd = rgb(148, 163, 184);
+
+ bento_sub_bg();
+ bento_fill_rr(0, 0, W, 76, 0, rgb(9, 14, 26), 192U);
+ bento_hline(0, 76, W, card_brd, 48U);
+ text_clip(28, 14, "Bluetooth (MT6620 / hci0)", 2, white, 24, 8, 620, 50);
+ text_clip(28, 50, "Wyszukiwanie urzadzen w zasiegu przez interfejs HCI", 1, muted, 24, 46, 680, 72);
+ wifi_button(688, 16, 148, 44, bt_scanning ? "SKAN..." : "SZUKAJ", 1, 2);
+ wifi_button(850, 16, 142, 44, "WRÓĆ", 0, 2);
+
+ bento_glass(24, 92, W - 48, 76, 16, card_fill, 168U, sky, 80U);
+ char hdr[128];
+ snprintf(hdr, sizeof hdr, "Adapter: %s   MAC: %s",
+          bt_data.hci_ok ? "hci0 (aktywny)" : "hci0 (sprawdz status)", bt_data.local_addr);
+ text_clip(42, 106, hdr, 1, white, 38, 100, W - 40, 132);
+ text_clip(42, 134, bt_data.status[0] ? bt_data.status : "Dotknij SZUKAJ, aby rozpoczac skan", 1,
+           bt_scanning ? sky : emerald, 38, 130, W - 40, 160);
+
+ bento_glass(24, 184, W - 48, 376, 16, card_fill, 156U, card_brd, 60U);
+ text_clip(42, 198, "Wykryte urzadzenia:", 1, muted, 38, 194, 400, 224);
+ if (bt_data.count == 0) {
+  text_clip(42, 248, bt_scanning ? "Trwa skanowanie (~5 s)..." : "Brak wykrytych urzadzen", 1, white, 38, 240, W - 40, 280);
+ } else {
+  int show = bt_data.count > 8 ? 8 : bt_data.count;
+  for (int i = 0; i < show; i++) {
+   int y = 232 + i * 38;
+   bento_fill_rr(40, y, W - 80, 32, 8, rgb(22, 34, 58), 180U);
+   text_clip(54, y + 8, bt_data.devs[i].addr, 1, white, 50, y + 4, 340, y + 30);
+   text_clip(360, y + 8, bt_data.devs[i].cls, 1, sky, 350, y + 4, W - 50, y + 30);
+  }
+ }
+ text_clip(24, 572, "PD10 TabletOS • Bluetooth HCI Inquiry", 1, muted, 20, 566, 990, 594);
+}
+
+static void bt_ui_touch(int x, int y)
+{
+ if (hit(x, y, 850, 16, 142, 44)) { bt_screen = 0; return; }
+ if (hit(x, y, 688, 16, 148, 44)) { bt_ui_start_scan(); return; }
+}
+
+#endif

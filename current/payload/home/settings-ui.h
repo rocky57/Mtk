@@ -23,7 +23,8 @@ static void settings_render(void) {
  bento_fill_rr(0, 0, W, 76, 0, rgb(9, 14, 26), 192U);
  bento_hline(0, 76, W, card_brd, 48U);
  text_clip(28, 14, "Ustawienia systemu", 2, white, 24, 8, 600, 50);
- text_clip(28, 50, "Wi-Fi, logi SMB, OTA, grafika SGX531, audio i ekran w jednym miejscu", 1, muted, 24, 46, 820, 72);
+ text_clip(28, 50, "Wi-Fi, Bluetooth, logi SMB, OTA, GPU SGX531, audio i ekran", 1, muted, 24, 46, 620, 72);
+ wifi_button(646, 16, 192, 44, ui_daylight ? "TRYB: DZIEŃ" : "TRYB: AURORA", 0, 1);
  wifi_button(850, 16, 142, 44, "WRÓĆ", 0, 2);
 
  const char *titles[9] = {
@@ -35,7 +36,7 @@ static void settings_render(void) {
   "Zdjęcia i ekran",
   "Data i czas",
   "Kalibracja dotyku",
-  ui_daylight ? "Motyw: Tryb Dzień" : "Motyw: Tryb Aurora"
+  "Bluetooth (MT6620)"
  };
  char subs[9][64];
  snprintf(subs[0], sizeof subs[0], "%s", wifi_data.state == W_IP ? (wifi_data.ssid[0] ? wifi_data.ssid : "Połączono") : wifi_state_text(wifi_data.state));
@@ -46,7 +47,7 @@ static void settings_render(void) {
  snprintf(subs[5], sizeof subs[5], "Tryb: %s • %s", photo_mode_name(), have_photo ? "Zdjęcie OK" : "Brak zdjęcia");
  snprintf(subs[6], sizeof subs[6], "%.50s", clock_source);
  snprintf(subs[7], sizeof subs[7], "%s", cal_active ? "Skalibrowany (SD)" : "Domyślny profil PD10");
- snprintf(subs[8], sizeof subs[8], "%s", ui_daylight ? "Dotknij -> Aurora Dark" : "Dotknij -> Jasny Dzień");
+ snprintf(subs[8], sizeof subs[8], "%s", bt_data.status[0] ? bt_data.status : "Skanuj urządzenia (hci0)");
 
  uint16_t accents[9] = {sky, emerald, sky, emerald, violet, amber, sky, violet, amber};
 
@@ -66,11 +67,11 @@ static void settings_render(void) {
 
 static void settings_touch(int x, int y, time_t now) {
  if (hit(x, y, 850, 16, 142, 44)) { settings_screen = 0; settings_return = 0; return; }
+ if (hit(x, y, 646, 16, 192, 44)) { ui_daylight = !ui_daylight; return; }
  for (int i = 0; i < 9; i++) {
   int row = i / 3, col = i % 3;
   int bx = 24 + col * 330, by = 92 + row * 158;
   if (!hit(x, y, bx, by, 316, 144)) continue;
-  if (i == 8) { ui_daylight = !ui_daylight; return; }
   settings_screen = 0;
   settings_return = 1;
   if (i == 0) { wifi_screen = 1; wifi_page = 0; wifi_hint[0] = 0; wifi_start(W_SCAN, NULL); }
@@ -81,6 +82,7 @@ static void settings_touch(int x, int y, time_t now) {
   else if (i == 5) { photo_settings_screen = 1; }
   else if (i == 6) { clock_open(now); }
   else if (i == 7) { cal_open(); }
+  else if (i == 8) { bt_ui_open(); }
   return;
  }
 }

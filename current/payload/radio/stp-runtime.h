@@ -274,9 +274,10 @@ static bool soft_bt_hci_reset(struct link *l,const uint8_t *cmd,size_t n,const u
  return true;
 }
 struct gps_ctx { struct h4_rx *h4; int *vhci; const char *ready; uint32_t rev; };
-struct gps_rx_cap { unsigned frames,bytes; uint8_t head[32]; size_t head_len; };
+struct gps_rx_cap { unsigned frames,bytes,other_n,fw6_n,tmask; uint8_t head[32]; size_t head_len; };
 static void gps_record_frame(struct gps_ctx *ctx,struct gps_rx_cap *cap,const struct frame *f)
 {
+ if(cap&&f->type<8)cap->tmask|=(1U<<f->type);
  if(f->type==BT&&ctx&&ctx->h4&&ctx->vhci&&*ctx->vhci>=0){
   if(h4_receive(ctx->h4,*ctx->vhci,f->data,f->len)){
    disable_hci(ctx->vhci,"invalid HCI stream or VHCI write failed");ctx->h4->used=0;
@@ -285,6 +286,15 @@ static void gps_record_frame(struct gps_ctx *ctx,struct gps_rx_cap *cap,const st
  } else if(f->type==GPS&&cap){
   cap->frames++;cap->bytes+=(unsigned)f->len;
   if(cap->head_len<sizeof cap->head){
+   size_t copy=f->len;
+   if(copy>sizeof cap->head-cap->head_len)copy=sizeof cap->head-cap->head_len;
+   memcpy(cap->head+cap->head_len,f->data,copy);cap->head_len+=copy;
+  }
+ } else if(f->type==6&&cap){
+  cap->fw6_n++;
+ } else if(f->type!=BT&&cap){
+  cap->other_n++;
+  if(!cap->frames&&cap->head_len<sizeof cap->head){
    size_t copy=f->len;
    if(copy>sizeof cap->head-cap->head_len)copy=sizeof cap->head-cap->head_len;
    memcpy(cap->head+cap->head_len,f->data,copy);cap->head_len+=copy;
@@ -328,7 +338,7 @@ static void gps_listen_soft(struct link *l,int listen_ms,struct gps_ctx *ctx,str
   if(rc<=0||!(pf.revents&POLLIN))break;
   struct frame f;
   if(soft_recv_frame(l,&f,now_ms()+500))break;
-  if(f.firmware){if(f.type==5)break;continue;}
+  if(f.firmware){if(f.type==5)break;gps_record_frame(ctx,cap,&f);continue;}
   if(!f.len)continue;
   if(l->full){
    if(f.seq==l->rxnext){
@@ -353,17 +363,16 @@ static void gps_fmt_preview(const uint8_t *head,size_t len,char *hex_out,size_t 
  }
  asc_out[ai]='\0';
 }
-static int gps_send_raw_soft(struct link *l,const char *s,int timeout_ms,struct gps_ctx *ctx,struct gps_rx_cap *cap)
+static int gps_send_bytes_soft(struct link *l,const uint8_t *buf,size_t len,int timeout_ms,struct gps_ctx *ctx,struct gps_rx_cap *cap)
 {
  uint8_t sent_seq=l->txseq;
  int64_t end=now_ms()+timeout_ms;
- size_t len=strlen(s);
- if(soft_send_frame(l,GPS,(const uint8_t *)s,len,end))return -1;
+ if(soft_send_frame(l,GPS,buf,len,end))return -1;
  if(!l->full)return 0;
  struct frame f;
  while(now_ms()<end){
   if(soft_recv_frame(l,&f,end))return -1;
-  if(f.firmware){if(f.type==5)return -1;continue;}
+  if(f.firmware){if(f.type==5)return -1;gps_record_frame(ctx,cap,&f);continue;}
   if(f.nak)return -1;
   bool done=(f.ack==sent_seq);
   if(done)l->txseq=(uint8_t)((sent_seq+1)&7);
@@ -383,6 +392,7 @@ static int gps_send_raw_soft(struct link *l,const char *s,int timeout_ms,struct 
 }
 static void gps_probe_matrix(struct link *l,const char *out_path,struct gps_ctx *ctx)
 {
+ static const uint8_t dsp_bin_ping[]={0x04,0x24,0x09,0x00,0x01,0x00,0x00,0x09,0x0d,0x0a};
  char tmp[1024];
  int n=snprintf(tmp,sizeof tmp,"%s.tmp.%ld",out_path,(long)getpid());
  if(n<=0||(size_t)n>=sizeof tmp)return;
@@ -391,23 +401,26 @@ static void gps_probe_matrix(struct link *l,const char *out_path,struct gps_ctx 
  FILE *fp=fdopen(fd,"w");
  if(!fp){close(fd);unlink(tmp);return;}
  fprintf(fp,"FORMAT=PD10_GPS_PROBE_V1\n");
- const char *names[]={"M0_READ_HW","M1_FUNC_ONLY","M2_SYNC_REG","M3_PMTK_PING"};
+ const char *names[]={"M0_READ_HW","M1_LONG_LISTEN","M2_SYNC_PMTK","M3_DSP_BIN_PING"};
+ uint32_t orig_sync=0x4434;
  for(int i=0;i<4;i++){
-  int fon=-1,foff=-1,wrc=0,r1=-1,r2=-1;
+  int fon=-1,foff=-1,wrc=0,tx_rc=0,r1=-1,r2=-1;
   struct gps_rx_cap cap={0};
-  uint32_t reg_sync=0,reg_hw=0;
+  uint32_t reg_sync=0,reg_hw=0,sync_on=0;
   char err[96]="-";
   if(i==0){
    r2=gps_read_reg_soft(l,0x80000000,&reg_hw,ctx);
    if(r2<0&&soft_last_err[0])snprintf(err,sizeof err,"hw:%s",soft_last_err);
    r1=gps_read_reg_soft(l,0x80050110,&reg_sync,ctx);
-   if(r1<0&&soft_last_err[0])snprintf(err,sizeof err,"sync:%s",soft_last_err);
+   if(r1==0)orig_sync=reg_sync;
+   else if(r1<0&&soft_last_err[0])snprintf(err,sizeof err,"sync:%s",soft_last_err);
    fprintf(fp,"NAME=%s r_hw=%d reg_hw=0x%04x r_sync=%d reg_sync=0x%04x err=%s\n",
            names[i],r2,reg_hw,r1,reg_sync,err);
    continue;
   }
-  /* Restore clean baseline before each functional test. */
+  /* Restore clean baseline before each independent functional test. */
   (void)gps_func_ctrl_soft(l,false,ctx);
+  (void)gps_write_reg_soft(l,0x80050110,orig_sync&0x7000U,0x7000U,ctx);
   if(i==2||i==3){
    wrc=gps_write_reg_soft(l,0x80050110,0x3000,0x7000,ctx);
    if(wrc<0&&soft_last_err[0])snprintf(err,sizeof err,"wr:%s",soft_last_err);
@@ -415,18 +428,31 @@ static void gps_probe_matrix(struct link *l,const char *out_path,struct gps_ctx 
   if(wrc>=0){
    fon=gps_func_ctrl_soft(l,true,ctx);
    if(fon<0&&soft_last_err[0])snprintf(err,sizeof err,"on:%s",soft_last_err);
-   if(i==3&&fon>=0){
-    (void)gps_send_raw_soft(l,"$PMTK605*31\r\n",1000,ctx,&cap);
-    (void)gps_send_raw_soft(l,"$PMTK000*32\r\n",1000,ctx,&cap);
+   if(i==1&&fon>=0){
+    (void)gps_read_reg_soft(l,0x80050110,&sync_on,ctx);
+    gps_listen_soft(l,3000,ctx,&cap);
+   } else if(i==2&&fon>=0){
+    int t1=gps_send_bytes_soft(l,(const uint8_t *)"$PMTK605*31\r\n",13,1000,ctx,&cap);
+    int t2=gps_send_bytes_soft(l,(const uint8_t *)"$PMTK817,0*20\r\n",15,1000,ctx,&cap);
+    tx_rc=(t1<0)?t1:t2;
+    gps_listen_soft(l,2000,ctx,&cap);
+   } else if(i==3&&fon>=0){
+    int t1=gps_send_bytes_soft(l,dsp_bin_ping,sizeof dsp_bin_ping,1000,ctx,&cap);
+    int t2=gps_send_bytes_soft(l,(const uint8_t *)"$PMTK000*32\r\n",13,1000,ctx,&cap);
+    tx_rc=(t1<0)?t1:t2;
+    gps_listen_soft(l,2000,ctx,&cap);
    }
-   gps_listen_soft(l,1200,ctx,&cap);
   }
   foff=gps_func_ctrl_soft(l,false,ctx);
-  if(i==2||i==3)(void)gps_write_reg_soft(l,0x80050110,0x0000,0x7000,ctx);
+  (void)gps_write_reg_soft(l,0x80050110,orig_sync&0x7000U,0x7000U,ctx);
   char hex[80],asc[40];
   gps_fmt_preview(cap.head,cap.head_len,hex,sizeof hex,asc,sizeof asc);
-  fprintf(fp,"NAME=%s wr=%d func_on=%d rx_frames=%u rx_bytes=%u head=%s ascii=%s func_off=%d err=%s\n",
-          names[i],wrc,fon,cap.frames,cap.bytes,hex,asc,foff,err);
+  if(i==1)
+   fprintf(fp,"NAME=%s wr=%d func_on=%d tx_rc=%d rx_frames=%u rx_bytes=%u tmask=0x%x other_n=%u fw6_n=%u sync_on=0x%04x head=%s ascii=%s func_off=%d err=%s\n",
+           names[i],wrc,fon,tx_rc,cap.frames,cap.bytes,cap.tmask,cap.other_n,cap.fw6_n,sync_on,hex,asc,foff,err);
+  else
+   fprintf(fp,"NAME=%s wr=%d func_on=%d tx_rc=%d rx_frames=%u rx_bytes=%u tmask=0x%x other_n=%u fw6_n=%u head=%s ascii=%s func_off=%d err=%s\n",
+           names[i],wrc,fon,tx_rc,cap.frames,cap.bytes,cap.tmask,cap.other_n,cap.fw6_n,hex,asc,foff,err);
  }
  if(fflush(fp)||fclose(fp))unlink(tmp);
  else (void)rename(tmp,out_path);

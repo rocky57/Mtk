@@ -524,6 +524,7 @@ static void background(int night){
  pixels[y*W+x]=rgb(r,g,b);
 }}
 #include "calendar-ui.h"
+#include "bt-ui.h"
 #include "settings-ui.h"
 #include "bento-ui.h"
 static int net_label(const char *file,char *one,size_t n,char *two,size_t m){
@@ -541,6 +542,7 @@ static void render(time_t now,int preview){
  if(smb_log_screen){smb_log_render();return;}
  if(ota_screen){ota_ui_render();return;}
  if(sgx_screen){sgx_ui_render();return;}
+ if(bt_screen){bt_ui_render();return;}
  if(audio_settings_screen){audio_settings_render();return;}
  if(photo_settings_screen){photo_settings_render();return;}
  if(music_screen){music_render();return;}
@@ -682,6 +684,7 @@ int main(int argc,char **argv){
   if(touch_fd<0&&mono.tv_sec>=reopen){reopen=mono.tv_sec+5;touch_fd=open_touch();if(touch_fd>=0){dirty=1;if(!cal_started){(void)cal_boot_init(mono.tv_sec);cal_started=1;}}}
   if(cal_screen&&mono.tv_sec>=cal_deadline){cal_screen=0;cal_manual=0;dirty=1;}
   int prev_wstate=wifi_data.state;
+  if(bt_ui_poll())dirty=1;
   if(wifi_poll()){if(wifi_page*5>=wifi_data.count)wifi_page=0;dirty=1;if(wifi_screen&&(prev_wstate==W_NO_DEVICE||prev_wstate==W_NO_SERVICE)&&wifi_data.state==W_IDLE&&wifi_pid<0)wifi_start(W_SCAN,NULL);}
   if(mono.tv_sec>=wifi_next&&wifi_pid<0){int wwait=(wifi_data.state==W_NO_DEVICE||wifi_data.state==W_NO_SERVICE)?3:(wifi_screen?5:30);wifi_next=mono.tv_sec+wwait;wifi_start(W_STATUS,NULL);}
   dirty|=hw_keys_tick(mono);
@@ -691,7 +694,7 @@ int main(int argc,char **argv){
   dirty|=bento_ui_tick(hw_msec(mono));
   int bento_home_anim = !hw_blanked && !hw_alarm() && !cal_screen && !clock_screen && !calendar_screen && !settings_screen && !wifi_screen &&
                         !photo_settings_screen && !audio_settings_screen && !music_screen &&
-                        !alarm_settings_screen && !smb_log_screen && !ota_screen && !sgx_screen &&
+                        !alarm_settings_screen && !smb_log_screen && !ota_screen && !sgx_screen && !bt_screen &&
                         !photo_night(now) && !sgx_busy;
   int bento_anim_tick = 0;
   if(bento_home_anim && hw_msec(mono)>=bento_cube_next_ms){
@@ -745,6 +748,7 @@ int main(int argc,char **argv){
      else if(smb_log_screen)smb_log_touch(last_x,last_y);
     else if(ota_screen)ota_ui_touch(last_x,last_y);
     else if(sgx_screen)sgx_ui_touch(last_x,last_y);
+     else if(bt_screen)bt_ui_touch(last_x,last_y);
      else if(audio_settings_screen)audio_settings_touch(last_x,last_y);
      else if(clock_screen)clock_touch(last_x,last_y);
      else if(wifi_screen)wifi_touch(last_x,last_y);
@@ -754,7 +758,7 @@ int main(int argc,char **argv){
      else bento_touch_home(last_x,last_y,night_visible,now);
     }
    }
-   if(settings_return&&!(cal_screen||clock_screen||calendar_screen||settings_screen||alarm_settings_screen||smb_log_screen||ota_screen||sgx_screen||audio_settings_screen||photo_settings_screen||wifi_screen||music_screen)){settings_screen=1;settings_return=0;}
+   if(settings_return&&!(cal_screen||clock_screen||calendar_screen||settings_screen||alarm_settings_screen||smb_log_screen||ota_screen||sgx_screen||bt_screen||audio_settings_screen||photo_settings_screen||wifi_screen||music_screen)){settings_screen=1;settings_return=0;}
    touch_wake_policy(photo_settings_action,mono.tv_sec);dirty=1;
   }
   if(force_day&&mono.tv_sec>=day_until){force_day=0;dirty=1;}

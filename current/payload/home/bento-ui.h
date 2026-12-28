@@ -453,10 +453,12 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
   return;
  }
 
+ int shade_h = topbar_drag_y > 0 ? topbar_drag_y : (topbar_anim_h > 0 ? topbar_anim_h : (topbar_open ? BENTO_TOP_SHADE_H : 0));
  /* Left Column: Hero Clock / Mini-Calendar Carousel Card (x=16, y=56, w=404, h=350) */
  bento_glass_elevated(BENTO_LEFT_X, BENTO_ROW1_Y, BENTO_LEFT_W, BENTO_HERO_H, 16,
                       card_top, card_bot, card_a, card_brd, brd_a, hi_col, hi_a);
- sgx_accent(BENTO_LEFT_X + 24, BENTO_ROW1_Y + 2, 120, 3, hero_page ? emerald : sky);
+ if (BENTO_ROW1_Y + 2 < shade_h + 6) rect(BENTO_LEFT_X + 24, BENTO_ROW1_Y + 2, 120, 3, hero_page ? emerald : sky);
+ else sgx_accent(BENTO_LEFT_X + 24, BENTO_ROW1_Y + 2, 120, 3, hero_page ? emerald : sky);
  {
   int ox = hero_slide_x + hero_drag_dx;
   if (ox < -BENTO_LEFT_W) ox = -BENTO_LEFT_W;
@@ -560,7 +562,8 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
  /* Right Row 1 Col 1: Music Mini Tile (x=432, y=56, w=282, h=232) */
  bento_glass_elevated(BENTO_RIGHT_X, BENTO_ROW1_Y, BENTO_TILE_W, BENTO_TILE_H, 16,
                       card_top, card_bot, card_a, card_brd, brd_a, hi_col, hi_a);
- sgx_accent(BENTO_RIGHT_X + 20, BENTO_ROW1_Y + 2, 64, 3, sky);
+ if (BENTO_ROW1_Y + 2 < shade_h + 6) rect(BENTO_RIGHT_X + 20, BENTO_ROW1_Y + 2, 64, 3, sky);
+ else sgx_accent(BENTO_RIGHT_X + 20, BENTO_ROW1_Y + 2, 64, 3, sky);
  text(BENTO_RIGHT_X + 16, BENTO_ROW1_Y + 16, "MUZYKA", 1, muted);
  text(BENTO_RIGHT_X + BENTO_TILE_W - 76, BENTO_ROW1_Y + 16, "Otwórz", 1, sky);
  text_wrap_clip(BENTO_RIGHT_X + 16, BENTO_ROW1_Y + 46, music_status, 1, fg, 24, 2,
@@ -595,7 +598,8 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
   int music_playing = strstr(music_status, "PLAY") != NULL || strstr(music_status, "Play") != NULL;
   bento_glass_elevated(BENTO_RIGHT_X, BENTO_ROW2_Y, BENTO_TILE_W, BENTO_TILE_H, 16,
                        card_top, card_bot, card_a, card_brd, brd_a, hi_col, hi_a);
-  sgx_accent(BENTO_RIGHT_X + 20, BENTO_ROW2_Y + 2, 64, 3, emerald);
+  if (BENTO_ROW2_Y + 2 < shade_h + 6) rect(BENTO_RIGHT_X + 20, BENTO_ROW2_Y + 2, 64, 3, emerald);
+  else sgx_accent(BENTO_RIGHT_X + 20, BENTO_ROW2_Y + 2, 64, 3, emerald);
   text(BENTO_RIGHT_X + 16, BENTO_ROW2_Y + 16, "PD10 BUDDY", 1, fg);
   text_clip(BENTO_RIGHT_X + 144, BENTO_ROW2_Y + 16, sgx_active ? "SGX DPI" : "SGX531", 1, emerald,
             BENTO_RIGHT_X + 140, BENTO_ROW2_Y + 12, BENTO_RIGHT_X + BENTO_TILE_W - 14, BENTO_ROW2_Y + 38);
@@ -612,7 +616,8 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
  /* Right Row 2 Col 2: Quick Actions Tile (x=726, y=300, w=282, h=232) */
  bento_glass_elevated(BENTO_COL2_X, BENTO_ROW2_Y, BENTO_TILE_W, BENTO_TILE_H, 16,
                       card_top, card_bot, card_a, card_brd, brd_a, hi_col, hi_a);
- sgx_accent(BENTO_COL2_X + 20, BENTO_ROW2_Y + 2, 64, 3, amber);
+ if (BENTO_ROW2_Y + 2 < shade_h + 6) rect(BENTO_COL2_X + 20, BENTO_ROW2_Y + 2, 64, 3, amber);
+ else sgx_accent(BENTO_COL2_X + 20, BENTO_ROW2_Y + 2, 64, 3, amber);
  text(BENTO_COL2_X + 16, BENTO_ROW2_Y + 16, "SZYBKIE AKCJE", 1, muted);
  text(BENTO_COL2_X + BENTO_TILE_W - 76, BENTO_ROW2_Y + 16, "Więcej", 1, sky);
  bento_action_tile(BENTO_QA_X0, BENTO_QA_Y0, BENTO_QA_W, BENTO_QA_H,
