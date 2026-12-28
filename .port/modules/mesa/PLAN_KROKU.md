@@ -1,13 +1,11 @@
-# Plan kroku diagnostyczno-naprawczego: mesa (`b332-c352edf` nadal `SGX545` + `egl_init_ok` w `nano-home`)
+# Plan kroku diagnostyczno-naprawczego: mesa (`pool_alloc heap=6 size=1835008 rc=-12`)
 
 ## Hipoteza
-1. W `boot-42a72605` (`b332-c352edf`) `mesa-probe.txt` nadal raportuje `PowerVR SGX545 (ISP counters)` — regex w `build-mesa.sh` nie dopasował tablicy `sgx_cores[]` i zostawił `idx=0`.
-2. W `home.txt` `nano-home` dochodzi do `[mesa-gl] step=egl_init_ok` i zatrzymuje się przed `egl_current_ok` (na `eglChooseConfig`, `gbm_surface_create` lub `eglCreateContext`).
+Po przełączeniu `sgx_core.c` na SGX530/531 `sgx_frame.c` alokuje `heap=6` (`SGX_HEAP_PDSPIXEL`) o rozmiarze `1835008` B (~1.75 MiB), co przekracza obecne okno `1 MiB` w `pds_pool` (`pd10_pool_alloc` zwraca `-ENOMEM` `-12`) i blokuje zarówno `pd10-mesa-smoke`, jak i `eglCreateContext` w `nano-home` (po `step=surf_ok`).
 
 ## Zakres zmian
-1. `current/payload/mesa/build-mesa.sh`: poprawić wyszukiwanie wpisu `531`/`530`/`535` w `sgx_core.c` (elastyczniejszy parser bez `\n\};` + wydruk znalezionych nazw rdzeni w logu buildu).
-2. `current/payload/home/mesa-gl.h`: dodać `step=cfg_ok`, `step=surf_ok`, `step=ctx_ok` z `fflush(stderr)` między `egl_init_ok` a `egl_current_ok`.
+1. `current/payload/mesa/sgx_pd10_backend.c` (`pd10_bo_alloc()`): zwiększyć `pds_pool` z `raw_sz=0x200000U / win_sz=0x100000U` na `raw_sz=0x400000U / win_sz=0x200000U` (4 MiB bufor, 2 MiB wyrównane okno dla `PDSPIXEL`/`PDSVERTEX`).
 
 ## Weryfikacja
-- Host: `bash -n current/payload/mesa/build-mesa.sh && python3 current/payload/mesa/test-mesa-build-policy.py && python3 current/payload/home/test-sgx-ui.py`.
-- Sprzęt: w `home.txt` dokładny krok po `egl_init_ok`, a w `mesa-probe.txt` właściwy `RENDERER`.
+- Host: `python3 current/payload/mesa/test-mesa-build-policy.py`.
+- Sprzęt: brak `pool_alloc ... rc=-12`, przejście `eglCreateContext` w `nano-home` (`step=ctx_ok`) oraz `TA_SUBMIT` z nowym rdzeniem SGX530/531 w `kernel-boot.log`.

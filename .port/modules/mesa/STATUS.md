@@ -1,8 +1,7 @@
 # Status modułu: mesa (SGX531, Linux 5.19)
 
-- **Ostatni test sprzętowy (`boot-42a72605`, `b332-c352edf`)**: `mesa-probe.txt` nadal raportował `SGX545` (regex `build-mesa.sh` nie trafił w `sgx_cores[]`), a `nano-home` doszedł do `step=egl_init_ok`.
+- **Ostatni test sprzętowy (`boot-9ee94921`, `b333-02bb6d1`)**: po przełączeniu na rdzeń SGX530/531 `sgx_frame.c` alokuje `heap=6` o rozmiarze `1835008` B (~1.75 MiB), co przekroczyło okno `1 MiB` w `pds_pool` (`rc=-12`) i zablokowało `pd10-mesa-smoke` oraz `eglCreateContext` w `nano-home` (po `step=surf_ok`).
 - **Zmieniono**:
-  - `current/payload/mesa/build-mesa.sh`: wyszukiwanie `.name` w `sgx_core.c` (`531`/`530`/`535`) i wydruk listy rdzeni w logu buildu.
-  - `current/payload/home/mesa-gl.h`: trace `step=cfg_ok`, `step=surf_ok`, `step=ctx_ok`, `step=winsurf_ok` z `fflush(stderr)`.
-- **Oczekiwane na urządzeniu**: właściwy `RENDERER` w `mesa-probe.txt` i dokładny krok po `egl_init_ok` w `home.txt`.
-- **Następny krok**: weryfikacja logów po kolejnym boocie.
+  - `current/payload/mesa/sgx_pd10_backend.c` (`pd10_bo_alloc()`): zwiększono `pds_pool` do `raw_sz=0x400000U` (4 MiB) i `win_sz=0x200000U` (2 MiB).
+- **Oczekiwane na urządzeniu**: brak `pool_alloc ... rc=-12`, przejście `eglCreateContext` w `nano-home` (`step=ctx_ok`) i `TA_SUBMIT` z rdzeniem SGX530/531.
+- **Następny krok**: weryfikacja `kernel-boot.log`, `mesa-probe.txt` i `home.txt` po kolejnym boocie.

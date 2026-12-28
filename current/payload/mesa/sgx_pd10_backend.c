@@ -137,8 +137,8 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
      heap == SGX_HEAP_PIXSHADER || heap == SGX_HEAP_VTXSHADER) {
   bool is_pds = (heap == SGX_HEAP_PDSPIXEL || heap == SGX_HEAP_PDSVERTEX);
   struct pd10_pool *pool = is_pds ? &kd->pds_pool : &kd->usse_pool;
-  uint32_t raw_sz = is_pds ? 0x200000U : 0x100000U;
-  uint32_t win_sz = is_pds ? 0x100000U : 0x80000U;
+  uint32_t raw_sz = is_pds ? 0x400000U : 0x100000U;
+  uint32_t win_sz = is_pds ? 0x200000U : 0x80000U;
   uint32_t va = 0;
   void *cpu = NULL;
   int rc = pd10_pool_alloc(kd, pool, raw_sz, win_sz, size, align, &va, &cpu);
