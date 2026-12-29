@@ -68,7 +68,27 @@ static int yt_url_encode(const char *in, char *out, size_t cap) {
  return w > 0;
 }
 
-/* Extract JSON string for key in [start, limit), unescaping \/ and \u0026. */
+/* Escape a search query for safe inclusion inside a JSON string literal. */
+static int yt_json_escape(const char *in, char *out, size_t cap) {
+ if (!in || !out || cap < 2) return 0;
+ size_t w = 0;
+ for (const unsigned char *p = (const unsigned char *)in; *p; p++) {
+  unsigned char c = *p;
+  if (c < 32) continue;
+  if (c == '"' || c == '\\') {
+   if (w + 2 >= cap) break;
+   out[w++] = '\\';
+   out[w++] = (char)c;
+  } else {
+   if (w + 1 >= cap) break;
+   out[w++] = (char)c;
+  }
+ }
+ out[w] = 0;
+ return w > 0;
+}
+
+/* Extract JSON string for key in [start, limit), unescaping \/ and \u0026/\u003d. */
 static int yt_json_str(const char *start, const char *limit, const char *key,
                        char *out, size_t cap, int allow_pipe) {
  if (!start || !limit || limit <= start || !out || cap < 2) return 0;
@@ -110,6 +130,22 @@ static int yt_json_str(const char *start, const char *limit, const char *key,
  return w > 0;
 }
 
+/* Extract nested text inside "<container>":{"runs":[{"text":"..."}]} or {"simpleText":"..."}. */
+static int yt_json_nested_text(const char *start, const char *limit, const char *container,
+                               char *out, size_t cap) {
+ if (!start || !limit || limit <= start || !container || !out || cap < 2) return 0;
+ char pat[64];
+ int pn = snprintf(pat, sizeof pat, "\"%s\":{", container);
+ if (pn <= 0 || (size_t)pn >= sizeof pat) return 0;
+ const char *hit = strstr(start, pat);
+ if (!hit || hit >= limit) return 0;
+ const char *sub_lim = hit + 512;
+ if (sub_lim > limit) sub_lim = limit;
+ if (yt_json_str(hit + pn, sub_lim, "text", out, cap, 0)) return 1;
+ if (yt_json_str(hit + pn, sub_lim, "simpleText", out, cap, 0)) return 1;
+ return 0;
+}
+
 static long yt_json_num(const char *start, const char *limit, const char *key) {
  if (!start || !limit || limit <= start) return -1;
  char pat[64];
@@ -135,8 +171,15 @@ static void yt_fmt_duration(long secs, char *out, size_t cap) {
  else snprintf(out, cap, "%u:%02u", m, s);
 }
 
-/* Parse Invidious (/api/v1/search) or Piped (/search) JSON into up to 4 lines:
- * title|author • mm:ss|videoId\n */
+static int yt_seen_id(const char seen[YT_MAX_RESULTS][12], int count, const char *vid) {
+ for (int i = 0; i < count; i++) {
+  if (!strcmp(seen[i], vid)) return 1;
+ }
+ return 0;
+}
+
+/* Parse YouTube Innertube (/youtubei/v1/search), Invidious (/api/v1/search),
+ * or Piped (/search) JSON into up to 4 lines: title|author • mm:ss|videoId\n */
 static int yt_parse_search_json(const char *json, char *out, size_t out_cap,
                                 char *first_id, size_t first_id_cap,
                                 char *first_title, size_t first_title_cap) {
@@ -147,27 +190,32 @@ static int yt_parse_search_json(const char *json, char *out, size_t out_cap,
  const char *end = json + strlen(json);
  size_t ol = 0;
  int count = 0;
+ char seen[YT_MAX_RESULTS][12];
+ memset(seen, 0, sizeof seen);
 
- /* Try Invidious format ("videoId":) first */
+ /* 1. Direct YouTube Innertube format ("videoRenderer":{...}) */
  const char *p = json;
  while (count < YT_MAX_RESULTS) {
-  const char *cur = strstr(p, "\"videoId\":\"");
+  const char *cur = strstr(p, "\"videoRenderer\":{");
   if (!cur) break;
-  const char *obj = cur;
-  while (obj > json && *obj != '{') obj--;
-  const char *next = strstr(cur + 11, "\"videoId\":\"");
+  const char *next = strstr(cur + 17, "\"videoRenderer\":{");
   const char *lim = next ? next : end;
+  if (lim - cur > 16384) lim = cur + 16384;
 
   char vid[16] = "", title[72] = "", author[36] = "", dur[32] = "";
   if (yt_json_str(cur, lim, "videoId", vid, sizeof vid, 0) &&
       yt_extract_video_id(vid, vid, sizeof vid) &&
-      yt_json_str(obj, lim, "title", title, sizeof title, 0)) {
-   if (!yt_json_str(obj, lim, "author", author, sizeof author, 0))
+      !yt_seen_id(seen, count, vid) &&
+      yt_json_nested_text(cur, lim, "title", title, sizeof title)) {
+   if (!yt_json_nested_text(cur, lim, "longBylineText", author, sizeof author) &&
+       !yt_json_nested_text(cur, lim, "ownerText", author, sizeof author) &&
+       !yt_json_nested_text(cur, lim, "shortBylineText", author, sizeof author))
     snprintf(author, sizeof author, "YouTube");
-   long secs = yt_json_num(obj, lim, "lengthSeconds");
-   yt_fmt_duration(secs, dur, sizeof dur);
+   if (!yt_json_nested_text(cur, lim, "lengthText", dur, sizeof dur))
+    snprintf(dur, sizeof dur, "LIVE");
    int add = snprintf(out + ol, out_cap - ol, "%.71s|%.30s • %.12s|%.11s\n", title, author, dur, vid);
    if (add > 0 && ol + (size_t)add < out_cap) {
+    memcpy(seen[count], vid, 12);
     if (count == 0) {
      if (first_id && first_id_cap >= 12) snprintf(first_id, first_id_cap, "%.11s", vid);
      if (first_title && first_title_cap) snprintf(first_title, first_title_cap, "%.71s", title);
@@ -181,7 +229,42 @@ static int yt_parse_search_json(const char *json, char *out, size_t out_cap,
  }
  if (count > 0) return count;
 
- /* Fallback: Piped format ("url":"/watch?v=...) */
+ /* 2. Invidious format ("videoId":) */
+ p = json;
+ while (count < YT_MAX_RESULTS) {
+  const char *cur = strstr(p, "\"videoId\":\"");
+  if (!cur) break;
+  const char *obj = cur;
+  while (obj > json && *obj != '{') obj--;
+  const char *next = strstr(cur + 11, "\"videoId\":\"");
+  const char *lim = next ? next : end;
+
+  char vid[16] = "", title[72] = "", author[36] = "", dur[32] = "";
+  if (yt_json_str(cur, lim, "videoId", vid, sizeof vid, 0) &&
+      yt_extract_video_id(vid, vid, sizeof vid) &&
+      !yt_seen_id(seen, count, vid) &&
+      yt_json_str(obj, lim, "title", title, sizeof title, 0)) {
+   if (!yt_json_str(obj, lim, "author", author, sizeof author, 0))
+    snprintf(author, sizeof author, "YouTube");
+   long secs = yt_json_num(obj, lim, "lengthSeconds");
+   yt_fmt_duration(secs, dur, sizeof dur);
+   int add = snprintf(out + ol, out_cap - ol, "%.71s|%.30s • %.12s|%.11s\n", title, author, dur, vid);
+   if (add > 0 && ol + (size_t)add < out_cap) {
+    memcpy(seen[count], vid, 12);
+    if (count == 0) {
+     if (first_id && first_id_cap >= 12) snprintf(first_id, first_id_cap, "%.11s", vid);
+     if (first_title && first_title_cap) snprintf(first_title, first_title_cap, "%.71s", title);
+    }
+    ol += (size_t)add;
+    count++;
+   }
+  }
+  if (!next) break;
+  p = next;
+ }
+ if (count > 0) return count;
+
+ /* 3. Piped format ("url":"/watch?v=...) */
  p = json;
  while (count < YT_MAX_RESULTS) {
   const char *cur = strstr(p, "\"url\":\"/watch?v=");
@@ -194,6 +277,7 @@ static int yt_parse_search_json(const char *json, char *out, size_t out_cap,
   char raw[64] = "", vid[16] = "", title[72] = "", author[36] = "", dur[32] = "";
   if (yt_json_str(cur, lim, "url", raw, sizeof raw, 0) &&
       yt_extract_video_id(raw, vid, sizeof vid) &&
+      !yt_seen_id(seen, count, vid) &&
       yt_json_str(obj, lim, "title", title, sizeof title, 0)) {
    if (!yt_json_str(obj, lim, "uploaderName", author, sizeof author, 0))
     snprintf(author, sizeof author, "YouTube");
@@ -201,6 +285,7 @@ static int yt_parse_search_json(const char *json, char *out, size_t out_cap,
    yt_fmt_duration(secs, dur, sizeof dur);
    int add = snprintf(out + ol, out_cap - ol, "%.71s|%.30s • %.12s|%.11s\n", title, author, dur, vid);
    if (add > 0 && ol + (size_t)add < out_cap) {
+    memcpy(seen[count], vid, 12);
     if (count == 0) {
      if (first_id && first_id_cap >= 12) snprintf(first_id, first_id_cap, "%.11s", vid);
      if (first_title && first_title_cap) snprintf(first_title, first_title_cap, "%.71s", title);
@@ -215,25 +300,79 @@ static int yt_parse_search_json(const char *json, char *out, size_t out_cap,
  return count;
 }
 
-/* Extract progressive MP4 stream URL from Invidious (/api/v1/videos/<id>)
- * or Piped (/streams/<id>) JSON response. */
+/* Extract up to YT_MAX_RESULTS 11-char videoIds from serialized yt-results lines. */
+static int yt_extract_result_ids(const char *lines, char ids[YT_MAX_RESULTS][12]) {
+ if (!lines || !ids) return 0;
+ int n = 0;
+ const char *p = lines;
+ while (*p && n < YT_MAX_RESULTS) {
+  const char *nl = strchr(p, '\n');
+  size_t len = nl ? (size_t)(nl - p) : strlen(p);
+  const char *p1 = memchr(p, '|', len);
+  const char *p2 = p1 ? memchr(p1 + 1, '|', len - (size_t)(p1 + 1 - p)) : NULL;
+  if (p2) {
+   size_t rlen = len - (size_t)(p2 + 1 - p);
+   if (rlen >= 11) {
+    char tmp[16];
+    memcpy(tmp, p2 + 1, 11);
+    tmp[11] = 0;
+    if (yt_extract_video_id(tmp, ids[n], 12)) n++;
+   }
+  }
+  if (!nl) break;
+  p = nl + 1;
+ }
+ return n;
+}
+
+/* Extract progressive MP4 (or HLS live) stream URL from YouTube Innertube
+ * (/youtubei/v1/player), Invidious (/api/v1/videos/<id>), or Piped (/streams/<id>). */
 static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap,
                                  char *title, size_t title_cap,
                                  char *author, size_t author_cap) {
  if (!json || !mp4_url || mp4_cap < 32) return 0;
  mp4_url[0] = 0;
  const char *end = json + strlen(json);
+ const char *vd = strstr(json, "\"videoDetails\":{");
+ const char *meta_start = vd ? vd : json;
  if (title && title_cap) {
   title[0] = 0;
-  (void)yt_json_str(json, end, "title", title, title_cap, 0);
+  (void)yt_json_str(meta_start, end, "title", title, title_cap, 0);
  }
  if (author && author_cap) {
   author[0] = 0;
-  if (!yt_json_str(json, end, "author", author, author_cap, 0))
-   (void)yt_json_str(json, end, "uploader", author, author_cap, 0);
+  if (!yt_json_str(meta_start, end, "author", author, author_cap, 0))
+   (void)yt_json_str(meta_start, end, "uploader", author, author_cap, 0);
  }
 
- /* Invidious: look inside "formatStreams":[...] first (muxed MP4 H.264+AAC) */
+ /* 1. YouTube Innertube: "streamingData" -> "formats":[...] (muxed MP4 H.264+AAC) */
+ const char *sd = strstr(json, "\"streamingData\":{");
+ if (sd) {
+  const char *fmts = strstr(sd, "\"formats\":[");
+  const char *adap = strstr(sd, "\"adaptiveFormats\":[");
+  const char *flim = (adap && adap > fmts) ? adap : end;
+  if (fmts) {
+   const char *p = fmts;
+   while ((p = strstr(p, "\"url\":\"http")) && p < flim) {
+    char u[1024] = "";
+    if (yt_json_str(p, flim, "url", u, sizeof u, 1) &&
+        (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
+     snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), u);
+     return 1;
+    }
+    p += 11;
+   }
+  }
+  /* Live HLS manifest fallback (natively playable by Chromecast) */
+  char hls[1024] = "";
+  if (yt_json_str(sd, end, "hlsManifestUrl", hls, sizeof hls, 1) &&
+      (!strncmp(hls, "https://", 8) || !strncmp(hls, "http://", 7))) {
+   snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), hls);
+   return 1;
+  }
+ }
+
+ /* 2. Invidious: look inside "formatStreams":[...] */
  const char *sec = strstr(json, "\"formatStreams\"");
  if (sec) {
   const char *p = sec;
@@ -248,7 +387,7 @@ static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap
   }
  }
 
- /* Piped: look inside "videoStreams":[...] for an entry with "videoOnly":false */
+ /* 3. Piped: look inside "videoStreams":[...] for "videoOnly":false */
  sec = strstr(json, "\"videoStreams\"");
  if (sec) {
   const char *p = sec;

@@ -22,38 +22,73 @@ int main(void) {
 
  char enc[128];
  assert(yt_url_encode("lofi hip hop 4k", enc, sizeof enc) && !strcmp(enc, "lofi+hip+hop+4k"));
+ assert(yt_json_escape("lofi \"chill\" \\ 4k", enc, sizeof enc) && !strcmp(enc, "lofi \\\"chill\\\" \\\\ 4k"));
 
- /* Invidious search response */
+ /* 1. Direct YouTube Innertube (/youtubei/v1/search) response */
+ const char *it_search =
+  "{\"contents\":{\"twoColumnSearchResultsRenderer\":{\"primaryContents\":{\"sectionListRenderer\":{\"contents\":["
+  "{\"videoRenderer\":{\"videoId\":\"rFZHOHl-L8A\",\"title\":{\"runs\":[{\"text\":\"Lofi Radio 24/7\"}]},\"longBylineText\":{\"runs\":[{\"text\":\"Lofi Girl\"}]}}},"
+  "{\"videoRenderer\":{\"videoId\":\"n61ULEU7CO0\",\"title\":{\"runs\":[{\"text\":\"Best Lofi 2025\"}]},\"ownerText\":{\"runs\":[{\"text\":\"Chill Beats\"}]},\"lengthText\":{\"simpleText\":\"1:44:52\"}}},"
+  "{\"videoRenderer\":{\"videoId\":\"rFZHOHl-L8A\",\"title\":{\"runs\":[{\"text\":\"Duplicate Should Skip\"}]}}}"
+  "]}}}}}";
+ char out[1024], fid[16], ftitle[80];
+ int cnt = yt_parse_search_json(it_search, out, sizeof out, fid, sizeof fid, ftitle, sizeof ftitle);
+ assert(cnt == 2);
+ assert(!strcmp(fid, "rFZHOHl-L8A"));
+ assert(!strcmp(ftitle, "Lofi Radio 24/7"));
+ assert(strstr(out, "Lofi Radio 24/7|Lofi Girl • LIVE|rFZHOHl-L8A\n") != NULL);
+ assert(strstr(out, "Best Lofi 2025|Chill Beats • 1:44:52|n61ULEU7CO0\n") != NULL);
+
+ char ids[YT_MAX_RESULTS][12];
+ assert(yt_extract_result_ids(out, ids) == 2);
+ assert(!strcmp(ids[0], "rFZHOHl-L8A") && !strcmp(ids[1], "n61ULEU7CO0"));
+
+ /* 2. Invidious search fallback */
  const char *inv_search =
   "["
   "{\"type\":\"video\",\"title\":\"Lofi Radio | Live\",\"videoId\":\"jfKfPfyJRdk\",\"author\":\"Lofi Girl\",\"lengthSeconds\":0},"
   "{\"type\":\"video\",\"title\":\"Big Buck Bunny\",\"videoId\":\"aqz-KE-bpKQ\",\"author\":\"Blender\",\"lengthSeconds\":634}"
   "]";
- char out[1024], fid[16], ftitle[80];
- int cnt = yt_parse_search_json(inv_search, out, sizeof out, fid, sizeof fid, ftitle, sizeof ftitle);
+ cnt = yt_parse_search_json(inv_search, out, sizeof out, fid, sizeof fid, ftitle, sizeof ftitle);
  assert(cnt == 2);
  assert(!strcmp(fid, "jfKfPfyJRdk"));
  assert(!strcmp(ftitle, "Lofi Radio  Live"));
  assert(strstr(out, "Lofi Radio  Live|Lofi Girl • LIVE|jfKfPfyJRdk\n") != NULL);
  assert(strstr(out, "Big Buck Bunny|Blender • 10:34|aqz-KE-bpKQ\n") != NULL);
 
- /* Piped search fallback */
+ /* 3. Piped search fallback */
  const char *piped_search =
   "{\"items\":[{\"url\":\"/watch?v=dQw4w9WgXcQ\",\"title\":\"Rick Astley\",\"uploaderName\":\"Rick\",\"duration\":213}]}";
  cnt = yt_parse_search_json(piped_search, out, sizeof out, fid, sizeof fid, ftitle, sizeof ftitle);
  assert(cnt == 1 && !strcmp(fid, "dQw4w9WgXcQ"));
  assert(strstr(out, "Rick Astley|Rick • 3:33|dQw4w9WgXcQ\n") != NULL);
 
- /* Invidious video stream resolver */
+ /* 4. Direct YouTube Innertube (/youtubei/v1/player) progressive MP4 */
+ const char *it_player =
+  "{\"streamingData\":{\"formats\":[{\"itag\":18,\"url\":\"https:\\/\\/rr1.googlevideo.com\\/videoplayback?id=1\\u0026itag=18\"}],\"adaptiveFormats\":[]},"
+  "\"videoDetails\":{\"videoId\":\"dQw4w9WgXcQ\",\"title\":\"Never Gonna\",\"author\":\"Rick Astley\"}}";
+ char mp4[512], title[80], author[64];
+ assert(yt_parse_video_stream(it_player, mp4, sizeof mp4, title, sizeof title, author, sizeof author));
+ assert(!strcmp(mp4, "https://rr1.googlevideo.com/videoplayback?id=1&itag=18"));
+ assert(!strcmp(title, "Never Gonna") && !strcmp(author, "Rick Astley"));
+
+ /* 5. Innertube live HLS fallback */
+ const char *it_live =
+  "{\"streamingData\":{\"hlsManifestUrl\":\"https:\\/\\/manifest.googlevideo.com\\/live.m3u8\"},"
+  "\"videoDetails\":{\"title\":\"Live Stream\",\"author\":\"News\"}}";
+ assert(yt_parse_video_stream(it_live, mp4, sizeof mp4, title, sizeof title, author, sizeof author));
+ assert(!strcmp(mp4, "https://manifest.googlevideo.com/live.m3u8"));
+ assert(!strcmp(title, "Live Stream") && !strcmp(author, "News"));
+
+ /* 6. Invidious video stream fallback */
  const char *inv_video =
   "{\"title\":\"Big Buck Bunny\",\"author\":\"Blender\",\"formatStreams\":["
   "{\"url\":\"https:\\/\\/video.example.com\\/play?id=1\\u0026itag=18\",\"type\":\"video/mp4\"}]}";
- char mp4[512], title[80], author[64];
  assert(yt_parse_video_stream(inv_video, mp4, sizeof mp4, title, sizeof title, author, sizeof author));
  assert(!strcmp(mp4, "https://video.example.com/play?id=1&itag=18"));
  assert(!strcmp(title, "Big Buck Bunny") && !strcmp(author, "Blender"));
 
- /* Piped video stream resolver (skips videoOnly:true, picks videoOnly:false) */
+ /* 7. Piped video stream fallback (skips videoOnly:true, picks videoOnly:false) */
  const char *piped_video =
   "{\"title\":\"Demo\",\"uploader\":\"Chan\",\"videoStreams\":["
   "{\"url\":\"https://cdn.example/only.mp4\",\"videoOnly\":true},"
@@ -62,7 +97,7 @@ int main(void) {
  assert(!strcmp(mp4, "https://cdn.example/muxed.mp4"));
  assert(!strcmp(title, "Demo") && !strcmp(author, "Chan"));
 
- puts("PASS: yt-client (videoId extraction, URL encode, Invidious/Piped search & MP4 stream parser)");
+ puts("PASS: yt-client (Innertube search/player + Invidious/Piped fallback + result ID extraction)");
  return 0;
 }
 '''

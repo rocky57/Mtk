@@ -1250,16 +1250,77 @@ static void yt_write_status(const char *status_line,const char *title_line){
  else snprintf(buf,sizeof buf,"%.180s\n",status_line);
  (void)atomic(run_dir,"yt-status.txt",buf);
 }
-static void yt_fetch_thumb(const char *vid){
+/* Bounded verified-TLS HTTPS POST that decodes up to cap-1 bytes of JSON
+ * (handling chunked prefixes cleanly so large YouTube Innertube responses never fail). */
+static int https_post_prefix(const char *host,const char *uri,const char *ua,const char *body,char *out,size_t cap){
+ if(!host||!uri||*uri!='/'||!body||!out||cap<64)return -1;
+ int fd=connect_host(host,"443");if(fd<0)return -1;
+ TLS t;if(tls_start(&t,fd,host,1)){close(fd);return -1;}
+ char req[2048];size_t blen=strlen(body);
+ int rn=snprintf(req,sizeof req,"POST %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\nAccept: application/json\r\nAccept-Encoding: identity\r\nContent-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",uri,host,ua&&*ua?ua:"Mozilla/5.0",blen,body);
+ size_t rmax=cap+32768U,used=0;
+ char *raw=malloc(rmax+1U);
+ int ret=-1;
+ if(!raw||rn<0||(size_t)rn>=sizeof req||tls_all(&t,req,(size_t)rn,1))goto done;
+ while(used<rmax){
+  int r=tls_read(&t,raw+used,rmax-used);
+  if(r<=0)break;
+  used+=(size_t)r;
+ }
+ raw[used]=0;
+ {
+  char *hdr_end=strstr(raw,"\r\n\r\n");
+  if(!hdr_end||strncmp(raw,"HTTP/1.",7)||used<12||raw[8]!=' '||raw[9]!='2')goto done;
+  *hdr_end=0;
+  int chunked=strcasestr(raw,"\r\nTransfer-Encoding:")&&strcasestr(raw,"chunked");
+  char *p=hdr_end+4;
+  size_t rem=used-(size_t)(p-raw);
+  size_t ow=0;
+  if(chunked){
+   while(rem>0&&ow<cap-1U){
+    char *e=memmem(p,rem,"\r\n",2);
+    if(!e||e-p>12)break;
+    char hbuf[16];memcpy(hbuf,p,(size_t)(e-p));hbuf[e-p]=0;
+    char *endp=NULL;errno=0;unsigned long k=strtoul(hbuf,&endp,16);
+    if(errno||endp==hbuf)break;
+    size_t skip=(size_t)(e-p)+2U;
+    p+=skip;rem-=skip;
+    if(k==0)break;
+    size_t take=k<rem?k:rem;
+    if(take>cap-1U-ow)take=cap-1U-ow;
+    memcpy(out+ow,p,take);ow+=take;
+    if(k+2U>rem)break;
+    p+=k+2U;rem-=k+2U;
+   }
+  }else{
+   size_t take=rem<cap-1U?rem:cap-1U;
+   memcpy(out,p,take);ow=take;
+  }
+  out[ow]=0;
+  ret=(int)ow;
+ }
+done:
+ if(raw)free(raw);
+ tls_end(&t);close(fd);
+ return ret;
+}
+static void yt_fetch_thumb_slot(const char *vid,int slot){
  if(!vid||strlen(vid)!=11)return;
- char uri[64];snprintf(uri,sizeof uri,"/vi/%.11s/hqdefault.jpg",vid);
- size_t cap=262144U;
+ char uri[64];snprintf(uri,sizeof uri,"/vi/%.11s/mqdefault.jpg",vid);
+ size_t cap=131072U;
  char *jpg=malloc(cap);if(!jpg)return;
  int code=0;
  int n=https_request("i.ytimg.com","GET",uri,NULL,"image/jpeg","",jpg,cap,&code);
  if(n>100&&code==200){
-  char jpath[PATH_MAX],ppath[PATH_MAX];
-  if(path(jpath,sizeof jpath,run_dir,"yt-thumb.jpg")&&path(ppath,sizeof ppath,run_dir,"yt-thumb.ppm")){
+  char jname[32],pname[32],jpath[PATH_MAX],ppath[PATH_MAX];
+  if(slot>=0&&slot<YT_MAX_RESULTS){
+   snprintf(jname,sizeof jname,"yt-thumb-%d.jpg",slot);
+   snprintf(pname,sizeof pname,"yt-thumb-%d.ppm",slot);
+  }else{
+   snprintf(jname,sizeof jname,"yt-thumb.jpg");
+   snprintf(pname,sizeof pname,"yt-thumb.ppm");
+  }
+  if(path(jpath,sizeof jpath,run_dir,jname)&&path(ppath,sizeof ppath,run_dir,pname)){
    int fd=open(jpath,O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0600);
    if(fd>=0){
     size_t off=0;int w_ok=1;
@@ -1277,43 +1338,70 @@ static void yt_fetch_thumb(const char *vid){
  free(jpg);
 }
 static int yt_search_api(const char *query,char *out_lines,size_t out_cap,char *fid,size_t fid_cap,char *ftitle,size_t ftitle_cap){
- static const struct{const char *host;int piped;} backends[]={
-  {"inv.nadeko.net",0},
-  {"invidious.nerdvpn.de",0},
-  {"yewtu.be",0},
-  {"pipedapi.kavin.rocks",1},
- };
- char enc[256];
- if(!yt_url_encode(query,enc,sizeof enc))return 0;
- char *json=malloc(131072U);if(!json)return 0;
+ char qesc[256];
+ if(!yt_json_escape(query,qesc,sizeof qesc))return 0;
+ size_t jcap=393216U;
+ char *json=malloc(jcap);if(!json)return 0;
  int cnt=0;
- for(size_t i=0;i<sizeof backends/sizeof *backends;i++){
-  char uri[384];
-  if(backends[i].piped)snprintf(uri,sizeof uri,"/search?q=%.255s&filter=videos",enc);
-  else snprintf(uri,sizeof uri,"/api/v1/search?q=%.255s&type=video",enc);
-  if(https_get(backends[i].host,uri,json,131072U)>0){
+ /* 1. Primary: Direct YouTube Innertube API (verified Google TLS, no API key needed). */
+ {
+  char body[512];
+  snprintf(body,sizeof body,"{\"context\":{\"client\":{\"clientName\":\"WEB\",\"clientVersion\":\"2.20250101.00.00\",\"hl\":\"pl\",\"gl\":\"PL\"}},\"query\":\"%.240s\"}",qesc);
+  if(https_post_prefix("www.youtube.com","/youtubei/v1/search?prettyPrint=false","Mozilla/5.0",body,json,jcap)>0){
    cnt=yt_parse_search_json(json,out_lines,out_cap,fid,fid_cap,ftitle,ftitle_cap);
-   if(cnt>0)break;
+  }
+ }
+ /* 2. Fallback: public Invidious / Piped instances. */
+ if(cnt==0){
+  static const struct{const char *host;int piped;} backends[]={
+   {"inv.nadeko.net",0},
+   {"invidious.nerdvpn.de",0},
+   {"yewtu.be",0},
+   {"pipedapi.kavin.rocks",1},
+  };
+  char enc[256];
+  if(yt_url_encode(query,enc,sizeof enc)){
+   for(size_t i=0;i<sizeof backends/sizeof *backends;i++){
+    char uri[384];
+    if(backends[i].piped)snprintf(uri,sizeof uri,"/search?q=%.255s&filter=videos",enc);
+    else snprintf(uri,sizeof uri,"/api/v1/search?q=%.255s&type=video",enc);
+    if(https_get(backends[i].host,uri,json,131072U)>0){
+     cnt=yt_parse_search_json(json,out_lines,out_cap,fid,fid_cap,ftitle,ftitle_cap);
+     if(cnt>0)break;
+    }
+   }
   }
  }
  free(json);
  return cnt;
 }
 static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *title,size_t title_cap,char *author,size_t author_cap){
- static const struct{const char *host;int piped;} backends[]={
-  {"inv.nadeko.net",0},
-  {"invidious.nerdvpn.de",0},
-  {"yewtu.be",0},
-  {"pipedapi.kavin.rocks",1},
- };
- char *json=malloc(196608U);if(!json)return 0;
+ size_t jcap=196608U;
+ char *json=malloc(jcap);if(!json)return 0;
  int ok=0;
- for(size_t i=0;i<sizeof backends/sizeof *backends;i++){
-  char uri[96];
-  if(backends[i].piped)snprintf(uri,sizeof uri,"/streams/%.11s",vid);
-  else snprintf(uri,sizeof uri,"/api/v1/videos/%.11s",vid);
-  if(https_get(backends[i].host,uri,json,196608U)>0){
-   if(yt_parse_video_stream(json,mp4,mp4_cap,title,title_cap,author,author_cap)){ok=1;break;}
+ /* 1. Primary: Direct YouTube Innertube player (ANDROID_VR returns progressive MP4 URL). */
+ {
+  char body[512];
+  snprintf(body,sizeof body,"{\"context\":{\"client\":{\"clientName\":\"ANDROID_VR\",\"clientVersion\":\"1.60.19\",\"deviceMake\":\"Oculus\",\"deviceModel\":\"Quest 3\",\"osName\":\"Android\",\"osVersion\":\"12L\",\"androidSdkVersion\":32,\"hl\":\"en\",\"gl\":\"US\"}},\"videoId\":\"%.11s\"}",vid);
+  if(https_post_prefix("www.youtube.com","/youtubei/v1/player?prettyPrint=false","com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1)",body,json,jcap)>0){
+   if(yt_parse_video_stream(json,mp4,mp4_cap,title,title_cap,author,author_cap))ok=1;
+  }
+ }
+ /* 2. Fallback: public Invidious / Piped instances. */
+ if(!ok){
+  static const struct{const char *host;int piped;} backends[]={
+   {"inv.nadeko.net",0},
+   {"invidious.nerdvpn.de",0},
+   {"yewtu.be",0},
+   {"pipedapi.kavin.rocks",1},
+  };
+  for(size_t i=0;i<sizeof backends/sizeof *backends;i++){
+   char uri[96];
+   if(backends[i].piped)snprintf(uri,sizeof uri,"/streams/%.11s",vid);
+   else snprintf(uri,sizeof uri,"/api/v1/videos/%.11s",vid);
+   if(https_get(backends[i].host,uri,json,jcap)>0){
+    if(yt_parse_video_stream(json,mp4,mp4_cap,title,title_cap,author,author_cap)){ok=1;break;}
+   }
   }
  }
  free(json);
@@ -1337,9 +1425,12 @@ static void yt_worker_run(const char *cmd,const char *arg){
   int cnt=yt_search_api(arg,lines,sizeof lines,fid,sizeof fid,ftitle,sizeof ftitle);
   if(cnt>0){
    (void)atomic(run_dir,"yt-results.txt",lines);
-   if(fid[0])yt_fetch_thumb(fid);
    snprintf(msg,sizeof msg,"Znaleziono %d filmów dla: %.100s",cnt,arg);
    yt_write_status(msg,ftitle[0]?ftitle:NULL);
+   char ids[YT_MAX_RESULTS][12];
+   int nids=yt_extract_result_ids(lines,ids);
+   for(int i=0;i<nids;i++)yt_fetch_thumb_slot(ids[i],i);
+   if(fid[0])yt_fetch_thumb_slot(fid,-1);
   }else{
    yt_write_status("Brak wyników (sprawdź Wi-Fi lub spróbuj inną frazę)",NULL);
   }
@@ -1352,10 +1443,15 @@ static void yt_worker_run(const char *cmd,const char *arg){
  if(!yt_extract_video_id(q,vid,sizeof vid)){
   char lines[1024];
   int cnt=yt_search_api(q,lines,sizeof lines,vid,sizeof vid,ftitle,sizeof ftitle);
-  if(cnt>0)(void)atomic(run_dir,"yt-results.txt",lines);
+  if(cnt>0){
+   (void)atomic(run_dir,"yt-results.txt",lines);
+   char ids[YT_MAX_RESULTS][12];
+   int nids=yt_extract_result_ids(lines,ids);
+   for(int i=0;i<nids;i++)yt_fetch_thumb_slot(ids[i],i);
+  }
  }
  if(!vid[0]){yt_write_status("Nie znaleziono filmu YouTube dla podanej frazy",NULL);return;}
- yt_fetch_thumb(vid);
+ yt_fetch_thumb_slot(vid,-1);
  char mp4[1024]="",title[128]="",author[64]="";
  if(!yt_resolve_api(vid,mp4,sizeof mp4,title,sizeof title,author,sizeof author)){
   snprintf(msg,sizeof msg,"Nie udało się pobrać strumienia MP4 (ID: %.11s)",vid);
@@ -1373,7 +1469,7 @@ static void yt_worker_run(const char *cmd,const char *arg){
    yt_write_status("Najpierw wybierz Chromecast w Muzyka -> WYJŚCIE: CAST",title);
    return;
   }
-  char thumb[96];snprintf(thumb,sizeof thumb,"https://i.ytimg.com/vi/%.11s/hqdefault.jpg",vid);
+  char thumb[96];snprintf(thumb,sizeof thumb,"https://i.ytimg.com/vi/%.11s/mqdefault.jpg",vid);
   int rc=cast_cmd_meta("load",mp4,cfg.cast_music_volume,0,0,title,author,thumb);
   yt_write_status(rc?"Błąd wysyłania na Chromecast (sprawdź odbiornik)":"Odtwarzanie na Chromecast (TV)!",title);
   return;
