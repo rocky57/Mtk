@@ -911,14 +911,15 @@ static void smb_upload_sd_backlog(const char*pass){
   if(strncmp(de->d_name,"boot-",5)!=0||strlen(de->d_name)!=13)continue;
   const char*tag=de->d_name+5;
   if(!strcmp(tag,cur_tag))continue;
-  char mark[128],bdir[128],st[384];
-  snprintf(mark,sizeof mark,"%s/.smb-synced-%s",run_dir,de->d_name);
+  char mark_name[48],mark[PATH_MAX],bdir[128],st[384];
+  snprintf(mark_name,sizeof mark_name,".smb-synced-%.13s",de->d_name);
+  if(!path(mark,sizeof mark,run_dir,mark_name))continue;
   struct stat sb;
   if(stat(mark,&sb)==0)continue;
-  snprintf(bdir,sizeof bdir,"/mnt/logcard/PD10-Logs/%s",de->d_name);
+  snprintf(bdir,sizeof bdir,"/mnt/logcard/PD10-Logs/%.13s",de->d_name);
   if(stat(bdir,&sb)!=0||!S_ISDIR(sb.st_mode))continue;
   if(smb_upload_logs_from(bdir,run_dir,tag,myip,cfg.smb_share,cfg.smb_user,pass,st,sizeof st,NULL)==0){
-   (void)atomic(run_dir,mark+strlen(run_dir)+1,"1\n");
+   (void)atomic(run_dir,mark_name,"1\n");
    done++;
   }
  }
