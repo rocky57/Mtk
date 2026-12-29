@@ -600,16 +600,16 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 	brz8 = readl(brz + 0x08U);
 	brzc = readl(brz + 0x0cU);
 	rot0_0 = readl(rot0 + 0x00U);
-	rot0_4 = readl(rot0 + 0x04U);
-	rot0_10 = readl(rot0 + 0x10U);
-	rot0_18 = readl(rot0 + 0x18U);
+	rot0_4 = readl(rot0 + 0x28U);  /* stock ROTDMA_I STOP */
+	rot0_10 = readl(rot0 + 0x30U); /* stock ROTDMA_I EN */
+	rot0_18 = readl(rot0 + 0x38U); /* stock ROTDMA_I RESET */
 	if (rdma0) {
 		rdma0_0 = readl(rdma0 + 0x00U);
-		rdma0_10 = readl(rdma0 + 0x10U);
+		rdma0_10 = readl(rdma0 + 0x30U); /* stock RDMA_I EN */
 	}
 	if (vrot0) {
 		vrot0_0 = readl(vrot0 + 0x00U);
-		vrot0_10 = readl(vrot0 + 0x10U);
+		vrot0_10 = readl(vrot0 + 0x30U); /* stock ROTDMA_I EN */
 	}
 	dev_info(v->dev,
 		 "VCODEC_MDP_MTX NAME=M1_CLK_ID OK=%u CG0=%08x->%08x CG1=%08x->%08x CG2=%08x->%08x LARB1=%08x/%08x BRZ=%08x/%08x/%08x/%08x ROT0=%08x/%08x/%08x/%08x RDMA0=%08x/%08x VROT0=%08x/%08x\n",
@@ -635,12 +635,16 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 	writel(1U, mm1 + 0x220U);               /* BRZ_MOUT_EN (stock BRZ::_Enable) */
 	writel(1U, brz + 0x00U);                /* BRZ_EN (stock BRZ::_Enable) */
 
-	writel(1U, rot0 + 0x18U); /* reset RGB_ROT0 */
-	writel(0U, rot0 + 0x18U);
-	writel(lower_32_bits(dst_dma), rot0 + 0x318U); /* RGB_ROT0_Y_DST_STR_ADDR */
-	writel((16U << 16) | 16U, rot0 + 0x368U);      /* SRC_W_H */
-	writel((16U << 16) | 16U, rot0 + 0x378U);      /* CLIP_W_H */
-	writel(1U, rot0 + 0x10U);                      /* enable RGB_ROT0 */
+	/* Stock ROTDMA_I Reset (+0x38), Config (+0x318/+0x330..+0x348), Enable (+0x28=0, +0x30=1). */
+	writel(1U, rot0 + 0x38U);
+	writel(0U, rot0 + 0x38U);
+	writel(lower_32_bits(dst_dma), rot0 + 0x318U); /* Y_DST_STR_ADDR */
+	writel((16U << 16) | 16U, rot0 + 0x330U);      /* SRC_W_H */
+	writel(0U, rot0 + 0x338U);                     /* CLIP_OFS */
+	writel((16U << 16) | 16U, rot0 + 0x340U);      /* CLIP_W_H */
+	writel(32U, rot0 + 0x348U);                    /* DST_W_IN_BYTE (16px * 2B RGB565) */
+	writel(0U, rot0 + 0x28U);                      /* STOP=0 */
+	writel(1U, rot0 + 0x30U);                      /* EN=1 */
 
 	ok_dec = pd10_jpg_mtx_run_one(v, "M2_JPG_BRZ_DEC", src_cpu, src_dma,
 				      sizeof(pd10_jpeg_selftest_vec), tbl_cpu, tbl_dma,
@@ -652,10 +656,10 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 		pix_crc = (pix_crc * 33U) ^ dst_cpu[i];
 	}
 	dev_info(v->dev,
-		 "VCODEC_MDP_MTX NAME=M2_JPG_BRZ_DMA OK=%u DEC=%u PIX_NZ=%u PIX_CRC=%08x BRZ=%08x/%08x/%08x ROT0=%08x/%08x MOUT=%08x/%08x/%08x/%08x/%08x\n",
+		 "VCODEC_MDP_MTX NAME=M2_JPG_BRZ_DMA OK=%u DEC=%u PIX_NZ=%u PIX_CRC=%08x BRZ=%08x/%08x/%08x ROT0=%08x/%08x/%08x/%08x MOUT=%08x/%08x/%08x/%08x/%08x\n",
 		 (ok_dec && pix_nz > 0U), ok_dec, pix_nz, pix_crc,
 		 readl(brz + 0x00U), readl(brz + 0x04U), readl(brz + 0x0cU),
-		 readl(rot0 + 0x00U), readl(rot0 + 0x10U),
+		 readl(rot0 + 0x00U), readl(rot0 + 0x28U), readl(rot0 + 0x30U), readl(rot0 + 0x318U),
 		 readl(mm1 + 0x10cU), readl(mm1 + 0x138U), readl(mm1 + 0x158U),
 		 readl(mm1 + 0x15cU), readl(mm1 + 0x220U));
 
@@ -665,8 +669,10 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 	writel(0U, brz + 0x00U);
 	writel(1U, mm1 + 0x224U);
 	writel(0U, mm1 + 0x224U);
-	writel(1U, rot0 + 0x18U);
-	writel(0U, rot0 + 0x18U);
+	writel(1U, rot0 + 0x28U);
+	writel(0U, rot0 + 0x30U);
+	writel(1U, rot0 + 0x38U);
+	writel(0U, rot0 + 0x38U);
 	writel(mout_10c, mm1 + 0x10cU);
 	writel(mout_138, mm1 + 0x138U);
 	writel(mout_158, mm1 + 0x158U);
