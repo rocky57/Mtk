@@ -900,6 +900,30 @@ static int smb_auto_allowed(void){
  if(test_mode&&strncmp(cfg.smb_share,"\\\\127.0.0.1",11))return 0;
  return 1;
 }
+static void smb_upload_sd_backlog(const char*pass){
+ DIR*d=opendir("/mnt/logcard/PD10-Logs");
+ if(!d)return;
+ char cur_tag[16];
+ smb_boot_tag(run_dir,cur_tag);
+ struct dirent*de;
+ int done=0;
+ while(done<3&&(de=readdir(d))!=NULL){
+  if(strncmp(de->d_name,"boot-",5)!=0||strlen(de->d_name)!=13)continue;
+  const char*tag=de->d_name+5;
+  if(!strcmp(tag,cur_tag))continue;
+  char mark[128],bdir[128],st[384];
+  snprintf(mark,sizeof mark,"%s/.smb-synced-%s",run_dir,de->d_name);
+  struct stat sb;
+  if(stat(mark,&sb)==0)continue;
+  snprintf(bdir,sizeof bdir,"/mnt/logcard/PD10-Logs/%s",de->d_name);
+  if(stat(bdir,&sb)!=0||!S_ISDIR(sb.st_mode))continue;
+  if(smb_upload_logs_from(bdir,run_dir,tag,myip,cfg.smb_share,cfg.smb_user,pass,st,sizeof st,NULL)==0){
+   (void)atomic(run_dir,mark+strlen(run_dir)+1,"1\n");
+   done++;
+  }
+ }
+ closedir(d);
+}
 static int smb_start_upload(int listener,int manual){
  if(smb_upload_job>0)return -1;
  if(!myip[0]){atomic(run_dir,"smb-log-status.txt","SMB LOGS IDLE: waiting for Wi-Fi\n");return -1;}
@@ -918,6 +942,7 @@ static int smb_start_upload(int listener,int manual){
   char pass[129]="",st[384]="";
   (void)smb_pass_load(pass,sizeof pass);
   int rc=smb_upload_logs(run_dir,myip,cfg.smb_share,cfg.smb_user,pass,st,sizeof st,NULL);
+  if(rc==0)smb_upload_sd_backlog(pass);
   smb_zero(pass,sizeof pass);
   (void)atomic(run_dir,"smb-log-status.txt",st);
   _exit(rc?1:0);

@@ -296,6 +296,7 @@ struct drm_pd10_sgx_shader_exec {
 #define PD10_JOB_FLAG_3D           2U
 #define PD10_JOB_FLAG_ZLS          4U
 #define PD10_JOB_FLAG_AUTO_RECOVER 8U
+#define PD10_JOB_FLAG_HOST_TILED   16U
 
 struct drm_pd10_sgx_bo_mmap {
 	pd10_sgx_u32 version;  /* in: PD10_SGX_ABI */

@@ -169,6 +169,22 @@ if n:
 else:
     print("[pd10-mesa-build] WARN: s->options == &options assert not found in sgx_nir.c", file=sys.stderr)
 PY
+   python3 - "$MESA_SRC/src/gallium/winsys/sgx/drm/sgx_frame530.c" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+if not p.is_file():
+    print("[pd10-mesa-build] WARN: sgx_frame530.c not found", file=sys.stderr)
+    sys.exit(0)
+s = p.read_text()
+old = "return (k >> 3) * 16 + ds1 * 8 + (k & 7);"
+new = "return (k >> 1) * 4 + ds1 * 2 + (k & 1); /* SGX531 2-word DS0/DS1 interleave */"
+if old in s:
+    p.write_text(s.replace(old, new, 1))
+    print("[pd10-mesa-build] Patched sgx_frame530.c: ds_word() 2-word DS0/DS1 interleave for SGX531")
+else:
+    print("[pd10-mesa-build] ERROR: ds_word() pattern not found in sgx_frame530.c", file=sys.stderr)
+    sys.exit(1)
+PY
    uapi_src="$SGX_WINSYS_DIR/../module/pd10-sgx-uapi.h"
    [[ -f "$uapi_src" ]] || uapi_src="$SGX_WINSYS_DIR/module/pd10-sgx-uapi.h"
    [[ -f "$uapi_src" ]] && cp -f "$uapi_src" "$MESA_SRC/src/gallium/winsys/sgx/drm/pd10-sgx-uapi.h"

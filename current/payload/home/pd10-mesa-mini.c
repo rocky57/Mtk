@@ -25,6 +25,8 @@ static inline uint16_t rgba_to_rgb565(uint8_t r, uint8_t g, uint8_t b)
 
 int main(void)
 {
+ setvbuf(stdout, NULL, _IONBF, 0);
+ setvbuf(stderr, NULL, _IONBF, 0);
  const int w = 1024, h = 600;
  if (mesa_gl_init(w, h) != 0) {
   fprintf(stderr, "MINI_MESA=FAIL stage=init\n");
@@ -116,6 +118,9 @@ int main(void)
    }
   }
   frames++;
+  if (frames == 1U)
+   fprintf(stderr, "MINI_MESA_FRAME1 ms=%llu px0=%02x%02x%02x\n",
+           (unsigned long long)(now_ms() - t0), rgba[0], rgba[1], rgba[2]);
  }
 
  uint64_t total_ms = now_ms() - t0;

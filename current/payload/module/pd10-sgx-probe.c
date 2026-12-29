@@ -178,6 +178,11 @@ struct pd10_sgx_probe {
 	struct pd10_bif_sample bif_first, bif_irq;
 	struct drm_mm mm;
 	bool mm_ready;
+	struct {
+		bool active;
+		u32 pb_base, rgn_va, pds_base, use_base;
+		u32 pixev_off, pixev_rows, last_tile, bg_depth;
+	} ht_cur;
 	u32 *mmu_pd_cpu;
 	dma_addr_t mmu_pd_dma;
 	u32 *mmu_pt_cpu[64];
@@ -355,18 +360,20 @@ static int pd10_sgx_bo_mmap(struct drm_gem_object *obj, struct vm_area_struct *v
 	if (!bo->cpu_addr || size > bo->size)
 		return -EINVAL;
 	vma->vm_pgoff = 0;
-	vma->vm_flags &= ~VM_PFNMAP;
 	if (bo->pages) {
 		u32 i, n = (u32)(size >> 12);
 
+		vma->vm_flags |= VM_IO | VM_PFNMAP | VM_DONTEXPAND | VM_DONTDUMP;
 		for (i = 0; i < n; i++) {
-			int r = vm_insert_page(vma, vma->vm_start + ((unsigned long)i << 12),
-					       bo->pages[i]);
+			int r = remap_pfn_range(vma, vma->vm_start + ((unsigned long)i << 12),
+						page_to_pfn(bo->pages[i]), PAGE_SIZE,
+						vma->vm_page_prot);
 			if (r)
 				return r;
 		}
 		return 0;
 	}
+	vma->vm_flags &= ~VM_PFNMAP;
 	return dma_mmap_coherent(s->dev, vma, bo->cpu_addr, bo->dma_addr, bo->size);
 }
 
@@ -879,7 +886,28 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 
 		pd10_sgx_prepare_3d_registers(sgx, clear,
 			render->scene >= PD10_SGX_RENDER3D_PBE_TILE, layout);
-		if (file && render->scene == PD10_SGX_RENDER3D_RED && render->reserved[0]) {
+		if (s->ht_cur.active) {
+			/* Mesa SGX530/531 host-tiled 3D transfer (sgx_frame530.c):
+			 * DMS_CTRL pixel tasks = 63 (b4-9), 10x 32 KiB pixel USSE windows,
+			 * 1 MiB-aligned client PB, PDS heap base, pixel event PDS & rows. */
+			writel((PD10_SGX_DMS_G1 & ~(0x3fU << 4)) | (63U << 4) | 0x06c00000U,
+			       sgx + SGX531_DMS_G1);
+			for (i = 0; i < 10U; i++)
+				writel(pd10_sgx_use_code_base(s->ht_cur.use_base + (i << 15),
+							      0x01000000U),
+				       sgx + SGX531_USE_CODE_BASE0 + (i * 4U));
+			writel(s->ht_cur.pds_base, sgx + SGX531_PDS_EXEC_BASE);
+			writel(s->ht_cur.pb_base, sgx + SGX531_BIF_3D_REQ_BASE);
+			writel(s->ht_cur.rgn_va, sgx + SGX531_ISP_RGN_BASE);
+			writel(0x02000000U, sgx + SGX531_ISP_BGOBJ_ADDR);
+			writel(0x300U, sgx + SGX531_ISP_BGOBJ);
+			writel(s->ht_cur.bg_depth, sgx + 0x04b8);
+			writel(0U, sgx + SGX531_ISP_RENDER);
+			writel(s->ht_cur.last_tile, sgx + 0x0410);
+			writel(0x000f0100U, sgx + 0x0414);
+			writel(s->ht_cur.pixev_off, sgx + SGX531_PIX_EVT_ADDR);
+			writel(s->ht_cur.pixev_rows, sgx + 0x0a60);
+		} else if (file && render->scene == PD10_SGX_RENDER3D_RED && render->reserved[0]) {
 			struct drm_gem_object *ta_obj = drm_gem_object_lookup(file, render->reserved[0]);
 			if (ta_obj) {
 				struct pd10_sgx_bo *ta_bo = container_of(ta_obj, struct pd10_sgx_bo, base);
@@ -1238,7 +1266,7 @@ static int pd10_draw(struct drm_device *drm, struct drm_pd10_sgx_render3d *args,
 		if (!pd10_layout(&layout, tw, th))
 			return -EINVAL;
 		has_ta_layout = true;
-		target_bytes = layout.target_bytes;
+		target_bytes = tw * th * 4U;
 		if (!args->reserved[0]) {
 			memset(&clear_frame, 0, sizeof(clear_frame));
 			clear_frame.version = PD10_SGX_ABI;
@@ -2611,13 +2639,94 @@ static int pd10_sgx_ioctl_bo_wait(struct drm_device *drm, void *data,
 	return args->busy ? -EBUSY : 0;
 }
 
+static int pd10_sgx_submit_host_tiled(struct drm_device *drm,
+				      struct drm_pd10_sgx_submit_job *args,
+				      struct drm_file *file)
+{
+	struct pd10_sgx_probe *s = drm->dev_private;
+	struct drm_gem_object *pb_obj = NULL, *rt_obj = NULL;
+	struct pd10_sgx_bo *pb_bo, *rt_bo;
+	struct pd10_frame_layout layout;
+	struct drm_pd10_sgx_render3d r3d;
+	u32 rgn_off = args->zls_handle & 0x00ffffffU;
+	u32 pixev_rows = (args->zls_handle >> 24) & 0xffU;
+	u32 pixev_va = args->use10_va;
+	int ret = -EINVAL;
+
+	if (!args->ta_handle || !args->rt_handle ||
+	    (args->request_base & 0x000fffffU) || args->request_base >= 0x0f000000U ||
+	    !args->pds_va || (args->pds_va & 0xffU) || args->pds_va >= 0x0f000000U ||
+	    !args->use0_va || (args->use0_va & 0x7fffU) || args->use0_va >= 0x0f000000U ||
+	    pixev_va < args->pds_va || pixev_va >= 0x0f000000U ||
+	    !pixev_rows || pixev_rows > 32U ||
+	    !pd10_layout(&layout, args->width, args->height))
+		return -EINVAL;
+
+	pb_obj = drm_gem_object_lookup(file, args->ta_handle);
+	rt_obj = drm_gem_object_lookup(file, args->rt_handle);
+	if (!pb_obj || !rt_obj) {
+		ret = -ENOENT;
+		goto out_put;
+	}
+	pb_bo = container_of(pb_obj, struct pd10_sgx_bo, base);
+	rt_bo = container_of(rt_obj, struct pd10_sgx_bo, base);
+	if (!pb_bo->mapped || !rt_bo->mapped ||
+	    rt_bo->size < args->width * args->height * 4U ||
+	    args->request_base < (u32)pb_bo->node.start ||
+	    args->request_base + rgn_off >= (u32)pb_bo->node.start + pb_bo->size) {
+		ret = -EINVAL;
+		goto out_put;
+	}
+	if (mutex_lock_interruptible(&s->hw_lock)) {
+		ret = -ERESTARTSYS;
+		goto out_put;
+	}
+	memset(&r3d, 0, sizeof(r3d));
+	r3d.out_handle = args->rt_handle;
+	r3d.scene = PD10_SGX_RENDER3D_RED;
+	s->ht_cur.pb_base = args->request_base;
+	s->ht_cur.rgn_va = args->request_base + rgn_off;
+	s->ht_cur.pds_base = args->pds_va;
+	s->ht_cur.use_base = args->use0_va;
+	s->ht_cur.pixev_off = pixev_va - args->pds_va;
+	s->ht_cur.pixev_rows = pixev_rows;
+	s->ht_cur.last_tile = layout.last;
+	s->ht_cur.bg_depth = args->clear_argb ? args->clear_argb : 0x3f800000U;
+	s->ht_cur.active = true;
+	ret = pd10_sgx_run_hw(s, (u32)rt_bo->node.start, NULL, &r3d, &layout, file);
+	s->ht_cur.active = false;
+	dma_rmb();
+	s->stats.jobs++;
+	s->stats.failures += !!ret;
+	s->stats.last_irq = r3d.irq_hits;
+	mutex_unlock(&s->hw_lock);
+
+	args->r3d_irq_hits = r3d.irq_hits;
+	args->bif_int_stat = r3d.bif_int_stat;
+	args->bif_fault = r3d.bif_fault;
+	if (ret)
+		dev_warn_ratelimited(drm->dev,
+			"submit_job(ht): ret=%d rt=%u %ux%u pb=0x%x rgn=0x%x pds=0x%x use0=0x%x pixev=0x%x rows=%u irq=%u bif=%08x/%08x\n",
+			ret, args->rt_handle, args->width, args->height,
+			args->request_base, args->request_base + rgn_off,
+			args->pds_va, args->use0_va, pixev_va, pixev_rows,
+			r3d.irq_hits, r3d.bif_int_stat, r3d.bif_fault);
+out_put:
+	if (rt_obj)
+		drm_gem_object_put(rt_obj);
+	if (pb_obj)
+		drm_gem_object_put(pb_obj);
+	return ret;
+}
+
 static int pd10_sgx_ioctl_submit_job(struct drm_device *drm, void *data,
 				     struct drm_file *file)
 {
 	struct pd10_client *c = file->driver_priv;
 	struct drm_pd10_sgx_submit_job *args = data;
 	u32 valid_flags = PD10_JOB_FLAG_TA | PD10_JOB_FLAG_3D |
-			  PD10_JOB_FLAG_ZLS | PD10_JOB_FLAG_AUTO_RECOVER;
+			  PD10_JOB_FLAG_ZLS | PD10_JOB_FLAG_AUTO_RECOVER |
+			  PD10_JOB_FLAG_HOST_TILED;
 	ktime_t t0 = ktime_get();
 	int slot = -1, ret = 0;
 
@@ -2647,6 +2756,9 @@ static int pd10_sgx_ioctl_submit_job(struct drm_device *drm, void *data,
 	args->bif_fault = 0U;
 	args->fence = 0U;
 
+	if (args->flags & PD10_JOB_FLAG_HOST_TILED) {
+		ret = pd10_sgx_submit_host_tiled(drm, args, file);
+	} else {
 	if (args->flags & PD10_JOB_FLAG_TA) {
 		struct drm_pd10_sgx_ta_submit ta;
 
@@ -2685,6 +2797,7 @@ static int pd10_sgx_ioctl_submit_job(struct drm_device *drm, void *data,
 		args->r3d_irq_hits = r3d.irq_hits;
 		args->bif_int_stat = r3d.bif_int_stat;
 		args->bif_fault = r3d.bif_fault;
+	}
 	}
 
 	if (ret && (args->flags & PD10_JOB_FLAG_AUTO_RECOVER) && capable(CAP_SYS_ADMIN)) {

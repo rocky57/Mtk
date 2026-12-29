@@ -1,11 +1,9 @@
-# Plan macierzy diagnostycznej 1 boot (gps)
-- Hipoteza: W `boot-2b684605/gps-probe.txt` (i `boot-8c88e1f9`) wszystkie komendy WMT przechodzą z `err=-` (`reg_hw=0x8a11`, `reg_sync=0x4434`, `wr=0`, `func_on=0`, `func_off=0`), więc MT6620 przyjmuje włączenie GPS równolegle z `wlan0` i `hci0`. Mimo to `rx_frames=0` na `STP task=2`, ponieważ sonda: (1) wyrzuca zwrot `tx_rc` z `gps_send_raw_soft()`, (2) ignoruje ramki z innych `STP task` (`1,3,4,6`), (3) słucha tylko 1.2 s i testuje wyłącznie ASCII `$PMTK` (bez binarnego pakietu DSP `04 24`), (4) zeruje `0x80050110` zamiast przywracać `orig_sync=0x4434`.
+# Plan 1 kroku (gps)
+- Hipoteza: `boot-0e5a3100/gps-probe.txt` rozstrzygnął sprawę jednoznacznie: warstwa WMT/STP MT6620 dla GPS działa w 100% (`reg_hw=0x8a11`, `reg_sync=0x4434`, `wr=0`, `func_on=0`, `tx_rc=0`, `func_off=0`, `err=-`), a cisza (`rx_frames=0`, `tmask=0x0`, `other_n=0`, `fw6_n=0`) wynika z architektury **host-based GNSS DSP** w MT6620 — układ nie ma w ROM generatora NMEA/`$PMTK` i wymaga binarnego protokołu DSP + solvera PVT po stronie hosta (w Androidzie zamknięte `mnld`/`libmnlp_mt6620`) oraz AP `GPIO118` (`GPS_SYNC`) / `GPIO187` (`GPS_LNA`).
 - Zakres:
-  - `current/payload/radio/stp-runtime.h` (`gps_probe_matrix`, `gps_record_frame`, `gps_listen_soft`, `gps_send_raw_soft`) + `current/payload/radio/test-wmt.py`.
-- Macierz 4 niezależnych testów (przed każdym stan bazowy `GPS_OFF` + restore `orig_sync` zamiast `0x0000`, zliczanie `tmask`/`other_n`/`fw6_n` i logowanie `tx_rc`):
-  - `NAME=M0_READ_HW`: odczyt `0x80000000` (`0x8a11`) i `0x80050110` (`orig_sync=0x4434`).
-  - `NAME=M1_LONG_LISTEN`: `FUNC_CTRL(2,1)` -> nasłuch **3000 ms** na wszystkich `STP task` + odczyt `0x80050110` w trakcie ON -> `FUNC_CTRL(2,0)`.
-  - `NAME=M2_SYNC_PMTK`: `write_reg(0x80050110, 0x3000, 0x7000)` + `FUNC_CTRL(2,1)` + TX `$PMTK605*31\r\n` i `$PMTK817,0*20\r\n` (z `tx_rc`) + nasłuch **2000 ms** -> `FUNC_CTRL(2,0)` + restore `orig_sync`.
-  - `NAME=M3_DSP_BIN_PING`: jak `M2`, ale TX binarny ping DSP MTK (`04 24 09 00 01 00 00 09 0d 0a`) + `$PMTK000*32\r\n` (z `tx_rc`) + nasłuch **2000 ms** -> `FUNC_CTRL(2,0)` + restore `orig_sync`.
-- Logowanie per test: `NAME=... wr=<r> func_on=<r> tx_rc=<r> rx_frames=<n> rx_bytes=<n> tmask=0x<x> other_n=<n> fw6_n=<n> head=<hex32> ascii=<prev> func_off=<r> err=<e>`.
-- Weryfikacja: lokalnie `PD10_TEST_FIRMWARE=drivers/system_etc_firmware python3 current/payload/radio/test-wmt.py` + `git diff --check`; na PD10 (1 boot) `gps-probe.txt` rozstrzyga czy `STP task=2` potwierdza TX (`tx_rc=0`), czy GPS odpowiada na innym `task`/`FW_MSG(6)`, po 3 s lub na binarny ping DSP `04 24`.
+  - `current/payload/init`: wyłączyć automatyczne uruchamianie 10-sekundowej macierzy `PD10_GPS_PROBE` na każdym normalnym boocie (zostawić tylko przy jawnym `pd10.gps_probe=1` w `/proc/cmdline`, aby nie blokować pętli `pd10-wmt`/`hci0` przez 10 s przy każdym starcie).
+  - `.port/modules/gps/STATUS.md`: zamknąć etap sondy WMT/STP z jasnym statusem blokady architektonicznej (brak otwartego solvera DSP/MNL dla MT6620).
+- Dalsze opcje (osobny etap po decyzji użytkownika):
+  - Opcja A: dodać w `pd10-wmt` lokalny bridge kanału `STP task=2` (odpowiednik `/dev/stpgps`) + `GPIO118`/`GPIO187` pod otwarty solver GNSS w userspace.
+  - Opcja B: obsługa zewnętrznego odbiornika USB-GPS (standardowe NMEA/UBX + `gpsd`).
+- Weryfikacja: `sh -n current/payload/init`, `git diff --check`, na PD10 czysty boot `wlan0` + `hci0` bez 10-sekundowej pauzy sondy GPS.

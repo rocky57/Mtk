@@ -649,7 +649,9 @@ radio_worker_once() {
    hw=$($BB sed -n 's/^WMT ID ACK: chip=6620 hw=\([0-9a-f]*\) rom=.*/\1/p' "$LOG/wmt-uart.txt")
   else
    $BB rm -f "$LOG/wmt-ready"
-   PD10_GPS_PROBE="$LOG/gps-probe.txt" /bin/pd10-wmt "$wmt_mode" "$uart" /lib/firmware "$LOG/wmt-ready" > "$LOG/wmt-uart.txt" 2>&1 &
+   gps_probe_env=''
+   case " $($BB cat /proc/cmdline 2>/dev/null || :) " in *' pd10.gps_probe=1 '*) gps_probe_env="$LOG/gps-probe.txt";; esac
+   PD10_GPS_PROBE="$gps_probe_env" /bin/pd10-wmt "$wmt_mode" "$uart" /lib/firmware "$LOG/wmt-ready" > "$LOG/wmt-uart.txt" 2>&1 &
    wmt_pid=$!
    waited=0; hw=''
    while [ "$waited" -lt 150 ]; do
@@ -744,8 +746,29 @@ radio_worker_once() {
  $BB mv "$LOG/radio-result.tmp" "$LOG/radio-result.txt"
  radio_quiesce
 }
+radio_rebind() {
+ node=/sys/bus/platform/devices/c1240000.mmc
+ [ ! -L "$node/driver" ] || return 0
+ if $BB timeout -s KILL 8 $BB sh -c 'printf "%s" c1240000.mmc > /sys/bus/platform/drivers/pd10-extra-mmc/bind'; then
+  note 'RADIO re-bound c1240000.mmc (fresh MT6620 power-on)'
+  return 0
+ fi
+ note 'RADIO re-bind c1240000.mmc failed'
+ return 1
+}
 radio_worker() {
- radio_worker_once || { $BB sleep 3; radio_worker_once; }
+ attempt=1
+ while [ "$attempt" -le 3 ]; do
+  [ "$attempt" = 1 ] || {
+   note "RADIO retry attempt=$attempt: power-cycling MT6620 via c1240000.mmc re-bind"
+   [ ! -d /sys/module/wlan_mt6620 ] || $BB rmmod wlan_mt6620 2>/dev/null || :
+   $BB sleep 2
+   radio_rebind || return 1
+  }
+  radio_worker_once && return 0
+  attempt=$((attempt+1))
+ done
+ return 1
 }
 unified_worker() {
  # Do not let a failed optional probe delay the initial desktop. Audio

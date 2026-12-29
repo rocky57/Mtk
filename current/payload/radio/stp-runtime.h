@@ -93,6 +93,14 @@ static int h4_receive(struct h4_rx *rx,int fd,const uint8_t *p,size_t n)
    if(rx->need>sizeof rx->data){errno=EMSGSIZE;return -1;}
    if(rx->used!=rx->need)continue;
   }
+  /* MT6620 advertises LMP_EXTFEATURES / Read Local Extended Features (0x1004)
+   * but replies with Unknown HCI Command (-ENOSYS / -38), aborting HCIDEVUP. */
+  if(rx->used==15&&rx->data[0]==4&&rx->data[1]==0x0e&&rx->data[2]==0x0c&&
+     rx->data[4]==0x03&&rx->data[5]==0x10&&rx->data[6]==0)
+   rx->data[14]&=(uint8_t)~0x80;
+  else if(rx->used==71&&rx->data[0]==4&&rx->data[1]==0x0e&&rx->data[2]==68&&
+          rx->data[4]==0x02&&rx->data[5]==0x10&&rx->data[6]==0)
+   rx->data[21]&=(uint8_t)~0x10;
   if(hci_write_record(fd,rx->data,rx->used))return -1;
   rx->used=0;
  }

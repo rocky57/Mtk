@@ -74,7 +74,9 @@ static int smb_log_entry(size_t idx, const char **name_out, size_t *max_out) {
   "unified-worker.txt", "driver-status.txt",
   "usb-storage.txt", "usb-storage-worker.txt",
   "sd-stage.txt", "sd-timing.txt", "radio-result.txt",
-  "wmt-uart.txt", "wmt-ready", "bt-probe.txt", "gps-probe.txt", "wlan-status.txt", "home.txt",
+  "radio-worker.txt", "radio-failure.txt", "radio-load.txt",
+  "wmt-uart.txt", "wmt-ready", "bt-probe.txt", "gps-probe.txt", "wlan-status.txt",
+  "wlan-worker.txt", "wlan-events.txt", "wlan-supplicant.txt", "wlan-first-failure.txt", "home.txt",
   "emmc-state.txt", "rtc.txt", "rtc-raw.txt", "ota-status.txt",
   "radio-local-status.txt", "radio-local.log"
  };
@@ -1223,7 +1225,8 @@ static uint64_t smb_logs_signature(const char *run_dir, int *file_count) {
 
 /* Upload all whitelisted non-secret logs from run_dir into \\host\share\subpath\boot-<tag>\.
  * Returns 0 on success, -1 on error, and writes a secret-free status string to status_out. */
-static int smb_upload_logs(const char *run_dir, const char *bind_ip,
+static int smb_upload_logs_from(const char *src_dir, const char *run_dir,
+ const char *tag_override, const char *bind_ip,
  const char *unc_raw, const char *user, const char *pass,
  char *status_out, size_t status_cap, int *uploaded_out) {
  struct smb_target t;
@@ -1233,7 +1236,14 @@ static int smb_upload_logs(const char *run_dir, const char *bind_ip,
   return -1;
  }
  char tag[16];
- smb_boot_tag(run_dir, tag);
+ if (tag_override && strlen(tag_override) == 8) {
+  int ok = 1;
+  for (int i = 0; i < 8; i++) if (!isxdigit((unsigned char)tag_override[i])) ok = 0;
+  if (ok) memcpy(tag, tag_override, 9);
+  else smb_boot_tag(src_dir, tag);
+ } else {
+  smb_boot_tag(src_dir, tag);
+ }
  char remote_dir[240];
  if (t.subpath[0]) snprintf(remote_dir, sizeof remote_dir, "%s\\boot-%s", t.subpath, tag);
  else snprintf(remote_dir, sizeof remote_dir, "boot-%s", tag);
@@ -1294,7 +1304,7 @@ static int smb_upload_logs(const char *run_dir, const char *bind_ip,
  const char *lname = NULL;
  size_t lmax = 0;
  for (size_t i = 0; smb_log_entry(i, &lname, &lmax); i++) {
-  ssize_t n = smb_read_log(run_dir, lname, buf, lmax);
+  ssize_t n = smb_read_log(src_dir, lname, buf, lmax);
   if (n <= 0) continue;
   char rp[384];
   snprintf(rp, sizeof rp, "%s\\%s", remote_dir, lname);
@@ -1321,6 +1331,12 @@ static int smb_upload_logs(const char *run_dir, const char *bind_ip,
  if (uploaded_out) *uploaded_out = count;
  snprintf(status_out, status_cap, "SMB LOGS OK: %d files -> %.200s\\boot-%.15s\n", count, t.canonical, tag);
  return 0;
+}
+
+static int smb_upload_logs(const char *run_dir, const char *bind_ip,
+ const char *unc_raw, const char *user, const char *pass,
+ char *status_out, size_t status_cap, int *uploaded_out) {
+ return smb_upload_logs_from(run_dir, run_dir, NULL, bind_ip, unc_raw, user, pass, status_out, status_cap, uploaded_out);
 }
 
 #endif
