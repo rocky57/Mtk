@@ -545,40 +545,104 @@ static bool pd10_jpg_mtx_run_one(struct pd10_vcodec_drv *v, const char *name,
 	return ok;
 }
 
+static void pd10_mdp_rotdma_stop(void __iomem *rot)
+{
+	if (!rot)
+		return;
+	writel(1U, rot + 0x28U);
+	writel(0U, rot + 0x30U);
+	writel(1U, rot + 0x38U);
+	writel(0U, rot + 0x38U);
+}
+
+static void pd10_mdp_rotdma_start(void __iomem *rot, dma_addr_t dst_dma)
+{
+	/* Stock libmhalmdp.so ROTDMA_I::_Config (0x16dfc..0x172f8):
+	 * +0x330=SRC_W_H, +0x338=CLIP_W_H, +0x340=CLIP_OFS, +0x348=DST_W_IN_BYTE,
+	 * +0x350=CLIP_W_IN_BYTE, +0x358=CLIP_H_IN_BYTE. */
+	pd10_mdp_rotdma_stop(rot);
+	writel(0x00330000U, rot + 0x00U);       /* IRQ_FLAG_CLR */
+	writel(0x00000033U, rot + 0x08U);       /* IRQ_EN */
+	writel(0x00028080U, rot + 0x18U);       /* CFG */
+	writel(0U, rot + 0x20U);
+	writel(0U, rot + 0x78U);
+	writel(0U, rot + 0x200U);               /* direct reg mode */
+	writel(0U, rot + 0x300U);
+	writel(0xc2004000U, rot + 0x308U);      /* ROT SYSRAM Y start */
+	writel(0xc2004000U, rot + 0x310U);      /* ROT SYSRAM Y cur */
+	writel(0xc2004400U, rot + 0x380U);      /* ROT SYSRAM UV start */
+	writel(0xc2004400U, rot + 0x388U);      /* ROT SYSRAM UV cur */
+	writel(lower_32_bits(dst_dma), rot + 0x318U); /* Y_DST_STR_ADDR */
+	writel(0U, rot + 0x320U);
+	writel(0U, rot + 0x328U);
+	writel((16U << 16) | 16U, rot + 0x330U);      /* SRC_W_H */
+	writel((16U << 16) | 16U, rot + 0x338U);      /* CLIP_W_H */
+	writel(0U, rot + 0x340U);                     /* CLIP_OFS */
+	writel(32U, rot + 0x348U);                    /* DST_W_IN_BYTE (16*2B RGB565) */
+	writel(32U, rot + 0x350U);                    /* CLIP_W_IN_BYTE */
+	writel(32U, rot + 0x358U);                    /* CLIP_H_IN_BYTE */
+	writel(0x80000031U, rot + 0x368U);            /* CON (RGB565 + bit31) */
+	writel(0x0101000fU, rot + 0x36cU);            /* FIFO_CFG */
+	writel((32U << 17) | 16U, rot + 0x370U);      /* line buf pitch/h */
+	writel((32U << 17) | 16U, rot + 0x374U);
+	writel(0U, rot + 0x28U);                      /* STOP=0 */
+	writel(1U, rot + 0x30U);                      /* EN=1 */
+}
+
 static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 					 u8 *src_cpu, dma_addr_t src_dma,
 					 u8 *tbl_cpu, dma_addr_t tbl_dma)
 {
+	static const struct {
+		const char *name;
+		u8 mode; /* 0=stock CRZ->IPP->VRZ0->ROT1, 1=CRZ->IPP->ROT0, 2=PRZ0->ROT0 */
+		u32 p0;
+		u32 p1;
+	} cases[] = {
+		{ "M3_STOCK_ROT1_B1", 0U, 0x01U, 0U },
+		{ "M3_STOCK_ROT1_BF", 0U, 0x0fU, 0U },
+		{ "M3_IPP_ROT0_R0",   1U, 0U,    0U },
+		{ "M3_IPP_ROT0_R1",   1U, 1U,    0U },
+		{ "M3_PRZ0_ROT0_P0",  2U, 0U,    0U },
+		{ "M3_PRZ0_ROT0_P1",  2U, 1U,    0U },
+	};
 	const u32 cg0_mask = BIT(7); /* MM10_SMI_LARB1_EMI */
 	const u32 cg1_mask = BIT(12) | BIT(15) | BIT(25) | BIT(26); /* RGB_ROT0 | VDO_ROT0 | BRZ_MOUT | BRZ */
 	const u32 cg2_mask = BIT(7); /* MM12_SMI_LARB1 */
-	void __iomem *mm1 = NULL, *larb1 = NULL, *brz = NULL, *prz0 = NULL, *rot0 = NULL;
+	void __iomem *mm1 = NULL, *larb1 = NULL, *brz = NULL, *crz = NULL;
+	void __iomem *ipp = NULL, *vrz0 = NULL, *prz0 = NULL, *rot0 = NULL, *rot1 = NULL;
 	void __iomem *rdma0 = NULL, *vrot0 = NULL;
 	u8 *dst_cpu = NULL;
 	dma_addr_t dst_dma = 0;
 	u32 cg0_before = 0, cg0_after = 0;
 	u32 cg1_before = 0, cg1_after = 0;
 	u32 cg2_before = 0, cg2_after = 0;
-	u32 mout_10c = 0, mout_114 = 0, mout_128 = 0, mout_138 = 0, mout_158 = 0, mout_15c = 0;
+	u32 mout_100 = 0, mout_104 = 0, mout_10c = 0, mout_114 = 0, mout_118 = 0;
+	u32 mout_128 = 0, mout_138 = 0, mout_158 = 0, mout_15c = 0;
+	u32 ipp_mout_en = 0, ipp_mout_sel = 0, ipp_mout_con = 0;
 	u32 prz0_mout_en = 0, prz0_mout_sel = 0, prz0_mout_con = 0;
 	u32 brz_mout_en = 0, brz_mout_sel = 0;
 	u32 brz0, brz4, brz8, brzc, rot0_0, rot0_4, rot0_10, rot0_18;
 	u32 rdma0_0 = 0, rdma0_10 = 0, vrot0_0 = 0, vrot0_10 = 0;
 	u32 l1_stat = 0, l1_con = 0;
-	u32 psel, rsel, i;
+	u32 c, i;
 	bool clk_ok;
 
 	mm1 = ioremap(PD10_MMSYS1_CFG_BASE, 0x1000U);
 	larb1 = ioremap(PD10_SMI_LARB1_BASE, 0x1000U);
 	brz = ioremap(PD10_BRZ_BASE, 0x1000U);
+	crz = ioremap(PD10_CRZ_BASE, 0x1000U);
+	ipp = ioremap(PD10_IPP_BASE, 0x1000U);
+	vrz0 = ioremap(PD10_VRZ0_BASE, 0x1000U);
 	prz0 = ioremap(PD10_PRZ0_BASE, 0x1000U);
 	rot0 = ioremap(PD10_RGB_ROT0_BASE, 0x1000U);
+	rot1 = ioremap(PD10_RGB_ROT1_BASE, 0x1000U);
 	rdma0 = ioremap(PD10_RDMA0_BASE, 0x1000U);
 	vrot0 = ioremap(PD10_VDO_ROT0_BASE, 0x1000U);
 	dst_cpu = dma_alloc_coherent(v->dev, PD10_M4U_PAGE_SIZE, &dst_dma, GFP_KERNEL);
-	if (!mm1 || !larb1 || !brz || !prz0 || !rot0 || !dst_cpu) {
-		dev_info(v->dev, "VCODEC_MDP_MTX NAME=M1_CLK_ID OK=0 MAP=%u/%u/%u/%u/%u DST=%u\n",
-			 !!mm1, !!larb1, !!brz, !!prz0, !!rot0, !!dst_cpu);
+	if (!mm1 || !larb1 || !brz || !crz || !ipp || !vrz0 || !prz0 || !rot0 || !rot1 || !dst_cpu) {
+		dev_info(v->dev, "VCODEC_MDP_MTX NAME=M1_CLK_ID OK=0 MAP=%u/%u/%u/%u/%u/%u/%u/%u/%u DST=%u\n",
+			 !!mm1, !!larb1, !!brz, !!crz, !!ipp, !!vrz0, !!prz0, !!rot0, !!rot1, !!dst_cpu);
 		goto out;
 	}
 
@@ -620,11 +684,17 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 		 l1_stat, l1_con, brz0, brz4, brz8, brzc, rot0_0, rot0_4, rot0_10, rot0_18,
 		 rdma0_0, rdma0_10, vrot0_0, vrot0_10);
 
-	/* M2_PRZ0: full stock path JPG_DEC -> BRZ -> BRZ_MOUT -> PRZ0_ISEL -> PRZ0 (bypass) -> PRZ0_MOUT -> RGB_ROT0. */
+	/* Save prior MMSYS1 mux/MOUT state before independent M3 matrix. */
+	mout_100 = readl(mm1 + 0x100U);
+	mout_104 = readl(mm1 + 0x104U);
 	mout_10c = readl(mm1 + 0x10cU);
 	mout_114 = readl(mm1 + 0x114U);
+	mout_118 = readl(mm1 + 0x118U);
 	mout_128 = readl(mm1 + 0x128U);
 	mout_138 = readl(mm1 + 0x138U);
+	ipp_mout_en = readl(mm1 + 0x140U);
+	ipp_mout_sel = readl(mm1 + 0x148U);
+	ipp_mout_con = readl(mm1 + 0x14cU);
 	mout_158 = readl(mm1 + 0x158U);
 	mout_15c = readl(mm1 + 0x15cU);
 	prz0_mout_en = readl(mm1 + 0x160U);
@@ -633,92 +703,102 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 	brz_mout_en = readl(mm1 + 0x220U);
 	brz_mout_sel = readl(mm1 + 0x228U);
 
-	for (psel = 0U; psel < 4U; psel++) {
-		for (rsel = 0U; rsel < 2U; rsel++) {
-			char jname[16];
-			u32 pix_nz = 0U, pix_crc = 0U;
-			bool ok_dec;
+	for (c = 0U; c < ARRAY_SIZE(cases); c++) {
+		void __iomem *active_rot = (cases[c].mode == 0U) ? rot1 : rot0;
+		u32 brz_mout = (cases[c].mode == 0U) ? cases[c].p0 : 0x0fU;
+		u32 pix_nz = 0U, pix_crc = 0U;
+		bool ok_dec;
 
-			snprintf(jname, sizeof(jname), "M2_P%u_R%u", psel, rsel);
-			memset(dst_cpu, 0, PD10_M4U_PAGE_SIZE);
+		/* Clean baseline reset of all MDP stages before each independent test. */
+		memset(dst_cpu, 0, PD10_M4U_PAGE_SIZE);
+		writel(0U, brz + 0x00U);
+		writel(0x00010000U, brz + 0x00U);
+		writel(0U, brz + 0x00U);
+		writel(0U, mm1 + 0x220U);
+		writel(1U, mm1 + 0x224U);
+		writel(0U, mm1 + 0x224U);
+		writel(0x00010000U, crz + 0x04U);
+		writel(0U, crz + 0x04U);
+		writel(0U, mm1 + 0x140U);
+		writel(1U, mm1 + 0x144U);
+		writel(0U, mm1 + 0x144U);
+		writel(0U, ipp + 0x320U);
+		writel(0x00010000U, vrz0 + 0x04U);
+		writel(0U, vrz0 + 0x04U);
+		writel(0U, mm1 + 0x160U);
+		writel(1U, mm1 + 0x164U);
+		writel(0U, mm1 + 0x164U);
+		writel(0x00010000U, prz0 + 0x04U);
+		writel(0U, prz0 + 0x04U);
+		pd10_mdp_rotdma_stop(rot0);
+		pd10_mdp_rotdma_stop(rot1);
 
-			/* 1. BRZ + BRZ_MOUT (16x16 YUV420, SYSRAM 0xc2000000..0xc200017f). */
-			writel(0U, brz + 0x00U);
-			writel(0x00010000U, brz + 0x00U);
-			writel(0U, brz + 0x00U);
-			writel(1U, mm1 + 0x224U);
-			writel(0U, mm1 + 0x224U);
-			writel(0x3U, brz + 0x08U);
-			writel(0x00000050U, brz + 0x10U);
-			writel(0xc2000000U, brz + 0x14U);        /* BRZ SYSRAM Y (256 B) */
-			writel(0xc2000100U, brz + 0x18U);        /* BRZ SYSRAM U (64 B) */
-			writel(0xc2000140U, brz + 0x1cU);        /* BRZ SYSRAM V (64 B) */
-			writel(16U, brz + 0x20U);                /* BRZ line count (16) */
-			writel((16U << 16) | 16U, brz + 0x0cU);  /* BRZ src H<<16|W */
-			writel(0x0fU, mm1 + 0x228U);             /* BRZ_MOUT_SEL */
-			writel(1U, mm1 + 0x220U);                /* BRZ_MOUT_EN */
-			writel(1U, brz + 0x00U);                 /* BRZ_EN */
+		/* 1. BRZ + BRZ_MOUT (16x16 YUV420, SYSRAM 0xc2000000..0xc200017f). */
+		writel(0x3U, brz + 0x08U);
+		writel(0x00000050U, brz + 0x10U);
+		writel(0xc2000000U, brz + 0x14U);        /* BRZ SYSRAM Y (256 B) */
+		writel(0xc2000100U, brz + 0x18U);        /* BRZ SYSRAM U (64 B) */
+		writel(0xc2000140U, brz + 0x1cU);        /* BRZ SYSRAM V (64 B) */
+		writel(16U, brz + 0x20U);                /* BRZ line count (16) */
+		writel((16U << 16) | 16U, brz + 0x0cU);  /* BRZ src H<<16|W */
+		writel(brz_mout, mm1 + 0x228U);          /* BRZ_MOUT_SEL */
+		writel(1U, mm1 + 0x220U);                /* BRZ_MOUT_EN */
+		writel(1U, brz + 0x00U);                 /* BRZ_EN */
 
-			/* 2. PRZ0 (0xc2099000) in stock 1:1 bypass mode + PRZ0_MOUT -> RGB_ROT0. */
-			writel(0U, mm1 + 0x160U);                /* PRZ0_MOUT_EN=0 */
-			writel(0x00010000U, prz0 + 0x04U);       /* stock RESZ_I::Reset */
-			writel(0U, prz0 + 0x04U);
-			writel(psel, mm1 + 0x114U);              /* PRZ0_ISEL (0..3) */
-			writel(1U, mm1 + 0x164U);                /* PRZ0_MOUT_CLR */
-			writel(0U, mm1 + 0x164U);
-			writel(0x07U, mm1 + 0x168U);             /* PRZ0_MOUT_SEL (RGB_ROT0|VDO_ROT0|VRZ) */
-			writel(0U, mm1 + 0x16cU);                /* PRZ0_MOUT_CON */
-			writel(0x00008600U, prz0 + 0x00U);       /* stock RESZ_I::_Config bypass (bit15) */
-			writel(1U, mm1 + 0x160U);                /* PRZ0_MOUT_EN=1 */
-
-			/* 3. RGB_ROT0 (0xc2089000) direct register mode + SYSRAM 0xc2004000. */
-			writel(1U, rot0 + 0x28U);
-			writel(0U, rot0 + 0x30U);
-			writel(1U, rot0 + 0x38U);
-			writel(0U, rot0 + 0x38U);
-			writel(rsel, mm1 + 0x128U);              /* RGB_ROT0_SEL (0..1) */
-			writel(0x00330000U, rot0 + 0x00U);       /* IRQ_FLAG_CLR */
-			writel(0x00000033U, rot0 + 0x08U);       /* IRQ_EN */
-			writel(0x00028080U, rot0 + 0x18U);       /* CFG (stock ROTDMA_I) */
-			writel(0U, rot0 + 0x20U);
-			writel(0U, rot0 + 0x200U);               /* direct reg mode */
-			writel(0U, rot0 + 0x300U);
-			writel(0xc2004000U, rot0 + 0x308U);      /* ROT0 SYSRAM Y start */
-			writel(0xc2004000U, rot0 + 0x310U);      /* ROT0 SYSRAM Y cur */
-			writel(0xc2004400U, rot0 + 0x380U);      /* ROT0 SYSRAM UV start */
-			writel(0xc2004400U, rot0 + 0x388U);      /* ROT0 SYSRAM UV cur */
-			writel(lower_32_bits(dst_dma), rot0 + 0x318U); /* Y_DST_STR_ADDR */
-			writel(0U, rot0 + 0x320U);
-			writel(0U, rot0 + 0x328U);
-			writel((16U << 16) | 16U, rot0 + 0x330U);      /* SRC_W_H */
-			writel(0U, rot0 + 0x338U);                     /* CLIP_OFS */
-			writel((16U << 16) | 16U, rot0 + 0x340U);      /* CLIP_W_H */
-			writel(32U, rot0 + 0x348U);                    /* DST_W_IN_BYTE (16*2B RGB565) */
-			writel(0x80000031U, rot0 + 0x368U);            /* CON (RGB565 + bit31) */
-			writel(0x0101000fU, rot0 + 0x36cU);            /* FIFO_CFG */
-			writel((32U << 17) | 16U, rot0 + 0x370U);      /* line buf pitch/h */
-			writel((32U << 17) | 16U, rot0 + 0x374U);
-			writel(0U, rot0 + 0x28U);                      /* STOP=0 */
-			writel(1U, rot0 + 0x30U);                      /* EN=1 */
-
-			ok_dec = pd10_jpg_mtx_run_one(v, jname, src_cpu, src_dma,
-						      sizeof(pd10_jpeg_selftest_vec), tbl_cpu, tbl_dma,
-						      0U, 0U);
-			udelay(200U);
-			dma_rmb();
-			for (i = 0U; i < 1024U; i++) {
-				if (dst_cpu[i] != 0U)
-					pix_nz++;
-				pix_crc = (pix_crc * 33U) ^ dst_cpu[i];
-			}
-			dev_info(v->dev,
-				 "VCODEC_MDP_MTX NAME=M2_PRZ0_P%u_R%u OK=%u PSEL=%u RSEL=%u DEC=%u PIX_NZ=%u PIX_CRC=%08x BRZ=%08x PRZ0=%08x/%08x ROT0=%08x/%08x\n",
-				 psel, rsel, (ok_dec && pix_nz > 0U), psel, rsel,
-				 ok_dec, pix_nz, pix_crc,
-				 readl(brz + 0x04U),
-				 readl(prz0 + 0x00U), readl(prz0 + 0x08U),
-				 readl(rot0 + 0x00U), readl(rot0 + 0x30U));
+		/* 2. Intermediate path stages per matrix case. */
+		if (cases[c].mode == 0U) {
+			/* Exact stock JpgDecHal::onStart: CRZ(bypass) -> IPP(bypass) -> VRZ0(bypass) -> RGBROT1. */
+			writel(0x00010001U, mm1 + 0x100U); /* CRZ_SEL (input_sel=1: BRZ) */
+			writel(0x00008600U, crz + 0x00U);  /* RESZ_I bypass */
+			writel(0U, ipp + 0x00U);
+			writel(0U, ipp + 0x04U);
+			writel(0x00001000U, ipp + 0x320U); /* IPP bypass (bit12) */
+			writel(1U, mm1 + 0x104U);          /* IPP_ISEL=1 (CRZ) */
+			writel(0x08U, mm1 + 0x148U);       /* IPP_MOUT_SEL=VRZ0 */
+			writel(0U, mm1 + 0x14cU);          /* IPP_MOUT_CON=0 */
+			writel(1U, mm1 + 0x140U);          /* IPP_MOUT_EN=1 */
+			writel(2U, mm1 + 0x118U);          /* VRZ0_ISEL=2 (IPP) */
+			writel(0x00008000U, vrz0 + 0x00U); /* VRZ_I bypass */
+		} else if (cases[c].mode == 1U) {
+			/* BRZ -> CRZ(bypass) -> IPP(bypass, MOUT=0x1f) -> RGBROT0(RSEL=p0). */
+			writel(0x00010001U, mm1 + 0x100U);
+			writel(0x00008600U, crz + 0x00U);
+			writel(0U, ipp + 0x00U);
+			writel(0U, ipp + 0x04U);
+			writel(0x00001000U, ipp + 0x320U);
+			writel(1U, mm1 + 0x104U);
+			writel(0x1fU, mm1 + 0x148U);
+			writel(0U, mm1 + 0x14cU);
+			writel(1U, mm1 + 0x140U);
+			writel(cases[c].p0, mm1 + 0x128U); /* RGB_ROT0_SEL */
+		} else {
+			/* BRZ -> PRZ0(bypass, PSEL=p0) -> PRZ0_MOUT -> RGBROT0(RSEL=p1) with fixed ROTDMA. */
+			writel(cases[c].p0, mm1 + 0x114U);
+			writel(0x07U, mm1 + 0x168U);
+			writel(0U, mm1 + 0x16cU);
+			writel(0x00008600U, prz0 + 0x00U);
+			writel(1U, mm1 + 0x160U);
+			writel(cases[c].p1, mm1 + 0x128U);
 		}
+
+		/* 3. Active ROTDMA (RGBROT1 or RGBROT0) with fixed 0x338/0x340/0x350/0x358. */
+		pd10_mdp_rotdma_start(active_rot, dst_dma);
+
+		ok_dec = pd10_jpg_mtx_run_one(v, cases[c].name, src_cpu, src_dma,
+					      sizeof(pd10_jpeg_selftest_vec), tbl_cpu, tbl_dma,
+					      0U, 0U);
+		udelay(200U);
+		dma_rmb();
+		for (i = 0U; i < 1024U; i++) {
+			if (dst_cpu[i] != 0U)
+				pix_nz++;
+			pix_crc = (pix_crc * 33U) ^ dst_cpu[i];
+		}
+		dev_info(v->dev,
+			 "VCODEC_MDP_MTX NAME=%s OK=%u DEC=%u PIX_NZ=%u PIX_CRC=%08x BRZ=%08x IPP=%08x VRZ0=%08x ROT=%08x/%08x\n",
+			 cases[c].name, (ok_dec && pix_nz > 0U), ok_dec, pix_nz, pix_crc,
+			 readl(brz + 0x04U), readl(ipp + 0x320U), readl(vrz0 + 0x00U),
+			 readl(active_rot + 0x00U), readl(active_rot + 0x30U));
 	}
 
 	/* Restore clean idle state and prior MMSYS1 MOUT/SEL/CG bits. */
@@ -727,19 +807,31 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 	writel(0U, brz + 0x00U);
 	writel(1U, mm1 + 0x224U);
 	writel(0U, mm1 + 0x224U);
+	writel(0x00010000U, crz + 0x04U);
+	writel(0U, crz + 0x04U);
+	writel(0U, mm1 + 0x140U);
+	writel(1U, mm1 + 0x144U);
+	writel(0U, mm1 + 0x144U);
+	writel(0U, ipp + 0x320U);
+	writel(0x00010000U, vrz0 + 0x04U);
+	writel(0U, vrz0 + 0x04U);
 	writel(0U, mm1 + 0x160U);
 	writel(0x00010000U, prz0 + 0x04U);
 	writel(0U, prz0 + 0x04U);
 	writel(1U, mm1 + 0x164U);
 	writel(0U, mm1 + 0x164U);
-	writel(1U, rot0 + 0x28U);
-	writel(0U, rot0 + 0x30U);
-	writel(1U, rot0 + 0x38U);
-	writel(0U, rot0 + 0x38U);
+	pd10_mdp_rotdma_stop(rot0);
+	pd10_mdp_rotdma_stop(rot1);
+	writel(mout_100, mm1 + 0x100U);
+	writel(mout_104, mm1 + 0x104U);
 	writel(mout_10c, mm1 + 0x10cU);
 	writel(mout_114, mm1 + 0x114U);
+	writel(mout_118, mm1 + 0x118U);
 	writel(mout_128, mm1 + 0x128U);
 	writel(mout_138, mm1 + 0x138U);
+	writel(ipp_mout_sel, mm1 + 0x148U);
+	writel(ipp_mout_con, mm1 + 0x14cU);
+	writel(ipp_mout_en, mm1 + 0x140U);
 	writel(mout_158, mm1 + 0x158U);
 	writel(mout_15c, mm1 + 0x15cU);
 	writel(prz0_mout_sel, mm1 + 0x168U);
@@ -760,10 +852,18 @@ out:
 		iounmap(vrot0);
 	if (rdma0)
 		iounmap(rdma0);
+	if (rot1)
+		iounmap(rot1);
 	if (rot0)
 		iounmap(rot0);
 	if (prz0)
 		iounmap(prz0);
+	if (vrz0)
+		iounmap(vrz0);
+	if (ipp)
+		iounmap(ipp);
+	if (crz)
+		iounmap(crz);
 	if (brz)
 		iounmap(brz);
 	if (larb1)
