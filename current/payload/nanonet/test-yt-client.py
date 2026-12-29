@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Host regression tests for current/payload/nanonet/yt-client.h."""
+import pathlib
+import subprocess
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent
+
+TEST_C = r'''
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "yt-client.h"
+
+int main(void) {
+ char id[16];
+ assert(yt_extract_video_id("dQw4w9WgXcQ", id, sizeof id) && !strcmp(id, "dQw4w9WgXcQ"));
+ assert(yt_extract_video_id("https://www.youtube.com/watch?v=jfKfPfyJRdk&t=10", id, sizeof id) && !strcmp(id, "jfKfPfyJRdk"));
+ assert(yt_extract_video_id("https://youtu.be/aqz-KE-bpKQ?si=abc", id, sizeof id) && !strcmp(id, "aqz-KE-bpKQ"));
+ assert(yt_extract_video_id("https://youtube.com/shorts/9bZkp7q19f0", id, sizeof id) && !strcmp(id, "9bZkp7q19f0"));
+ assert(!yt_extract_video_id("not a video id", id, sizeof id));
+
+ char enc[128];
+ assert(yt_url_encode("lofi hip hop 4k", enc, sizeof enc) && !strcmp(enc, "lofi+hip+hop+4k"));
+
+ /* Invidious search response */
+ const char *inv_search =
+  "["
+  "{\"type\":\"video\",\"title\":\"Lofi Radio | Live\",\"videoId\":\"jfKfPfyJRdk\",\"author\":\"Lofi Girl\",\"lengthSeconds\":0},"
+  "{\"type\":\"video\",\"title\":\"Big Buck Bunny\",\"videoId\":\"aqz-KE-bpKQ\",\"author\":\"Blender\",\"lengthSeconds\":634}"
+  "]";
+ char out[1024], fid[16], ftitle[80];
+ int cnt = yt_parse_search_json(inv_search, out, sizeof out, fid, sizeof fid, ftitle, sizeof ftitle);
+ assert(cnt == 2);
+ assert(!strcmp(fid, "jfKfPfyJRdk"));
+ assert(!strcmp(ftitle, "Lofi Radio  Live"));
+ assert(strstr(out, "Lofi Radio  Live|Lofi Girl • LIVE|jfKfPfyJRdk\n") != NULL);
+ assert(strstr(out, "Big Buck Bunny|Blender • 10:34|aqz-KE-bpKQ\n") != NULL);
+
+ /* Piped search fallback */
+ const char *piped_search =
+  "{\"items\":[{\"url\":\"/watch?v=dQw4w9WgXcQ\",\"title\":\"Rick Astley\",\"uploaderName\":\"Rick\",\"duration\":213}]}";
+ cnt = yt_parse_search_json(piped_search, out, sizeof out, fid, sizeof fid, ftitle, sizeof ftitle);
+ assert(cnt == 1 && !strcmp(fid, "dQw4w9WgXcQ"));
+ assert(strstr(out, "Rick Astley|Rick • 3:33|dQw4w9WgXcQ\n") != NULL);
+
+ /* Invidious video stream resolver */
+ const char *inv_video =
+  "{\"title\":\"Big Buck Bunny\",\"author\":\"Blender\",\"formatStreams\":["
+  "{\"url\":\"https:\\/\\/video.example.com\\/play?id=1\\u0026itag=18\",\"type\":\"video/mp4\"}]}";
+ char mp4[512], title[80], author[64];
+ assert(yt_parse_video_stream(inv_video, mp4, sizeof mp4, title, sizeof title, author, sizeof author));
+ assert(!strcmp(mp4, "https://video.example.com/play?id=1&itag=18"));
+ assert(!strcmp(title, "Big Buck Bunny") && !strcmp(author, "Blender"));
+
+ /* Piped video stream resolver (skips videoOnly:true, picks videoOnly:false) */
+ const char *piped_video =
+  "{\"title\":\"Demo\",\"uploader\":\"Chan\",\"videoStreams\":["
+  "{\"url\":\"https://cdn.example/only.mp4\",\"videoOnly\":true},"
+  "{\"url\":\"https://cdn.example/muxed.mp4\",\"videoOnly\":false}]}";
+ assert(yt_parse_video_stream(piped_video, mp4, sizeof mp4, title, sizeof title, author, sizeof author));
+ assert(!strcmp(mp4, "https://cdn.example/muxed.mp4"));
+ assert(!strcmp(title, "Demo") && !strcmp(author, "Chan"));
+
+ puts("PASS: yt-client (videoId extraction, URL encode, Invidious/Piped search & MP4 stream parser)");
+ return 0;
+}
+'''
+
+def main():
+    with tempfile.TemporaryDirectory(prefix='pd10-yt-client-') as td:
+        src = pathlib.Path(td) / 'test.c'
+        exe = pathlib.Path(td) / 'test'
+        src.write_text(TEST_C)
+        for cc in ('cc', 'clang', 'gcc'):
+            subprocess.run([cc, '-O2', '-Wall', '-Wextra', '-Werror',
+                            '-I', str(ROOT), str(src), '-o', str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
+
+if __name__ == '__main__':
+    main()

@@ -698,6 +698,7 @@ int main(int argc,char **argv){
   dirty|=music_ui_tick(hw_msec(mono), !hw_blanked && !hw_alarm());
   dirty|=bento_ui_tick(hw_msec(mono));
   if(desktop_page==-1&&ha_cam_active&&!hw_blanked){static time_t ha_cam_ui_sec;if(now!=ha_cam_ui_sec){ha_cam_ui_sec=now;dirty=1;}}
+  if(desktop_page==1&&!yt_keyboard&&!hw_blanked){static time_t yt_ui_sec;if(now!=yt_ui_sec){yt_ui_sec=now;dirty=1;}}
   int bento_home_anim = !hw_blanked && !hw_alarm() && !cal_screen && !clock_screen && !calendar_screen && !settings_screen && !wifi_screen &&
                         !photo_settings_screen && !audio_settings_screen && !music_screen &&
                         !alarm_settings_screen && !smb_log_screen && !ota_screen && !sgx_screen && !bt_screen &&

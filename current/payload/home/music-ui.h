@@ -511,8 +511,8 @@ static void music_cast_modal_render(void){
  bento_glass(136,144,752,48,14,spk_sel?rgb(16,76,72):rgb(24,38,60),225U,spk_sel?mint:rgb(148,163,184),spk_sel?170U:64U);
  bento_dot(162,168,10,spk_sel?mint:muted);
  text(186,158,"GŁOŚNIK PD10 (odtwarzanie lokalne)",1,spk_sel?mint:white);
- /* Column headers: Chromecast name in first column, IP in second */
- text(152,202,"NAZWA CHROMECAST",1,muted);
+ /* Column headers: Room / Chromecast friendly name in first column, IP in second */
+ text(152,202,"POMIESZCZENIE / CHROMECAST",1,muted);
  text(640,202,"ADRES IP",1,muted);
  if(music_loading){
   text(152,250,"Szukam urządzeń Google Cast w sieci Wi-Fi...",1,sky);

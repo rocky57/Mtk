@@ -1,0 +1,270 @@
+#ifndef PD10_YT_CLIENT_H
+#define PD10_YT_CLIENT_H
+
+#include <ctype.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define YT_MAX_RESULTS 4
+
+static int yt_id_char(unsigned char c) {
+ return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+        (c >= '0' && c <= '9') || c == '-' || c == '_';
+}
+
+/* Extract 11-char YouTube videoId from bare ID or youtube.com / youtu.be URL. */
+static int yt_extract_video_id(const char *in, char *out, size_t cap) {
+ if (!in || !*in || !out || cap < 12) return 0;
+ while (*in == ' ' || *in == '\t') in++;
+ size_t len = strlen(in);
+ while (len && (in[len - 1] == ' ' || in[len - 1] == '\r' || in[len - 1] == '\n')) len--;
+
+ /* Bare 11-char ID */
+ if (len == 11) {
+  int ok = 1;
+  for (size_t i = 0; i < 11; i++) if (!yt_id_char((unsigned char)in[i])) ok = 0;
+  if (ok) { memcpy(out, in, 11); out[11] = 0; return 1; }
+ }
+
+ const char *p = NULL;
+ if ((p = strstr(in, "v="))) p += 2;
+ else if ((p = strstr(in, "youtu.be/"))) p += 9;
+ else if ((p = strstr(in, "/shorts/"))) p += 8;
+ else if ((p = strstr(in, "/embed/"))) p += 7;
+ else if ((p = strstr(in, "/watch?v="))) p += 9;
+ if (!p) return 0;
+ for (size_t i = 0; i < 11; i++) {
+  if (!p[i] || !yt_id_char((unsigned char)p[i])) return 0;
+ }
+ if (p[11] && yt_id_char((unsigned char)p[11])) return 0;
+ memcpy(out, p, 11);
+ out[11] = 0;
+ return 1;
+}
+
+static int yt_url_encode(const char *in, char *out, size_t cap) {
+ static const char hex[] = "0123456789ABCDEF";
+ if (!in || !out || cap < 2) return 0;
+ size_t w = 0;
+ for (const unsigned char *p = (const unsigned char *)in; *p; p++) {
+  unsigned char c = *p;
+  if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+      (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') {
+   if (w + 1 >= cap) return 0;
+   out[w++] = (char)c;
+  } else if (c == ' ') {
+   if (w + 1 >= cap) return 0;
+   out[w++] = '+';
+  } else {
+   if (w + 3 >= cap) return 0;
+   out[w++] = '%';
+   out[w++] = hex[c >> 4];
+   out[w++] = hex[c & 15];
+  }
+ }
+ out[w] = 0;
+ return w > 0;
+}
+
+/* Extract JSON string for key in [start, limit), unescaping \/ and \u0026. */
+static int yt_json_str(const char *start, const char *limit, const char *key,
+                       char *out, size_t cap, int allow_pipe) {
+ if (!start || !limit || limit <= start || !out || cap < 2) return 0;
+ char pat[64];
+ int pn = snprintf(pat, sizeof pat, "\"%s\":\"", key);
+ if (pn <= 0 || (size_t)pn >= sizeof pat) return 0;
+ const char *hit = strstr(start, pat);
+ if (!hit || hit >= limit) return 0;
+ const char *q = hit + pn;
+ size_t w = 0;
+ while (q < limit && *q && *q != '"') {
+  unsigned char c = (unsigned char)*q;
+  if (c == '\\' && q + 1 < limit) {
+   char nx = q[1];
+   if (nx == 'u' && q + 5 < limit && !strncmp(q + 2, "0026", 4)) {
+    if (w + 1 < cap) out[w++] = '&';
+    q += 6;
+    continue;
+   }
+   if (nx == 'u' && q + 5 < limit && !strncmp(q + 2, "003d", 4)) {
+    if (w + 1 < cap) out[w++] = '=';
+    q += 6;
+    continue;
+   }
+   if (nx == '/' || nx == '"' || nx == '\\') {
+    if (w + 1 < cap) out[w++] = nx;
+    q += 2;
+    continue;
+   }
+   q += 2;
+   continue;
+  }
+  if (c >= 32 && c != '\r' && c != '\n' && (allow_pipe || c != '|')) {
+   if (w + 1 < cap) out[w++] = (char)c;
+  }
+  q++;
+ }
+ out[w] = 0;
+ return w > 0;
+}
+
+static long yt_json_num(const char *start, const char *limit, const char *key) {
+ if (!start || !limit || limit <= start) return -1;
+ char pat[64];
+ int pn = snprintf(pat, sizeof pat, "\"%s\":", key);
+ if (pn <= 0 || (size_t)pn >= sizeof pat) return -1;
+ const char *hit = strstr(start, pat);
+ if (!hit || hit >= limit) return -1;
+ const char *q = hit + pn;
+ while (q < limit && (*q == ' ' || *q == '\t')) q++;
+ if (q >= limit || (*q != '-' && !isdigit((unsigned char)*q))) return -1;
+ char *end = NULL;
+ long v = strtol(q, &end, 10);
+ return end > q ? v : -1;
+}
+
+static void yt_fmt_duration(long secs, char *out, size_t cap) {
+ if (secs <= 0) snprintf(out, cap, "LIVE");
+ else if (secs >= 3600) snprintf(out, cap, "%ld:%02ld:%02ld", secs / 3600, (secs % 3600) / 60, secs % 60);
+ else snprintf(out, cap, "%ld:%02ld", secs / 60, secs % 60);
+}
+
+/* Parse Invidious (/api/v1/search) or Piped (/search) JSON into up to 4 lines:
+ * title|author • mm:ss|videoId\n */
+static int yt_parse_search_json(const char *json, char *out, size_t out_cap,
+                                char *first_id, size_t first_id_cap,
+                                char *first_title, size_t first_title_cap) {
+ if (!json || !out || out_cap < 2) return 0;
+ out[0] = 0;
+ if (first_id && first_id_cap) first_id[0] = 0;
+ if (first_title && first_title_cap) first_title[0] = 0;
+ const char *end = json + strlen(json);
+ size_t ol = 0;
+ int count = 0;
+
+ /* Try Invidious format ("videoId":) first */
+ const char *p = json;
+ while (count < YT_MAX_RESULTS) {
+  const char *cur = strstr(p, "\"videoId\":\"");
+  if (!cur) break;
+  const char *obj = cur;
+  while (obj > json && *obj != '{') obj--;
+  const char *next = strstr(cur + 11, "\"videoId\":\"");
+  const char *lim = next ? next : end;
+
+  char vid[16] = "", title[72] = "", author[36] = "", dur[16] = "";
+  if (yt_json_str(cur, lim, "videoId", vid, sizeof vid, 0) &&
+      yt_extract_video_id(vid, vid, sizeof vid) &&
+      yt_json_str(obj, lim, "title", title, sizeof title, 0)) {
+   if (!yt_json_str(obj, lim, "author", author, sizeof author, 0))
+    snprintf(author, sizeof author, "YouTube");
+   long secs = yt_json_num(obj, lim, "lengthSeconds");
+   yt_fmt_duration(secs, dur, sizeof dur);
+   int add = snprintf(out + ol, out_cap - ol, "%.71s|%.30s • %.12s|%.11s\n", title, author, dur, vid);
+   if (add > 0 && ol + (size_t)add < out_cap) {
+    if (count == 0) {
+     if (first_id && first_id_cap >= 12) snprintf(first_id, first_id_cap, "%.11s", vid);
+     if (first_title && first_title_cap) snprintf(first_title, first_title_cap, "%.71s", title);
+    }
+    ol += (size_t)add;
+    count++;
+   }
+  }
+  if (!next) break;
+  p = next;
+ }
+ if (count > 0) return count;
+
+ /* Fallback: Piped format ("url":"/watch?v=...) */
+ p = json;
+ while (count < YT_MAX_RESULTS) {
+  const char *cur = strstr(p, "\"url\":\"/watch?v=");
+  if (!cur) break;
+  const char *obj = cur;
+  while (obj > json && *obj != '{') obj--;
+  const char *next = strstr(cur + 16, "\"url\":\"/watch?v=");
+  const char *lim = next ? next : end;
+
+  char raw[64] = "", vid[16] = "", title[72] = "", author[36] = "", dur[16] = "";
+  if (yt_json_str(cur, lim, "url", raw, sizeof raw, 0) &&
+      yt_extract_video_id(raw, vid, sizeof vid) &&
+      yt_json_str(obj, lim, "title", title, sizeof title, 0)) {
+   if (!yt_json_str(obj, lim, "uploaderName", author, sizeof author, 0))
+    snprintf(author, sizeof author, "YouTube");
+   long secs = yt_json_num(obj, lim, "duration");
+   yt_fmt_duration(secs, dur, sizeof dur);
+   int add = snprintf(out + ol, out_cap - ol, "%.71s|%.30s • %.12s|%.11s\n", title, author, dur, vid);
+   if (add > 0 && ol + (size_t)add < out_cap) {
+    if (count == 0) {
+     if (first_id && first_id_cap >= 12) snprintf(first_id, first_id_cap, "%.11s", vid);
+     if (first_title && first_title_cap) snprintf(first_title, first_title_cap, "%.71s", title);
+    }
+    ol += (size_t)add;
+    count++;
+   }
+  }
+  if (!next) break;
+  p = next;
+ }
+ return count;
+}
+
+/* Extract progressive MP4 stream URL from Invidious (/api/v1/videos/<id>)
+ * or Piped (/streams/<id>) JSON response. */
+static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap,
+                                 char *title, size_t title_cap,
+                                 char *author, size_t author_cap) {
+ if (!json || !mp4_url || mp4_cap < 32) return 0;
+ mp4_url[0] = 0;
+ const char *end = json + strlen(json);
+ if (title && title_cap) {
+  title[0] = 0;
+  (void)yt_json_str(json, end, "title", title, title_cap, 0);
+ }
+ if (author && author_cap) {
+  author[0] = 0;
+  if (!yt_json_str(json, end, "author", author, author_cap, 0))
+   (void)yt_json_str(json, end, "uploader", author, author_cap, 0);
+ }
+
+ /* Invidious: look inside "formatStreams":[...] first (muxed MP4 H.264+AAC) */
+ const char *sec = strstr(json, "\"formatStreams\"");
+ if (sec) {
+  const char *p = sec;
+  while ((p = strstr(p, "\"url\":\"http"))) {
+   char u[1024] = "";
+   if (yt_json_str(p, end, "url", u, sizeof u, 1) &&
+       (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
+    snprintf(mp4_url, mp4_cap, "%s", u);
+    return 1;
+   }
+   p += 11;
+  }
+ }
+
+ /* Piped: look inside "videoStreams":[...] for an entry with "videoOnly":false */
+ sec = strstr(json, "\"videoStreams\"");
+ if (sec) {
+  const char *p = sec;
+  while ((p = strstr(p, "\"url\":\"http"))) {
+   const char *nxt = strstr(p + 11, "\"url\":\"http");
+   const char *lim = nxt ? nxt : end;
+   const char *vo = strstr(p, "\"videoOnly\":false");
+   if (vo && vo < lim) {
+    char u[1024] = "";
+    if (yt_json_str(p, lim, "url", u, sizeof u, 1) &&
+        (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
+     snprintf(mp4_url, mp4_cap, "%s", u);
+     return 1;
+    }
+   }
+   if (!nxt) break;
+   p = nxt;
+  }
+ }
+ return 0;
+}
+
+#endif

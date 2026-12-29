@@ -39,6 +39,7 @@
 #include "smb-upload.h"
 #include "ota-github.h"
 #include "ha-client.h"
+#include "yt-client.h"
 #ifdef NANO_MBEDTLS
 #include <mbedtls/version.h>
 #include <mbedtls/sha256.h>
@@ -340,9 +341,27 @@ static int cast_cmd(const char*action,const char*media,int volume,int ramp,int l
 static unsigned be16(const unsigned char*p){return (unsigned)p[0]*256+p[1];}
 static int dns_name(const unsigned char*b,size_t n,size_t*at,char*out,size_t cap){size_t a=*at,used=0,end=0;unsigned steps=0;while(a<n&&steps++<128){unsigned l=b[a++];if(!l){*at=end?end:a;if(used)used--;out[used]=0;return 1;}if((l&192)==192){if(a>=n)return 0;size_t off=((l&63U)<<8)|b[a++];if(off>=n)return 0;if(!end)end=a;a=off;continue;}if(l>63||l>n-a||used+l+1>=cap)return 0;for(unsigned i=0;i<l;i++){unsigned x=b[a++];if(x<32||x>126)return 0;out[used++]=(char)x;}out[used++]='.';}return 0;}
 static int ends(const char*a,const char*b){size_t n=strlen(a),m=strlen(b);return n>=m&&!strcasecmp(a+n-m,b);}
-struct srv{char name[256],host[256];};struct addr{char name[256],ip[16];};
-static int dns_records(const unsigned char*b,size_t n,struct srv*s,unsigned*ns,struct addr*a,unsigned*na){if(n<12||!(b[2]&128))return 0;unsigned q=be16(b+4),count=be16(b+6)+be16(b+8)+be16(b+10);size_t pos=12;char name[256];if(q>16||count>256)return 0;for(unsigned i=0;i<q;i++){if(!dns_name(b,n,&pos,name,sizeof name)||n-pos<4)return 0;pos+=4;}for(unsigned i=0;i<count;i++){if(!dns_name(b,n,&pos,name,sizeof name)||n-pos<10)return 0;unsigned type=be16(b+pos),len=be16(b+pos+8);pos+=10;if(len>n-pos)return 0;if(type==33&&len>6&&be16(b+pos+4)==8009&&ends(name,"._googlecast._tcp.local")&&*ns<24){size_t p=pos+6;char host[256];if(dns_name(b,n,&p,host,sizeof host)&&p<=pos+len){snprintf(s[*ns].name,256,"%s",name);snprintf(s[*ns].host,256,"%s",host);(*ns)++;}}else if(type==1&&len==4&&*na<48){snprintf(a[*na].name,256,"%s",name);inet_ntop(AF_INET,b+pos,a[*na].ip,16);(*na)++;}pos+=len;}return 1;}
-static int discover_to(const char*result_file){int fd=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0);if(fd<0)return -1;struct sockaddr_in me={.sin_family=AF_INET},dst={.sin_family=AF_INET,.sin_port=htons(5353)};inet_pton(AF_INET,myip,&me.sin_addr);inet_pton(AF_INET,"224.0.0.251",&dst.sin_addr);if(bind(fd,(void*)&me,sizeof me)||setsockopt(fd,IPPROTO_IP,IP_MULTICAST_IF,&me.sin_addr,sizeof me.sin_addr)){close(fd);return -1;}unsigned char q[]={0,0,0,0,0,1,0,0,0,0,0,0,11,'_','g','o','o','g','l','e','c','a','s','t',4,'_','t','c','p',5,'l','o','c','a','l',0,0,12,128,1};struct srv s[24];struct addr a[48];unsigned ns=0,na=0;char out[4096]="";if(sendto(fd,q,sizeof q,0,(void*)&dst,sizeof dst)!=(ssize_t)sizeof q){close(fd);return -1;}for(int i=0;i<16;i++){struct pollfd p={fd,POLLIN,0};if(poll(&p,1,200)<=0)continue;unsigned char b[4096];ssize_t n=recv(fd,b,sizeof b,0);if(n>0)dns_records(b,(size_t)n,s,&ns,a,&na);}close(fd);size_t used=0;for(unsigned i=0;i<ns;i++)for(unsigned j=0;j<na;j++)if(!strcasecmp(s[i].host,a[j].name)&&local_ip(a[j].ip)){int len=snprintf(out+used,sizeof out-used,"%s %s\n",a[j].ip,s[i].name);if(len<0||(size_t)len>=sizeof out-used)goto finish;used+=(size_t)len;break;}finish:return atomic(run_dir,result_file,out);}
+struct srv{char name[256],host[256];};struct addr{char name[256],ip[16];};struct txt_fn{char name[256],fn[128];};
+static int dns_txt_fn(const unsigned char*p,size_t len,char*out,size_t cap){
+ size_t at=0;
+ while(at<len){
+  unsigned l=p[at++];
+  if(l>len-at)break;
+  if(l>3&&!memcmp(p+at,"fn=",3)){
+   size_t w=0;
+   for(unsigned i=3;i<l&&w+1<cap;i++){
+    unsigned char c=p[at+i];
+    if(c>=32&&c!=127)out[w++]=(char)c;
+   }
+   out[w]=0;
+   return w>0;
+  }
+  at+=l;
+ }
+ return 0;
+}
+static int dns_records(const unsigned char*b,size_t n,struct srv*s,unsigned*ns,struct addr*a,unsigned*na,struct txt_fn*tf,unsigned*ntf){if(n<12||!(b[2]&128))return 0;unsigned q=be16(b+4),count=be16(b+6)+be16(b+8)+be16(b+10);size_t pos=12;char name[256];if(q>16||count>256)return 0;for(unsigned i=0;i<q;i++){if(!dns_name(b,n,&pos,name,sizeof name)||n-pos<4)return 0;pos+=4;}for(unsigned i=0;i<count;i++){if(!dns_name(b,n,&pos,name,sizeof name)||n-pos<10)return 0;unsigned type=be16(b+pos),len=be16(b+pos+8);pos+=10;if(len>n-pos)return 0;if(type==33&&len>6&&be16(b+pos+4)==8009&&ends(name,"._googlecast._tcp.local")&&*ns<24){size_t p=pos+6;char host[256];if(dns_name(b,n,&p,host,sizeof host)&&p<=pos+len){snprintf(s[*ns].name,256,"%s",name);snprintf(s[*ns].host,256,"%s",host);(*ns)++;}}else if(type==16&&len>0&&ends(name,"._googlecast._tcp.local")&&*ntf<24){char fn[128];if(dns_txt_fn(b+pos,len,fn,sizeof fn)){snprintf(tf[*ntf].name,256,"%s",name);snprintf(tf[*ntf].fn,128,"%s",fn);(*ntf)++;}}else if(type==1&&len==4&&*na<48){snprintf(a[*na].name,256,"%s",name);inet_ntop(AF_INET,b+pos,a[*na].ip,16);(*na)++;}pos+=len;}return 1;}
+static int discover_to(const char*result_file){int fd=socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0);if(fd<0)return -1;struct sockaddr_in me={.sin_family=AF_INET},dst={.sin_family=AF_INET,.sin_port=htons(5353)};inet_pton(AF_INET,myip,&me.sin_addr);inet_pton(AF_INET,"224.0.0.251",&dst.sin_addr);if(bind(fd,(void*)&me,sizeof me)||setsockopt(fd,IPPROTO_IP,IP_MULTICAST_IF,&me.sin_addr,sizeof me.sin_addr)){close(fd);return -1;}unsigned char q[]={0,0,0,0,0,1,0,0,0,0,0,0,11,'_','g','o','o','g','l','e','c','a','s','t',4,'_','t','c','p',5,'l','o','c','a','l',0,0,12,128,1};struct srv s[24];struct addr a[48];struct txt_fn tf[24];unsigned ns=0,na=0,ntf=0;char out[4096]="";if(sendto(fd,q,sizeof q,0,(void*)&dst,sizeof dst)!=(ssize_t)sizeof q){close(fd);return -1;}for(int i=0;i<16;i++){struct pollfd p={fd,POLLIN,0};if(poll(&p,1,200)<=0)continue;unsigned char b[4096];ssize_t n=recv(fd,b,sizeof b,0);if(n>0)dns_records(b,(size_t)n,s,&ns,a,&na,tf,&ntf);}close(fd);size_t used=0;for(unsigned i=0;i<ns;i++)for(unsigned j=0;j<na;j++)if(!strcasecmp(s[i].host,a[j].name)&&local_ip(a[j].ip)){const char*label=s[i].name;for(unsigned k=0;k<ntf;k++)if(!strcasecmp(s[i].name,tf[k].name)&&tf[k].fn[0]){label=tf[k].fn;break;}int len=snprintf(out+used,sizeof out-used,"%s %s\n",a[j].ip,label);if(len<0||(size_t)len>=sizeof out-used)goto finish;used+=(size_t)len;break;}finish:return atomic(run_dir,result_file,out);}
 static int discover(void){return discover_to("cast-devices.txt");}
 static int ntp_packet(const unsigned char*b,size_t n,const unsigned char nonce[8],time_t*out){if(n<48||(b[0]>>6)==3||(b[0]&7)!=4||((b[0]>>3)&7)<3||b[1]<1||b[1]>15||memcmp(b+24,nonce,8))return 0;uint32_t t;memcpy(&t,b+40,4);uint64_t seconds=ntohl(t);if(seconds<2208988800ULL)seconds+=4294967296ULL;seconds-=2208988800ULL;if(seconds<1577836800ULL||seconds>2145916799ULL)return 0;*out=(time_t)seconds;return 1;}
 static int rtc_transfer(void*context,unsigned long request,struct rtc_time*value){return ioctl(*(int*)context,request,value);}
@@ -709,7 +728,7 @@ static int current_track(void){char b[32];int n;return line(cache_dir,"track",b,
 static int media_url(char*b,size_t n,int radio){if(radio){if(!url_ok(cfg.radio))return 0;snprintf(b,n,"%s",cfg.radio);return 1;}if(current_track()!=cfg.track)return 0;char p[PATH_MAX];struct stat st;if(!path(p,sizeof p,cache_dir,"music.mp3")||lstat(p,&st)||!S_ISREG(st.st_mode)||st.st_size<=0||st.st_size>MAXMP3)return 0;int x=snprintf(b,n,"http://%s:%u/media/%s",myip,webport,media_token);return x>0&&(size_t)x<n;}
 static int range(const char*s,uint64_t size,uint64_t*start,uint64_t*end){if(!s[0]){*start=0;*end=size-1;return 0;}if(strncmp(s,"bytes=",6)||strchr(s,','))return -1;const char*p=s+6;char*e;errno=0;if(*p=='-'){uint64_t k=strtoull(p+1,&e,10);if(errno||e==p+1||*e||!k)return -1;if(k>size)k=size;*start=size-k;*end=size-1;return 1;}if(!isdigit((unsigned char)*p))return -1;uint64_t a=strtoull(p,&e,10);if(errno||*e!='-'||a>=size)return -1;p=e+1;uint64_t b=size-1;if(*p){if(!isdigit((unsigned char)*p))return -1;errno=0;b=strtoull(p,&e,10);if(errno||*e||b<a)return -1;if(b>=size)b=size-1;}*start=a;*end=b;return 1;}
 static void serve_mp3(int fd,const char*request,int head){char p[PATH_MAX],r[128]="",h[512];if(!path(p,sizeof p,cache_dir,"music.mp3")){reply(fd,404,"Not Found",NULL,"No MP3");return;}int f=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK);struct stat st;if(f<0||fstat(f,&st)||!S_ISREG(st.st_mode)||st.st_size<=0||st.st_size>MAXMP3||current_track()!=served_track){if(f>=0)close(f);reply(fd,404,"Not Found",NULL,"MP3 not ready");return;}(void)hdr(request,"Range",r,sizeof r);uint64_t a,b,size=(uint64_t)st.st_size;int k=range(r,size,&a,&b);if(k<0){char ext[128];snprintf(ext,sizeof ext,"Content-Range: bytes */%llu\r\n",(unsigned long long)size);reply(fd,416,"Range Not Satisfiable",ext,"Invalid range");close(f);return;}uint64_t remain=b-a+1;char ext[128]="";if(k)snprintf(ext,sizeof ext,"Content-Range: bytes %llu-%llu/%llu\r\n",(unsigned long long)a,(unsigned long long)b,(unsigned long long)size);int n=snprintf(h,sizeof h,"HTTP/1.1 %s\r\nConnection: close\r\nContent-Type: audio/mpeg\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %llu\r\n%s\r\n",k?"206 Partial Content":"200 OK",(unsigned long long)remain,ext);if(n<0||(size_t)n>=sizeof h||send_all(fd,h,(size_t)n)||head||lseek(f,(off_t)a,SEEK_SET)<0){close(f);return;}char buf[8192];while(remain){ssize_t z=read(f,buf,remain>sizeof buf?sizeof buf:(size_t)remain);if(z<=0||send_all(fd,buf,(size_t)z))break;remain-=(uint64_t)z;}close(f);}
-static int active_client=-1;static pid_t cast_job=0,sync_job=0,agenda_job=0,alarm_tone_job=0,test_tone_job=0,spotify_job=0,alarm_config_job=0,smb_upload_job=0,smb_config_job=0,ota_job=0,radio_local_job=0,ha_job=0;static int ota_job_apply=0;
+static int active_client=-1;static pid_t cast_job=0,sync_job=0,agenda_job=0,alarm_tone_job=0,test_tone_job=0,spotify_job=0,alarm_config_job=0,smb_upload_job=0,smb_config_job=0,ota_job=0,radio_local_job=0,ha_job=0,yt_job=0;static int ota_job_apply=0;
 static void radio_local_stop(void){
  if(radio_local_job>0){
   kill(radio_local_job,SIGTERM);
@@ -1225,8 +1244,163 @@ static void ha_poll_requests(int listener){
  (void)ha_start_worker(listener,cmd,host,port,ent);
 }
 
+static void yt_write_status(const char *status_line,const char *title_line){
+ char buf[400];
+ if(title_line&&title_line[0])snprintf(buf,sizeof buf,"%.180s\n%.180s\n",status_line,title_line);
+ else snprintf(buf,sizeof buf,"%.180s\n",status_line);
+ (void)atomic(run_dir,"yt-status.txt",buf);
+}
+static void yt_fetch_thumb(const char *vid){
+ if(!vid||strlen(vid)!=11)return;
+ char uri[64];snprintf(uri,sizeof uri,"/vi/%.11s/hqdefault.jpg",vid);
+ size_t cap=262144U;
+ char *jpg=malloc(cap);if(!jpg)return;
+ int code=0;
+ int n=https_request("i.ytimg.com","GET",uri,NULL,"image/jpeg","",jpg,cap,&code);
+ if(n>100&&code==200){
+  char jpath[PATH_MAX],ppath[PATH_MAX];
+  if(path(jpath,sizeof jpath,run_dir,"yt-thumb.jpg")&&path(ppath,sizeof ppath,run_dir,"yt-thumb.ppm")){
+   int fd=open(jpath,O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0600);
+   if(fd>=0){
+    size_t off=0;int w_ok=1;
+    while(off<(size_t)n){ssize_t w=write(fd,jpg+off,(size_t)n-off);if(w<=0){w_ok=0;break;}off+=(size_t)w;}
+    close(fd);
+    if(w_ok){
+     pid_t pid=fork();
+     if(pid==0){alarm(8);execl("/bin/pd10-media","pd10-media","photo",jpath,ppath,(char*)NULL);_exit(127);}
+     if(pid>0){int st=0;while(waitpid(pid,&st,0)<0&&errno==EINTR){}}
+    }
+    unlink(jpath);
+   }
+  }
+ }
+ free(jpg);
+}
+static int yt_search_api(const char *query,char *out_lines,size_t out_cap,char *fid,size_t fid_cap,char *ftitle,size_t ftitle_cap){
+ static const struct{const char *host;int piped;} backends[]={
+  {"inv.nadeko.net",0},
+  {"invidious.nerdvpn.de",0},
+  {"yewtu.be",0},
+  {"pipedapi.kavin.rocks",1},
+ };
+ char enc[256];
+ if(!yt_url_encode(query,enc,sizeof enc))return 0;
+ char *json=malloc(131072U);if(!json)return 0;
+ int cnt=0;
+ for(size_t i=0;i<sizeof backends/sizeof *backends;i++){
+  char uri[384];
+  if(backends[i].piped)snprintf(uri,sizeof uri,"/search?q=%.255s&filter=videos",enc);
+  else snprintf(uri,sizeof uri,"/api/v1/search?q=%.255s&type=video",enc);
+  if(https_get(backends[i].host,uri,json,131072U)>0){
+   cnt=yt_parse_search_json(json,out_lines,out_cap,fid,fid_cap,ftitle,ftitle_cap);
+   if(cnt>0)break;
+  }
+ }
+ free(json);
+ return cnt;
+}
+static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *title,size_t title_cap,char *author,size_t author_cap){
+ static const struct{const char *host;int piped;} backends[]={
+  {"inv.nadeko.net",0},
+  {"invidious.nerdvpn.de",0},
+  {"yewtu.be",0},
+  {"pipedapi.kavin.rocks",1},
+ };
+ char *json=malloc(196608U);if(!json)return 0;
+ int ok=0;
+ for(size_t i=0;i<sizeof backends/sizeof *backends;i++){
+  char uri[96];
+  if(backends[i].piped)snprintf(uri,sizeof uri,"/streams/%.11s",vid);
+  else snprintf(uri,sizeof uri,"/api/v1/videos/%.11s",vid);
+  if(https_get(backends[i].host,uri,json,196608U)>0){
+   if(yt_parse_video_stream(json,mp4,mp4_cap,title,title_cap,author,author_cap)){ok=1;break;}
+  }
+ }
+ free(json);
+ return ok;
+}
+static void yt_worker_run(const char *cmd,const char *arg){
+ char msg[256];
+ if(!strcmp(cmd,"stop")||!strcmp(cmd,"pause")||!strcmp(cmd,"resume")){
+  const char *ca=!strcmp(cmd,"stop")?"stop":!strcmp(cmd,"pause")?"pause":"play";
+  if(local_ip(cfg.cast)&&cfg.cast[0]){
+   int rc=cast_cmd_meta(ca,"",cfg.cast_music_volume,0,0,"YouTube","PD10",NULL);
+   yt_write_status(rc?"Chromecast nie odpowiedział":"Wysłano polecenie do Chromecast",NULL);
+  }else{
+   yt_write_status(!strcmp(cmd,"stop")?"Zatrzymano":!strcmp(cmd,"pause")?"Wstrzymano":"Wznowiono",NULL);
+  }
+  return;
+ }
+ if(!arg||!arg[0]){yt_write_status("Wpisz frazę lub link YouTube",NULL);return;}
+ if(!strcmp(cmd,"search")){
+  char lines[1024],fid[16]="",ftitle[80]="";
+  int cnt=yt_search_api(arg,lines,sizeof lines,fid,sizeof fid,ftitle,sizeof ftitle);
+  if(cnt>0){
+   (void)atomic(run_dir,"yt-results.txt",lines);
+   if(fid[0])yt_fetch_thumb(fid);
+   snprintf(msg,sizeof msg,"Znaleziono %d filmów dla: %.100s",cnt,arg);
+   yt_write_status(msg,ftitle[0]?ftitle:NULL);
+  }else{
+   yt_write_status("Brak wyników (sprawdź Wi-Fi lub spróbuj inną frazę)",NULL);
+  }
+  return;
+ }
+ /* play or cast: resolve videoId first */
+ const char *q=arg;
+ if(!strncmp(q,"ytsearch1:",10))q+=10;
+ char vid[16]="",ftitle[80]="";
+ if(!yt_extract_video_id(q,vid,sizeof vid)){
+  char lines[1024];
+  int cnt=yt_search_api(q,lines,sizeof lines,vid,sizeof vid,ftitle,sizeof ftitle);
+  if(cnt>0)(void)atomic(run_dir,"yt-results.txt",lines);
+ }
+ if(!vid[0]){yt_write_status("Nie znaleziono filmu YouTube dla podanej frazy",NULL);return;}
+ yt_fetch_thumb(vid);
+ char mp4[1024]="",title[128]="",author[64]="";
+ if(!yt_resolve_api(vid,mp4,sizeof mp4,title,sizeof title,author,sizeof author)){
+  snprintf(msg,sizeof msg,"Nie udało się pobrać strumienia MP4 (ID: %.11s)",vid);
+  yt_write_status(msg,ftitle[0]?ftitle:vid);
+  return;
+ }
+ if(!title[0])snprintf(title,sizeof title,"%.79s",ftitle[0]?ftitle:vid);
+ if(!author[0])snprintf(author,sizeof author,"YouTube");
+ {
+  char sbuf[1152];snprintf(sbuf,sizeof sbuf,"%.1023s\n",mp4);
+  (void)atomic(run_dir,"yt-stream-url.txt",sbuf);
+ }
+ if(!strcmp(cmd,"cast")){
+  if(!local_ip(cfg.cast)||!cfg.cast[0]){
+   yt_write_status("Najpierw wybierz Chromecast w Muzyka -> WYJŚCIE: CAST",title);
+   return;
+  }
+  char thumb[96];snprintf(thumb,sizeof thumb,"https://i.ytimg.com/vi/%.11s/hqdefault.jpg",vid);
+  int rc=cast_cmd_meta("load",mp4,cfg.cast_music_volume,0,0,title,author,thumb);
+  yt_write_status(rc?"Błąd wysyłania na Chromecast (sprawdź odbiornik)":"Odtwarzanie na Chromecast (TV)!",title);
+  return;
+ }
+ yt_write_status("Strumień MP4 gotowy! Kliknij CAST NA TV (lokalny VDEC w trakcie prac)",title);
+}
+static void yt_poll_requests(int listener){
+ if(yt_job>0)return;
+ char req[512];
+ if(read_bounded(run_dir,"yt-request.txt",req,sizeof req)<=0)return;
+ char rpath[PATH_MAX];if(path(rpath,sizeof rpath,run_dir,"yt-request.txt"))unlink(rpath);
+ char *save=NULL,*cmd=strtok_r(req,"\n",&save),*arg=strtok_r(NULL,"\n",&save);
+ if(!cmd)return;
+ pid_t child=fork();
+ if(child==0){
+  if(listener>=0)close(listener);
+  if(active_client>=0)close(active_client);
+  alarm(25);
+  yt_worker_run(cmd,arg?arg:"");
+  _exit(0);
+ }
+ if(child>0)yt_job=child;
+}
+
 static void reap(void){int st;pid_t p;while((p=waitpid(-1,&st,WNOHANG))>0){
  if(p==ha_job){ha_job=0;if(!WIFEXITED(st))atomic(run_dir,"ha-status.txt","Timeout połączenia z Home Assistant\n");}
+ else if(p==yt_job){yt_job=0;if(!WIFEXITED(st))yt_write_status("Timeout zapytania YouTube",NULL);}
  else if(p==radio_local_job){radio_local_job=0;(void)atomic(run_dir,"radio-local-status.txt","Radio lokalne zatrzymane\n");}
  else if(p==cast_job){cast_job=0;int ok=WIFEXITED(st)&&WEXITSTATUS(st)==0;if(!ok)atomic(run_dir,"cast-status.txt","CAST failed or timed out\n");if(alarm_cast_pending){alarm_cast_pending=0;if(alarm_active&&!ok&&!alarm_tone_job)alarm_retry_at=mono_time();}}
  else if(p==alarm_config_job){
@@ -1792,7 +1966,7 @@ static int daemon_run(void){
  agenda_refresh();char track[16];snprintf(track,sizeof track,"%d\n",cfg.track);atomic(run_dir,"cast-track",track);screen_info();
  int fd=-1;time_t next_sync=0,next_agenda=0;
  while(!dying){
-  reap();ha_poll_requests(fd);import_sd();time_t now=mono_time();char ip[16]="";int have=network_address(ip,sizeof ip);
+  reap();ha_poll_requests(fd);yt_poll_requests(fd);import_sd();time_t now=mono_time();char ip[16]="";int have=network_address(ip,sizeof ip);
   if(strcmp(myip,have?ip:"")){if(fd>=0)close(fd);fd=-1;snprintf(myip,sizeof myip,"%s",have?ip:"");screen_info();want_sync=1;cancel_cast();if(music_job.active&&music_job.cast)music_native_cancel("Google Cast stopped: network address changed.\n");if(*myip){smb_last_sig=0;next_smb_upload=0;}else if(cfg.smb_enabled){atomic(run_dir,"smb-log-status.txt","SMB LOGS IDLE: waiting for Wi-Fi\n");}}
   if(*myip&&fd<0){fd=listen_on();if(fd<0)status("Panel bind failed\n");else status("Panel ready / LAN\n");}
   if(fd>=0&&!sync_job&&(want_sync||(!test_mode&&now>=next_sync))){want_sync=0;next_sync=now+(clock_trusted()?900:60);schedule_sync(fd,0);}
@@ -1801,7 +1975,7 @@ static int daemon_run(void){
   alarm_tick(fd);offline_actions(fd);if(fd<0){sleep(1);continue;}
   struct pollfd p={fd,POLLIN,0};if(poll(&p,1,1000)>0&&(p.revents&POLLIN)){struct sockaddr_in a;socklen_t z=sizeof a;int c=accept4(fd,(void*)&a,&z,SOCK_CLOEXEC);if(c>=0){char peer[16]="";inet_ntop(AF_INET,&a.sin_addr,peer,sizeof peer);active_client=c;handle(c,fd,peer);active_client=-1;close(c);}}
  }
- if(fd>=0)close(fd);radio_local_stop();cancel_cast();stop_alarm_tone();alarm_pcm_priority(0);if(spotify_job>0){kill(spotify_job,SIGKILL);while(waitpid(spotify_job,NULL,0)<0&&errno==EINTR){}spotify_job=0;}if(alarm_config_job>0){kill(alarm_config_job,SIGKILL);while(waitpid(alarm_config_job,NULL,0)<0&&errno==EINTR){}alarm_config_job=0;}if(smb_config_job>0){kill(smb_config_job,SIGKILL);while(waitpid(smb_config_job,NULL,0)<0&&errno==EINTR){}smb_config_job=0;}if(smb_upload_job>0){kill(smb_upload_job,SIGKILL);while(waitpid(smb_upload_job,NULL,0)<0&&errno==EINTR){}smb_upload_job=0;}if(ota_job>0){kill(ota_job,SIGKILL);while(waitpid(ota_job,NULL,0)<0&&errno==EINTR){}ota_job=0;}if(ha_job>0){kill(ha_job,SIGKILL);while(waitpid(ha_job,NULL,0)<0&&errno==EINTR){}ha_job=0;}if(test_tone_job>0)kill(test_tone_job,SIGTERM);if(sync_job>0)kill(sync_job,SIGKILL);if(agenda_job>0)kill(agenda_job,SIGKILL);return 0;
+ if(fd>=0)close(fd);radio_local_stop();cancel_cast();stop_alarm_tone();alarm_pcm_priority(0);if(spotify_job>0){kill(spotify_job,SIGKILL);while(waitpid(spotify_job,NULL,0)<0&&errno==EINTR){}spotify_job=0;}if(alarm_config_job>0){kill(alarm_config_job,SIGKILL);while(waitpid(alarm_config_job,NULL,0)<0&&errno==EINTR){}alarm_config_job=0;}if(smb_config_job>0){kill(smb_config_job,SIGKILL);while(waitpid(smb_config_job,NULL,0)<0&&errno==EINTR){}smb_config_job=0;}if(smb_upload_job>0){kill(smb_upload_job,SIGKILL);while(waitpid(smb_upload_job,NULL,0)<0&&errno==EINTR){}smb_upload_job=0;}if(ota_job>0){kill(ota_job,SIGKILL);while(waitpid(ota_job,NULL,0)<0&&errno==EINTR){}ota_job=0;}if(ha_job>0){kill(ha_job,SIGKILL);while(waitpid(ha_job,NULL,0)<0&&errno==EINTR){}ha_job=0;}if(yt_job>0){kill(yt_job,SIGKILL);while(waitpid(yt_job,NULL,0)<0&&errno==EINTR){}yt_job=0;}if(test_tone_job>0)kill(test_tone_job,SIGTERM);if(sync_job>0)kill(sync_job,SIGKILL);if(agenda_job>0)kill(agenda_job,SIGKILL);return 0;
 }
 #ifndef NANO_LIBRARY
 int main(int argc,char**argv){umask(077);setenv("TZ",TZ_WARSAW,1);tzset();signal(SIGPIPE,SIG_IGN);signal(SIGTERM,stop);signal(SIGINT,stop);if(argc==4&&!strcmp(argv[1],"--bench")&&(!strcmp(argv[3],"SD")||!strcmp(argv[3],"eMMC")))return bench_read(argv[2],argv[3]);if(argc!=1){

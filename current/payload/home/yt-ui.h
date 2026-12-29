@@ -114,6 +114,35 @@ static void yt_draw_loupe(int cx, int cy, uint16_t col) {
  bento_fill_rr(cx + 4, cy + 4, 6, 3, 1, col, 255U);
 }
 
+/* Render decoded 1024x600 P6 PPM video thumbnail scaled cleanly into the 16:9 stage. */
+static int yt_draw_thumb_stage(int sx, int sy, int sw, int sh) {
+ FILE *f = fopen("/run/pd10/yt-thumb.ppm", "rb");
+ if (!f) return 0;
+ char hdr[16];
+ if (fread(hdr, 1, 15, f) != 15 || memcmp(hdr, "P6\n1024 600\n255", 15) != 0) {
+  fclose(f);
+  return 0;
+ }
+ if (fgetc(f) != '\n') { fclose(f); return 0; }
+ long data_start = ftell(f);
+ unsigned char row[W * 3];
+ for (int dy = 0; dy < sh; dy++) {
+  int src_y = (dy * H) / sh;
+  if (fseek(f, data_start + (long)src_y * (long)(W * 3), SEEK_SET) != 0) break;
+  if (fread(row, 1, sizeof row, f) != sizeof row) break;
+  uint16_t *dst = pixels + (sy + dy) * W + sx;
+  for (int dx = 0; dx < sw; dx++) {
+   int src_x = (dx * W) / sw;
+   unsigned r = row[src_x * 3], g = row[src_x * 3 + 1], b = row[src_x * 3 + 2];
+   /* Soft bottom vignette so title & progress bar stay sharp over any thumbnail */
+   if (dy > sh * 58 / 100) { r = r * 2 / 5; g = g * 2 / 5; b = b * 2 / 5; }
+   dst[dx] = rgb(r, g, b);
+  }
+ }
+ fclose(f);
+ return 1;
+}
+
 static void yt_ui_render(void) {
  uint16_t white = rgb(241, 245, 249), muted = rgb(148, 163, 184);
  uint16_t red = rgb(244, 63, 94), mint = rgb(52, 211, 153), sky = rgb(56, 189, 248);
@@ -168,6 +197,7 @@ static void yt_ui_render(void) {
  bento_glass_elevated(20, 74, 648, 358, 22, rgb(16, 24, 42), rgb(8, 12, 24), 242U,
                       yt_playing ? red : rgb(148, 163, 184), yt_playing ? 150U : 64U,
                       rgb(255, 255, 255), 40U);
+ (void)yt_draw_thumb_stage(28, 82, 632, 342);
  /* Top red cinema accent strip */
  bento_fill_rr(44, 76, 110, 4, 2, red, 255U);
 
