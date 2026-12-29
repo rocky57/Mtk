@@ -97,7 +97,26 @@ int main(void) {
  assert(!strcmp(mp4, "https://cdn.example/muxed.mp4"));
  assert(!strcmp(title, "Demo") && !strcmp(author, "Chan"));
 
- puts("PASS: yt-client (Innertube search/player + Invidious/Piped fallback + result ID extraction)");
+ /* 8. Long >1100-byte googlevideo URL and adaptiveFormats video/mp4 fallback */
+ char long_json[2500], long_mp4[2048];
+ char pad[1200];
+ memset(pad, 'a', sizeof pad - 1);
+ pad[sizeof pad - 1] = 0;
+ snprintf(long_json, sizeof long_json,
+          "{\"streamingData\":{\"formats\":[],\"adaptiveFormats\":["
+          "{\"mimeType\":\"video/mp4; codecs=avc1\",\"url\":\"https://rr1.googlevideo.com/videoplayback?sig=%s&itag=136\"}]},"
+          "\"videoDetails\":{\"title\":\"Long URL\",\"author\":\"Tube\"}}",
+          pad);
+ assert(yt_parse_video_stream(long_json, long_mp4, sizeof long_mp4, title, sizeof title, author, sizeof author));
+ assert(strlen(long_mp4) > 1200);
+ assert(!strcmp(title, "Long URL"));
+
+ /* 9. Playability diagnostics extraction */
+ char why[128];
+ assert(yt_extract_playability("{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\",\"reason\":\"Sign in to confirm\"}}", why, sizeof why));
+ assert(strstr(why, "LOGIN_REQUIRED") && strstr(why, "Sign in"));
+
+ puts("PASS: yt-client (Innertube search/player + adaptive/long URL + playability diag + Invidious/Piped fallback)");
  return 0;
 }
 '''

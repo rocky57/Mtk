@@ -76,6 +76,7 @@ static void wifi_button(int x, int y, int w, int h, const char *label, int activ
 }}
 #include "bento-theme.h"
 #include "music-ui.h"
+#include "yt-ui.h"
 
 int main(int argc, char **argv) {{
  assert(argc == 2);
@@ -155,6 +156,9 @@ int main(int argc, char **argv) {{
  assert(music_allowed("radio_top"));
  assert(music_allowed("radio_play_local"));
  assert(music_allowed("radio_stop_local"));
+ assert(music_allowed("local_volume"));
+ assert(music_allowed("cast_select"));
+ assert(music_allowed("music_play_cast"));
  music_pending = 0;
  music_list_kind = 0;
  music_output_cast = 0;
@@ -162,13 +166,117 @@ int main(int argc, char **argv) {{
  music_touch(700, 38); /* header shared GŁOŚNIK <-> CAST switcher */
  assert(music_cast_modal == 1);
  music_render();
- /* Tapping again switches back to local speaker */
+ /* Tapping again closes modal and keeps local speaker */
  music_list_kind = 0;
  music_touch(700, 38);
- assert(music_output_cast == 0);
+ assert(music_output_cast == 0 && music_cast_modal == 0);
  music_render();
 
- puts("PASS: Bento Music UI (4 tabs, cached bg, cover validation, live anim, radio+cast actions)");
+ /* 7. Smart music_open(): Radio playing -> opens Radio tab (3); Spotify playing -> Spotify tab (1) */
+ char rstat_path[PATH_MAX], rcur_path[PATH_MAX], sp_path[PATH_MAX];
+ snprintf(rstat_path, sizeof rstat_path, "%s/radio-local-status.txt", music_run_dir);
+ snprintf(rcur_path, sizeof rcur_path, "%s/radio-current.txt", music_run_dir);
+ snprintf(sp_path, sizeof sp_path, "%s/spotify-playback.txt", music_run_dir);
+ f = fopen(rstat_path, "wb"); assert(f); fputs("HTTP=200 CT=audio/mpeg STREAMING\\n", f); fclose(f);
+ f = fopen(rcur_path, "wb"); assert(f); fputs("Radio 357\\nPolska\\nhttps://stream.example/357\\n", f); fclose(f);
+ music_open();
+ assert(music_screen == 1 && music_tab == 3);
+ unlink(rstat_path);
+ unlink(rcur_path);
+ music_radio_title[0] = 0;
+ music_status[0] = 0;
+ music_cast_status[0] = 0;
+ f = fopen(sp_path, "wb"); assert(f); fputs("Source: Spotify Connect\\nState: playing\\nTrack: Demo\\n", f); fclose(f);
+ music_open();
+ assert(music_screen == 1 && music_tab == 1);
+ unlink(sp_path);
+ music_open();
+ assert(music_screen == 1 && music_tab == 0);
+
+ /* 8. Radio tab volume bar controls active output: PD10 speaker (local_volume) vs Cast (cast_volume) */
+ char act_path[PATH_MAX], act_buf[256];
+ snprintf(act_path, sizeof act_path, "%s/music-action", music_run_dir);
+ unlink(act_path);
+ music_tab = 3;
+ music_output_cast = 0;
+ music_pending = 0;
+ music_local_volume = 50;
+ music_touch(640, 445); /* '+' on Radio volume bar in local speaker mode */
+ f = fopen(act_path, "rb");
+ assert(f != NULL);
+ memset(act_buf, 0, sizeof act_buf);
+ assert(fread(act_buf, 1, sizeof act_buf - 1, f) > 0);
+ fclose(f);
+ assert(strstr(act_buf, " local_volume 55\\n") != NULL);
+ unlink(act_path);
+ music_pending = 0;
+
+ music_output_cast = 1;
+ music_cast_volume = 30;
+ music_touch(640, 445); /* '+' on Radio volume bar in Cast mode */
+ f = fopen(act_path, "rb");
+ assert(f != NULL);
+ memset(act_buf, 0, sizeof act_buf);
+ assert(fread(act_buf, 1, sizeof act_buf - 1, f) > 0);
+ fclose(f);
+ assert(strstr(act_buf, " cast_volume 35\\n") != NULL);
+ unlink(act_path);
+ music_pending = 0;
+
+ /* 9. Cast modal selection sends valid music_select <gen>:<idx> (not raw IP!) */
+ memset(&music_catalog, 0, sizeof music_catalog);
+ snprintf(music_catalog.generation, sizeof music_catalog.generation, "gen42");
+ snprintf(music_catalog.kind, sizeof music_catalog.kind, "cast");
+ music_catalog.count = 1;
+ snprintf(music_catalog.rows[0].type, sizeof music_catalog.rows[0].type, "cast");
+ snprintf(music_catalog.rows[0].key, sizeof music_catalog.rows[0].key, "192.168.1.55");
+ snprintf(music_catalog.rows[0].title, sizeof music_catalog.rows[0].title, "Salon TV");
+ music_cast_modal = 1;
+ music_cast_page = 0;
+ music_touch(200, 240);
+ assert(music_cast_modal == 0 && music_output_cast == 1);
+ f = fopen(act_path, "rb");
+ assert(f != NULL);
+ memset(act_buf, 0, sizeof act_buf);
+ assert(fread(act_buf, 1, sizeof act_buf - 1, f) > 0);
+ fclose(f);
+ assert(strstr(act_buf, " music_select gen42:0\\n") != NULL);
+ unlink(act_path);
+ music_pending = 0;
+
+ /* 10. Radio list tap in Cast mode sends music_play_cast and returns to Radio tab */
+ memset(&music_catalog, 0, sizeof music_catalog);
+ snprintf(music_catalog.generation, sizeof music_catalog.generation, "rad99");
+ snprintf(music_catalog.kind, sizeof music_catalog.kind, "radio_presets");
+ music_catalog.count = 1;
+ snprintf(music_catalog.rows[0].type, sizeof music_catalog.rows[0].type, "radio");
+ snprintf(music_catalog.rows[0].key, sizeof music_catalog.rows[0].key, "https://stream.example.com/live.mp3");
+ snprintf(music_catalog.rows[0].title, sizeof music_catalog.rows[0].title, "Radio Test");
+ snprintf(music_catalog.rows[0].subtitle, sizeof music_catalog.rows[0].subtitle, "Polska");
+ music_list_kind = 11;
+ music_output_cast = 1;
+ music_row_command(0, 0);
+ assert(music_list_kind == 0 && music_tab == 3);
+ f = fopen(act_path, "rb");
+ assert(f != NULL);
+ memset(act_buf, 0, sizeof act_buf);
+ assert(fread(act_buf, 1, sizeof act_buf - 1, f) > 0);
+ fclose(f);
+ assert(strstr(act_buf, " music_play_cast rad99:0\\n") != NULL);
+ unlink(act_path);
+
+ /* 11. YouTube UI: never shows PAUZA when idle or tapping Play with empty target */
+ assert(yt_playing == 0 && yt_progress == 0);
+ yt_query[0] = 0;
+ yt_list_count = 0;
+ yt_selected = -1;
+ yt_ui_touch(100, 280); /* Hero ODTWÓRZ with empty query -> opens keyboard, yt_playing stays 0 */
+ assert(yt_playing == 0 && yt_keyboard == 1);
+ yt_keyboard = 0;
+ yt_ui_render();
+ assert(yt_playing == 0);
+
+ puts("PASS: Bento Music + YouTube UI (smart widget routing, active speaker/Cast volume, Cast modal select, radio cast, YT idle state)");
  return 0;
 }}
 """

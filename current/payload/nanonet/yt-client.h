@@ -325,8 +325,26 @@ static int yt_extract_result_ids(const char *lines, char ids[YT_MAX_RESULTS][12]
  return n;
 }
 
-/* Extract progressive MP4 (or HLS live) stream URL from YouTube Innertube
- * (/youtubei/v1/player), Invidious (/api/v1/videos/<id>), or Piped (/streams/<id>). */
+/* Extract playabilityStatus.status / reason from YouTube player JSON for diagnostics. */
+static int yt_extract_playability(const char *json, char *out, size_t cap) {
+ if (!json || !out || cap < 8) return 0;
+ out[0] = 0;
+ const char *end = json + strlen(json);
+ const char *ps = strstr(json, "\"playabilityStatus\":{");
+ if (!ps) return 0;
+ const char *lim = ps + 2048;
+ if (lim > end) lim = end;
+ char st[40] = "", rsn[96] = "";
+ (void)yt_json_str(ps, lim, "status", st, sizeof st, 0);
+ (void)yt_json_str(ps, lim, "reason", rsn, sizeof rsn, 0);
+ if (st[0] && rsn[0]) snprintf(out, cap, "%.32s: %.72s", st, rsn);
+ else if (st[0]) snprintf(out, cap, "%.32s", st);
+ else if (rsn[0]) snprintf(out, cap, "%.95s", rsn);
+ return out[0] != 0;
+}
+
+/* Extract progressive MP4 (or HLS live / adaptive fallback) stream URL from YouTube
+ * Innertube (/youtubei/v1/player), Invidious (/api/v1/videos/<id>), or Piped (/streams/<id>). */
 static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap,
                                  char *title, size_t title_cap,
                                  char *author, size_t author_cap) {
@@ -354,7 +372,7 @@ static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap
   if (fmts) {
    const char *p = fmts;
    while ((p = strstr(p, "\"url\":\"http")) && p < flim) {
-    char u[1024] = "";
+    char u[2048] = "";
     if (yt_json_str(p, flim, "url", u, sizeof u, 1) &&
         (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
      snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), u);
@@ -363,12 +381,42 @@ static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap
     p += 11;
    }
   }
-  /* Live HLS manifest fallback (natively playable by Chromecast) */
-  char hls[1024] = "";
+  /* Live / iOS HLS manifest fallback (natively playable by Chromecast) */
+  char hls[2048] = "";
   if (yt_json_str(sd, end, "hlsManifestUrl", hls, sizeof hls, 1) &&
       (!strncmp(hls, "https://", 8) || !strncmp(hls, "http://", 7))) {
    snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), hls);
    return 1;
+  }
+  /* Adaptive MP4 fallback when progressive formats are absent */
+  if (adap) {
+   const char *p = adap;
+   char audio_fb[2048] = "";
+   while ((p = strstr(p, "\"url\":\"http")) && p < end) {
+    const char *obj = p;
+    while (obj > adap && *obj != '{') obj--;
+    const char *nxt = strstr(p + 11, "\"url\":\"http");
+    const char *lim = nxt ? nxt : end;
+    char u[2048] = "";
+    if (yt_json_str(p, lim, "url", u, sizeof u, 1) &&
+        (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
+     const char *vm = strstr(obj, "video/mp4");
+     if (vm && vm < lim) {
+      snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), u);
+      return 1;
+     }
+     const char *am = strstr(obj, "audio/mp4");
+     if (!audio_fb[0] && am && am < lim) {
+      snprintf(audio_fb, sizeof audio_fb, "%s", u);
+     }
+    }
+    if (!nxt) break;
+    p = nxt;
+   }
+   if (audio_fb[0]) {
+    snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), audio_fb);
+    return 1;
+   }
   }
  }
 
@@ -377,7 +425,7 @@ static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap
  if (sec) {
   const char *p = sec;
   while ((p = strstr(p, "\"url\":\"http"))) {
-   char u[1024] = "";
+   char u[2048] = "";
    if (yt_json_str(p, end, "url", u, sizeof u, 1) &&
        (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
     snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), u);
@@ -396,7 +444,7 @@ static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap
    const char *lim = nxt ? nxt : end;
    const char *vo = strstr(p, "\"videoOnly\":false");
    if (vo && vo < lim) {
-    char u[1024] = "";
+    char u[2048] = "";
     if (yt_json_str(p, lim, "url", u, sizeof u, 1) &&
         (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
      snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), u);

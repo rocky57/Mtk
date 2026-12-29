@@ -18,7 +18,7 @@ static int yt_playing;
 static int yt_keyboard;
 static int yt_kb_mode; /* 0 = abc, 2 = 123/# */
 static int yt_vcodec_ready = -1;
-static int yt_progress = 32;
+static int yt_progress = 0;
 static int yt_selected = -1;
 static int yt_has_results;
 static struct yt_item yt_list[4];
@@ -233,7 +233,22 @@ static void yt_poll_status(void) {
   if (fgets(buf, sizeof buf, f)) {
    size_t n = strlen(buf);
    while (n && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) buf[--n] = 0;
-   if (buf[0]) snprintf(yt_status, sizeof yt_status, "%.191s", buf);
+   if (buf[0]) {
+    snprintf(yt_status, sizeof yt_status, "%.191s", buf);
+    /* Authoritatively sync playing state from worker status: never show PAUZA when idle/failed. */
+    if (!strncmp(yt_status, "Odtwarzanie", 11) || !strncmp(yt_status, "Wznowiono", 9)) {
+     yt_playing = 1;
+    } else if (!strncmp(yt_status, "Brak", 4) || !strncmp(yt_status, "Błąd", 5) ||
+               !strncmp(yt_status, "Nie ", 4) || !strncmp(yt_status, "Timeout", 7) ||
+               !strncmp(yt_status, "Zatrzymano", 10) || !strncmp(yt_status, "Wstrzymano", 10) ||
+               !strncmp(yt_status, "Najpierw", 8) || !strncmp(yt_status, "Chromecast nie", 14) ||
+               !strncmp(yt_status, "Strumień MP4 gotowy", 20) || !strncmp(yt_status, "Znaleziono", 10) ||
+               !strncmp(yt_status, "Szukanie", 8) || !strncmp(yt_status, "Wpisz", 5) ||
+               !strncmp(yt_status, "Pobieranie", 10) || !strncmp(yt_status, "Wysyłanie", 9) ||
+               !strncmp(yt_status, "Ładowanie", 10)) {
+     yt_playing = 0;
+    }
+   }
   }
   if (fgets(buf, sizeof buf, f)) {
    size_t n = strlen(buf);
@@ -617,13 +632,13 @@ static void yt_ui_render(void) {
  bento_stroke_rr(hx, hy, hw, hh, 18, yt_playing ? crimson : rgb(255, 255, 255), yt_playing ? 175U : 44U);
 
  /* Hero Metadata Badges */
- bento_fill_rr(hx + 26, hy + 20, 96, 24, 12, crimson, 255U);
- text(hx + 38, hy + 26, yt_has_results ? "● WYNIK YT" : "● YOUTUBE", 1, white);
+ bento_fill_rr(hx + 26, hy + 20, 114, 24, 12, yt_playing ? mint : crimson, 255U);
+ text(hx + 36, hy + 26, yt_playing ? "● GRA NA TV" : (yt_has_results ? "● WYNIK YT" : "● YOUTUBE"), 1, yt_playing ? dark : white);
  char hbadge[24] = "HD";
  if (yt_selected >= 0 && yt_selected < yt_list_count) yt_extract_badge(yt_list[yt_selected].channel, hbadge, sizeof hbadge);
- bento_fill_rr(hx + 132, hy + 20, 74, 24, 12, rgb(28, 32, 44), 225U);
- bento_stroke_rr(hx + 132, hy + 20, 74, 24, 12, rgb(255, 255, 255), 54U);
- text(hx + 148, hy + 26, hbadge, 1, white);
+ bento_fill_rr(hx + 150, hy + 20, 74, 24, 12, rgb(28, 32, 44), 225U);
+ bento_stroke_rr(hx + 150, hy + 20, 74, 24, 12, rgb(255, 255, 255), 54U);
+ text(hx + 166, hy + 26, hbadge, 1, white);
 
  /* Hero Title & Subtitle */
  const char *hero_title = (yt_selected >= 0 && yt_selected < yt_list_count && yt_list[yt_selected].title[0])
@@ -648,11 +663,13 @@ static void yt_ui_render(void) {
  bento_stroke_rr(hx + 386, hy + 194, 106, 44, 10, rgb(255, 255, 255), 50U);
  text(hx + 414, hy + 208, yt_playing ? "■ STOP" : "SZUKAJ", 1, white);
 
- /* Sleek Crimson Progress Line at bottom of Hero when playing */
+ /* Sleek Live Accent Line at bottom of Hero only when actually playing */
  if (yt_playing) {
-  bento_fill_rr(hx + 16, hy + hh - 8, hw - 32, 4, 2, rgb(42, 46, 58), 255U);
-  int pw = ((hw - 32) * yt_progress) / 100;
-  if (pw > 8) bento_fill_rr(hx + 16, hy + hh - 8, pw, 4, 2, crimson, 255U);
+  bento_fill_rr(hx + 16, hy + hh - 8, hw - 32, 4, 2, crimson, 220U);
+  if (yt_progress > 0 && yt_progress <= 100) {
+   int pw = ((hw - 32) * yt_progress) / 100;
+   if (pw > 8) bento_fill_rr(hx + 16, hy + hh - 8, pw, 4, 2, mint, 255U);
+  }
  }
 
  /* Section Header + Quick Netflix Genre Chips (y=334..368) */
@@ -744,11 +761,15 @@ static void yt_ui_touch(int x, int y) {
    yt_trigger_search(yt_query);
   } else if (hit(x, y, 834, 382, 150, 48)) {
    if (yt_query[0]) {
-    yt_playing = 1;
+    yt_playing = 0;
     snprintf(yt_title, sizeof yt_title, "%.191s", yt_query);
-    snprintf(yt_status, sizeof yt_status, "Pobieranie strumienia MP4...");
-    yt_write_request("play", yt_query);
     yt_keyboard = 0;
+    if (yt_cast_ip[0] || music_cast_key[0]) {
+     snprintf(yt_status, sizeof yt_status, "Wysyłanie na Chromecast...");
+     yt_write_request("cast", yt_query);
+    } else {
+     yt_open_cast_modal(yt_query);
+    }
    }
   }
   return;
@@ -757,13 +778,18 @@ static void yt_ui_touch(int x, int y) {
  /* Hero Billboard CTAs (hx=18, hy=68 -> buttons at y=262, h=44) */
  if (hit(x, y, 44, 262, 174, 44)) {
   const char *target = (yt_selected >= 0 && yt_selected < yt_list_count) ? yt_list[yt_selected].url : yt_query;
-  if (!yt_playing && target[0]) {
-   yt_playing = 1;
-   snprintf(yt_status, sizeof yt_status, "Pobieranie strumienia MP4...");
-   yt_write_request("play", target);
+  if (yt_playing) {
+   yt_playing = 0;
+   snprintf(yt_status, sizeof yt_status, "Wstrzymano");
+   yt_write_request("pause", target);
+  } else if (!target[0]) {
+   snprintf(yt_status, sizeof yt_status, "Najpierw wyszukaj lub wybierz film.");
+   yt_keyboard = 1;
+  } else if (yt_cast_ip[0] || music_cast_key[0]) {
+   snprintf(yt_status, sizeof yt_status, "Wysyłanie strumienia na Chromecast...");
+   yt_write_request("cast", target);
   } else {
-   yt_playing = !yt_playing;
-   yt_write_request(yt_playing ? "resume" : "pause", target);
+   yt_open_cast_modal(target);
   }
   return;
  }
@@ -779,6 +805,7 @@ static void yt_ui_touch(int x, int y) {
  if (hit(x, y, 404, 262, 106, 44)) {
   if (yt_playing) {
    yt_playing = 0;
+   snprintf(yt_status, sizeof yt_status, "Zatrzymano");
    yt_write_request("stop", "");
   } else {
    yt_keyboard = 1;
@@ -800,11 +827,20 @@ static void yt_ui_touch(int x, int y) {
  /* Horizontal 4-Card 16:9 Poster Rail (y=376..574) */
  for (int i = 0; i < yt_list_count && i < 4; i++) {
   if (hit(x, y, 18 + i * 250, 376, 236, 198)) {
-   yt_selected = i;
-   yt_playing = 1;
-   snprintf(yt_title, sizeof yt_title, "%.71s", yt_list[i].title);
-   snprintf(yt_status, sizeof yt_status, "Ładowanie: %.71s...", yt_list[i].title);
-   yt_write_request("play", yt_list[i].url);
+   if (yt_selected == i) {
+    /* Second tap on selected card: cast immediately if receiver chosen, else open Cast modal */
+    if (yt_cast_ip[0] || music_cast_key[0]) {
+     snprintf(yt_status, sizeof yt_status, "Wysyłanie: %.71s...", yt_list[i].title);
+     yt_write_request("cast", yt_list[i].url);
+    } else {
+     yt_open_cast_modal(yt_list[i].url);
+    }
+   } else {
+    yt_selected = i;
+    snprintf(yt_title, sizeof yt_title, "%.71s", yt_list[i].title);
+    if (!yt_playing)
+     snprintf(yt_status, sizeof yt_status, "Wybrano film — kliknij ODTWÓRZ lub CAST NA TV");
+   }
    return;
   }
  }

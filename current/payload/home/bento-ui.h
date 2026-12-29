@@ -634,6 +634,13 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
  base_key = bento_fnv_str(base_key, sd_short);
  base_key = bento_fnv_str(base_key, usb_short);
  base_key = bento_fnv_str(base_key, music_status);
+#ifdef PD10_MUSIC_ANY_PLAYING
+ base_key = bento_fnv_str(base_key, music_radio_title);
+ base_key = bento_fnv_str(base_key, music_radio_local_status);
+ base_key = bento_fnv_str(base_key, music_playback);
+ base_key = bento_fnv_str(base_key, music_cast_status);
+ base_key = bento_fnv_u64(base_key, (uint64_t)(music_output_cast ? 1 : 0));
+#endif
  base_key = bento_fnv_str(base_key, photo_label);
 
  /* Layer 1 key: Hero Clock / Mini-Calendar carousel content only */
@@ -766,10 +773,21 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
  /* Right Row 1 Col 1: Music Mini Tile (x=432, y=56, w=282, h=232) */
  bento_glass_elevated(BENTO_RIGHT_X, BENTO_ROW1_Y, BENTO_TILE_W, BENTO_TILE_H, 16,
                       card_top, card_bot, card_a, card_brd, brd_a, hi_col, hi_a);
+#ifdef PD10_MUSIC_ANY_PLAYING
+ {
+  int r_live = music_radio_active(), s_live = music_spotify_active();
+  uint16_t m_acc = r_live ? emerald : s_live ? rgb(34, 197, 94) : sky;
+  if (BENTO_ROW1_Y + 2 < shade_h + 6) rect(BENTO_RIGHT_X + 20, BENTO_ROW1_Y + 2, 64, 3, m_acc);
+  else sgx_accent(BENTO_RIGHT_X + 20, BENTO_ROW1_Y + 2, 64, 3, m_acc);
+  text(BENTO_RIGHT_X + 16, BENTO_ROW1_Y + 16, music_active_source_badge(), 1, (r_live || s_live) ? m_acc : muted);
+  text(BENTO_RIGHT_X + BENTO_TILE_W - 76, BENTO_ROW1_Y + 16, r_live ? "Radio" : s_live ? "Spotify" : "Otwórz", 1, m_acc);
+ }
+#else
  if (BENTO_ROW1_Y + 2 < shade_h + 6) rect(BENTO_RIGHT_X + 20, BENTO_ROW1_Y + 2, 64, 3, sky);
  else sgx_accent(BENTO_RIGHT_X + 20, BENTO_ROW1_Y + 2, 64, 3, sky);
  text(BENTO_RIGHT_X + 16, BENTO_ROW1_Y + 16, "MUZYKA", 1, muted);
  text(BENTO_RIGHT_X + BENTO_TILE_W - 76, BENTO_ROW1_Y + 16, "Otwórz", 1, sky);
+#endif
  char m_summary[72];
 #ifdef PD10_MUSIC_ANY_PLAYING
  music_widget_summary(m_summary, sizeof m_summary);
@@ -784,7 +802,15 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
  text(BENTO_RIGHT_X + 32, BENTO_ROW1_Y + 187, "<<", 1, fg);
  bento_fill_rr_grad(BENTO_RIGHT_X + 76, BENTO_ROW1_Y + 174, 130, 40, 12, rgb(56, 189, 248), rgb(14, 116, 144), 235U);
  bento_stroke_rr(BENTO_RIGHT_X + 76, BENTO_ROW1_Y + 174, 130, 40, 12, rgb(186, 230, 253), 120U);
- text(BENTO_RIGHT_X + 112, BENTO_ROW1_Y + 187, "OTWÓRZ", 1, rgb(255, 255, 255));
+ {
+  const char *m_cta = "OTWÓRZ";
+#ifdef PD10_MUSIC_ANY_PLAYING
+  if (music_radio_active()) m_cta = "RADIO";
+  else if (music_spotify_active()) m_cta = "SPOTIFY";
+#endif
+  int cw = text_cols(m_cta) * 10;
+  text(BENTO_RIGHT_X + 76 + (130 - cw) / 2, BENTO_ROW1_Y + 187, m_cta, 1, rgb(255, 255, 255));
+ }
  bento_glass(BENTO_RIGHT_X + 214, BENTO_ROW1_Y + 174, 52, 40, 12, card_fill, 30U, card_brd, 54U);
  text(BENTO_RIGHT_X + 230, BENTO_ROW1_Y + 187, ">>", 1, fg);
 

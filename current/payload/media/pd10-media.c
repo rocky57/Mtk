@@ -143,6 +143,31 @@ static int16_t scale_alarm_sample(int16_t sample,unsigned volume){
  }
  return (int16_t)scaled;
 }
+static int16_t scale_linear_sample(int16_t sample,unsigned volume){
+ if(volume>=100)return sample;
+ if(volume==0)return 0;
+ return (int16_t)((int32_t)sample*(int32_t)volume/100);
+}
+/* Non-blocking live volume reader for local speaker playback (0..100).
+ * Never used for offline alarms (alarm volume remains explicit and immutable). */
+static unsigned read_live_local_volume(unsigned fallback){
+ int fd=open("/run/pd10/local-volume.txt",O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
+ if(fd<0)return fallback;
+ struct stat st;
+ char b[16];
+ ssize_t n=-1;
+ if(!fstat(fd,&st)&&S_ISREG(st.st_mode)&&st.st_size>0&&st.st_size<(off_t)sizeof b)
+  n=read(fd,b,sizeof b-1);
+ close(fd);
+ if(n<=0)return fallback;
+ b[n]=0;
+ char *end=NULL;
+ errno=0;
+ long v=strtol(b,&end,10);
+ if(errno||end==b||v<0||v>100)return fallback;
+ while(*end=='\r'||*end=='\n'||*end==' ')end++;
+ return *end==0?(unsigned)v:fallback;
+}
 /* PD10 has one speaker. Keep both source channels audible on either DAC lane;
  * average in 32 bits so equal full-scale samples cannot wrap or clip. Keep the
  * diagnostic left/right masks separate from this local MP3-only conversion. */
@@ -173,6 +198,8 @@ static int play_segment(const char *path,int test,unsigned seconds,unsigned volu
   sink.frame_limit=(uint64_t)seconds*PD10_PCM_RATE;
   fprintf(stderr,"MP3 PCM configured rate=%ld channels=%u buffer_frames=%u conversion=%s mix=%s\n",convert?(long)PD10_PCM_RATE:rate,sink.channels,PD10_PCM_BUFFER,convert?"resampled-stereo":"native",ch==2?"stereo-to-dual-mono":"mono");
  }
+ unsigned vol_ticks=0;
+ unsigned cur_vol=pcm_preemptible?read_live_local_volume(volume):volume;
  while(!stopped&&!matrix_expired){size_t bytes=0;int x=mpg123_read(m,buf,65536,&bytes);
   if(bytes%((unsigned)ch*2))goto done;
   if(x==MPG123_NEW_FORMAT){long nr;int nc,ne;if(mpg123_getformat(m,&nr,&nc,&ne)!=MPG123_OK||nr!=rate||nc!=ch||ne!=enc)goto done;}
@@ -184,7 +211,14 @@ static int play_segment(const char *path,int test,unsigned seconds,unsigned volu
    /* Conservative initial output level: 25% of decoded S16LE samples. */
    for(size_t i=0;i<bytes;i+=2){int16_t v=(int16_t)((uint16_t)buf[i]|((uint16_t)buf[i+1]<<8));v/=4;buf[i]=(unsigned char)v;buf[i+1]=(unsigned char)((uint16_t)v>>8);}
 #endif
-   if(volume<100)for(size_t i=0;i<bytes;i+=2){
+   if(pcm_preemptible){
+    if((vol_ticks++&7U)==0)cur_vol=read_live_local_volume(volume);
+    if(cur_vol<100)for(size_t i=0;i<bytes;i+=2){
+     int16_t v=(int16_t)((uint16_t)buf[i]|((uint16_t)buf[i+1]<<8));
+     v=scale_linear_sample(v,cur_vol);
+     buf[i]=(unsigned char)v;buf[i+1]=(unsigned char)((uint16_t)v>>8);
+    }
+   }else if(volume<100)for(size_t i=0;i<bytes;i+=2){
     int16_t v=(int16_t)((uint16_t)buf[i]|((uint16_t)buf[i+1]<<8));
     v=scale_alarm_sample(v,volume);
     buf[i]=(unsigned char)v;buf[i+1]=(unsigned char)((uint16_t)v>>8);
@@ -221,9 +255,10 @@ done:
 }
 static int play(const char *path,int test){return play_segment(path,test,0,100);}
 static int play_stream(unsigned volume){
- if(volume<1||volume>100)return 2;
+ if(volume>100)return 2;
  if(mpg123_init()!=MPG123_OK)return 3;
  int err=0,rc=3,fd=-1,ch=0,enc=0,have_fmt=0,eof=0;long rate=0;int convert=0;
+ unsigned cur_vol=read_live_local_volume(volume),vol_ticks=0,err_streak=0;
  struct pd10_resampler rs={0};struct pcm_sink sink={.fd=-1};
  mpg123_handle *m=mpg123_new(NULL,&err);
  unsigned char *inbuf=malloc(16384),*outbuf=malloc(65536);
@@ -252,18 +287,25 @@ static int play_stream(unsigned volume){
     continue;
    }
    if(bytes&&have_fmt){
+    err_streak=0;
     if(bytes%((unsigned)ch*2)){rc=3;goto done;}
     if(ch==2)mp3_stereo_to_mono(outbuf,bytes);
-    if(volume<100)for(size_t i=0;i<bytes;i+=2){
+    if((vol_ticks++&7U)==0)cur_vol=read_live_local_volume(volume);
+    if(cur_vol<100)for(size_t i=0;i<bytes;i+=2){
      int16_t v=(int16_t)((uint16_t)outbuf[i]|((uint16_t)outbuf[i+1]<<8));
-     v=scale_alarm_sample(v,volume);
+     v=scale_linear_sample(v,cur_vol);
      outbuf[i]=(unsigned char)v;outbuf[i+1]=(unsigned char)((uint16_t)v>>8);
     }
     if(convert?pd10_resample_push(&rs,outbuf,bytes,resample_sink,&sink):pcm_write(&sink,outbuf,bytes/((unsigned)ch*2))){rc=5;goto done;}
    }
    if(x==MPG123_NEED_MORE)break;
    if(x==MPG123_DONE){rc=have_fmt?0:3;goto finish;}
-   if(x!=MPG123_OK){rc=3;goto done;}
+   if(x!=MPG123_OK){
+    /* Live internet radio streams can carry occasional corrupt MP3 frames;
+     * let libmpg123 resync instead of aborting playback on the first glitch. */
+    if(++err_streak>64U){rc=3;goto done;}
+    continue;
+   }
   }
   if(eof){rc=have_fmt?0:3;break;}
  }
@@ -562,7 +604,11 @@ int main(int argc,char **argv){struct sigaction sa={.sa_handler=stop};sigemptyse
  int play_cmd=argc==3&&(!strcmp(argv[1],"mp3-play")||mp3_transport);
  int stream_cmd=(argc==2||argc==3)&&!strcmp(argv[1],"mp3-stream");
  unsigned stream_volume=60;
- if(stream_cmd&&argc==3&&!parse_alarm_volume(argv[2],&stream_volume))return 2;
+ if(stream_cmd&&argc==3){
+  char *end=NULL;errno=0;long v=strtol(argv[2],&end,10);
+  if(!argv[2][0]||*end||errno||v<0||v>100)return 2;
+  stream_volume=(unsigned)v;
+ }
  if(alarm_cmd||test_cmd||play_cmd||matrix_cmd||stream_cmd){
   pcm_preemptible=!alarm_cmd;
   int lockfd=pcm_owner_acquire("/run/pd10/pcm-owner.lock","/run/pd10/alarm-pcm-priority",alarm_cmd);
