@@ -438,6 +438,24 @@ static void bento_render_mini_calendar(int ox, time_t now, int day,
  text_clip(x0 + 286, y0 + 305, "Pełny ->", 1, sky, cx0, y0 + 300, cx1, y0 + 324);
 }
 
+static uint16_t bento_home_cache[W * H];
+static int bento_home_cache_valid;
+static uint64_t bento_home_cache_key;
+
+static uint64_t bento_fnv_u64(uint64_t h, uint64_t v) {
+ h ^= v;
+ return h * 1099511628211ULL;
+}
+
+static uint64_t bento_fnv_str(uint64_t h, const char *s) {
+ if (!s) return h;
+ for (int i = 0; i < 32 && s[i]; i++) {
+  h ^= (unsigned char)s[i];
+  h *= 1099511628211ULL;
+ }
+ return h;
+}
+
 static void bento_render_home(time_t now, int night, int preview_mode) {
  struct tm t;
  char stamp[64], date[64], alarm_line[96], wifi_pill[48], bat_pill[32];
@@ -446,7 +464,6 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
  int day = !night && ui_daylight;
  int valid = clock_valid(now), snoozed = !strncmp(net_alarm, "ALARM SNOOZED", 13);
 
- bento_background(night, day);
  if (!valid) { strcpy(stamp, "--:--"); strcpy(date, "Dotknij aby ustawić czas"); }
  else {
   strftime(stamp, sizeof stamp, "%H:%M", &t);
@@ -469,6 +486,42 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
  uint16_t amber = day ? rgb(217, 119, 6) : rgb(251, 191, 36);
  uint16_t violet = day ? rgb(109, 40, 217) : rgb(196, 181, 253);
 
+ snprintf(gpu_pill, sizeof gpu_pill, "%s",
+          sgx_active ? "SGX531 • DPI" : sgx_wall_visible ? "SGX531 • BG" : "SGX531 • CPU");
+ if (battery.pct >= 0 && battery.mv >= 0)
+  snprintf(bat_pill, sizeof bat_pill, "%d%% %d.%02dV", battery.pct, battery.mv / 1000, (battery.mv % 1000) / 10);
+ else
+  snprintf(bat_pill, sizeof bat_pill, "%s", battery.external == 1 ? "AC" : "BAT --");
+ snprintf(sd_short, sizeof sd_short, "%s", strstr(sd_label, "CARD") ? "OK" : "WAIT");
+ snprintf(usb_short, sizeof usb_short, "%s", strstr(usb_label, "CONNECTED") ? "HOST" : strstr(usb_label, "SD") ? "MSC" : "CHG");
+
+ int sh_now = topbar_drag_y > 0 ? topbar_drag_y : topbar_anim_h;
+ if (sh_now > BENTO_TOP_SHADE_H) sh_now = BENTO_TOP_SHADE_H;
+ uint64_t cache_key = 14695981039346656037ULL;
+ cache_key = bento_fnv_u64(cache_key, (uint64_t)(now / 60));
+ cache_key = bento_fnv_u64(cache_key, (uint64_t)((day << 0) | (night << 1) | (preview_mode << 2) | (have_photo << 3) | (sgx_active << 4) | (sgx_wall_visible << 5) | (clock_estimated << 6) | (snoozed << 7) | (alarm_home_active() << 8)));
+ cache_key = bento_fnv_u64(cache_key, (uint64_t)(uint32_t)hero_page);
+ cache_key = bento_fnv_u64(cache_key, (uint64_t)(uint32_t)hero_slide_x);
+ cache_key = bento_fnv_u64(cache_key, (uint64_t)(uint32_t)hero_drag_dx);
+ cache_key = bento_fnv_u64(cache_key, (uint64_t)(uint32_t)wifi_data.state);
+ cache_key = bento_fnv_u64(cache_key, (uint64_t)(uint32_t)battery.pct);
+ cache_key = bento_fnv_u64(cache_key, (uint64_t)(uint32_t)battery.external);
+ cache_key = bento_fnv_u64(cache_key, (uint64_t)(uint32_t)weather_code);
+ cache_key = bento_fnv_u64(cache_key, (uint64_t)(uint32_t)(cal_view_year * 512 + cal_view_month * 32 + cal_view_day));
+ cache_key = bento_fnv_str(cache_key, sd_short);
+ cache_key = bento_fnv_str(cache_key, usb_short);
+ cache_key = bento_fnv_str(cache_key, music_status);
+ cache_key = bento_fnv_str(cache_key, photo_label);
+
+ if (!night && sh_now > 0 && bento_home_cache_valid && bento_home_cache_key == cache_key) {
+  memcpy(pixels, bento_home_cache, sizeof bento_home_cache);
+  goto draw_shade;
+ }
+
+ bento_background(night, day);
+ snprintf(gpu_pill, sizeof gpu_pill, "%s",
+          sgx_active ? "SGX531 • DPI" : sgx_wall_visible ? "SGX531 • BG" : "SGX531 • CPU");
+
  /* Top Status Bar (h=44); leave right edge unoccluded when showing a photo */
  if (!(!night && have_photo)) {
   bento_fill_rr(0, 0, W, BENTO_TOP_H, 0, day ? rgb(248, 250, 252) : rgb(9, 14, 26), day ? 215U : 190U);
@@ -478,23 +531,18 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
   bento_fill_rr(0, 0, 504, BENTO_TOP_H, 12, day ? rgb(248, 250, 252) : rgb(9, 14, 26), 196U);
  }
  text_clip(20, 14, stamp, 1, fg, 16, 6, 82, 38);
- snprintf(gpu_pill, sizeof gpu_pill, "%s",
-          sgx_active ? "SGX531 • DPI" : sgx_wall_visible ? "SGX531 • BG" : "SGX531 • CPU");
  bento_pill(88, 10, 152, 24, emerald, day ? 38U : 52U, emerald, 96U, gpu_pill, emerald);
  snprintf(wifi_pill, sizeof wifi_pill, "%s",
           wifi_data.state == W_IP ? "Wi-Fi: OK" : "Wi-Fi: Ustaw");
  bento_pill(BENTO_WIFI_X, BENTO_WIFI_Y, BENTO_WIFI_W, BENTO_WIFI_H,
             sky, day ? 34U : 46U, sky, 88U, wifi_pill, day ? sky : rgb(186, 230, 253));
- if (battery.pct >= 0 && battery.mv >= 0)
-  snprintf(bat_pill, sizeof bat_pill, "%d%% %d.%02dV", battery.pct, battery.mv / 1000, (battery.mv % 1000) / 10);
- else
-  snprintf(bat_pill, sizeof bat_pill, "%s", battery.external == 1 ? "AC" : "BAT --");
  text_clip(584, 15, sd_label, 1, muted, 512, 8, 840, 36);
  bento_glass(856, 10, 148, 24, 12, card_fill, day ? 120U : 42U, card_brd, 55U);
  bento_dot(872, 22, 4, battery.external == 1 ? sky : emerald);
  text_clip(884, 15, bat_pill, 1, fg, 880, 11, 998, 34);
 
  if (night) {
+  bento_home_cache_valid = 0;
   bento_glass_elevated(40, 68, W - 80, 444, 24, card_top, card_bot, 214U, card_brd, 72U, hi_col, hi_a);
   text_clip(68, 92, "NANO HOME • TRYB NOCNY OLED", 1, muted, 64, 86, 700, 120);
   if (!sgx_digits(stamp, 1, amber)) text(260, 176, stamp, 10, amber);
@@ -685,15 +733,19 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
                    amber, 46U, amber, 120U, ui_daylight ? "Tryb Aurora" : "Tryb Dzień", "Motyw UI", fg, day ? amber : rgb(254, 243, 199));
 
  bento_dock_render(0, day, night);
+ memcpy(bento_home_cache, pixels, sizeof bento_home_cache);
+ bento_home_cache_key = cache_key;
+ bento_home_cache_valid = 1;
 
+draw_shade:
  /* Animated Pull-down Top Bar Shade (smooth slide-down / slide-up + dimmed scrim) */
  {
-  int sh = topbar_drag_y > 0 ? topbar_drag_y : topbar_anim_h;
-  if (sh > BENTO_TOP_SHADE_H) sh = BENTO_TOP_SHADE_H;
+  int sh = sh_now;
   if (sh > 0) {
-   /* Skip expensive full-screen backdrop scrim during active drag so sgx_delta()
-    * only uploads the moving shade rows instead of all 1.2 MB every frame. */
-   if (topbar_drag_y == 0) {
+   int shade_moving = (topbar_drag_y > 0) || (topbar_anim_h != (topbar_open ? BENTO_TOP_SHADE_H : 0));
+   /* Skip expensive full-screen backdrop scrim & 8-layer blur shadow during motion;
+    * render full scrim + soft shadow on the final settled frame. */
+   if (!shade_moving) {
     unsigned scrim_a = (unsigned)(sh * 140 / BENTO_TOP_SHADE_H);
     if (scrim_a > 140U) scrim_a = 140U;
     bento_fill_rr(0, sh, W, H - sh, 0, 0, scrim_a);
@@ -704,7 +756,7 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
    int scx0 = 12, scy0 = 4, scx1 = W - 12, scy1 = 4 + sh - 2;
    uint16_t shade_top = day ? rgb(248, 250, 252) : rgb(15, 25, 46);
    uint16_t shade_bot = day ? rgb(226, 234, 244) : rgb(8, 13, 25);
-   if (topbar_drag_y == 0) {
+   if (!shade_moving) {
     bento_shadow_rr(8, 4, W - 16, sh, 20, 8, 95U);
     bento_fill_rr_grad(8, 4, W - 16, sh, 20, shade_top, shade_bot, 242U);
    } else {

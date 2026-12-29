@@ -1,13 +1,15 @@
-# Plan kroku: mesa (fix 100% CPU przez SDIO udelay(100) + fix kolejności glReadPixels w pd10-mesa-mini)
+# Plan kroku: mesa (cache pulpitu dla paska górnego + eliminacja D-state w pd10-sdio-poll)
 
-- **Log sprzętowy (`boot-83043da0`, `b365-16e1ce0`)**:
-  - **Mesa 26.2.5 działa super szybko i czysto**: `sgx-nano-home.txt` → **`GPU_US=56678` (56 ms/klatkę `1024x600`), `GPU_PCT=4%`**, `MESA_SMOKE=PASS CLEAR_RGB=00ff40`, `MINI_MESA=PASS frames=16`.
-  - **Dlaczego UI nadal lagowało (`CPU_BUSY_PCT=100.0`, `load=3.53` od 45 s)?** To **NIE była Mesa**, tylko `pd10-extra-mmc.c:744-746`: router wysyła beacon Wi-Fi co 100 ms (CMD53 odświeża `sdio_last_xfer`), więc okno `200 ms` jest **zawsze aktywne**, a w nim `pd10_sdio_poll_fn` kręci w kółko **`udelay(100)`** (busy-wait 100% jedynego rdzenia CPU w kernelu!).
-  - **Dlaczego `pd10-mesa-mini` pokazało czarny ekran (`px0=000000`) i `1.51 FPS`?** W `pd10-mesa-mini.c:107-110` wywołano `mesa_gl_end_frame()` (`eglSwapBuffers()`) **przed** `glReadPixels()`, więc `glReadPixels()` czytało nowy, pusty (czarny) backbuffer!
+- **Log sprzętowy (`boot-03f67099`, `b366-1c37843`)**:
+  - **Fix `pd10-extra-mmc.c` i `pd10-mesa-mini` zadziałał**: w spoczynku `CPU_BUSY_PCT` spadło ze 100% na **`20.8%–25.0%`**, `MINI_MESA=PASS frames=166 fps=16.56 px0=264e36` (11× szybciej!), `GPU_US=8760` (8.7 ms/klatkę).
+  - **Dlaczego przy rozwijaniu paska nadal jest lag i `CPU 98%`?** Podczas animacji paska (`bento_ui_tick` co 20 ms) `bento_home_render()` przelicza od zera na CPU cały ekran `1024x600` (`bento_background`, 6× `bento_glass_elevated` z 8-warstwowymi cieniami, `bento_photo_fallback`, dok) i pełnoekranowy `scrim` + 8-warstwowy cień paska (~250 ms/klatkę), co dobija CPU do 98% dokładnie w chwili otwarcia paska.
+  - **Dodatkowy ślad w `hang-watch.txt`**: `D_TASKS count=1 streak=10 91:pd10-sdio-poll@pd10_sdio_poll_fn` (`load=1.75`) — `usleep_range()` śpi w stanie `D` (`TASK_UNINTERRUPTIBLE`) i wyzwala zrzuty `hang-trace`.
 - **Zakres**:
-  - `current/payload/module/pd10-extra-mmc.c` (`pd10_sdio_poll_fn:744-750`)
-  - `current/payload/home/pd10-mesa-mini.c` (`glReadPixels` przed `mesa_gl_end_frame`, plus 512x300→2x blit dla wysokiej płynności)
+  - `current/payload/home/bento-ui.h` (`bento_home_render`, cache tła pulpitu dla animacji paska górnego)
+  - `current/payload/module/pd10-extra-mmc.c` (`pd10_sdio_poll_fn:744-748`)
 - **Zmiana (1 krok)**:
-  1. W `pd10-extra-mmc.c:745`: zamienić busy-wait `udelay(100); cond_resched();` na prawdziwe uśpienie `usleep_range(500, 1000);` (oraz `usleep_range(4000, 8000);` poza oknem 200 ms) — natychmiast zbije `CPU_BUSY_PCT` ze 100% do ~5–15% przy zachowaniu transferu Wi-Fi.
-  2. W `pd10-mesa-mini.c`: przenieść `glReadPixels()` **przed** `mesa_gl_end_frame()` (z `glFinish()`), renderować w `512x300` z szybkim 2× blitem RGB565 na pełny ekran `1024x600`, żeby `px0 != 000000` i skaczący buddy był wyraźnie widoczny i płynny.
-- **Weryfikacja**: Host (`test-storage.py`, `test-sgx-ui.py`, `git diff --check`); PD10: `CPU_BUSY_PCT < 25%` w `power-samples.txt` i w pasku górnym, płynny pasek górny, `MINI_MESA=PASS px0!=000000 fps>=10` w `mesa-mini.txt`.
+  1. W `bento-ui.h`: dodać cache `bento_home_cache[W*H]` dla bazowego pulpitu (bez paska). Gdy `sh > 0` (rozwijanie/zwijanie/przeciąganie lub otwarty pasek) i stan pulpitu pod spodem nie zmienił się, kopiować bazę przez `memcpy` (~2 ms zamiast ~250 ms) i rysować **tylko** pasek górny (bez 8-warstwowego `bento_shadow_rr` i pełnoekranowego `scrim` w trakcie animacji).
+  2. W `pd10-extra-mmc.c:745-747`: zamienić `usleep_range(...)` na `schedule_timeout_interruptible(1)` / `schedule_timeout_interruptible(2)`, aby `pd10-sdio-poll` spał w stanie `S` (`D_TASKS=0`, `load < 0.5`).
+- **Weryfikacja**:
+  - Host: `test-bento-reorg.py`, `test-bento-clock.py`, `test-storage.py`, `git diff --check`.
+  - PD10: płynne otwieranie paska górnego, spadek `CPU %` na pasku z `98%` do `~20-30%`, `D_TASKS count=0` w `hang-watch.txt`.
