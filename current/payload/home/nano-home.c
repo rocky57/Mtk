@@ -527,6 +527,8 @@ static void background(int night){
 #include "bt-ui.h"
 #include "settings-ui.h"
 #include "bento-ui.h"
+#include "yt-ui.h"
+#include "ha-ui.h"
 static int net_label(const char *file,char *one,size_t n,char *two,size_t m){
  char a[512]="",b[80]="";FILE*f=fopen(file,"r");if(f){if(fgets(a,sizeof a,f))a[strcspn(a,"\r\n")]=0;if(two&&fgets(b,sizeof b,f))b[strcspn(b,"\r\n")]=0;fclose(f);}
  if(!*a)return 0;int changed=strncmp(one,a,n-1)!=0;snprintf(one,n,"%.*s",(int)n-1,a);if(two){changed|=strncmp(two,b,m-1)!=0;snprintf(two,m,"%.*s",(int)m-1,b);}return changed;
@@ -548,6 +550,8 @@ static void render(time_t now,int preview){
  if(photo_settings_screen){bento_on_screen=0;photo_settings_render();return;}
  if(music_screen){bento_on_screen=0;music_render();return;}
  if(wifi_screen){bento_on_screen=0;wifi_render(preview);return;}
+ if(desktop_page==1){bento_on_screen=0;yt_ui_render();return;}
+ if(desktop_page==-1){bento_on_screen=0;ha_ui_render();return;}
  int night=photo_night(now);
  if(!night&&photo_mode&&have_photo){bento_on_screen=0;background(0);return;}
  bento_render_home(now,night,preview);
@@ -738,7 +742,8 @@ int main(int argc,char **argv){
      else if(!clock_screen&&!alarm_settings_screen&&!smb_log_screen&&!ota_screen&&!sgx_screen&&!audio_settings_screen&&!photo_settings_screen&&!wifi_screen&&!music_screen&&!settings_screen&&!(photo_mode&&have_photo&&!night_visible)){
       if(topbar_open&&dy<-60){bento_topbar_set_open(0);}
       else if(!topbar_open&&sy0<BENTO_TOP_H+24&&dy>60){bento_topbar_set_open(1);}
-      else if(!topbar_open&&!night_visible&&hit(sx0,sy0,BENTO_LEFT_X,BENTO_ROW1_Y,BENTO_LEFT_W,BENTO_HERO_H)&&abs(dx)>55&&abs(dx)>abs(dy)){bento_hero_set_page(dx<0?1:0);}
+      else if(!topbar_open&&!night_visible&&desktop_page==0&&hit(sx0,sy0,BENTO_LEFT_X,BENTO_ROW1_Y,BENTO_LEFT_W,BENTO_HERO_H)&&abs(dx)>55&&abs(dx)>abs(dy)){bento_hero_set_page(dx<0?1:0);}
+      else if(!topbar_open&&!night_visible&&abs(dx)>80&&abs(dx)>abs(dy)){if(dx<0&&desktop_page<1)desktop_page++;else if(dx>0&&desktop_page>-1)desktop_page--;}
      }
     }
     else if(action==2&&!wifi_screen&&!smb_log_screen&&!ota_screen&&!sgx_screen&&!calendar_screen&&!settings_screen){cal_open();}
@@ -756,6 +761,8 @@ int main(int argc,char **argv){
      else if(photo_settings_screen){photo_settings_action=1;photo_settings_touch(last_x,last_y,mono.tv_sec,now);}
      else if(music_screen)music_touch(last_x,last_y);
      else if(photo_mode&&have_photo&&!night_visible)photo_settings_screen=1;
+     else if(desktop_page==1)yt_ui_touch(last_x,last_y);
+     else if(desktop_page==-1)ha_ui_touch(last_x,last_y);
      else bento_touch_home(last_x,last_y,night_visible,now);
     }
    }

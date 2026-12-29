@@ -1,9 +1,10 @@
-# Plan 1 kroku: vcodec (MDP BRZ + ROTDMA0 — prawdziwy zapis pikseli z JPG_DEC do RAM)
-- Hipoteza: W `boot-2b684605/vcodec-probe.txt` cały dotychczasowy etap 4/5 przeszedł w 100%: `MTX=1/1/1/1/1/1`, `JPEG_HW rc=0 int=0x00000001 sta=0x98011000 mcu=1`, `FHD_CHECK rc=0`. Na MT6575 sam blok `JPG_DEC` nie zapisuje pikseli do RAM — jego wyjście IDCT idzie przez FIFO do potoku **MDP (`BRZ` -> `ROTDMA0/RGB_ROT0`)** (dlatego dotąd używaliśmy `IDCT_SKIP1/2=0xffffffff` bez odbiornika). Dopóki nie zepniemy `JPG_DEC -> BRZ -> ROTDMA0` (zapis RGB565/YUV do bufora DMA w RAM), `pd10-media` nie ma jeszcze skąd pobrać zdekodowanych pikseli z HW i nadal musi używać CPU (`libjpeg`).
-- Zakres: `current/payload/module/pd10-vcodec-drv.c` (oraz DTS `mt6575` — sprawdzenie baz MMIO/zegarów `BRZ` i `ROTDMA0` w MMSYS1).
-- Plan (macierz 1 boot — bring-up ścieżki wyjściowej `JPG_DEC -> BRZ -> ROTDMA0`):
-  1. Dodać mapowanie MMIO + zegary MMSYS1 dla `BRZ` (`0xc2088000` / wg stock MT6575) oraz `ROTDMA0`/`RGB_ROT0` i zweryfikować w 1 boocie (`VCODEC_MDP_MTX`):
-     - `M1_CLK_ID`: odczyt rejestrów status/cfg `BRZ` i `ROTDMA0` po włączeniu zegarów MMSYS1.
-     - `M2_JPG_BRZ_DMA`: uruchomienie `JPG_DEC` z wyłączonym `IDCT_SKIP` (`RANGE_EN=0`, `IDCT_SKIP=0`) i podpiętym `BRZ -> ROTDMA0` do bufora DMA 16x16 RGB565/YUV w RAM, sprawdzenie `INT=1`, `TMO=0` oraz niezerowych pikseli (`PIX_CRC != 0`, `PIX_NZ > 0`) w buforze wyjściowym.
-- Weryfikacja (host): `test-vcodec-policy.py`, `test-vcodec-drv.py`, `git diff --check`.
-- Weryfikacja (PD10): `vcodec-probe.txt` -> `M2_JPG_BRZ_DMA OK=1 PIX_NZ>0` (pierwszy sprzętowo zdekodowany obrazek z VCODEC w RAM — dopiero wtedy podpinamy `pd10-media` / `pd10-photo.h`).
+# Plan 1 kroku: vcodec (MDP MMSYS1 CG_CLR fix + VDEC H.264 MFV alive matrix)
+- Hipoteza: W `boot-2ffd74ba/vcodec-probe.txt` `BRZ=00000000` i `ROT0=00000000` mimo `CG1=00000000->00000000`, bo `pd10-vcodec-drv.c` użył błędnych offsetów `MMSYS1_CFG` (`+0x10` zamiast `CG_CON1=+0x04` i `+0x18`=`CG_SET2` zamiast `CG_CLR1=+0x24`), pominął zegary `LARB1` (`CG0/CG2 bit 7`) oraz `BRZ_EN=+0x00` / `MMSYS1+0x220` ze stockowego `libmhalmdp.so`. Z kolei `VDEC=00000000` to stan idle hybrydowego koprocesora MFV (wg stock `libh264dec_ca9_lib.so` `H264SwDecInit`: mapuje `0xc2084000`/`0xc2080000`/`0xc20c0000`, resetuje `[VDEC+0x00]=1` do samoczynnego `0` i ładuje 6864 B mikrokodu dla H.264).
+- Zakres: `current/payload/module/pd10-vcodec-drv.c` (`pd10_vcodec_selftest_mdp_brz` + sonda `VDEC_MFV_MTX`), opcjonalnie `pd10-vcodec-m4u.h` (stałe `CG_CON/CLR` i `BRZ_EN`).
+- Plan (macierz 1 boot, z pełnym reset/restore każdego wariantu):
+  1. `M1_CLK_ID`: czytać `CG_CON0/1/2` (`+0x00/+0x04/+0x08`) i odblokować `CG_CLR0/1/2` (`+0x20/+0x24/+0x28`) dla `RGB_ROT0`, `BRZ_MOUT`, `BRZ` oraz `LARB1` (`MM10/MM12 bit 7`); zalogować `CG0/1/2` przed/po oraz rejestry `LARB1`, `BRZ`, `RGB_ROT0`.
+  2. `M2_JPG_BRZ_DMA`: ustawić `MMSYS1+0x220=1` (`BRZ_MOUT_EN`), routing `MOUT` (`+0x10c/+0x138/+0x158/+0x15c`) i `brz+0x00=1` (`BRZ_EN`, zamiast `+0x08`), uruchomić `JPG_DEC -> BRZ -> RGB_ROT0` do bufora DMA i zalogować `DEC`, `PIX_NZ`, `PIX_CRC`, `BRZ_STA`, `ROT0_STA`.
+  3. `V1_VDEC_MFV_ALIVE`: przy włączonych zegarach `VBUF/VDEC/LARB2`, wykonać stockowy self-clearing reset `[VDEC+0x00]=1` (`H264SwDecInit @ 0x3700a`) z timeoutem i zalogować `RST_CLR`, `CG0`, `VDEC_00/04/0C/10` oraz odczyt `LARB2`, aby potwierdzić żywotność koprocesora H.264 MFV przed integracją YouTube.
+- Weryfikacja (host): `python3 current/payload/module/test-vcodec-policy.py`, `python3 current/payload/module/test-vcodec-drv.py`, `git diff --check`.
+- Weryfikacja (PD10): `vcodec-probe.txt` -> `M1_CLK_ID OK=1` (niezerowe/żywe rejestry `LARB1`/`BRZ`/`ROT0`), `M2_JPG_BRZ_DMA PIX_NZ>0`, `V1_VDEC_MFV_ALIVE OK=1 RST_CLR=1`.
+- Kolejny krok po pozytywnym logu: ścieżka dekodowania H.264 dla YouTube (`VDEC MFV` + sprzętowa konwersja/skalowanie YUV->RGB565 przez `MDP`).

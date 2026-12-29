@@ -549,29 +549,48 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 					 u8 *src_cpu, dma_addr_t src_dma,
 					 u8 *tbl_cpu, dma_addr_t tbl_dma)
 {
-	const u32 cg_mask = BIT(12) | BIT(25) | BIT(26); /* RGB_ROT0 | BRZ_MOUT | BRZ */
-	void __iomem *mm1 = NULL, *brz = NULL, *rot0 = NULL;
+	const u32 cg0_mask = BIT(7); /* MM10_SMI_LARB1_EMI */
+	const u32 cg1_mask = BIT(12) | BIT(25) | BIT(26); /* RGB_ROT0 | BRZ_MOUT | BRZ */
+	const u32 cg2_mask = BIT(7); /* MM12_SMI_LARB1 */
+	void __iomem *mm1 = NULL, *larb1 = NULL, *brz = NULL, *rot0 = NULL;
 	u8 *dst_cpu = NULL;
 	dma_addr_t dst_dma = 0;
+	u32 cg0_before = 0, cg0_after = 0;
 	u32 cg1_before = 0, cg1_after = 0;
+	u32 cg2_before = 0, cg2_after = 0;
+	u32 mout_10c = 0, mout_138 = 0, mout_158 = 0, mout_15c = 0, brz_mout_en = 0;
 	u32 brz0, brz4, brz8, brzc, rot0_0, rot0_4, rot0_10, rot0_18;
+	u32 l1_stat = 0, l1_con = 0;
 	u32 pix_nz = 0, pix_crc = 0, i;
-	bool ok_dec;
+	bool ok_dec, clk_ok;
 
 	mm1 = ioremap(PD10_MMSYS1_CFG_BASE, 0x1000U);
+	larb1 = ioremap(PD10_SMI_LARB1_BASE, 0x1000U);
 	brz = ioremap(PD10_BRZ_BASE, 0x1000U);
 	rot0 = ioremap(PD10_RGB_ROT0_BASE, 0x1000U);
 	dst_cpu = dma_alloc_coherent(v->dev, PD10_M4U_PAGE_SIZE, &dst_dma, GFP_KERNEL);
-	if (!mm1 || !brz || !rot0 || !dst_cpu) {
-		dev_info(v->dev, "VCODEC_MDP_MTX NAME=M1_CLK_ID OK=0 MAP=%u/%u/%u DST=%u\n",
-			 !!mm1, !!brz, !!rot0, !!dst_cpu);
+	if (!mm1 || !larb1 || !brz || !rot0 || !dst_cpu) {
+		dev_info(v->dev, "VCODEC_MDP_MTX NAME=M1_CLK_ID OK=0 MAP=%u/%u/%u/%u DST=%u\n",
+			 !!mm1, !!larb1, !!brz, !!rot0, !!dst_cpu);
 		goto out;
 	}
 
-	cg1_before = readl(mm1 + 0x10U);
-	writel(cg_mask, mm1 + 0x18U); /* MMSYS1_CG_CLR1: enable RGB_ROT0, BRZ_MOUT, BRZ */
-	cg1_after = readl(mm1 + 0x10U);
+	/* MMSYS1_CG_CON0/1/2 (+0x00/+0x04/+0x08), CG_SET (+0x10/+0x14/+0x18), CG_CLR (+0x20/+0x24/+0x28). */
+	cg0_before = readl(mm1 + 0x00U);
+	cg1_before = readl(mm1 + 0x04U);
+	cg2_before = readl(mm1 + 0x08U);
+	writel(cg0_mask, mm1 + 0x20U);
+	writel(cg1_mask, mm1 + 0x24U);
+	writel(cg2_mask, mm1 + 0x28U);
+	cg0_after = readl(mm1 + 0x00U);
+	cg1_after = readl(mm1 + 0x04U);
+	cg2_after = readl(mm1 + 0x08U);
+	clk_ok = ((cg0_after & cg0_mask) == 0U) &&
+		 ((cg1_after & cg1_mask) == 0U) &&
+		 ((cg2_after & cg2_mask) == 0U);
 
+	l1_stat = readl(larb1 + PD10_LARB_STAT);
+	l1_con = readl(larb1 + PD10_LARB_CON);
 	brz0 = readl(brz + 0x00U);
 	brz4 = readl(brz + 0x04U);
 	brz8 = readl(brz + 0x08U);
@@ -581,16 +600,24 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 	rot0_10 = readl(rot0 + 0x10U);
 	rot0_18 = readl(rot0 + 0x18U);
 	dev_info(v->dev,
-		 "VCODEC_MDP_MTX NAME=M1_CLK_ID OK=%u CG1=%08x->%08x BRZ=%08x/%08x/%08x/%08x ROT0=%08x/%08x/%08x/%08x\n",
-		 (cg1_after & cg_mask) == 0U, cg1_before, cg1_after,
-		 brz0, brz4, brz8, brzc, rot0_0, rot0_4, rot0_10, rot0_18);
+		 "VCODEC_MDP_MTX NAME=M1_CLK_ID OK=%u CG0=%08x->%08x CG1=%08x->%08x CG2=%08x->%08x LARB1=%08x/%08x BRZ=%08x/%08x/%08x/%08x ROT0=%08x/%08x/%08x/%08x\n",
+		 clk_ok, cg0_before, cg0_after, cg1_before, cg1_after, cg2_before, cg2_after,
+		 l1_stat, l1_con, brz0, brz4, brz8, brzc, rot0_0, rot0_4, rot0_10, rot0_18);
 
-	/* M2_JPG_BRZ_DMA: reset BRZ/RGB_ROT0, point RGB_ROT0 to dst_dma, run JPG_DEC without IDCT_SKIP. */
+	/* M2_JPG_BRZ_DMA: save MOUT/BRZ routing, configure stock BRZ+0x00 & MMSYS1+0x220, run JPG_DEC. */
+	mout_10c = readl(mm1 + 0x10cU);
+	mout_138 = readl(mm1 + 0x138U);
+	mout_158 = readl(mm1 + 0x158U);
+	mout_15c = readl(mm1 + 0x15cU);
+	brz_mout_en = readl(mm1 + 0x220U);
+
 	memset(dst_cpu, 0, PD10_M4U_PAGE_SIZE);
+	writel(0U, brz + 0x00U);
 	writel(0x00010000U, brz + 0x08U);
 	writel(0U, brz + 0x08U);
 	writel((16U << 16) | 16U, brz + 0x0cU); /* src 16x16 */
-	writel(0x00000001U, brz + 0x08U);       /* enable BRZ */
+	writel(1U, mm1 + 0x220U);               /* BRZ_MOUT_EN (stock BRZ::_Enable) */
+	writel(1U, brz + 0x00U);                /* BRZ_EN (stock BRZ::_Enable) */
 
 	writel(1U, rot0 + 0x18U); /* reset RGB_ROT0 */
 	writel(0U, rot0 + 0x18U);
@@ -609,17 +636,29 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 		pix_crc = (pix_crc * 33U) ^ dst_cpu[i];
 	}
 	dev_info(v->dev,
-		 "VCODEC_MDP_MTX NAME=M2_JPG_BRZ_DMA OK=%u DEC=%u PIX_NZ=%u PIX_CRC=%08x BRZ_STA=%08x ROT0_STA=%08x\n",
+		 "VCODEC_MDP_MTX NAME=M2_JPG_BRZ_DMA OK=%u DEC=%u PIX_NZ=%u PIX_CRC=%08x BRZ_STA=%08x ROT0_STA=%08x MOUT=%08x/%08x/%08x/%08x/%08x\n",
 		 (ok_dec && pix_nz > 0U), ok_dec, pix_nz, pix_crc,
-		 readl(brz + 0x00U), readl(rot0 + 0x00U));
+		 readl(brz + 0x00U), readl(rot0 + 0x00U),
+		 readl(mm1 + 0x10cU), readl(mm1 + 0x138U), readl(mm1 + 0x158U),
+		 readl(mm1 + 0x15cU), readl(mm1 + 0x220U));
 
-	/* Restore clean idle state and prior MMSYS1 CG1 bits. */
+	/* Restore clean idle state and prior MMSYS1 MOUT/CG bits. */
+	writel(0U, brz + 0x00U);
 	writel(0x00010000U, brz + 0x08U);
 	writel(0U, brz + 0x08U);
 	writel(1U, rot0 + 0x18U);
 	writel(0U, rot0 + 0x18U);
-	if (cg1_before & cg_mask)
-		writel(cg1_before & cg_mask, mm1 + 0x14U);
+	writel(mout_10c, mm1 + 0x10cU);
+	writel(mout_138, mm1 + 0x138U);
+	writel(mout_158, mm1 + 0x158U);
+	writel(mout_15c, mm1 + 0x15cU);
+	writel(brz_mout_en, mm1 + 0x220U);
+	if (cg0_before & cg0_mask)
+		writel(cg0_before & cg0_mask, mm1 + 0x10U);
+	if (cg1_before & cg1_mask)
+		writel(cg1_before & cg1_mask, mm1 + 0x14U);
+	if (cg2_before & cg2_mask)
+		writel(cg2_before & cg2_mask, mm1 + 0x18U);
 out:
 	if (dst_cpu)
 		dma_free_coherent(v->dev, PD10_M4U_PAGE_SIZE, dst_cpu, dst_dma);
@@ -627,6 +666,37 @@ out:
 		iounmap(rot0);
 	if (brz)
 		iounmap(brz);
+	if (larb1)
+		iounmap(larb1);
+	if (mm1)
+		iounmap(mm1);
+}
+
+static void pd10_vcodec_selftest_vdec_alive(struct pd10_vcodec_drv *v)
+{
+	void __iomem *mm1;
+	u32 cg0 = 0, val = 1U;
+	int rc;
+
+	if (!v->vdec)
+		return;
+	mm1 = ioremap(PD10_MMSYS1_CFG_BASE, 0x1000U);
+	if (mm1)
+		cg0 = readl(mm1 + 0x00U);
+
+	/* Stock H264SwDecInit @ 0x3700a: write 1 to VDEC+0x00 and poll until self-cleared to 0. */
+	writel(1U, v->vdec + PD10_VDEC_GCON_00);
+	rc = readl_poll_timeout_atomic(v->vdec + PD10_VDEC_GCON_00, val,
+				       (val & 1U) == 0U, 10U, 5000U);
+	dev_info(v->dev,
+		 "VCODEC_VDEC_MTX NAME=V1_VDEC_MFV_ALIVE OK=%u RST_CLR=%u CG0=%08x VDEC=%08x/%08x/%08x/%08x LARB2=%08x/%08x\n",
+		 (rc == 0 && (cg0 & (BIT(0) | BIT(1))) == 0U), rc == 0, cg0,
+		 readl(v->vdec + PD10_VDEC_GCON_00),
+		 readl(v->vdec + PD10_VDEC_GCON_04),
+		 readl(v->vdec + PD10_VDEC_INT_ACK),
+		 readl(v->vdec + PD10_VDEC_INT_STA),
+		 readl(v->larb2 + PD10_LARB_STAT),
+		 readl(v->larb2 + PD10_LARB_CON));
 	if (mm1)
 		iounmap(mm1);
 }
@@ -665,6 +735,7 @@ static bool pd10_vcodec_selftest_jpeg_hw(struct pd10_vcodec_drv *v)
 					   sizeof(pd10_jpeg_selftest_vec), tbl_cpu, tbl_dma,
 					   (u32)sos_off, 0U);
 	pd10_vcodec_selftest_mdp_brz(v, src_cpu, src_dma, tbl_cpu, tbl_dma);
+	pd10_vcodec_selftest_vdec_alive(v);
 out:
 	if (tbl_cpu)
 		dma_free_coherent(v->dev, PD10_JPG_DEC_TBL_MIN_SZ, tbl_cpu, tbl_dma);

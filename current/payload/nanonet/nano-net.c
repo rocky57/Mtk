@@ -1024,6 +1024,52 @@ static int ota_start_worker(int listener,int mode){
  ota_job=child;ota_job_apply=mode;
  return 0;
 }
+static void ha_poll_requests(void){
+ char req[512];
+ if(read_bounded(run_dir,"ha-request.txt",req,sizeof req)<=0)return;
+ char rpath[PATH_MAX];if(path(rpath,sizeof rpath,run_dir,"ha-request.txt"))unlink(rpath);
+ char *save=NULL,*cmd=strtok_r(req,"\n",&save),*host=strtok_r(NULL,"\n",&save),*port=strtok_r(NULL,"\n",&save),*ent=strtok_r(NULL,"\n",&save);
+ if(!cmd||!host||!port)return;
+ char tok[256]="";
+ if(read_bounded(run_dir,"ha-token.txt",tok,sizeof tok)<=0)(void)read_bounded("/etc/pd10","ha-token.txt",tok,sizeof tok);
+ size_t tl=strlen(tok);while(tl&&(tok[tl-1]=='\n'||tok[tl-1]=='\r'))tok[--tl]=0;
+ int fd=connect_host(host,port);if(fd<0)return;
+ char http[1024],body[256]="";
+ if(!strcmp(cmd,"toggle")&&ent&&ent[0]){
+  char dom[32]="homeassistant";const char *dot=strchr(ent,'.');
+  if(dot&&(size_t)(dot-ent)<sizeof dom){memcpy(dom,ent,(size_t)(dot-ent));dom[dot-ent]=0;}
+  snprintf(body,sizeof body,"{\"entity_id\":\"%.96s\"}",ent);
+  snprintf(http,sizeof http,"POST /api/services/%s/toggle HTTP/1.1\r\nHost: %s:%s\r\n%s%s%sContent-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+           dom,host,port,tok[0]?"Authorization: Bearer ":"",tok[0]?tok:"",tok[0]?"\r\n":"",strlen(body),body);
+ }else{
+  snprintf(http,sizeof http,"GET /api/states HTTP/1.1\r\nHost: %s:%s\r\n%s%s%sConnection: close\r\n\r\n",
+           host,port,tok[0]?"Authorization: Bearer ":"",tok[0]?tok:"",tok[0]?"\r\n":"");
+ }
+ (void)send(fd,http,strlen(http),0);
+ char *resp=malloc(16384);
+ if(resp){
+  size_t tot=0;ssize_t n;
+  while(tot+1<16384&&(n=recv(fd,resp+tot,16383-tot,0))>0)tot+=(size_t)n;
+  resp[tot]=0;
+  if(!strcmp(cmd,"refresh")&&tot>0){
+   char out[1024]="";size_t ol=0;int cnt=0;
+   const char *p=resp;
+   while(cnt<6&&(p=strstr(p,"\"entity_id\":\""))){
+    p+=13;const char *e=strchr(p,'"');if(!e)break;
+    char eid[64];size_t el=(size_t)(e-p);if(el>=sizeof eid)el=sizeof eid-1;memcpy(eid,p,el);eid[el]=0;
+    const char *sp=strstr(e,"\"state\":\"");char st[32]="unknown";
+    if(sp){sp+=9;const char *se=strchr(sp,'"');if(se){size_t sl=(size_t)(se-sp);if(sl>=sizeof st)sl=sizeof st-1;memcpy(st,sp,sl);st[sl]=0;}}
+    int add=snprintf(out+ol,sizeof out-ol,"%s|%s|%s\n",eid,eid,st);
+    if(add>0&&ol+(size_t)add<sizeof out){ol+=(size_t)add;cnt++;}
+    p=e;
+   }
+   if(cnt>0)atomic(run_dir,"ha-states.txt",out);
+  }
+  free(resp);
+ }
+ close(fd);
+}
+
 static void reap(void){int st;pid_t p;while((p=waitpid(-1,&st,WNOHANG))>0){
  if(p==radio_local_job){radio_local_job=0;(void)atomic(run_dir,"radio-local-status.txt","Radio lokalne zatrzymane\n");}
  else if(p==cast_job){cast_job=0;int ok=WIFEXITED(st)&&WEXITSTATUS(st)==0;if(!ok)atomic(run_dir,"cast-status.txt","CAST failed or timed out\n");if(alarm_cast_pending){alarm_cast_pending=0;if(alarm_active&&!ok&&!alarm_tone_job)alarm_retry_at=mono_time();}}
@@ -1560,7 +1606,7 @@ static int daemon_run(void){
  agenda_refresh();char track[16];snprintf(track,sizeof track,"%d\n",cfg.track);atomic(run_dir,"cast-track",track);screen_info();
  int fd=-1;time_t next_sync=0,next_agenda=0;
  while(!dying){
-  reap();import_sd();time_t now=mono_time();char ip[16]="";int have=network_address(ip,sizeof ip);
+  reap();ha_poll_requests();import_sd();time_t now=mono_time();char ip[16]="";int have=network_address(ip,sizeof ip);
   if(strcmp(myip,have?ip:"")){if(fd>=0)close(fd);fd=-1;snprintf(myip,sizeof myip,"%s",have?ip:"");screen_info();want_sync=1;cancel_cast();if(music_job.active&&music_job.cast)music_native_cancel("Google Cast stopped: network address changed.\n");if(*myip){smb_last_sig=0;next_smb_upload=0;}else if(cfg.smb_enabled){atomic(run_dir,"smb-log-status.txt","SMB LOGS IDLE: waiting for Wi-Fi\n");}}
   if(*myip&&fd<0){fd=listen_on();if(fd<0)status("Panel bind failed\n");else status("Panel ready / LAN\n");}
   if(fd>=0&&!sync_job&&(want_sync||(!test_mode&&now>=next_sync))){want_sync=0;next_sync=now+(clock_trusted()?900:60);schedule_sync(fd,0);}
