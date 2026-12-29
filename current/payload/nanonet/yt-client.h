@@ -126,9 +126,13 @@ static long yt_json_num(const char *start, const char *limit, const char *key) {
 }
 
 static void yt_fmt_duration(long secs, char *out, size_t cap) {
- if (secs <= 0) snprintf(out, cap, "LIVE");
- else if (secs >= 3600) snprintf(out, cap, "%ld:%02ld:%02ld", secs / 3600, (secs % 3600) / 60, secs % 60);
- else snprintf(out, cap, "%ld:%02ld", secs / 60, secs % 60);
+ if (secs <= 0) { snprintf(out, cap, "LIVE"); return; }
+ if (secs > 359999L) secs = 359999L;
+ unsigned h = (unsigned)(secs / 3600L);
+ unsigned m = (unsigned)((secs % 3600L) / 60L);
+ unsigned s = (unsigned)(secs % 60L);
+ if (h > 0U) snprintf(out, cap, "%u:%02u:%02u", h, m, s);
+ else snprintf(out, cap, "%u:%02u", m, s);
 }
 
 /* Parse Invidious (/api/v1/search) or Piped (/search) JSON into up to 4 lines:
@@ -154,7 +158,7 @@ static int yt_parse_search_json(const char *json, char *out, size_t out_cap,
   const char *next = strstr(cur + 11, "\"videoId\":\"");
   const char *lim = next ? next : end;
 
-  char vid[16] = "", title[72] = "", author[36] = "", dur[16] = "";
+  char vid[16] = "", title[72] = "", author[36] = "", dur[32] = "";
   if (yt_json_str(cur, lim, "videoId", vid, sizeof vid, 0) &&
       yt_extract_video_id(vid, vid, sizeof vid) &&
       yt_json_str(obj, lim, "title", title, sizeof title, 0)) {
@@ -187,7 +191,7 @@ static int yt_parse_search_json(const char *json, char *out, size_t out_cap,
   const char *next = strstr(cur + 16, "\"url\":\"/watch?v=");
   const char *lim = next ? next : end;
 
-  char raw[64] = "", vid[16] = "", title[72] = "", author[36] = "", dur[16] = "";
+  char raw[64] = "", vid[16] = "", title[72] = "", author[36] = "", dur[32] = "";
   if (yt_json_str(cur, lim, "url", raw, sizeof raw, 0) &&
       yt_extract_video_id(raw, vid, sizeof vid) &&
       yt_json_str(obj, lim, "title", title, sizeof title, 0)) {
@@ -237,7 +241,7 @@ static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap
    char u[1024] = "";
    if (yt_json_str(p, end, "url", u, sizeof u, 1) &&
        (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
-    snprintf(mp4_url, mp4_cap, "%s", u);
+    snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), u);
     return 1;
    }
    p += 11;
@@ -256,7 +260,7 @@ static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap
     char u[1024] = "";
     if (yt_json_str(p, lim, "url", u, sizeof u, 1) &&
         (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
-     snprintf(mp4_url, mp4_cap, "%s", u);
+     snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), u);
      return 1;
     }
    }
