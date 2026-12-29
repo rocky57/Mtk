@@ -127,6 +127,7 @@ net_stage_calendar() {
  done
  [ -f "$NET_CACHE/nano-home.conf" ] || net_copy "$ROOT/nano-home.conf" nano-home.conf 8192 || :
  [ -f "$NET_CACHE/pd10-smb-secret" ] || net_copy "$ROOT/pd10-smb-secret" pd10-smb-secret 512 || :
+ [ -f "$NET_CACHE/pd10-ha-token" ] || net_copy "$ROOT/pd10-ha-token" pd10-ha-token 512 || :
  [ -f "$NET_CACHE/pd10-wpa.conf" ] || net_copy "$ROOT/pd10-wpa.conf" pd10-wpa.conf 8192 || :
 }
 net_stage_track() {

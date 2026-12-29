@@ -262,13 +262,41 @@ static void music_refresh_list(void){
  if(music_catalog.generation[0]){char arg[64];snprintf(arg,sizeof arg,"%s:%d",music_catalog.generation,music_catalog.offset);music_send("music_page",arg,1);}
 }
 
-/* Playback state helper for live animations (equalizer / pulsing LIVE dot). */
+/* Shared playback state helper for live animations (MP3 + Radio + Spotify + Cast). */
+#define PD10_MUSIC_ANY_PLAYING 1
+static int music_any_playing(void){
+ int mp3_on=(strstr(audio_label,"PLAY")||strstr(audio_label,"Play")||strstr(audio_label,"GRA")||
+             strstr(music_local_hint,"Wysłano")||strstr(music_local_hint,"Odtwarzanie"));
+ int radio_on=(strstr(music_radio_local_status,"Odtwarzanie")||strstr(music_radio_local_status,"Playing")||
+               strstr(music_radio_local_status,"Łączenie")||strstr(music_status,"Radio playing")||
+               (music_radio_title[0]&&(strstr(music_cast_status,"radio")||strstr(music_cast_status,"acknowledged"))));
+ int spot_on=(strstr(music_playback,"State: playing")||strstr(music_playback,"Playing")||
+              strstr(music_status,"Playing"));
+ int cast_on=(strstr(music_cast_status,"acknowledged")||strstr(music_cast_status,"streaming"));
+ return mp3_on||radio_on||spot_on||cast_on;
+}
 static int music_is_playing(void){
- if(music_tab==0)return strstr(audio_label,"PLAY")||strstr(audio_label,"Play")||strstr(music_local_hint,"Wysłano");
- if(music_tab==1)return strstr(music_playback,"State: playing")!=NULL;
- if(music_tab==2)return strstr(music_cast_status,"acknowledged")||strstr(music_cast_status,"streaming");
- if(music_tab==3)return music_radio_title[0]&&(strstr(music_cast_status,"radio")||strstr(music_cast_status,"acknowledged"));
- return 0;
+ return music_any_playing();
+}
+static void music_widget_summary(char *out,size_t cap){
+ if(!out||cap<2)return;
+ if(strstr(music_radio_local_status,"Odtwarzanie")||strstr(music_radio_local_status,"Playing")||strstr(music_radio_local_status,"Łączenie")||strstr(music_status,"Radio playing")){
+  snprintf(out,cap,"RADIO: %.48s",music_radio_title[0]?music_radio_title:"Radio internetowe");
+  return;
+ }
+ if(strstr(music_playback,"State: playing")||strstr(music_playback,"Playing")){
+  snprintf(out,cap,"SPOTIFY: %.48s",music_playback);
+  return;
+ }
+ if(strstr(audio_label,"PLAY")||strstr(audio_label,"Play")||strstr(audio_label,"GRA")){
+  snprintf(out,cap,"%.56s",audio_label);
+  return;
+ }
+ if(music_radio_title[0]&&strstr(music_cast_status,"acknowledged")){
+  snprintf(out,cap,"CAST RADIO: %.44s",music_radio_title);
+  return;
+ }
+ snprintf(out,cap,"%.56s",music_status[0]?music_status:audio_label);
 }
 static int music_ui_animating(void){
  return music_screen&&!music_search_edit&&!music_list_kind&&(music_is_playing()||music_pending);

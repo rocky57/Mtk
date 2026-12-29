@@ -181,6 +181,19 @@ static int topbar_open, topbar_drag_y, topbar_anim_h;
 static int hero_page, hero_slide_x, hero_drag_dx;
 static uint64_t bento_ui_anim_next_ms;
 
+#define BENTO_EQ_X       (BENTO_RIGHT_X + 16)
+#define BENTO_EQ_Y       (BENTO_ROW1_Y + 96)
+#define BENTO_EQ_W       (BENTO_TILE_W - 32)
+#define BENTO_EQ_H       62
+
+static int bento_eq_active(void) {
+#ifdef PD10_MUSIC_ANY_PLAYING
+ return music_any_playing();
+#else
+ return strstr(music_status, "PLAY") != NULL || strstr(music_status, "Play") != NULL;
+#endif
+}
+
 static int bento_ui_animating(void) {
  int shade_target = topbar_open ? BENTO_TOP_SHADE_H : 0;
  int hero_target = hero_page ? -BENTO_LEFT_W : 0;
@@ -757,11 +770,16 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
  else sgx_accent(BENTO_RIGHT_X + 20, BENTO_ROW1_Y + 2, 64, 3, sky);
  text(BENTO_RIGHT_X + 16, BENTO_ROW1_Y + 16, "MUZYKA", 1, muted);
  text(BENTO_RIGHT_X + BENTO_TILE_W - 76, BENTO_ROW1_Y + 16, "Otwórz", 1, sky);
- text_wrap_clip(BENTO_RIGHT_X + 16, BENTO_ROW1_Y + 46, music_status, 1, fg, 24, 2,
+ char m_summary[72];
+#ifdef PD10_MUSIC_ANY_PLAYING
+ music_widget_summary(m_summary, sizeof m_summary);
+#else
+ snprintf(m_summary, sizeof m_summary, "%.71s", music_status);
+#endif
+ text_wrap_clip(BENTO_RIGHT_X + 16, BENTO_ROW1_Y + 46, m_summary, 1, fg, 24, 2,
                 BENTO_RIGHT_X + 14, BENTO_ROW1_Y + 42, BENTO_RIGHT_X + BENTO_TILE_W - 14, BENTO_ROW1_Y + 86);
- bento_mini_eq(BENTO_RIGHT_X + 16, BENTO_ROW1_Y + 96, BENTO_TILE_W - 32, 62,
-               strstr(music_status, "PLAY") != NULL || strstr(music_status, "Play") != NULL,
-               (unsigned)now, sky, emerald);
+ bento_mini_eq(BENTO_EQ_X, BENTO_EQ_Y, BENTO_EQ_W, BENTO_EQ_H,
+               bento_eq_active(), bento_cube_phase, sky, emerald);
  bento_glass(BENTO_RIGHT_X + 16, BENTO_ROW1_Y + 174, 52, 40, 12, card_fill, 30U, card_brd, 54U);
  text(BENTO_RIGHT_X + 32, BENTO_ROW1_Y + 187, "<<", 1, fg);
  bento_fill_rr_grad(BENTO_RIGHT_X + 76, BENTO_ROW1_Y + 174, 130, 40, 12, rgb(56, 189, 248), rgb(14, 116, 144), 235U);
@@ -928,6 +946,15 @@ draw_shade:
  }
  bento_prev_sh = sh_now;
  bento_on_screen = 1;
+}
+
+__attribute__((unused)) static int bento_eq_redraw(int day) {
+ if (!bento_on_screen || topbar_open || topbar_drag_y > 0) return 0;
+ uint16_t sky = day ? rgb(14, 165, 233) : rgb(56, 189, 248);
+ uint16_t emerald = day ? rgb(16, 185, 129) : rgb(52, 211, 153);
+ bento_mini_eq(BENTO_EQ_X, BENTO_EQ_Y, BENTO_EQ_W, BENTO_EQ_H,
+               bento_eq_active(), bento_cube_phase, sky, emerald);
+ return 1;
 }
 
 static int bento_anim_redraw(int day, int music_playing) {

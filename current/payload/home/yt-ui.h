@@ -36,12 +36,12 @@ static void yt_poll_status(void) {
  if (fgets(buf, sizeof buf, f)) {
   size_t n = strlen(buf);
   while (n && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) buf[--n] = 0;
-  if (buf[0]) snprintf(yt_status, sizeof yt_status, "%s", buf);
+  if (buf[0]) snprintf(yt_status, sizeof yt_status, "%.191s", buf);
  }
  if (fgets(buf, sizeof buf, f)) {
   size_t n = strlen(buf);
   while (n && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) buf[--n] = 0;
-  if (buf[0]) snprintf(yt_title, sizeof yt_title, "%s", buf);
+  if (buf[0]) snprintf(yt_title, sizeof yt_title, "%.191s", buf);
  }
  fclose(f);
 }
@@ -65,12 +65,12 @@ static void yt_ui_render(void) {
  bento_sub_bg();
 
  /* Modern top bar */
- bento_pill(24, 16, 130, 44, "PULPIT", 0, 0);
+ music_pill_btn(24, 16, 130, 44, "PULPIT", 0, 0);
  bento_dot(184, 38, 12, red);
  text(206, 22, "YouTube DL", 2, white);
- bento_pill(400, 18, 172, 40, yt_vcodec_ready ? "VCODEC AKTYWNY" : "VCODEC OFFLINE", yt_vcodec_ready == 1, yt_vcodec_ready ? 2 : 0);
- bento_pill(586, 18, 214, 40, "CAST NA TV", 0, 3);
- bento_pill(816, 16, 184, 44, yt_keyboard ? "ZAMKNIJ" : "SZUKAJ / LINK", yt_keyboard, 3);
+ music_pill_btn(400, 18, 172, 40, yt_vcodec_ready ? "VCODEC AKTYWNY" : "VCODEC OFFLINE", yt_vcodec_ready == 1, yt_vcodec_ready ? 2 : 0);
+ music_pill_btn(586, 18, 214, 40, "CAST NA TV", 0, 3);
+ music_pill_btn(816, 16, 184, 44, yt_keyboard ? "ZAMKNIJ" : "SZUKAJ / LINK", yt_keyboard, 3);
 
  if (yt_keyboard) {
   bento_glass_elevated(24, 76, 976, 66, 18, rgb(22, 36, 58), rgb(14, 24, 40), 230U, sky, 120U, rgb(255, 255, 255), 40U);
@@ -83,10 +83,10 @@ static void yt_ui_render(void) {
     wifi_button(start + i * 88, 166 + row * 52, 82, 46, s, 0, 2);
    }
   }
-  bento_pill(24, 396, 240, 48, "SPACJA", 0, 0);
-  bento_pill(280, 396, 160, 48, "USUŃ", 0, 0);
-  bento_pill(456, 396, 160, 48, "WYCZYŚĆ", 0, 0);
-  bento_pill(632, 396, 368, 48, "ODTWÓRZ (YT-DL + VCODEC)", 1, 2);
+  music_pill_btn(24, 396, 240, 48, "SPACJA", 0, 0);
+  music_pill_btn(280, 396, 160, 48, "USUŃ", 0, 0);
+  music_pill_btn(456, 396, 160, 48, "WYCZYŚĆ", 0, 0);
+  music_pill_btn(632, 396, 368, 48, "ODTWÓRZ (YT-DL + VCODEC)", 1, 2);
   text(24, 564, "Przesuń w prawo, aby wrócić na Pulpit.", 1, muted);
   return;
  }
@@ -112,10 +112,10 @@ static void yt_ui_render(void) {
  text(52, 410, yt_playing ? "STREAMING HD • H.264 VCODEC" : "OCZEKIWANIE NA STRUMIEŃ", 1, muted);
 
  /* Transport controls */
- bento_pill(24, 480, 230, 52, yt_playing ? "PAUZA" : "ODTWÓRZ", 1, yt_playing ? 0 : 2);
- bento_pill(270, 480, 180, 52, "STOP", 0, 0);
- bento_pill(466, 480, 276, 52, "WPISZ LINK / SZUKAJ", 0, 3);
- bento_pill(758, 480, 242, 52, "ODŚWIEŻ", 0, 0);
+ music_pill_btn(24, 480, 230, 52, yt_playing ? "PAUZA" : "ODTWÓRZ", 1, yt_playing ? 0 : 2);
+ music_pill_btn(270, 480, 180, 52, "STOP", 0, 0);
+ music_pill_btn(466, 480, 276, 52, "WPISZ LINK / SZUKAJ", 0, 3);
+ music_pill_btn(758, 480, 242, 52, "ODŚWIEŻ", 0, 0);
  text(24, 564, "Pulpit +1: YouTube DL (/dev/pd10-vcodec) • Przesuń w prawo -> Pulpit", 1, muted);
 }
 
