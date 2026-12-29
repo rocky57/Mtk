@@ -1788,8 +1788,13 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *title,s
  free(json);
  return ok;
 }
-static void yt_worker_run(const char *cmd,const char *arg){
+static void yt_worker_run(const char *cmd,const char *arg,const char *cast_ip){
  char msg[256],diag[140]="";
+ if(cast_ip&&cast_ip[0]&&local_ip(cast_ip))snprintf(cfg.cast,sizeof cfg.cast,"%.15s",cast_ip);
+ if(!strcmp(cmd,"discover")){
+  if(!test_mode)(void)discover();
+  return;
+ }
  if(!strcmp(cmd,"stop")||!strcmp(cmd,"pause")||!strcmp(cmd,"resume")){
   const char *ca=!strcmp(cmd,"stop")?"stop":!strcmp(cmd,"pause")?"pause":"play";
   if(local_ip(cfg.cast)&&cfg.cast[0]){
@@ -1853,7 +1858,7 @@ static void yt_worker_run(const char *cmd,const char *arg){
  }
  if(!strcmp(cmd,"cast")){
   if(!local_ip(cfg.cast)||!cfg.cast[0]){
-   yt_write_status("Najpierw wybierz Chromecast w Muzyka -> WYJŚCIE: CAST",title);
+   yt_write_status("Najpierw wybierz odbiornik Google Cast",title);
    return;
   }
   char thumb[96];snprintf(thumb,sizeof thumb,"https://i.ytimg.com/vi/%.11s/mqdefault.jpg",vid);
@@ -1868,14 +1873,14 @@ static void yt_poll_requests(int listener){
  char req[512];
  if(read_bounded(run_dir,"yt-request.txt",req,sizeof req)<=0)return;
  char rpath[PATH_MAX];if(path(rpath,sizeof rpath,run_dir,"yt-request.txt"))unlink(rpath);
- char *save=NULL,*cmd=strtok_r(req,"\n",&save),*arg=strtok_r(NULL,"\n",&save);
+ char *save=NULL,*cmd=strtok_r(req,"\n",&save),*arg=strtok_r(NULL,"\n",&save),*cast_ip=strtok_r(NULL,"\n",&save);
  if(!cmd)return;
  pid_t child=fork();
  if(child==0){
   if(listener>=0)close(listener);
   if(active_client>=0)close(active_client);
   alarm(25);
-  yt_worker_run(cmd,arg?arg:"");
+  yt_worker_run(cmd,arg?arg:"",cast_ip?cast_ip:"");
   _exit(0);
  }
  if(child>0)yt_job=child;

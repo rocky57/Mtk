@@ -24,13 +24,26 @@ static int yt_has_results;
 static struct yt_item yt_list[4];
 static int yt_list_count;
 
+struct yt_cast_dev {
+ char ip[32];
+ char name[64];
+};
+static int yt_cast_modal;
+static int yt_cast_page;
+static int yt_cast_loading;
+static char yt_cast_ip[32] = "";
+static char yt_cast_name[64] = "";
+static char yt_cast_pending_url[128] = "";
+static struct yt_cast_dev yt_cast_devs[16];
+static int yt_cast_count;
+
 static void yt_check_vcodec(void) {
  if (yt_vcodec_ready >= 0) return;
  struct stat st;
  yt_vcodec_ready = (stat("/dev/pd10-vcodec", &st) == 0) ? 1 : 0;
 }
 
-static void yt_write_request(const char *cmd, const char *arg) {
+static void yt_write_request_ex(const char *cmd, const char *arg, const char *cast_ip) {
  /* Write pending status atomically first so yt_poll_status() doesn't re-read stale status. */
  FILE *sf = fopen("/run/pd10/yt-status.tmp", "wb");
  if (sf) {
@@ -43,10 +56,174 @@ static void yt_write_request(const char *cmd, const char *arg) {
   snprintf(yt_status, sizeof yt_status, "Błąd zapisu /run/pd10/yt-request.txt");
   return;
  }
- fprintf(f, "%s\n%s\n", cmd, arg ? arg : "");
+ if (cast_ip && cast_ip[0]) fprintf(f, "%s\n%s\n%s\n", cmd, arg ? arg : "", cast_ip);
+ else fprintf(f, "%s\n%s\n", cmd, arg ? arg : "");
  fclose(f);
  if (rename("/run/pd10/yt-request.tmp", "/run/pd10/yt-request.txt") != 0)
   snprintf(yt_status, sizeof yt_status, "Błąd rename /run/pd10/yt-request.txt");
+}
+
+static void yt_write_request(const char *cmd, const char *arg) {
+ yt_write_request_ex(cmd, arg, yt_cast_ip[0] ? yt_cast_ip : music_cast_key);
+}
+
+static void yt_load_cast_devices(void) {
+ int n = 0;
+ FILE *f = fopen("/run/pd10/cast-devices.txt", "rb");
+ if (f) {
+  char line[256];
+  while (n < 16 && fgets(line, sizeof line, f)) {
+   size_t len = strlen(line);
+   while (len && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = 0;
+   if (!line[0]) continue;
+   char *sp = strchr(line, ' ');
+   if (!sp) sp = strchr(line, '\t');
+   if (sp) {
+    *sp++ = 0;
+    while (*sp == ' ' || *sp == '\t') sp++;
+   }
+   if (!line[0]) continue;
+   snprintf(yt_cast_devs[n].ip, sizeof yt_cast_devs[n].ip, "%.31s", line);
+   snprintf(yt_cast_devs[n].name, sizeof yt_cast_devs[n].name, "%.63s", (sp && *sp) ? sp : line);
+   n++;
+  }
+  fclose(f);
+ }
+ if (n == 0 && !strcmp(music_catalog.kind, "cast")) {
+  for (int i = 0; i < music_catalog.count && n < 16; i++) {
+   const struct music_row *r = &music_catalog.rows[i];
+   if (!r->key[0]) continue;
+   snprintf(yt_cast_devs[n].ip, sizeof yt_cast_devs[n].ip, "%.31s", r->key);
+   snprintf(yt_cast_devs[n].name, sizeof yt_cast_devs[n].name, "%.63s", r->title[0] ? r->title : r->key);
+   n++;
+  }
+ }
+ if (n > 0) yt_cast_loading = 0;
+ yt_cast_count = n;
+}
+
+static void yt_open_cast_modal(const char *pending_url) {
+ yt_cast_modal = 1;
+ yt_cast_page = 0;
+ snprintf(yt_cast_pending_url, sizeof yt_cast_pending_url, "%.127s", pending_url ? pending_url : "");
+ yt_load_cast_devices();
+ if (yt_cast_count == 0) {
+  yt_cast_loading = 1;
+  yt_write_request_ex("discover", "", NULL);
+ }
+}
+
+static void yt_cast_send_to(const char *ip, const char *name) {
+ snprintf(yt_cast_ip, sizeof yt_cast_ip, "%.31s", ip);
+ snprintf(yt_cast_name, sizeof yt_cast_name, "%.63s", (name && name[0]) ? name : ip);
+ yt_cast_modal = 0;
+ if (yt_cast_pending_url[0]) {
+  snprintf(yt_status, sizeof yt_status, "Wysyłanie na %.48s...", yt_cast_name);
+  yt_write_request_ex("cast", yt_cast_pending_url, yt_cast_ip);
+  yt_cast_pending_url[0] = 0;
+ } else {
+  snprintf(yt_status, sizeof yt_status, "Odbiornik YouTube: %.48s", yt_cast_name);
+ }
+}
+
+static void yt_cast_modal_render(void) {
+ uint16_t white = rgb(246, 248, 252), muted = rgb(156, 163, 175);
+ uint16_t crimson = rgb(229, 9, 20), mint = rgb(52, 211, 153), sky = rgb(56, 189, 248);
+ yt_load_cast_devices();
+ bento_fill_rr(0, 0, W, H, 0, rgb(4, 6, 14), 168U);
+ bento_glass_elevated(112, 64, 800, 472, 22, rgb(20, 24, 38), rgb(12, 14, 24), 246U,
+                      crimson, 130U, rgb(255, 255, 255), 50U);
+ text(136, 84, yt_cast_pending_url[0] ? "Gdzie wysłać film YouTube?" : "Wybierz odbiornik Cast (YouTube)", 2, white);
+ music_pill_btn(630, 80, 140, 40, "ODŚWIEŻ", 0, 0);
+ music_pill_btn(782, 80, 110, 40, "ZAMKNIJ", 0, 0);
+
+ /* Quick row: reuse active Radio/Music Cast device if set */
+ int has_radio_cast = (music_cast_key[0] != 0);
+ int row_top = 136;
+ if (has_radio_cast) {
+  const char *rname = music_cast_device[0] ? music_cast_device : music_cast_key;
+  int same_sel = !yt_cast_ip[0] || !strcmp(yt_cast_ip, music_cast_key);
+  bento_glass(136, row_top, 752, 48, 14, same_sel ? rgb(16, 68, 62) : rgb(26, 32, 48), 230U,
+              same_sel ? mint : rgb(148, 163, 184), same_sel ? 180U : 70U);
+  bento_dot(160, row_top + 24, 7, mint);
+  char qtxt[128];
+  snprintf(qtxt, sizeof qtxt, "TAM GDZIE RADIO/MUZYKA: %.44s (%.20s)", rname, music_cast_key);
+  text_wrap_clip(178, row_top + 15, qtxt, 1, same_sel ? mint : white, 64, 1, 174, row_top + 6, 876, row_top + 42);
+  row_top += 58;
+ }
+
+ text(152, row_top, "POMIESZCZENIE / CHROMECAST", 1, muted);
+ text(640, row_top, "ADRES IP", 1, muted);
+ int list_y = row_top + 22;
+ int per_page = has_radio_cast ? 4 : 5;
+ const char *active_ip = yt_cast_ip[0] ? yt_cast_ip : music_cast_key;
+
+ if (yt_cast_loading && yt_cast_count == 0) {
+  text(152, list_y + 24, "Szukam urządzeń Google Cast w sieci Wi-Fi...", 1, sky);
+ } else if (yt_cast_count == 0) {
+  text(152, list_y + 24, "Nie znaleziono urządzeń Google Cast. Kliknij ODŚWIEŻ.", 1, muted);
+ } else {
+  for (int i = 0; i < per_page; i++) {
+   int idx = yt_cast_page * per_page + i;
+   if (idx >= yt_cast_count) break;
+   int ry = list_y + i * 52;
+   int sel = active_ip[0] && !strcmp(yt_cast_devs[idx].ip, active_ip);
+   bento_glass(136, ry, 752, 46, 14, sel ? rgb(56, 16, 26) : rgb(22, 26, 40), 225U,
+               sel ? crimson : rgb(148, 163, 184), sel ? 200U : 60U);
+   text_wrap_clip(152, ry + 14, yt_cast_devs[idx].name, 1, sel ? white : rgb(226, 232, 240), 42, 1,
+                  148, ry + 6, 625, ry + 40);
+   text_wrap_clip(640, ry + 14, yt_cast_devs[idx].ip, 1, sel ? mint : muted, 20, 1,
+                  636, ry + 6, 876, ry + 40);
+  }
+ }
+
+ if (yt_cast_count > per_page) {
+  music_pill_btn(136, 480, 150, 40, "POPRZEDNIA", 0, 0);
+  music_pill_btn(300, 480, 150, 40, "NASTĘPNA", 0, 0);
+ }
+ text_wrap_clip(470, 492, "Kliknij urządzenie — nie zmienia głośnika radia.", 1, muted, 48, 1, 466, 482, 896, 520);
+}
+
+static void yt_cast_modal_touch(int x, int y) {
+ if (hit(x, y, 782, 80, 110, 40) || x < 112 || x >= 912 || y < 64 || y >= 536) {
+  yt_cast_modal = 0;
+  yt_cast_pending_url[0] = 0;
+  return;
+ }
+ if (hit(x, y, 630, 80, 140, 40)) {
+  yt_cast_page = 0;
+  yt_cast_loading = 1;
+  yt_write_request_ex("discover", "", NULL);
+  return;
+ }
+ int has_radio_cast = (music_cast_key[0] != 0);
+ int row_top = 136;
+ if (has_radio_cast) {
+  if (hit(x, y, 136, row_top, 752, 48)) {
+   yt_cast_send_to(music_cast_key, music_cast_device[0] ? music_cast_device : music_cast_key);
+   return;
+  }
+  row_top += 58;
+ }
+ int list_y = row_top + 22;
+ int per_page = has_radio_cast ? 4 : 5;
+ if (yt_cast_count > per_page && hit(x, y, 136, 480, 150, 40)) {
+  if (yt_cast_page > 0) yt_cast_page--;
+  return;
+ }
+ if (yt_cast_count > per_page && hit(x, y, 300, 480, 150, 40)) {
+  if ((yt_cast_page + 1) * per_page < yt_cast_count) yt_cast_page++;
+  return;
+ }
+ for (int i = 0; i < per_page; i++) {
+  int idx = yt_cast_page * per_page + i;
+  if (idx >= yt_cast_count) break;
+  int ry = list_y + i * 52;
+  if (hit(x, y, 136, ry, 752, 46)) {
+   yt_cast_send_to(yt_cast_devs[idx].ip, yt_cast_devs[idx].name);
+   return;
+  }
+ }
 }
 
 static void yt_poll_status(void) {
@@ -245,9 +422,15 @@ static void yt_ui_render(void) {
  text(690, 21, "SZUKAJ", 1, white);
 
  /* Cast & VCODEC Compact Status */
- bento_fill_rr(788, 10, 130, 38, 19, rgb(28, 32, 46), 245U);
- bento_stroke_rr(788, 10, 130, 38, 19, rgb(255, 255, 255), 42U);
- text(808, 21, "CAST NA TV", 1, white);
+ {
+  const char *cname = yt_cast_name[0] ? yt_cast_name : (music_cast_device[0] ? music_cast_device : "");
+  char clbl[32];
+  if (cname[0]) snprintf(clbl, sizeof clbl, "CAST: %.10s", cname);
+  else snprintf(clbl, sizeof clbl, "CAST NA TV");
+  bento_fill_rr(788, 10, 130, 38, 19, cname[0] ? rgb(20, 44, 52) : rgb(28, 32, 46), 245U);
+  bento_stroke_rr(788, 10, 130, 38, 19, cname[0] ? mint : rgb(255, 255, 255), cname[0] ? 150U : 42U);
+  text_wrap_clip(798, 21, clbl, 1, cname[0] ? mint : white, 15, 1, 794, 14, 914, 44);
+ }
 
  bento_fill_rr(926, 10, 82, 38, 19, yt_vcodec_ready ? rgb(14, 48, 40) : rgb(30, 24, 36), 245U);
  bento_dot(940, 29, 4, yt_vcodec_ready ? mint : muted);
@@ -386,21 +569,19 @@ static void yt_ui_render(void) {
    if (sel) bento_fill_rr(rx + 18, ry + rh - 4, rw - 36, 4, 2, crimson, 255U);
   }
  }
+ if (yt_cast_modal) yt_cast_modal_render();
 }
 
 static void yt_ui_touch(int x, int y) {
+ if (yt_cast_modal) { yt_cast_modal_touch(x, y); return; }
  /* Top bar */
- if (hit(x, y, 16, 10, 102, 38)) { desktop_page = 0; yt_keyboard = 0; return; }
+ if (hit(x, y, 16, 10, 102, 38)) { desktop_page = 0; yt_keyboard = 0; yt_cast_modal = 0; return; }
  if (hit(x, y, 312, 10, 344, 38)) { yt_keyboard = 1; return; }
  if (hit(x, y, 666, 10, 112, 38)) { yt_trigger_search(yt_query); return; }
  if (hit(x, y, 788, 10, 130, 38)) {
   const char *target = (yt_selected >= 0 && yt_selected < yt_list_count) ? yt_list[yt_selected].url : yt_query;
-  if (target[0]) {
-   snprintf(yt_status, sizeof yt_status, "Wysyłanie na Chromecast...");
-   yt_write_request("cast", target);
-  } else {
-   snprintf(yt_status, sizeof yt_status, "Najpierw wybierz film lub użyj SZUKAJ.");
-  }
+  yt_keyboard = 0;
+  yt_open_cast_modal(target);
   return;
  }
 
@@ -458,8 +639,9 @@ static void yt_ui_touch(int x, int y) {
  if (hit(x, y, 230, 262, 162, 44)) {
   const char *target = (yt_selected >= 0 && yt_selected < yt_list_count) ? yt_list[yt_selected].url : yt_query;
   if (target[0]) {
-   snprintf(yt_status, sizeof yt_status, "Wysyłanie na Chromecast...");
-   yt_write_request("cast", target);
+   yt_open_cast_modal(target);
+  } else {
+   snprintf(yt_status, sizeof yt_status, "Najpierw wybierz film lub użyj SZUKAJ.");
   }
   return;
  }
