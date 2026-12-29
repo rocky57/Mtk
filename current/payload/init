@@ -1088,12 +1088,14 @@ $result"
    if [ -x "$cand" ]; then mesa_mini_bin=$cand; break; fi
   done
   if [ -n "$mesa_mini_bin" ]; then
+   : > "$LOG/mesa-mini-active"
    LD_LIBRARY_PATH="/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa:/lib:/usr/lib" \
    MESA_LOADER_DRIVER_OVERRIDE=sgx \
    LIBGL_DRIVERS_PATH="/run/pd10/mesa-dri:/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa" \
    GBM_DRIVERS_PATH="/run/pd10/mesa-dri:/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa" \
    GBM_BACKENDS_PATH="/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa" \
     $BB timeout -s KILL 14 "$mesa_mini_bin" > "$LOG/mesa-mini.tmp" 2>&1 || printf 'MINI_MESA_EXIT=%s\n' "$?" >> "$LOG/mesa-mini.tmp"
+   $BB rm -f "$LOG/mesa-mini-active"
    $BB mv -f "$LOG/mesa-mini.tmp" "$LOG/mesa-mini.txt" || $BB rm -f "$LOG/mesa-mini.tmp"
   fi
  fi

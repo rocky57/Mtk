@@ -1,13 +1,10 @@
-# Plan 1 kroku: vcodec (MDP SYSRAM 0xc2000000, BRZ_MOUT +0x228, RGB_ROT0_SEL +0x128 i pełna konfiguracja ROT0)
-- Hipoteza: W `boot-dc65dd55/vcodec-probe.txt` oba bloki są już żywe (`BRZ=00000001/00000005`, `ROT0=00000000/00000000/00000001/047bb000`, `V1_VDEC_MFV_ALIVE OK=1 RST_CLR=1`), ale `DEC=0`/`PIX_NZ=0`, bo z disasmu stockowego `drivers/system_lib/libmhalmdp.so` (`BRZ::_Config`, `RGBROT0::_ConfigPre`, `ROTDMA_I::_Config`, `MdpSysram_Remap`) brakowało 4 kluczowych elementów:
-  1. `BRZ_MOUT_EN` to `MMSYS1_CFG+0x228` (nie `+0x220`!) oraz `BRZ` wymaga buforów Y/U/V w MDP SYSRAM (`0xc2000000..0xc202ffff`, poniżej `AUDIO_SRAM_PA=0xc2038000`) w `+0x14/+0x18/+0x1c`, `+0x08=3`, `+0x10` (format), `+0x20=8`.
-  2. `RGB_ROT0` wymaga wejścia muxa `MMSYS1_CFG+0x128` (`RGB_ROT0_SEL`), którego w ogóle nie ustawialiśmy.
-  3. `RGB_ROT0` wymaga własnego bufora liniowego w MDP SYSRAM (`+0x308/+0x310`, `+0x380/+0x388`) oraz rejestrów sterujących `ROTDMA_I::_Config`: `+0x00=0x330000`, `+0x08=0x33`, `+0x18=0x00028080`, `+0x20=0`, `+0x200=0`, `+0x300=0`, `+0x368` (format RGB565 + bit31), `+0x36c=0x0100000f`, `+0x370/+0x374`.
-- Zakres: `current/payload/module/pd10-vcodec-drv.c` (`pd10_vcodec_selftest_mdp_brz`). Zero ingerencji w `AUDIO_SRAM_PA=0xc2038000..0xc203f7ff` (używamy wyłącznie `0xc2000000..0xc2007fff`).
-- Plan (niezależna macierz w 1 boocie, pełny save/restore `MMSYS1+0x128/+0x228` i reset `JPG/BRZ/ROT0`):
-  1. Dodać konfigurację `BRZ` (`+0x08=3`, `+0x10`, `+0x14/+0x18/+0x1c` w SYSRAM `0xc2000000..0xc2001fff`, `+0x20=8`) oraz `MMSYS1+0x228` (`BRZ_MOUT_EN` zamiast `+0x220`).
-  2. Dodać pełną konfigurację `RGB_ROT0` ze stockowego `ROTDMA_I::_Config` (`+0x08`, `+0x18`, `+0x20`, `+0x200`, `+0x300`, SYSRAM `+0x308/+0x310=0xc2004000`, `+0x368`, `+0x36c`, `+0x370/+0x374`).
-  3. Przetestować niezależnie warianty muxa `MMSYS1+0x128` (`RGB_ROT0_SEL = 0, 1, 2, 3`) przy `BRZ_MOUT_EN (+0x228) = 1..0xf` (z czystym resetem i wyzerowanym buforem DMA między próbami) i zalogować dla każdego: `SEL`, `MOUT228`, `DEC`, `PIX_NZ`, `PIX_CRC`, `BRZ_STA`, `ROT0_IRQ/CON/EN`.
-  4. Zachować `M1_CLK_ID` oraz `V1_VDEC_MFV_ALIVE` jako testy regresyjne.
+# Plan 1 kroku: vcodec (pełna ścieżka JPG_DEC -> BRZ -> PRZ0 bypass 0xc2099000 -> RGB_ROT0)
+- Hipoteza: W `boot-36c173b4/vcodec-probe.txt` nastąpił przełom — konfiguracja `BRZ` + MDP SYSRAM (`0xc2000000`) + `BRZ_MOUT_SEL (+0x228=0x0f)` odblokowała dekoder JPEG: wszystkie 4 warianty `M2_S0..S3` dały **`DEC=1` (`INT=0x00000001` EOF, `MCU=1`, `TMO=0`)** oraz aktywny status `BRZ=00000001/00070004/00100010`! Mimo to `PIX_NZ=0`, bo z tabeli routingu w `drivers/system_lib/libmhalmdp.so` **`BRZ_MOUT` nie łączy się bezpośrednio z `RGB_ROT0`** — sprzętowa ścieżka MT6575 to **`BRZ -> BRZ_MOUT -> PRZ0_ISEL (MMSYS1+0x114) -> PRZ0 (0xc2099000) -> PRZ0_MOUT (MMSYS1+0x160/+0x164/+0x168/+0x16c) -> RGB_ROT0`**. Bez włączonego `PRZ0` (tryb 1:1 bypass `PRZ0+0x00=0x00008600` wg `RESZ_I::_Config`) żaden piksel nie dociera do `RGB_ROT0`.
+- Zakres: `current/payload/module/pd10-vcodec-m4u.h` (`PD10_PRZ0_BASE 0xc2099000U`) i `current/payload/module/pd10-vcodec-drv.c` (`pd10_vcodec_selftest_mdp_brz`).
+- Plan (niezależna macierz w 1 boocie, pełny save/restore `MMSYS1 +0x114/+0x128/+0x160..+0x16c/+0x220/+0x228` i reset `JPG/BRZ/PRZ0/ROT0`):
+  1. Dodać `#define PD10_PRZ0_BASE 0xc2099000U` i zmapować `prz0` w `pd10_vcodec_selftest_mdp_brz()`.
+  2. Przed każdą próbą zresetować i ustawić `PRZ0` w stockowy tryb 1:1 bypass (`prz0+0x04=0x10000->0`, `prz0+0x00=0x00008600U`), oraz skonfigurować `PRZ0_MOUT` (`mm1+0x164=1->0`, `mm1+0x168=0x07U`, `mm1+0x16c=0`, `mm1+0x160=1`).
+  3. Przetestować niezależną macierz `PRZ0_ISEL` (`mm1+0x114 = 0..3`) × `RGB_ROT0_SEL` (`mm1+0x128 = 0, 1`), każdorazowo czyszcząc `dst_cpu` i logując 1 linię `VCODEC_MDP_MTX NAME=M2_PRZ0_P%u_R%u OK=%u PSEL=%u RSEL=%u DEC=%u PIX_NZ=%u PIX_CRC=%08x BRZ=%08x PRZ0=%08x/%08x ROT0=%08x/%08x`.
+  4. Zachować `M1_CLK_ID` i `V1_VDEC_MFV_ALIVE` jako regresję (zero dotykania `AUDIO_SRAM_PA=0xc2038000` ani `LARB3`).
 - Weryfikacja (host): `python3 current/payload/module/test-vcodec-policy.py`, `python3 current/payload/module/test-vcodec-drv.py`, `git diff --check`.
-- Weryfikacja (PD10): `vcodec-probe.txt` -> wariant `M2_JPG_BRZ_DMA` daje `DEC=1` i `PIX_NZ>0` (pierwsze sprzętowe piksele z toru MDP w RAM bez błędu LARB/audio).
+- Weryfikacja (PD10): `vcodec-probe.txt` -> wybrany wariant `(PSEL, RSEL)` daje **`DEC=1` i `PIX_NZ>0` (`PIX_CRC!=0`)** — pierwsze sprzętowe piksele MDP w RAM!

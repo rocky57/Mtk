@@ -38,6 +38,7 @@ typedef uint64_t u64;
 #define PD10_RGB_ROT0_BASE      0xc2089000U /* stock libmhalmdp.so _ZTV7RGBROT0 */
 #define PD10_BRZ_BASE           0xc208d000U /* stock libmhalmdp.so _ZTV3BRZ */
 #define PD10_JPG_DMA_BASE       0xc208e000U
+#define PD10_PRZ0_BASE          0xc2099000U /* stock libmhalmdp.so _ZTV4PRZ0 */
 #define PD10_JPG_CODEC_BASE     0xc209b000U
 
 /* Stock GIC SPI numbers (Linux IRQ - 32; all LEVEL_LOW = 8 in MT6575). */

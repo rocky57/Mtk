@@ -29,20 +29,14 @@ static char ha_cam_name[64];
 static time_t ha_cam_next_poll;
 static int ha_hero_cam_requested;
 
-static void ha_seed_defaults(void) {
- if (ha_count > 0) return;
- struct ha_entity def[4] = {
-  {"camera.podjazd", "Kamera Podjazd", "live", 0, 0, 1},
-  {"light.salon", "Światło Salon", "off", 0, 0, 0},
-  {"switch.biurko", "Biurko", "off", 0, 0, 0},
-  {"sensor.temperatura", "Temperatura", "21.5 °C", 0, 1, 0}
- };
- memcpy(ha_items, def, sizeof def);
- ha_count = 4;
-}
-
 static void ha_write_request(const char *cmd, const char *entity_id) {
- FILE *f = fopen("/run/pd10/ha-request.txt", "wb");
+ FILE *sf = fopen("/run/pd10/ha-status.tmp", "wb");
+ if (sf) {
+  fprintf(sf, "%s\n", ha_status);
+  fclose(sf);
+  (void)rename("/run/pd10/ha-status.tmp", "/run/pd10/ha-status.txt");
+ }
+ FILE *f = fopen("/run/pd10/ha-request.tmp", "wb");
  if (!f) {
   snprintf(ha_status, sizeof ha_status, "Błąd zapisu /run/pd10/ha-request.txt");
   ha_status_err = 1;
@@ -50,6 +44,7 @@ static void ha_write_request(const char *cmd, const char *entity_id) {
  }
  fprintf(f, "%s\n%s\n%s\n%s\n", cmd, ha_host, ha_port, entity_id ? entity_id : "");
  fclose(f);
+ (void)rename("/run/pd10/ha-request.tmp", "/run/pd10/ha-request.txt");
 }
 
 static void ha_poll_host_and_status(void) {
@@ -237,7 +232,6 @@ static void ha_ui_render(void) {
  uint16_t white = rgb(246, 248, 252), muted = rgb(156, 163, 175), dark = rgb(12, 14, 20);
  uint16_t sky = rgb(56, 189, 248), mint = rgb(52, 211, 153);
  uint16_t crimson = rgb(229, 9, 20), amber = rgb(251, 191, 36), coral = rgb(248, 113, 113);
- ha_seed_defaults();
  ha_poll_states();
  yt_cinema_bg();
 

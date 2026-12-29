@@ -78,7 +78,7 @@ static int smb_log_entry(size_t idx, const char **name_out, size_t *max_out) {
   "wmt-uart.txt", "wmt-ready", "bt-probe.txt", "gps-probe.txt", "wlan-status.txt",
   "wlan-worker.txt", "wlan-events.txt", "wlan-supplicant.txt", "wlan-first-failure.txt", "home.txt",
   "emmc-state.txt", "rtc.txt", "rtc-raw.txt", "ota-status.txt",
-  "radio-local-status.txt", "radio-local.log"
+  "radio-local-status.txt", "radio-local.log", "yt-status.txt", "ha-status.txt"
  };
  size_t nlarge = sizeof large / sizeof *large;
  size_t nsmall = sizeof small / sizeof *small;

@@ -12,30 +12,17 @@ struct yt_item {
 };
 
 static char yt_query[192] = "";
-static char yt_status[192] = "Wybierz kategorię, film z półki lub kliknij SZUKAJ.";
-static char yt_title[192] = "Lofi Hip Hop Radio 24/7";
+static char yt_status[192] = "Wpisz frazę w pasek wyszukiwania lub wybierz kategorię.";
+static char yt_title[192] = "";
 static int yt_playing;
 static int yt_keyboard;
 static int yt_kb_mode; /* 0 = abc, 2 = 123/# */
 static int yt_vcodec_ready = -1;
 static int yt_progress = 32;
-static int yt_selected;
+static int yt_selected = -1;
 static int yt_has_results;
 static struct yt_item yt_list[4];
 static int yt_list_count;
-
-static void yt_seed_items(void) {
- if (yt_list_count > 0) return;
- struct yt_item def[4] = {
-  {"Lofi Hip Hop Radio 24/7", "Lofi Girl • LIVE", "ytsearch1:lofi hip hop radio"},
-  {"4K Nature Relax HDR", "Cinema 4K • 10:00", "ytsearch1:4k nature relax hdr"},
-  {"Jazz Cafe Ambience", "Smooth Jazz • LIVE", "ytsearch1:jazz cafe ambience"},
-  {"Wiadomości Polska", "News PL • LIVE", "ytsearch1:wiadomosci polska"}
- };
- memcpy(yt_list, def, sizeof def);
- yt_list_count = 4;
- yt_selected = 0;
-}
 
 static void yt_check_vcodec(void) {
  if (yt_vcodec_ready >= 0) return;
@@ -44,13 +31,22 @@ static void yt_check_vcodec(void) {
 }
 
 static void yt_write_request(const char *cmd, const char *arg) {
- FILE *f = fopen("/run/pd10/yt-request.txt", "wb");
+ /* Write pending status atomically first so yt_poll_status() doesn't re-read stale status. */
+ FILE *sf = fopen("/run/pd10/yt-status.tmp", "wb");
+ if (sf) {
+  fprintf(sf, "%s\n", yt_status);
+  fclose(sf);
+  (void)rename("/run/pd10/yt-status.tmp", "/run/pd10/yt-status.txt");
+ }
+ FILE *f = fopen("/run/pd10/yt-request.tmp", "wb");
  if (!f) {
   snprintf(yt_status, sizeof yt_status, "Błąd zapisu /run/pd10/yt-request.txt");
   return;
  }
  fprintf(f, "%s\n%s\n", cmd, arg ? arg : "");
  fclose(f);
+ if (rename("/run/pd10/yt-request.tmp", "/run/pd10/yt-request.txt") != 0)
+  snprintf(yt_status, sizeof yt_status, "Błąd rename /run/pd10/yt-request.txt");
 }
 
 static void yt_poll_status(void) {
@@ -90,8 +86,16 @@ static void yt_poll_status(void) {
    yt_list_count = idx;
    yt_has_results = 1;
    if (yt_selected < 0 || yt_selected >= yt_list_count) yt_selected = 0;
+  } else {
+   yt_list_count = 0;
+   yt_has_results = 0;
+   yt_selected = -1;
   }
   fclose(rf);
+ } else {
+  yt_list_count = 0;
+  yt_has_results = 0;
+  yt_selected = -1;
  }
 }
 
@@ -198,6 +202,11 @@ static void yt_extract_badge(const char *channel, char *out, size_t cap) {
 
 static void yt_trigger_search(const char *q) {
  if (!q || !q[0]) { yt_keyboard = 1; return; }
+ yt_list_count = 0;
+ yt_has_results = 0;
+ yt_selected = -1;
+ yt_title[0] = 0;
+ (void)unlink("/run/pd10/yt-results.txt");
  snprintf(yt_query, sizeof yt_query, "%.191s", q);
  snprintf(yt_status, sizeof yt_status, "Szukanie na YouTube: %.140s...", q);
  yt_write_request("search", q);
@@ -207,7 +216,6 @@ static void yt_trigger_search(const char *q) {
 static void yt_ui_render(void) {
  uint16_t white = rgb(246, 248, 252), muted = rgb(156, 163, 175);
  uint16_t crimson = rgb(229, 9, 20), mint = rgb(52, 211, 153), dark = rgb(12, 14, 20);
- yt_seed_items();
  yt_check_vcodec();
  yt_poll_status();
  yt_cinema_bg();
@@ -294,7 +302,7 @@ static void yt_ui_render(void) {
 
  /* Hero Metadata Badges */
  bento_fill_rr(hx + 26, hy + 20, 96, 24, 12, crimson, 255U);
- text(hx + 38, hy + 26, yt_has_results ? "● WYNIK YT" : "● POLECANE", 1, white);
+ text(hx + 38, hy + 26, yt_has_results ? "● WYNIK YT" : "● YOUTUBE", 1, white);
  char hbadge[24] = "HD";
  if (yt_selected >= 0 && yt_selected < yt_list_count) yt_extract_badge(yt_list[yt_selected].channel, hbadge, sizeof hbadge);
  bento_fill_rr(hx + 132, hy + 20, 74, 24, 12, rgb(28, 32, 44), 225U);
@@ -303,12 +311,12 @@ static void yt_ui_render(void) {
 
  /* Hero Title & Subtitle */
  const char *hero_title = (yt_selected >= 0 && yt_selected < yt_list_count && yt_list[yt_selected].title[0])
-                          ? yt_list[yt_selected].title : yt_title;
+                          ? yt_list[yt_selected].title : (yt_title[0] ? yt_title : "Wyszukaj film na YouTube");
  const char *hero_chan = (yt_selected >= 0 && yt_selected < yt_list_count) ? yt_list[yt_selected].channel : "";
  text_wrap_clip(hx + 26, hy + 58, hero_title, 2, white, 28, 2, hx + 24, hy + 52, hx + 580, hy + 138);
- text_wrap_clip(hx + 26, hy + 144, hero_chan[0] ? hero_chan : "YouTube Cinema", 1, rgb(209, 213, 219), 52, 1,
+ text_wrap_clip(hx + 26, hy + 144, hero_chan[0] ? hero_chan : "YouTube — brak wybranych wyników", 1, rgb(209, 213, 219), 52, 1,
                 hx + 24, hy + 140, hx + 580, hy + 164);
- text_wrap_clip(hx + 26, hy + 168, yt_status, 1, yt_playing ? mint : muted, 56, 1,
+ text_wrap_clip(hx + 26, hy + 168, yt_status, 1, strstr(yt_status, "Błąd") ? crimson : yt_playing ? mint : rgb(229, 231, 235), 56, 1,
                 hx + 24, hy + 164, hx + 600, hy + 188);
 
  /* Netflix Primary CTA Buttons Row (y = hy + 194 = 262, h = 44) */
@@ -342,34 +350,41 @@ static void yt_ui_render(void) {
  }
 
  /* Netflix Horizontal 4-Card 16:9 Poster Rail (y=376..574) */
- for (int i = 0; i < yt_list_count && i < 4; i++) {
-  int rx = 18 + i * 250, ry = 376, rw = 236, rh = 198;
-  int sel = (yt_selected == i);
-  bento_fill_rr(rx, ry, rw, rh, 14, rgb(18, 20, 30), 255U);
+ if (yt_list_count == 0) {
+  bento_fill_rr(18, 376, 988, 198, 16, rgb(16, 18, 26), 255U);
+  bento_stroke_rr(18, 376, 988, 198, 16, rgb(255, 255, 255), 34U);
+  text_wrap_clip(48, 434, "Brak wyników wyszukiwania", 2, white, 40, 1, 44, 424, 964, 472);
+  text_wrap_clip(48, 480, yt_status, 1, strstr(yt_status, "Błąd") ? crimson : muted, 84, 2, 44, 474, 964, 540);
+ } else {
+  for (int i = 0; i < yt_list_count && i < 4; i++) {
+   int rx = 18 + i * 250, ry = 376, rw = 236, rh = 198;
+   int sel = (yt_selected == i);
+   bento_fill_rr(rx, ry, rw, rh, 14, rgb(18, 20, 30), 255U);
 
-  /* Top 16:9 Poster Thumbnail (232x126) */
-  char ppath[48];
-  snprintf(ppath, sizeof ppath, "/run/pd10/yt-thumb-%d.ppm", i);
-  static const uint16_t fb_top[4] = {0x9884, 0x19e8, 0x414a, 0x2229}; /* fallback cinema palettes */
-  if (!yt_draw_ppm_box(ppath, rx + 2, ry + 2, rw - 4, 126, 0)) {
-   bento_fill_rr_grad(rx + 2, ry + 2, rw - 4, 126, 12, fb_top[i & 3], rgb(14, 16, 24), 255U);
-   bento_dot(rx + rw / 2, ry + 64, 24, sel ? crimson : rgb(34, 38, 54));
-   yt_draw_play_glyph(rx + rw / 2, ry + 64, 8, 0, white);
+   /* Top 16:9 Poster Thumbnail (232x126) */
+   char ppath[48];
+   snprintf(ppath, sizeof ppath, "/run/pd10/yt-thumb-%d.ppm", i);
+   static const uint16_t fb_top[4] = {0x9884, 0x19e8, 0x414a, 0x2229};
+   if (!yt_draw_ppm_box(ppath, rx + 2, ry + 2, rw - 4, 126, 0)) {
+    bento_fill_rr_grad(rx + 2, ry + 2, rw - 4, 126, 12, fb_top[i & 3], rgb(14, 16, 24), 255U);
+    bento_dot(rx + rw / 2, ry + 64, 24, sel ? crimson : rgb(34, 38, 54));
+    yt_draw_play_glyph(rx + rw / 2, ry + 64, 8, 0, white);
+   }
+   /* Duration/LIVE pill bottom-right of thumbnail */
+   char cbadge[24];
+   yt_extract_badge(yt_list[i].channel, cbadge, sizeof cbadge);
+   int is_live = !strcmp(cbadge, "LIVE");
+   bento_fill_rr(rx + rw - 68, ry + 102, 60, 20, 6, is_live ? crimson : rgb(10, 12, 18), 230U);
+   text_wrap_clip(rx + rw - 62, ry + 105, cbadge, 1, white, 7, 1, rx + rw - 66, ry + 102, rx + rw - 8, ry + 122);
+
+   /* Card Title & Channel */
+   text_wrap_clip(rx + 10, ry + 134, yt_list[i].title, 1, white, 26, 2, rx + 8, ry + 132, rx + rw - 8, ry + 172);
+   text_wrap_clip(rx + 10, ry + 174, yt_list[i].channel, 1, sel ? crimson : muted, 26, 1, rx + 8, ry + 172, rx + rw - 8, ry + 194);
+
+   /* Netflix Crimson Selection Focus Frame */
+   bento_stroke_rr(rx, ry, rw, rh, 14, sel ? crimson : rgb(255, 255, 255), sel ? 235U : 34U);
+   if (sel) bento_fill_rr(rx + 18, ry + rh - 4, rw - 36, 4, 2, crimson, 255U);
   }
-  /* Duration/LIVE pill bottom-right of thumbnail */
-  char cbadge[24];
-  yt_extract_badge(yt_list[i].channel, cbadge, sizeof cbadge);
-  int is_live = !strcmp(cbadge, "LIVE");
-  bento_fill_rr(rx + rw - 68, ry + 102, 60, 20, 6, is_live ? crimson : rgb(10, 12, 18), 230U);
-  text_wrap_clip(rx + rw - 62, ry + 105, cbadge, 1, white, 7, 1, rx + rw - 66, ry + 102, rx + rw - 8, ry + 122);
-
-  /* Card Title & Channel */
-  text_wrap_clip(rx + 10, ry + 134, yt_list[i].title, 1, white, 26, 2, rx + 8, ry + 132, rx + rw - 8, ry + 172);
-  text_wrap_clip(rx + 10, ry + 174, yt_list[i].channel, 1, sel ? crimson : muted, 26, 1, rx + 8, ry + 172, rx + rw - 8, ry + 194);
-
-  /* Netflix Crimson Selection Focus Frame */
-  bento_stroke_rr(rx, ry, rw, rh, 14, sel ? crimson : rgb(255, 255, 255), sel ? 235U : 34U);
-  if (sel) bento_fill_rr(rx + 18, ry + rh - 4, rw - 36, 4, 2, crimson, 255U);
  }
 }
 
