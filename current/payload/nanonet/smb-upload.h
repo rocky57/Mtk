@@ -78,7 +78,7 @@ static int smb_log_entry(size_t idx, const char **name_out, size_t *max_out) {
   "wmt-uart.txt", "wmt-ready", "bt-probe.txt", "gps-probe.txt", "wlan-status.txt",
   "wlan-worker.txt", "wlan-events.txt", "wlan-supplicant.txt", "wlan-first-failure.txt", "home.txt",
   "emmc-state.txt", "rtc.txt", "rtc-raw.txt", "ota-status.txt",
-  "radio-local-status.txt", "radio-local.log", "yt-status.txt", "ha-status.txt"
+  "radio-local-status.txt", "radio-local.log", "yt-status.txt", "ha-status.txt", "smb-photo-status.txt"
  };
  size_t nlarge = sizeof large / sizeof *large;
  size_t nsmall = sizeof small / sizeof *small;
@@ -1337,6 +1337,207 @@ static int smb_upload_logs(const char *run_dir, const char *bind_ip,
  const char *unc_raw, const char *user, const char *pass,
  char *status_out, size_t status_cap, int *uploaded_out) {
  return smb_upload_logs_from(run_dir, run_dir, NULL, bind_ip, unc_raw, user, pass, status_out, status_cap, uploaded_out);
+}
+
+#define SMB2_CMD_QUERY_DIR 0x000eU
+#define SMB_MAX_PHOTO_FILES 32
+#define SMB_MAX_PHOTO_BYTES (4U * 1024U * 1024U)
+
+static int smb_photo_ext_ok(const char *name) {
+ if (!name || !name[0] || name[0] == '.') return 0;
+ size_t n = strlen(name);
+ if (n < 5 || n > 120) return 0;
+ for (size_t i = 0; i < n; i++) {
+  unsigned char c = (unsigned char)name[i];
+  if (c < 32 || c == '/' || c == '\\' || c == ':' || c == '\r' || c == '\n') return 0;
+ }
+ const char *dot = strrchr(name, '.');
+ if (!dot) return 0;
+ return !strcasecmp(dot, ".jpg") || !strcasecmp(dot, ".jpeg") ||
+        !strcasecmp(dot, ".png") || !strcasecmp(dot, ".ppm");
+}
+
+static int smb2_open_dir_read(struct smb2_conn *c, const char *relpath, unsigned char fid[16]) {
+ unsigned char wname[512];
+ size_t wlen = (relpath && *relpath) ? smb_utf16le(relpath, wname, sizeof wname, 0) : 0;
+ size_t blen = 56 + (wlen ? wlen : 1);
+ unsigned char *req = calloc(1, blen);
+ if (!req) return -1;
+ smb_put16(req + 0, 57);
+ smb_put32(req + 4, 2);           /* ImpersonationLevel */
+ smb_put32(req + 24, 0x00100001U);/* FILE_LIST_DIRECTORY | SYNCHRONIZE */
+ smb_put32(req + 28, 0x00000010U);/* FILE_ATTRIBUTE_DIRECTORY */
+ smb_put32(req + 32, 0x00000007U);/* FILE_SHARE_READ|WRITE|DELETE */
+ smb_put32(req + 36, 1U);         /* FILE_OPEN */
+ smb_put32(req + 40, 0x00000001U);/* FILE_DIRECTORY_FILE */
+ smb_put16(req + 44, (uint16_t)(64 + 56));
+ smb_put16(req + 46, (uint16_t)wlen);
+ if (wlen) memcpy(req + 56, wname, wlen);
+ unsigned char resp[512]; size_t rlen = 0; uint32_t st = 1;
+ int rc = smb2_rpc(c, SMB2_CMD_CREATE, req, blen, resp, sizeof resp, &rlen, &st);
+ free(req);
+ if (rc || st != 0 || rlen < 64 + 80) return -1;
+ memcpy(fid, resp + 64 + 64, 16);
+ return 0;
+}
+
+static int smb2_query_dir_images(struct smb2_conn *c, const char *dir_relpath,
+                                 char names[SMB_MAX_PHOTO_FILES][128], int *count_out) {
+ if (count_out) *count_out = 0;
+ unsigned char fid[16];
+ if (smb2_open_dir_read(c, dir_relpath, fid)) return -1;
+ unsigned char req[34];
+ memset(req, 0, sizeof req);
+ smb_put16(req + 0, 33);         /* StructureSize */
+ req[2] = 1;                     /* FileDirectoryInformation */
+ req[3] = 0x01;                  /* SMB2_RESTART_SCANS */
+ memcpy(req + 8, fid, 16);
+ smb_put16(req + 24, 64 + 32);   /* FileNameOffset */
+ smb_put16(req + 26, 2);         /* FileNameLength ("*" UTF-16LE) */
+ smb_put32(req + 28, 16384U);    /* OutputBufferLength */
+ req[32] = '*'; req[33] = 0;
+
+ size_t rcap = 16384U + 256U;
+ unsigned char *resp = malloc(rcap);
+ if (!resp) { (void)smb2_close(c, fid); return -1; }
+ size_t rlen = 0; uint32_t st = 1;
+ int rc = smb2_rpc(c, SMB2_CMD_QUERY_DIR, req, sizeof req, resp, rcap, &rlen, &st);
+ (void)smb2_close(c, fid);
+ if (rc || (st != 0 && st != 0x80000006U) || rlen < 64 + 8) { free(resp); return -1; }
+ uint16_t boff = smb_get16(resp + 64 + 2);
+ uint32_t blen = smb_get32(resp + 64 + 4);
+ if ((size_t)boff < 64 + 8 || (size_t)boff + (size_t)blen > rlen) { free(resp); return -1; }
+
+ int found = 0;
+ const unsigned char *buf = resp + boff;
+ size_t pos = 0;
+ while (pos + 64 <= (size_t)blen && found < SMB_MAX_PHOTO_FILES) {
+  uint32_t next_off = smb_get32(buf + pos);
+  uint32_t attrs = smb_get32(buf + pos + 56);
+  uint32_t fn_len = smb_get32(buf + pos + 60);
+  if (pos + 64 + fn_len <= (size_t)blen && !(attrs & 0x12U) && fn_len >= 2 && fn_len <= 240) {
+   char ascii[128];
+   size_t w = 0;
+   int ok_ascii = 1;
+   for (size_t i = 0; i + 1 < fn_len && w + 1 < sizeof ascii; i += 2) {
+    uint16_t ch = smb_get16(buf + pos + 64 + i);
+    if (ch < 32 || ch > 126) { ok_ascii = 0; break; }
+    ascii[w++] = (char)ch;
+   }
+   ascii[w] = 0;
+   if (ok_ascii && smb_photo_ext_ok(ascii)) {
+    snprintf(names[found], 128, "%.120s", ascii);
+    found++;
+   }
+  }
+  if (next_off == 0 || pos + next_off <= pos || pos + next_off > (size_t)blen) break;
+  pos += next_off;
+ }
+ free(resp);
+ if (count_out) *count_out = found;
+ return 0;
+}
+
+struct smb_fd_sink { int fd; };
+static int smb_write_fd_cb(const unsigned char *data, size_t len, void *ctx) {
+ struct smb_fd_sink *s = (struct smb_fd_sink *)ctx;
+ size_t off = 0;
+ while (off < len) {
+  ssize_t w = write(s->fd, data + off, len - off);
+  if (w <= 0) return -1;
+  off += (size_t)w;
+ }
+ return 0;
+}
+
+static int smb_fetch_photo(const char *run_dir, const char *bind_ip,
+                           const char *unc_raw, const char *user, const char *pass,
+                           unsigned want_idx, const char *out_path,
+                           char *chosen_out, size_t chosen_cap, int *total_out,
+                           char *status_out, size_t status_cap) __attribute__((unused));
+static int smb_fetch_photo(const char *run_dir, const char *bind_ip,
+                           const char *unc_raw, const char *user, const char *pass,
+                           unsigned want_idx, const char *out_path,
+                           char *chosen_out, size_t chosen_cap, int *total_out,
+                           char *status_out, size_t status_cap) {
+ if (chosen_out && chosen_cap) chosen_out[0] = 0;
+ if (total_out) *total_out = 0;
+ struct smb_target t;
+ if (!smb_parse_unc(unc_raw, &t)) {
+  snprintf(status_out, status_cap, "SMB PHOTO ERROR: nieprawidłowa ścieżka UNC\n");
+  return -1;
+ }
+ if (!smb_user_ok(user)) {
+  snprintf(status_out, status_cap, "SMB PHOTO ERROR: nieprawidłowy użytkownik\n");
+  return -1;
+ }
+ struct smb2_conn c;
+ memset(&c, 0, sizeof c);
+ char ip[16] = "";
+ int dns_failed = 0;
+ c.fd = smb_tcp_connect(run_dir, t.host, t.port, bind_ip, &dns_failed, ip);
+ if (c.fd < 0) {
+  snprintf(status_out, status_cap, dns_failed
+   ? "SMB PHOTO RETRY: brak DNS dla %.64s\n"
+   : "SMB PHOTO RETRY: brak połączenia z %.64s\n", t.host);
+  return -1;
+ }
+ if (smb2_negotiate(&c) || smb2_session_setup(&c, user, pass) || smb2_tree_connect(&c, t.host, t.share)) {
+  uint32_t st = c.last_status;
+  smb2_disconnect(&c);
+  snprintf(status_out, status_cap, "SMB PHOTO RETRY: autoryzacja/udział (st=%08x)\n", st);
+  return -1;
+ }
+ char remote_file[384] = "";
+ const char *slash = strrchr(t.subpath, '\\');
+ const char *base = slash ? slash + 1 : t.subpath;
+ int total = 0;
+ if (t.subpath[0] && smb_photo_ext_ok(base)) {
+  snprintf(remote_file, sizeof remote_file, "%s", t.subpath);
+  if (chosen_out && chosen_cap) snprintf(chosen_out, chosen_cap, "%.120s", base);
+  total = 1;
+ } else {
+  char names[SMB_MAX_PHOTO_FILES][128];
+  if (smb2_query_dir_images(&c, t.subpath, names, &total) != 0) {
+   uint32_t st = c.last_status;
+   smb2_disconnect(&c);
+   snprintf(status_out, status_cap, "SMB PHOTO RETRY: nie można odczytać katalogu (st=%08x)\n", st);
+   return -1;
+  }
+  if (total <= 0) {
+   smb2_disconnect(&c);
+   snprintf(status_out, status_cap, "SMB PHOTO EMPTY: brak plików JPG/PNG/PPM w %.120s\n", t.canonical);
+   return 1;
+  }
+  unsigned pick = want_idx % (unsigned)total;
+  if (t.subpath[0]) snprintf(remote_file, sizeof remote_file, "%.240s\\%.120s", t.subpath, names[pick]);
+  else snprintf(remote_file, sizeof remote_file, "%.120s", names[pick]);
+  if (chosen_out && chosen_cap) snprintf(chosen_out, chosen_cap, "%.120s", names[pick]);
+ }
+ if (total_out) *total_out = total;
+
+ int fd = open(out_path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
+ if (fd < 0) {
+  smb2_disconnect(&c);
+  snprintf(status_out, status_cap, "SMB PHOTO ERROR: błąd zapisu tymczasowego\n");
+  return -1;
+ }
+ struct smb_fd_sink sink = { .fd = fd };
+ size_t got = 0;
+ int grc = smb2_get_file(&c, remote_file, SMB_MAX_PHOTO_BYTES, smb_write_fd_cb, &sink, &got);
+ close(fd);
+ uint32_t st = c.last_status;
+ smb2_disconnect(&c);
+ if (grc != 0 || got < 16) {
+  unlink(out_path);
+  snprintf(status_out, status_cap, "SMB PHOTO RETRY: błąd pobierania %.48s (st=%08x)\n",
+           chosen_out && chosen_out[0] ? chosen_out : remote_file, st);
+  return -1;
+ }
+ snprintf(status_out, status_cap, "SMB PHOTO OK: %.64s (%u/%d, %zu KB)\n",
+          chosen_out && chosen_out[0] ? chosen_out : "photo",
+          (want_idx % (unsigned)total) + 1U, total, (got + 1023U) / 1024U);
+ return 0;
 }
 
 #endif

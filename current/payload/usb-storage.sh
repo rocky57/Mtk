@@ -534,27 +534,33 @@ sd_cfg_sanitize_wpa() {
   }
  }'
 }
+sd_cfg_stage_opt() {
+ local snap="$1" src="$2" dst="$3" maxb="$4" sz
+ [ -f "$src" ] && [ ! -L "$src" ] || return 0
+ sz=$($BB head -c $((maxb + 1)) "$src" 2>/dev/null | $BB awk '{n += length($0) + 1} END {print n + 0}') || sz=0
+ case "$sz" in ''|*[!0-9]*) sz=0;; esac
+ if [ "$sz" -gt 0 ] && [ "$sz" -le "$maxb" ]; then
+  (umask 077; $BB head -c "$maxb" "$src" > "$snap/$dst") && sd_cfg_staged="${sd_cfg_staged} $dst" || return 1
+ fi
+ return 0
+}
 sd_cfg_stage_snapshot() {
  local snap="$LOG/.sd-cfg-snapshot" src_settings="${PD10_ETC_SETTINGS:-/etc/nano-home.conf}"
  local src_smb="${PD10_ETC_SMB_SECRET:-/etc/pd10-smb-secret}" src_wpa="${PD10_ETC_WPA_CONF:-/etc/pd10-wpa.conf}"
+ local src_smb_photo="${PD10_ETC_SMB_PHOTO_SECRET:-/etc/pd10-smb-photo-secret}"
+ local src_ha="${PD10_ETC_HA_TOKEN:-/etc/pd10-ha-token}"
+ local src_spotify="${PD10_ETC_SPOTIFY_TOKEN:-/etc/nano-home.spotify-token}"
+ local src_webpass="${PD10_ETC_WEB_PASS:-/etc/pd10-web-pass}"
  local wpa_cand blocks sz
  sd_cfg_staged=''
  $BB rm -rf "$snap"
  [ ! -L "$snap" ] && (umask 077; $BB mkdir -p "$snap") || return 1
- if [ -f "$src_settings" ] && [ ! -L "$src_settings" ]; then
-  sz=$($BB head -c 8193 "$src_settings" 2>/dev/null | $BB awk '{n += length($0) + 1} END {print n + 0}') || sz=0
-  case "$sz" in ''|*[!0-9]*) sz=0;; esac
-  if [ "$sz" -gt 0 ] && [ "$sz" -le 8192 ]; then
-   (umask 077; $BB head -c 8192 "$src_settings" > "$snap/nano-home.conf") && sd_cfg_staged="${sd_cfg_staged} nano-home.conf" || return 1
-  fi
- fi
- if [ -f "$src_smb" ] && [ ! -L "$src_smb" ]; then
-  sz=$($BB head -c 513 "$src_smb" 2>/dev/null | $BB awk '{n += length($0) + 1} END {print n + 0}') || sz=0
-  case "$sz" in ''|*[!0-9]*) sz=0;; esac
-  if [ "$sz" -gt 0 ] && [ "$sz" -le 512 ]; then
-   (umask 077; $BB head -c 512 "$src_smb" > "$snap/pd10-smb-secret") && sd_cfg_staged="${sd_cfg_staged} pd10-smb-secret" || return 1
-  fi
- fi
+ sd_cfg_stage_opt "$snap" "$src_settings" nano-home.conf 8192 || return 1
+ sd_cfg_stage_opt "$snap" "$src_smb" pd10-smb-secret 512 || return 1
+ sd_cfg_stage_opt "$snap" "$src_smb_photo" pd10-smb-photo-secret 512 || return 1
+ sd_cfg_stage_opt "$snap" "$src_ha" pd10-ha-token 512 || return 1
+ sd_cfg_stage_opt "$snap" "$src_spotify" pd10-spotify-token 8192 || return 1
+ sd_cfg_stage_opt "$snap" "$src_webpass" pd10-web-pass 512 || return 1
  for wpa_cand in "$LOG/wpa-ram-profile.conf" "$src_wpa" "$LOG/wpa.conf"; do
   [ -f "$wpa_cand" ] && [ ! -L "$wpa_cand" ] || continue
   sz=$($BB head -c 8193 "$wpa_cand" 2>/dev/null | $BB awk '{n += length($0) + 1} END {print n + 0}') || sz=0
@@ -567,6 +573,9 @@ sd_cfg_stage_snapshot() {
   fi
  done
  sd_cfg_staged=${sd_cfg_staged# }
+ if [ -n "$sd_cfg_staged" ]; then
+  (umask 077; printf 'PD10_VAULT=1\nFILES=%s\n' "$sd_cfg_staged" > "$snap/pd10-vault.db") && sd_cfg_staged="${sd_cfg_staged} pd10-vault.db" || return 1
+ fi
  [ -n "$sd_cfg_staged" ]
 }
 sd_cfg_copy_files() {

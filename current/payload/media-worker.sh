@@ -127,8 +127,12 @@ net_stage_calendar() {
  done
  [ -f "$NET_CACHE/nano-home.conf" ] || net_copy "$ROOT/nano-home.conf" nano-home.conf 8192 || :
  [ -f "$NET_CACHE/pd10-smb-secret" ] || net_copy "$ROOT/pd10-smb-secret" pd10-smb-secret 512 || :
+ [ -f "$NET_CACHE/pd10-smb-photo-secret" ] || net_copy "$ROOT/pd10-smb-photo-secret" pd10-smb-photo-secret 512 || :
  [ -f "$NET_CACHE/pd10-ha-token" ] || net_copy "$ROOT/pd10-ha-token" pd10-ha-token 512 || :
+ [ -f "$NET_CACHE/pd10-spotify-token" ] || net_copy "$ROOT/pd10-spotify-token" pd10-spotify-token 8192 || :
+ [ -f "$NET_CACHE/pd10-web-pass" ] || net_copy "$ROOT/pd10-web-pass" pd10-web-pass 512 || :
  [ -f "$NET_CACHE/pd10-wpa.conf" ] || net_copy "$ROOT/pd10-wpa.conf" pd10-wpa.conf 8192 || :
+ [ -f "$NET_CACHE/pd10-vault.db" ] || net_copy "$ROOT/pd10-vault.db" pd10-vault.db 2048 || :
 }
 net_stage_track() {
  [ -f "$NET_CACHE/.active" ] || return 0
@@ -228,24 +232,28 @@ main() {
  # MP3 probing must not delay the first photo by up to 35 seconds.
  audio_loop & playpid=$!
  while [ ! -e "$stopfile" ]; do
+  if [ -e "$LOG/smb-photo-active" ]; then
+   $BB sleep 3
+   continue
+  fi
   shown=0; photo_seen=0; photo_decoded=0; photo_failed=0; photo_error=none
   for dir in "$ROOT" "$ROOT/DCIM" "$ROOT/DCIM/Camera" "$ROOT/Pictures" "$ROOT/TabletOS-photos"; do
    [ -d "$dir" ] || continue
    for src in "$dir"/*.[jJ][pP][gG] "$dir"/*.[jJ][pP][eE][gG] "$dir"/*.[pP][nN][gG] "$dir"/*.[pP][pP][mM]; do
-    [ ! -e "$stopfile" ] || break 2
+    [ ! -e "$stopfile" ] && [ ! -e "$LOG/smb-photo-active" ] || break 2
     media_name_ok "$src" || continue
     [ "$photo_seen" -lt 128 ] || break 2
     if try_photo "$src"; then
      shown=1; tick=0
      while [ "$tick" -lt 30 ]; do
-      [ ! -e "$stopfile" ] || break 3
+      [ ! -e "$stopfile" ] && [ ! -e "$LOG/smb-photo-active" ] || break 3
       if [ -e "$LOG/photo-next" ]; then $BB rm -f "$LOG/photo-next"; break; fi
       tick=$((tick+1)); $BB sleep 1
      done
     fi
    done
   done
-  if [ "$shown" = 0 ]; then
+  if [ "$shown" = 0 ] && [ ! -e "$LOG/smb-photo-active" ]; then
    if [ "$photo_seen" = 0 ]; then photo_status 'No JPG / PNG / PPM files on SD'; photo_state EMPTY
    else photo_status 'Photos could not be decoded'; photo_state FAILED; fi
    $BB sleep 3

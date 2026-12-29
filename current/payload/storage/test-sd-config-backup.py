@@ -82,7 +82,7 @@ def test_wifi_sd_import() -> None:
 def test_usb_storage_sd_backup() -> None:
     usb_sh = P / 'usb-storage.sh'
     text = usb_sh.read_text()
-    for secret in ('nano-home.conf', 'pd10-smb-secret', 'pd10-wpa.conf', 'wpa-ram-profile.conf'):
+    for secret in ('nano-home.conf', 'pd10-smb-secret', 'pd10-smb-photo-secret', 'pd10-ha-token', 'pd10-spotify-token', 'pd10-web-pass', 'pd10-vault.db', 'pd10-wpa.conf', 'wpa-ram-profile.conf'):
         for line in text.splitlines():
             if line.startswith('audio_log_files=') or line.startswith('klog_diag_files='):
                 assert secret not in line, f'secret {secret} leaked into diagnostic export list'
@@ -98,6 +98,10 @@ def test_usb_storage_sd_backup() -> None:
         (mp / 'PD10-LOG.OK').write_text('PD10-LOG-CARD\n')
         (etc / 'nano-home.conf').write_text('smb_enabled=1\nsmb_share=\\\\pliki\\Dane\\PD10\\Logs\nsmb_user=pd10\n')
         (etc / 'pd10-smb-secret').write_text('pass=TopSecretSMB\n')
+        (etc / 'pd10-smb-photo-secret').write_text('pass=PhotoSecret42\n')
+        (etc / 'pd10-ha-token').write_text('token=HaLongLivedToken123\n')
+        (etc / 'nano-home.spotify-token').write_text('access=acc1\nrefresh=ref1\nclient=cli1\nexpires=1999999999\n')
+        (etc / 'pd10-web-pass').write_text('sha256$0123456789abcdef$' + 'a' * 64 + '\n')
         (log / 'wpa-ram-profile.conf').write_text(
             'ctrl_interface=/tmp/bad\n'
             'network={\n'
@@ -121,6 +125,10 @@ set -- --library
 LOG=$log; MP=$mp; PARAM=$sysfs/allow_writes; CIDPARAM=$sysfs/write_cid
 PD10_ETC_SETTINGS=$etc/nano-home.conf
 PD10_ETC_SMB_SECRET=$etc/pd10-smb-secret
+PD10_ETC_SMB_PHOTO_SECRET=$etc/pd10-smb-photo-secret
+PD10_ETC_HA_TOKEN=$etc/pd10-ha-token
+PD10_ETC_SPOTIFY_TOKEN=$etc/nano-home.spotify-token
+PD10_ETC_WEB_PASS=$etc/pd10-web-pass
 PD10_ETC_WPA_CONF=$etc/pd10-wpa.conf
 card='mmcblk1 00112233445566778899aabbccddeeff'
 mounted=1; mounted_dev=/dev/mmcblk1p1; udc=mock-udc; attached=''
@@ -174,18 +182,24 @@ backup_sd_config_impl
         # 3. Wall charger (VBUS=3, UDC 'not attached', STATE=0, FADDR=00, empty LUN) -> MUST succeed!
         subprocess.run(['sh', str(driver), str(usb_sh), str(log), str(mp), str(etc), str(sysfs), 'wall_charger'], check=True)
         status = (log / 'sd-config-backup.txt').read_text()
-        assert 'SD CONFIG BACKUP OK: zapisano nano-home.conf pd10-smb-secret pd10-wpa.conf' in status, status
+        assert 'SD CONFIG BACKUP OK: zapisano ' in status and 'pd10-vault.db' in status, status
         assert not (log / 'sd-config-backup-request').exists()
         assert allow_writes.read_text().strip() == '0'
         assert (mp / 'pd10-smb-secret').read_text() == 'pass=TopSecretSMB\n'
+        assert (mp / 'pd10-smb-photo-secret').read_text() == 'pass=PhotoSecret42\n'
+        assert (mp / 'pd10-ha-token').read_text() == 'token=HaLongLivedToken123\n'
+        assert 'refresh=ref1' in (mp / 'pd10-spotify-token').read_text()
+        assert (mp / 'pd10-web-pass').read_text().startswith('sha256$')
+        vault = (mp / 'pd10-vault.db').read_text()
+        assert 'PD10_VAULT=1' in vault and 'pd10-ha-token' in vault and 'pd10-web-pass' in vault
 
-        # 4. Battery / unplugged (VBUS=0) -> writes all 3 files, sanitizes WPA, re-locks write gate, clears snapshot & request.
-        for fn in ('nano-home.conf', 'pd10-smb-secret', 'pd10-wpa.conf'):
+        # 4. Battery / unplugged (VBUS=0) -> writes vault files, sanitizes WPA, re-locks write gate, clears snapshot & request.
+        for fn in ('nano-home.conf', 'pd10-smb-secret', 'pd10-smb-photo-secret', 'pd10-ha-token', 'pd10-spotify-token', 'pd10-web-pass', 'pd10-wpa.conf', 'pd10-vault.db'):
             (mp / fn).unlink()
         (log / 'sd-config-backup-request').write_text('1\n')
         subprocess.run(['sh', str(driver), str(usb_sh), str(log), str(mp), str(etc), str(sysfs), 'ok'], check=True)
         status = (log / 'sd-config-backup.txt').read_text()
-        assert 'SD CONFIG BACKUP OK: zapisano nano-home.conf pd10-smb-secret pd10-wpa.conf' in status, status
+        assert 'SD CONFIG BACKUP OK: zapisano ' in status and 'pd10-vault.db' in status, status
         assert not (log / 'sd-config-backup-request').exists()
         assert not (log / '.sd-cfg-snapshot').exists()
         assert allow_writes.read_text().strip() == '0'
@@ -201,7 +215,13 @@ backup_sd_config_impl
 def test_build_tag_and_media_wiring() -> None:
     media = (P / 'media-worker.sh').read_text()
     assert 'net_copy "$ROOT/pd10-smb-secret" pd10-smb-secret 512' in media
+    assert 'net_copy "$ROOT/pd10-smb-photo-secret" pd10-smb-photo-secret 512' in media
+    assert 'net_copy "$ROOT/pd10-ha-token" pd10-ha-token 512' in media
+    assert 'net_copy "$ROOT/pd10-spotify-token" pd10-spotify-token 8192' in media
+    assert 'net_copy "$ROOT/pd10-web-pass" pd10-web-pass 512' in media
+    assert 'net_copy "$ROOT/pd10-vault.db" pd10-vault.db 2048' in media
     assert 'net_copy "$ROOT/pd10-wpa.conf" pd10-wpa.conf 8192' in media
+    assert 'smb-photo-active' in media
     init_sh = (P / 'init').read_text()
     assert '/etc/pd10-build-tag' in init_sh and 'build-tag.txt' in init_sh
     nanonet = (P / 'nanonet/nano-net.c').read_text()
