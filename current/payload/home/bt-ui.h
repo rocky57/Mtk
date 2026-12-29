@@ -12,6 +12,20 @@
 #define BT_PROTO_HCI 1
 #define BT_HCIDEVUP   _IOW('H', 201, int)
 #define BT_HCIINQUIRY _IOR('H', 240, int)
+#define BT_SOL_HCI 0
+#define BT_HCI_FILTER 2
+
+struct bt_sockaddr_hci {
+ sa_family_t hci_family;
+ uint16_t hci_dev;
+ uint16_t hci_channel;
+};
+
+struct bt_hci_filter {
+ uint32_t type_mask;
+ uint32_t event_mask[2];
+ uint16_t opcode;
+};
 
 struct bt_inquiry_info {
  uint8_t bdaddr[6];
@@ -31,8 +45,9 @@ struct bt_inquiry_req {
 };
 
 struct bt_dev_entry {
+ char name[48];
  char addr[20];
- char cls[24];
+ char cls[28];
 };
 
 struct bt_scan_result {
@@ -65,6 +80,81 @@ static void bt_read_probe_info(struct bt_scan_result *r)
   }
  }
  fclose(f);
+}
+
+static const char *bt_cod_major_label(unsigned cod)
+{
+ switch ((cod >> 8) & 0x1fU) {
+ case 1: return "Komputer";
+ case 2: return "Telefon";
+ case 3: return "Siec";
+ case 4: return "Audio/Wideo";
+ case 5: return "Peryferia";
+ case 6: return "Obraz";
+ case 7: return "Wearable";
+ case 8: return "Zabawka";
+ case 9: return "Zdrowie";
+ default: return "Urzadzenie";
+ }
+}
+
+static void bt_sanitize_name(const uint8_t *src, size_t max_len, char *dst, size_t dst_cap)
+{
+ size_t o = 0;
+ for (size_t i = 0; i < max_len && src[i] && o + 1 < dst_cap; i++) {
+  unsigned char c = src[i];
+  if (c >= 0x20 && c != 0x7f) dst[o++] = (char)c;
+ }
+ while (o > 0 && dst[o - 1] == ' ') o--;
+ dst[o] = 0;
+}
+
+static void bt_query_remote_name(int fd, const struct bt_inquiry_info *inf, char *out, size_t out_cap)
+{
+ out[0] = 0;
+ uint16_t clk = (uint16_t)(inf->clock_offset | 0x8000U);
+ uint8_t req[14] = {
+  0x01, 0x19, 0x04, 10,
+  inf->bdaddr[0], inf->bdaddr[1], inf->bdaddr[2],
+  inf->bdaddr[3], inf->bdaddr[4], inf->bdaddr[5],
+  inf->pscan_rep_mode, 0x00,
+  (uint8_t)(clk & 0xffU), (uint8_t)((clk >> 8) & 0xffU)
+ };
+ if (write(fd, req, sizeof req) != (ssize_t)sizeof req) return;
+
+ struct timespec t0, now;
+ clock_gettime(CLOCK_MONOTONIC, &t0);
+ int64_t end_ms = (int64_t)t0.tv_sec * 1000 + t0.tv_nsec / 1000000 + 1500;
+ for (;;) {
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  int64_t left = end_ms - ((int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000);
+  if (left <= 0) break;
+  struct pollfd p = { .fd = fd, .events = POLLIN };
+  int prc = poll(&p, 1, (int)left);
+  if (prc < 0 && errno == EINTR) continue;
+  if (prc <= 0 || !(p.revents & POLLIN)) break;
+  uint8_t ev[264];
+  ssize_t nr = read(fd, ev, sizeof ev);
+  if (nr < 4 || ev[0] != 0x04) continue;
+  /* EVT_CMD_STATUS (0x0f) for Remote Name Request (0x0419) */
+  if (ev[1] == 0x0f && nr >= 7 && ev[5] == 0x19 && ev[6] == 0x04) {
+   if (ev[3] != 0x00) return;
+   continue;
+  }
+  /* EVT_REMOTE_NAME_REQ_COMPLETE (0x07): status(1) + bdaddr(6) + name(248) */
+  if (ev[1] == 0x07 && nr >= 10 && !memcmp(ev + 4, inf->bdaddr, 6)) {
+   if (ev[3] == 0x00 && nr > 10)
+    bt_sanitize_name(ev + 10, (size_t)(nr - 10), out, out_cap);
+   return;
+  }
+ }
+ /* Cancel timed-out paging so the next device query starts cleanly. */
+ uint8_t cancel[10] = {
+  0x01, 0x1a, 0x04, 6,
+  inf->bdaddr[0], inf->bdaddr[1], inf->bdaddr[2],
+  inf->bdaddr[3], inf->bdaddr[4], inf->bdaddr[5]
+ };
+ (void)write(fd, cancel, sizeof cancel);
 }
 
 static struct bt_scan_result bt_do_scan(void)
@@ -112,6 +202,20 @@ static struct bt_scan_result bt_do_scan(void)
  int n = req->num_rsp;
  if (n > BT_MAX_DEVS) n = BT_MAX_DEVS;
  struct bt_inquiry_info *info = (struct bt_inquiry_info *)(buf + sizeof(*req));
+
+ int name_ok = 0;
+ if (n > 0) {
+  struct bt_sockaddr_hci sa = { .hci_family = BT_AF_BLUETOOTH, .hci_dev = 0, .hci_channel = 0 };
+  struct bt_hci_filter flt;
+  memset(&flt, 0, sizeof flt);
+  flt.type_mask = 1U << 4; /* HCI_EVENT_PKT */
+  flt.event_mask[0] = (1U << 0x07) | (1U << 0x0f);
+  if (bind(fd, (struct sockaddr *)&sa, sizeof sa) == 0 &&
+      setsockopt(fd, BT_SOL_HCI, BT_HCI_FILTER, &flt, sizeof flt) == 0)
+   name_ok = 1;
+ }
+ struct timespec t_start, t_now;
+ clock_gettime(CLOCK_MONOTONIC, &t_start);
  for (int i = 0; i < n; i++) {
   const uint8_t *a = info[i].bdaddr;
   snprintf(r.devs[i].addr, sizeof r.devs[i].addr, "%02X:%02X:%02X:%02X:%02X:%02X",
@@ -119,7 +223,12 @@ static struct bt_scan_result bt_do_scan(void)
   unsigned cod = ((unsigned)info[i].dev_class[2] << 16) |
                  ((unsigned)info[i].dev_class[1] << 8) |
                  (unsigned)info[i].dev_class[0];
-  snprintf(r.devs[i].cls, sizeof r.devs[i].cls, "CoD 0x%06x", cod);
+  snprintf(r.devs[i].cls, sizeof r.devs[i].cls, "%s (0x%06x)", bt_cod_major_label(cod), cod);
+  if (name_ok) {
+   clock_gettime(CLOCK_MONOTONIC, &t_now);
+   if (t_now.tv_sec - t_start.tv_sec < 10)
+    bt_query_remote_name(fd, &info[i], r.devs[i].name, sizeof r.devs[i].name);
+  }
  }
  r.count = n;
  if (n > 0) snprintf(r.status, sizeof r.status, "Znaleziono urzadzen: %d", n);
@@ -204,16 +313,20 @@ static void bt_ui_render(void)
            bt_scanning ? sky : emerald, 38, 130, W - 40, 160);
 
  bento_glass(24, 184, W - 48, 376, 16, card_fill, 156U, card_brd, 60U);
- text_clip(42, 198, "Wykryte urzadzenia:", 1, muted, 38, 194, 400, 224);
+ text_clip(54, 198, "Nazwa urzadzenia", 1, muted, 48, 194, 410, 224);
+ text_clip(420, 198, "Adres MAC", 1, muted, 414, 194, 675, 224);
+ text_clip(685, 198, "Klasa", 1, muted, 680, 194, W - 48, 224);
  if (bt_data.count == 0) {
-  text_clip(42, 248, bt_scanning ? "Trwa skanowanie (~5 s)..." : "Brak wykrytych urzadzen", 1, white, 38, 240, W - 40, 280);
+  text_clip(54, 248, bt_scanning ? "Trwa skanowanie (~5-10 s)..." : "Brak wykrytych urzadzen", 1, white, 48, 240, W - 48, 280);
  } else {
   int show = bt_data.count > 8 ? 8 : bt_data.count;
   for (int i = 0; i < show; i++) {
    int y = 232 + i * 38;
    bento_fill_rr(40, y, W - 80, 32, 8, rgb(22, 34, 58), 180U);
-   text_clip(54, y + 8, bt_data.devs[i].addr, 1, white, 50, y + 4, 340, y + 30);
-   text_clip(360, y + 8, bt_data.devs[i].cls, 1, sky, 350, y + 4, W - 50, y + 30);
+   const char *dname = bt_data.devs[i].name[0] ? bt_data.devs[i].name : "(brak nazwy)";
+   text_clip(54, y + 8, dname, 1, bt_data.devs[i].name[0] ? white : muted, 50, y + 4, 410, y + 30);
+   text_clip(420, y + 8, bt_data.devs[i].addr, 1, sky, 414, y + 4, 675, y + 30);
+   text_clip(685, y + 8, bt_data.devs[i].cls, 1, muted, 680, y + 4, W - 50, y + 30);
   }
  }
  text_clip(24, 572, "PD10 TabletOS • Bluetooth HCI Inquiry", 1, muted, 20, 566, 990, 594);
