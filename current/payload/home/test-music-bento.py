@@ -160,7 +160,7 @@ int main(int argc, char **argv) {{
  music_output_cast = 0;
  music_cast_device[0] = 0;
  music_touch(700, 38); /* header shared GŁOŚNIK <-> CAST switcher */
- assert(music_output_cast == 1 && music_list_kind == 4);
+ assert(music_cast_modal == 1);
  music_render();
  /* Tapping again switches back to local speaker */
  music_list_kind = 0;

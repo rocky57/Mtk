@@ -394,7 +394,15 @@ static int music_native_execute(void){
   !strcmp(music_job.action,"cast_volume")?"volume":"stop";
  int volume=!strcmp(action,"volume")?music_job.value:cfg.cast_music_volume;
  int live=!strcmp(music_job.action,"cast_radio");
- int rc=cast_cmd_meta(action,music_job.media,volume,0,live,live?"PD10 Radio":"PD10 MP3",live?"Internet Radio":"Local Library",NULL);
+ if(live)radio_local_stop();
+ char rtitle[128]="PD10 Radio",rsub[128]="Internet Radio";
+ if(live){
+  char rbuf[384];
+  if(read_bounded(run_dir,"radio-current.txt",rbuf,sizeof rbuf)>0){
+   char *nl=strchr(rbuf,'\n');if(nl){*nl=0;if(rbuf[0])snprintf(rtitle,sizeof rtitle,"%.127s",rbuf);}
+  }
+ }
+ int rc=cast_cmd_meta(action,music_job.media,volume,0,live,live?rtitle:"PD10 MP3",live?rsub:"Local Library",NULL);
  atomic(run_dir,"cast-status.txt",rc?"CAST command failed\n":"CAST command acknowledged\n");
  spotify_message(rc?"Google Cast command failed; check the selected receiver.":"Google Cast command acknowledged; audibility unverified.");return rc;
 }

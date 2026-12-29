@@ -154,7 +154,7 @@ static void bt_query_remote_name(int fd, const struct bt_inquiry_info *inf, char
   inf->bdaddr[0], inf->bdaddr[1], inf->bdaddr[2],
   inf->bdaddr[3], inf->bdaddr[4], inf->bdaddr[5]
  };
- (void)write(fd, cancel, sizeof cancel);
+ if(write(fd, cancel, sizeof cancel) < 0) {}
 }
 
 static struct bt_scan_result bt_do_scan(void)
