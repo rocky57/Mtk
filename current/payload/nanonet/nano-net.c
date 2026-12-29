@@ -315,28 +315,31 @@ static size_t var_put(unsigned char*p,uint32_t v){size_t n=0;while(v>=128){p[n++
 static int var_get(const unsigned char*p,size_t n,size_t*at,uint32_t*v){*v=0;for(unsigned i=0;i<5;i++){if(*at>=n)return 0;unsigned b=p[(*at)++];if(i==4&&(b&0xf0))return 0;*v|=(uint32_t)(b&127)<<(7*i);if(!(b&128))return 1;}return 0;}
 static size_t field(unsigned char*p,unsigned tag,const char*s){size_t l=strlen(s);p[0]=(unsigned char)(tag*8+2);size_t n=1+var_put(p+1,(uint32_t)l);memcpy(p+n,s,l);return n+l;}
 static const char*nsconn="urn:x-cast:com.google.cast.tp.connection",*nsheart="urn:x-cast:com.google.cast.tp.heartbeat",*nsrecv="urn:x-cast:com.google.cast.receiver",*nsmedia="urn:x-cast:com.google.cast.media";
-static int cast_send(TLS*t,const char*dest,const char*ns,const char*j){unsigned char b[4096];if(strlen(j)>3500||strlen(dest)>128||strlen(ns)>128)return -1;size_t n=4;b[n++]=8;b[n++]=0;n+=field(b+n,2,"sender-0");n+=field(b+n,3,dest);n+=field(b+n,4,ns);b[n++]=40;b[n++]=0;n+=field(b+n,6,j);uint32_t z=htonl((uint32_t)(n-4));memcpy(b,&z,4);return tls_all(t,b,n,1);}
+static int cast_send(TLS*t,const char*dest,const char*ns,const char*j){unsigned char b[5120];if(strlen(j)>4500||strlen(dest)>128||strlen(ns)>128)return -1;size_t n=4;b[n++]=8;b[n++]=0;n+=field(b+n,2,"sender-0");n+=field(b+n,3,dest);n+=field(b+n,4,ns);b[n++]=40;b[n++]=0;n+=field(b+n,6,j);uint32_t z=htonl((uint32_t)(n-4));memcpy(b,&z,4);return tls_all(t,b,n,1);}
 static int cast_recv(TLS*t,char*j,size_t cap,char*ns,size_t nslen){unsigned char b[MAXMSG];uint32_t z=0;if(tls_all(t,&z,4,0))return -1;size_t n=ntohl(z),a=0;if(!n||n>sizeof b||tls_all(t,b,n,0))return -1;j[0]=ns[0]=0;while(a<n){uint32_t k,v;if(!var_get(b,n,&a,&k))return -1;if((k&7)==0){if(!var_get(b,n,&a,&v))return -1;continue;}if((k&7)!=2||!var_get(b,n,&a,&v)||v>n-a)return -1;if((k>>3)==6||(k>>3)==4){char*d=(k>>3)==6?j:ns;size_t c=(k>>3)==6?cap:nslen;if(v>=c||memchr(b+a,0,v))return -1;memcpy(d,b+a,v);d[v]=0;}a+=v;}return *j&&*ns?0:-1;}
 /* Bounded JSON scanner: skip complete strings, then accept exact field names. */
 static const char*json_key(const char*j,const char*k){size_t len=strlen(k);while(*j){if(*j++!='"')continue;const char*s=j;while(*j&&*j!='"'){if(*j=='\\'&&j[1])j++;j++;}if(!*j)return NULL;const char*e=j++;while(isspace((unsigned char)*j))j++;if(*j==':'&&(size_t)(e-s)==len&&!memcmp(s,k,len)){j++;while(isspace((unsigned char)*j))j++;return j;}}return NULL;}
 static int json_str(const char*j,const char*k,char*out,size_t n){const char*p=json_key(j,k);if(!p||*p++!='"')return 0;size_t a=0;while(*p&&*p!='"'){if(*p=='\\'||a+1>=n||(unsigned char)*p<32)return 0;out[a++]=*p++;}if(*p!='"')return 0;out[a]=0;return 1;}
 static int json_int(const char*j,const char*k,int*out){const char*p=json_key(j,k);if(!p||!isdigit((unsigned char)*p))return 0;char*end;long v=strtol(p,&end,10);if(v>INT_MAX||(*end&&*end!=','&&*end!='}'&&*end!=']'&&!isspace((unsigned char)*end)))return 0;*out=(int)v;return 1;}
 static int id_ok(const char*s){if(!*s||strlen(s)>80)return 0;for(;*s;s++)if(!isalnum((unsigned char)*s)&&!strchr("-_.:",*s))return 0;return 1;}
-static int cast_wait(TLS*t,int req,const char*want,char*out,size_t cap){char ns[128],type[80];for(int i=0;i<24;i++){int id;if(cast_recv(t,out,cap,ns,sizeof ns))return -1;if(!json_str(out,"type",type,sizeof type))continue;if(!strcmp(ns,nsheart)&&!strcmp(type,"PING")){if(cast_send(t,"receiver-0",nsheart,"{\"type\":\"PONG\"}"))return -1;continue;}if(!json_int(out,"requestId",&id)||id!=req)continue;if(!strcmp(type,want)&&!strcmp(ns,!strcmp(want,"RECEIVER_STATUS")?nsrecv:nsmedia))return 0;return -1;}return -1;}
+static char cast_last_err[128]="";
+static int cast_wait(TLS*t,int req,const char*want,char*out,size_t cap){char ns[128],type[80];for(int i=0;i<24;i++){int id;if(cast_recv(t,out,cap,ns,sizeof ns)){snprintf(cast_last_err,sizeof cast_last_err,"timeout %.64s",want);return -1;}if(!json_str(out,"type",type,sizeof type))continue;if(!strcmp(ns,nsheart)&&!strcmp(type,"PING")){if(cast_send(t,"receiver-0",nsheart,"{\"type\":\"PONG\"}"))return -1;continue;}if(!json_int(out,"requestId",&id)||id!=req)continue;if(!strcmp(type,want)&&!strcmp(ns,!strcmp(want,"RECEIVER_STATUS")?nsrecv:nsmedia))return 0;char rsn[64]="";(void)json_str(out,"reason",rsn,sizeof rsn);snprintf(cast_last_err,sizeof cast_last_err,"%.48s%s%.64s",type,rsn[0]?"/":"",rsn);return -1;}snprintf(cast_last_err,sizeof cast_last_err,"no %.64s reply",want);return -1;}
 static int cast_volume(TLS*t,int req,int v,char*reply){char b[160];if(v<0)v=0;if(v>100)v=100;if(v==100)snprintf(b,sizeof b,"{\"type\":\"SET_VOLUME\",\"requestId\":%d,\"volume\":{\"level\":1.0}}",req);else snprintf(b,sizeof b,"{\"type\":\"SET_VOLUME\",\"requestId\":%d,\"volume\":{\"level\":0.%02d}}",req,v);return cast_send(t,"receiver-0",nsrecv,b)||cast_wait(t,req,"RECEIVER_STATUS",reply,MAXMSG);}
 static const char *cast_content_type(const char *media,int live){
  if(live)return radio_content_type(media);
  if(media&&(strstr(media,".m3u8")||strstr(media,"hls_playlist")))return "application/x-mpegURL";
+ if(media&&(strstr(media,"mime=audio%2Fmp4")||strstr(media,"mime=audio/mp4")))return "audio/mp4";
+ if(media&&(strstr(media,"mime=audio%2Fwebm")||strstr(media,"mime=audio/webm")))return "audio/webm";
  if(media&&(strstr(media,"googlevideo.com")||strstr(media,".mp4")||strstr(media,"mime=video")))return "video/mp4";
  return "audio/mpeg";
 }
-static int cast_cmd_meta(const char*action,const char*media,int volume,int ramp,int live,const char*title,const char*subtitle,const char*image_url){if(!local_ip(cfg.cast)||!cfg.cast[0])return -1;int fd=connect_host(cfg.cast,"8009");if(fd<0)return -1;TLS t;if(tls_start(&t,fd,cfg.cast,0)){close(fd);return -1;}char *r=malloc(MAXMSG);char transport[96],app[96],b[4096];int rc=-1,req=1;if(!r)goto done;
- if(cast_send(&t,"receiver-0",nsconn,"{\"type\":\"CONNECT\"}")||cast_send(&t,"receiver-0",nsrecv,"{\"type\":\"GET_STATUS\",\"requestId\":1}")||cast_wait(&t,1,"RECEIVER_STATUS",r,MAXMSG))goto done;
+static int cast_cmd_meta(const char*action,const char*media,int volume,int ramp,int live,const char*title,const char*subtitle,const char*image_url){cast_last_err[0]=0;if(!local_ip(cfg.cast)||!cfg.cast[0]){snprintf(cast_last_err,sizeof cast_last_err,"brak IP Cast");return -1;}int fd=connect_host(cfg.cast,"8009");if(fd<0){snprintf(cast_last_err,sizeof cast_last_err,"TCP 8009 fail");return -1;}sock_timeout(fd,12);TLS t;if(tls_start(&t,fd,cfg.cast,0)){snprintf(cast_last_err,sizeof cast_last_err,"TLS fail");close(fd);return -1;}char *r=malloc(MAXMSG);char transport[96],app[96],b[4608];int rc=-1,req=1;if(!r)goto done;
+ if(cast_send(&t,"receiver-0",nsconn,"{\"type\":\"CONNECT\"}")||cast_send(&t,"receiver-0",nsrecv,"{\"type\":\"GET_STATUS\",\"requestId\":1}")||cast_wait(&t,1,"RECEIVER_STATUS",r,MAXMSG)){if(!cast_last_err[0])snprintf(cast_last_err,sizeof cast_last_err,"GET_STATUS fail");goto done;}
  if(!strcmp(action,"volume")){rc=cast_volume(&t,++req,volume,r);goto done;}
- int playing=!strcmp(action,"load");if(!json_str(r,"appId",app,sizeof app)||strcmp(app,"CC1AD845")){if(!playing)goto done;snprintf(b,sizeof b,"{\"type\":\"LAUNCH\",\"appId\":\"CC1AD845\",\"requestId\":%d}",++req);if(cast_send(&t,"receiver-0",nsrecv,b)||cast_wait(&t,req,"RECEIVER_STATUS",r,MAXMSG))goto done;}
- if(!json_str(r,"appId",app,sizeof app)||strcmp(app,"CC1AD845")||!json_str(r,"transportId",transport,sizeof transport)||!id_ok(transport)||cast_send(&t,transport,nsconn,"{\"type\":\"CONNECT\"}"))goto done;
- if(playing){if(!url_ok(media)||strlen(media)>2000)goto done;int start=ramp&&volume>10?10:volume;if(cast_volume(&t,++req,start,r))goto done;
-  char emedia[2400],etitle[256],esub[256],eimg[600],meta[1400]="";
+ int playing=!strcmp(action,"load");if(!json_str(r,"appId",app,sizeof app)||strcmp(app,"CC1AD845")){if(!playing){snprintf(cast_last_err,sizeof cast_last_err,"brak aktywnego Cast");goto done;}snprintf(b,sizeof b,"{\"type\":\"LAUNCH\",\"appId\":\"CC1AD845\",\"requestId\":%d}",++req);if(cast_send(&t,"receiver-0",nsrecv,b)||cast_wait(&t,req,"RECEIVER_STATUS",r,MAXMSG)){if(!cast_last_err[0])snprintf(cast_last_err,sizeof cast_last_err,"LAUNCH fail");goto done;}}
+ if(!json_str(r,"appId",app,sizeof app)||strcmp(app,"CC1AD845")||!json_str(r,"transportId",transport,sizeof transport)||!id_ok(transport)||cast_send(&t,transport,nsconn,"{\"type\":\"CONNECT\"}")){snprintf(cast_last_err,sizeof cast_last_err,"transport connect fail");goto done;}
+ if(playing){if(!url_ok(media)||strlen(media)>2500){snprintf(cast_last_err,sizeof cast_last_err,"URL invalid/len=%zu",strlen(media));goto done;}int start=ramp&&volume>10?10:volume;if(cast_volume(&t,++req,start,r)){if(!cast_last_err[0])snprintf(cast_last_err,sizeof cast_last_err,"volume fail");goto done;}
+  char emedia[2800],etitle[256],esub[256],eimg[600],meta[1400]="";
   radio_json_escape(emedia,sizeof emedia,media);
   const char *ctype=cast_content_type(media,live);
   if(title&&*title){
@@ -344,14 +347,14 @@ static int cast_cmd_meta(const char*action,const char*media,int volume,int ramp,
    radio_json_escape(esub,sizeof esub,subtitle&&*subtitle?subtitle:(live?"PD10 Radio":"PD10 Music"));
    if(image_url&&*image_url&&radio_url_ok(image_url)){
     radio_json_escape(eimg,sizeof eimg,image_url);
-    snprintf(meta,sizeof meta,",\"metadata\":{\"metadataType\":0,\"title\":\"%s\",\"subtitle\":\"%s\",\"images\":[{\"url\":\"%s\"}]}",etitle,esub,eimg);
+    snprintf(meta,sizeof meta,",\"metadata\":{\"metadataType\":0,\"title\":\"%.255s\",\"subtitle\":\"%.255s\",\"images\":[{\"url\":\"%.599s\"}]}",etitle,esub,eimg);
    }else{
-    snprintf(meta,sizeof meta,",\"metadata\":{\"metadataType\":0,\"title\":\"%s\",\"subtitle\":\"%s\"}",etitle,esub);
+    snprintf(meta,sizeof meta,",\"metadata\":{\"metadataType\":0,\"title\":\"%.255s\",\"subtitle\":\"%.255s\"}",etitle,esub);
    }
   }
-  snprintf(b,sizeof b,"{\"type\":\"LOAD\",\"requestId\":%d,\"autoplay\":true,\"media\":{\"contentId\":\"%s\",\"contentType\":\"%s\",\"streamType\":\"%s\"%s}}",++req,emedia,ctype,live?"LIVE":"BUFFERED",meta);
-  if(cast_send(&t,transport,nsmedia,b)||cast_wait(&t,req,"MEDIA_STATUS",r,MAXMSG))goto done;
-  int sid;char state[32];if(!json_int(r,"mediaSessionId",&sid)||!json_str(r,"playerState",state,sizeof state)||(!strcmp(state,"IDLE")))goto done;
+  snprintf(b,sizeof b,"{\"type\":\"LOAD\",\"requestId\":%d,\"autoplay\":true,\"media\":{\"contentId\":\"%.2799s\",\"contentType\":\"%.48s\",\"streamType\":\"%s\"%.1399s}}",++req,emedia,ctype,live?"LIVE":"BUFFERED",meta);
+  if(cast_send(&t,transport,nsmedia,b)||cast_wait(&t,req,"MEDIA_STATUS",r,MAXMSG)){if(!cast_last_err[0])snprintf(cast_last_err,sizeof cast_last_err,"LOAD send/wait fail");goto done;}
+  int sid;char state[32];if(!json_int(r,"mediaSessionId",&sid)||!json_str(r,"playerState",state,sizeof state)||(!strcmp(state,"IDLE"))){char ir[48]="";(void)json_str(r,"idleReason",ir,sizeof ir);snprintf(cast_last_err,sizeof cast_last_err,"IDLE%s%.48s",ir[0]?"/":"",ir);goto done;}
   rc=0;if(ramp&&volume>start){for(int i=1;i<=12;i++){sleep(5);if(cast_volume(&t,++req,start+(volume-start)*i/12,r)){rc=-1;break;}}}}
  else {snprintf(b,sizeof b,"{\"type\":\"GET_STATUS\",\"requestId\":%d}",++req);if(cast_send(&t,transport,nsmedia,b)||cast_wait(&t,req,"MEDIA_STATUS",r,MAXMSG))goto done;int sid;if(!json_int(r,"mediaSessionId",&sid))goto done;snprintf(b,sizeof b,"{\"type\":\"%s\",\"requestId\":%d,\"mediaSessionId\":%d}",!strcmp(action,"pause")?"PAUSE":!strcmp(action,"play")?"PLAY":"STOP",++req,sid);rc=cast_send(&t,transport,nsmedia,b)||cast_wait(&t,req,"MEDIA_STATUS",r,MAXMSG);}
  done:free(r);tls_end(&t);close(fd);return rc;}
@@ -1579,13 +1582,21 @@ static int ha_start_worker(int listener,const char *cmd,const char *host,const c
  ha_job=child;
  return 0;
 }
+static char *next_ipc_line(char **cursor){
+ if(!cursor||!*cursor||!**cursor)return NULL;
+ char *s=*cursor,*nl=strchr(s,'\n');
+ if(nl){*nl=0;*cursor=nl+1;}else *cursor=s+strlen(s);
+ size_t n=strlen(s);
+ while(n&&s[n-1]=='\r')s[--n]=0;
+ return s;
+}
 static void ha_poll_requests(int listener){
  if(ha_job>0)return;
  char req[512];
  if(read_bounded(run_dir,"ha-request.txt",req,sizeof req)<=0)return;
  char rpath[PATH_MAX];if(path(rpath,sizeof rpath,run_dir,"ha-request.txt"))unlink(rpath);
- char *save=NULL,*cmd=strtok_r(req,"\n",&save),*host=strtok_r(NULL,"\n",&save),*port=strtok_r(NULL,"\n",&save),*ent=strtok_r(NULL,"\n",&save);
- if(!cmd)return;
+ char *cur=req,*cmd=next_ipc_line(&cur),*host=next_ipc_line(&cur),*port=next_ipc_line(&cur),*ent=next_ipc_line(&cur);
+ if(!cmd||!*cmd)return;
  (void)ha_start_worker(listener,cmd,host,port,ent);
 }
 
@@ -1771,8 +1782,9 @@ static int yt_search_api(const char *query,char *out_lines,size_t out_cap,char *
  free(json);
  return cnt;
 }
-static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *title,size_t title_cap,char *author,size_t author_cap,char *diag,size_t diag_cap){
+static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_fb,size_t audio_cap,char *title,size_t title_cap,char *author,size_t author_cap,char *diag,size_t diag_cap){
  if(diag&&diag_cap)diag[0]=0;
+ if(audio_fb&&audio_cap)audio_fb[0]=0;
  size_t jcap=196608U;
  char *json=malloc(jcap);if(!json)return 0;
  int ok=0;
@@ -1800,6 +1812,7 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *title,s
    snprintf(body,sizeof body,"%s%.11s%s",clients[ci].pre,vid,clients[ci].suf);
    int got=https_post_prefix_ex(clients[ci].host,"/youtubei/v1/player?prettyPrint=false",clients[ci].ua,clients[ci].hdrs,body,json,jcap,pdiag,sizeof pdiag);
    if(got>0){
+    if(audio_fb&&audio_cap&&!audio_fb[0])(void)yt_parse_audio_stream(json,audio_fb,audio_cap);
     if(yt_parse_video_stream(json,mp4,mp4_cap,title,title_cap,author,author_cap))ok=1;
     else if(diag&&diag_cap&&!diag[0]){
      char why[112]="";
@@ -1824,6 +1837,7 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *title,s
    if(backends[i].piped)snprintf(uri,sizeof uri,"/streams/%.11s",vid);
    else snprintf(uri,sizeof uri,"/api/v1/videos/%.11s",vid);
    if(https_get(backends[i].host,uri,json,jcap)>0){
+    if(audio_fb&&audio_cap&&!audio_fb[0])(void)yt_parse_audio_stream(json,audio_fb,audio_cap);
     if(yt_parse_video_stream(json,mp4,mp4_cap,title,title_cap,author,author_cap)){ok=1;break;}
    }
   }
@@ -1886,9 +1900,8 @@ static void yt_worker_run(const char *cmd,const char *arg,const char *cast_ip){
   yt_write_status(msg,NULL);
   return;
  }
- yt_fetch_thumb_slot(vid,-1);
- char mp4[2048]="",title[128]="",author[64]="";
- if(!yt_resolve_api(vid,mp4,sizeof mp4,title,sizeof title,author,sizeof author,diag,sizeof diag)){
+ char mp4[2560]="",audio_fb[2560]="",title[128]="",author[64]="";
+ if(!yt_resolve_api(vid,mp4,sizeof mp4,audio_fb,sizeof audio_fb,title,sizeof title,author,sizeof author,diag,sizeof diag)){
   snprintf(msg,sizeof msg,"Brak MP4 (%.11s): %.100s",vid,diag[0]?diag:"błąd");
   yt_write_status(msg,ftitle[0]?ftitle:vid);
   return;
@@ -1896,7 +1909,7 @@ static void yt_worker_run(const char *cmd,const char *arg,const char *cast_ip){
  if(!title[0])snprintf(title,sizeof title,"%.79s",ftitle[0]?ftitle:vid);
  if(!author[0])snprintf(author,sizeof author,"YouTube");
  {
-  char sbuf[2176];snprintf(sbuf,sizeof sbuf,"%.2047s\n",mp4);
+  char sbuf[2688];snprintf(sbuf,sizeof sbuf,"%.2559s\n",mp4);
   (void)atomic(run_dir,"yt-stream-url.txt",sbuf);
  }
  if(!strcmp(cmd,"cast")){
@@ -1907,17 +1920,29 @@ static void yt_worker_run(const char *cmd,const char *arg,const char *cast_ip){
   char thumb[96];snprintf(thumb,sizeof thumb,"https://i.ytimg.com/vi/%.11s/mqdefault.jpg",vid);
   int is_hls=(strstr(mp4,".m3u8")!=NULL||strstr(mp4,"hls_playlist")!=NULL);
   int rc=cast_cmd_meta("load",mp4,cfg.cast_music_volume,0,is_hls,title,author,thumb);
-  yt_write_status(rc?"Błąd wysyłania na Chromecast (sprawdź odbiornik)":"Odtwarzanie na Chromecast (TV)!",title);
+  int used_audio=0;
+  if(rc&&audio_fb[0]&&strcmp(audio_fb,mp4)!=0){
+   rc=cast_cmd_meta("load",audio_fb,cfg.cast_music_volume,0,0,title,author,thumb);
+   if(!rc)used_audio=1;
+  }
+  if(!rc){
+   yt_write_status(used_audio?"Odtwarzanie audio na Chromecast!":"Odtwarzanie na Chromecast (TV)!",title);
+  }else{
+   snprintf(msg,sizeof msg,"Błąd Cast (%.15s): %.96s",cfg.cast,cast_last_err[0]?cast_last_err:"sprawdź odbiornik");
+   yt_write_status(msg,title);
+  }
+  yt_fetch_thumb_slot(vid,-1);
   return;
  }
+ yt_fetch_thumb_slot(vid,-1);
  yt_write_status("Strumień MP4 gotowy! Kliknij CAST NA TV (lokalny VDEC w trakcie prac)",title);
 }
 static void yt_poll_requests(int listener){
  char req[512];
  if(read_bounded(run_dir,"yt-request.txt",req,sizeof req)<=0)return;
  char rpath[PATH_MAX];if(path(rpath,sizeof rpath,run_dir,"yt-request.txt"))unlink(rpath);
- char *save=NULL,*cmd=strtok_r(req,"\n",&save),*arg=strtok_r(NULL,"\n",&save),*cast_ip=strtok_r(NULL,"\n",&save);
- if(!cmd)return;
+ char *cur=req,*cmd=next_ipc_line(&cur),*arg=next_ipc_line(&cur),*cast_ip=next_ipc_line(&cur);
+ if(!cmd||!*cmd)return;
  if(yt_job>0){
   kill(yt_job,SIGTERM);
   int st=0;for(int i=0;i<10;i++){if(waitpid(yt_job,&st,WNOHANG)!=0)break;usleep(10000);}
@@ -1928,7 +1953,7 @@ static void yt_poll_requests(int listener){
  if(child==0){
   if(listener>=0)close(listener);
   if(active_client>=0)close(active_client);
-  alarm(25);
+  alarm(35);
   yt_worker_run(cmd,arg?arg:"",cast_ip?cast_ip:"");
   _exit(0);
  }

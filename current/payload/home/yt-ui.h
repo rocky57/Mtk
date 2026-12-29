@@ -85,6 +85,8 @@ static void yt_load_cast_devices(void) {
    if (!line[0]) continue;
    snprintf(yt_cast_devs[n].ip, sizeof yt_cast_devs[n].ip, "%.31s", line);
    snprintf(yt_cast_devs[n].name, sizeof yt_cast_devs[n].name, "%.63s", (sp && *sp) ? sp : line);
+   char *suf = strstr(yt_cast_devs[n].name, "._googlecast._tcp");
+   if (suf && suf > yt_cast_devs[n].name) *suf = 0;
    n++;
   }
   fclose(f);
@@ -103,9 +105,11 @@ static void yt_load_cast_devices(void) {
 }
 
 static void yt_open_cast_modal(const char *pending_url) {
+ char pbuf[128];
+ snprintf(pbuf, sizeof pbuf, "%.127s", pending_url ? pending_url : "");
  yt_cast_modal = 1;
  yt_cast_page = 0;
- snprintf(yt_cast_pending_url, sizeof yt_cast_pending_url, "%.127s", pending_url ? pending_url : "");
+ snprintf(yt_cast_pending_url, sizeof yt_cast_pending_url, "%.127s", pbuf);
  yt_load_cast_devices();
  if (yt_cast_count == 0) {
   yt_cast_loading = 1;
@@ -114,8 +118,11 @@ static void yt_open_cast_modal(const char *pending_url) {
 }
 
 static void yt_cast_send_to(const char *ip, const char *name) {
- snprintf(yt_cast_ip, sizeof yt_cast_ip, "%.31s", ip);
- snprintf(yt_cast_name, sizeof yt_cast_name, "%.63s", (name && name[0]) ? name : ip);
+ char ipbuf[32], nbuf[64];
+ snprintf(ipbuf, sizeof ipbuf, "%.31s", ip ? ip : "");
+ snprintf(nbuf, sizeof nbuf, "%.63s", (name && name[0]) ? name : ipbuf);
+ snprintf(yt_cast_ip, sizeof yt_cast_ip, "%.31s", ipbuf);
+ snprintf(yt_cast_name, sizeof yt_cast_name, "%.63s", nbuf);
  yt_cast_modal = 0;
  if (yt_cast_pending_url[0]) {
   snprintf(yt_status, sizeof yt_status, "Wysyłanie na %.48s...", yt_cast_name);
@@ -533,14 +540,16 @@ static void yt_extract_badge(const char *channel, char *out, size_t cap) {
 
 static void yt_trigger_search(const char *q) {
  if (!q || !q[0]) { yt_keyboard = 1; return; }
+ char qbuf[192];
+ snprintf(qbuf, sizeof qbuf, "%.191s", q);
  yt_list_count = 0;
  yt_has_results = 0;
  yt_selected = -1;
  yt_title[0] = 0;
  (void)unlink("/run/pd10/yt-results.txt");
- snprintf(yt_query, sizeof yt_query, "%.191s", q);
- snprintf(yt_status, sizeof yt_status, "Szukanie na YouTube: %.140s...", q);
- yt_write_request("search", q);
+ snprintf(yt_query, sizeof yt_query, "%.191s", qbuf);
+ snprintf(yt_status, sizeof yt_status, "Szukanie na YouTube: %.140s...", qbuf);
+ yt_write_request("search", qbuf);
  yt_keyboard = 0;
 }
 

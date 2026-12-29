@@ -116,7 +116,16 @@ int main(void) {
  assert(yt_extract_playability("{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\",\"reason\":\"Sign in to confirm\"}}", why, sizeof why));
  assert(strstr(why, "LOGIN_REQUIRED") && strstr(why, "Sign in"));
 
- puts("PASS: yt-client (Innertube search/player + adaptive/long URL + playability diag + Invidious/Piped fallback)");
+ /* 10. Audio-only fallback stream extraction for audio-only Cast speakers */
+ const char *it_audio =
+  "{\"streamingData\":{\"formats\":[{\"itag\":18,\"url\":\"https://rr1.googlevideo.com/videoplayback?itag=18&mime=video%2Fmp4\"}],"
+  "\"adaptiveFormats\":[{\"itag\":136,\"mimeType\":\"video/mp4\",\"url\":\"https://rr1.googlevideo.com/videoplayback?itag=136&mime=video%2Fmp4\"},"
+  "{\"itag\":140,\"mimeType\":\"audio/mp4; codecs=mp4a.40.2\",\"url\":\"https://rr1.googlevideo.com/videoplayback?itag=140\\u0026mime=audio%2Fmp4\"}]}}";
+ char aud[512];
+ assert(yt_parse_audio_stream(it_audio, aud, sizeof aud));
+ assert(!strcmp(aud, "https://rr1.googlevideo.com/videoplayback?itag=140&mime=audio%2Fmp4"));
+
+ puts("PASS: yt-client (Innertube search/player + adaptive/long URL + audio fallback + playability diag + Invidious/Piped)");
  return 0;
 }
 '''
@@ -130,6 +139,14 @@ def main():
             subprocess.run([cc, '-O2', '-Wall', '-Wextra', '-Werror',
                             '-I', str(ROOT), str(src), '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
+    # Regression guard: yt-ui.h must copy query before updating yt_query (no self-aliasing snprintf),
+    # and nano-net.c must not use strtok_r("\n") for yt-request.txt (which skips empty lines).
+    yt_ui = (ROOT.parent / 'home' / 'yt-ui.h').read_text()
+    assert 'char qbuf[192];' in yt_ui and 'yt_write_request("search", qbuf);' in yt_ui
+    net_c = (ROOT / 'nano-net.c').read_text()
+    assert 'next_ipc_line(&cur)' in net_c
+    assert 'strtok_r(req,"\\n"' not in net_c
+    print('PASS: yt-ui self-alias and nano-net empty-line IPC guards verified')
 
 if __name__ == '__main__':
     main()

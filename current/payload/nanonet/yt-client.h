@@ -396,7 +396,9 @@ static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap
     const char *obj = p;
     while (obj > adap && *obj != '{') obj--;
     const char *nxt = strstr(p + 11, "\"url\":\"http");
+    const char *obj_end = strchr(p, '}');
     const char *lim = nxt ? nxt : end;
+    if (obj_end && obj_end < lim) lim = obj_end;
     char u[2048] = "";
     if (yt_json_str(p, lim, "url", u, sizeof u, 1) &&
         (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
@@ -454,6 +456,37 @@ static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap
    if (!nxt) break;
    p = nxt;
   }
+ }
+ return 0;
+}
+
+/* Extract an audio/mp4 (AAC) stream URL from adaptiveFormats for audio-only Cast receivers. */
+static int yt_parse_audio_stream(const char *json, char *audio_url, size_t audio_cap) {
+ if (!json || !audio_url || audio_cap < 32) return 0;
+ audio_url[0] = 0;
+ const char *end = json + strlen(json);
+ const char *sec = strstr(json, "\"adaptiveFormats\":[");
+ if (!sec) sec = strstr(json, "\"audioStreams\":[");
+ if (!sec) return 0;
+ const char *p = sec;
+ while ((p = strstr(p, "\"url\":\"http")) && p < end) {
+  const char *obj = p;
+  while (obj > sec && *obj != '{') obj--;
+  const char *nxt = strstr(p + 11, "\"url\":\"http");
+  const char *obj_end = strchr(p, '}');
+  const char *lim = nxt ? nxt : end;
+  if (obj_end && obj_end < lim) lim = obj_end;
+  char u[2560] = "";
+  if (yt_json_str(p, lim, "url", u, sizeof u, 1) &&
+      (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
+   const char *am = strstr(obj, "audio/mp4");
+   if ((am && am < lim) || strstr(u, "mime=audio%2Fmp4")) {
+    snprintf(audio_url, audio_cap, "%.*s", (int)(audio_cap - 1U), u);
+    return 1;
+   }
+  }
+  if (!nxt) break;
+  p = nxt;
  }
  return 0;
 }
