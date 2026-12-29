@@ -1,15 +1,15 @@
-# Plan kroku: mesa (cache pulpitu dla paska górnego + eliminacja D-state w pd10-sdio-poll)
+# Plan kroku: mesa (cache warstwy dla Hero Zegar/Kalendarz + pełny kalendarz z listą wydarzeń)
 
-- **Log sprzętowy (`boot-03f67099`, `b366-1c37843`)**:
-  - **Fix `pd10-extra-mmc.c` i `pd10-mesa-mini` zadziałał**: w spoczynku `CPU_BUSY_PCT` spadło ze 100% na **`20.8%–25.0%`**, `MINI_MESA=PASS frames=166 fps=16.56 px0=264e36` (11× szybciej!), `GPU_US=8760` (8.7 ms/klatkę).
-  - **Dlaczego przy rozwijaniu paska nadal jest lag i `CPU 98%`?** Podczas animacji paska (`bento_ui_tick` co 20 ms) `bento_home_render()` przelicza od zera na CPU cały ekran `1024x600` (`bento_background`, 6× `bento_glass_elevated` z 8-warstwowymi cieniami, `bento_photo_fallback`, dok) i pełnoekranowy `scrim` + 8-warstwowy cień paska (~250 ms/klatkę), co dobija CPU do 98% dokładnie w chwili otwarcia paska.
-  - **Dodatkowy ślad w `hang-watch.txt`**: `D_TASKS count=1 streak=10 91:pd10-sdio-poll@pd10_sdio_poll_fn` (`load=1.75`) — `usleep_range()` śpi w stanie `D` (`TASK_UNINTERRUPTIBLE`) i wyzwala zrzuty `hang-trace`.
+- **Log sprzętowy (`boot-2ffd74ba`, `b367-3957de6`)**:
+  - Poprzedni krok w 100% skuteczny: `CPU_BUSY_PCT=17.3–19.3%`, `D_TASKS count=0 streak=0`, `load=0.40–0.65`, `GPU_US=7860` (`7.8 ms/klatkę`), `MINI_MESA=PASS frames=174 fps=17.38`.
+  - **Dlaczego przesuwanie Hero (Zegar↔Kalendarz) nadal laguje?** `bento_home_cache` działał tylko przy `sh_now > 0` (pasek górny), a `hero_slide_x`/`hero_drag_dx` unieważniały cache — każda klatka przesuwania Hero przerysowywała całe `1024x600` (tło + 5 pozostałych kafelków + dok + pełny blit `1.2 MB`).
+  - **Dlaczego pełny kalendarz pokazywał tylko 1 wydarzenie i nie otwierał się po kliknięciu dnia?** `bento_touch_home` zmieniał tylko `cal_view_day` bez `calendar_screen=1`, a `nano-net.c` (`agenda_refresh`) zapisywał do `/run/pd10/net-calendar.txt` wyłącznie jedno najbliższe wydarzenie.
 - **Zakres**:
-  - `current/payload/home/bento-ui.h` (`bento_home_render`, cache tła pulpitu dla animacji paska górnego)
-  - `current/payload/module/pd10-extra-mmc.c` (`pd10_sdio_poll_fn:744-748`)
+  - `current/payload/home/bento-ui.h` (wspólny cache pulpitu dla Hero + paska, kliknięcie mini-kalendarza -> pełny ekran)
+  - `current/payload/nanonet/nano-net.c` (`agenda_refresh`: zapis pełnej listy wydarzeń do `/run/pd10/net-calendar-all.txt`, bez zmiany formatu `net-calendar.txt`)
+  - `current/payload/home/calendar-ui.h` (odczyt `net-calendar-all.txt`: kropki na wszystkich dniach miesiąca + lista wszystkich wydarzeń na pełnym ekranie)
 - **Zmiana (1 krok)**:
-  1. W `bento-ui.h`: dodać cache `bento_home_cache[W*H]` dla bazowego pulpitu (bez paska). Gdy `sh > 0` (rozwijanie/zwijanie/przeciąganie lub otwarty pasek) i stan pulpitu pod spodem nie zmienił się, kopiować bazę przez `memcpy` (~2 ms zamiast ~250 ms) i rysować **tylko** pasek górny (bez 8-warstwowego `bento_shadow_rr` i pełnoekranowego `scrim` w trakcie animacji).
-  2. W `pd10-extra-mmc.c:745-747`: zamienić `usleep_range(...)` na `schedule_timeout_interruptible(1)` / `schedule_timeout_interruptible(2)`, aby `pd10-sdio-poll` spał w stanie `S` (`D_TASKS=0`, `load < 0.5`).
-- **Weryfikacja**:
-  - Host: `test-bento-reorg.py`, `test-bento-clock.py`, `test-storage.py`, `git diff --check`.
-  - PD10: płynne otwieranie paska górnego, spadek `CPU %` na pasku z `98%` do `~20-30%`, `D_TASKS count=0` w `hang-watch.txt`.
+  1. W `bento-ui.h`: wykluczyć `hero_slide_x`/`hero_drag_dx` z klucza statycznego tła, dodać lekki cache kafelka Hero / pulpitu tak, by ruch `hero_slide_x`/`hero_drag_dx` kopiował z cache i przerysowywał wyłącznie wnętrze karty Hero (`404×350`) zamiast całego ekranu.
+  2. W `bento-ui.h`: kliknięcie dnia lub obszaru mini-kalendarza (`hero_page == 1`, poza `<`/`>` i dolnym paskiem) ustawia wybrany dzień i od razu otwiera pełnoekranowy kalendarz (`calendar_screen = 1`).
+  3. W `nano-net.c` + `calendar-ui.h`: zapisać posortowaną listę do 64 wydarzeń do `/run/pd10/net-calendar-all.txt` i wyświetlić w pełnoekranowym kalendarzu wszystkie wydarzenia (z wyróżnieniem wybranego dnia oraz kropkami w siatce miesiąca).
+- **Weryfikacja**: Host (`test-bento-reorg.py`, `test-bento-clock.py`, `test-net.py` / parser kalendarza, `git diff --check`); PD10: płynne przesuwanie Zegar↔Kalendarz bez lagu, kliknięcie mini-kalendarza otwiera pełny ekran z listą wszystkich wydarzeń.
