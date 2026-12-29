@@ -428,8 +428,9 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
 
 static int pd10_wait_seq(struct sgxws_ctx *ctx, uint32_t seq,
                          unsigned int timeout_ms) {
- fprintf(stderr, "[sgx_pd10] wait_seq ctx=%p seq=%u timeout=%u\n",
-         (void *)ctx, seq, timeout_ms);
+ if (seq <= 3U)
+  fprintf(stderr, "[sgx_pd10] wait_seq ctx=%p seq=%u timeout=%u\n",
+          (void *)ctx, seq, timeout_ms);
  return 0;
 }
 

@@ -16,6 +16,10 @@ struct sgx_view {
  struct pd10_rect accents[PD10_RECT_MAX];
  unsigned count,offset,bytes;
  int mesa_active;
+ char mesa_renderer[48];
+ unsigned gpu_frames;
+ unsigned gpu_frame_us;
+ unsigned gpu_busy_pct;
 };
 static struct sgx_view *sgx_shared;
 static struct pd10_rect sgx_accents[PD10_RECT_MAX];
@@ -25,6 +29,16 @@ static void *sgx_fb;
 static unsigned sgx_stride;
 static int sgx_link=-1,sgx_busy,sgx_pending,sgx_disabled,sgx_active;
 static pid_t sgx_pid;
+#define PD10_SGX_LIVE_METRICS 1
+static const char *sgx_live_renderer(void){
+ if(sgx_shared&&sgx_shared->mesa_active&&sgx_shared->mesa_renderer[0])
+  return sgx_shared->mesa_renderer;
+ return sgx_active?"SGX531 DPI":sgx_wall_visible?"SGX531 BG":"CPU FB";
+}
+static int sgx_live_is_mesa(void){return sgx_shared&&sgx_shared->mesa_active;}
+static unsigned sgx_live_gpu_pct(void){return sgx_shared?sgx_shared->gpu_busy_pct:0U;}
+static unsigned sgx_live_gpu_us(void){return sgx_shared?sgx_shared->gpu_frame_us:0U;}
+static unsigned sgx_live_gpu_frames(void){return sgx_shared?sgx_shared->gpu_frames:0U;}
 
 static void sgx_report(const char *name,const char *format,...)
 {
@@ -265,6 +279,12 @@ static void sgx_child_sig(int sig,siginfo_t *info,void *uctx){
  fflush(stderr);
  _exit(128+sig);
 }
+static uint64_t sgx_mono_us(void)
+{
+ struct timespec ts;
+ if(clock_gettime(CLOCK_MONOTONIC,&ts)!=0)return 0ULL;
+ return (uint64_t)ts.tv_sec*1000000ULL+(uint64_t)(ts.tv_nsec/1000ULL);
+}
 static void sgx_compositor(int link)
 {
  struct sgx_pipe p={.fd=-1};
@@ -280,38 +300,58 @@ static void sgx_compositor(int link)
  sigaction(SIGILL,&sa,NULL);
  sigaction(SIGBUS,&sa,NULL);
  int mesa_rc=mesa_gl_init(W,H);
- if(mesa_rc==0)sgx_shared->mesa_active=1;
+ if(mesa_rc==0){
+  sgx_shared->mesa_active=1;
+  snprintf(sgx_shared->mesa_renderer,sizeof sgx_shared->mesa_renderer,"%.47s",
+           g_mesa_gl.renderer[0]?g_mesa_gl.renderer:"Mesa GLES2");
+ }
  fprintf(stderr,"[nano-home] mesa_gl_init rc=%d active=%d renderer=%s\n",
          mesa_rc,sgx_shared->mesa_active,g_mesa_gl.renderer);
  fflush(stderr);
- alarm(5);
- if(sgx_open_pipe(&p))goto fail;
- alarm(0);
- fprintf(stderr,"[nano-home] step=pipe_ok\n"); fflush(stderr);
+ if(!g_mesa_gl.ready){
+  alarm(5);
+  if(sgx_open_pipe(&p))goto fail;
+  alarm(0);
+ }
  if(send(link,&ack,1,MSG_NOSIGNAL)!=1)goto done;
- fprintf(stderr,"[nano-home] step=ack_sent\n"); fflush(stderr);
+ uint64_t win_t0=sgx_mono_us(),win_busy_us=0ULL;
  while(recv(link,&ack,1,0)==1){
-  if(p.frames==0){ fprintf(stderr,"[nano-home] step=frame1_enter\n"); fflush(stderr); }
+  uint64_t f_t0=sgx_mono_us();
   alarm(15);
-  if(sgx_scene_run(&p,sgx_shared,0))goto fail;
   if(g_mesa_gl.ready){
    mesa_gl_begin_frame(0xff000000U);
-   mesa_gl_draw_rgb565(0,0,W,H,sgx_shared->image);
    for(unsigned i=0;i<sgx_shared->count&&i<PD10_RECT_MAX;i++){
     struct pd10_rect r=sgx_shared->accents[i];
     mesa_gl_draw_rect(r.x,r.y,r.w,r.h,r.rgba);
    }
    mesa_gl_end_frame();
-   if(p.frames==1){ fprintf(stderr,"[nano-home] step=frame1_mesa_ok tex=%dx%d rects=%u\n",g_mesa_gl.ui_tex_w,g_mesa_gl.ui_tex_h,sgx_shared->count); fflush(stderr); }
+   p.frames++;
+   p.raster=1;
+  }else{
+   if(sgx_scene_run(&p,sgx_shared,0))goto fail;
   }
   alarm(0);
+  uint64_t f_t1=sgx_mono_us();
+  uint64_t f_us=(f_t1>f_t0)?(f_t1-f_t0):1ULL;
+  sgx_shared->gpu_frames=p.frames;
+  sgx_shared->gpu_frame_us=(unsigned)(f_us>9999999ULL?9999999ULL:f_us);
+  win_busy_us+=f_us;
+  if(f_t1>win_t0&&f_t1-win_t0>=1000000ULL){
+   unsigned pct=(unsigned)((win_busy_us*100ULL)/(f_t1-win_t0));
+   sgx_shared->gpu_busy_pct=pct>100U?100U:pct;
+   win_t0=f_t1;
+   win_busy_us=0ULL;
+  }else if(f_t1>win_t0){
+   unsigned pct=(unsigned)((win_busy_us*100ULL)/1000000ULL);
+   if(pct>sgx_shared->gpu_busy_pct)sgx_shared->gpu_busy_pct=pct>100U?100U:pct;
+  }
   if(p.frames==1||!(p.frames%30)||p.frames==1000){
    const char *present=p.raster?"CPU_RGB565":"DPI_DMA";
    const char *mode=g_mesa_gl.ready?"MESA_GLES2":(p.raster?"GPU_RASTER":"GPU_HYBRID");
    if(p.frames==1)sgx_summary_mode(mode,present);
    sgx_report("display","FORMAT=RGB565 PRESENT=%s VSYNC=%u FLIPS=%u BUFFERS=2\n",present,p.vsync,p.raster?0:p.frames);
-   sgx_report("queue","TICKET=%u IRQ=%u GPU_US=%u RECTANGLES=%u\n",p.wait.ticket,p.wait.irq,p.wait.elapsed_us,sgx_shared->count);
-   sgx_report("nano-home","RENDERER=%s FRAMES=%u UPLOAD_BYTES=%u DRAW_RECTS=%u CPU_WIDGETS=1\n",mode,p.frames,sgx_shared->bytes,sgx_shared->count);
+   sgx_report("queue","TICKET=%u IRQ=%u GPU_US=%u RECTANGLES=%u\n",p.wait.ticket,p.wait.irq,sgx_shared->gpu_frame_us,sgx_shared->count);
+   sgx_report("nano-home","RENDERER=%s FRAMES=%u GPU_US=%u GPU_PCT=%u DRAW_RECTS=%u CPU_WIDGETS=1\n",mode,p.frames,sgx_shared->gpu_frame_us,sgx_shared->gpu_busy_pct,sgx_shared->count);
    sgx_report("stage9","RENDERER=%s PRESENT=%s CPU_WIDGETS=1 FRAMES=%u\n",mode,present,p.frames);
   }
   if(send(link,&ack,1,MSG_NOSIGNAL)!=1)break;
@@ -360,7 +400,6 @@ static int sgx_tick_pipe(void)
    return 1;
   }
   int dirty=!sgx_active||sgx_pending;
-  if(!sgx_active){ fprintf(stderr,"[nano-home] parent=ack_recv dirty=%d\n",dirty); fflush(stderr); }
   sgx_active=1;
   sgx_busy=sgx_pending=0;
   return dirty;
@@ -403,7 +442,6 @@ static int sgx_submit_view(time_t now,int animate)
  if(sgx_busy){sgx_pending=1;return 1;}
  if(animate)sgx_shared->offset=sgx_shared->bytes=0;
  else sgx_delta(sgx_shared,!sgx_view_sent);
- if(!sgx_view_sent){ fprintf(stderr,"[nano-home] parent=submit_f1\n"); fflush(stderr); }
  sgx_view_sent=1;
  sgx_second=(int)(now&1);
  sgx_shared->count=sgx_count;

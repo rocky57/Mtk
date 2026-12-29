@@ -225,6 +225,52 @@ static int sgx_ui_tick(uint64_t now_ms, int allow) {
  return sgx_ui_run_render();
 }
 
+static void sgx_ui_run_mesa_demo(void) {
+ const char *cands[3] = {
+  "/run/pd10/ota/pd10-mesa-mini",
+  "/var/lib/pd10-ota/active/pd10-mesa-mini",
+  "/bin/pd10-mesa-mini"
+ };
+ const char *bin = NULL;
+ for (int i = 0; i < 3; i++) {
+  if (access(cands[i], X_OK) == 0) { bin = cands[i]; break; }
+ }
+ if (!bin) {
+  snprintf(sgx_ui_status, sizeof sgx_ui_status, "Brak binarki pd10-mesa-mini");
+  return;
+ }
+ pid_t pid = fork();
+ if (pid == 0) {
+  int fd = open("/run/pd10/mesa-mini.txt", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+  if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); close(fd); }
+  setenv("LD_LIBRARY_PATH", "/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa:/lib:/usr/lib", 1);
+  setenv("MESA_LOADER_DRIVER_OVERRIDE", "sgx", 1);
+  setenv("LIBGL_DRIVERS_PATH", "/run/pd10/mesa-dri:/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa", 1);
+  setenv("GBM_DRIVERS_PATH", "/run/pd10/mesa-dri:/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa", 1);
+  setenv("GBM_BACKENDS_PATH", "/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:/lib/pd10-mesa", 1);
+  execl(bin, bin, (char *)NULL);
+  _exit(127);
+ }
+ if (pid < 0) {
+  snprintf(sgx_ui_status, sizeof sgx_ui_status, "fork() dla pd10-mesa-mini nie powiodl sie");
+  return;
+ }
+ int st = 0;
+ while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+ FILE *f = fopen("/run/pd10/mesa-mini.txt", "r");
+ char line[128] = "", last[128] = "";
+ if (f) {
+  while (fgets(line, sizeof line, f)) {
+   if (strstr(line, "MINI_MESA=")) snprintf(last, sizeof last, "%.120s", line);
+  }
+  fclose(f);
+ }
+ size_t n = strlen(last);
+ while (n > 0 && (last[n - 1] == '\n' || last[n - 1] == '\r')) last[--n] = 0;
+ if (last[0]) snprintf(sgx_ui_status, sizeof sgx_ui_status, "%.120s", last);
+ else snprintf(sgx_ui_status, sizeof sgx_ui_status, "Demo Mesa zakonczone (rc=%d)", WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+}
+
 static void sgx_ui_render(void) {
  if(sgx_full){
   FILE *in=fopen("/run/pd10/sgx-wall.rgb565","rb");
@@ -262,7 +308,8 @@ static void sgx_ui_render(void) {
   text(vx + 64, vy + 116, "Brak klatki GPU - kliknij RENDERUJ", 1, warn);
  }
 
- wifi_button(576,310,416,42,"GPU 1024x600 / DOTKNIJ ABY WROCIC",0,1);
+ wifi_button(576,310,202,42,"GPU 1024x600",0,1);
+ wifi_button(790,310,202,42,"DEMO MESA 10s",1,1);
  /* Right control column */
  char pat_btn[48];
  snprintf(pat_btn, sizeof pat_btn, "WZOR: %s", sgx_ui_preset_name());
@@ -278,10 +325,15 @@ static void sgx_ui_render(void) {
 
 static void sgx_ui_touch(int x, int y) {
  if(sgx_full){sgx_full=0;return;}
- if(hit(x,y,576,310,416,42)){
+ if(hit(x,y,576,310,202,42)){
   FILE *in=fopen("/run/pd10/sgx-wall.rgb565","rb");
   if(in){fclose(in);sgx_full=1;}
   else snprintf(sgx_ui_status,sizeof sgx_ui_status,"Brak klatki. Sprawdz sgx-stage8.txt");
+  return;
+ }
+ if(hit(x,y,790,310,202,42)){
+  sgx_ui_anim_active=0;
+  sgx_ui_run_mesa_demo();
   return;
  }
  if (hit(x, y, 850, 18, 142, 48)) { sgx_screen = 0; sgx_ui_anim_active = 0; return; }

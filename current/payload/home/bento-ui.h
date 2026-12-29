@@ -120,6 +120,61 @@ static void bento_draw_line(int x0, int y0, int x1, int y1, uint16_t c) {
  }
 }
 
+#ifndef PD10_SGX_LIVE_METRICS
+static const char *sgx_live_renderer(void) { return sgx_active ? "SGX531 DPI" : sgx_wall_visible ? "SGX531 BG" : "CPU FB"; }
+static int sgx_live_is_mesa(void) { return 0; }
+static unsigned sgx_live_gpu_pct(void) { return 0U; }
+static unsigned sgx_live_gpu_us(void) { return 0U; }
+static unsigned sgx_live_gpu_frames(void) { return 0U; }
+#endif
+
+static unsigned bento_cpu_busy_pct(void) {
+ static unsigned long long prev_busy, prev_total;
+ static uint64_t next_ms;
+ static unsigned cached_pct;
+ struct timespec ts;
+ uint64_t now_ms = 0ULL;
+ if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0)
+  now_ms = (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)(ts.tv_nsec / 1000000ULL);
+ if (next_ms && now_ms < next_ms) return cached_pct;
+ next_ms = now_ms + 900ULL;
+ FILE *f = fopen("/proc/stat", "r");
+ if (!f) return cached_pct;
+ unsigned long long u = 0, ni = 0, sys = 0, id = 0, io = 0, irq = 0, sirq = 0, st = 0;
+ int n = fscanf(f, "cpu %llu %llu %llu %llu %llu %llu %llu %llu",
+                &u, &ni, &sys, &id, &io, &irq, &sirq, &st);
+ fclose(f);
+ if (n < 4) return cached_pct;
+ unsigned long long busy = u + ni + sys + irq + sirq + st;
+ unsigned long long total = busy + id + io;
+ if (prev_total && total > prev_total) {
+  unsigned long long d_tot = total - prev_total;
+  unsigned long long d_busy = busy >= prev_busy ? (busy - prev_busy) : 0ULL;
+  unsigned pct = (unsigned)((d_busy * 100ULL) / d_tot);
+  cached_pct = pct > 100U ? 100U : pct;
+ }
+ prev_busy = busy;
+ prev_total = total;
+ return cached_pct;
+}
+
+static void bento_live_meter_clip(int x, int y, int w, int h, const char *label,
+                                  unsigned pct, uint16_t col, uint16_t track, uint16_t fg,
+                                  int cx0, int cy0, int cx1, int cy1) {
+ if (pct > 100U) pct = 100U;
+ text_clip(x, y, label, 1, fg, cx0, cy0, cx1, cy1);
+ int bx = x + 46, bw = w - 98;
+ if (bw > 16) {
+  bento_fill_rr_clip(bx, y + 3, bw, h - 6, 4, track, 220U, cx0, cy0, cx1, cy1);
+  int fw = (bw * (int)pct) / 100;
+  if (fw < 4 && pct > 0U) fw = 4;
+  if (fw > 0) bento_fill_rr_clip(bx, y + 3, fw, h - 6, 4, col, 240U, cx0, cy0, cx1, cy1);
+ }
+ char val[16];
+ snprintf(val, sizeof val, "%3u%%", pct);
+ text_clip(x + w - 46, y, val, 1, col, cx0, cy0, cx1, cy1);
+}
+
 static unsigned bento_cube_phase;
 __attribute__((unused)) static uint64_t bento_cube_next_ms;
 static int topbar_open, topbar_drag_y, topbar_anim_h;
@@ -686,18 +741,28 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
     text_clip(780, ty + 42, "Wi-Fi, SMB, OTA, GPU", 1, muted, scx0, scy0, 992, scy1);
    }
 
-   /* Sliding GPU & Device Status cards */
+   /* Sliding GPU & Device Status cards (live /proc/stat + SGX/Mesa telemetry) */
    int cy = sy + 164;
    if (cy + 124 > scy0) {
-    char gpu_info[128], sys_info[128];
-    bento_glass_clip(24, cy, 520, 124, 14, card_fill, 180U, emerald, 96U, scx0, scy0, scx1, scy1);
-    text_clip(40, cy + 14, "Kompozytor GPU SGX531", 1, emerald, 36, scy0, 360, scy1);
-    snprintf(gpu_info, sizeof gpu_info, "%s • Obiekty GPU: %u / %u",
-             sgx_active ? "SGX531 DPI" : sgx_wall_visible ? "SGX531 BG" : "CPU FB",
+    char gpu_title[96], gpu_info[128], sys_info[128];
+    unsigned cpu_pct = bento_cpu_busy_pct();
+    unsigned gpu_pct = sgx_live_gpu_pct();
+    unsigned gpu_us = sgx_live_gpu_us();
+    unsigned gpu_fr = sgx_live_gpu_frames();
+    int is_mesa = sgx_live_is_mesa();
+    const char *rend = sgx_live_renderer();
+    uint16_t cpu_col = cpu_pct >= 80U ? amber : sky;
+    uint16_t gpu_col = gpu_pct >= 80U ? amber : emerald;
+    uint16_t trk = night ? rgb(26, 40, 60) : rgb(206, 218, 232);
+    bento_glass_clip(24, cy, 520, 124, 14, card_fill, 180U, gpu_col, 96U, scx0, scy0, scx1, scy1);
+    snprintf(gpu_title, sizeof gpu_title, "%s%.38s", is_mesa ? "Mesa: " : "", rend);
+    text_clip(40, cy + 12, gpu_title, 1, is_mesa ? emerald : sky, 36, scy0, 530, scy1);
+    snprintf(gpu_info, sizeof gpu_info, "Kl:%u (%u.%ums) • Ob:%u/%u",
+             gpu_fr, gpu_us / 1000U, (gpu_us % 1000U) / 100U,
              sgx_count, (unsigned)PD10_RECT_MAX);
-    text_clip(40, cy + 40, gpu_info, 1, fg, 36, scy0, 530, scy1);
-    if (cy + 72 >= scy0 && cy + 112 <= scy1)
-     bento_mini_eq(40, cy + 72, 316, 40, sgx_active || sgx_wall_visible || !preview_mode, (unsigned)now, sky, emerald);
+    text_clip(40, cy + 36, gpu_info, 1, muted, 36, scy0, 530, scy1);
+    bento_live_meter_clip(40, cy + 62, 316, 20, "CPU", cpu_pct, cpu_col, trk, fg, scx0, scy0, scx1, scy1);
+    bento_live_meter_clip(40, cy + 88, 316, 20, "GPU", gpu_pct, gpu_col, trk, fg, scx0, scy0, scx1, scy1);
     bento_glass_clip(372, cy + 72, 156, 40, 20, emerald, 74U, emerald, 170U, scx0, scy0, scx1, scy1);
     text_clip(396, cy + 85, "Test GPU ->", 1, fg, 376, scy0, 524, scy1);
 

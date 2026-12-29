@@ -151,6 +151,9 @@ static void sgx_ui_open(void) {{ sgx_screen = 1; }}
 static void alarm_settings_open(void) {{ alarm_settings_screen = 1; }}
 static void smb_log_open(void) {{ smb_log_screen = 1; }}
 static void ota_ui_open(void) {{ ota_screen = 1; }}
+static int bt_screen = 0;
+static struct {{ char status[96]; }} bt_data = {{ "Gotowy" }};
+static void bt_ui_open(void) {{ bt_screen = 1; }}
 
 #include "bento-theme.h"
 #include "touch-filter.h"
@@ -190,11 +193,16 @@ int main(void) {{
  settings_touch(100, 150, now);
  assert(!settings_screen && settings_return == 1 && wifi_screen == 1);
  wifi_screen = 0; settings_return = 0;
- /* Tap Theme toggle card (8) -> toggles ui_daylight without leaving settings */
+ /* Tap Theme toggle button in header -> toggles ui_daylight without leaving settings */
  settings_open();
  int prev_day = ui_daylight;
- settings_touch(750, 450, now);
+ settings_touch(700, 30, now);
  assert(settings_screen == 1 && ui_daylight == !prev_day);
+ /* Tap Bluetooth card (8) -> sets settings_return=1 and opens bt_screen */
+ settings_touch(750, 450, now);
+ assert(!settings_screen && settings_return == 1 && bt_screen == 1);
+ bt_screen = 0; settings_return = 0;
+ settings_open();
  settings_touch(900, 30, now);
  assert(!settings_screen);
 
