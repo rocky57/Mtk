@@ -312,44 +312,103 @@ static void yt_cinema_bg(void) {
  }
 }
 
-/* Draw decoded 1024x600 P6 PPM into [sx, sy, sw, sh] with optional Netflix cinema vignette. */
-static int yt_draw_ppm_box(const char *ppm_path, int sx, int sy, int sw, int sh, int hero_vignette) {
+/* Cached RGB565 thumbnails in RAM (avoids 760 fseek+fread & 370k divisions per frame). */
+#define YT_CARD_TW 232
+#define YT_CARD_TH 126
+#define YT_HERO_TW 490
+#define YT_HERO_TH 124
+struct yt_thumb_slot {
+ ino_t ino;
+ time_t mtime;
+ int valid;
+ uint16_t px[YT_CARD_TW * YT_CARD_TH];
+};
+static struct yt_thumb_slot yt_card_cache[4];
+static struct {
+ ino_t ino;
+ time_t mtime;
+ int valid;
+ int src_slot;
+ uint16_t px[YT_HERO_TW * YT_HERO_TH];
+} yt_hero_cache;
+static ino_t yt_poll_st_ino, yt_poll_res_ino, yt_poll_cast_ino;
+static time_t yt_poll_st_mt, yt_poll_res_mt, yt_poll_cast_mt;
+static off_t yt_poll_st_sz, yt_poll_res_sz;
+
+static int yt_ui_poll_dirty(void) {
+ struct stat st;
+ int ch = 0;
+ if (stat("/run/pd10/yt-status.txt", &st) == 0) {
+  if (st.st_ino != yt_poll_st_ino || st.st_mtime != yt_poll_st_mt || st.st_size != yt_poll_st_sz) {
+   yt_poll_st_ino = st.st_ino; yt_poll_st_mt = st.st_mtime; yt_poll_st_sz = st.st_size; ch = 1;
+  }
+ }
+ if (stat("/run/pd10/yt-results.txt", &st) == 0) {
+  if (st.st_ino != yt_poll_res_ino || st.st_mtime != yt_poll_res_mt || st.st_size != yt_poll_res_sz) {
+   yt_poll_res_ino = st.st_ino; yt_poll_res_mt = st.st_mtime; yt_poll_res_sz = st.st_size; ch = 1;
+  }
+ } else if (yt_poll_res_ino) { yt_poll_res_ino = 0; yt_poll_res_mt = 0; yt_poll_res_sz = 0; ch = 1; }
+ if (yt_cast_modal && stat("/run/pd10/cast-devices.txt", &st) == 0) {
+  if (st.st_ino != yt_poll_cast_ino || st.st_mtime != yt_poll_cast_mt) {
+   yt_poll_cast_ino = st.st_ino; yt_poll_cast_mt = st.st_mtime; ch = 1;
+  }
+ }
+ for (int i = 0; i < 4; i++) {
+  char ppath[48];
+  snprintf(ppath, sizeof ppath, "/run/pd10/yt-thumb-%d.ppm", i);
+  if (stat(ppath, &st) == 0 && st.st_size == 1843216) {
+   if (!yt_card_cache[i].valid || st.st_ino != yt_card_cache[i].ino || st.st_mtime != yt_card_cache[i].mtime) ch = 1;
+  }
+ }
+ return ch;
+}
+
+static int yt_load_ppm_scaled(const char *ppm_path, uint16_t *dst_buf, int cw, int ch, int hero_vignette, ino_t *out_ino, time_t *out_mt) {
+ struct stat st;
+ if (stat(ppm_path, &st) != 0 || st.st_size != 1843216) return 0;
+ if (*out_ino == st.st_ino && *out_mt == st.st_mtime) return 1;
  FILE *f = fopen(ppm_path, "rb");
  if (!f) return 0;
  char hdr[16];
- if (fread(hdr, 1, 15, f) != 15 || memcmp(hdr, "P6\n1024 600\n255", 15) != 0) {
+ if (fread(hdr, 1, 16, f) != 16 || memcmp(hdr, "P6\n1024 600\n255\n", 16) != 0) {
   fclose(f);
   return 0;
  }
- if (fgetc(f) != '\n') { fclose(f); return 0; }
- long data_start = ftell(f);
  unsigned char row[W * 3];
- for (int dy = 0; dy < sh; dy++) {
-  int py = sy + dy;
-  if (py < 0 || py >= H) continue;
-  int src_y = (dy * H) / sh;
-  if (fseek(f, data_start + (long)src_y * (long)(W * 3), SEEK_SET) != 0) break;
-  if (fread(row, 1, sizeof row, f) != sizeof row) break;
-  uint16_t *dst = pixels + py * W + sx;
+ uint32_t step_x = ((uint32_t)W << 16) / (uint32_t)cw;
+ uint32_t step_y = ((uint32_t)H << 16) / (uint32_t)ch;
+ int cur_src_y = -1;
+ uint32_t acc_y = 0;
+ for (int dy = 0; dy < ch; dy++) {
+  int want_y = (int)(acc_y >> 16);
+  acc_y += step_y;
+  if (want_y >= H) want_y = H - 1;
+  if (want_y != cur_src_y) {
+   if (want_y > cur_src_y + 1) {
+    if (fseek(f, 16L + (long)want_y * (long)(W * 3), SEEK_SET) != 0) break;
+   }
+   if (fread(row, 1, sizeof row, f) != sizeof row) break;
+   cur_src_y = want_y;
+  }
+  uint16_t *dst = dst_buf + dy * cw;
   unsigned y_keep = 255U;
-  if (hero_vignette && dy > sh * 62 / 100) {
-   unsigned t = (unsigned)((dy - sh * 62 / 100) * 180 / (sh - sh * 62 / 100 + 1));
+  if (hero_vignette && dy > ch * 62 / 100) {
+   unsigned t = (unsigned)((dy - ch * 62 / 100) * 180 / (ch - ch * 62 / 100 + 1));
    y_keep = t < 200U ? (255U - t) : 55U;
-  } else if (!hero_vignette && dy > sh * 72 / 100) {
+  } else if (!hero_vignette && dy > ch * 72 / 100) {
    y_keep = 165U;
   }
-  for (int dx = 0; dx < sw; dx++) {
-   int px = sx + dx;
-   if (px < 0 || px >= W) continue;
-   int src_x = (dx * W) / sw;
+  uint32_t acc_x = 0;
+  for (int dx = 0; dx < cw; dx++) {
+   int src_x = (int)(acc_x >> 16);
+   acc_x += step_x;
    unsigned r = row[src_x * 3], g = row[src_x * 3 + 1], b = row[src_x * 3 + 2];
    unsigned keep = y_keep;
    if (hero_vignette) {
-    /* Netflix left-to-right billboard fade: deep obsidian on left, vibrant artwork on right */
-    if (dx < sw * 30 / 100) {
+    if (dx < cw * 30 / 100) {
      keep = (keep * 32U) / 255U;
-    } else if (dx < sw * 64 / 100) {
-     unsigned ramp = 32U + (unsigned)((dx - sw * 30 / 100) * 223 / (sw * 34 / 100 + 1));
+    } else if (dx < cw * 64 / 100) {
+     unsigned ramp = 32U + (unsigned)((dx - cw * 30 / 100) * 223 / (cw * 34 / 100 + 1));
      keep = (keep * ramp) / 255U;
     }
     r = (r * keep + 10U * (255U - keep)) / 255U;
@@ -364,6 +423,86 @@ static int yt_draw_ppm_box(const char *ppm_path, int sx, int sy, int sw, int sh,
   }
  }
  fclose(f);
+ *out_ino = st.st_ino;
+ *out_mt = st.st_mtime;
+ return 1;
+}
+
+static int yt_draw_hero_cached(int slot, int sx, int sy, int sw, int sh) {
+ char ppath[48];
+ if (slot >= 0 && slot < 4) snprintf(ppath, sizeof ppath, "/run/pd10/yt-thumb-%d.ppm", slot);
+ else snprintf(ppath, sizeof ppath, "/run/pd10/yt-thumb.ppm");
+ if (yt_hero_cache.src_slot != slot) { yt_hero_cache.ino = 0; yt_hero_cache.mtime = 0; yt_hero_cache.valid = 0; yt_hero_cache.src_slot = slot; }
+ yt_hero_cache.valid = yt_load_ppm_scaled(ppath, yt_hero_cache.px, YT_HERO_TW, YT_HERO_TH, 1, &yt_hero_cache.ino, &yt_hero_cache.mtime);
+ if (!yt_hero_cache.valid && slot >= 0) {
+  yt_hero_cache.valid = yt_load_ppm_scaled("/run/pd10/yt-thumb.ppm", yt_hero_cache.px, YT_HERO_TW, YT_HERO_TH, 1, &yt_hero_cache.ino, &yt_hero_cache.mtime);
+ }
+ if (!yt_hero_cache.valid) return 0;
+ /* Fast 2x integer blit from 490x124 cache to 980x248 hero area (zero divisions!) */
+ for (int dy = 0; dy < sh; dy++) {
+  int py = sy + dy;
+  if (py < 0 || py >= H) continue;
+  int cy = (dy >> 1);
+  if (cy >= YT_HERO_TH) cy = YT_HERO_TH - 1;
+  const uint16_t *src = yt_hero_cache.px + cy * YT_HERO_TW;
+  uint16_t *dst = pixels + py * W + sx;
+  for (int dx = 0; dx < sw; dx++) {
+   int cx = (dx >> 1);
+   if (cx >= YT_HERO_TW) cx = YT_HERO_TW - 1;
+   dst[dx] = src[cx];
+  }
+ }
+ return 1;
+}
+
+static int yt_draw_card_cached(int slot, int sx, int sy) {
+ if (slot < 0 || slot >= 4) return 0;
+ char ppath[48];
+ snprintf(ppath, sizeof ppath, "/run/pd10/yt-thumb-%d.ppm", slot);
+ yt_card_cache[slot].valid = yt_load_ppm_scaled(ppath, yt_card_cache[slot].px, YT_CARD_TW, YT_CARD_TH, 0,
+                                                &yt_card_cache[slot].ino, &yt_card_cache[slot].mtime);
+ if (!yt_card_cache[slot].valid) return 0;
+ for (int dy = 0; dy < YT_CARD_TH; dy++) {
+  int py = sy + dy;
+  if (py < 0 || py >= H) continue;
+  memcpy(pixels + py * W + sx, yt_card_cache[slot].px + dy * YT_CARD_TW, (size_t)YT_CARD_TW * 2U);
+ }
+ return 1;
+}
+
+/* Shared cached PPM helper (used by ha-ui.h camera preview as well). */
+static int yt_draw_ppm_box(const char *ppm_path, int sx, int sy, int sw, int sh, int hero_vignette) {
+ static ino_t ext_ino;
+ static time_t ext_mt;
+ static char ext_path[64];
+ static uint16_t ext_px[YT_HERO_TW * YT_HERO_TH];
+ if (strcmp(ext_path, ppm_path) != 0) {
+  ext_ino = 0; ext_mt = 0;
+  snprintf(ext_path, sizeof ext_path, "%.63s", ppm_path);
+ }
+ if (!yt_load_ppm_scaled(ppm_path, ext_px, YT_HERO_TW, YT_HERO_TH, hero_vignette, &ext_ino, &ext_mt))
+  return 0;
+ uint32_t step_x = ((uint32_t)YT_HERO_TW << 16) / (uint32_t)(sw > 0 ? sw : 1);
+ uint32_t step_y = ((uint32_t)YT_HERO_TH << 16) / (uint32_t)(sh > 0 ? sh : 1);
+ uint32_t ay = 0;
+ for (int dy = 0; dy < sh; dy++) {
+  int py = sy + dy;
+  int cy = (int)(ay >> 16);
+  ay += step_y;
+  if (py < 0 || py >= H) continue;
+  if (cy >= YT_HERO_TH) cy = YT_HERO_TH - 1;
+  const uint16_t *src = ext_px + cy * YT_HERO_TW;
+  uint16_t *dst = pixels + py * W + sx;
+  uint32_t ax = 0;
+  for (int dx = 0; dx < sw; dx++) {
+   int px = sx + dx;
+   int cx = (int)(ax >> 16);
+   ax += step_x;
+   if (px < 0 || px >= W) continue;
+   if (cx >= YT_HERO_TW) cx = YT_HERO_TW - 1;
+   dst[dx] = src[cx];
+  }
+ }
  return 1;
 }
 
@@ -467,13 +606,7 @@ static void yt_ui_render(void) {
  /* Netflix Full-Bleed Hero Billboard (x=18..1006, y=68..324, 988x256) */
  int hx = 18, hy = 68, hw = 988, hh = 256;
  bento_fill_rr_grad(hx, hy, hw, hh, 18, rgb(28, 14, 24), rgb(12, 14, 22), 255U);
- char hero_ppm[48];
- int drew_hero = 0;
- if (yt_selected >= 0 && yt_selected < 4) {
-  snprintf(hero_ppm, sizeof hero_ppm, "/run/pd10/yt-thumb-%d.ppm", yt_selected);
-  drew_hero = yt_draw_ppm_box(hero_ppm, hx + 4, hy + 4, hw - 8, hh - 8, 1);
- }
- if (!drew_hero) drew_hero = yt_draw_ppm_box("/run/pd10/yt-thumb.ppm", hx + 4, hy + 4, hw - 8, hh - 8, 1);
+ int drew_hero = yt_draw_hero_cached(yt_selected, hx + 4, hy + 4, hw - 8, hh - 8);
  if (!drew_hero) {
   /* Atmospheric cinema glow rings on right side when thumbnail not yet fetched */
   bento_dot(hx + hw - 220, hy + 124, 108, rgb(42, 16, 28));
@@ -545,10 +678,8 @@ static void yt_ui_render(void) {
    bento_fill_rr(rx, ry, rw, rh, 14, rgb(18, 20, 30), 255U);
 
    /* Top 16:9 Poster Thumbnail (232x126) */
-   char ppath[48];
-   snprintf(ppath, sizeof ppath, "/run/pd10/yt-thumb-%d.ppm", i);
    static const uint16_t fb_top[4] = {0x9884, 0x19e8, 0x414a, 0x2229};
-   if (!yt_draw_ppm_box(ppath, rx + 2, ry + 2, rw - 4, 126, 0)) {
+   if (!yt_draw_card_cached(i, rx + 2, ry + 2)) {
     bento_fill_rr_grad(rx + 2, ry + 2, rw - 4, 126, 12, fb_top[i & 3], rgb(14, 16, 24), 255U);
     bento_dot(rx + rw / 2, ry + 64, 24, sel ? crimson : rgb(34, 38, 54));
     yt_draw_play_glyph(rx + rw / 2, ry + 64, 8, 0, white);

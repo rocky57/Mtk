@@ -1677,15 +1677,17 @@ static void yt_fetch_thumb_slot(const char *vid,int slot){
  int code=0;
  int n=https_request("i.ytimg.com","GET",uri,NULL,"image/jpeg","",jpg,cap,&code);
  if(n>100&&code==200){
-  char jname[32],pname[32],jpath[PATH_MAX],ppath[PATH_MAX];
+  char jname[32],pname[32],tname[40],jpath[PATH_MAX],ppath[PATH_MAX],tpath[PATH_MAX];
   if(slot>=0&&slot<YT_MAX_RESULTS){
    snprintf(jname,sizeof jname,"yt-thumb-%d.jpg",slot);
    snprintf(pname,sizeof pname,"yt-thumb-%d.ppm",slot);
+   snprintf(tname,sizeof tname,"yt-thumb-%d.tmp",slot);
   }else{
    snprintf(jname,sizeof jname,"yt-thumb.jpg");
    snprintf(pname,sizeof pname,"yt-thumb.ppm");
+   snprintf(tname,sizeof tname,"yt-thumb.tmp");
   }
-  if(path(jpath,sizeof jpath,run_dir,jname)&&path(ppath,sizeof ppath,run_dir,pname)){
+  if(path(jpath,sizeof jpath,run_dir,jname)&&path(ppath,sizeof ppath,run_dir,pname)&&path(tpath,sizeof tpath,run_dir,tname)){
    int fd=open(jpath,O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC,0600);
    if(fd>=0){
     size_t off=0;int w_ok=1;
@@ -1693,8 +1695,12 @@ static void yt_fetch_thumb_slot(const char *vid,int slot){
     close(fd);
     if(w_ok){
      pid_t pid=fork();
-     if(pid==0){alarm(8);execl("/bin/pd10-media","pd10-media","photo",jpath,ppath,(char*)NULL);_exit(127);}
-     if(pid>0){int st=0;while(waitpid(pid,&st,0)<0&&errno==EINTR){}}
+     if(pid==0){alarm(5);execl("/bin/pd10-media","pd10-media","photo",jpath,tpath,(char*)NULL);_exit(127);}
+     if(pid>0){
+      int st=0;while(waitpid(pid,&st,0)<0&&errno==EINTR){}
+      if(WIFEXITED(st)&&WEXITSTATUS(st)==0)(void)rename(tpath,ppath);
+      else (void)unlink(tpath);
+     }
     }
     unlink(jpath);
    }
@@ -1756,16 +1762,29 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *title,s
  size_t jcap=196608U;
  char *json=malloc(jcap);if(!json)return 0;
  int ok=0;
- /* 1. Primary: Direct YouTube Innertube player (ANDROID_VR returns progressive MP4 URL). */
+ /* 1. Primary: Direct YouTube Innertube player (try ANDROID_VR, then IOS, then TVHTML5_SIMPLY_EMBEDDED_PLAYER). */
  {
-  char body[512],pdiag[128]="";
-  snprintf(body,sizeof body,"{\"context\":{\"client\":{\"clientName\":\"ANDROID_VR\",\"clientVersion\":\"1.60.19\",\"deviceMake\":\"Oculus\",\"deviceModel\":\"Quest 3\",\"osName\":\"Android\",\"osVersion\":\"12L\",\"androidSdkVersion\":32,\"hl\":\"en\",\"gl\":\"US\"}},\"videoId\":\"%.11s\"}",vid);
-  int got=https_post_prefix("www.youtube.com","/youtubei/v1/player?prettyPrint=false","com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1)",body,json,jcap,pdiag,sizeof pdiag);
-  if(got>0){
-   if(yt_parse_video_stream(json,mp4,mp4_cap,title,title_cap,author,author_cap))ok=1;
-   else if(diag&&diag_cap)snprintf(diag,diag_cap,"brak MP4 w player (%d B)",got);
-  }else if(diag&&diag_cap){
-   snprintf(diag,diag_cap,"%.120s",pdiag[0]?pdiag:"błąd player");
+  static const struct { const char *ua; const char *pre; const char *suf; } clients[] = {
+   {"com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1)",
+    "{\"context\":{\"client\":{\"clientName\":\"ANDROID_VR\",\"clientVersion\":\"1.60.19\",\"deviceMake\":\"Oculus\",\"deviceModel\":\"Quest 3\",\"osName\":\"Android\",\"osVersion\":\"12L\",\"androidSdkVersion\":32,\"hl\":\"en\",\"gl\":\"US\"}},\"videoId\":\"",
+    "\"}"},
+   {"com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)",
+    "{\"context\":{\"client\":{\"clientName\":\"IOS\",\"clientVersion\":\"19.45.4\",\"deviceMake\":\"Apple\",\"deviceModel\":\"iPhone16,2\",\"osName\":\"iPhone\",\"osVersion\":\"18.1.0.22B83\",\"hl\":\"en\",\"gl\":\"US\"}},\"videoId\":\"",
+    "\"}"},
+   {"Mozilla/5.0",
+    "{\"context\":{\"client\":{\"clientName\":\"TVHTML5_SIMPLY_EMBEDDED_PLAYER\",\"clientVersion\":\"2.0\",\"hl\":\"en\",\"gl\":\"US\"},\"thirdParty\":{\"embedUrl\":\"https://www.youtube.com/\"}},\"videoId\":\"",
+    "\"}"},
+  };
+  for(size_t ci=0;ci<sizeof clients/sizeof *clients&&!ok;ci++){
+   char body[512],pdiag[128]="";
+   snprintf(body,sizeof body,"%s%.11s%s",clients[ci].pre,vid,clients[ci].suf);
+   int got=https_post_prefix("www.youtube.com","/youtubei/v1/player?prettyPrint=false",clients[ci].ua,body,json,jcap,pdiag,sizeof pdiag);
+   if(got>0){
+    if(yt_parse_video_stream(json,mp4,mp4_cap,title,title_cap,author,author_cap))ok=1;
+    else if(diag&&diag_cap)snprintf(diag,diag_cap,"brak MP4 w player (%d B)",got);
+   }else if(diag&&diag_cap&&!diag[0]){
+    snprintf(diag,diag_cap,"%.120s",pdiag[0]?pdiag:"błąd player");
+   }
   }
  }
  /* 2. Fallback: public Invidious / Piped instances. */
@@ -1816,7 +1835,7 @@ static void yt_worker_run(const char *cmd,const char *arg,const char *cast_ip){
    char ids[YT_MAX_RESULTS][12];
    int nids=yt_extract_result_ids(lines,ids);
    for(int i=0;i<nids;i++)yt_fetch_thumb_slot(ids[i],i);
-   if(fid[0])yt_fetch_thumb_slot(fid,-1);
+   if(fid[0]&&(!nids||strcmp(fid,ids[0])))yt_fetch_thumb_slot(fid,-1);
   }else{
    char rpath[PATH_MAX];if(path(rpath,sizeof rpath,run_dir,"yt-results.txt"))unlink(rpath);
    snprintf(msg,sizeof msg,"Błąd szukania YT: %.120s",diag[0]?diag:"brak wyników");
@@ -1869,12 +1888,17 @@ static void yt_worker_run(const char *cmd,const char *arg,const char *cast_ip){
  yt_write_status("Strumień MP4 gotowy! Kliknij CAST NA TV (lokalny VDEC w trakcie prac)",title);
 }
 static void yt_poll_requests(int listener){
- if(yt_job>0)return;
  char req[512];
  if(read_bounded(run_dir,"yt-request.txt",req,sizeof req)<=0)return;
  char rpath[PATH_MAX];if(path(rpath,sizeof rpath,run_dir,"yt-request.txt"))unlink(rpath);
  char *save=NULL,*cmd=strtok_r(req,"\n",&save),*arg=strtok_r(NULL,"\n",&save),*cast_ip=strtok_r(NULL,"\n",&save);
  if(!cmd)return;
+ if(yt_job>0){
+  kill(yt_job,SIGTERM);
+  int st=0;for(int i=0;i<10;i++){if(waitpid(yt_job,&st,WNOHANG)!=0)break;usleep(10000);}
+  if(waitpid(yt_job,&st,WNOHANG)==0){kill(yt_job,SIGKILL);while(waitpid(yt_job,&st,0)<0&&errno==EINTR){}}
+  yt_job=0;
+ }
  pid_t child=fork();
  if(child==0){
   if(listener>=0)close(listener);
