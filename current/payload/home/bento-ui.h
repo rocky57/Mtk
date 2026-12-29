@@ -75,8 +75,8 @@ static void bento_mini_eq(int x, int y, int w, int h, int active, unsigned phase
  const int gap = 4;
  int bw = (w - gap * (bars - 1)) / bars;
  if (bw < 3) bw = 3;
- bento_fill_rr(x, y, w, h, 8, rgb(8, 16, 28), 125U);
- bento_stroke_rr(x, y, w, h, 8, rgb(148, 163, 184), 32U);
+ bento_fill_rr(x, y, w, h, 8, rgb(8, 16, 28), 255U);
+ bento_stroke_rr(x, y, w, h, 8, rgb(148, 163, 184), 48U);
  for (int i = 0; i < bars; i++) {
   unsigned v = active ? (((phase * 7U + (unsigned)i * 19U) % 100U) + 18U) : (18U + (unsigned)((i * 11) % 34));
   if (v > 100U) v = 100U;
@@ -804,7 +804,7 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
 
  /* Right Row 2 Col 1: Animated Companion + SGX531 Preview Tile (x=432, y=300, w=282, h=232) */
  {
-  int music_playing = strstr(music_status, "PLAY") != NULL || strstr(music_status, "Play") != NULL;
+  int music_playing = bento_eq_active();
   bento_glass_elevated(BENTO_RIGHT_X, BENTO_ROW2_Y, BENTO_TILE_W, BENTO_TILE_H, 16,
                        card_top, card_bot, card_a, card_brd, brd_a, hi_col, hi_a);
   if (BENTO_ROW2_Y + 2 < shade_h + 6) rect(BENTO_RIGHT_X + 20, BENTO_ROW2_Y + 2, 64, 3, emerald);
@@ -812,8 +812,8 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
   text(BENTO_RIGHT_X + 16, BENTO_ROW2_Y + 16, "PD10 BUDDY", 1, fg);
   text_clip(BENTO_RIGHT_X + 144, BENTO_ROW2_Y + 16, sgx_active ? "SGX DPI" : "SGX531", 1, emerald,
             BENTO_RIGHT_X + 140, BENTO_ROW2_Y + 12, BENTO_RIGHT_X + BENTO_TILE_W - 14, BENTO_ROW2_Y + 38);
-  bento_fill_rr_grad(BENTO_ANIM_X, BENTO_ANIM_Y, BENTO_ANIM_W, BENTO_ANIM_H, 12, rgb(12, 22, 42), rgb(5, 9, 20), 210U);
-  bento_stroke_rr(BENTO_ANIM_X, BENTO_ANIM_Y, BENTO_ANIM_W, BENTO_ANIM_H, 12, card_brd, 36U);
+  bento_fill_rr_grad(BENTO_ANIM_X, BENTO_ANIM_Y, BENTO_ANIM_W, BENTO_ANIM_H, 12, rgb(12, 22, 42), rgb(5, 9, 20), 255U);
+  bento_stroke_rr(BENTO_ANIM_X, BENTO_ANIM_Y, BENTO_ANIM_W, BENTO_ANIM_H, 12, card_brd, 48U);
   for (int r = 0; r < BENTO_ANIM_H; r++)
    memcpy(bento_anim_bg + r * BENTO_ANIM_W, pixels + (BENTO_ANIM_Y + r) * W + BENTO_ANIM_X, BENTO_ANIM_W * sizeof(uint16_t));
   bento_anim_bg_valid = 1;
@@ -958,7 +958,7 @@ __attribute__((unused)) static int bento_eq_redraw(int day) {
 }
 
 static int bento_anim_redraw(int day, int music_playing) {
- if (!bento_anim_bg_valid || topbar_open || topbar_anim_h > 0 || topbar_drag_y > BENTO_TOP_H) return 0;
+ if (!bento_on_screen || !bento_anim_bg_valid || topbar_open || topbar_anim_h > 0 || topbar_drag_y > 0) return 0;
  uint16_t sky = day ? rgb(2, 132, 199) : rgb(56, 189, 248);
  uint16_t emerald = day ? rgb(5, 150, 105) : rgb(52, 211, 153);
  uint16_t amber = day ? rgb(217, 119, 6) : rgb(251, 191, 36);

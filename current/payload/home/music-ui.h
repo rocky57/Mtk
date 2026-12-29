@@ -199,7 +199,16 @@ static void music_remove_unclaimed(void){
  unlink(target);
 }
 static int refresh_music(void){
- if(!music_screen)return 0;int changed=0;char body[192];
+ int changed=0;
+ if(!music_screen){
+  if(!music_status_local)changed|=music_set(music_status,sizeof music_status,"music-status.txt","Wybierz muzykę lub urządzenie");
+  changed|=music_set(music_playback,sizeof music_playback,"spotify-playback.txt","");
+  changed|=music_set(music_cast_status,sizeof music_cast_status,"cast-status.txt","");
+  changed|=music_set(music_radio_local_status,sizeof music_radio_local_status,"radio-local-status.txt","");
+  changed|=music_read_radio_current();
+  return changed;
+ }
+ char body[192];
  if(!music_status_local)changed|=music_set(music_status,sizeof music_status,"music-status.txt",music_pending?"Czekam na usługę...":"Wybierz muzykę lub urządzenie");
  if(music_pending&&music_read("music-response.txt",body,sizeof body,NULL)){
   body[strcspn(body,"\n")]=0;char *t[4];
@@ -267,12 +276,14 @@ static void music_refresh_list(void){
 static int music_any_playing(void){
  int mp3_on=(strstr(audio_label,"PLAY")||strstr(audio_label,"Play")||strstr(audio_label,"GRA")||
              strstr(music_local_hint,"Wysłano")||strstr(music_local_hint,"Odtwarzanie"));
- int radio_on=(strstr(music_radio_local_status,"Odtwarzanie")||strstr(music_radio_local_status,"Playing")||
-               strstr(music_radio_local_status,"Łączenie")||strstr(music_status,"Radio playing")||
+ int radio_on=(strstr(music_radio_local_status,"STREAMING")||strstr(music_radio_local_status,"Odtwarzanie")||
+               strstr(music_radio_local_status,"Playing")||strstr(music_radio_local_status,"Łączenie")||
+               strstr(music_status,"Radio playing")||
                (music_radio_title[0]&&(strstr(music_cast_status,"radio")||strstr(music_cast_status,"acknowledged"))));
  int spot_on=(strstr(music_playback,"State: playing")||strstr(music_playback,"Playing")||
               strstr(music_status,"Playing"));
- int cast_on=(strstr(music_cast_status,"acknowledged")||strstr(music_cast_status,"streaming"));
+ int cast_on=(strstr(music_cast_status,"acknowledged")||strstr(music_cast_status,"streaming")||
+              strstr(music_cast_status,"playing"));
  return mp3_on||radio_on||spot_on||cast_on;
 }
 static int music_is_playing(void){
@@ -280,7 +291,7 @@ static int music_is_playing(void){
 }
 static void music_widget_summary(char *out,size_t cap){
  if(!out||cap<2)return;
- if(strstr(music_radio_local_status,"Odtwarzanie")||strstr(music_radio_local_status,"Playing")||strstr(music_radio_local_status,"Łączenie")||strstr(music_status,"Radio playing")){
+ if(strstr(music_radio_local_status,"STREAMING")||strstr(music_radio_local_status,"Odtwarzanie")||strstr(music_radio_local_status,"Playing")||strstr(music_radio_local_status,"Łączenie")||strstr(music_status,"Radio playing")){
   snprintf(out,cap,"RADIO: %.48s",music_radio_title[0]?music_radio_title:"Radio internetowe");
   return;
  }
