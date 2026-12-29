@@ -37,8 +37,10 @@ else
  echo 'CACHE MISS: changed WLAN source; regenerate external module once'
 fi
 printf '%s\n' "$rev" > "$p/native/MT6620-SOURCE-REVISION"
-# The NVRAM contains the owner's device MAC and factory calibration. It is
-# never shipped in the patch, uploaded, changed or fabricated.
+# The per-unit NVRAM contains the owner's device MAC and factory calibration.
+# When absent (e.g. after SP Flash Tool Format All), fall back to the stock
+# PD10 board-default table extracted from libcustom_nvram.so (stWifiCfgDefault,
+# zero MAC so MT6620 retains its embedded eFuse MAC while applying board TX power).
 if [[ -n ${PD10_WIFI_NVRAM:-} ]]; then
  nvram=$(realpath "$PD10_WIFI_NVRAM"); [[ -f "$nvram" && -s "$nvram" ]]
  install -m 0600 "$nvram" "$p/native/pd10-wifi-nvram.bin"
@@ -49,7 +51,11 @@ elif [[ ${PD10_CAPTURE_NVRAM:-0} == 1 && ! -s "$p/native/pd10-wifi-nvram.bin" ]]
   install -m 0600 "$tmp/nvram" "$p/native/pd10-wifi-nvram.bin"
  fi
 fi
-if [[ -s "$p/native/pd10-wifi-nvram.bin" ]]; then
+if [[ ! -s "$p/native/pd10-wifi-nvram.bin" && -s "$tools/pd10-wifi-nvram-default.bin" ]]; then
+ [[ $(wc -c < "$tools/pd10-wifi-nvram-default.bin") -eq 512 ]]
+ install -m 0600 "$tools/pd10-wifi-nvram-default.bin" "$p/native/pd10-wifi-nvram.bin"
+ echo 'Stock PD10 board-default WLAN NVRAM (stWifiCfgDefault, 512 B, zero MAC -> embedded eFuse MAC) installed.'
+elif [[ -s "$p/native/pd10-wifi-nvram.bin" ]]; then
  echo 'Stock WLAN NVRAM retained locally; exact C-structure size validated by driver.'
 else
  echo 'No stock WLAN NVRAM captured: vendor firmware calibration will be used if valid; no fake calibration or warning SSIDs.'

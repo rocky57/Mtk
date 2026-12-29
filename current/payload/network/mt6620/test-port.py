@@ -305,3 +305,10 @@ with tempfile.TemporaryDirectory() as td:
         symbols = subprocess.check_output(['nm','-u',str(obj)],text=True)
         assert ('fgIsResetting' in symbols) == bool(mode), symbols
 print('PASS: v31.2.6 reset dependency reproduced at link time; no missing WMT symbol in STA; 1632 ownership failure cases (host C fixture)')
+
+nv_def = p / 'network/mt6620/pd10-wifi-nvram-default.bin'
+nv_bytes = nv_def.read_bytes()
+assert len(nv_bytes) == 512, len(nv_bytes)
+assert nv_bytes[0:2] == b'\x03\x01' and nv_bytes[4:10] == b'\x00' * 6 and nv_bytes[0xc4] == 1
+assert 'pd10-wifi-nvram-default.bin' in fetch
+print('PASS: stock PD10 board-default WLAN NVRAM (stWifiCfgDefault, 512 B, zero MAC -> embedded eFuse MAC) verified')
