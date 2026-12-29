@@ -557,9 +557,9 @@ static void pd10_mdp_rotdma_stop(void __iomem *rot)
 
 static void pd10_mdp_rotdma_start(void __iomem *rot, dma_addr_t dst_dma)
 {
-	/* Stock libmhalmdp.so ROTDMA_I::_Config (0x16dfc..0x172f8) & MdpDrvColorFormatInfoGet (0xe886):
-	 * +0x330=SRC_W_H, +0x338=CLIP_W_H, +0x340=CLIP_OFS, +0x348=DST_W_IN_BYTE,
-	 * +0x350=CLIP_W_IN_BYTE, +0x358=CLIP_H_IN_BYTE, +0x368=0x80000032 (RGB565=2, 2B/px). */
+	/* Stock libmhalmdp.so ROTDMA_I::_Config (0x16dfc..0x17318) & 0x116b0:
+	 * +0x368=0x80000032 (RGB565=2, 2B/px), +0x36c=0x0110200f (16 lines, 32B/line),
+	 * +0x370/+0x374=0x00020011 ((1<<17)|17), +0x380/+0x388=SYSRAM+0x200. */
 	pd10_mdp_rotdma_stop(rot);
 	writel(0x00330000U, rot + 0x00U);       /* IRQ_FLAG_CLR */
 	writel(0x00000033U, rot + 0x08U);       /* IRQ_EN */
@@ -570,8 +570,8 @@ static void pd10_mdp_rotdma_start(void __iomem *rot, dma_addr_t dst_dma)
 	writel(0U, rot + 0x300U);
 	writel(0xc2004000U, rot + 0x308U);      /* ROT SYSRAM Y start */
 	writel(0xc2004000U, rot + 0x310U);      /* ROT SYSRAM Y cur */
-	writel(0xc2004400U, rot + 0x380U);      /* ROT SYSRAM UV start */
-	writel(0xc2004400U, rot + 0x388U);      /* ROT SYSRAM UV cur */
+	writel(0xc2004200U, rot + 0x380U);      /* ROT SYSRAM UV start */
+	writel(0xc2004200U, rot + 0x388U);      /* ROT SYSRAM UV cur */
 	writel(lower_32_bits(dst_dma), rot + 0x318U); /* Y_DST_STR_ADDR */
 	writel(0U, rot + 0x320U);
 	writel(0U, rot + 0x328U);
@@ -582,17 +582,18 @@ static void pd10_mdp_rotdma_start(void __iomem *rot, dma_addr_t dst_dma)
 	writel(32U, rot + 0x350U);                    /* CLIP_W_IN_BYTE */
 	writel(32U, rot + 0x358U);                    /* CLIP_H_IN_BYTE */
 	writel(0x80000032U, rot + 0x368U);            /* CON (RGB565=2 + bit31) */
-	writel(0x0101000fU, rot + 0x36cU);            /* FIFO_CFG */
-	writel((32U << 17) | 16U, rot + 0x370U);      /* line buf pitch/h */
-	writel((32U << 17) | 16U, rot + 0x374U);
+	writel(0x0110200fU, rot + 0x36cU);            /* FIFO_CFG (16 lines, 32B/line) */
+	writel(0x00020011U, rot + 0x370U);            /* Y FIFO (1<<17 | 17) */
+	writel(0x00020011U, rot + 0x374U);            /* UV FIFO (1<<17 | 17) */
+	writel(0U, rot + 0x378U);                     /* dither off */
 	writel(0U, rot + 0x28U);                      /* STOP=0 */
 	writel(1U, rot + 0x30U);                      /* EN=1 */
 }
 
 static void pd10_mdp_rdma0_start(void __iomem *rdma0, dma_addr_t src_dma)
 {
-	/* Stock libmhalmdp.so RDMA_I::_Config (0x17b9c..0x17dc2) & _Enable (0x159b8):
-	 * +0x360 base 0x8000f080 | RGB565(2) = 0x8000f082. */
+	/* Stock libmhalmdp.so RDMA_I::_Config (0x17b9c..0x17e4c) & _Enable (0x159b8):
+	 * +0x360=0x8000f082 (RGB565=2), +0x384=SYSRAM PA, +0x388=SYSRAM size. */
 	pd10_mdp_rotdma_stop(rdma0);
 	writel(0x00230000U, rdma0 + 0x00U);           /* IRQ_FLAG_CLR */
 	writel(0x00000023U, rdma0 + 0x08U);           /* IRQ_EN */
@@ -608,6 +609,8 @@ static void pd10_mdp_rdma0_start(void __iomem *rdma0, dma_addr_t src_dma)
 	writel(32U, rdma0 + 0x35cU);                  /* CLIP_W_IN_BYTE */
 	writel(0x8000f082U, rdma0 + 0x360U);          /* CON (RGB565=2) */
 	writel(0U, rdma0 + 0x370U);
+	writel(0xc2001000U, rdma0 + 0x384U);          /* RDMA0 SYSRAM base */
+	writel(0x00001000U, rdma0 + 0x388U);          /* RDMA0 SYSRAM size */
 	writel(0U, rdma0 + 0x28U);                    /* STOP=0 */
 	writel(1U, rdma0 + 0x30U);                    /* EN=1 */
 }
@@ -618,16 +621,27 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 {
 	static const struct {
 		const char *name;
-		u8 mode; /* 0=JPG->CRZ->IPP->VRZ0->ROT1, 2=JPG->PRZ0->ROT0, 3=RDMA0->PRZ0->ROT0, 4=RDMA0->CRZ->IPP->VRZ0->ROT1 */
-		u32 p0;
-		u32 p1;
+		u8 mode; /* 0=RDMA0->PRZ0(bypass)->R0, 1=RDMA0->PRZ0(1:1)->R0, 2=JPG->BRZ->PRZ0(bypass)->R0, 3=JPG->BRZ->CRZ->IPP->VRZ0->R1 */
+		u32 p0;  /* BRZ_MOUT_SEL (mode 2/3) */
+		u32 p1;  /* PRZ0_ISEL (mode 2) or CRZ_ISEL (mode 3) */
 	} cases[] = {
-		{ "M4_JPG_BRZ_ROT1",    0U, 0x01U, 0U },
-		{ "M4_JPG_BRZ_ROT1_BF", 0U, 0x0fU, 0U },
-		{ "M4_JPG_PRZ0_ROT0",   2U, 0U,    0U },
-		{ "M4_RDMA0_PRZ0_R0",   3U, 2U,    0U },
-		{ "M4_RDMA0_PRZ0_R1",   3U, 2U,    1U },
-		{ "M4_RDMA0_CRZ_ROT1",  4U, 0U,    0U },
+		{ "M5_RDMA0_PRZ0_R0",      0U, 0x04U, 0U },
+		{ "M5_RDMA0_PRZ0_1TO1",    1U, 0x04U, 0U },
+		{ "M5_JPG_BRZ_PRZ0_B1_I1", 2U, 0x01U, 1U },
+		{ "M5_JPG_BRZ_PRZ0_B1_I2", 2U, 0x01U, 2U },
+		{ "M5_JPG_BRZ_PRZ0_B1_I3", 2U, 0x01U, 3U },
+		{ "M5_JPG_BRZ_PRZ0_B2_I1", 2U, 0x02U, 1U },
+		{ "M5_JPG_BRZ_PRZ0_B2_I2", 2U, 0x02U, 2U },
+		{ "M5_JPG_BRZ_PRZ0_B2_I3", 2U, 0x02U, 3U },
+		{ "M5_JPG_BRZ_PRZ0_B4_I1", 2U, 0x04U, 1U },
+		{ "M5_JPG_BRZ_PRZ0_B4_I2", 2U, 0x04U, 2U },
+		{ "M5_JPG_BRZ_PRZ0_B4_I3", 2U, 0x04U, 3U },
+		{ "M5_JPG_BRZ_PRZ0_B8_I1", 2U, 0x08U, 1U },
+		{ "M5_JPG_BRZ_PRZ0_B8_I2", 2U, 0x08U, 2U },
+		{ "M5_JPG_BRZ_PRZ0_B8_I3", 2U, 0x08U, 3U },
+		{ "M5_JPG_BRZ_CRZ_R1_B1",  3U, 0x01U, 0x00010001U },
+		{ "M5_JPG_BRZ_CRZ_R1_B2",  3U, 0x02U, 0x00010001U },
+		{ "M5_JPG_BRZ_CRZ_R1_I1",  3U, 0x01U, 0x00000001U },
 	};
 	const u32 cg0_mask = BIT(7); /* MM10_SMI_LARB1_EMI */
 	const u32 cg1_mask = BIT(12) | BIT(15) | BIT(25) | BIT(26); /* RGB_ROT0 | VDO_ROT0 | BRZ_MOUT | BRZ */
@@ -762,10 +776,10 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 	}
 
 	for (c = 0U; c < ARRAY_SIZE(cases); c++) {
-		bool is_rdma = (cases[c].mode >= 3U);
-		void __iomem *active_rot = (cases[c].mode == 0U || cases[c].mode == 4U) ? rot1 : rot0;
-		u32 brz_mout = (cases[c].mode == 0U) ? cases[c].p0 : 0x0fU;
+		bool is_rdma = (cases[c].mode <= 1U);
+		void __iomem *active_rot = (cases[c].mode == 3U) ? rot1 : rot0;
 		u32 pix_nz = 0U, pix_crc = 0U, brz_wr = 0U, rot_wr = 0U;
+		u32 bw0 = 0U, bw1 = 0U, bw2 = 0U, bw3 = 0U;
 		bool ok_dec = false;
 
 		if (is_rdma && (!rdma0 || !rdma_src_cpu))
@@ -805,7 +819,7 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 		pd10_mdp_rotdma_stop(rot0);
 		pd10_mdp_rotdma_stop(rot1);
 
-		/* 1. Source stage: BRZ (JPEG cases) or RDMA0_MOUT (M2M cases). */
+		/* 1. Source stage: single-bit MOUT_SEL + MOUT_CLR already pulsed above. */
 		if (!is_rdma) {
 			writel(0x3U, brz + 0x08U);
 			writel(0x00000050U, brz + 0x10U);
@@ -814,37 +828,55 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 			writel(0xc2000140U, brz + 0x1cU);        /* BRZ SYSRAM V (64 B) */
 			writel(16U, brz + 0x20U);                /* BRZ line count (16) */
 			writel((16U << 16) | 16U, brz + 0x0cU);  /* BRZ src H<<16|W */
-			writel(brz_mout, mm1 + 0x228U);          /* BRZ_MOUT_SEL */
+			writel(cases[c].p0, mm1 + 0x228U);       /* single-bit BRZ_MOUT_SEL */
 			writel(1U, mm1 + 0x220U);                /* BRZ_MOUT_EN */
 			writel(1U, brz + 0x00U);                 /* BRZ_EN */
 		} else {
-			writel(0x07U, mm1 + 0x138U);             /* RDMA0_MOUT_SEL (CRZ/PRZ0/OVL) */
+			writel(cases[c].p0, mm1 + 0x138U);       /* stock RDMA0_MOUT_SEL=0x04 (PRZ0) */
 			writel(0U, mm1 + 0x190U);                /* RDMA0_CON=0 */
 			writel(1U, mm1 + 0x130U);                /* RDMA0_MOUT_EN=1 */
 		}
 
-		/* 2. Intermediate path stages per matrix case. */
-		if (cases[c].mode == 0U || cases[c].mode == 4U) {
-			/* CRZ(bypass) -> IPP(bypass) -> VRZ0(bypass) -> RGBROT1. */
-			writel(is_rdma ? 0x00000000U : 0x00010001U, mm1 + 0x100U);
-			writel(0x00008600U, crz + 0x00U);  /* RESZ_I bypass */
+		/* 2. Intermediate path stages per matrix case (stock bypass bit15=0x8000). */
+		if (cases[c].mode == 3U) {
+			/* JPG->BRZ->CRZ(0x8000)->IPP(0x1000)->VRZ0(0x8000)->RGBROT1. */
+			writel(cases[c].p1, mm1 + 0x100U);       /* CRZ_ISEL */
+			writel(0x00008000U, crz + 0x00U);        /* RESZ_I hardware bypass (bit15) */
+			writel(0U, crz + 0x04U);
 			writel(0U, ipp + 0x00U);
 			writel(0U, ipp + 0x04U);
-			writel(0x00001000U, ipp + 0x320U); /* IPP bypass (bit12) */
-			writel(1U, mm1 + 0x104U);          /* IPP_ISEL=1 (CRZ) */
-			writel(0x08U, mm1 + 0x148U);       /* IPP_MOUT_SEL=VRZ0 */
-			writel(0U, mm1 + 0x14cU);          /* IPP_MOUT_CON=0 */
-			writel(1U, mm1 + 0x140U);          /* IPP_MOUT_EN=1 */
-			writel(2U, mm1 + 0x118U);          /* VRZ0_ISEL=2 (IPP) */
-			writel(0x00008000U, vrz0 + 0x00U); /* VRZ_I bypass */
+			writel(0x00001000U, ipp + 0x320U);       /* IPP bypass (bit12) */
+			writel(1U, mm1 + 0x104U);                /* IPP_ISEL=1 (CRZ) */
+			writel(0x08U, mm1 + 0x148U);             /* single-bit IPP_MOUT_SEL=VRZ0 */
+			writel(0U, mm1 + 0x14cU);                /* IPP_MOUT_CON=0 */
+			writel(1U, mm1 + 0x140U);                /* IPP_MOUT_EN=1 */
+			writel(2U, mm1 + 0x118U);                /* VRZ0_ISEL=2 (IPP) */
+			writel(0x00008000U, vrz0 + 0x00U);       /* VRZ_I hardware bypass (bit15) */
+			writel(0U, vrz0 + 0x04U);
 		} else {
-			/* PRZ0(bypass, ISEL=p0) -> PRZ0_MOUT -> RGBROT0(RSEL=p1). */
-			writel(cases[c].p0, mm1 + 0x114U);
-			writel(0x07U, mm1 + 0x168U);
-			writel(0U, mm1 + 0x16cU);
-			writel(0x00008600U, prz0 + 0x00U);
-			writel(1U, mm1 + 0x160U);
-			writel(cases[c].p1, mm1 + 0x128U);
+			/* PRZ0 -> PRZ0_MOUT(0x01=RGBROT0) -> RGBROT0(ISEL=0). */
+			writel(cases[c].p1, mm1 + 0x114U);       /* stock PRZ0_ISEL (0=RDMA0) */
+			writel(0x01U, mm1 + 0x168U);             /* stock single-bit PRZ0_MOUT_SEL=RGBROT0 */
+			writel(0U, mm1 + 0x16cU);                /* PRZ0_MOUT_CON=0 */
+			if (cases[c].mode == 1U) {
+				/* Active 1:1 PRZ0 (RESZ_I::_Config + _Enable). */
+				writel(0x00003000U, prz0 + 0x00U);
+				writel((16U << 16) | 16U, prz0 + 0xf0U);
+				writel((16U << 16) | 16U, prz0 + 0x10U);
+				writel((16U << 16) | 16U, prz0 + 0x14U);
+				writel(0x0000000fU, prz0 + 0xf4U);
+				writel(0x0000000fU, prz0 + 0xf8U);
+				writel(0x00100000U, prz0 + 0x18U);
+				writel(0x00100000U, prz0 + 0x1cU);
+				writel(0x00000101U, prz0 + 0x40U);
+				writel(1U, mm1 + 0x160U);        /* PRZ0_MOUT_EN=1 */
+				writel(1U, prz0 + 0x04U);        /* PRZ0_EN=1 */
+			} else {
+				writel(0x00008000U, prz0 + 0x00U); /* RESZ_I hardware bypass (bit15) */
+				writel(0U, prz0 + 0x04U);
+				writel(1U, mm1 + 0x160U);        /* PRZ0_MOUT_EN=1 */
+			}
+			writel(0U, mm1 + 0x128U);                /* stock RGBROT0_ISEL=0 (PRZ0) */
 		}
 
 		/* 3. Active ROTDMA (RGB565 0x80000032), then kick JPG_DEC or RDMA0. */
@@ -865,6 +897,10 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 			pix_crc = (pix_crc * 33U) ^ dst_cpu[i];
 		}
 		if (sysram) {
+			bw0 = readl(sysram + 0x00U);
+			bw1 = readl(sysram + 0x04U);
+			bw2 = readl(sysram + 0x08U);
+			bw3 = readl(sysram + 0x0cU);
 			for (i = 0U; i < 128U; i++) {
 				if (readl(sysram + (i * 4U)) != 0xdeadbeefU)
 					brz_wr++;
@@ -876,9 +912,9 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 		}
 		if (!is_rdma) {
 			dev_info(v->dev,
-				 "VCODEC_MDP_MTX NAME=%s OK=%u DEC=%u PIX_NZ=%u PIX_CRC=%08x BRZ_WR=%u ROT_WR=%u BRZ=%08x ROT=%08x/%08x/%08x LARB1=%08x\n",
+				 "VCODEC_MDP_MTX NAME=%s OK=%u DEC=%u PIX_NZ=%u PIX_CRC=%08x BRZ_WR=%u ROT_WR=%u BRZ_W=%08x/%08x/%08x/%08x BRZ=%08x ROT=%08x/%08x/%08x LARB1=%08x\n",
 				 cases[c].name, (ok_dec && pix_nz > 0U), ok_dec, pix_nz, pix_crc,
-				 brz_wr, rot_wr, readl(brz + 0x04U),
+				 brz_wr, rot_wr, bw0, bw1, bw2, bw3, readl(brz + 0x04U),
 				 readl(active_rot + 0x00U), readl(active_rot + 0x30U),
 				 readl(active_rot + 0x68U), readl(larb1 + PD10_LARB_STAT));
 		} else {
