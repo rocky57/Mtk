@@ -223,7 +223,7 @@ int main(void) {{
  assert(alarm_settings_screen == 1);
  alarm_settings_screen = 0;
 
- /* 5. Smooth Hero Clock <-> Mini-Calendar carousel */
+ /* 5. Smooth Hero Clock <-> Mini-Calendar carousel + Hero-only dirty-rect cache */
  assert(hero_page == 0 && hero_slide_x == 0);
  bento_hero_set_page(1);
  assert(bento_ui_animating() == 1);
@@ -233,6 +233,8 @@ int main(void) {{
   bento_ui_tick(t_ms);
   if (stepped == 0) assert(hero_slide_x < 0 && hero_slide_x > -BENTO_LEFT_W);
   bento_render_home(now, 0, 1);
+  if (stepped == 0) assert(ui_dirty_x0 == BENTO_LEFT_X && ui_dirty_y0 == BENTO_ROW1_Y &&
+                           ui_dirty_x1 == BENTO_LEFT_X + BENTO_LEFT_W && ui_dirty_y1 == BENTO_ROW1_Y + BENTO_HERO_H);
   t_ms += 25;
   stepped++;
  }}
@@ -243,6 +245,24 @@ int main(void) {{
  /* Mini-Calendar month arrow < steps back to 2026-12 */
  bento_touch_home(BENTO_LEFT_X + 325, BENTO_ROW1_Y + 28, 0, now);
  assert(cal_view_year == 2026 && cal_view_month == 12);
+ /* Tap a day cell in mini-calendar -> selects day & opens full-screen calendar */
+ bento_touch_home(BENTO_LEFT_X + 18 + 3 * 53 + 20, BENTO_ROW1_Y + 82 + 10, 0, now);
+ assert(calendar_screen == 1 && cal_view_year == 2026 && cal_view_month == 12 && cal_view_day == 3);
+ calendar_screen = 0;
+ /* Multi-event calendar file loader & full-screen render */
+ {{
+  const char *evp = "/tmp/pd10-test-cal-all.txt";
+  FILE *ef = fopen(evp, "w");
+  assert(ef != NULL);
+  fputs("2026-12-03|09:00|Spotkanie A\\n2026-12-18|ALL DAY|Wydarzenie B\\n2026-12-25|10:00|Święta\\n", ef);
+  fclose(ef);
+  assert(calendar_load_events_from(evp) == 1);
+  assert(cal_event_count == 3);
+  assert(calendar_has_event(3, 12) == 1 && calendar_has_event(18, 12) == 1 && calendar_has_event(19, 12) == 0);
+  calendar_render(now);
+  unlink(evp);
+  cal_event_count = 0;
+ }}
  /* Tap "Pełny ->" opens full-screen calendar */
  bento_touch_home(BENTO_LEFT_X + 320, BENTO_ROW1_Y + 310, 0, now);
  assert(calendar_screen == 1);

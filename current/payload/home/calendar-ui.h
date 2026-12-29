@@ -7,6 +7,60 @@
 static int calendar_screen;
 static int cal_view_year = 2026, cal_view_month = 12, cal_view_day = 25;
 
+#define CAL_MAX_EVENTS 64
+struct cal_event {
+ int year, month, day;
+ char time_str[12];
+ char summary[96];
+};
+static struct cal_event cal_events[CAL_MAX_EVENTS];
+static int cal_event_count;
+static uint64_t cal_events_hash;
+
+static int calendar_load_events_from(const char *path) {
+ FILE *f = fopen(path, "r");
+ if (!f) {
+  int chg = (cal_event_count != 0);
+  cal_event_count = 0;
+  cal_events_hash = 0;
+  return chg;
+ }
+ struct cal_event tmp[CAL_MAX_EVENTS];
+ int cnt = 0;
+ uint64_t h = 14695981039346656037ULL;
+ char line[256];
+ while (cnt < CAL_MAX_EVENTS && fgets(line, sizeof line, f)) {
+  line[strcspn(line, "\r\n")] = 0;
+  for (const char *p = line; *p; p++) { h ^= (unsigned char)*p; h *= 1099511628211ULL; }
+  int yy = 0, mm = 0, dd = 0;
+  if (sscanf(line, "%d-%d-%d|", &yy, &mm, &dd) != 3) continue;
+  char *p1 = strchr(line, '|');
+  if (!p1) continue;
+  p1++;
+  char *p2 = strchr(p1, '|');
+  if (!p2) continue;
+  *p2++ = 0;
+  tmp[cnt].year = yy;
+  tmp[cnt].month = mm;
+  tmp[cnt].day = dd;
+  snprintf(tmp[cnt].time_str, sizeof tmp[cnt].time_str, "%.11s", p1);
+  snprintf(tmp[cnt].summary, sizeof tmp[cnt].summary, "%.95s", p2);
+  cnt++;
+ }
+ fclose(f);
+ int chg = (cnt != cal_event_count || h != cal_events_hash);
+ if (chg) {
+  if (cnt > 0) memcpy(cal_events, tmp, (size_t)cnt * sizeof(cal_events[0]));
+  cal_event_count = cnt;
+  cal_events_hash = h;
+ }
+ return chg;
+}
+
+static int calendar_load_events(void) {
+ return calendar_load_events_from("/run/pd10/net-calendar-all.txt");
+}
+
 static int calendar_dow_mon0(int y, int m, int d) {
  static const int t[] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
  int yy = y - (m < 3);
@@ -29,6 +83,16 @@ static const char *calendar_dow_name(int dow) {
  return (dow >= 0 && dow < 7) ? names[dow] : "";
 }
 
+static void calendar_open_view(int year, int month, int day) {
+ if (year >= 2020 && year <= 2095) cal_view_year = year;
+ if (month >= 1 && month <= 12) cal_view_month = month;
+ int md = month_days(cal_view_year, cal_view_month);
+ if (day >= 1 && day <= md) cal_view_day = day;
+ else if (cal_view_day > md) cal_view_day = md;
+ (void)calendar_load_events();
+ calendar_screen = 1;
+}
+
 static void calendar_open(time_t now) {
  struct tm t;
  if (!clock_valid(now)) now = (time_t)NANO_BUILD_EPOCH;
@@ -41,6 +105,7 @@ static void calendar_open(time_t now) {
   cal_view_month = 12;
   cal_view_day = 25;
  }
+ (void)calendar_load_events();
  calendar_screen = 1;
 }
 
@@ -58,6 +123,14 @@ static void calendar_step_month(int delta) {
 }
 
 static int calendar_has_event(int day, int month) {
+ if (cal_event_count > 0) {
+  for (int i = 0; i < cal_event_count; i++) {
+   if (cal_events[i].month == month && cal_events[i].day == day &&
+       (cal_events[i].year == cal_view_year || cal_events[i].year == 0))
+    return 1;
+  }
+  return 0;
+ }
  char pat1[16], pat2[16];
  snprintf(pat1, sizeof pat1, "%02d.%02d", day, month);
  if (strstr(net_agenda, pat1)) return 1;
@@ -144,8 +217,49 @@ static void calendar_render(time_t now) {
  text_clip(682, 130, calendar_dow_name(sel_dow), 2, white, 678, 124, 984, 168);
  bento_hline(682, 174, 298, card_brd, 40U);
 
- text(682, 188, "WYDARZENIA (ICS / KALENDARZ)", 1, muted);
- text_wrap_clip(682, 214, net_agenda, 1, white, 28, 7, 680, 210, 984, 386);
+ char ev_hdr[48];
+ if (cal_event_count > 0)
+  snprintf(ev_hdr, sizeof ev_hdr, "WYDARZENIA (%d)", cal_event_count);
+ else
+  snprintf(ev_hdr, sizeof ev_hdr, "WYDARZENIA (ICS / KALENDARZ)");
+ text(682, 188, ev_hdr, 1, muted);
+ if (cal_event_count > 0) {
+  int ey = 212;
+  const int ey_max = 384;
+  int shown = 0;
+  /* First show events matching the selected day */
+  for (int i = 0; i < cal_event_count && ey + 18 <= ey_max; i++) {
+   if (cal_events[i].year != cal_view_year || cal_events[i].month != cal_view_month || cal_events[i].day != cal_view_day)
+    continue;
+   char row[144];
+   snprintf(row, sizeof row, "• %.11s %.64s", cal_events[i].time_str, cal_events[i].summary);
+   text_clip(682, ey, row, 1, amber, 680, ey - 2, 986, ey + 18);
+   ey += 20;
+   shown++;
+  }
+  if (shown > 0 && ey + 24 <= ey_max) {
+   bento_hline(682, ey + 2, 298, card_brd, 30U);
+   ey += 8;
+  }
+  /* Then list all other events chronologically */
+  for (int i = 0; i < cal_event_count && ey + 18 <= ey_max; i++) {
+   if (cal_events[i].year == cal_view_year && cal_events[i].month == cal_view_month && cal_events[i].day == cal_view_day)
+    continue;
+   char row[144];
+   snprintf(row, sizeof row, "%02d.%02d %.11s %.56s",
+            cal_events[i].day, cal_events[i].month, cal_events[i].time_str, cal_events[i].summary);
+   text_clip(682, ey, row, 1, white, 680, ey - 2, 986, ey + 18);
+   ey += 20;
+   shown++;
+  }
+  if (shown < cal_event_count && ey + 16 <= ey_max + 8) {
+   char more[48];
+   snprintf(more, sizeof more, "+%d kolejnych wydarzeń", cal_event_count - shown);
+   text_clip(682, ey, more, 1, sky, 680, ey - 2, 986, ey + 18);
+  }
+ } else {
+  text_wrap_clip(682, 214, net_agenda, 1, white, 28, 7, 680, 210, 984, 386);
+ }
  bento_hline(682, 394, 298, card_brd, 40U);
 
  text(682, 406, "POGODA", 1, muted);

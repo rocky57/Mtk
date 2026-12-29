@@ -438,9 +438,29 @@ static void bento_render_mini_calendar(int ox, time_t now, int day,
  text_clip(x0 + 286, y0 + 305, "Pełny ->", 1, sky, cx0, y0 + 300, cx1, y0 + 324);
 }
 
+/* Unified UI dirty-rect + automatic layer cache (static base vs dynamic Hero / Shade). */
+static int ui_dirty_x0, ui_dirty_y0, ui_dirty_x1 = W, ui_dirty_y1 = H;
+static int bento_on_screen;
+
+static __attribute__((unused)) void ui_dirty_full(void) {
+ ui_dirty_x0 = 0; ui_dirty_y0 = 0; ui_dirty_x1 = W; ui_dirty_y1 = H;
+}
+
+static __attribute__((unused)) void ui_dirty_set(int x, int y, int w, int h) {
+ if (x < 0) { w += x; x = 0; }
+ if (y < 0) { h += y; y = 0; }
+ if (x + w > W) w = W - x;
+ if (y + h > H) h = H - y;
+ if (w <= 0 || h <= 0) { ui_dirty_full(); return; }
+ ui_dirty_x0 = x; ui_dirty_y0 = y; ui_dirty_x1 = x + w; ui_dirty_y1 = y + h;
+}
+
 static uint16_t bento_home_cache[W * H];
+static uint16_t bento_hero_bg[BENTO_LEFT_W * BENTO_HERO_H];
 static int bento_home_cache_valid;
-static uint64_t bento_home_cache_key;
+static int bento_prev_sh;
+static uint64_t bento_base_cache_key;
+static uint64_t bento_hero_cache_key;
 
 static uint64_t bento_fnv_u64(uint64_t h, uint64_t v) {
  h ^= v;
@@ -454,6 +474,98 @@ static uint64_t bento_fnv_str(uint64_t h, const char *s) {
   h *= 1099511628211ULL;
  }
  return h;
+}
+
+static void bento_blit_hero_region(uint16_t *dst, int dst_stride, const uint16_t *src, int src_stride) {
+ for (int r = 0; r < BENTO_HERO_H; r++)
+  memcpy(dst + r * dst_stride, src + r * src_stride, (size_t)BENTO_LEFT_W * sizeof(uint16_t));
+}
+
+static void bento_render_hero_content(time_t now, int day, int snoozed, int shade_h,
+                                      const char *stamp, const char *date,
+                                      uint16_t card_fill, uint16_t card_brd,
+                                      uint16_t fg, uint16_t muted,
+                                      uint16_t sky, uint16_t emerald, uint16_t amber) {
+ char alarm_line[96];
+ if (BENTO_ROW1_Y + 2 < shade_h + 6) rect(BENTO_LEFT_X + 24, BENTO_ROW1_Y + 2, 120, 3, hero_page ? emerald : sky);
+ else sgx_accent(BENTO_LEFT_X + 24, BENTO_ROW1_Y + 2, 120, 3, hero_page ? emerald : sky);
+
+ int ox = hero_slide_x + hero_drag_dx;
+ if (ox < -BENTO_LEFT_W) ox = -BENTO_LEFT_W;
+ if (ox > 0) ox = 0;
+ int hcx0 = BENTO_LEFT_X + 6, hcy0 = BENTO_ROW1_Y + 6;
+ int hcx1 = BENTO_LEFT_X + BENTO_LEFT_W - 6, hcy1 = BENTO_ROW1_Y + BENTO_HERO_H - 28;
+
+ /* Page 0: Clock + Weather + Agenda */
+ if (ox > -BENTO_LEFT_W) {
+  int p0x = BENTO_LEFT_X + ox;
+  int ac_x = BENTO_ALARM_X + ox;
+  text_clip(p0x + 20, BENTO_ROW1_Y + 22, date, 1, muted,
+            hcx0 + 10, BENTO_ROW1_Y + 14, (ac_x - 8 < hcx1 ? ac_x - 8 : hcx1), BENTO_ROW1_Y + 44);
+  if (alarm_home_badge(alarm_line, sizeof alarm_line, snoozed)) {
+   bento_glass_clip(ac_x, BENTO_ALARM_Y, BENTO_ALARM_W, BENTO_ALARM_H, BENTO_ALARM_H / 2,
+                    amber, 44U, amber, 90U, hcx0, hcy0, hcx1, hcy1);
+   int tw = text_cols(alarm_line) * 10;
+   int tx = ac_x + (BENTO_ALARM_W - tw) / 2;
+   if (tx < ac_x + 6) tx = ac_x + 6;
+   text_clip(tx, BENTO_ALARM_Y + 5, alarm_line, 1, day ? amber : rgb(254, 243, 199),
+             hcx0 + 4, BENTO_ALARM_Y + 1, hcx1 - 4, BENTO_ALARM_Y + BENTO_ALARM_H - 1);
+  } else {
+   bento_glass_clip(ac_x + 34, BENTO_ALARM_Y, BENTO_ALARM_W - 34, BENTO_ALARM_H, BENTO_ALARM_H / 2,
+                    card_fill, 28U, card_brd, 48U, hcx0, hcy0, hcx1, hcy1);
+   text_clip(ac_x + 48, BENTO_ALARM_Y + 5, "Budzik: brak", 1, muted,
+             hcx0 + 4, BENTO_ALARM_Y + 1, hcx1 - 4, BENTO_ALARM_Y + BENTO_ALARM_H - 1);
+  }
+  /* Hero clock: 5 glyphs at scale=7 (350x119) centered in 404px card, above weather (y=260) */
+  text_clip(BENTO_LEFT_X + ox + (BENTO_LEFT_W - 350) / 2, BENTO_ROW1_Y + 64, stamp, 7, fg,
+            hcx0 + 6, BENTO_ROW1_Y + 54, hcx1 - 6, BENTO_ROW1_Y + 196);
+  /* Real weather line inside Hero card with stylized icon */
+  {
+   const char *wdesc = weather_view, *wsp = strchr(weather_view, ' ');
+   if (weather_code >= 0 && wsp && (size_t)(wsp - weather_view) < 32) {
+    char temp[32];
+    size_t tn = (size_t)(wsp - weather_view);
+    memcpy(temp, weather_view, tn);
+    temp[tn] = 0;
+    bento_draw_weather_icon(p0x + 34, BENTO_ROW1_Y + 216, weather_code, day, hcx0, hcy0, hcx1, hcy1);
+    text_clip(p0x + 56, BENTO_ROW1_Y + 204, temp, 2, fg,
+              hcx0 + 6, BENTO_ROW1_Y + 200, hcx1 - 6, BENTO_ROW1_Y + 240);
+    text_clip(p0x + 222, BENTO_ROW1_Y + 212, wsp + 1, 1, muted,
+              hcx0 + 6, BENTO_ROW1_Y + 206, hcx1 - 6, BENTO_ROW1_Y + 236);
+   } else {
+    text_clip(p0x + 22, BENTO_ROW1_Y + 212, wdesc, 1, muted,
+              hcx0 + 6, BENTO_ROW1_Y + 206, hcx1 - 6, BENTO_ROW1_Y + 236);
+   }
+  }
+  /* Real calendar event wrapped inside Hero card (max 3 lines) */
+  bento_hline_clip(p0x + 20, BENTO_ROW1_Y + 242, BENTO_LEFT_W - 40, card_brd, 36U, hcx0, hcy0, hcx1, hcy1);
+  calendar_lines = text_wrap_clip(p0x + 22, BENTO_ROW1_Y + 250, net_agenda, 1, fg, 35, 3,
+                                  hcx0 + 14, BENTO_ROW1_Y + 246, hcx1 - 14, BENTO_ROW1_Y + 306);
+  bento_hline_clip(p0x + 20, BENTO_ROW1_Y + 312, BENTO_LEFT_W - 40, card_brd, 36U, hcx0, hcy0, hcx1, hcy1);
+ }
+
+ /* Page 1: Mini-Calendar sliding right into the exact same Hero card */
+ if (ox < 0) {
+  bento_render_mini_calendar(ox + BENTO_LEFT_W, now, day, card_fill, card_brd, fg, muted, sky, emerald, amber);
+ }
+
+ /* Bottom Carousel Footer: hint + page indicator dots [o .] */
+ int dot_y = BENTO_ROW1_Y + BENTO_HERO_H - 16;
+ int dot_cx = BENTO_LEFT_X + BENTO_LEFT_W / 2;
+ if (hero_page == 0)
+  bento_fill_rr(dot_cx - 16, dot_y - 3, 18, 6, 3, sky, 240U);
+ else
+  bento_dot(dot_cx - 10, dot_y, 3, card_brd);
+ if (hero_page == 1)
+  bento_fill_rr(dot_cx - 2, dot_y - 3, 18, 6, 3, emerald, 240U);
+ else
+  bento_dot(dot_cx + 10, dot_y, 3, card_brd);
+ text_clip(BENTO_LEFT_X + 20, BENTO_ROW1_Y + BENTO_HERO_H - 22,
+           hero_page ? "Zegar" : "Budzik", 1, muted,
+           BENTO_LEFT_X + 16, BENTO_ROW1_Y + BENTO_HERO_H - 26, dot_cx - 24, BENTO_ROW1_Y + BENTO_HERO_H - 4);
+ text_clip(BENTO_LEFT_X + BENTO_LEFT_W - 114, BENTO_ROW1_Y + BENTO_HERO_H - 22,
+           hero_page ? "<- Przesuń" : "Kalend. ->", 1, hero_page ? emerald : sky,
+           dot_cx + 24, BENTO_ROW1_Y + BENTO_HERO_H - 26, BENTO_LEFT_X + BENTO_LEFT_W - 14, BENTO_ROW1_Y + BENTO_HERO_H - 4);
 }
 
 static void bento_render_home(time_t now, int night, int preview_mode) {
@@ -497,24 +609,77 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
 
  int sh_now = topbar_drag_y > 0 ? topbar_drag_y : topbar_anim_h;
  if (sh_now > BENTO_TOP_SHADE_H) sh_now = BENTO_TOP_SHADE_H;
- uint64_t cache_key = 14695981039346656037ULL;
- cache_key = bento_fnv_u64(cache_key, (uint64_t)(now / 60));
- cache_key = bento_fnv_u64(cache_key, (uint64_t)((day << 0) | (night << 1) | (preview_mode << 2) | (have_photo << 3) | (sgx_active << 4) | (sgx_wall_visible << 5) | (clock_estimated << 6) | (snoozed << 7) | (alarm_home_active() << 8)));
- cache_key = bento_fnv_u64(cache_key, (uint64_t)(uint32_t)hero_page);
- cache_key = bento_fnv_u64(cache_key, (uint64_t)(uint32_t)hero_slide_x);
- cache_key = bento_fnv_u64(cache_key, (uint64_t)(uint32_t)hero_drag_dx);
- cache_key = bento_fnv_u64(cache_key, (uint64_t)(uint32_t)wifi_data.state);
- cache_key = bento_fnv_u64(cache_key, (uint64_t)(uint32_t)battery.pct);
- cache_key = bento_fnv_u64(cache_key, (uint64_t)(uint32_t)battery.external);
- cache_key = bento_fnv_u64(cache_key, (uint64_t)(uint32_t)weather_code);
- cache_key = bento_fnv_u64(cache_key, (uint64_t)(uint32_t)(cal_view_year * 512 + cal_view_month * 32 + cal_view_day));
- cache_key = bento_fnv_str(cache_key, sd_short);
- cache_key = bento_fnv_str(cache_key, usb_short);
- cache_key = bento_fnv_str(cache_key, music_status);
- cache_key = bento_fnv_str(cache_key, photo_label);
+ int shade_h = topbar_drag_y > 0 ? topbar_drag_y : (topbar_anim_h > 0 ? topbar_anim_h : (topbar_open ? BENTO_TOP_SHADE_H : 0));
 
- if (!night && sh_now > 0 && bento_home_cache_valid && bento_home_cache_key == cache_key) {
-  memcpy(pixels, bento_home_cache, sizeof bento_home_cache);
+ /* Layer 0 key: static desktop outside Hero content & Top Bar shade */
+ uint64_t base_key = 14695981039346656037ULL;
+ base_key = bento_fnv_u64(base_key, (uint64_t)(now / 60));
+ base_key = bento_fnv_u64(base_key, (uint64_t)((day << 0) | (night << 1) | (preview_mode << 2) | (have_photo << 3) | (sgx_active << 4) | (sgx_wall_visible << 5) | (clock_estimated << 6)));
+ base_key = bento_fnv_u64(base_key, (uint64_t)(uint32_t)wifi_data.state);
+ base_key = bento_fnv_u64(base_key, (uint64_t)(uint32_t)battery.pct);
+ base_key = bento_fnv_u64(base_key, (uint64_t)(uint32_t)battery.external);
+ base_key = bento_fnv_str(base_key, sd_short);
+ base_key = bento_fnv_str(base_key, usb_short);
+ base_key = bento_fnv_str(base_key, music_status);
+ base_key = bento_fnv_str(base_key, photo_label);
+
+ /* Layer 1 key: Hero Clock / Mini-Calendar carousel content only */
+ uint64_t hero_key = 14695981039346656037ULL;
+ hero_key = bento_fnv_u64(hero_key, (uint64_t)(now / 60));
+ hero_key = bento_fnv_u64(hero_key, (uint64_t)((day << 0) | (snoozed << 1) | (alarm_home_active() << 2) | (clock_estimated << 3)));
+ hero_key = bento_fnv_u64(hero_key, (uint64_t)(uint32_t)hero_page);
+ hero_key = bento_fnv_u64(hero_key, (uint64_t)(uint32_t)hero_slide_x);
+ hero_key = bento_fnv_u64(hero_key, (uint64_t)(uint32_t)hero_drag_dx);
+ hero_key = bento_fnv_u64(hero_key, (uint64_t)(uint32_t)weather_code);
+ hero_key = bento_fnv_u64(hero_key, (uint64_t)(uint32_t)(cal_view_year * 512 + cal_view_month * 32 + cal_view_day));
+ hero_key = bento_fnv_u64(hero_key, cal_events_hash);
+ hero_key = bento_fnv_str(hero_key, net_agenda);
+ hero_key = bento_fnv_str(hero_key, weather_view);
+
+ if (!night && bento_home_cache_valid && bento_base_cache_key == base_key) {
+  int hero_changed = (bento_hero_cache_key != hero_key);
+  if (sh_now == 0) {
+   if (bento_on_screen && bento_prev_sh == 0 && hero_changed) {
+    /* Fast Hero-only path: restore Hero card glass (282 KB), redraw Hero, dirty-rect blit Hero only */
+    bento_blit_hero_region(pixels + BENTO_ROW1_Y * W + BENTO_LEFT_X, W, bento_hero_bg, BENTO_LEFT_W);
+    bento_render_hero_content(now, day, snoozed, 0, stamp, date, card_fill, card_brd, fg, muted, sky, emerald, amber);
+    bento_blit_hero_region(bento_home_cache + BENTO_ROW1_Y * W + BENTO_LEFT_X, W, pixels + BENTO_ROW1_Y * W + BENTO_LEFT_X, W);
+    bento_hero_cache_key = hero_key;
+    ui_dirty_set(BENTO_LEFT_X, BENTO_ROW1_Y, BENTO_LEFT_W, BENTO_HERO_H);
+    bento_prev_sh = 0;
+    bento_on_screen = 1;
+    return;
+   }
+   /* Returning from another screen or closing shade: restore cached desktop in ~2 ms */
+   memcpy(pixels, bento_home_cache, sizeof bento_home_cache);
+   if (hero_changed) {
+    bento_blit_hero_region(pixels + BENTO_ROW1_Y * W + BENTO_LEFT_X, W, bento_hero_bg, BENTO_LEFT_W);
+    bento_render_hero_content(now, day, snoozed, 0, stamp, date, card_fill, card_brd, fg, muted, sky, emerald, amber);
+    bento_blit_hero_region(bento_home_cache + BENTO_ROW1_Y * W + BENTO_LEFT_X, W, pixels + BENTO_ROW1_Y * W + BENTO_LEFT_X, W);
+    bento_hero_cache_key = hero_key;
+   }
+   ui_dirty_full();
+   bento_prev_sh = 0;
+   bento_on_screen = 1;
+   return;
+  }
+  /* Fast Shade path: sync Hero if needed, restore only rows touched by shade during motion */
+  if (hero_changed) {
+   bento_blit_hero_region(bento_home_cache + BENTO_ROW1_Y * W + BENTO_LEFT_X, W, bento_hero_bg, BENTO_LEFT_W);
+   memcpy(pixels, bento_home_cache, sizeof bento_home_cache);
+   bento_render_hero_content(now, day, snoozed, shade_h, stamp, date, card_fill, card_brd, fg, muted, sky, emerald, amber);
+   bento_blit_hero_region(bento_home_cache + BENTO_ROW1_Y * W + BENTO_LEFT_X, W, pixels + BENTO_ROW1_Y * W + BENTO_LEFT_X, W);
+   bento_hero_cache_key = hero_key;
+  } else {
+   int shade_moving = (topbar_drag_y > 0) || (topbar_anim_h != (topbar_open ? BENTO_TOP_SHADE_H : 0));
+   if (shade_moving && bento_on_screen && bento_prev_sh > 0 && bento_prev_sh < BENTO_TOP_SHADE_H) {
+    int rows = (sh_now > bento_prev_sh ? sh_now : bento_prev_sh) + 16;
+    if (rows > H) rows = H;
+    memcpy(pixels, bento_home_cache, (size_t)rows * W * sizeof(uint16_t));
+   } else {
+    memcpy(pixels, bento_home_cache, sizeof bento_home_cache);
+   }
+  }
   goto draw_shade;
  }
 
@@ -543,6 +708,8 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
 
  if (night) {
   bento_home_cache_valid = 0;
+  bento_on_screen = 0;
+  ui_dirty_full();
   bento_glass_elevated(40, 68, W - 80, 444, 24, card_top, card_bot, 214U, card_brd, 72U, hi_col, hi_a);
   text_clip(68, 92, "NANO HOME • TRYB NOCNY OLED", 1, muted, 64, 86, 700, 120);
   if (!sgx_digits(stamp, 1, amber)) text(260, 176, stamp, 10, amber);
@@ -556,90 +723,11 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
   return;
  }
 
- int shade_h = topbar_drag_y > 0 ? topbar_drag_y : (topbar_anim_h > 0 ? topbar_anim_h : (topbar_open ? BENTO_TOP_SHADE_H : 0));
  /* Left Column: Hero Clock / Mini-Calendar Carousel Card (x=16, y=56, w=404, h=350) */
  bento_glass_elevated(BENTO_LEFT_X, BENTO_ROW1_Y, BENTO_LEFT_W, BENTO_HERO_H, 16,
                       card_top, card_bot, card_a, card_brd, brd_a, hi_col, hi_a);
- if (BENTO_ROW1_Y + 2 < shade_h + 6) rect(BENTO_LEFT_X + 24, BENTO_ROW1_Y + 2, 120, 3, hero_page ? emerald : sky);
- else sgx_accent(BENTO_LEFT_X + 24, BENTO_ROW1_Y + 2, 120, 3, hero_page ? emerald : sky);
- {
-  int ox = hero_slide_x + hero_drag_dx;
-  if (ox < -BENTO_LEFT_W) ox = -BENTO_LEFT_W;
-  if (ox > 0) ox = 0;
-  int hcx0 = BENTO_LEFT_X + 6, hcy0 = BENTO_ROW1_Y + 6;
-  int hcx1 = BENTO_LEFT_X + BENTO_LEFT_W - 6, hcy1 = BENTO_ROW1_Y + BENTO_HERO_H - 28;
-
-  /* Page 0: Clock + Weather + Agenda */
-  if (ox > -BENTO_LEFT_W) {
-   int p0x = BENTO_LEFT_X + ox;
-   int ac_x = BENTO_ALARM_X + ox;
-   text_clip(p0x + 20, BENTO_ROW1_Y + 22, date, 1, muted,
-             hcx0 + 10, BENTO_ROW1_Y + 14, (ac_x - 8 < hcx1 ? ac_x - 8 : hcx1), BENTO_ROW1_Y + 44);
-   if (alarm_home_badge(alarm_line, sizeof alarm_line, snoozed)) {
-    bento_glass_clip(ac_x, BENTO_ALARM_Y, BENTO_ALARM_W, BENTO_ALARM_H, BENTO_ALARM_H / 2,
-                     amber, 44U, amber, 90U, hcx0, hcy0, hcx1, hcy1);
-    int tw = text_cols(alarm_line) * 10;
-    int tx = ac_x + (BENTO_ALARM_W - tw) / 2;
-    if (tx < ac_x + 6) tx = ac_x + 6;
-    text_clip(tx, BENTO_ALARM_Y + 5, alarm_line, 1, day ? amber : rgb(254, 243, 199),
-              hcx0 + 4, BENTO_ALARM_Y + 1, hcx1 - 4, BENTO_ALARM_Y + BENTO_ALARM_H - 1);
-   } else {
-    bento_glass_clip(ac_x + 34, BENTO_ALARM_Y, BENTO_ALARM_W - 34, BENTO_ALARM_H, BENTO_ALARM_H / 2,
-                     card_fill, 28U, card_brd, 48U, hcx0, hcy0, hcx1, hcy1);
-    text_clip(ac_x + 48, BENTO_ALARM_Y + 5, "Budzik: brak", 1, muted,
-              hcx0 + 4, BENTO_ALARM_Y + 1, hcx1 - 4, BENTO_ALARM_Y + BENTO_ALARM_H - 1);
-   }
-   /* Hero clock: 5 glyphs at scale=7 (350x119) centered in 404px card, above weather (y=260) */
-   text_clip(BENTO_LEFT_X + ox + (BENTO_LEFT_W - 350) / 2, BENTO_ROW1_Y + 64, stamp, 7, fg,
-             hcx0 + 6, BENTO_ROW1_Y + 54, hcx1 - 6, BENTO_ROW1_Y + 196);
-   /* Real weather line inside Hero card with stylized icon */
-   {
-    const char *wdesc = weather_view, *wsp = strchr(weather_view, ' ');
-    if (weather_code >= 0 && wsp && (size_t)(wsp - weather_view) < 32) {
-     char temp[32];
-     size_t tn = (size_t)(wsp - weather_view);
-     memcpy(temp, weather_view, tn);
-     temp[tn] = 0;
-     bento_draw_weather_icon(p0x + 34, BENTO_ROW1_Y + 216, weather_code, day, hcx0, hcy0, hcx1, hcy1);
-     text_clip(p0x + 56, BENTO_ROW1_Y + 204, temp, 2, fg,
-               hcx0 + 6, BENTO_ROW1_Y + 200, hcx1 - 6, BENTO_ROW1_Y + 240);
-     text_clip(p0x + 222, BENTO_ROW1_Y + 212, wsp + 1, 1, muted,
-               hcx0 + 6, BENTO_ROW1_Y + 206, hcx1 - 6, BENTO_ROW1_Y + 236);
-    } else {
-     text_clip(p0x + 22, BENTO_ROW1_Y + 212, wdesc, 1, muted,
-               hcx0 + 6, BENTO_ROW1_Y + 206, hcx1 - 6, BENTO_ROW1_Y + 236);
-    }
-   }
-   /* Real calendar event wrapped inside Hero card (max 3 lines) */
-   bento_hline_clip(p0x + 20, BENTO_ROW1_Y + 242, BENTO_LEFT_W - 40, card_brd, 36U, hcx0, hcy0, hcx1, hcy1);
-   calendar_lines = text_wrap_clip(p0x + 22, BENTO_ROW1_Y + 250, net_agenda, 1, fg, 35, 3,
-                                   hcx0 + 14, BENTO_ROW1_Y + 246, hcx1 - 14, BENTO_ROW1_Y + 306);
-   bento_hline_clip(p0x + 20, BENTO_ROW1_Y + 312, BENTO_LEFT_W - 40, card_brd, 36U, hcx0, hcy0, hcx1, hcy1);
-  }
-
-  /* Page 1: Mini-Calendar sliding right into the exact same Hero card */
-  if (ox < 0) {
-   bento_render_mini_calendar(ox + BENTO_LEFT_W, now, day, card_fill, card_brd, fg, muted, sky, emerald, amber);
-  }
-
-  /* Bottom Carousel Footer: hint + page indicator dots [o .] */
-  int dot_y = BENTO_ROW1_Y + BENTO_HERO_H - 16;
-  int dot_cx = BENTO_LEFT_X + BENTO_LEFT_W / 2;
-  if (hero_page == 0)
-   bento_fill_rr(dot_cx - 16, dot_y - 3, 18, 6, 3, sky, 240U);
-  else
-   bento_dot(dot_cx - 10, dot_y, 3, card_brd);
-  if (hero_page == 1)
-   bento_fill_rr(dot_cx - 2, dot_y - 3, 18, 6, 3, emerald, 240U);
-  else
-   bento_dot(dot_cx + 10, dot_y, 3, card_brd);
-  text_clip(BENTO_LEFT_X + 20, BENTO_ROW1_Y + BENTO_HERO_H - 22,
-            hero_page ? "Zegar" : "Budzik", 1, muted,
-            BENTO_LEFT_X + 16, BENTO_ROW1_Y + BENTO_HERO_H - 26, dot_cx - 24, BENTO_ROW1_Y + BENTO_HERO_H - 4);
-  text_clip(BENTO_LEFT_X + BENTO_LEFT_W - 114, BENTO_ROW1_Y + BENTO_HERO_H - 22,
-            hero_page ? "<- Przesuń" : "Kalend. ->", 1, hero_page ? emerald : sky,
-            dot_cx + 24, BENTO_ROW1_Y + BENTO_HERO_H - 26, BENTO_LEFT_X + BENTO_LEFT_W - 14, BENTO_ROW1_Y + BENTO_HERO_H - 4);
- }
+ bento_blit_hero_region(bento_hero_bg, BENTO_LEFT_W, pixels + BENTO_ROW1_Y * W + BENTO_LEFT_X, W);
+ bento_render_hero_content(now, day, snoozed, shade_h, stamp, date, card_fill, card_brd, fg, muted, sky, emerald, amber);
 
  /* Left Bottom: Quick Hardware Status Strip (x=16, y=418, w=404, h=114) */
  bento_glass_elevated(BENTO_LEFT_X, BENTO_HW_Y, BENTO_LEFT_W, BENTO_HW_H, 16,
@@ -734,7 +822,8 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
 
  bento_dock_render(0, day, night);
  memcpy(bento_home_cache, pixels, sizeof bento_home_cache);
- bento_home_cache_key = cache_key;
+ bento_base_cache_key = base_key;
+ bento_hero_cache_key = hero_key;
  bento_home_cache_valid = 1;
 
 draw_shade:
@@ -826,8 +915,19 @@ draw_shade:
     text_clip(576, cy + 76, sys_info, 1, muted, 572, scy0, 988, scy1);
    }
    bento_fill_rr(W / 2 - 32, sh - 12, 64, 5, 2, card_brd, 190U);
+   if (shade_moving && bento_on_screen && bento_prev_sh > 0 && bento_prev_sh < BENTO_TOP_SHADE_H) {
+    int rows = (sh > bento_prev_sh ? sh : bento_prev_sh) + 16;
+    if (rows > H) rows = H;
+    ui_dirty_set(0, 0, W, rows);
+   } else {
+    ui_dirty_full();
+   }
+  } else {
+   ui_dirty_full();
   }
  }
+ bento_prev_sh = sh_now;
+ bento_on_screen = 1;
 }
 
 static int bento_anim_redraw(int day, int music_playing) {
@@ -893,9 +993,7 @@ static void bento_touch_home(int x, int y, int night, time_t now) {
    /* Mini-Calendar month arrows */
    if (hit(x, y, BENTO_LEFT_X + 312, BENTO_ROW1_Y + 12, 38, 38)) { calendar_step_month(-1); return; }
    if (hit(x, y, BENTO_LEFT_X + 354, BENTO_ROW1_Y + 12, 38, 38)) { calendar_step_month(1); return; }
-   /* "Pełny ->" link */
-   if (hit(x, y, BENTO_LEFT_X + 270, BENTO_ROW1_Y + 298, 130, 30)) { calendar_open(now); return; }
-   /* Mini-Calendar day cells */
+   /* Mini-Calendar day cells -> open full-screen calendar on tapped day */
    int first_dow = calendar_dow_mon0(cal_view_year, cal_view_month, 1);
    int total_days = month_days(cal_view_year, cal_view_month);
    int gx0 = BENTO_LEFT_X + 18, gy0 = BENTO_ROW1_Y + 82;
@@ -903,8 +1001,13 @@ static void bento_touch_home(int x, int y, int night, time_t now) {
     int d = cell - first_dow + 1;
     if (d < 1 || d > total_days) continue;
     int row = cell / 7, col = cell % 7;
-    if (hit(x, y, gx0 + col * 53, gy0 + row * 36, 52, 33)) { cal_view_day = d; return; }
+    if (hit(x, y, gx0 + col * 53, gy0 + row * 36, 52, 33)) {
+     calendar_open_view(cal_view_year, cal_view_month, d);
+     return;
+    }
    }
+   /* Tap anywhere else on mini-calendar (header, "Pełny ->", etc.) -> full-screen calendar */
+   calendar_open_view(cal_view_year, cal_view_month, cal_view_day);
    return;
   }
   /* Hero clock page -> Budzik (with Data i czas button inside) */
