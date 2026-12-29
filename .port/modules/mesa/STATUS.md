@@ -1,9 +1,10 @@
 # Status modułu: mesa (SGX531, Linux 5.19)
 
-- **Ostatni test sprzętowy (`boot-361c54dc`, `b363-c344225`)**: **`MESA_SMOKE=PASS CLEAR_RGB=00ff40`** (`ht_kick rc=0 irq=1 bif=00008000/00000000`) i 45 klatek `1024x600` w `nano-home` bez błędów `-22` ani `FAZA2 RECOVER`! Ale `power-samples.txt` wykazało `CPU_BUSY_PCT=100.0` (`load=3.61`) przez podwójny render `sgx_scene_run()` + 2.45 MB `mesa_gl_draw_rgb565()` na każdej klatce animacji paska/kafelka.
+- **Ostatni test sprzętowy (`boot-83043da0`, `b365-16e1ce0`)**:
+  - **`MESA_SMOKE=PASS CLEAR_RGB=00ff40`**, **`GPU_US=56678` (56 ms/klatkę `1024x600`, `GPU_PCT=4%`)**, **`MINI_MESA=PASS frames=16`** (animacja buddy'ego już widoczna na ekranie, ale `1.51 FPS` i `px0=000000`, bo `glReadPixels` było po `eglSwapBuffers`, a całe UI lagowało przez `CPU_BUSY_PCT=100.0`).
+  - Przyczyna 100% CPU: w `pd10-extra-mmc.c:745` kthread `pd10_sdio_poll_fn` robił busy-wait **`udelay(100)`** przez 100% czasu (beacon Wi-Fi co 100 ms stale odświeżał okno 200 ms).
 - **Zmieniono**:
-  - `sgx-present.h` + `nano-home.c`: przy `g_mesa_gl.ready` usunięto podwójny `sgx_scene_run()` i ciężki 2.45 MB upload tekstur na CPU co klatkę; pominięto zbędne `sgx_submit_view()` w 20 ms/75 ms tikach paska i buddy'ego; dodano żywą telemetrię GPU (`mesa_renderer`, `gpu_frames`, `gpu_frame_us`, `gpu_busy_pct`).
-  - `bento-ui.h`: karta GPU w pasku górnym pokazuje dynamicznie prawdziwy `glGetString(GL_RENDERER)`, żywe obciążenie **`CPU %`** (`/proc/stat`) i **`GPU %`** + czas klatki (`ms`) i licznik klatek zamiast statycznych napisów.
-  - `sgx-ui.h` + `smb-upload.h` + `sgx_pd10_backend.c`: dodano przycisk `DEMO MESA 10s` (wyłączne `/dev/fb0` dla `pd10-mesa-mini`), dodano `"mesa-mini.txt"` do uploadu SMB i wyciszono spam `wait_seq`.
-- **Oczekiwane na urządzeniu**: spadek `CPU_BUSY_PCT` ze 100% do normalnego poziomu, płynny pasek górny z żywymi wskaźnikami `CPU %` / `GPU %`, widoczna 10-sekundowa animacja `DEMO MESA 10s` oraz `mesa-mini.txt` na SMB.
-- **Następny krok**: build CI → aktualizacja OTA **`PEŁNY SYSTEM (BOOT+SYS)`** → weryfikacja płynności UI i `mesa-mini.txt`.
+  - `current/payload/module/pd10-extra-mmc.c`: zamieniono busy-wait `udelay(100)` na prawdziwe uśpienie `usleep_range(500, 1000)` / `usleep_range(4000, 8000)` (zdejmuje ~90% obciążenia CPU z jądra!).
+  - `current/payload/home/pd10-mesa-mini.c`: przeniesiono `glReadPixels()` przed `mesa_gl_end_frame()` i przełączono na `512x300` z szybkim 2× blitem RGB565 na pełny ekran `1024x600` (4× mniej kafelków i pikseli → płynna animacja).
+- **Oczekiwane na urządzeniu**: spadek `CPU_BUSY_PCT` ze 100% do ~10–20%, płynne menu i pasek górny, oraz płynna animacja buddy'ego w `DEMO MESA 10s` (`px0 != 000000`, `fps >= 10`).
+- **Następny krok**: build CI → aktualizacja przez **`PEŁNY SYSTEM (BOOT+SYS)`** (wymagane, bo zmieniono moduł kernela `pd10-extra-mmc.ko`!) → weryfikacja płynności i `mesa-mini.txt`.

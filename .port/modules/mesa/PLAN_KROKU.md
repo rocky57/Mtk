@@ -1,16 +1,13 @@
-# Plan kroku: mesa (usunięcie 100% CPU w sgx_compositor + DEMO MESA GLES2 + mesa-mini.txt)
+# Plan kroku: mesa (fix 100% CPU przez SDIO udelay(100) + fix kolejności glReadPixels w pd10-mesa-mini)
 
-- **Log sprzętowy (`boot-361c54dc`, `b363-c344225`)**:
-  - `MESA_SMOKE=PASS CLEAR_RGB=00ff40` i 45 klatek `1024x600` `ht_kick rc=0 irq=1` przeszły sprzętowo bez błędów, ALE `power-samples.txt` pokazuje **`CPU_BUSY_PCT=100.0` non-stop (`load=3.61` na 1 rdzeniu CPU)**.
-- **Root cause lagowania UI (`sgx-present.h:296-304` + `nano-home.c:765-766`)**:
-  - Na każdej klatce animacji buddy'ego (co 75 ms) i paska górnego (co 20 ms) `sgx_compositor` robi **podwójny render 1024x600**: najpierw `sgx_scene_run()` (upload 1.2 MB + GPU + DPI flip), a potem **drugi raz** `mesa_gl_draw_rgb565(0, 0, 1024, 600)` (CPU hash + konwersja 614 400 pikseli RGB565→RGBA8888 + `glTexSubImage2D` 2.45 MB + CPU host-tiling 2432 kafelków), podczas gdy rodzic i tak kopiuje `pixels[]` na `/dev/fb0`. To saturuje 1-rdzeniowy MT6575 w 100%.
+- **Log sprzętowy (`boot-83043da0`, `b365-16e1ce0`)**:
+  - **Mesa 26.2.5 działa super szybko i czysto**: `sgx-nano-home.txt` → **`GPU_US=56678` (56 ms/klatkę `1024x600`), `GPU_PCT=4%`**, `MESA_SMOKE=PASS CLEAR_RGB=00ff40`, `MINI_MESA=PASS frames=16`.
+  - **Dlaczego UI nadal lagowało (`CPU_BUSY_PCT=100.0`, `load=3.53` od 45 s)?** To **NIE była Mesa**, tylko `pd10-extra-mmc.c:744-746`: router wysyła beacon Wi-Fi co 100 ms (CMD53 odświeża `sdio_last_xfer`), więc okno `200 ms` jest **zawsze aktywne**, a w nim `pd10_sdio_poll_fn` kręci w kółko **`udelay(100)`** (busy-wait 100% jedynego rdzenia CPU w kernelu!).
+  - **Dlaczego `pd10-mesa-mini` pokazało czarny ekran (`px0=000000`) i `1.51 FPS`?** W `pd10-mesa-mini.c:107-110` wywołano `mesa_gl_end_frame()` (`eglSwapBuffers()`) **przed** `glReadPixels()`, więc `glReadPixels()` czytało nowy, pusty (czarny) backbuffer!
 - **Zakres**:
-  - `current/payload/home/sgx-present.h` (`sgx_compositor:296-306`) + `current/payload/home/nano-home.c` (linie 765–766)
-  - `current/payload/nanonet/smb-upload.h` (dodanie `"mesa-mini.txt"`)
-  - `current/payload/home/sgx-ui.h` (przycisk `DEMO MESA GLES2 (10s)` odpalający `pd10-mesa-mini` na czystym `/dev/fb0`)
-  - `current/payload/mesa/sgx_pd10_backend.c` (wyciszenie spamu `wait_seq` co klatkę)
+  - `current/payload/module/pd10-extra-mmc.c` (`pd10_sdio_poll_fn:744-750`)
+  - `current/payload/home/pd10-mesa-mini.c` (`glReadPixels` przed `mesa_gl_end_frame`, plus 512x300→2x blit dla wysokiej płynności)
 - **Zmiana (1 krok)**:
-  1. W `sgx-present.h`: przy `g_mesa_gl.ready` **nie** uruchamiać jednocześnie `sgx_scene_run()` ani 2.45 MB `mesa_gl_draw_rgb565()` na każdej klatce — w `sgx_compositor` renderować w Mesie lekką scenę wektorową (`sgx_shared->accents`, zero 2.45 MB uploadu tekstur CPU!), a w `nano-home.c` nie wysyłać `sgx_submit_view()` przy każdym 20 ms / 75 ms tiku paska górnego i małego kafelka buddy'ego.
-  2. Dodać `"mesa-mini.txt"` do `smb-upload.h` oraz przycisk `DEMO MESA GLES2` w `sgx-ui.h` (wyłączne `/dev/fb0` na 10 s dla `pd10-mesa-mini`).
-  3. Wyciszyć `wait_seq` w `sgx_pd10_backend.c` i stare debug printy w `sgx-present.h`.
-- **Weryfikacja**: Host (`test-sgx-ui.py`, `test-mesa-build-policy.py`, `git diff --check`); PD10: spadek `CPU_BUSY_PCT` ze 100% do <20%, płynny pasek górny i `mesa-mini.txt` z `MINI_MESA=PASS` na SMB.
+  1. W `pd10-extra-mmc.c:745`: zamienić busy-wait `udelay(100); cond_resched();` na prawdziwe uśpienie `usleep_range(500, 1000);` (oraz `usleep_range(4000, 8000);` poza oknem 200 ms) — natychmiast zbije `CPU_BUSY_PCT` ze 100% do ~5–15% przy zachowaniu transferu Wi-Fi.
+  2. W `pd10-mesa-mini.c`: przenieść `glReadPixels()` **przed** `mesa_gl_end_frame()` (z `glFinish()`), renderować w `512x300` z szybkim 2× blitem RGB565 na pełny ekran `1024x600`, żeby `px0 != 000000` i skaczący buddy był wyraźnie widoczny i płynny.
+- **Weryfikacja**: Host (`test-storage.py`, `test-sgx-ui.py`, `git diff --check`); PD10: `CPU_BUSY_PCT < 25%` w `power-samples.txt` i w pasku górnym, płynny pasek górny, `MINI_MESA=PASS px0!=000000 fps>=10` w `mesa-mini.txt`.

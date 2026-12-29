@@ -742,10 +742,9 @@ static int pd10_sdio_poll_fn(void *data)
    continue;
   }
   if(time_before(jiffies,READ_ONCE(h->sdio_last_xfer)+msecs_to_jiffies(200))){
-   udelay(100);
-   cond_resched();
+   usleep_range(500,1000);
   }else{
-   schedule_timeout_interruptible(1);
+   usleep_range(4000,8000);
   }
   if(atomic_read(&h->sdio_irq_en)&&!kthread_should_stop())
    mmc_signal_sdio_irq(h->mmc);
