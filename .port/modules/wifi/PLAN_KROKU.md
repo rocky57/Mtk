@@ -1,8 +1,15 @@
-# Plan 1 kroku: wifi (twardy re-bind/power-cycle MT6620 przy retry + poprawka dosyłania logów SMB i whitelisty)
-- Hipoteza: (1) Jednoczesny brak Wi-Fi i MAC BT `00:00:00` oznacza porażkę wspólnego MT6620/WMT (`pd10-wmt`) w `radio_worker_once()`, które wywołuje `radio_quiesce` (odpina `c1240000.mmc` i usuwa `wmt_start`). Poprzedni retry w `init` nie robił ponownego `bind` na `c1240000.mmc`, więc 2. próba natychmiast odpadała na braku `wmt_start` (zamiast zrobić pełny cykl zasilania MT6620 bez restartu tabletu). (2) Pliki `radio-worker.txt`, `radio-failure.txt`, `radio-load.txt`, `wlan-events.txt`, `wlan-supplicant.txt`, `wlan-worker.txt`, `wlan-first-failure.txt` nie są na whiteliście `smb-upload.h` ani `usb-storage.sh`, więc ich nie widać w logach. (3) W niecommitowanym `nano-net.c:915` `smb_upload_logs()` ma 8. parametr `int *uploaded_out`, nie `tag` — trzeba wydzielić `smb_upload_logs_tagged()`.
-- Zakres: `current/payload/init`, `current/payload/nanonet/smb-upload.h`, `current/payload/nanonet/nano-net.c`, `current/payload/usb-storage.sh`.
-- Zmiana 1 (`init`): w `radio_worker()` dodać pełny power-cycle/re-bind `c1240000.mmc` (`bind` po `radio_quiesce` + `rmmod wlan_mt6620`) i do 3 prób startu MT6620 (zamiast ręcznego restartu tabletu).
-- Zmiana 2 (`smb-upload.h`, `nano-net.c`): dodać `smb_upload_logs_tagged(..., tag_override, uploaded_out)` i poprawić wywołanie w `smb_upload_sd_backlog()`, aby zaległe `boot-*` z SD wysyłały się do właściwego katalogu `boot-<id>`.
-- Zmiana 3 (`smb-upload.h`, `usb-storage.sh`): dodać `radio-worker.txt`, `radio-failure.txt`, `radio-load.txt`, `wlan-worker.txt`, `wlan-events.txt`, `wlan-supplicant.txt`, `wlan-first-failure.txt` do whitelist eksportu SMB i SD.
-- Weryfikacja lokalna: `sh -n current/payload/init current/payload/usb-storage.sh`, `test-smb-upload.py`, `test-sd-kernel-export.py`, `test.py` assertions.
-- Weryfikacja na PD10: po nieudanej 1. próbie MT6620 sam robi power-cycle przez re-bind `c1240000.mmc` i podnosi Wi-Fi/BT bez restartu; pełne logi radia i zaległe `boot-*` trafiają na SMB.
+# Plan kroku: wifi (WIFI-IRQ-1 — sprzętowe przerwanie DMA XFER na IRQ 27 + diagnostyka SPI 42 i prędkości Wi-Fi)
+Cel: potwierdzić działanie sprzętowego `IRQ 27` (`SPI 42`) na `c1240000.mmc` poprzez przerwanie zakończenia DMA `XFER`, usunąć polling `pd10_poll_fast()` w `dma_transfer()` i podnieść transfer Wi-Fi powyżej 600 KB/s–1 MB/s.
+Dowód z `boot-1b661e37` (`unified.txt`):
+- `irq=27 hw_irqs=0 poll_runs=2856 irq_en=1 int=00000000 inten=00000002 sdc_cfg=ff190000`, `27: 0 MT_SYSIRQ 42 Level c1240000.mmc`, `.hres_active: 0`.
+- Skok z 60 KB/s → ~300 KB/s dało przejście na `HZ_250` (4 ms), ale `DAT1 IRQ` nadal nie strzeliło (`hw_irqs=0`), a `dma_transfer()` nadal czeka w `pd10_poll_fast()` (sleep 4 ms przy >100 µs!).
+Audyt długu technicznego (Rule 3):
+- W `pd10-extra-mmc.c` mamy już zarejestrowany handler `pd10_sdio_irq` na `IRQ 27`, ale używa go tylko dla `BIT(1)` (`SDIOIRQ`), zostawiając transfery DMA `CMD53` na pollingu `pd10_poll_fast()`.
+Zmiany (1 krok, z bezpiecznym fallbackiem):
+1. `current/payload/module/pd10-extra-mmc.c`:
+   - W `pd10_sdio_irq` obsłużyć także przerwanie zakończenia DMA (`XFER | DATTO | DATCRC`), sygnalizując `struct completion dma_done` i zliczając `dma_hw_irqs` (w `sdio_irq_stats`).
+   - W `dma_transfer()` dla `h->sdio && h->irq > 0`: przed `DMA_START` uzbroić `dma_done` i włączyć `INTEN` (`XFER|DATTO|DATCRC`), czekać `wait_for_completion_timeout(&h->dma_done, msecs_to_jiffies(20))`; jeśli sprzętowe `IRQ 27` nie nadejdzie (timeout), automatycznie wyłączyć tryb IRQ DMA (`dma_irq_broken=true`) i wrócić do `pd10_poll_fast()` (0 ryzyka zerwania Wi-Fi!).
+   - W `pd10_poll_fast()` przywrócić `cap = 500U` µs dla przypadków fallbacku bez `hres_active`, żeby transfer nie wpadał w 4 ms jiffy.
+Weryfikacja:
+- Host: `test-storage.py`, `test-msdc-protocol.py`, `git diff --check`.
+- PD10: sprawdzić `dma_hw_irqs` i `hw_irqs` w `unified.txt` (`sdio_irq_stats` + `/proc/interrupts`) oraz prędkość pobierania OTA (>600 KB/s).

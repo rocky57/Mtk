@@ -17,6 +17,7 @@
 #include <linux/kthread.h>
 #include <linux/interrupt.h>
 #include <linux/spinlock.h>
+#include <linux/completion.h>
 #include <linux/scatterlist.h>
 #include <linux/dma-mapping.h>
 #include <linux/mmc/host.h>
@@ -107,9 +108,13 @@ struct pd10_host {
  struct work_struct work;
  struct task_struct *sdio_poll_task;
  spinlock_t int_lock;
+ struct completion dma_done;
  int irq;
+ u32 dma_int_sta;
+ bool dma_irq_broken;
  atomic_t sdio_irq_en;
  atomic_t sdio_hw_irqs;
+ atomic_t dma_hw_irqs;
  atomic_t sdio_poll_runs;
  unsigned long sdio_last_xfer;
  struct mmc_request *mrq;
@@ -277,11 +282,11 @@ static int response_type(struct mmc_command *c)
  if (!(c->flags&MMC_RSP_CRC)) return 3;
  return 1;
 }
-/* Short busy-poll (<=100 us) for fast CMD/FIFO edges, then hrtimer usleep_range. */
+/* Short busy-poll (<=500 us) for fast CMD/FIFO/DMA edges, then usleep_range. */
 static int pd10_poll_fast(void __iomem *reg,u32 mask,bool any_set,u32 *out,unsigned int busy_us,unsigned int timeout_us)
 {
  ktime_t end=ktime_add_us(ktime_get(),timeout_us);
- unsigned int waited=0, cap=busy_us>100U?100U:busy_us;
+ unsigned int waited=0, cap=busy_us>500U?500U:busy_us;
  u32 v;
  for(;;){
   v=readl(reg);
@@ -289,6 +294,7 @@ static int pd10_poll_fast(void __iomem *reg,u32 mask,bool any_set,u32 *out,unsig
   if(!ktime_before(ktime_get(),end)){*out=v;return -ETIMEDOUT;}
   if(waited<cap){
    udelay(5);waited+=5;
+   if((waited%100U)==0)cond_resched();
   }else usleep_range(50,100);
  }
 }
@@ -358,8 +364,28 @@ static int dma_transfer(struct pd10_host *h,struct mmc_data *d,unsigned int n)
  change(h,DMA_CFG,DMA_DESC_CHECK,0);
  wr(h,DMA_CTRL,pd10_dma_ctrl(n));
  dma_wmb();
- wr(h,DMA_CTRL,pd10_dma_ctrl(n)|DMA_START);
- rc=pd10_poll_fast(h->base+INT,XFER|DATTO|DATCRC,true,&st,4000,2000000);
+ if(h->sdio && h->irq>0 && !h->dma_irq_broken){
+  unsigned long flags;
+  reinit_completion(&h->dma_done);
+  h->dma_int_sta=0;
+  spin_lock_irqsave(&h->int_lock,flags);
+  change(h,INTEN,XFER|DATTO|DATCRC,XFER|DATTO|DATCRC);
+  spin_unlock_irqrestore(&h->int_lock,flags);
+  wr(h,DMA_CTRL,pd10_dma_ctrl(n)|DMA_START);
+  if(wait_for_completion_timeout(&h->dma_done,msecs_to_jiffies(20))){
+   st=READ_ONCE(h->dma_int_sta);
+   rc=0;
+  }else{
+   spin_lock_irqsave(&h->int_lock,flags);
+   change(h,INTEN,XFER|DATTO|DATCRC,0);
+   spin_unlock_irqrestore(&h->int_lock,flags);
+   h->dma_irq_broken=true;
+   rc=pd10_poll_fast(h->base+INT,XFER|DATTO|DATCRC,true,&st,4000,2000000);
+  }
+ }else{
+  wr(h,DMA_CTRL,pd10_dma_ctrl(n)|DMA_START);
+  rc=pd10_poll_fast(h->base+INT,XFER|DATTO|DATCRC,true,&st,4000,2000000);
+ }
  if(st&DATTO)rc=-ETIMEDOUT;else if(st&DATCRC)rc=-EILSEQ;
  wr(h,DMA_CTRL,pd10_dma_ctrl(n)|DMA_STOP);
  stop_rc=pd10_poll_fast(h->base+DMA_CFG,DMA_ACTIVE,false,&v,1000,100000);
@@ -747,14 +773,30 @@ static irqreturn_t pd10_sdio_irq(int irq,void *dev_id)
 {
  struct pd10_host *h=dev_id;
  unsigned long flags;
- if(!(rd(h,INT)&BIT(1)))return IRQ_NONE;
- spin_lock_irqsave(&h->int_lock,flags);
- change(h,INTEN,BIT(1),0);
- wr(h,INT,BIT(1));
- spin_unlock_irqrestore(&h->int_lock,flags);
- atomic_inc(&h->sdio_hw_irqs);
- mmc_signal_sdio_irq(h->mmc);
- return IRQ_HANDLED;
+ u32 st,dma_st;
+ bool handled=false;
+ st=rd(h,INT);
+ dma_st=st&(XFER|DATTO|DATCRC);
+ if(dma_st){
+  spin_lock_irqsave(&h->int_lock,flags);
+  change(h,INTEN,XFER|DATTO|DATCRC,0);
+  wr(h,INT,dma_st);
+  spin_unlock_irqrestore(&h->int_lock,flags);
+  WRITE_ONCE(h->dma_int_sta,dma_st);
+  atomic_inc(&h->dma_hw_irqs);
+  complete(&h->dma_done);
+  handled=true;
+ }
+ if(st&BIT(1)){
+  spin_lock_irqsave(&h->int_lock,flags);
+  change(h,INTEN,BIT(1),0);
+  wr(h,INT,BIT(1));
+  spin_unlock_irqrestore(&h->int_lock,flags);
+  atomic_inc(&h->sdio_hw_irqs);
+  mmc_signal_sdio_irq(h->mmc);
+  handled=true;
+ }
+ return handled?IRQ_HANDLED:IRQ_NONE;
 }
 static int pd10_sdio_poll_fn(void *data)
 {
@@ -919,9 +961,9 @@ static ssize_t sdio_irq_stats_show(struct device *d,struct device_attribute *a,c
 {
  struct mmc_host *mmc=dev_get_drvdata(d);
  struct pd10_host *h=mmc_priv(mmc);
- return sysfs_emit(buf,"irq=%d hw_irqs=%d poll_runs=%d irq_en=%d int=%08x inten=%08x sdc_cfg=%08x\n",
-   h->irq,atomic_read(&h->sdio_hw_irqs),atomic_read(&h->sdio_poll_runs),
-   atomic_read(&h->sdio_irq_en),rd(h,INT),rd(h,INTEN),rd(h,SDC_CFG));
+ return sysfs_emit(buf,"irq=%d hw_irqs=%d dma_hw_irqs=%d dma_irq_broken=%u poll_runs=%d irq_en=%d int=%08x inten=%08x sdc_cfg=%08x\n",
+   h->irq,atomic_read(&h->sdio_hw_irqs),atomic_read(&h->dma_hw_irqs),h->dma_irq_broken,
+   atomic_read(&h->sdio_poll_runs),atomic_read(&h->sdio_irq_en),rd(h,INT),rd(h,INTEN),rd(h,SDC_CFG));
 }
 static DEVICE_ATTR_RO(sdio_irq_stats);
 static int pd10_probe(struct platform_device *pdev)
@@ -939,6 +981,7 @@ static int pd10_probe(struct platform_device *pdev)
  h->wmt_hold=h->sdio&&of_property_read_bool(pdev->dev.of_node,"yecon,wmt-before-sdio");
  mutex_init(&h->wmt_lock);
  spin_lock_init(&h->int_lock);
+ init_completion(&h->dma_done);
  mutex_init(&h->layout_lock);h->layout.mbr_lba=PD10_MBR_UNKNOWN;
  h->base=devm_platform_ioremap_resource(pdev,0);
  if(IS_ERR(h->base)){rc=PTR_ERR(h->base);goto free;}

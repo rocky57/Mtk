@@ -21,6 +21,7 @@
 #include <unistd.h>
 #ifdef __linux__
 #include <linux/fb.h>
+#include <poll.h>
 #include <sys/mman.h>
 #endif
 #include "../module/pd10-sgx-uapi.h"
@@ -217,19 +218,42 @@ static int run_kms_test(void)
 	}
 
 	(void)clock_gettime(CLOCK_MONOTONIC, &t0);
-	for (i = 0; i < 2; i++) {
+	for (i = 0; i < 4; i++) {
+		struct pollfd pfd;
+		unsigned char evbuf[64];
+		int tries, prc;
+
 		memset(&pf, 0, sizeof pf);
 		pf.crtc_id = crtcs[0];
-		pf.fb_id = fb[1 - i].fb_id;
+		pf.fb_id = fb[(i + 1) & 1].fb_id;
+		pf.flags = 1U; /* DRM_MODE_PAGE_FLIP_EVENT */
 		stage = "page_flip";
-		if (ioctl(fd, PD10_DRM_IOCTL_MODE_PAGE_FLIP, &pf) != 0) {
-			saved_err = errno;
+		for (tries = 0; tries < 8; tries++) {
+			if (ioctl(fd, PD10_DRM_IOCTL_MODE_PAGE_FLIP, &pf) == 0)
+				break;
+			if (errno != EBUSY) {
+				saved_err = errno;
+				goto cleanup;
+			}
+			usleep(5000);
+		}
+		if (tries == 8) {
+			saved_err = EBUSY;
+			goto cleanup;
+		}
+		pfd.fd = fd;
+		pfd.events = POLLIN;
+		pfd.revents = 0;
+		stage = "flip_event";
+		prc = poll(&pfd, 1, 200);
+		if (prc <= 0 || read(fd, evbuf, sizeof evbuf) < 8) {
+			saved_err = (prc == 0) ? ETIMEDOUT : errno;
 			goto cleanup;
 		}
 	}
 	(void)clock_gettime(CLOCK_MONOTONIC, &t1);
 	flip_us = (long)(((t1.tv_sec - t0.tv_sec) * 1000000L +
-			  (t1.tv_nsec - t0.tv_nsec) / 1000L) / 2L);
+			  (t1.tv_nsec - t0.tv_nsec) / 1000L) / 4L);
 	rc = 0;
 
 cleanup:
@@ -251,7 +275,7 @@ fail:
 		printf("KMS_FLIP_TEST=FAIL STAGE=%s ERRNO=%d CRTC=%u CONN=%u MODES=%u\n",
 		       stage, saved_err, res.count_crtcs, res.count_connectors, conn.count_modes);
 	else
-		printf("KMS_FLIP_TEST=PASS MODE=%ux%u PITCH=%u FLIPS=2 AVG_US=%ld CRTC=%u CONN=%u\n",
+		printf("KMS_FLIP_TEST=PASS MODE=%ux%u PITCH=%u FLIPS=4 AVG_US=%ld CRTC=%u CONN=%u\n",
 		       modes[0].hdisplay, modes[0].vdisplay, dumb[0].pitch, flip_us,
 		       crtcs[0], conns[0]);
 	close(fd);

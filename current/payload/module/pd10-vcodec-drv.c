@@ -687,20 +687,20 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 	static const struct {
 		const char *name;
 		u8 flags; /* bit0=is_jpg, bit1=rot_dir, bit2=prz_1to1, bit3=prz_byp_en1 */
-		u32 p0;   /* RDMA0_MOUT_SEL or BRZ_MOUT_SEL */
-		u32 p1;   /* PRZ0_ISEL */
-		u32 p2;   /* RGBROT0_ISEL */
+		u32 p0;   /* RDMA0_MOUT_SEL (mm1+0x138) or BRZ_MOUT_SEL */
+		u32 m190; /* RDMA0_MOUT_SEL2 (mm1+0x190, bits 3..4 from RDMA0::_ConfigPre) */
+		u32 p1;   /* PRZ0_ISEL (mm1+0x114) */
+		u32 p2;   /* RGBROT0_ISEL (mm1+0x128) */
 	} cases[] = {
-		{ "M9_RDIR_1TO1_R0DIR",    0x06U, 0x04U, 0U, 0U },
-		{ "M9_RDIR_1TO1_R0Q",      0x04U, 0x04U, 0U, 0U },
-		{ "M9_RDIR_BYPEN_R0DIR",   0x0aU, 0x04U, 0U, 0U },
-		{ "M9_RDIR_BYPEN_R0Q",     0x08U, 0x04U, 0U, 0U },
-		{ "M9_RDIR_BYP_R0Q",       0x00U, 0x04U, 0U, 0U },
-		{ "M9_RDIR_M01_I0",        0x06U, 0x01U, 0U, 0U },
-		{ "M9_RDIR_M02_I0",        0x06U, 0x02U, 0U, 0U },
-		{ "M9_RDIR_M04_I1",        0x06U, 0x04U, 0U, 1U },
-		{ "M9_RDIR_M04_I2",        0x06U, 0x04U, 0U, 2U },
-		{ "M9_JPG_BRZ_1TO1_R0DIR", 0x07U, 0x02U, 1U, 0U },
+		{ "M10_RDIR_190_1_I0_1TO1", 0x06U, 0x00U, 0x01U, 0U, 0U },
+		{ "M10_RDIR_190_1_I0_BYP",  0x02U, 0x00U, 0x01U, 0U, 0U },
+		{ "M10_RDIR_190_2_I0_1TO1", 0x06U, 0x00U, 0x02U, 0U, 0U },
+		{ "M10_RDIR_190_2_I0_BYP",  0x02U, 0x00U, 0x02U, 0U, 0U },
+		{ "M10_RDIR_190_1_I1",      0x06U, 0x00U, 0x01U, 1U, 0U },
+		{ "M10_RDIR_190_1_I2",      0x06U, 0x00U, 0x01U, 2U, 0U },
+		{ "M10_RDIR_190_2_I1",      0x06U, 0x00U, 0x02U, 1U, 0U },
+		{ "M10_RDIR_190_2_I2",      0x06U, 0x00U, 0x02U, 2U, 0U },
+		{ "M10_RDIR_190_1_R0Q",     0x04U, 0x00U, 0x01U, 0U, 0U },
 	};
 	const u32 cg0_mask = BIT(7); /* MM10_SMI_LARB1_EMI */
 	const u32 cg1_mask = BIT(12) | BIT(15) | BIT(25) | BIT(26); /* RGB_ROT0 | VDO_ROT0 | BRZ_MOUT | BRZ */
@@ -895,8 +895,8 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 			writel(1U, mm1 + 0x220U);                /* BRZ_MOUT_EN */
 			writel(1U, brz + 0x00U);                 /* BRZ_EN */
 		} else {
-			writel(cases[c].p0, mm1 + 0x138U);       /* stock RDMA0_MOUT_SEL=0x04 (PRZ0) */
-			writel(0U, mm1 + 0x190U);                /* RDMA0_CON=0 */
+			writel(cases[c].p0, mm1 + 0x138U);       /* RDMA0_MOUT_SEL bits 0..2 */
+			writel(cases[c].m190, mm1 + 0x190U);     /* RDMA0_MOUT_SEL bits 3..4 */
 			writel(1U, mm1 + 0x130U);                /* RDMA0_MOUT_EN=1 */
 		}
 
