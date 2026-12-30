@@ -1,11 +1,9 @@
-# Plan kroku: wifi (WIFI-IRQ-7 — przełączenie MSDC3 na udowodnione sprzętowo SPI 45 LEVEL_LOW + sprzątanie sondy GIC)
-Hipoteza: sonda `WIFI-IRQ-6` w `boot-2b3d49c8` dała 100% krzemowy dowód: przełączenie `MSDC3 INTEN 0 -> 0x80` zmieniło dokładnie 1 bit z 128 w `GICD_ISPENDR`: `p0_1=fddf7fff -> p1_1=fddf5fff`, `pdiff=00000000/00002000/00000000/00000000`. Bit 13 w banku 1 (`SPI 32..63`) to **`SPI 45` (`GIC 77`)**, a przejście `1 -> 0` przy `pol[1][13]=0` dowodzi polaryzacji **`IRQ_TYPE_LEVEL_LOW` (`8`)**!
+# Plan kroku: wifi (WIFI-IRQ-8 — usunięcie zbędnego wątku pollingowego pd10_sdio_poll_fn po sukcesie SPI 45)
+Hipoteza: w `boot-21b43976` (`b408-969dec0`) sprzętowe przerwanie `SPI 45 LEVEL_LOW` (`<0 45 8>`) działa w 100% bezbłędnie: `27: 4333 MT_SYSIRQ 45 Level c1240000.mmc`, `hw_irqs=3531`, `dma_hw_irqs=820`, `dma_irq_broken=0`, `poll_runs=0`, zero `nobody cared`. Wątek fallback `pd10_sdio_poll_fn` nie jest już potrzebny i stanowi czysty dług techniczny.
 Audyt długu technicznego (Rule 3):
-- Usunąć tymczasowy odczyt `of_iomap` (GIC + sysirq) i `#include <linux/of_address.h>` z `pd10-extra-mmc.c`.
-- Wątek `pd10_sdio_poll_fn` zostawić jeszcze na ten 1 boot weryfikacyjny (usypia się trwale po 1. HW IRQ), a usunąć w następnym kroku po potwierdzeniu `hw_irqs > 0`, `dma_hw_irqs > 0`, `poll_runs = 0`.
-Zmiany (1 minimalny krok naprawczy):
-1. `current/payload/unified.dts`: na `mmc@c1240000` zmienić `interrupts = <0 47 8>;` na `interrupts = <0 45 8>;` (udowodnione sprzętowo `SPI 45`, `IRQ_TYPE_LEVEL_LOW`).
-2. `current/payload/module/pd10-extra-mmc.c`: usunąć tymczasowe `of_iomap` z `sdio_irq_stats_show()` i `#include <linux/of_address.h>`.
+- Usunąć cały martwy kod pollingowy z `pd10-extra-mmc.c`: `pd10_sdio_poll_fn`, pola `sdio_poll_task`, `sdio_poll_runs`, `sdio_last_xfer`, budzenie `wake_up_process` w `pd10_enable_sdio_irq()`, tworzenie/zatrzymywanie kthreada w `pd10_probe()`/`pd10_remove()` oraz nieużywane nagłówki `<linux/kthread.h>` i `<linux/hrtimer.h>`.
+Zmiany (1 minimalny krok porządkujący):
+1. `current/payload/module/pd10-extra-mmc.c`: usunąć `pd10_sdio_poll_fn`, `sdio_poll_task`, `sdio_poll_runs`, `sdio_last_xfer`, `<linux/kthread.h>`, `<linux/hrtimer.h>`; w `sdio_irq_stats_show()` raportować czyste `irq`, `hw_irqs`, `dma_hw_irqs`, `dma_irq_broken`, `irq_en`, `int`, `inten`, `sdc_cfg`.
 Weryfikacja:
 - Host: `git diff --check`, `python3 current/payload/storage/test-msdc-protocol.py`.
-- PD10: brak `nobody cared`, aktywne `MT_SYSIRQ 45 Level c1240000.mmc` w `/proc/interrupts`, w `sdio_irq_stats`: `hw_irqs > 0`, `dma_hw_irqs > 0`, `dma_irq_broken=0`, `poll_runs=0` i skok prędkości Wi-Fi.
+- PD10: `hw_irqs > 0`, `dma_hw_irqs > 0`, `dma_irq_broken=0`, stabilne `wlan0` + DHCP + SMB bez wątku `pd10-sdio-poll` — po tym kroku zamykamy moduł `wifi` jako **DONE**.

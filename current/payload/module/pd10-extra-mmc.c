@@ -12,9 +12,7 @@
 #include <linux/iopoll.h>
 #include <linux/delay.h>
 #include <linux/ktime.h>
-#include <linux/hrtimer.h>
 #include <linux/workqueue.h>
-#include <linux/kthread.h>
 #include <linux/interrupt.h>
 #include <linux/spinlock.h>
 #include <linux/completion.h>
@@ -107,7 +105,6 @@ struct pd10_host {
  u32 eco;
  unsigned long parent_hz;
  struct work_struct work;
- struct task_struct *sdio_poll_task;
  spinlock_t int_lock;
  struct completion dma_done;
  int irq;
@@ -116,8 +113,6 @@ struct pd10_host {
  atomic_t sdio_irq_en;
  atomic_t sdio_hw_irqs;
  atomic_t dma_hw_irqs;
- atomic_t sdio_poll_runs;
- unsigned long sdio_last_xfer;
  struct mmc_request *mrq;
  int ios_err;
  unsigned int hz;
@@ -539,7 +534,6 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
   recover_host(h);return -EIO;
  }
  if(d) {
-  if(h->sdio && c->opcode==53) WRITE_ONCE(h->sdio_last_xfer,jiffies);
   rc=use_dma?dma_transfer(h,d,n):pio_transfer(h,d);
   if(!rc && !h->sdio && c->opcode==8 && n==512) {
    mutex_lock(&h->layout_lock);
@@ -773,8 +767,6 @@ static void pd10_enable_sdio_irq(struct mmc_host *mmc,int enable)
   change(h,INTEN,SDIOIRQ,enable?SDIOIRQ:0);
   spin_unlock_irqrestore(&h->int_lock,flags);
  }
- if(enable && !atomic_read(&h->sdio_hw_irqs) && h->sdio_poll_task)
-  wake_up_process(h->sdio_poll_task);
 }
 static irqreturn_t pd10_sdio_irq(int irq,void *dev_id)
 {
@@ -812,31 +804,6 @@ static irqreturn_t pd10_sdio_irq(int irq,void *dev_id)
   handled=true;
  }
  return handled?IRQ_HANDLED:IRQ_NONE;
-}
-static int pd10_sdio_poll_fn(void *data)
-{
- struct pd10_host *h=data;
- while(!kthread_should_stop()){
-  if(atomic_read(&h->sdio_hw_irqs)>0 || !atomic_read(&h->sdio_irq_en)){
-   set_current_state(TASK_INTERRUPTIBLE);
-   if((atomic_read(&h->sdio_hw_irqs)>0 || !atomic_read(&h->sdio_irq_en))&&!kthread_should_stop())
-    schedule();
-   __set_current_state(TASK_RUNNING);
-   continue;
-  }
-  if(time_before(jiffies,READ_ONCE(h->sdio_last_xfer)+msecs_to_jiffies(200))){
-   ktime_t kt=ktime_set(0,250000);
-   set_current_state(TASK_INTERRUPTIBLE);
-   schedule_hrtimeout_range(&kt,250000,HRTIMER_MODE_REL);
-  }else{
-   schedule_timeout_interruptible(msecs_to_jiffies(20));
-  }
-  if(!atomic_read(&h->sdio_hw_irqs)&&atomic_read(&h->sdio_irq_en)&&!kthread_should_stop()){
-   atomic_inc(&h->sdio_poll_runs);
-   mmc_signal_sdio_irq(h->mmc);
-  }
- }
- return 0;
 }
 static int pd10_get_ro(struct mmc_host *mmc){struct pd10_host *h=mmc_priv(mmc);return h->sdio||h->write_failed;} /* writes gated in exec_cmd */
 static const struct mmc_host_ops ops={.request=pd10_request,.set_ios=pd10_set_ios,.get_cd=pd10_get_cd,.get_ro=pd10_get_ro,.enable_sdio_irq=pd10_enable_sdio_irq,.multi_io_quirk=pd10_read_quirk,.card_busy=pd10_card_busy,.init_card=pd10_init_card};
@@ -976,9 +943,9 @@ static ssize_t sdio_irq_stats_show(struct device *d,struct device_attribute *a,c
 {
  struct mmc_host *mmc=dev_get_drvdata(d);
  struct pd10_host *h=mmc_priv(mmc);
- return sysfs_emit(buf,"irq=%d hw_irqs=%d dma_hw_irqs=%d dma_irq_broken=%u poll_runs=%d irq_en=%d int=%08x inten=%08x sdc_cfg=%08x\n",
+ return sysfs_emit(buf,"irq=%d hw_irqs=%d dma_hw_irqs=%d dma_irq_broken=%u irq_en=%d int=%08x inten=%08x sdc_cfg=%08x\n",
    h->irq,atomic_read(&h->sdio_hw_irqs),atomic_read(&h->dma_hw_irqs),h->dma_irq_broken,
-   atomic_read(&h->sdio_poll_runs),atomic_read(&h->sdio_irq_en),rd(h,INT),rd(h,INTEN),rd(h,SDC_CFG));
+   atomic_read(&h->sdio_irq_en),rd(h,INT),rd(h,INTEN),rd(h,SDC_CFG));
 }
 static DEVICE_ATTR_RO(sdio_irq_stats);
 static int pd10_probe(struct platform_device *pdev)
@@ -1041,13 +1008,7 @@ static int pd10_probe(struct platform_device *pdev)
   if(irq>0 && !devm_request_irq(&pdev->dev,irq,pd10_sdio_irq,0,dev_name(&pdev->dev),h)){
    h->irq=irq;
    mmc->caps|=MMC_CAP_SDIO_IRQ;
-   dev_info(&pdev->dev,"PD10 SDIO3 hardware IRQ=%d enabled (poll fallback dormant on first IRQ)\n",h->irq);
-  }
-  h->sdio_poll_task=kthread_run(pd10_sdio_poll_fn,h,"pd10-sdio-poll");
-  if(!IS_ERR(h->sdio_poll_task)){
-   mmc->caps|=MMC_CAP_SDIO_IRQ;
-  }else{
-   h->sdio_poll_task=NULL;
+   dev_info(&pdev->dev,"PD10 SDIO3 hardware IRQ=%d enabled\n",h->irq);
   }
  }
  dev_info(&pdev->dev,"PD10 %s mode=%s wide=%u max_blk_count=%u f_max=%u\n",
@@ -1069,7 +1030,7 @@ static int pd10_probe(struct platform_device *pdev)
   if(rc){device_remove_file(&pdev->dev,&dev_attr_ota_recovery_unlock);device_remove_file(&pdev->dev,&dev_attr_emmc_layout);mmc_remove_host(mmc);cancel_work_sync(&h->work);h->host_added=false;goto free;}
  }
  return 0;
-free: if(h->sdio_poll_task){kthread_stop(h->sdio_poll_task);h->sdio_poll_task=NULL;}
+free:
  platform_set_drvdata(pdev,NULL); dma_release(h); mmc_free_host(mmc); return rc;
 }
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6,11,0)
@@ -1088,7 +1049,6 @@ static int pd10_remove(struct platform_device *pdev)
   device_remove_file(&pdev->dev,&dev_attr_emmc_layout);
  }
  if(h->host_added)mmc_remove_host(mmc);
- if(h->sdio_poll_task){kthread_stop(h->sdio_poll_task);h->sdio_poll_task=NULL;}
  cancel_work_sync(&h->work); dma_release(h); mmc_free_host(mmc);
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6,11,0)
  return 0;

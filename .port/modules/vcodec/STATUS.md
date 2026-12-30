@@ -1,7 +1,7 @@
 # Modul: vcodec
-- Etap: wdrożono krok `M16_*` — dobór właściwego bitu `PRZ0_MOUT_SEL` (`0x02`/`0x04` dla `RGB_ROT0`, `0x01` dla `VDO_ROT0`) na działającym już froncie `RDMA0 direct -> MOUT -> PRZ0 1:1`.
+- Etap: wdrożono krok `M17_*` — weryfikacja bit-exact `RGB565` (`csc=0`), skalowania `2x` (`16x16->32x32`) i sprzętowej konwersji `I420->RGB565` (`CON=0x8569f085`, `csc=1`) z logowaniem `P0=%08x`.
 - Slowa kluczowe logow: vcodec,VCODEC_DRV,VCODEC_MTX,VCODEC_JPG_MTX,VCODEC_MDP_MTX,VCODEC_VDEC_MTX,JPEG_HW,FHD_CHECK
-- Ostatni dzialajacy punkt: `boot-2b3d49c8`: `M15_MOUT_PRZ11_SROT` zakończył pełny odczyt `RDMA0` (`IRQ_DONE=1`, `EN=0`) i przesłał piksele aż do `PRZ0_MOUT -> VDO_ROT0_ISEL -> VDO_ROT0` (`REQ=00000100/00000024`).
-- Ostatnia zmiana: dodano `prz_mout`, `use_vrot0` i 4 niezależne testy `M16_PRZ_MOUT{2_RGB0,4_RGB0,1_VDO0,2_RGB0_D}` w `pd10-vcodec-drv.c`.
-- Oczekiwane na urzadzeniu: `OK=1`, `PIX_NZ>0`, `PIX_CRC!=0` (pierwsze realne piksele MDP w DRAM) bez regresji audio/LCD/JPEG/VDEC.
-- Nastepny krok: po wgraniu obrazu odczytać `M16_*` z `vcodec-probe.txt`.
+- Ostatni dzialajacy punkt: `boot-21b43976`: `M16_PRZ_MOUT2_RGB0_D OK=1 PIX_NZ=512` (pierwsze realne piksele MDP w DRAM, `RDMA0_DONE=1`, `ROT_DONE=1`, `REQ=0/0`, `LARB1=0`).
+- Ostatnia zmiana: dodano `csc_en`, `out_w/out_h`, `u_dma/v_dma`, `src_stride`, `P0` oraz 4 testy `M17_{RGB565_EXACT,RGB565_SCALE2X,I420_WHITE,I420_RED}` w `pd10-vcodec-drv.c`.
+- Oczekiwane na urzadzeniu: 4× `OK=1`, `P0=f81ff81f` (`PIX_CRC=3e310000`), `PIX_NZ=2048` na `SCALE2X`, biały (`~ffffffff`) i czerwony (`~f800f800`) z `I420` bez regresji audio/LCD/JPEG/VDEC.
+- Nastepny krok: po potwierdzeniu `M17_*` wystawić ioctl `MDP` w `/dev/pd10-vcodec` i przejść do sprzętowego dekodowania `VDEC`.
