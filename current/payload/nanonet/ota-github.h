@@ -451,6 +451,7 @@ struct ota_sink {
  size_t prog_next;
  uint64_t prog_start_ms;
  uint64_t prog_last_ms;
+ int write_errno;
  struct ota_sha256_ctx sha;
 };
 
@@ -470,7 +471,7 @@ static int ota_sink_write(struct ota_sink *s, const unsigned char *data, size_t 
   while (off < n) {
    ssize_t w = write(s->fd, data + off, n - off);
    if (w < 0 && errno == EINTR) continue;
-   if (w <= 0) return -1;
+   if (w <= 0) { s->write_errno = (w < 0 && errno) ? errno : EIO; return -1; }
    off += (size_t)w;
   }
  } else {
@@ -667,6 +668,7 @@ static int ota_http_fetch(const char *start_url, struct ota_sink *sink,
   }
   ota_sha256_init(&sink->sha);
   sink->written = 0;
+  sink->write_errno = 0;
   if (sink->fd >= 0) {
    if (lseek(sink->fd, 0, SEEK_SET) != 0 || ftruncate(sink->fd, 0) != 0) {
     snprintf(err_out, err_cap, "tmp reset failed");
@@ -683,7 +685,11 @@ static int ota_http_fetch(const char *start_url, struct ota_sink *sink,
    if (ota_copy_str(current, sizeof current, next_url) != 0) { snprintf(err_out, err_cap, "redirect too long"); return -1; }
    continue;
   }
-  if (code) snprintf(err_out, err_cap, "HTTP %d", code);
+  if (code == 200) {
+   if (sink->write_errno == ENOSPC) snprintf(err_out, err_cap, "tmpfs/disk full (ENOSPC)");
+   else if (sink->write_errno) snprintf(err_out, err_cap, "write error (%d)", sink->write_errno);
+   else snprintf(err_out, err_cap, "download interrupted (%zu B)", sink->written);
+  } else if (code) snprintf(err_out, err_cap, "HTTP %d", code);
   else snprintf(err_out, err_cap, "network/TLS error");
   return -1;
  }
@@ -965,6 +971,7 @@ static int ota_source_fetch(const struct ota_source *src, const char *filename,
 #ifdef PD10_SMB_UPLOAD_H
   ota_sha256_init(&sink->sha);
   sink->written = 0;
+  sink->write_errno = 0;
   return smb_fetch_file(src->run_dir, src->bind_ip, src->smb_unc,
                         src->smb_user, src->smb_pass, filename,
                         sink->max_bytes, ota_smb_sink_cb, sink, NULL,
