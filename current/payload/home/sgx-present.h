@@ -20,6 +20,7 @@ struct sgx_view {
  unsigned gpu_frames;
  unsigned gpu_frame_us;
  unsigned gpu_busy_pct;
+ unsigned kms_active;
 };
 static struct sgx_view *sgx_shared;
 static struct pd10_rect sgx_accents[PD10_RECT_MAX];
@@ -356,10 +357,11 @@ static void sgx_compositor(int link)
    if(pct>sgx_shared->gpu_busy_pct)sgx_shared->gpu_busy_pct=pct>100U?100U:pct;
   }
   if(p.frames==1||!(p.frames%30)||p.frames==1000){
-   const char *present=p.raster?"CPU_RGB565":"DPI_DMA";
+   const char *present=sgx_shared->kms_active?"DRM_KMS_ZERO_COPY":(p.raster?"CPU_RGB565":"DPI_DMA");
    const char *mode=g_mesa_gl.ready?"MESA_GLES2":(p.raster?"GPU_RASTER":"GPU_HYBRID");
    if(p.frames==1)sgx_summary_mode(mode,present);
-   sgx_report("display","FORMAT=RGB565 PRESENT=%s VSYNC=%u FLIPS=%u BUFFERS=2\n",present,p.vsync,p.raster?0:p.frames);
+   if(!sgx_shared->kms_active)
+    sgx_report("display","FORMAT=RGB565 PRESENT=%s VSYNC=%u FLIPS=%u BUFFERS=2\n",present,p.vsync,p.raster?0:p.frames);
    sgx_report("queue","TICKET=%u IRQ=%u GPU_US=%u RECTANGLES=%u\n",p.wait.ticket,p.wait.irq,sgx_shared->gpu_frame_us,sgx_shared->count);
    sgx_report("nano-home","RENDERER=%s FRAMES=%u GPU_US=%u GPU_PCT=%u DRAW_RECTS=%u CPU_WIDGETS=1\n",mode,p.frames,sgx_shared->gpu_frame_us,sgx_shared->gpu_busy_pct,sgx_shared->count);
    sgx_report("stage9","RENDERER=%s PRESENT=%s CPU_WIDGETS=1 FRAMES=%u\n",mode,present,p.frames);
@@ -428,6 +430,9 @@ static int sgx_tick_pipe(void)
   if(zero>=0)close(zero);
  }
  if(sgx_shared==MAP_FAILED){sgx_shared=NULL;close(pair[0]);close(pair[1]);goto fail;}
+#ifdef PD10_KMS_PRESENT_H
+ sgx_shared->kms_active=(unsigned)kms_active;
+#endif
  sgx_pid=fork();
  if(!sgx_pid){
   close(pair[0]);
@@ -449,6 +454,9 @@ static int sgx_view_sent;
 static int sgx_submit_view(time_t now,int animate)
 {
  if(!sgx_active)return 0;
+#ifdef PD10_KMS_PRESENT_H
+ sgx_shared->kms_active=(unsigned)kms_active;
+#endif
  if(sgx_busy){sgx_pending=1;return 1;}
  if(animate || sgx_shared->mesa_active)sgx_shared->offset=sgx_shared->bytes=0;
  else sgx_delta(sgx_shared,!sgx_view_sent);

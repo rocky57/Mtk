@@ -158,7 +158,7 @@ static int reset_host(struct pd10_host *h)
   dev_err(mmc_dev(h->mmc),"MSDC-lab reset timeout CFG=%08x FIFO=%08x\n",v,rd(h,FIFO));return -ETIMEDOUT;
  }
  wr(h,INTEN,0);
- wr(h,INT,rd(h,INT)&~BIT(1));
+ wr(h,INT,rd(h,INT)&~SDIOIRQ);
  change(h,CFG,MODE|PIO|CKDRVEN,MODE|PIO|CKDRVEN);
  return fifo_clear(h);
 }
@@ -264,7 +264,13 @@ static int recover_host(struct pd10_host *h)
  for(i=0;i<3;i++) wr(h,PAD0+4*i,pads[i]);
  wr(h,PATCH0,p0); if(h->eco>=4) change(h,PATCH1,0x3f,p1&0x3f);
  if(hz){rc=clock_set(h,hz);if(rc)goto fail;}
- wr(h,INT,rd(h,INT)&~BIT(1));
+ wr(h,INT,rd(h,INT)&~SDIOIRQ);
+ if(h->sdio && h->irq>0 && atomic_read(&h->sdio_irq_en)){
+  unsigned long flags;
+  spin_lock_irqsave(&h->int_lock,flags);
+  change(h,INTEN,SDIOIRQ,SDIOIRQ);
+  spin_unlock_irqrestore(&h->int_lock,flags);
+ }
  rc=readl_poll_timeout(h->base+STS,v,!(v&GENMASK(1,0)),10,100000);
  dev_info_ratelimited(mmc_dev(h->mmc),"MSDC-lab recovery %d CFG=%08x STS=%08x PS=%08x INT=%08x\n",rc,rd(h,CFG),rd(h,STS),rd(h,PS),rd(h,INT));
  if(!rc) return 0;
@@ -496,7 +502,7 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
   rc=pd10_poll_fast(h->base+STS,busy,false,&v,1000,100000);if(rc)return rc;
  }
  if(use_dma)change(h,CFG,PIO,0);
- wr(h,INT,rd(h,INT)&~BIT(1));
+ wr(h,INT,rd(h,INT)&~SDIOIRQ);
  raw=(c->opcode&63)|(resp<<7);
  if(d) raw|=(d->blocks>1?BIT(12):BIT(11))|(d->blksz<<16)|((d->flags&MMC_DATA_WRITE)?BIT(13):0);
  if(c->opcode==MMC_STOP_TRANSMISSION) raw|=BIT(14);

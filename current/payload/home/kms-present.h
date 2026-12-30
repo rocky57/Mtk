@@ -261,6 +261,20 @@ static uint16_t __attribute__((unused)) *kms_prepare_backbuffer(int w, int h, in
 #endif
 }
 
+static void __attribute__((unused)) kms_report_display(void)
+{
+#if defined(__linux__) && !defined(NANO_HOST_TEST)
+ FILE *f;
+ if (!kms_active) return;
+ if (kms_flips != 1U && (kms_flips % 30U) != 0U) return;
+ f = fopen("/run/pd10/.sgx-display.next", "w");
+ if (!f) return;
+ fprintf(f, "FORMAT=RGB565 PRESENT=DRM_KMS_ZERO_COPY VSYNC=1 FLIPS=%u BUFFERS=2\n",
+         kms_flips);
+ if (!fclose(f)) rename("/run/pd10/.sgx-display.next", "/run/pd10/sgx-display.txt");
+#endif
+}
+
 static int __attribute__((unused)) kms_flip_direct(int x0, int y0, int x1, int y1)
 {
 #if !defined(__linux__) || defined(NANO_HOST_TEST)
@@ -335,6 +349,7 @@ static int __attribute__((unused)) kms_present_pixels(const uint16_t *src, int w
  kms_back ^= 1;
  kms_flips++;
  if (kms_flips == 1U || kms_flips == 30U) kms_mark_summary();
+ kms_report_display();
  return 1;
 #endif
 }
