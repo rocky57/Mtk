@@ -1,7 +1,7 @@
 # Modul: vcodec
-- Etap: wdrożono krok `M14_*` — ślad kolejki `RDMA0 RQ[0..3]` + `R40` oraz macierz `CFG 0x70080/0x78080/0x70180` i `M14_DIR_RDMA_SROT` w `pd10-vcodec-drv.c`.
+- Etap: wdrożono krok `M15_*` — włączenie bloku `MOUT` (`mm1+0x10c=0`, `+0x158=0x2`, `+0x15c=0`, `+0x150=1`) między `R_DMA0_MOUT` a `PRZ0_ISEL` w `pd10-vcodec-drv.c`.
 - Slowa kluczowe logow: vcodec,VCODEC_DRV,VCODEC_MTX,VCODEC_JPG_MTX,VCODEC_MDP_MTX,VCODEC_VDEC_MTX,JPEG_HW,FHD_CHECK
-- Ostatni dzialajacy punkt: `boot-a83d73d2`: `M13_*` dały `Q=0/1` (zablokowane ładowanie 3 słów do kolejki `RDMA0`); `V1_VDEC_MFV_ALIVE OK=1`, `JPEG_HW rc=0`, `FHD_CHECK rc=0`.
-- Ostatnia zmiana: dodano `RQ=%x/%x/%x/%x` i `R40=%08x/%08x` do logu `VCODEC_MDP_MTX` oraz zastąpiono `M13_*` 4 testami `M14_*`.
-- Oczekiwane na urzadzeniu: `Q=1/1` na `RDMA0` oraz ślad `RQ[0..3]` / `REQ0/REQ1` / `PIX_NZ>0` bez regresji audio/LCD/JPEG/VDEC.
-- Nastepny krok: po wgraniu obrazu odczytać `M14_*` z `vcodec-probe.txt`.
+- Ostatni dzialajacy punkt: `boot-b35ac74e`: `M14_DIR_RDMA_SROT` zapalił `REQ=00020000/10000040` (`R_DMA0 -> R_DMA0_MOUT -> MOUT_ISEL -> MOUT`).
+- Ostatnia zmiana: dodano zapis/odtwarzanie/reset `mm1+0x150` (`MOUT_EN`) oraz 4 niezależne testy `M15_MOUT_{PRZBYP_SROT,PRZ11_SROT,PRZBYP_DROT,RDMA_D2}`.
+- Oczekiwane na urzadzeniu: `OK=1`, `PIX_NZ>0`, `PIX_CRC!=0` (lub kolejny wektor `REQ0/REQ1` za `MOUT`/`PRZ0`) bez regresji audio/LCD/JPEG/VDEC.
+- Nastepny krok: po wgraniu obrazu odczytać `M15_*` z `vcodec-probe.txt`.

@@ -990,24 +990,22 @@ static ssize_t sdio_irq_stats_show(struct device *d,struct device_attribute *a,c
  if(gic){
   spin_lock_irqsave(&h->int_lock,flags);
   inten_save=rd(h,INTEN);
-  for(i=0;i<4;i++){en[i]=readl(gic+0x104+i*4);p1[i]=readl(gic+0x204+i*4);}
-  if(inten_save){
-   wr(h,INTEN,0);(void)rd(h,INTEN);udelay(5);
-   for(i=0;i<4;i++)p0[i]=readl(gic+0x204+i*4);
-   wr(h,INTEN,inten_save);
-  }else{
-   for(i=0;i<4;i++)p0[i]=p1[i];
-  }
+  for(i=0;i<4;i++)en[i]=readl(gic+0x104+i*4);
+  wr(h,INTEN,0);(void)rd(h,INTEN);udelay(5);
+  for(i=0;i<4;i++)p0[i]=readl(gic+0x204+i*4);
+  wr(h,INTEN,SDIOIRQ);(void)rd(h,INTEN);udelay(5);
+  for(i=0;i<4;i++)p1[i]=readl(gic+0x204+i*4);
+  wr(h,INTEN,inten_save);
   spin_unlock_irqrestore(&h->int_lock,flags);
   for(i=0;i<4;i++)pd[i]=p1[i]^p0[i];
   iounmap(gic);
  }
  if(sys)iounmap(sys);
- return sysfs_emit(buf,"irq=%d hw_irqs=%d dma_hw_irqs=%d dma_irq_broken=%u poll_runs=%d irq_en=%d int=%08x inten=%08x sdc_cfg=%08x cfg=%08x ps=%08x patch=%08x/%08x pol=%08x/%08x/%08x/%08x gic_en=%08x/%08x/%08x/%08x pdiff=%08x/%08x/%08x/%08x\n",
+ return sysfs_emit(buf,"irq=%d hw_irqs=%d dma_hw_irqs=%d dma_irq_broken=%u poll_runs=%d irq_en=%d int=%08x inten=%08x sdc_cfg=%08x cfg=%08x ps=%08x patch=%08x/%08x pol=%08x/%08x/%08x/%08x gic_en=%08x/%08x/%08x/%08x p0_1=%08x p1_1=%08x pdiff=%08x/%08x/%08x/%08x\n",
    h->irq,atomic_read(&h->sdio_hw_irqs),atomic_read(&h->dma_hw_irqs),h->dma_irq_broken,
    atomic_read(&h->sdio_poll_runs),atomic_read(&h->sdio_irq_en),rd(h,INT),rd(h,INTEN),rd(h,SDC_CFG),
    rd(h,CFG),rd(h,PS),rd(h,PATCH0),rd(h,PATCH1),
-   pol[0],pol[1],pol[2],pol[3],en[0],en[1],en[2],en[3],pd[0],pd[1],pd[2],pd[3]);
+   pol[0],pol[1],pol[2],pol[3],en[0],en[1],en[2],en[3],p0[1],p1[1],pd[0],pd[1],pd[2],pd[3]);
 }
 static DEVICE_ATTR_RO(sdio_irq_stats);
 static int pd10_probe(struct platform_device *pdev)

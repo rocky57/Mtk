@@ -707,10 +707,10 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 		u32 rot_cfg;   /* ROTDMA CFG (+0x18) */
 		u32 q78;       /* +0x78 value */
 	} cases[] = {
-		{ "M14_CFG70080_W3",   0x04U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00070080U, 3U, 0x00000000U, 0x03f28080U, 0U },
-		{ "M14_CFG78080_W3",   0x04U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00078080U, 3U, 0x00000000U, 0x03f28080U, 0U },
-		{ "M14_CFG70180_W3",   0x04U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00070180U, 3U, 0x00000000U, 0x03f28080U, 0U },
-		{ "M14_DIR_RDMA_SROT", 0x04U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00000000U, 0U, 0x00000000U, 0x03f28080U, 0U },
+		{ "M15_MOUT_PRZBYP_SROT", 0x00U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00000000U, 0U, 0x00000000U, 0x03f28080U, 0U },
+		{ "M15_MOUT_PRZ11_SROT",  0x04U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00000000U, 0U, 0x00000000U, 0x03f28080U, 0U },
+		{ "M15_MOUT_PRZBYP_DROT", 0x02U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00000000U, 0U, 0x00000000U, 0x00008000U, 0U },
+		{ "M15_MOUT_RDMA_D2",     0x00U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00070080U, 2U, 0x00000000U, 0x03f28080U, 0U },
 	};
 	const u32 cg0_mask = BIT(7); /* MM10_SMI_LARB1_EMI */
 	const u32 cg1_mask = BIT(12) | BIT(15) | BIT(25) | BIT(26); /* RGB_ROT0 | VDO_ROT0 | BRZ_MOUT | BRZ */
@@ -724,7 +724,7 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 	u32 cg1_before = 0, cg1_after = 0;
 	u32 cg2_before = 0, cg2_after = 0;
 	u32 mout_100 = 0, mout_104 = 0, mout_10c = 0, mout_114 = 0, mout_118 = 0;
-	u32 mout_128 = 0, rdma0_mout_en = 0, mout_138 = 0, mout_158 = 0, mout_15c = 0, rdma0_con_190 = 0;
+	u32 mout_128 = 0, rdma0_mout_en = 0, mout_138 = 0, mout_150 = 0, mout_158 = 0, mout_15c = 0, rdma0_con_190 = 0;
 	u32 ipp_mout_en = 0, ipp_mout_sel = 0, ipp_mout_con = 0;
 	u32 prz0_mout_en = 0, prz0_mout_sel = 0, prz0_mout_con = 0;
 	u32 brz_mout_en = 0, brz_mout_sel = 0;
@@ -834,6 +834,7 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 	ipp_mout_en = readl(mm1 + 0x140U);
 	ipp_mout_sel = readl(mm1 + 0x148U);
 	ipp_mout_con = readl(mm1 + 0x14cU);
+	mout_150 = readl(mm1 + 0x150U);
 	mout_158 = readl(mm1 + 0x158U);
 	mout_15c = readl(mm1 + 0x15cU);
 	prz0_mout_en = readl(mm1 + 0x160U);
@@ -887,6 +888,9 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 		writel(0U, mm1 + 0x140U);
 		writel(1U, mm1 + 0x144U);
 		writel(0U, mm1 + 0x144U);
+		writel(0U, mm1 + 0x150U);
+		writel(1U, mm1 + 0x154U);
+		writel(0U, mm1 + 0x154U);
 		writel(0U, ipp + 0x320U);
 		writel(0x00010000U, vrz0 + 0x04U);
 		writel(0U, vrz0 + 0x04U);
@@ -915,6 +919,10 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 			writel(cases[c].p0, mm1 + 0x138U);       /* RDMA0_MOUT_SEL bits 0..2 */
 			writel(cases[c].m190, mm1 + 0x190U);     /* RDMA0_MOUT_SEL bits 3..4 */
 			writel(1U, mm1 + 0x130U);                /* RDMA0_MOUT_EN=1 */
+			writel(0U, mm1 + 0x10cU);                /* MOUT_ISEL=R_DMA0_MOUT */
+			writel(0x02U, mm1 + 0x158U);             /* MOUT_SEL=PRZ0_ISEL */
+			writel(0U, mm1 + 0x15cU);                /* MOUT_CON=0 */
+			writel(1U, mm1 + 0x150U);                /* MOUT_EN=1 */
 		}
 
 		/* 2. Intermediate path stage: CRZ->IPP->VRZ0->RGBROT1 or PRZ0->RGBROT0. */
@@ -1059,6 +1067,7 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 	writel(ipp_mout_sel, mm1 + 0x148U);
 	writel(ipp_mout_con, mm1 + 0x14cU);
 	writel(ipp_mout_en, mm1 + 0x140U);
+	writel(mout_150, mm1 + 0x150U);
 	writel(mout_158, mm1 + 0x158U);
 	writel(mout_15c, mm1 + 0x15cU);
 	writel(prz0_mout_sel, mm1 + 0x168U);
