@@ -707,10 +707,10 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 		u32 rot_cfg;   /* ROTDMA CFG (+0x18) */
 		u32 q78;       /* +0x78 value */
 	} cases[] = {
-		{ "M13_STOCK_PRZ11",  0x04U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00070080U, 3U, 0x00000000U, 0x03f28080U, 0U },
-		{ "M13_STOCK_Q78_1",  0x04U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00070080U, 3U, 0x00000000U, 0x03f28080U, 1U },
-		{ "M13_STOCK_PRZBYP", 0x00U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00070080U, 3U, 0x00000000U, 0x03f28080U, 0U },
-		{ "M13_STOCK_SYSR_0F",0x04U, 0x04U, 0x00U, 0U, 0x9000f082U, 0x00070080U, 3U, 0xc2001000U, 0x00f28080U, 0U },
+		{ "M14_CFG70080_W3",   0x04U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00070080U, 3U, 0x00000000U, 0x03f28080U, 0U },
+		{ "M14_CFG78080_W3",   0x04U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00078080U, 3U, 0x00000000U, 0x03f28080U, 0U },
+		{ "M14_CFG70180_W3",   0x04U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00070180U, 3U, 0x00000000U, 0x03f28080U, 0U },
+		{ "M14_DIR_RDMA_SROT", 0x04U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00000000U, 0U, 0x00000000U, 0x03f28080U, 0U },
 	};
 	const u32 cg0_mask = BIT(7); /* MM10_SMI_LARB1_EMI */
 	const u32 cg1_mask = BIT(12) | BIT(15) | BIT(25) | BIT(26); /* RGB_ROT0 | VDO_ROT0 | BRZ_MOUT | BRZ */
@@ -1007,9 +1007,10 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 				 readl(active_rot + 0x68U), readl(larb1 + PD10_LARB_STAT));
 		} else {
 			dev_info(v->dev,
-				 "VCODEC_MDP_MTX NAME=%s OK=%u PIX_NZ=%u PIX_CRC=%08x ROT_WR=%u SYS_WR=%u Q=%u/%u RD_W=%08x/%08x QSTA=%08x/%08x RPOS=%08x IPOS=%08x PRZ0=%08x RDMA0=%08x/%08x ROT=%08x/%08x/%08x REQ=%08x/%08x LARB1=%08x\n",
+				 "VCODEC_MDP_MTX NAME=%s OK=%u PIX_NZ=%u PIX_CRC=%08x ROT_WR=%u SYS_WR=%u Q=%u/%u RQ=%x/%x/%x/%x R40=%08x/%08x RD_W=%08x/%08x QSTA=%08x/%08x RPOS=%08x IPOS=%08x PRZ0=%08x RDMA0=%08x/%08x ROT=%08x/%08x/%08x REQ=%08x/%08x LARB1=%08x\n",
 				 cases[c].name, (pix_nz > 0U), pix_nz, pix_crc, rot_wr, sys_wr,
-				 q_rdma, q_rot, rdw0, rdw1,
+				 q_rdma, q_rot, rq_tr[0], rq_tr[1], rq_tr[2], rq_tr[3],
+				 readl(rdma0 + 0x40U), readl(rdma0 + 0x58U), rdw0, rdw1,
 				 readl(active_rot + 0x58U), readl(active_rot + 0x5cU),
 				 readl(rdma0 + 0x3c8U), readl(active_rot + 0x430U),
 				 readl(prz0 + 0x08U),

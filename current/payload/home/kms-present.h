@@ -308,47 +308,6 @@ static int __attribute__((unused)) kms_flip_direct(int x0, int y0, int x1, int y
  kms_back ^= 1;
  kms_flips++;
  if (kms_flips == 1U || kms_flips == 30U) kms_mark_summary();
- return 1;
-#endif
-}
-
-static int __attribute__((unused)) kms_present_pixels(const uint16_t *src, int w, int h)
-{
-#if !defined(__linux__) || defined(NANO_HOST_TEST)
- (void)src; (void)w; (void)h;
- return 0;
-#else
- struct kms_mode_page_flip pf;
- struct pollfd pfd;
- unsigned char evbuf[64];
- int tries, prc;
- if (!kms_active || kms_fd < 0 || !kms_map[kms_back]) return 0;
- if (kms_pitch == (uint32_t)w * 2U) {
-  memcpy(kms_map[kms_back], src, (size_t)w * (size_t)h * 2U);
- } else {
-  for (int y = 0; y < h; y++)
-   memcpy((char *)kms_map[kms_back] + (size_t)y * kms_pitch,
-          src + (size_t)y * (size_t)w, (size_t)w * 2U);
- }
- memset(&pf, 0, sizeof pf);
- pf.crtc_id = kms_crtc_id;
- pf.fb_id = kms_fb_id[kms_back];
- pf.flags = 1U; /* DRM_MODE_PAGE_FLIP_EVENT */
- for (tries = 0; tries < 8; tries++) {
-  if (ioctl(kms_fd, KMS_IOCTL_PAGE_FLIP, &pf) == 0) break;
-  if (errno != EBUSY) { kms_close(); return 0; }
-  {
-   struct timespec ts = { 0, 4000000L };
-   (void)nanosleep(&ts, NULL);
-  }
- }
- if (tries == 8) { kms_close(); return 0; }
- pfd.fd = kms_fd; pfd.events = POLLIN; pfd.revents = 0;
- prc = poll(&pfd, 1, 80);
- if (prc > 0 && read(kms_fd, evbuf, sizeof evbuf) < 0) {}
- kms_back ^= 1;
- kms_flips++;
- if (kms_flips == 1U || kms_flips == 30U) kms_mark_summary();
  kms_report_display();
  return 1;
 #endif

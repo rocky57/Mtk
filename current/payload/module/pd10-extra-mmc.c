@@ -8,6 +8,7 @@
 #include <linux/version.h>
 #include <linux/platform_device.h>
 #include <linux/of.h>
+#include <linux/of_address.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
 #include <linux/delay.h>
@@ -158,7 +159,7 @@ static int reset_host(struct pd10_host *h)
   dev_err(mmc_dev(h->mmc),"MSDC-lab reset timeout CFG=%08x FIFO=%08x\n",v,rd(h,FIFO));return -ETIMEDOUT;
  }
  wr(h,INTEN,0);
- wr(h,INT,rd(h,INT)&~SDIOIRQ);
+ wr(h,INT,h->sdio?(rd(h,INT)&~SDIOIRQ):rd(h,INT));
  change(h,CFG,MODE|PIO|CKDRVEN,MODE|PIO|CKDRVEN);
  return fifo_clear(h);
 }
@@ -264,7 +265,7 @@ static int recover_host(struct pd10_host *h)
  for(i=0;i<3;i++) wr(h,PAD0+4*i,pads[i]);
  wr(h,PATCH0,p0); if(h->eco>=4) change(h,PATCH1,0x3f,p1&0x3f);
  if(hz){rc=clock_set(h,hz);if(rc)goto fail;}
- wr(h,INT,rd(h,INT)&~SDIOIRQ);
+ wr(h,INT,h->sdio?(rd(h,INT)&~SDIOIRQ):rd(h,INT));
  if(h->sdio && h->irq>0 && atomic_read(&h->sdio_irq_en)){
   unsigned long flags;
   spin_lock_irqsave(&h->int_lock,flags);
@@ -502,7 +503,7 @@ static int exec_cmd(struct pd10_host *h, struct mmc_command *c, struct mmc_data 
   rc=pd10_poll_fast(h->base+STS,busy,false,&v,1000,100000);if(rc)return rc;
  }
  if(use_dma)change(h,CFG,PIO,0);
- wr(h,INT,rd(h,INT)&~SDIOIRQ);
+ wr(h,INT,h->sdio?(rd(h,INT)&~SDIOIRQ):rd(h,INT));
  raw=(c->opcode&63)|(resp<<7);
  if(d) raw|=(d->blocks>1?BIT(12):BIT(11))|(d->blksz<<16)|((d->flags&MMC_DATA_WRITE)?BIT(13):0);
  if(c->opcode==MMC_STOP_TRANSMISSION) raw|=BIT(14);
@@ -976,9 +977,37 @@ static ssize_t sdio_irq_stats_show(struct device *d,struct device_attribute *a,c
 {
  struct mmc_host *mmc=dev_get_drvdata(d);
  struct pd10_host *h=mmc_priv(mmc);
- return sysfs_emit(buf,"irq=%d hw_irqs=%d dma_hw_irqs=%d dma_irq_broken=%u poll_runs=%d irq_en=%d int=%08x inten=%08x sdc_cfg=%08x\n",
+ struct device_node *gn,*sn;
+ void __iomem *gic=NULL,*sys=NULL;
+ u32 pol[4]={0},en[4]={0},p1[4]={0},p0[4]={0},pd[4]={0},inten_save;
+ unsigned long flags;
+ int i;
+ gn=of_find_compatible_node(NULL,NULL,"arm,cortex-a9-gic");
+ if(gn){gic=of_iomap(gn,0);of_node_put(gn);}
+ sn=of_find_compatible_node(NULL,NULL,"mediatek,mt6577-sysirq");
+ if(sn){sys=of_iomap(sn,0);of_node_put(sn);}
+ if(sys)for(i=0;i<4;i++)pol[i]=readl(sys+i*4);
+ if(gic){
+  spin_lock_irqsave(&h->int_lock,flags);
+  inten_save=rd(h,INTEN);
+  for(i=0;i<4;i++){en[i]=readl(gic+0x104+i*4);p1[i]=readl(gic+0x204+i*4);}
+  if(inten_save){
+   wr(h,INTEN,0);(void)rd(h,INTEN);udelay(5);
+   for(i=0;i<4;i++)p0[i]=readl(gic+0x204+i*4);
+   wr(h,INTEN,inten_save);
+  }else{
+   for(i=0;i<4;i++)p0[i]=p1[i];
+  }
+  spin_unlock_irqrestore(&h->int_lock,flags);
+  for(i=0;i<4;i++)pd[i]=p1[i]^p0[i];
+  iounmap(gic);
+ }
+ if(sys)iounmap(sys);
+ return sysfs_emit(buf,"irq=%d hw_irqs=%d dma_hw_irqs=%d dma_irq_broken=%u poll_runs=%d irq_en=%d int=%08x inten=%08x sdc_cfg=%08x cfg=%08x ps=%08x patch=%08x/%08x pol=%08x/%08x/%08x/%08x gic_en=%08x/%08x/%08x/%08x pdiff=%08x/%08x/%08x/%08x\n",
    h->irq,atomic_read(&h->sdio_hw_irqs),atomic_read(&h->dma_hw_irqs),h->dma_irq_broken,
-   atomic_read(&h->sdio_poll_runs),atomic_read(&h->sdio_irq_en),rd(h,INT),rd(h,INTEN),rd(h,SDC_CFG));
+   atomic_read(&h->sdio_poll_runs),atomic_read(&h->sdio_irq_en),rd(h,INT),rd(h,INTEN),rd(h,SDC_CFG),
+   rd(h,CFG),rd(h,PS),rd(h,PATCH0),rd(h,PATCH1),
+   pol[0],pol[1],pol[2],pol[3],en[0],en[1],en[2],en[3],pd[0],pd[1],pd[2],pd[3]);
 }
 static DEVICE_ATTR_RO(sdio_irq_stats);
 static int pd10_probe(struct platform_device *pdev)
