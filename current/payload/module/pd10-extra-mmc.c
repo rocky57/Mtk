@@ -110,6 +110,7 @@ struct pd10_host {
  int irq;
  atomic_t sdio_irq_en;
  atomic_t sdio_hw_irqs;
+ atomic_t sdio_poll_runs;
  unsigned long sdio_last_xfer;
  struct mmc_request *mrq;
  int ios_err;
@@ -773,8 +774,10 @@ static int pd10_sdio_poll_fn(void *data)
   }else{
    schedule_timeout_interruptible(msecs_to_jiffies(20));
   }
-  if(!atomic_read(&h->sdio_hw_irqs)&&atomic_read(&h->sdio_irq_en)&&!kthread_should_stop())
+  if(!atomic_read(&h->sdio_hw_irqs)&&atomic_read(&h->sdio_irq_en)&&!kthread_should_stop()){
+   atomic_inc(&h->sdio_poll_runs);
    mmc_signal_sdio_irq(h->mmc);
+  }
  }
  return 0;
 }
@@ -912,6 +915,15 @@ static ssize_t wmt_start_store(struct device *d,struct device_attribute *a,const
  mutex_unlock(&h->wmt_lock);return rc?rc:len;
 }
 static DEVICE_ATTR_WO(wmt_start);
+static ssize_t sdio_irq_stats_show(struct device *d,struct device_attribute *a,char *buf)
+{
+ struct mmc_host *mmc=dev_get_drvdata(d);
+ struct pd10_host *h=mmc_priv(mmc);
+ return sysfs_emit(buf,"irq=%d hw_irqs=%d poll_runs=%d irq_en=%d int=%08x inten=%08x sdc_cfg=%08x\n",
+   h->irq,atomic_read(&h->sdio_hw_irqs),atomic_read(&h->sdio_poll_runs),
+   atomic_read(&h->sdio_irq_en),rd(h,INT),rd(h,INTEN),rd(h,SDC_CFG));
+}
+static DEVICE_ATTR_RO(sdio_irq_stats);
 static int pd10_probe(struct platform_device *pdev)
 {
  struct mmc_host *mmc;
@@ -986,6 +998,8 @@ static int pd10_probe(struct platform_device *pdev)
   rc=device_create_file(&pdev->dev,&dev_attr_wmt_start);if(rc)goto free;
   dev_info(&pdev->dev,"RADIO powered; SDIO enumeration held until WMT start\n");
  }else{rc=mmc_add_host(mmc);if(rc)goto free;h->host_added=true;}
+ if(h->sdio)
+  (void)device_create_file(&pdev->dev,&dev_attr_sdio_irq_stats);
  if(!h->sdio){
   rc=device_create_file(&pdev->dev,&dev_attr_emmc_layout);
   if(rc){mmc_remove_host(mmc);cancel_work_sync(&h->work);h->host_added=false;goto free;}
@@ -1007,6 +1021,7 @@ static int pd10_remove(struct platform_device *pdev)
  struct mmc_host *mmc=platform_get_drvdata(pdev);
  struct pd10_host *h=mmc_priv(mmc);
  if(h->wmt_hold)device_remove_file(&pdev->dev,&dev_attr_wmt_start);
+ if(h->sdio)device_remove_file(&pdev->dev,&dev_attr_sdio_irq_stats);
  if(!h->sdio){
   device_remove_file(&pdev->dev,&dev_attr_ota_full_unlock);
   device_remove_file(&pdev->dev,&dev_attr_ota_recovery_unlock);

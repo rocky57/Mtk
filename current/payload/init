@@ -397,6 +397,10 @@ unified_snapshot() {
   for f in /sys/bus/i2c/devices/*-0036/status /sys/bus/i2c/devices/*-0018/status; do
    [ ! -r "$f" ] || $BB timeout -s KILL 3 $BB cat "$f" || :
   done
+  printf '=== sdio irq & timer ===\n'
+  [ ! -r /sys/bus/platform/devices/c1240000.mmc/sdio_irq_stats ] || $BB cat /sys/bus/platform/devices/c1240000.mmc/sdio_irq_stats
+  $BB grep -E 'c1240000|c1220000|mtk|timer|dpi|gpu' /proc/interrupts 2>/dev/null || :
+  $BB grep -m 4 -E 'hres_active|Clock Event Device|mtk-clkevt' /proc/timer_list 2>/dev/null || :
   printf '=== module load output ===\n'; $BB tail -n 15 "$LOG/unified-load.txt" 2>/dev/null || :
  } > "$LOG/unified.tmp"
  $BB mv "$LOG/unified.tmp" "$LOG/unified.txt"
