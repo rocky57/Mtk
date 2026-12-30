@@ -109,12 +109,14 @@ struct pd10_host {
  struct task_struct *sdio_poll_task;
  spinlock_t int_lock;
  struct completion dma_done;
- int irq;
+ int irq, irq2;
  u32 dma_int_sta;
  bool dma_irq_broken;
  atomic_t sdio_irq_en;
  atomic_t sdio_hw_irqs;
  atomic_t dma_hw_irqs;
+ atomic_t irq1_hits;
+ atomic_t irq2_hits;
  atomic_t sdio_poll_runs;
  unsigned long sdio_last_xfer;
  struct mmc_request *mrq;
@@ -364,7 +366,7 @@ static int dma_transfer(struct pd10_host *h,struct mmc_data *d,unsigned int n)
  change(h,DMA_CFG,DMA_DESC_CHECK,0);
  wr(h,DMA_CTRL,pd10_dma_ctrl(n));
  dma_wmb();
- if(h->sdio && h->irq>0 && !h->dma_irq_broken){
+ if(h->sdio && (h->irq>0 || h->irq2>0) && !h->dma_irq_broken){
   unsigned long flags;
   reinit_completion(&h->dma_done);
   h->dma_int_sta=0;
@@ -761,7 +763,7 @@ static void pd10_enable_sdio_irq(struct mmc_host *mmc,int enable)
  unsigned long flags;
  if(!h->sdio)return;
  atomic_set(&h->sdio_irq_en,enable?1:0);
- if(h->irq>0){
+ if(h->irq>0 || h->irq2>0){
   spin_lock_irqsave(&h->int_lock,flags);
   change(h,INTEN,BIT(1),enable?BIT(1):0);
   spin_unlock_irqrestore(&h->int_lock,flags);
@@ -784,6 +786,8 @@ static irqreturn_t pd10_sdio_irq(int irq,void *dev_id)
   spin_unlock_irqrestore(&h->int_lock,flags);
   WRITE_ONCE(h->dma_int_sta,dma_st);
   atomic_inc(&h->dma_hw_irqs);
+  if(irq==h->irq)atomic_inc(&h->irq1_hits);
+  else if(irq==h->irq2)atomic_inc(&h->irq2_hits);
   complete(&h->dma_done);
   handled=true;
  }
@@ -793,6 +797,8 @@ static irqreturn_t pd10_sdio_irq(int irq,void *dev_id)
   wr(h,INT,BIT(1));
   spin_unlock_irqrestore(&h->int_lock,flags);
   atomic_inc(&h->sdio_hw_irqs);
+  if(irq==h->irq)atomic_inc(&h->irq1_hits);
+  else if(irq==h->irq2)atomic_inc(&h->irq2_hits);
   mmc_signal_sdio_irq(h->mmc);
   handled=true;
  }
@@ -961,8 +967,9 @@ static ssize_t sdio_irq_stats_show(struct device *d,struct device_attribute *a,c
 {
  struct mmc_host *mmc=dev_get_drvdata(d);
  struct pd10_host *h=mmc_priv(mmc);
- return sysfs_emit(buf,"irq=%d hw_irqs=%d dma_hw_irqs=%d dma_irq_broken=%u poll_runs=%d irq_en=%d int=%08x inten=%08x sdc_cfg=%08x\n",
-   h->irq,atomic_read(&h->sdio_hw_irqs),atomic_read(&h->dma_hw_irqs),h->dma_irq_broken,
+ return sysfs_emit(buf,"irq=%d/%d irq_hits=%d/%d hw_irqs=%d dma_hw_irqs=%d dma_irq_broken=%u poll_runs=%d irq_en=%d int=%08x inten=%08x sdc_cfg=%08x\n",
+   h->irq,h->irq2,atomic_read(&h->irq1_hits),atomic_read(&h->irq2_hits),
+   atomic_read(&h->sdio_hw_irqs),atomic_read(&h->dma_hw_irqs),h->dma_irq_broken,
    atomic_read(&h->sdio_poll_runs),atomic_read(&h->sdio_irq_en),rd(h,INT),rd(h,INTEN),rd(h,SDC_CFG));
 }
 static DEVICE_ATTR_RO(sdio_irq_stats);
@@ -1021,11 +1028,17 @@ static int pd10_probe(struct platform_device *pdev)
  mmc->max_seg_size=mmc->max_req_size; mmc->max_segs=h->sdio?1:PD10_READ_BLOCKS;
  if(h->sdio){
   int irq=platform_get_irq_optional(pdev,0);
+  int irq2=platform_get_irq_optional(pdev,1);
   if(irq>0 && !devm_request_irq(&pdev->dev,irq,pd10_sdio_irq,0,dev_name(&pdev->dev),h)){
    h->irq=irq;
    mmc->caps|=MMC_CAP_SDIO_IRQ;
-   dev_info(&pdev->dev,"PD10 SDIO3 hardware DAT1 IRQ=%d enabled (poll fallback dormant on first IRQ)\n",irq);
   }
+  if(irq2>0 && !devm_request_irq(&pdev->dev,irq2,pd10_sdio_irq,0,dev_name(&pdev->dev),h)){
+   h->irq2=irq2;
+   mmc->caps|=MMC_CAP_SDIO_IRQ;
+  }
+  if(h->irq>0 || h->irq2>0)
+   dev_info(&pdev->dev,"PD10 SDIO3 hardware IRQ=%d/%d enabled (poll fallback dormant on first IRQ)\n",h->irq,h->irq2);
   h->sdio_poll_task=kthread_run(pd10_sdio_poll_fn,h,"pd10-sdio-poll");
   if(!IS_ERR(h->sdio_poll_task)){
    mmc->caps|=MMC_CAP_SDIO_IRQ;

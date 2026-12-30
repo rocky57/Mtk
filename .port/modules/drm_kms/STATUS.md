@@ -1,7 +1,7 @@
 # Modul: drm_kms
-- Etap: wdrożono krok `KMS-3` — `DRM_MODE_PAGE_FLIP_EVENT` + odbiór zdarzenia vblank przez `poll()`/`read()` (4 flipy + retry na `EBUSY` po `SETCRTC`) w `pd10-sgx-test.c`.
-- Slowa kluczowe logow: drm,kms,pd10-mt6575-display,fb0,lcd,dpi,vsync,vblank,flip,page_flip,dmabuf,prime,card0,sgx,KMS_FLIP_TEST
-- Ostatni dzialajacy punkt: `boot-1b661e37` (`b398-76abdf1`): `DRM_KMS_HELPER=LOADED`, `KMS_DPI_STATUS=connected`, `KMS_DPI_MODES=1024x600`, `GETRESOURCES`/`GETCONNECTOR`/`CREATE_DUMB`/`MAP_DUMB`/`mmap`/`ADDFB2`/`SETCRTC` = PASS (`PAGE_FLIP` `ERRNO=16` `EBUSY` przy `flags=0`).
-- Ostatnia zmiana: w `run_kms_test()` (`pd10-sgx-test.c`) ustawiono `flags=1` (`DRM_MODE_PAGE_FLIP_EVENT`), dodano odbiór zdarzenia vblank przez `poll(200 ms)` + `read()` i pomiar `AVG_US` dla 4 flipów.
-- Oczekiwane na urzadzeniu: `KMS_FLIP_TEST=PASS MODE=1024x600 PITCH=2048 FLIPS=4 AVG_US=~16700`, brak regresji `fb0`/`nano-home`.
-- Nastepny krok: po `KMS_FLIP_TEST=PASS` przełączyć w `KMS-4` prezentację `nano-home`/`sgx-present.h` z `/dev/fb0` (`CPU_RGB565`) na zero-copy `/dev/dri/card0`.
+- Etap: wdrożono krok `KMS-4` — przełączenie prezentacji `nano-home` na zero-copy double-buffered DRM KMS (`/dev/dri/card0`, 60 Hz VSYNC `PAGE_FLIP`) z automatycznym fallbackiem na `/dev/fb0`.
+- Slowa kluczowe logow: drm,kms,pd10-mt6575-display,fb0,lcd,dpi,vsync,vblank,flip,page_flip,card0,sgx,KMS_FLIP_TEST,PRESENT=DRM_KMS
+- Ostatni dzialajacy punkt: `boot-a62511bf` (`b400-bab8ab0`): **`KMS_FLIP_TEST=PASS MODE=1024x600 PITCH=2048 FLIPS=4 AVG_US=15895 CRTC=34 CONN=31`** (~63 Hz VSYNC!).
+- Ostatnia zmiana: dodano `current/payload/home/kms-present.h` (pure C99, 2× dumb BO + `SETCRTC` + `PAGE_FLIP_EVENT` + `kms_mark_summary()`) i podpięto `kms_try_init()` / `kms_present_pixels()` / `kms_close()` w `nano-home.c`.
+- Oczekiwane na urzadzeniu: płynna prezentacja `nano-home` bez tearingu (60 Hz VSYNC), `PRESENT=DRM_KMS` w `sgx-summary.txt`, brak regresji dotyku/UI/audio.
+- Nastepny krok: po wgraniu obrazu zweryfikować `PRESENT=DRM_KMS` w `sgx-summary.txt` i płynność UI na PD10.

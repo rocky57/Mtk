@@ -504,6 +504,7 @@ static void __attribute__((unused)) battery_badge(int night){
  if(battery.external==1)text(x+60,y+23,charger_label(charger_state),1,ink);
 }
 static int ui_daylight,sgx_wall_visible;
+#include "kms-present.h"
 #include "sgx-present.h"
 #include "sgx-desktop.h"
 /* Preserve the centre strip containing the label. Side panels and the
@@ -801,8 +802,8 @@ int main(int argc,char **argv){
    touch_wake_policy(photo_settings_action,mono.tv_sec);dirty=1;
   }
   if(force_day&&mono.tv_sec>=day_until){force_day=0;dirty=1;}
-  now=time(NULL);if(!mesa_mini_busy&&(dirty||now/60!=last)){last=now/60;dirty=0;sgx_new_scene();render(now,0);hw_keys_render();render_alarm();photo_display_state("/run/pd10/photo-display.txt",now);int sgx_ok=sgx_submit_view(now,0);if(!sgx_ok||(sgx_shared&&sgx_shared->mesa_active)){if(!sgx_ok&&sgx_count){bento_on_screen=0;sgx_new_scene();render(now,0);hw_keys_render();render_alarm();}int y0=ui_dirty_y0<0?0:ui_dirty_y0,y1=ui_dirty_y1>H?H:ui_dirty_y1,x0=ui_dirty_x0<0?0:ui_dirty_x0,x1=ui_dirty_x1>W?W:ui_dirty_x1;if(x1>x0){size_t rb=(size_t)(x1-x0)*2U;for(int y=y0;y<y1;y++)memcpy((char*)fb+(size_t)y*f.line_length+(size_t)x0*2U,pixels+y*W+x0,rb);}}if(!ready){int r=open("/run/pd10/home-ready",O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(r>=0){close(r);ready=1;}}}
-  else if(!mesa_mini_busy&&bento_anim_tick&&!hw_blanked&&!sgx_busy&&!(photo_mode&&have_photo&&!night_visible)&&bento_anim_redraw(ui_daylight,bento_eq_active())){int eq_redrawn=bento_eq_redraw(ui_daylight);int skip_mesa=(sgx_shared&&sgx_shared->mesa_active);if(skip_mesa||!sgx_submit_view(now,0)){for(int y=BENTO_ANIM_Y;y<BENTO_ANIM_Y+BENTO_ANIM_H;y++)memcpy((char*)fb+y*f.line_length+BENTO_ANIM_X*2,pixels+y*W+BENTO_ANIM_X,BENTO_ANIM_W*2);if(eq_redrawn){for(int y=BENTO_EQ_Y;y<BENTO_EQ_Y+BENTO_EQ_H;y++)memcpy((char*)fb+y*f.line_length+BENTO_EQ_X*2,pixels+y*W+BENTO_EQ_X,BENTO_EQ_W*2);}}}
+  now=time(NULL);if(!mesa_mini_busy&&(dirty||now/60!=last)){last=now/60;dirty=0;sgx_new_scene();render(now,0);hw_keys_render();render_alarm();photo_display_state("/run/pd10/photo-display.txt",now);int sgx_ok=sgx_submit_view(now,0);if(!sgx_ok||(sgx_shared&&sgx_shared->mesa_active)){if(!sgx_ok&&sgx_count){bento_on_screen=0;sgx_new_scene();render(now,0);hw_keys_render();render_alarm();}if(!kms_active)(void)kms_try_init(W,H);if(!kms_active||!kms_present_pixels(pixels,W,H)){int y0=ui_dirty_y0<0?0:ui_dirty_y0,y1=ui_dirty_y1>H?H:ui_dirty_y1,x0=ui_dirty_x0<0?0:ui_dirty_x0,x1=ui_dirty_x1>W?W:ui_dirty_x1;if(x1>x0){size_t rb=(size_t)(x1-x0)*2U;for(int y=y0;y<y1;y++)memcpy((char*)fb+(size_t)y*f.line_length+(size_t)x0*2U,pixels+y*W+x0,rb);}}}if(!ready){int r=open("/run/pd10/home-ready",O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(r>=0){close(r);ready=1;}}}
+  else if(!mesa_mini_busy&&bento_anim_tick&&!hw_blanked&&!sgx_busy&&!(photo_mode&&have_photo&&!night_visible)&&bento_anim_redraw(ui_daylight,bento_eq_active())){int eq_redrawn=bento_eq_redraw(ui_daylight);int skip_mesa=(sgx_shared&&sgx_shared->mesa_active);if(skip_mesa||!sgx_submit_view(now,0)){if(!kms_active||!kms_present_pixels(pixels,W,H)){for(int y=BENTO_ANIM_Y;y<BENTO_ANIM_Y+BENTO_ANIM_H;y++)memcpy((char*)fb+y*f.line_length+BENTO_ANIM_X*2,pixels+y*W+BENTO_ANIM_X,BENTO_ANIM_W*2);if(eq_redrawn){for(int y=BENTO_EQ_Y;y<BENTO_EQ_Y+BENTO_EQ_H;y++)memcpy((char*)fb+y*f.line_length+BENTO_EQ_X*2,pixels+y*W+BENTO_EQ_X,BENTO_EQ_W*2);}}}}
   else if(!mesa_mini_busy&&sgx_active&&!hw_blanked&&!sgx_busy&&sgx_dots>=0&&sgx_second!=(int)(now&1)&&!sgx_submit_view(now,1))dirty=1;
   struct pollfd waits[4];nfds_t nw=0;
   if(sgx_link>=0)waits[nw++]=(struct pollfd){.fd=sgx_link,.events=POLLIN};
@@ -811,7 +812,7 @@ int main(int argc,char **argv){
   if(hw_key_fd>=0)waits[nw++]=(struct pollfd){.fd=hw_key_fd,.events=POLLIN};
   (void)poll(waits,nw,bento_ui_animating()?20:music_ui_animating()?100:(desktop_page==1&&!yt_keyboard&&yt_ui_busy())?150:sgx_ui_animating()?150:bento_home_anim?75:(hw_keys.power_down?100:1000));
  }
- sgx_stop_pipe();hw_keys_close();wifi_stop();wifi_forget_form();smb_ui_clear_secrets();
+ sgx_stop_pipe();kms_close();hw_keys_close();wifi_stop();wifi_forget_form();smb_ui_clear_secrets();
  if(touch_fd>=0)close(touch_fd);
  if(graphics)ioctl(tty,KDSETMODE,KD_TEXT);
  if(tty>=0)close(tty);
