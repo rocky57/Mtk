@@ -93,6 +93,7 @@ static uint32_t kms_pitch = 0;
 static size_t kms_size[2] = { 0, 0 };
 static void *kms_map[2] = { NULL, NULL };
 static unsigned kms_flips = 0;
+static int __attribute__((unused)) kms_flip_pending = 0;
 static int kms_prev_valid = 0, kms_prev_x0 = 0, kms_prev_y0 = 0, kms_prev_x1 = 0, kms_prev_y1 = 0;
 
 static void kms_mark_summary(void)
@@ -222,11 +223,27 @@ static int __attribute__((unused)) kms_try_init(int w, int h)
  if (ioctl(fd, KMS_IOCTL_SETCRTC, &crtc) != 0) { kms_close(); return 0; }
  kms_back = 1;
  kms_prev_valid = 0;
+ kms_flip_pending = 0;
  kms_active = 1;
  kms_mark_summary();
  fprintf(stderr, "[nano-home] DRM KMS zero-copy active on /dev/dri/card0 %dx%d pitch=%u\n",
          w, h, kms_pitch);
  return 1;
+#endif
+}
+
+static void __attribute__((unused)) kms_drain_events(void)
+{
+#if defined(__linux__) && !defined(NANO_HOST_TEST)
+ struct pollfd pfd;
+ unsigned char evbuf[64];
+ if (!kms_active || kms_fd < 0 || !kms_flip_pending) return;
+ pfd.fd = kms_fd; pfd.events = POLLIN; pfd.revents = 0;
+ while (poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN)) {
+  if (read(kms_fd, evbuf, sizeof evbuf) <= 0) break;
+  kms_flip_pending = 0;
+  pfd.revents = 0;
+ }
 #endif
 }
 
@@ -236,7 +253,8 @@ static uint16_t __attribute__((unused)) *kms_prepare_backbuffer(int w, int h, in
  (void)w; (void)h; (void)full_redraw;
  return NULL;
 #else
- if (!kms_active || kms_fd < 0 || !kms_map[kms_back] || kms_pitch != (uint32_t)w * 2U)
+ kms_drain_events();
+ if (!kms_active || kms_fd < 0 || kms_flip_pending || !kms_map[kms_back] || kms_pitch != (uint32_t)w * 2U)
   return NULL;
  if (!full_redraw && kms_prev_valid && kms_map[kms_back ^ 1]) {
   int x0 = kms_prev_x0 < 0 ? 0 : kms_prev_x0;
@@ -282,26 +300,17 @@ static int __attribute__((unused)) kms_flip_direct(int x0, int y0, int x1, int y
  return 0;
 #else
  struct kms_mode_page_flip pf;
- struct pollfd pfd;
- unsigned char evbuf[64];
- int tries, prc;
  if (!kms_active || kms_fd < 0 || !kms_map[kms_back]) return 0;
  memset(&pf, 0, sizeof pf);
  pf.crtc_id = kms_crtc_id;
  pf.fb_id = kms_fb_id[kms_back];
  pf.flags = 1U; /* DRM_MODE_PAGE_FLIP_EVENT */
- for (tries = 0; tries < 8; tries++) {
-  if (ioctl(kms_fd, KMS_IOCTL_PAGE_FLIP, &pf) == 0) break;
-  if (errno != EBUSY) { kms_close(); return 0; }
-  {
-   struct timespec ts = { 0, 4000000L };
-   (void)nanosleep(&ts, NULL);
-  }
+ if (ioctl(kms_fd, KMS_IOCTL_PAGE_FLIP, &pf) < 0) {
+  if (errno == EBUSY) return 1;
+  kms_close();
+  return 0;
  }
- if (tries == 8) { kms_close(); return 0; }
- pfd.fd = kms_fd; pfd.events = POLLIN; pfd.revents = 0;
- prc = poll(&pfd, 1, 80);
- if (prc > 0 && read(kms_fd, evbuf, sizeof evbuf) < 0) {}
+ kms_flip_pending = 1;
  kms_prev_x0 = x0; kms_prev_y0 = y0;
  kms_prev_x1 = x1; kms_prev_y1 = y1;
  kms_prev_valid = 1;
