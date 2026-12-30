@@ -70,9 +70,9 @@ int main(void)
   int scroll = (int)(t * 180.0f);
 
   mesa_gl_begin_frame(0xff102238U);
-  /* Sky strip + ground */
-  mesa_gl_draw_rect(0, 0, rw, 90, 0xff16324fU);
-  mesa_gl_draw_rect(0, ground_y, rw, rh - ground_y, 0xff264e36U);
+  /* Sky gradient card + ground */
+  mesa_gl_draw_rr_grad(0, 0, rw, 100, 0.0f, 0xff0d1b2eU, 0xff1c3f63U, 0x00000000U);
+  mesa_gl_draw_rr_grad(0, ground_y, rw, rh - ground_y, 0.0f, 0xff2b5c3fU, 0xff162e20U, 0x00000000U);
   mesa_gl_draw_rect(0, ground_y, rw, 4, 0xff46a05eU);
 
   /* Hurdles scrolling left */
@@ -95,13 +95,12 @@ int main(void)
    jump_h = (int)(p * p * 64.0f + (1.0f - p) * p * 70.0f);
   }
   int by = ground_y - 34 - jump_h;
-  /* Shadow */
+  /* Soft GPU drop shadow + rounded gradient Buddy body */
   int sw = 28 - jump_h / 4;
   if (sw < 10) sw = 10;
-  mesa_gl_draw_rect(buddy_x + (28 - sw) / 2, ground_y + 2, sw, 5, 0xff162e20U);
-  /* Body, head, eyes, feet */
-  mesa_gl_draw_rect(buddy_x, by, 28, 28, 0xff44ccffU);
-  mesa_gl_draw_rect(buddy_x + 4, by - 13, 20, 15, 0xff7ae0ffU);
+  mesa_gl_draw_shadow(buddy_x + (28 - sw) / 2, ground_y + 2, sw, 5, 3.0f, 4.0f, 0.55f);
+  mesa_gl_draw_rr_grad(buddy_x, by, 28, 28, 7.0f, 0xff56d4ffU, 0xff1c88c4U, 0x80ffffffU);
+  mesa_gl_draw_rr_grad(buddy_x + 4, by - 13, 20, 15, 5.0f, 0xff9aeaffU, 0xff56ccffU, 0x80ffffffU);
   mesa_gl_draw_rect(buddy_x + 17, by - 9, 4, 4, 0xff102238U);
   int leg = ((int)(t * 14.0f) & 1) ? 5 : -2;
   mesa_gl_draw_rect(buddy_x + 3 + leg, by + 28, 7, 6, 0xffffc844U);

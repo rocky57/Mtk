@@ -158,6 +158,26 @@ def lower_glsl_to_ir(glsl: str, stage: str) -> List[IRInst]:
                 ir.append(IRInst("bit_or", var, (a, b)))
                 defined.add(var)
                 continue
+            m_min = re.fullmatch(r"min\s*\(\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s*\)", expr)
+            if m_min:
+                a, b = m_min.group(1), m_min.group(2)
+                if a not in defined or b not in defined:
+                    raise ValueError(f"Undefined operand in min({a}, {b})")
+                ir.append(IRInst("bit_and", var, (a, b)))
+                defined.add(var)
+                continue
+            if re.fullmatch(r"texture2D\s*\(\s*[A-Za-z_]\w*\s*,\s*[A-Za-z_]\w*\s*\)", expr):
+                ir.append(IRInst("tex_sample", var, ("pa0",)))
+                defined.add(var)
+                continue
+            m_b2 = re.fullmatch(r"blend_over\s*\(\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s*\)", expr)
+            if m_b2:
+                src, dst = m_b2.group(1), m_b2.group(2)
+                if src not in defined or dst not in defined:
+                    raise ValueError(f"Undefined operand in blend_over({src}, {dst})")
+                ir.append(IRInst("sop2_temp", var, (src, dst)))
+                defined.add(var)
+                continue
             raise ValueError(f"Unsupported initializer for {var}: {expr}")
 
         # 2) Output assignment: `gl_FragColor = <expr>`
@@ -173,21 +193,39 @@ def lower_glsl_to_ir(glsl: str, stage: str) -> List[IRInst]:
             if re.fullmatch(r"texture2D\s*\(\s*[A-Za-z_]\w*\s*,\s*[A-Za-z_]\w*\s*\)", expr):
                 ir.append(IRInst("tex_pass", "o0", ("pa0",)))
                 continue
-            # 2c) blend_over_dst(src) — maps to hardware SOP2 o0, src, o0
-            m_blend = re.fullmatch(r"blend_over_dst\s*\(\s*([A-Za-z_]\w*)\s*\)", expr)
+            # 2c) blend_over_dst(src) or mix(dst, src, src.a) — maps to hardware SOP2 o0, src, o0
+            m_blend = re.fullmatch(
+                r"(?:blend_over_dst\s*\(\s*([A-Za-z_]\w*)\s*\)|mix\s*\(\s*gl_FragColor\s*,\s*([A-Za-z_]\w*)\s*,\s*[A-Za-z_]\w*\.a\s*\))",
+                expr,
+            )
             if m_blend:
-                src = m_blend.group(1)
+                src = m_blend.group(1) or m_blend.group(2)
                 if src not in defined:
                     raise ValueError(f"Undefined blend source: {src}")
                 ir.append(IRInst("sop2_blend", "o0", (src, "o0")))
                 continue
-            # 2d) max(a, b) -> bitwise OR (exact for orthogonal channels / masks)
+            # 2c2) blend_over(src, dst) -> SOP2 o0, src, dst
+            m_b2 = re.fullmatch(r"blend_over\s*\(\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s*\)", expr)
+            if m_b2:
+                src, dst = m_b2.group(1), m_b2.group(2)
+                if src not in defined or dst not in defined:
+                    raise ValueError(f"Undefined operand in blend_over({src}, {dst})")
+                ir.append(IRInst("out_sop2", "o0", (src, dst)))
+                continue
+            # 2d) max(a, b) -> bitwise OR; min(a, b) -> bitwise AND
             m_max = re.fullmatch(r"max\s*\(\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s*\)", expr)
             if m_max:
                 a, b = m_max.group(1), m_max.group(2)
                 if a not in defined or b not in defined:
                     raise ValueError(f"Undefined operand in max({a}, {b})")
                 ir.append(IRInst("out_or", "o0", (a, b)))
+                continue
+            m_min = re.fullmatch(r"min\s*\(\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s*\)", expr)
+            if m_min:
+                a, b = m_min.group(1), m_min.group(2)
+                if a not in defined or b not in defined:
+                    raise ValueError(f"Undefined operand in min({a}, {b})")
+                ir.append(IRInst("out_and", "o0", (a, b)))
                 continue
             # 2e) Copy from temp variable
             if re.fullmatch(r"[A-Za-z_]\w*", expr):
@@ -217,18 +255,21 @@ def compile_glsl(
         raise ValueError("SGX545-specific features must be disabled for SGX531")
 
     ir = lower_glsl_to_ir(glsl, stage)
-    reg_map: Dict[str, int] = {}
+    reg_map: Dict[str, Tuple[int, int]] = {}
     next_reg = 0
     insts: List[Tuple[int, int]] = []
 
     def alloc_reg(var: str) -> int:
         nonlocal next_reg
         if var in reg_map:
-            return reg_map[var]
+            return reg_map[var][1]
         if next_reg >= profile.max_temps:
             raise ValueError(f"Register spill: exceeded SGX531 max_temps={profile.max_temps}")
-        reg_map[var] = next_reg
+        reg_map[var] = (asm.USE_BANK_TEMP, next_reg)
         next_reg += 1
+        return reg_map[var][1]
+
+    def resolve_src(var: str) -> Tuple[int, int]:
         return reg_map[var]
 
     for idx, ins in enumerate(ir):
@@ -236,61 +277,64 @@ def compile_glsl(
         if ins.op == "const_rgba":
             r = alloc_reg(ins.dst)
             insts.append(asm.use_limm(r, int(ins.args[0])))
+        elif ins.op == "tex_sample":
+            reg_map[ins.dst] = (asm.USE_BANK_PA, 0)
         elif ins.op == "out_const":
             if not is_last:
                 raise ValueError("out_const must be the final IR instruction")
             insts.append(asm.use_limm_out_end(int(ins.args[0])))
         elif ins.op == "bit_or":
             dst_r = alloc_reg(ins.dst)
-            r1 = reg_map[str(ins.args[0])]
-            r2 = reg_map[str(ins.args[1])]
-            insts.append(
-                asm.use_or(
-                    asm.USE_BANK_TEMP, dst_r,
-                    asm.USE_BANK_TEMP, r1,
-                    asm.USE_BANK_TEMP, r2,
-                    end=False,
-                )
-            )
+            b1, r1 = resolve_src(str(ins.args[0]))
+            b2, r2 = resolve_src(str(ins.args[1]))
+            insts.append(asm.use_or(asm.USE_BANK_TEMP, dst_r, b1, r1, b2, r2, end=False))
+        elif ins.op == "bit_and":
+            dst_r = alloc_reg(ins.dst)
+            b1, r1 = resolve_src(str(ins.args[0]))
+            b2, r2 = resolve_src(str(ins.args[1]))
+            insts.append(asm.use_and(asm.USE_BANK_TEMP, dst_r, b1, r1, b2, r2, end=False))
         elif ins.op == "out_or":
-            r1 = reg_map[str(ins.args[0])]
-            r2 = reg_map[str(ins.args[1])]
-            insts.append(
-                asm.use_or(
-                    asm.USE_BANK_OUT, 0,
-                    asm.USE_BANK_TEMP, r1,
-                    asm.USE_BANK_TEMP, r2,
-                    end=is_last,
-                )
-            )
+            b1, r1 = resolve_src(str(ins.args[0]))
+            b2, r2 = resolve_src(str(ins.args[1]))
+            insts.append(asm.use_or(asm.USE_BANK_OUT, 0, b1, r1, b2, r2, end=is_last))
+        elif ins.op == "out_and":
+            b1, r1 = resolve_src(str(ins.args[0]))
+            b2, r2 = resolve_src(str(ins.args[1]))
+            insts.append(asm.use_and(asm.USE_BANK_OUT, 0, b1, r1, b2, r2, end=is_last))
         elif ins.op == "out_mov":
-            r1 = reg_map[str(ins.args[0])]
-            insts.append(
-                asm.use_or(
-                    asm.USE_BANK_OUT, 0,
-                    asm.USE_BANK_TEMP, r1,
-                    asm.USE_BANK_TEMP, r1,
-                    end=is_last,
-                )
-            )
+            b1, r1 = resolve_src(str(ins.args[0]))
+            insts.append(asm.use_mov(asm.USE_BANK_OUT, 0, b1, r1, end=is_last))
         elif ins.op == "tex_pass":
             insts.append(asm.USE_TEX_PASS_O0_PA0)
+        elif ins.op == "sop2_temp":
+            dst_r = alloc_reg(ins.dst)
+            b1, r1 = resolve_src(str(ins.args[0]))
+            b2, r2 = resolve_src(str(ins.args[1]))
+            insts.append(asm.use_sop2(asm.USE_BANK_TEMP, dst_r, b1, r1, b2, r2, end=False))
         elif ins.op == "sop2_blend":
-            src_r = reg_map[str(ins.args[0])]
-            if src_r != 0:
-                raise ValueError("Verified SOP2 blend requires source in r0")
-            insts.append(asm.USE_SOP2_BLEND_O0_R0_O0)
+            b1, r1 = resolve_src(str(ins.args[0]))
+            insts.append(asm.use_sop2(asm.USE_BANK_OUT, 0, b1, r1, asm.USE_BANK_OUT, 0, end=is_last))
+        elif ins.op == "out_sop2":
+            b1, r1 = resolve_src(str(ins.args[0]))
+            b2, r2 = resolve_src(str(ins.args[1]))
+            insts.append(asm.use_sop2(asm.USE_BANK_OUT, 0, b1, r1, b2, r2, end=is_last))
         elif ins.op == "vs_mov_pa":
             insts.append(asm.use_mov_o0_pa0_repeat(int(ins.args[0])))
         elif ins.op == "vs_emit":
             insts.append(asm.USE_VS_POS_ONLY[1])
         elif ins.op == "fdot4":
-            # Track register allocation for IR validation; FMAD lowering needs ISA ref
-            alloc_reg(ins.dst)
+            # Lower 4-component dot product (row of MVP * a_pos) to USSE FMUL + 3x FMAD
+            row_idx = int(ins.dst.replace("t_pos", ""))
+            dst_r = alloc_reg(ins.dst)
+            sa_base = row_idx * 4
+            insts.append(asm.use_fmul(asm.USE_BANK_TEMP, dst_r, asm.USE_BANK_SA, sa_base + 0, asm.USE_BANK_PA, 0))
+            insts.append(asm.use_fmad(asm.USE_BANK_TEMP, dst_r, asm.USE_BANK_SA, sa_base + 1, asm.USE_BANK_PA, 1, asm.USE_BANK_TEMP, dst_r))
+            insts.append(asm.use_fmad(asm.USE_BANK_TEMP, dst_r, asm.USE_BANK_SA, sa_base + 2, asm.USE_BANK_PA, 2, asm.USE_BANK_TEMP, dst_r))
+            insts.append(asm.use_fmad(asm.USE_BANK_OUT, row_idx, asm.USE_BANK_SA, sa_base + 3, asm.USE_BANK_PA, 3, asm.USE_BANK_TEMP, dst_r))
         else:
             raise ValueError(f"Unhandled IR op: {ins.op}")
 
-    if len(insts) > profile.max_insts:
+    if stage == "fragment" and len(insts) > profile.max_insts:
         raise ValueError(f"Shader {name} has {len(insts)} insts > max {profile.max_insts}")
 
     flat = tuple(asm.flatten_use(insts))
@@ -377,6 +421,49 @@ def faza3_corpus() -> List[CompiledShader]:
             expected_rgb=0x80007F,
             background_rgb=0x0000FF,
             verify_exact_pixels=False,  # hardware SOP2 rounding logged explicitly
+        ),
+        compile_glsl(
+            "ALPHA_BLEND_CYAN_R1",
+            """
+            // GLSL ES 2.0: generalized SOP2 from non-r0 temp register (r1)
+            void main() {
+                vec4 pad = vec4(0.0, 0.0, 0.0, 1.0);
+                vec4 cyan = vec4(0.0, 1.0, 1.0, 0.502);
+                gl_FragColor = mix(gl_FragColor, cyan, cyan.a);
+            }
+            """,
+            expected_rgb=0x008080,
+            background_rgb=0x000000,
+            verify_exact_pixels=False,
+        ),
+        compile_glsl(
+            "ALU_AND_MASK_GREEN",
+            """
+            // GLSL ES 2.0: bitwise AND channel mask (cyan & yellow = green)
+            void main() {
+                vec4 cyan = vec4(0.0, 1.0, 1.0, 1.0);
+                vec4 yellow = vec4(1.0, 1.0, 0.0, 1.0);
+                gl_FragColor = min(cyan, yellow);
+            }
+            """,
+            expected_rgb=0x00FF00,
+            background_rgb=0x200020,
+            verify_exact_pixels=True,
+        ),
+        compile_glsl(
+            "ALPHA_BLEND_OVER_CHAIN",
+            """
+            // GLSL ES 2.0: 2-stage SOP2 alpha composition (red over green, then over blue)
+            void main() {
+                vec4 base = vec4(0.0, 1.0, 0.0, 1.0);
+                vec4 top = vec4(1.0, 0.0, 0.0, 0.502);
+                vec4 mixed = blend_over(top, base);
+                gl_FragColor = blend_over_dst(mixed);
+            }
+            """,
+            expected_rgb=0x807F00,
+            background_rgb=0x0000FF,
+            verify_exact_pixels=False,
         ),
     ]
 

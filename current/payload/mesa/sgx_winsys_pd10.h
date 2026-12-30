@@ -65,6 +65,9 @@ int pd10_ws_open(struct pd10_ws *ws, const char *render_node);
 void pd10_ws_close(struct pd10_ws *ws);
 
 int pd10_ws_bo_create(struct pd10_ws *ws, uint32_t size, struct pd10_ws_bo *bo);
+int pd10_ws_bo_info(struct pd10_ws *ws, uint32_t handle, struct drm_pd10_sgx_bo_info *out);
+int pd10_ws_bo_export_dmabuf(struct pd10_ws_bo *bo, int *dmabuf_fd_out);
+int pd10_ws_bo_import_dmabuf(struct pd10_ws *ws, int dmabuf_fd, struct pd10_ws_bo *bo_out);
 void *pd10_ws_bo_map(struct pd10_ws_bo *bo);
 int pd10_ws_bo_flush(struct pd10_ws_bo *bo, uint32_t offset, uint32_t size);
 int pd10_ws_bo_invalidate(struct pd10_ws_bo *bo, uint32_t offset, uint32_t size);

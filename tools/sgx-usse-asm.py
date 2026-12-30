@@ -29,6 +29,7 @@ USE_EMITPIX1 = (0x04210280, 0xFB200000)
 USE_EMITPIX2_BGRA8_END = (0x01218380, 0xFB240040)
 USE_EMITPIX2_RGB565_END = (0x00218380 | (3 << 22), 0xFB240040)
 USE_SOP2_BLEND_O0_R0_O0 = (0x10000000, 0x80848ADD)
+USE_SOP2_BLEND_O0_PA0_O0 = (0x90000000, 0x80848ADD)
 USE_TEX_PASS_O0_PA0 = (0xA0000000, 0x50841009)
 
 # USSE register banks (verified from SOP2 r0/o0 and OR pa0/o0 in pd10-sgx-stage6.h)
@@ -128,6 +129,44 @@ def use_mov_o0_pa0_repeat(count: int) -> Tuple[int, int]:
     return (0xA0000000, 0x28A10001 | ((count - 1) << 12))
 
 
+def _use_bitwise(
+    subop: int,
+    dst_bank: int,
+    dst_reg: int,
+    src1_bank: int,
+    src1_reg: int,
+    src2_bank: int,
+    src2_reg: int,
+    *,
+    end: bool = False,
+) -> Tuple[int, int]:
+    """Encode USSE bitwise ALU (0=AND, 1=OR, 2=XOR) matching 0x5080x008 layout."""
+    subop = _check_u("subop", subop, 0, 2)
+    dst_bank = _check_u("dst_bank", dst_bank, 0, 3)
+    dst_reg = _check_u("dst_reg", dst_reg, 0, 127)
+    src1_bank = _check_u("src1_bank", src1_bank, 0, 3)
+    src1_reg = _check_u("src1_reg", src1_reg, 0, 127)
+    src2_bank = _check_u("src2_bank", src2_bank, 0, 3)
+    src2_reg = _check_u("src2_reg", src2_reg, 0, 127)
+    lo = (src1_bank << 30) | (src2_bank << 28) | (dst_reg << 21) | (src1_reg << 7) | src2_reg
+    hi = 0x50800008 | (subop << 12) | (0x00040000 if end else 0) | dst_bank
+    return (lo, hi)
+
+
+def use_and(
+    dst_bank: int,
+    dst_reg: int,
+    src1_bank: int,
+    src1_reg: int,
+    src2_bank: int,
+    src2_reg: int,
+    *,
+    end: bool = False,
+) -> Tuple[int, int]:
+    """Encode USSE bitwise AND dst, src1, src2."""
+    return _use_bitwise(0, dst_bank, dst_reg, src1_bank, src1_reg, src2_bank, src2_reg, end=end)
+
+
 def use_or(
     dst_bank: int,
     dst_reg: int,
@@ -139,6 +178,46 @@ def use_or(
     end: bool = False,
 ) -> Tuple[int, int]:
     """Encode USSE bitwise OR dst, src1, src2 (generalized from verified 0xa0000000/0x50841009)."""
+    return _use_bitwise(1, dst_bank, dst_reg, src1_bank, src1_reg, src2_bank, src2_reg, end=end)
+
+
+def use_xor(
+    dst_bank: int,
+    dst_reg: int,
+    src1_bank: int,
+    src1_reg: int,
+    src2_bank: int,
+    src2_reg: int,
+    *,
+    end: bool = False,
+) -> Tuple[int, int]:
+    """Encode USSE bitwise XOR dst, src1, src2."""
+    return _use_bitwise(2, dst_bank, dst_reg, src1_bank, src1_reg, src2_bank, src2_reg, end=end)
+
+
+def use_mov(
+    dst_bank: int,
+    dst_reg: int,
+    src_bank: int,
+    src_reg: int,
+    *,
+    end: bool = False,
+) -> Tuple[int, int]:
+    """Encode USSE register move across any bank using verified OR dst, src, src."""
+    return use_or(dst_bank, dst_reg, src_bank, src_reg, src_bank, src_reg, end=end)
+
+
+def use_sop2(
+    dst_bank: int,
+    dst_reg: int,
+    src1_bank: int,
+    src1_reg: int,
+    src2_bank: int,
+    src2_reg: int,
+    *,
+    end: bool = True,
+) -> Tuple[int, int]:
+    """Encode USSE SOP2 SRC_ALPHA/ONE_MINUS_SRC_ALPHA blend (generalized from verified 0x10000000/0x80848add)."""
     dst_bank = _check_u("dst_bank", dst_bank, 0, 3)
     dst_reg = _check_u("dst_reg", dst_reg, 0, 127)
     src1_bank = _check_u("src1_bank", src1_bank, 0, 3)
@@ -146,8 +225,103 @@ def use_or(
     src2_bank = _check_u("src2_bank", src2_bank, 0, 3)
     src2_reg = _check_u("src2_reg", src2_reg, 0, 127)
     lo = (src1_bank << 30) | (src2_bank << 28) | (dst_reg << 21) | (src1_reg << 7) | src2_reg
-    hi = 0x50801008 | (0x00040000 if end else 0) | dst_bank
+    hi = 0x80808ADC | (0x00040000 if end else 0) | dst_bank
     return (lo, hi)
+
+
+def use_fmul(
+    dst_bank: int,
+    dst_reg: int,
+    src1_bank: int,
+    src1_reg: int,
+    src2_bank: int,
+    src2_reg: int,
+    *,
+    end: bool = False,
+) -> Tuple[int, int]:
+    """Encode SGX530/531 USSE FP32 FMUL dst, src1, src2 (op=0x01)."""
+    dst_bank = _check_u("dst_bank", dst_bank, 0, 3)
+    dst_reg = _check_u("dst_reg", dst_reg, 0, 127)
+    src1_bank = _check_u("src1_bank", src1_bank, 0, 3)
+    src1_reg = _check_u("src1_reg", src1_reg, 0, 127)
+    src2_bank = _check_u("src2_bank", src2_bank, 0, 3)
+    src2_reg = _check_u("src2_reg", src2_reg, 0, 127)
+    lo = (src1_bank << 30) | (src2_bank << 28) | (dst_reg << 21) | (src1_reg << 7) | src2_reg
+    hi = 0x08800000 | (0x00040000 if end else 0) | dst_bank
+    return (lo, hi)
+
+
+def use_fadd(
+    dst_bank: int,
+    dst_reg: int,
+    src1_bank: int,
+    src1_reg: int,
+    src2_bank: int,
+    src2_reg: int,
+    *,
+    end: bool = False,
+) -> Tuple[int, int]:
+    """Encode SGX530/531 USSE FP32 FADD dst, src1, src2 (op=0x02)."""
+    dst_bank = _check_u("dst_bank", dst_bank, 0, 3)
+    dst_reg = _check_u("dst_reg", dst_reg, 0, 127)
+    src1_bank = _check_u("src1_bank", src1_bank, 0, 3)
+    src1_reg = _check_u("src1_reg", src1_reg, 0, 127)
+    src2_bank = _check_u("src2_bank", src2_bank, 0, 3)
+    src2_reg = _check_u("src2_reg", src2_reg, 0, 127)
+    lo = (src1_bank << 30) | (src2_bank << 28) | (dst_reg << 21) | (src1_reg << 7) | src2_reg
+    hi = 0x10800000 | (0x00040000 if end else 0) | dst_bank
+    return (lo, hi)
+
+
+def use_fmad(
+    dst_bank: int,
+    dst_reg: int,
+    src0_bank: int,
+    src0_reg: int,
+    src1_bank: int,
+    src1_reg: int,
+    src2_bank: int,
+    src2_reg: int,
+    *,
+    end: bool = False,
+) -> Tuple[int, int]:
+    """Encode SGX530/531 USSE FP32 FMAD dst, src0, src1, src2 (op=0x00)."""
+    dst_bank = _check_u("dst_bank", dst_bank, 0, 3)
+    dst_reg = _check_u("dst_reg", dst_reg, 0, 127)
+    src0_bank = _check_u("src0_bank", src0_bank, 0, 3)
+    src0_reg = _check_u("src0_reg", src0_reg, 0, 127)
+    src1_bank = _check_u("src1_bank", src1_bank, 0, 3)
+    src1_reg = _check_u("src1_reg", src1_reg, 0, 127)
+    src2_bank = _check_u("src2_bank", src2_bank, 0, 3)
+    src2_reg = _check_u("src2_reg", src2_reg, 0, 127)
+    lo = (
+        (src1_bank << 30)
+        | (src2_bank << 28)
+        | (dst_reg << 21)
+        | (src0_reg << 14)
+        | (src1_reg << 7)
+        | src2_reg
+    )
+    hi = 0x00800000 | (0x00040000 if end else 0) | (src0_bank << 4) | dst_bank
+    return (lo, hi)
+
+
+def tag_state_words(
+    width: int,
+    height: int,
+    *,
+    fmt: str = "BGRA8888",
+    bilinear: bool = False,
+) -> Tuple[int, int]:
+    """Encode verified SGX531 TAG sampler state words (word0, word1) matching pd10-sgx-stage6.h."""
+    width = _check_u("width", width, 1, 2048)
+    height = _check_u("height", height, 1, 2048)
+    fmt_map = {"BGRA8888": 0x6C000000, "RGB565": 0x65000000}
+    if fmt not in fmt_map:
+        raise ValueError(f"Unsupported SGX531 TAG texture format: {fmt!r}")
+    w0 = 0x001E0090 | (0x00001400 if bilinear else 0)
+    w1 = fmt_map[fmt] | ((width - 1) << 12) | (height - 1)
+    return (w0, w1)
 
 
 def use_code_base(va: int, dm_bits: int = 0) -> int:
@@ -219,6 +393,11 @@ def build_ps_blend(rgba: int) -> List[Tuple[int, int]]:
 def build_ps_texture() -> List[Tuple[int, int]]:
     """Minimal texture passthrough fragment shader (pd10_material)."""
     return [USE_TEX_PASS_O0_PA0]
+
+
+def build_ps_tex_blend() -> List[Tuple[int, int]]:
+    """Hardware alpha-blended texture fragment shader (stock libsrv_um.so 0x21dbc)."""
+    return [use_sop2(USE_BANK_OUT, 0, USE_BANK_PA, 0, USE_BANK_OUT, 0, end=True)]
 
 
 def build_eot_program(
@@ -324,9 +503,7 @@ def disasm_use_inst(lo: int, hi: int) -> str:
         return "EMITPIX2 RGB565 [end]"
     if pair == USE_SOP2_BLEND_O0_R0_O0:
         return "SOP2 o0, r0, o0"
-    if pair == USE_TEX_PASS_O0_PA0:
-        return "OR o0, pa0, pa0"
-    if (hi & 0xFFFBFFFC) == 0x50801008:
+    if (hi & 0xFFFBFFFC) == 0x80808ADC:
         db = hi & 3
         s1b = (lo >> 30) & 3
         s2b = (lo >> 28) & 3
@@ -335,7 +512,53 @@ def disasm_use_inst(lo: int, hi: int) -> str:
         s2r = lo & 0x7F
         end_s = " [end]" if (hi & 0x00040000) else ""
         return (
-            f"OR {USE_BANK_NAMES[db]}{dr}, "
+            f"SOP2 {USE_BANK_NAMES[db]}{dr}, "
+            f"{USE_BANK_NAMES[s1b]}{s1r}, "
+            f"{USE_BANK_NAMES[s2b]}{s2r}{end_s}"
+        )
+    if pair == USE_TEX_PASS_O0_PA0:
+        return "OR o0, pa0, pa0"
+    if (hi & 0xFFFBCFFC) == 0x50800008 and ((hi >> 12) & 3) <= 2:
+        op_name = ("AND", "OR", "XOR")[(hi >> 12) & 3]
+        db = hi & 3
+        s1b = (lo >> 30) & 3
+        s2b = (lo >> 28) & 3
+        dr = (lo >> 21) & 0x7F
+        s1r = (lo >> 7) & 0x7F
+        s2r = lo & 0x7F
+        end_s = " [end]" if (hi & 0x00040000) else ""
+        return (
+            f"{op_name} {USE_BANK_NAMES[db]}{dr}, "
+            f"{USE_BANK_NAMES[s1b]}{s1r}, "
+            f"{USE_BANK_NAMES[s2b]}{s2r}{end_s}"
+        )
+    if (hi & 0xFFFBFFFC) in (0x08800000, 0x10800000):
+        op_name = "FMUL" if (hi & 0xFF000000) == 0x08000000 else "FADD"
+        db = hi & 3
+        s1b = (lo >> 30) & 3
+        s2b = (lo >> 28) & 3
+        dr = (lo >> 21) & 0x7F
+        s1r = (lo >> 7) & 0x7F
+        s2r = lo & 0x7F
+        end_s = " [end]" if (hi & 0x00040000) else ""
+        return (
+            f"{op_name} {USE_BANK_NAMES[db]}{dr}, "
+            f"{USE_BANK_NAMES[s1b]}{s1r}, "
+            f"{USE_BANK_NAMES[s2b]}{s2r}{end_s}"
+        )
+    if (hi & 0xFFFBFFCC) == 0x00800000:
+        db = hi & 3
+        s0b = (hi >> 4) & 3
+        s1b = (lo >> 30) & 3
+        s2b = (lo >> 28) & 3
+        dr = (lo >> 21) & 0x7F
+        s0r = (lo >> 14) & 0x7F
+        s1r = (lo >> 7) & 0x7F
+        s2r = lo & 0x7F
+        end_s = " [end]" if (hi & 0x00040000) else ""
+        return (
+            f"FMAD {USE_BANK_NAMES[db]}{dr}, "
+            f"{USE_BANK_NAMES[s0b]}{s0r}, "
             f"{USE_BANK_NAMES[s1b]}{s1r}, "
             f"{USE_BANK_NAMES[s2b]}{s2r}{end_s}"
         )

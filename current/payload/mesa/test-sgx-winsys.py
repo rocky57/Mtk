@@ -37,7 +37,8 @@ static int mock_ioctl(int fd, unsigned long req, void *arg) {
 		struct pd10_sgx_caps *c = arg;
 		assert(c->version == PD10_SGX_ABI);
 		c->flags = PD10_SGX_CAP_TRI64 | PD10_CAP_CTX_QUEUE |
-			   PD10_CAP_RECOVERY | PD10_CAP_MESA_WINSYS;
+			   PD10_CAP_RECOVERY | PD10_CAP_MESA_WINSYS |
+			   PD10_CAP_PRIME_SCANOUT;
 		return 0;
 	}
 	if (req == DRM_IOCTL_PD10_SGX_BO_CREATE) {
@@ -76,6 +77,31 @@ static int mock_ioctl(int fd, unsigned long req, void *arg) {
 		w->busy = 0U;
 		w->reset_count = g_reset_count;
 		return 0;
+	}
+	if (req == DRM_IOCTL_PD10_SGX_BO_INFO) {
+		struct drm_pd10_sgx_bo_info *i = arg;
+		assert(i->version == PD10_SGX_ABI);
+		if (i->handle < 1 || i->handle > 4) { errno = ENOENT; return -1; }
+		i->gpu_va = 0x00400000U + (i->handle - 1U) * 0x00100000U;
+		i->dma_addr = 0x02000000U + i->handle * 0x10000U;
+		i->size = 16384U;
+		i->flags = PD10_BO_INFO_CONTIG | PD10_BO_INFO_SCANOUT_OK;
+		return 0;
+	}
+	{
+		struct mock_prime_hnd { uint32_t handle; uint32_t flags; int32_t fd; };
+		if (req == _IOWR('d', 0x2d, struct mock_prime_hnd)) {
+			struct mock_prime_hnd *ph = arg;
+			if (ph->handle < 1 || ph->handle > 4) { errno = ENOENT; return -1; }
+			ph->fd = (int32_t)(100 + ph->handle);
+			return 0;
+		}
+		if (req == _IOWR('d', 0x2e, struct mock_prime_hnd)) {
+			struct mock_prime_hnd *ph = arg;
+			if (ph->fd < 101 || ph->fd > 104) { errno = EBADF; return -1; }
+			ph->handle = (uint32_t)(ph->fd - 100);
+			return 0;
+		}
 	}
 	if (req == DRM_IOCTL_PD10_SGX_CTX_CREATE) {
 		struct drm_pd10_sgx_ctx *c = arg;
@@ -130,6 +156,7 @@ int main(void) {
 	assert(sizeof(struct drm_pd10_sgx_bo_mmap) == 24U);
 	assert(sizeof(struct drm_pd10_sgx_submit_job) == 80U);
 	assert(sizeof(struct drm_pd10_sgx_bo_wait) == 24U);
+	assert(sizeof(struct drm_pd10_sgx_bo_info) == 24U);
 
 	struct pd10_ws ws;
 	assert(pd10_ws_init_fd(&ws, 99, 0, mock_ioctl) == 0);
@@ -172,6 +199,19 @@ int main(void) {
 	uint32_t *rt_ptr = pd10_ws_bo_map(&rt_bo);
 	assert(rt_ptr != NULL && rt_ptr[0] == 0xff112233U);
 
+	/* Zero-copy PRIME DMA-BUF export + import + BO_INFO physical/GPU VA identity */
+	int dmabuf_fd = -1;
+	assert(pd10_ws_bo_export_dmabuf(&rt_bo, &dmabuf_fd) == 0 && dmabuf_fd == 102);
+	struct pd10_ws_bo imp_bo;
+	assert(pd10_ws_bo_import_dmabuf(&ws, dmabuf_fd, &imp_bo) == 0);
+	assert(imp_bo.handle == rt_bo.handle && imp_bo.gpu_va == rt_bo.gpu_va &&
+	       imp_bo.dma_addr == rt_bo.dma_addr && imp_bo.size == 16384U);
+	assert(pd10_ws_bo_import_dmabuf(&ws, -1, &imp_bo) != 0);
+	struct drm_pd10_sgx_bo_info binfo;
+	assert(pd10_ws_bo_info(&ws, rt_bo.handle, &binfo) == 0 &&
+	       (binfo.flags & (PD10_BO_INFO_CONTIG | PD10_BO_INFO_SCANOUT_OK)) ==
+	       (PD10_BO_INFO_CONTIG | PD10_BO_INFO_SCANOUT_OK));
+
 	/* Fault injection + auto-recovery */
 	g_inject_fault = 1;
 	assert(pd10_ws_submit_job(&ws, &job) != 0 && job.bif_fault == 0x01118050U);
@@ -196,7 +236,12 @@ def main() -> None:
                  '.mmap = pd10_sgx_bo_mmap,', 'PD10_CAP_MESA_WINSYS',
                  'DRM_IOCTL_DEF_DRV(PD10_SGX_BO_MMAP,',
                  'DRM_IOCTL_DEF_DRV(PD10_SGX_SUBMIT_JOB,',
-                 'DRM_IOCTL_DEF_DRV(PD10_SGX_BO_WAIT,'):
+                 'DRM_IOCTL_DEF_DRV(PD10_SGX_BO_WAIT,',
+                 'DRM_IOCTL_DEF_DRV(PD10_SGX_BO_INFO,',
+                 'PD10_CAP_PRIME_SCANOUT',
+                 'pd10_sgx_bo_get_sg_table',
+                 '.prime_handle_to_fd = drm_gem_prime_handle_to_fd,',
+                 '.prime_fd_to_handle = drm_gem_prime_fd_to_handle,'):
         assert want in drv, f'missing {want} in pd10-sgx-probe.c'
 
     cc = shlex.split(os.environ.get('CC', 'cc'))

@@ -19,6 +19,14 @@ struct pd10_drm_gem_close {
 #define PD10_DRM_IOCTL_GEM_CLOSE DRM_IOCTL_GEM_CLOSE
 #endif
 
+struct pd10_ws_prime_handle {
+	uint32_t handle;
+	uint32_t flags;
+	int32_t fd;
+};
+#define PD10_WS_IOCTL_PRIME_HANDLE_TO_FD _IOWR('d', 0x2d, struct pd10_ws_prime_handle)
+#define PD10_WS_IOCTL_PRIME_FD_TO_HANDLE _IOWR('d', 0x2e, struct pd10_ws_prime_handle)
+
 static int default_ioctl(int fd, unsigned long req, void *arg)
 {
 	int rc;
@@ -110,6 +118,64 @@ int pd10_ws_bo_create(struct pd10_ws *ws, uint32_t size, struct pd10_ws_bo *bo)
 	bo->gpu_va = req.gpu_va;
 	bo->dma_addr = req.dma_addr;
 	bo->size = req.actual_size ? req.actual_size : size;
+	return 0;
+}
+
+int pd10_ws_bo_info(struct pd10_ws *ws, uint32_t handle, struct drm_pd10_sgx_bo_info *out)
+{
+	if (!ws || !handle || !out) {
+		errno = EINVAL;
+		return -1;
+	}
+	memset(out, 0, sizeof(*out));
+	out->version = PD10_SGX_ABI;
+	out->handle = handle;
+	return ws_ioctl(ws, DRM_IOCTL_PD10_SGX_BO_INFO, out);
+}
+
+int pd10_ws_bo_export_dmabuf(struct pd10_ws_bo *bo, int *dmabuf_fd_out)
+{
+	struct pd10_ws_prime_handle ph;
+
+	if (!bo || !bo->ws || !bo->handle || !dmabuf_fd_out) {
+		errno = EINVAL;
+		return -1;
+	}
+	memset(&ph, 0, sizeof(ph));
+	ph.handle = bo->handle;
+	ph.flags = O_CLOEXEC | O_RDWR;
+	if (ws_ioctl(bo->ws, PD10_WS_IOCTL_PRIME_HANDLE_TO_FD, &ph) != 0)
+		return -1;
+	*dmabuf_fd_out = ph.fd;
+	return 0;
+}
+
+int pd10_ws_bo_import_dmabuf(struct pd10_ws *ws, int dmabuf_fd, struct pd10_ws_bo *bo_out)
+{
+	struct pd10_ws_prime_handle ph;
+	struct drm_pd10_sgx_bo_info info;
+
+	if (!ws || dmabuf_fd < 0 || !bo_out) {
+		errno = EINVAL;
+		return -1;
+	}
+	memset(bo_out, 0, sizeof(*bo_out));
+	memset(&ph, 0, sizeof(ph));
+	ph.fd = dmabuf_fd;
+	if (ws_ioctl(ws, PD10_WS_IOCTL_PRIME_FD_TO_HANDLE, &ph) != 0)
+		return -1;
+	if (pd10_ws_bo_info(ws, ph.handle, &info) != 0) {
+		int saved = errno;
+		struct { uint32_t handle, pad; } cls = { ph.handle, 0U };
+		(void)ws_ioctl(ws, PD10_DRM_IOCTL_GEM_CLOSE, &cls);
+		errno = saved;
+		return -1;
+	}
+	bo_out->ws = ws;
+	bo_out->handle = ph.handle;
+	bo_out->gpu_va = info.gpu_va;
+	bo_out->dma_addr = info.dma_addr;
+	bo_out->size = info.size;
 	return 0;
 }
 

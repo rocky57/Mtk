@@ -285,12 +285,17 @@ struct drm_pd10_sgx_shader_exec {
 #define DRM_IOCTL_PD10_SGX_SHADER_EXEC \
 	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_SHADER_EXEC, struct drm_pd10_sgx_shader_exec)
 
-/* Stage 3 (Mesa Gallium winsys): zero-copy GEM mmap, unified TA->3D job, BO wait. */
+/* Stage 3 (Mesa Gallium winsys): zero-copy GEM mmap, unified TA->3D job, BO wait, PRIME scanout. */
 #define PD10_CAP_MESA_WINSYS     64U
+#define PD10_CAP_PRIME_SCANOUT   128U
 
 #define DRM_PD10_SGX_BO_MMAP     19
 #define DRM_PD10_SGX_SUBMIT_JOB  20
 #define DRM_PD10_SGX_BO_WAIT     21
+#define DRM_PD10_SGX_BO_INFO     22
+
+#define PD10_BO_INFO_CONTIG      1U
+#define PD10_BO_INFO_SCANOUT_OK  2U
 
 #define PD10_JOB_FLAG_TA           1U
 #define PD10_JOB_FLAG_3D           2U
@@ -338,11 +343,22 @@ struct drm_pd10_sgx_bo_wait {
 	pd10_sgx_u32 reset_count; /* out: device reset epoch */
 };
 
+struct drm_pd10_sgx_bo_info {
+	pd10_sgx_u32 version;  /* in: PD10_SGX_ABI */
+	pd10_sgx_u32 handle;   /* in: GEM BO handle (created or PRIME-imported) */
+	pd10_sgx_u32 gpu_va;   /* out: 28-bit BIF GPU virtual address */
+	pd10_sgx_u32 dma_addr; /* out: 32-bit DMA physical address */
+	pd10_sgx_u32 size;     /* out: allocated size in bytes */
+	pd10_sgx_u32 flags;    /* out: PD10_BO_INFO_* */
+};
+
 #define DRM_IOCTL_PD10_SGX_BO_MMAP \
 	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_BO_MMAP, struct drm_pd10_sgx_bo_mmap)
 #define DRM_IOCTL_PD10_SGX_SUBMIT_JOB \
 	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_SUBMIT_JOB, struct drm_pd10_sgx_submit_job)
 #define DRM_IOCTL_PD10_SGX_BO_WAIT \
 	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_BO_WAIT, struct drm_pd10_sgx_bo_wait)
+#define DRM_IOCTL_PD10_SGX_BO_INFO \
+	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_BO_INFO, struct drm_pd10_sgx_bo_info)
 
 #endif

@@ -119,10 +119,21 @@ def test_stage6_use_and_eot_bit_exact() -> None:
     assert blend[1] == (0x10000000, 0x80848ADD)
     assert asm.disasm_use_inst(*blend[1]) == "SOP2 o0, r0, o0"
 
-    # Texture passthrough shader (pd10_material)
+    # Texture passthrough & textured alpha blend shaders (pd10_material / libsrv_um.so 0x21dbc)
     tex = asm.build_ps_texture()
     assert tex == [(0xA0000000, 0x50841009)]
     assert asm.disasm_use_inst(*tex[0]) == "OR o0, pa0, pa0"
+    tex_blend = asm.build_ps_tex_blend()
+    assert tex_blend == [(0x90000000, 0x80848ADD)]
+    assert asm.disasm_use_inst(*tex_blend[0]) == "SOP2 o0, pa0, o0 [end]"
+    assert asm.use_sop2(asm.USE_BANK_OUT, 0, asm.USE_BANK_TEMP, 0, asm.USE_BANK_OUT, 0, end=True) == asm.USE_SOP2_BLEND_O0_R0_O0
+    assert asm.disasm_use_inst(*asm.use_and(asm.USE_BANK_OUT, 0, asm.USE_BANK_TEMP, 0, asm.USE_BANK_TEMP, 1, end=True)) == "AND o0, r0, r1 [end]"
+    assert asm.disasm_use_inst(*asm.use_xor(asm.USE_BANK_TEMP, 2, asm.USE_BANK_TEMP, 0, asm.USE_BANK_TEMP, 1)) == "XOR r2, r0, r1"
+    assert asm.disasm_use_inst(*asm.use_fmul(asm.USE_BANK_TEMP, 0, asm.USE_BANK_SA, 0, asm.USE_BANK_PA, 0)) == "FMUL r0, sa0, pa0"
+    assert asm.disasm_use_inst(*asm.use_fmad(asm.USE_BANK_OUT, 0, asm.USE_BANK_SA, 3, asm.USE_BANK_PA, 3, asm.USE_BANK_TEMP, 0)) == "FMAD o0, sa3, pa3, r0"
+    # TAG sampler state bit-exact against pd10-sgx-stage6.h
+    assert asm.tag_state_words(1024, 600, fmt="BGRA8888", bilinear=False) == (0x001E0090, 0x6C3FF257)
+    assert asm.tag_state_words(1024, 600, fmt="RGB565", bilinear=True) == (0x001E1490, 0x653FF257)
 
     # EOT 64x64 BGRA8888
     eot = asm.build_eot_program(31, 0x0003F03F, 0x00402000)

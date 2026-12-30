@@ -28,11 +28,13 @@
 #include <linux/sched.h>
 #include <linux/capability.h>
 #include "pd10-flip.h"
+#include <linux/scatterlist.h>
 #include <drm/drm_drv.h>
 #include <drm/drm_file.h>
 #include <drm/drm_gem.h>
 #include <drm/drm_ioctl.h>
 #include <drm/drm_mm.h>
+#include <drm/drm_prime.h>
 #if IS_ENABLED(CONFIG_DRM_KMS_HELPER)
 #include <drm/drm_atomic_helper.h>
 #include <drm/drm_atomic_state_helper.h>
@@ -394,9 +396,32 @@ static int pd10_sgx_bo_mmap(struct drm_gem_object *obj, struct vm_area_struct *v
 	return dma_mmap_coherent(s->dev, vma, bo->cpu_addr, bo->dma_addr, bo->size);
 }
 
+static struct sg_table *pd10_sgx_bo_get_sg_table(struct drm_gem_object *obj)
+{
+	struct pd10_sgx_bo *bo = container_of(obj, struct pd10_sgx_bo, base);
+	struct pd10_sgx_probe *s = obj->dev->dev_private;
+	struct sg_table *sgt;
+	int ret;
+
+	if (bo->pages)
+		return drm_prime_pages_to_sg(obj->dev, bo->pages, bo->npages);
+	if (!bo->cpu_addr)
+		return ERR_PTR(-EINVAL);
+	sgt = kzalloc(sizeof(*sgt), GFP_KERNEL);
+	if (!sgt)
+		return ERR_PTR(-ENOMEM);
+	ret = dma_get_sgtable(s->dev, sgt, bo->cpu_addr, bo->dma_addr, bo->size);
+	if (ret < 0) {
+		kfree(sgt);
+		return ERR_PTR(ret);
+	}
+	return sgt;
+}
+
 static const struct drm_gem_object_funcs pd10_sgx_gem_funcs = {
 	.free = pd10_sgx_bo_free,
 	.mmap = pd10_sgx_bo_mmap,
+	.get_sg_table = pd10_sgx_bo_get_sg_table,
 };
 
 static int pd10_sgx_ioctl_get_param(struct drm_device *drm, void *data,
@@ -1652,7 +1677,7 @@ static int pd10_caps(struct drm_device *drm, void *data, struct drm_file *file)
  if (s->core_id == 0x01160000 && s->core_rev == 0x10100 && s->submit_pt_cpu)
   c->flags = PD10_SGX_CAP_TRI64 | PD10_SGX_CAP_FRAME | PD10_CAP_SCENE |
              PD10_CAP_CTX_QUEUE | PD10_CAP_RECOVERY | PD10_CAP_SHADER_SUBMIT |
-             PD10_CAP_MESA_WINSYS;
+             PD10_CAP_MESA_WINSYS | PD10_CAP_PRIME_SCANOUT;
  return 0;
 }
 
@@ -2656,6 +2681,34 @@ static int pd10_sgx_ioctl_bo_wait(struct drm_device *drm, void *data,
 	return args->busy ? -EBUSY : 0;
 }
 
+static int pd10_sgx_ioctl_bo_info(struct drm_device *drm, void *data,
+				  struct drm_file *file)
+{
+	struct drm_pd10_sgx_bo_info *args = data;
+	struct drm_gem_object *obj;
+	struct pd10_sgx_bo *bo;
+
+	(void)drm;
+	if (args->version != PD10_SGX_ABI || !args->handle)
+		return -EINVAL;
+	obj = drm_gem_object_lookup(file, args->handle);
+	if (!obj)
+		return -ENOENT;
+	bo = container_of(obj, struct pd10_sgx_bo, base);
+	args->gpu_va = bo->mapped ? (u32)bo->node.start : 0U;
+	args->dma_addr = (u32)bo->dma_addr;
+	args->size = (u32)bo->size;
+	args->flags = 0U;
+	if (!bo->pages && bo->dma_addr) {
+		args->flags |= PD10_BO_INFO_CONTIG;
+		if (bo->dma_addr <= 0x20000000U - (1024U * 600U * 2U) &&
+		    bo->size >= 1024U * 600U * 2U)
+			args->flags |= PD10_BO_INFO_SCANOUT_OK;
+	}
+	drm_gem_object_put(obj);
+	return 0;
+}
+
 static int pd10_sgx_submit_host_tiled(struct drm_device *drm,
 				      struct drm_pd10_sgx_submit_job *args,
 				      struct drm_file *file)
@@ -2688,7 +2741,7 @@ static int pd10_sgx_submit_host_tiled(struct drm_device *drm,
 	pb_bo = container_of(pb_obj, struct pd10_sgx_bo, base);
 	rt_bo = container_of(rt_obj, struct pd10_sgx_bo, base);
 	if (!pb_bo->mapped || !rt_bo->mapped ||
-	    rt_bo->size < args->width * args->height * 4U ||
+	    rt_bo->size < args->width * args->height * 2U ||
 	    args->request_base < (u32)pb_bo->node.start ||
 	    args->request_base + rgn_off >= (u32)pb_bo->node.start + pb_bo->size) {
 		ret = -EINVAL;
@@ -2867,6 +2920,7 @@ static const struct drm_ioctl_desc pd10_sgx_ioctls[] = {
 	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_MMAP, pd10_sgx_ioctl_bo_mmap, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_SUBMIT_JOB, pd10_sgx_ioctl_submit_job, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_WAIT, pd10_sgx_ioctl_bo_wait, DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_INFO, pd10_sgx_ioctl_bo_info, DRM_RENDER_ALLOW),
 };
 
 DEFINE_DRM_GEM_FOPS(pd10_sgx_drm_fops);
@@ -3005,7 +3059,7 @@ static int pd10_kms_dumb_create(struct drm_file *file, struct drm_device *drm,
 	if (!args->width || !args->height || !args->bpp)
 		return -EINVAL;
 	pitch = ALIGN(DIV_ROUND_UP(args->width * args->bpp, 8U), 64U);
-	size = (u64)pitch * (u64)args->height;
+	size = (u64)pitch * (u64)ALIGN(args->height, 16U);
 	if (size == 0ULL || size > PD10_SGX_BO_MAX_SIZE)
 		return -EINVAL;
 	req.size = (u32)ALIGN(size, 4096U);
@@ -3035,6 +3089,9 @@ static const struct drm_driver pd10_sgx_drm_driver = {
 			   ,
 	.open = pd10_client_open,
 	.postclose = pd10_client_close,
+	.prime_handle_to_fd = drm_gem_prime_handle_to_fd,
+	.prime_fd_to_handle = drm_gem_prime_fd_to_handle,
+	.gem_prime_import = drm_gem_prime_import,
 #if IS_ENABLED(CONFIG_DRM_KMS_HELPER)
 	.dumb_create = pd10_kms_dumb_create,
 	.lastclose = pd10_kms_lastclose,

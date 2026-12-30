@@ -302,7 +302,37 @@ int main(void) {{
  assert(settings_screen == 1);
  settings_screen = 0;
 
- puts("PASS: Bento reorg (swipe, animated shade, mini-calendar carousel, month calendar, unified settings, animated buddy, clock->alarm)");
+ /* 7. Smooth 60 FPS desktop swipe transition (both directions, zero per-frame widget re-render) */
+ for (int i = 0; i < W * H; i++) pixels[i] = 0x1111;
+ bento_desktop_start_slide(1);
+ assert(desktop_slide_active == 1 && desktop_slide_x == W && bento_ui_animating() == 1);
+ for (int i = 0; i < W * H; i++) desktop_next_frame[i] = 0x2222;
+ desktop_slide_have_frames = 1;
+ stepped = 0;
+ while (desktop_slide_active && stepped < 40) {{
+  bento_ui_tick(t_ms);
+  if (stepped == 0) {{
+   assert(desktop_slide_x > 0 && desktop_slide_x < W);
+   bento_desktop_composite_slide();
+   assert(pixels[10 * W + 0] == 0x1111 && pixels[10 * W + W - 1] == 0x2222);
+  }}
+  t_ms += 16;
+  stepped++;
+ }}
+ assert(stepped > 1 && !desktop_slide_active && desktop_slide_x == 0);
+ /* Reverse swipe (dir = -1) */
+ for (int i = 0; i < W * H; i++) pixels[i] = 0x3333;
+ bento_desktop_start_slide(-1);
+ for (int i = 0; i < W * H; i++) desktop_next_frame[i] = 0x4444;
+ desktop_slide_have_frames = 1;
+ bento_ui_tick(t_ms);
+ assert(desktop_slide_x < 0 && desktop_slide_x > -W);
+ bento_desktop_composite_slide();
+ assert(pixels[10 * W + 0] == 0x4444 && pixels[10 * W + W - 1] == 0x3333);
+ while (desktop_slide_active) {{ bento_ui_tick(t_ms); t_ms += 16; }}
+ assert(!desktop_slide_active && desktop_slide_x == 0);
+
+ puts("PASS: Bento reorg (swipe, animated shade, mini-calendar carousel, month calendar, unified settings, animated buddy, clock->alarm, 60fps desktop slide)");
  return 0;
 }}
 """

@@ -70,26 +70,41 @@ struct kms_mode_fb_cmd2 {
  uint64_t modifier[4];
 };
 
-#define KMS_IOCTL_GETRESOURCES _IOWR('d', 0xA0, struct kms_mode_card_res)
-#define KMS_IOCTL_SETCRTC      _IOWR('d', 0xA2, struct kms_mode_crtc)
-#define KMS_IOCTL_GETCONNECTOR _IOWR('d', 0xA7, struct kms_mode_get_connector)
-#define KMS_IOCTL_RMFB         _IOWR('d', 0xAF, unsigned int)
-#define KMS_IOCTL_PAGE_FLIP    _IOWR('d', 0xB0, struct kms_mode_page_flip)
-#define KMS_IOCTL_CREATE_DUMB  _IOWR('d', 0xB2, struct kms_mode_create_dumb)
-#define KMS_IOCTL_MAP_DUMB     _IOWR('d', 0xB3, struct kms_mode_map_dumb)
-#define KMS_IOCTL_DESTROY_DUMB _IOWR('d', 0xB4, struct kms_mode_destroy_dumb)
-#define KMS_IOCTL_ADDFB2       _IOWR('d', 0xB8, struct kms_mode_fb_cmd2)
-#define KMS_FORMAT_RGB565      0x36314752U
+struct kms_prime_handle {
+ uint32_t handle, flags;
+ int32_t fd;
+};
+
+struct kms_gem_close {
+ uint32_t handle, pad;
+};
+
+#define KMS_IOCTL_GEM_CLOSE       _IOW('d', 0x09, struct kms_gem_close)
+#define KMS_IOCTL_PRIME_FD_TO_HND _IOWR('d', 0x2E, struct kms_prime_handle)
+#define KMS_IOCTL_GETRESOURCES    _IOWR('d', 0xA0, struct kms_mode_card_res)
+#define KMS_IOCTL_SETCRTC         _IOWR('d', 0xA2, struct kms_mode_crtc)
+#define KMS_IOCTL_GETCONNECTOR    _IOWR('d', 0xA7, struct kms_mode_get_connector)
+#define KMS_IOCTL_RMFB            _IOWR('d', 0xAF, unsigned int)
+#define KMS_IOCTL_PAGE_FLIP       _IOWR('d', 0xB0, struct kms_mode_page_flip)
+#define KMS_IOCTL_CREATE_DUMB     _IOWR('d', 0xB2, struct kms_mode_create_dumb)
+#define KMS_IOCTL_MAP_DUMB        _IOWR('d', 0xB3, struct kms_mode_map_dumb)
+#define KMS_IOCTL_DESTROY_DUMB    _IOWR('d', 0xB4, struct kms_mode_destroy_dumb)
+#define KMS_IOCTL_ADDFB2          _IOWR('d', 0xB8, struct kms_mode_fb_cmd2)
+#define KMS_FORMAT_RGB565         0x36314752U
 #endif
 
 static int __attribute__((unused)) kms_active = 0;
 static int __attribute__((unused)) kms_fd = -1;
 static int __attribute__((unused)) kms_flip_pending = 0;
+static int __attribute__((unused)) kms_direct_gpu = 0;
 #if defined(__linux__) && !defined(NANO_HOST_TEST)
 static int kms_back = 1;
 static uint32_t kms_crtc_id = 0;
 static uint32_t kms_fb_id[2] = { 0, 0 };
 static uint32_t kms_handle[2] = { 0, 0 };
+static uint32_t kms_prime_fb[2] = { 0, 0 };
+static uint32_t kms_prime_hnd[2] = { 0, 0 };
+static int kms_prime_slot = 0;
 static uint32_t kms_pitch = 0;
 static size_t kms_size[2] = { 0, 0 };
 static void *kms_map[2] = { NULL, NULL };
@@ -105,7 +120,7 @@ static void kms_mark_summary(void)
   char line[192];
   while (fgets(line, sizeof line, in))
    if (strncmp(line, "PRESENT=", 8)) fputs(line, out);
-  fprintf(out, "PRESENT=DRM_KMS_ZERO_COPY\n");
+  fprintf(out, "PRESENT=%s\n", kms_direct_gpu ? "SGX_DRM_KMS_DIRECT" : "DRM_KMS_ZERO_COPY");
   int bad = ferror(in) || ferror(out);
   if (!fclose(out) && !bad)
    rename("/run/pd10/.sgx-summary.kms", "/run/pd10/sgx-summary.txt");
@@ -120,6 +135,16 @@ static void __attribute__((unused)) kms_close(void)
  int i;
  if (kms_fd < 0) return;
  for (i = 1; i >= 0; i--) {
+  if (kms_prime_fb[i]) {
+   unsigned int fid = kms_prime_fb[i];
+   (void)ioctl(kms_fd, KMS_IOCTL_RMFB, &fid);
+   kms_prime_fb[i] = 0;
+  }
+  if (kms_prime_hnd[i]) {
+   struct kms_gem_close cl = { kms_prime_hnd[i], 0U };
+   (void)ioctl(kms_fd, KMS_IOCTL_GEM_CLOSE, &cl);
+   kms_prime_hnd[i] = 0;
+  }
   if (kms_fb_id[i]) {
    unsigned int fid = kms_fb_id[i];
    (void)ioctl(kms_fd, KMS_IOCTL_RMFB, &fid);
@@ -142,6 +167,7 @@ static void __attribute__((unused)) kms_close(void)
 #endif
  kms_active = 0;
  kms_flip_pending = 0;
+ kms_direct_gpu = 0;
 }
 
 static int __attribute__((unused)) kms_try_init(int w, int h)
@@ -288,9 +314,85 @@ static void __attribute__((unused)) kms_report_display(void)
  if (kms_flips != 1U && (kms_flips % 30U) != 0U) return;
  f = fopen("/run/pd10/.sgx-display.next", "w");
  if (!f) return;
- fprintf(f, "FORMAT=RGB565 PRESENT=DRM_KMS_ZERO_COPY VSYNC=1 FLIPS=%u BUFFERS=2\n",
-         kms_flips);
+ fprintf(f, "FORMAT=RGB565 PRESENT=%s VSYNC=1 FLIPS=%u BUFFERS=2\n",
+         kms_direct_gpu ? "SGX_DRM_KMS_DIRECT" : "DRM_KMS_ZERO_COPY", kms_flips);
  if (!fclose(f)) rename("/run/pd10/.sgx-display.next", "/run/pd10/sgx-display.txt");
+#endif
+}
+
+/* Zero-copy SGX531 -> DRM KMS direct scanout via PRIME DMA-BUF fd.
+ * Always takes ownership of dmabuf_fd and closes it. Returns 1 on flip queued, 0 on fallback. */
+static int __attribute__((unused)) kms_present_dmabuf(
+ int dmabuf_fd, uint32_t w, uint32_t h, uint32_t pitch, uint32_t fmt)
+{
+#if !defined(__linux__) || defined(NANO_HOST_TEST)
+ (void)w; (void)h; (void)pitch; (void)fmt;
+ if (dmabuf_fd >= 0) close(dmabuf_fd);
+ return 0;
+#else
+ struct kms_prime_handle ph;
+ struct kms_mode_fb_cmd2 fb;
+ struct kms_mode_page_flip pf;
+ int slot;
+
+ if (dmabuf_fd < 0) return 0;
+ if (!kms_active || kms_fd < 0 || fmt != KMS_FORMAT_RGB565 || !pitch) {
+  close(dmabuf_fd);
+  return 0;
+ }
+ kms_drain_events();
+ if (kms_flip_pending) {
+  close(dmabuf_fd);
+  return 1;
+ }
+ memset(&ph, 0, sizeof ph);
+ ph.fd = dmabuf_fd;
+ if (ioctl(kms_fd, KMS_IOCTL_PRIME_FD_TO_HND, &ph) != 0 || !ph.handle) {
+  close(dmabuf_fd);
+  return 0;
+ }
+ close(dmabuf_fd);
+ memset(&fb, 0, sizeof fb);
+ fb.width = w;
+ fb.height = h;
+ fb.pixel_format = KMS_FORMAT_RGB565;
+ fb.handles[0] = ph.handle;
+ fb.pitches[0] = pitch;
+ if (ioctl(kms_fd, KMS_IOCTL_ADDFB2, &fb) != 0 || !fb.fb_id) {
+  struct kms_gem_close cl = { ph.handle, 0U };
+  (void)ioctl(kms_fd, KMS_IOCTL_GEM_CLOSE, &cl);
+  return 0;
+ }
+ memset(&pf, 0, sizeof pf);
+ pf.crtc_id = kms_crtc_id;
+ pf.fb_id = fb.fb_id;
+ pf.flags = 1U; /* DRM_MODE_PAGE_FLIP_EVENT */
+ if (ioctl(kms_fd, KMS_IOCTL_PAGE_FLIP, &pf) != 0) {
+  unsigned int fid = fb.fb_id;
+  struct kms_gem_close cl = { ph.handle, 0U };
+  (void)ioctl(kms_fd, KMS_IOCTL_RMFB, &fid);
+  (void)ioctl(kms_fd, KMS_IOCTL_GEM_CLOSE, &cl);
+  return (errno == EBUSY) ? 1 : 0;
+ }
+ slot = kms_prime_slot;
+ if (kms_prime_fb[slot]) {
+  unsigned int old_fid = kms_prime_fb[slot];
+  (void)ioctl(kms_fd, KMS_IOCTL_RMFB, &old_fid);
+ }
+ if (kms_prime_hnd[slot]) {
+  struct kms_gem_close cl = { kms_prime_hnd[slot], 0U };
+  (void)ioctl(kms_fd, KMS_IOCTL_GEM_CLOSE, &cl);
+ }
+ kms_prime_fb[slot] = fb.fb_id;
+ kms_prime_hnd[slot] = ph.handle;
+ kms_prime_slot ^= 1;
+ kms_flip_pending = 1;
+ kms_direct_gpu = 1;
+ kms_prev_valid = 0;
+ kms_flips++;
+ if (kms_flips == 1U || kms_flips == 30U) kms_mark_summary();
+ kms_report_display();
+ return 1;
 #endif
 }
 

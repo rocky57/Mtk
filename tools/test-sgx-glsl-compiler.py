@@ -30,7 +30,7 @@ def test_sgx531_profile_rejects_sgx545() -> None:
 
 def test_fragment_corpus_and_header_sync() -> None:
     corpus = comp.faza3_corpus()
-    assert len(corpus) == 5
+    assert len(corpus) == 8
     by_name = {s.name: s for s in corpus}
 
     # Verify flat color compiles to 1-inst LIMM [skipinv end]
@@ -43,6 +43,12 @@ def test_fragment_corpus_and_header_sync() -> None:
     assert chain.temps_used == 4
     assert "OR r2, r0, r1" in chain.disasm[2]
     assert "OR o0, r2, r3 [end]" in chain.disasm[4]
+
+    # Verify generalized non-r0 SOP2, bitwise AND mask, and 2-stage SOP2 blend chain
+    assert "SOP2 o0, r1, o0 [end]" in by_name["ALPHA_BLEND_CYAN_R1"].disasm[-1]
+    assert "AND o0, r0, r1 [end]" in by_name["ALU_AND_MASK_GREEN"].disasm[-1]
+    assert "SOP2 r2, r1, r0" in by_name["ALPHA_BLEND_OVER_CHAIN"].disasm[2]
+    assert "SOP2 o0, r2, o0 [end]" in by_name["ALPHA_BLEND_OVER_CHAIN"].disasm[3]
 
     # Verify every compiled fragment shader obeys Faza 2 kernel safety rules:
     # even dwords, <= 32, no ST/STR, final inst has END bit (0x00040000)
@@ -67,6 +73,19 @@ def test_texture_and_vertex_shaders() -> None:
     )
     assert tex.words == (0xA0000000, 0x50841009)
 
+    tex_blend = comp.compile_glsl(
+        "TEX_BLEND",
+        """
+        void main() {
+            vec4 t = texture2D(u_tex, v_uv);
+            gl_FragColor = blend_over_dst(t);
+        }
+        """,
+        stage="fragment",
+    )
+    assert tex_blend.words == (0x90000000, 0x80848ADD)
+    assert "SOP2 o0, pa0, o0 [end]" in tex_blend.disasm[0]
+
     vs = comp.compile_glsl(
         "VS_POS",
         "void main() { gl_Position = a_pos; }",
@@ -81,6 +100,10 @@ def test_texture_and_vertex_shaders() -> None:
     )
     assert [ins.op for ins in vs_mvp.ir] == ["fdot4", "fdot4", "fdot4", "fdot4", "vs_emit"]
     assert vs_mvp.temps_used == 4
+    assert len(vs_mvp.words) == 34  # 4 * (FMUL + 3x FMAD) + EMIT vertex
+    assert "FMUL r0, sa0, pa0" in vs_mvp.disasm[0]
+    assert "FMAD o3, sa15, pa3, r3" in vs_mvp.disasm[15]
+    assert "EMIT vertex" in vs_mvp.disasm[16]
 
 
 def test_negative_glsl_cases() -> None:

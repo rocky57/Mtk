@@ -13,9 +13,20 @@
 #define SGX_CAPACITY (W*608U*4U+4096U)
 struct sgx_view {
  uint16_t image[W*H];
+ uint16_t prev_image[W*H];
  struct pd10_rect accents[PD10_RECT_MAX];
  unsigned count,offset,bytes;
  int mesa_active;
+ int direct_kms;
+ int font_atlas_ok;
+ int grad_shader_ok;
+ int shadow_shader_ok;
+ uint32_t dmabuf_pitch;
+ uint32_t dmabuf_fmt;
+ int slide_active;
+ int slide_x;
+ int slide_dir;
+ uint32_t slide_gen;
  char mesa_renderer[48];
  unsigned gpu_frames;
  unsigned gpu_frame_us;
@@ -243,7 +254,7 @@ static int sgx_open_pipe(struct sgx_pipe *p)
 static void sgx_summary_mode(const char *mode,const char *present)
 {
 #ifdef PD10_KMS_PRESENT_H
- if(kms_active)present="DRM_KMS_ZERO_COPY";
+ if(kms_active)present=kms_direct_gpu?"SGX_DRM_KMS_DIRECT":"DRM_KMS_ZERO_COPY";
 #endif
  FILE *in=fopen("/run/pd10/sgx-summary.txt","r");
  if(!in)return;
@@ -296,10 +307,67 @@ static uint64_t sgx_mono_us(void)
  if(clock_gettime(CLOCK_MONOTONIC,&ts)!=0)return 0ULL;
  return (uint64_t)ts.tv_sec*1000000ULL+(uint64_t)(ts.tv_nsec/1000ULL);
 }
+static int sgx_send_ack_fd(int link, unsigned char ack, int fd)
+{
+ struct msghdr msg;
+ struct iovec iov;
+ union {
+  struct cmsghdr hdr;
+  unsigned char buf[CMSG_SPACE(sizeof(int))];
+ } ctrl;
+ memset(&msg, 0, sizeof msg);
+ iov.iov_base = &ack;
+ iov.iov_len = 1;
+ msg.msg_iov = &iov;
+ msg.msg_iovlen = 1;
+ if (fd >= 0) {
+  memset(&ctrl, 0, sizeof ctrl);
+  msg.msg_control = ctrl.buf;
+  msg.msg_controllen = sizeof ctrl.buf;
+  struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg);
+  cmsg->cmsg_level = SOL_SOCKET;
+  cmsg->cmsg_type = SCM_RIGHTS;
+  cmsg->cmsg_len = CMSG_LEN(sizeof(int));
+  memcpy(CMSG_DATA(cmsg), &fd, sizeof(int));
+ }
+ return sendmsg(link, &msg, MSG_NOSIGNAL) == 1 ? 0 : -1;
+}
+
+static ssize_t sgx_recv_ack_fd(int link, unsigned char *ack, int *fd_out)
+{
+ struct msghdr msg;
+ struct iovec iov;
+ union {
+  struct cmsghdr hdr;
+  unsigned char buf[CMSG_SPACE(sizeof(int))];
+ } ctrl;
+ *fd_out = -1;
+ memset(&msg, 0, sizeof msg);
+ memset(&ctrl, 0, sizeof ctrl);
+ iov.iov_base = ack;
+ iov.iov_len = 1;
+ msg.msg_iov = &iov;
+ msg.msg_iovlen = 1;
+ msg.msg_control = ctrl.buf;
+ msg.msg_controllen = sizeof ctrl.buf;
+ ssize_t n = recvmsg(link, &msg, MSG_DONTWAIT);
+ if (n == 1) {
+  for (struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg); cmsg; cmsg = CMSG_NXTHDR(&msg, cmsg)) {
+   if (cmsg->cmsg_level == SOL_SOCKET && cmsg->cmsg_type == SCM_RIGHTS &&
+       cmsg->cmsg_len >= CMSG_LEN(sizeof(int))) {
+    memcpy(fd_out, CMSG_DATA(cmsg), sizeof(int));
+    break;
+   }
+  }
+ }
+ return n;
+}
+
 static void sgx_compositor(int link)
 {
  struct sgx_pipe p={.fd=-1};
  unsigned char ack=1;
+ uint32_t last_slide_gen=0;
  struct sigaction sa;
  memset(&sa,0,sizeof sa);
  sa.sa_sigaction=sgx_child_sig;
@@ -313,11 +381,15 @@ static void sgx_compositor(int link)
  int mesa_rc=mesa_gl_init(W,H);
  if(mesa_rc==0){
   sgx_shared->mesa_active=1;
+  sgx_shared->font_atlas_ok=mesa_gl_init_font_atlas(glyph_small);
+  sgx_shared->grad_shader_ok=(g_mesa_gl.prog_grad!=0);
+  sgx_shared->shadow_shader_ok=(g_mesa_gl.prog_shadow!=0);
   snprintf(sgx_shared->mesa_renderer,sizeof sgx_shared->mesa_renderer,"%.47s",
            g_mesa_gl.renderer[0]?g_mesa_gl.renderer:"Mesa GLES2");
  }
- fprintf(stderr,"[nano-home] mesa_gl_init rc=%d active=%d renderer=%s\n",
-         mesa_rc,sgx_shared->mesa_active,g_mesa_gl.renderer);
+ fprintf(stderr,"[nano-home] mesa_gl_init rc=%d active=%d renderer=%s scanout565=%d font=%d grad=%d\n",
+         mesa_rc,sgx_shared->mesa_active,g_mesa_gl.renderer,
+         g_mesa_gl.scanout_rgb565,sgx_shared->font_atlas_ok,sgx_shared->grad_shader_ok);
  fflush(stderr);
  if(!g_mesa_gl.ready){
   alarm(5);
@@ -328,16 +400,48 @@ static void sgx_compositor(int link)
  uint64_t win_t0=sgx_mono_us(),win_busy_us=0ULL;
  while(recv(link,&ack,1,0)==1){
   uint64_t f_t0=sgx_mono_us();
+  int out_dmabuf_fd=-1;
   alarm(15);
   if(g_mesa_gl.ready){
-   mesa_gl_begin_frame(0xff000000U);
-   for(unsigned i=0;i<sgx_shared->count&&i<PD10_RECT_MAX;i++){
-    struct pd10_rect r=sgx_shared->accents[i];
-    mesa_gl_draw_rect(r.x,r.y,r.w,r.h,r.rgba);
+   mesa_gl_begin_frame(0xff0a1122U);
+   if(sgx_shared->bytes){
+    int y0=(int)(sgx_shared->offset/(W*2U));
+    int rows=(int)(sgx_shared->bytes/(W*2U));
+    mesa_gl_upload_surface_rows(0,W,H,y0,rows,sgx_shared->image);
+   } else if(!g_mesa_gl.ui_tex_w[0]) {
+    mesa_gl_upload_surface_rows(0,W,H,0,H,sgx_shared->image);
    }
-   mesa_gl_end_frame();
+   if(sgx_shared->slide_active){
+    if(sgx_shared->slide_gen!=last_slide_gen||!g_mesa_gl.ui_tex_w[1]){
+     mesa_gl_upload_surface_rows(1,W,H,0,H,sgx_shared->prev_image);
+     mesa_gl_upload_surface_rows(0,W,H,0,H,sgx_shared->image);
+     last_slide_gen=sgx_shared->slide_gen;
+    }
+    int sx=sgx_shared->slide_x;
+    int prev_x=sx-sgx_shared->slide_dir*W;
+    mesa_gl_draw_surface(1,prev_x,0,W,H,0.92f);
+    mesa_gl_draw_surface(0,sx,0,W,H,1.0f);
+   } else {
+    mesa_gl_draw_surface(0,0,0,W,H,1.0f);
+    for(unsigned i=0;i<sgx_shared->count&&i<PD10_RECT_MAX;i++){
+     struct pd10_rect r=sgx_shared->accents[i];
+     mesa_gl_draw_rect(r.x,r.y,r.w,r.h,r.rgba);
+    }
+   }
+   uint32_t pitch=0,fmt=0;
+   out_dmabuf_fd=mesa_gl_swap_export_dmabuf(&pitch,&fmt);
+   if(out_dmabuf_fd>=0&&fmt==MESA_GBM_FORMAT_RGB565){
+    sgx_shared->dmabuf_pitch=pitch;
+    sgx_shared->dmabuf_fmt=fmt;
+    sgx_shared->direct_kms=1;
+    p.raster=0;
+   } else {
+    if(out_dmabuf_fd>=0){close(out_dmabuf_fd);out_dmabuf_fd=-1;}
+    mesa_gl_end_frame();
+    sgx_shared->direct_kms=0;
+    p.raster=1;
+   }
    p.frames++;
-   p.raster=1;
   }else{
    if(sgx_scene_run(&p,sgx_shared,0))goto fail;
   }
@@ -357,16 +461,20 @@ static void sgx_compositor(int link)
    if(pct>sgx_shared->gpu_busy_pct)sgx_shared->gpu_busy_pct=pct>100U?100U:pct;
   }
   if(p.frames==1||!(p.frames%30)||p.frames==1000){
-   const char *present=sgx_shared->kms_active?"DRM_KMS_ZERO_COPY":(p.raster?"CPU_RGB565":"DPI_DMA");
+   const char *present=sgx_shared->direct_kms?"SGX_DRM_KMS_DIRECT":(sgx_shared->kms_active?"DRM_KMS_ZERO_COPY":(p.raster?"CPU_RGB565":"DPI_DMA"));
    const char *mode=g_mesa_gl.ready?"MESA_GLES2":(p.raster?"GPU_RASTER":"GPU_HYBRID");
    if(p.frames==1)sgx_summary_mode(mode,present);
    if(!sgx_shared->kms_active)
     sgx_report("display","FORMAT=RGB565 PRESENT=%s VSYNC=%u FLIPS=%u BUFFERS=2\n",present,p.vsync,p.raster?0:p.frames);
    sgx_report("queue","TICKET=%u IRQ=%u GPU_US=%u RECTANGLES=%u\n",p.wait.ticket,p.wait.irq,sgx_shared->gpu_frame_us,sgx_shared->count);
-   sgx_report("nano-home","RENDERER=%s FRAMES=%u GPU_US=%u GPU_PCT=%u DRAW_RECTS=%u CPU_WIDGETS=1\n",mode,p.frames,sgx_shared->gpu_frame_us,sgx_shared->gpu_busy_pct,sgx_shared->count);
-   sgx_report("stage9","RENDERER=%s PRESENT=%s CPU_WIDGETS=1 FRAMES=%u\n",mode,present,p.frames);
+   sgx_report("nano-home","RENDERER=%s FRAMES=%u GPU_US=%u GPU_PCT=%u DRAW_RECTS=%u TEX_UI=1 FONT_ATLAS=%d GRAD_SHADER=%d DIRECT_KMS=%d\n",
+              mode,p.frames,sgx_shared->gpu_frame_us,sgx_shared->gpu_busy_pct,sgx_shared->count,
+              sgx_shared->font_atlas_ok,sgx_shared->grad_shader_ok,sgx_shared->direct_kms);
+   sgx_report("stage9","RENDERER=%s PRESENT=%s TEX_UI=1 DIRECT_KMS=%d FRAMES=%u\n",mode,present,sgx_shared->direct_kms,p.frames);
   }
-  if(send(link,&ack,1,MSG_NOSIGNAL)!=1)break;
+  int s_rc=sgx_send_ack_fd(link,ack,out_dmabuf_fd);
+  if(out_dmabuf_fd>=0)close(out_dmabuf_fd);
+  if(s_rc!=0)break;
  }
 done:
  if(p.fd>=0)close(p.fd);
@@ -401,15 +509,26 @@ static int sgx_tick_pipe(void)
  }
  if(sgx_link>=0){
   unsigned char ack;
-  ssize_t n=recv(sgx_link,&ack,1,MSG_DONTWAIT);
+  int dmabuf_fd=-1;
+  ssize_t n=sgx_recv_ack_fd(sgx_link,&ack,&dmabuf_fd);
   if(n<0&&(errno==EAGAIN||errno==EINTR))return 0;
   if(n!=1){
+   if(dmabuf_fd>=0)close(dmabuf_fd);
    fprintf(stderr,"[nano-home] parent=recv_fail n=%zd errno=%d\n",n,errno); fflush(stderr);
    sgx_stop_pipe();
    sgx_report("nano-home","RENDERER=CPU_SAFE\n");
    sgx_report("stage9","RENDERER=CPU_SAFE PRESENT=CPU_RGB565\n");
    sgx_summary_mode("CPU_SAFE","CPU_RGB565");
    return 1;
+  }
+  if(dmabuf_fd>=0){
+#ifdef PD10_KMS_PRESENT_H
+   if(!kms_present_dmabuf(dmabuf_fd,W,H,sgx_shared->dmabuf_pitch,sgx_shared->dmabuf_fmt))
+    sgx_shared->direct_kms=0;
+#else
+   close(dmabuf_fd);
+   if(sgx_shared)sgx_shared->direct_kms=0;
+#endif
   }
   int dirty=!sgx_active||sgx_pending;
   sgx_active=1;
@@ -458,7 +577,8 @@ static int sgx_submit_view(time_t now,int animate)
  sgx_shared->kms_active=(unsigned)kms_active;
 #endif
  if(sgx_busy){sgx_pending=1;return 1;}
- if(animate || sgx_shared->mesa_active)sgx_shared->offset=sgx_shared->bytes=0;
+ if(animate)sgx_shared->offset=sgx_shared->bytes=0;
+ else if(sgx_shared->slide_active&&sgx_view_sent)sgx_shared->offset=sgx_shared->bytes=0;
  else sgx_delta(sgx_shared,!sgx_view_sent);
  sgx_view_sent=1;
  sgx_second=(int)(now&1);

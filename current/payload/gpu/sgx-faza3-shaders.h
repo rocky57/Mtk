@@ -15,7 +15,7 @@ struct pd10_faza3_shader {
 	uint32_t words[32];
 };
 
-#define PD10_FAZA3_SHADER_COUNT 5U
+#define PD10_FAZA3_SHADER_COUNT 8U
 
 static const struct pd10_faza3_shader pd10_faza3_shaders[PD10_FAZA3_SHADER_COUNT] = {
 	{
@@ -75,6 +75,43 @@ static const struct pd10_faza3_shader pd10_faza3_shaders[PD10_FAZA3_SHADER_COUNT
 		.exact_pixels = 0U,
 		.dwords = 4U,
 		.words = {0x001f0000U, 0xfca20070U, 0x10000000U, 0x80848addU},
+	},
+	{
+		/* 00: 0x00000000 0xfca3f180  LIMM r0, 0xff000000 */
+		/* 01: 0x0020ffff 0xfca20000  LIMM r1, 0x8000ffff */
+		/* 02: 0x10000080 0x80848add  SOP2 o0, r1, o0 [end] */
+		.name = "ALPHA_BLEND_CYAN_R1",
+		.temps = 4U,
+		.background = 0x000000U,
+		.expected_rgb = 0x008080U,
+		.exact_pixels = 0U,
+		.dwords = 6U,
+		.words = {0x00000000U, 0xfca3f180U, 0x0020ffffU, 0xfca20000U, 0x10000080U, 0x80848addU},
+	},
+	{
+		/* 00: 0x0000ffff 0xfca3f180  LIMM r0, 0xff00ffff */
+		/* 01: 0x003fff00 0xfca3f1f0  LIMM r1, 0xffffff00 */
+		/* 02: 0x00000001 0x50840009  AND o0, r0, r1 [end] */
+		.name = "ALU_AND_MASK_GREEN",
+		.temps = 4U,
+		.background = 0x200020U,
+		.expected_rgb = 0x00ff00U,
+		.exact_pixels = 1U,
+		.dwords = 6U,
+		.words = {0x0000ffffU, 0xfca3f180U, 0x003fff00U, 0xfca3f1f0U, 0x00000001U, 0x50840009U},
+	},
+	{
+		/* 00: 0x0000ff00 0xfca3f180  LIMM r0, 0xff00ff00 */
+		/* 01: 0x003f0000 0xfca20070  LIMM r1, 0x80ff0000 */
+		/* 02: 0x00400080 0x80808adc  SOP2 r2, r1, r0 */
+		/* 03: 0x10000100 0x80848add  SOP2 o0, r2, o0 [end] */
+		.name = "ALPHA_BLEND_OVER_CHAIN",
+		.temps = 4U,
+		.background = 0x0000ffU,
+		.expected_rgb = 0x807f00U,
+		.exact_pixels = 0U,
+		.dwords = 8U,
+		.words = {0x0000ff00U, 0xfca3f180U, 0x003f0000U, 0xfca20070U, 0x00400080U, 0x80808adcU, 0x10000100U, 0x80848addU},
 	},
 };
 

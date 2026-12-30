@@ -2,6 +2,7 @@
 /* PD10 (MT6575 SGX531 0x01160000 rev 0x00010100) kernel backend for
  * Mesa Gallium sgx winsys (implements sgxws_kif over pd10-sgx-uapi.h). */
 #include <errno.h>
+#include <fcntl.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -14,6 +15,21 @@
 #include "sgxws.h"
 #include "sgx_frame.h"
 #include "pd10-sgx-uapi.h"
+
+struct pd10_drm_prime_handle {
+ uint32_t handle;
+ uint32_t flags;
+ int32_t fd;
+};
+struct pd10_drm_gem_close {
+ uint32_t handle;
+ uint32_t pad;
+};
+#define PD10_DRM_IOCTL_GEM_CLOSE          _IOW('d', 0x09, struct pd10_drm_gem_close)
+#define PD10_DRM_IOCTL_PRIME_HANDLE_TO_FD _IOWR('d', 0x2d, struct pd10_drm_prime_handle)
+#define PD10_DRM_IOCTL_PRIME_FD_TO_HANDLE _IOWR('d', 0x2e, struct pd10_drm_prime_handle)
+#define PD10_DRM_CLOEXEC O_CLOEXEC
+#define PD10_DRM_RDWR    O_RDWR
 
 struct pd10_kif_bo {
  struct sgxws_bo *bo;
@@ -252,14 +268,85 @@ static void pd10_bo_free(struct sgxws_dev *d, struct sgxws_bo *bo) {
 
 static int pd10_bo_import(struct sgxws_dev *d, struct sgxws_bo *bo,
                           int fd, uint32_t size) {
- (void)d; (void)bo; (void)fd; (void)size;
- return -ENOTSUP;
+ if (!d || !bo || fd < 0) return -EINVAL;
+ struct pd10_kif_dev *kd = pd10_dev(d);
+ struct pd10_drm_prime_handle ph;
+ memset(&ph, 0, sizeof(ph));
+ ph.fd = fd;
+ int rc = pd10_xioctl(kd->fd, PD10_DRM_IOCTL_PRIME_FD_TO_HANDLE, &ph);
+ if (rc) return rc;
+
+ struct drm_pd10_sgx_bo_info info;
+ memset(&info, 0, sizeof(info));
+ info.version = PD10_SGX_ABI;
+ info.handle = ph.handle;
+ rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_INFO, &info);
+ if (rc || !info.gpu_va || !info.size) {
+  struct pd10_drm_gem_close cl = { ph.handle, 0U };
+  (void)pd10_xioctl(kd->fd, PD10_DRM_IOCTL_GEM_CLOSE, &cl);
+  return rc ? rc : -EINVAL;
+ }
+ if (size && info.size < size) {
+  struct pd10_drm_gem_close cl = { ph.handle, 0U };
+  (void)pd10_xioctl(kd->fd, PD10_DRM_IOCTL_GEM_CLOSE, &cl);
+  return -EINVAL;
+ }
+
+ struct drm_pd10_sgx_bo_mmap mreq;
+ memset(&mreq, 0, sizeof(mreq));
+ mreq.version = PD10_SGX_ABI;
+ mreq.handle = ph.handle;
+ rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_MMAP, &mreq);
+ if (rc) {
+  struct pd10_drm_gem_close cl = { ph.handle, 0U };
+  (void)pd10_xioctl(kd->fd, PD10_DRM_IOCTL_GEM_CLOSE, &cl);
+  return rc;
+ }
+
+ void *p = mmap(NULL, info.size, PROT_READ | PROT_WRITE, MAP_SHARED,
+                kd->fd, (off_t)mreq.offset);
+ if (p == MAP_FAILED) {
+  int err = -errno;
+  struct pd10_drm_gem_close cl = { ph.handle, 0U };
+  (void)pd10_xioctl(kd->fd, PD10_DRM_IOCTL_GEM_CLOSE, &cl);
+  return err;
+ }
+
+ struct pd10_kif_bo *kb = calloc(1, sizeof(*kb));
+ if (!kb) {
+  munmap(p, info.size);
+  struct pd10_drm_gem_close cl = { ph.handle, 0U };
+  (void)pd10_xioctl(kd->fd, PD10_DRM_IOCTL_GEM_CLOSE, &cl);
+  return -ENOMEM;
+ }
+ kb->bo = bo;
+ kb->handle = ph.handle;
+ kb->raw_size = info.size;
+ kb->size = info.size;
+ kb->gpu_va = info.gpu_va;
+ kb->raw_cpu = p;
+ kb->cpu = p;
+ kb->next = kd->bos;
+ kd->bos = kb;
+ bo->va = kb->gpu_va;
+ bo->map = kb->cpu;
+ return 0;
 }
 
 static int pd10_bo_export(struct sgxws_dev *d, const struct sgxws_bo *bo,
                           int *fd) {
- (void)d; (void)bo; (void)fd;
- return -ENOTSUP;
+ if (!d || !bo || !fd) return -EINVAL;
+ struct pd10_kif_dev *kd = pd10_dev(d);
+ struct pd10_kif_bo *kb = pd10_find_bo(kd, bo);
+ if (!kb || !kb->handle || kb->is_suballoc) return -ENOENT;
+ struct pd10_drm_prime_handle ph;
+ memset(&ph, 0, sizeof(ph));
+ ph.handle = kb->handle;
+ ph.flags = PD10_DRM_CLOEXEC | PD10_DRM_RDWR;
+ int rc = pd10_xioctl(kd->fd, PD10_DRM_IOCTL_PRIME_HANDLE_TO_FD, &ph);
+ if (rc) return rc;
+ *fd = ph.fd;
+ return 0;
 }
 
 static int pd10_bo_kms_handle(const struct sgxws_bo *bo, uint32_t *handle) {

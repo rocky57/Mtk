@@ -179,6 +179,11 @@ static unsigned bento_cube_phase;
 __attribute__((unused)) static uint64_t bento_cube_next_ms;
 static int topbar_open, topbar_drag_y, topbar_anim_h;
 static int hero_page, hero_slide_x, hero_drag_dx;
+static int desktop_slide_active, desktop_slide_x, desktop_slide_dir;
+static uint32_t desktop_slide_gen;
+static uint16_t desktop_prev_frame[W * H];
+static uint16_t desktop_next_frame[W * H];
+static int desktop_slide_have_frames;
 static uint64_t bento_ui_anim_next_ms;
 
 #define BENTO_EQ_X       (BENTO_RIGHT_X + 16)
@@ -197,15 +202,68 @@ static int bento_eq_active(void) {
 static int bento_ui_animating(void) {
  int shade_target = topbar_open ? BENTO_TOP_SHADE_H : 0;
  int hero_target = hero_page ? -BENTO_LEFT_W : 0;
- return (topbar_drag_y == 0 && topbar_anim_h != shade_target) ||
+ return desktop_slide_active ||
+        (topbar_drag_y == 0 && topbar_anim_h != shade_target) ||
         (hero_drag_dx == 0 && hero_slide_x != hero_target);
+}
+
+static __attribute__((unused)) void bento_desktop_start_slide(int dir) {
+ memcpy(desktop_prev_frame, pixels, sizeof desktop_prev_frame);
+ desktop_slide_dir = dir >= 0 ? 1 : -1;
+ desktop_slide_x = desktop_slide_dir * W;
+ desktop_slide_active = 1;
+ desktop_slide_have_frames = 0;
+ desktop_slide_gen++;
+ bento_ui_anim_next_ms = 0;
+}
+
+static __attribute__((unused)) void bento_desktop_composite_slide(void) {
+ int sx = desktop_slide_x;
+ if (sx < -W) sx = -W;
+ if (sx > W) sx = W;
+ if (desktop_slide_dir > 0) {
+  /* Incoming page enters from right (x = sx..W), outgoing leaves left (0..sx) */
+  int split = sx;
+  if (split < 0) split = 0;
+  if (split > W) split = W;
+  int prev_off = W - split;
+  for (int y = 0; y < H; y++) {
+   uint16_t *dst = pixels + (size_t)y * W;
+   if (split > 0)
+    memcpy(dst, desktop_prev_frame + (size_t)y * W + prev_off, (size_t)split * 2U);
+   if (split < W)
+    memcpy(dst + split, desktop_next_frame + (size_t)y * W, (size_t)(W - split) * 2U);
+  }
+ } else {
+  /* Incoming page enters from left (0..W+sx), outgoing leaves right (W+sx..W) */
+  int split = W + sx;
+  if (split < 0) split = 0;
+  if (split > W) split = W;
+  int next_off = W - split;
+  for (int y = 0; y < H; y++) {
+   uint16_t *dst = pixels + (size_t)y * W;
+   if (split > 0)
+    memcpy(dst, desktop_next_frame + (size_t)y * W + next_off, (size_t)split * 2U);
+   if (split < W)
+    memcpy(dst + split, desktop_prev_frame + (size_t)y * W, (size_t)(W - split) * 2U);
+  }
+ }
 }
 
 static int bento_ui_tick(uint64_t now_ms) {
  if (!bento_ui_animating()) return 0;
  if (now_ms < bento_ui_anim_next_ms) return 0;
- bento_ui_anim_next_ms = now_ms + 20ULL;
+ bento_ui_anim_next_ms = now_ms + (desktop_slide_active ? 16ULL : 20ULL);
  int changed = 0;
+ if (desktop_slide_active) {
+  int next = bento_ease_out(desktop_slide_x, 0, 32);
+  if (next != desktop_slide_x) { desktop_slide_x = next; changed = 1; }
+  if (desktop_slide_x == 0) {
+   desktop_slide_active = 0;
+   desktop_slide_have_frames = 0;
+   changed = 1;
+  }
+ }
  if (topbar_drag_y == 0) {
   int target = topbar_open ? BENTO_TOP_SHADE_H : 0;
   int next = bento_ease_out(topbar_anim_h, target, 32);
