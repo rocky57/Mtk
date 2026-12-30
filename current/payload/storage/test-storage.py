@@ -12,14 +12,14 @@ with tempfile.TemporaryDirectory() as td:
 #include "pd10-read-policy.h"
 int main(void){
  unsigned long tested=0;
- for(unsigned int cap=1000000;cap<=12000000;cap+=10000){
+ for(unsigned int cap=1000000;cap<=26000000;cap+=50000){
   unsigned int rate=PD10_SAFE_HZ, steps=0;
-  assert(pd10_read_cap(cap,12000000U)==cap);
-  while(rate<cap){unsigned int next=pd10_read_step(rate,cap);assert(next>rate&&next<=cap);rate=next;assert(++steps<=4);tested++;}
+  assert(pd10_read_cap(cap,26000000U)==cap);
+  while(rate<cap){unsigned int next=pd10_read_step(rate,cap);assert(next>rate&&next<=cap);rate=next;assert(++steps<=6);tested++;}
   assert(rate==cap);
  }
- assert(pd10_read_cap(0,8000000)==PD10_SAFE_HZ);
- assert(pd10_read_cap(99999999,8000000)==8000000);
+ assert(pd10_read_cap(0,26000000)==PD10_SAFE_HZ);
+ assert(pd10_read_cap(99999999,26000000)==26000000);
  for(int ready=0;ready<2;ready++)for(int read=0;read<2;read++)for(int n=1;n<=1024;n++){
   int count=pd10_read_multi_count(ready,read,n);
   assert(count==(ready&&read?(n>16?16:n):1));tested++;
@@ -70,7 +70,7 @@ em=(p/'module/pd10-extra-mmc.c').read_text()
 assert 'pd10_emmc_write_ok' in em and 'if(h->sdio||h->dma_buf)return blocks;' in em
 assert 'h->sdio||h->dma_poisoned||h->read_qualified' in em
 assert 'c->opcode!=MMC_READ_MULTIPLE_BLOCK' in em and 'probe.blocks=1' in em
-assert 'pd10_read_cap(emmc_max_hz,8000000U)' in em and 'h->dma_buf||h->emmc_wide?PD10_SAFE_HZ' not in em
+assert 'pd10_read_cap(emmc_max_hz,26000000U)' in em and 'h->dma_buf||h->emmc_wide?PD10_SAFE_HZ' not in em
 assert 'if(h->dma_poisoned)return; /* quarantined DMA must not be reset */' in em
 assert 'if(h->sdio||!d)return 0;' in em
 musb=(p/'storage/pd10-musb.c').read_text()

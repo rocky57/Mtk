@@ -608,7 +608,7 @@ radio_worker_once() {
  wmt_pid=''
  wlan_option='wlan_runtime=0'
  [ ! -f /lib/pd10/wlan_mt6620.ko ] || wlan_option='wlan_runtime=1'
- emmc_cap=8000000
+ emmc_cap=26000000
  sdio_cap=25000000
  case " $($BB cat /proc/cmdline) " in *' pd10.emmc=slow '*) emmc_cap=1000000;; esac
  case " $($BB cat /proc/cmdline) " in *' pd10.sdio=slow '*) sdio_cap=1000000;; esac

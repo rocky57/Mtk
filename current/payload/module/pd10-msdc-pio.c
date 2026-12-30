@@ -90,9 +90,9 @@ struct pd10_host {
  u8 reference[512],probe_buf[512];
  u8 buf[PD10_READ_BLOCKS*512];
 };
-static unsigned int sd_max_hz=12000000U;
+static unsigned int sd_max_hz=25000000U;
 module_param(sd_max_hz,uint,0400);
-MODULE_PARM_DESC(sd_max_hz,"Qualified legacy SD read clock cap, 1..12 MHz");
+MODULE_PARM_DESC(sd_max_hz,"Qualified legacy SD read clock cap, 1..25 MHz");
 static bool allow_writes;
 static bool cycle_vmch=true;
 static bool force_scan;
@@ -695,7 +695,7 @@ static int pd10_probe(struct platform_device *pdev)
  rc=pd10_card_reset(h);if(rc){dev_err(&pdev->dev,"MSDC1 card reset failed %d\n",rc);goto free;}
  cd_enable(h);msleep(20);cd_report(h,"initial");
  dev_info(&pdev->dev,"MSDC1 PIO legacy SD only: cfg=%08x parent=%lu Hz; PMIC rails checked\n",rd(h,CFG),h->parent_hz);
- mmc->ops=&ops; mmc->f_min=200000; mmc->f_max=pd10_read_cap(sd_max_hz,12000000U);
+ mmc->ops=&ops; mmc->f_min=200000; mmc->f_max=pd10_read_cap(sd_max_hz,25000000U);
  mmc->caps=MMC_CAP_4_BIT_DATA|MMC_CAP_NEEDS_POLL;
  mmc->ocr_avail=MMC_VDD_32_33|MMC_VDD_33_34;
  mmc->caps2=MMC_CAP2_NO_SDIO|MMC_CAP2_NO_MMC;

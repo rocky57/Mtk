@@ -89,8 +89,7 @@ int pd10_dpi_flip(u32 address,u32 *sequence)
  ret=-EINVAL;
  if((address&4095) || address>0x20000000U-FB_BYTES ||
     readl(d->dpi+DPI_CNTL)!=0x7000 || readl(d->dpi+0x34)!=STRIDE) goto out;
- ret=dpi_wait(d);
- if(!ret) {
+ {
   u32 target=address ? address : FB_BASE;
   dma_wmb();
   writel(target,d->dpi+0x30);

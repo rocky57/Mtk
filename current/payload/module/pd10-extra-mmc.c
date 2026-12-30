@@ -15,6 +15,8 @@
 #include <linux/hrtimer.h>
 #include <linux/workqueue.h>
 #include <linux/kthread.h>
+#include <linux/interrupt.h>
+#include <linux/spinlock.h>
 #include <linux/scatterlist.h>
 #include <linux/dma-mapping.h>
 #include <linux/mmc/host.h>
@@ -26,7 +28,7 @@
 #include "pd10-read-policy.h"
 static unsigned int emmc_max_hz=PD10_SAFE_HZ;
 module_param(emmc_max_hz,uint,0400);
-MODULE_PARM_DESC(emmc_max_hz,"Legacy eMMC read cap, 1..8 MHz; qualified reads only");
+MODULE_PARM_DESC(emmc_max_hz,"Legacy eMMC read cap, 1..26 MHz; qualified reads only");
 static bool emmc_state_rw;
 module_param(emmc_state_rw,bool,0400);
 MODULE_PARM_DESC(emmc_state_rw,"Allow only PD10 ANDROID state/scratch writes on verified eMMC");
@@ -104,7 +106,10 @@ struct pd10_host {
  unsigned long parent_hz;
  struct work_struct work;
  struct task_struct *sdio_poll_task;
+ spinlock_t int_lock;
+ int irq;
  atomic_t sdio_irq_en;
+ atomic_t sdio_hw_irqs;
  unsigned long sdio_last_xfer;
  struct mmc_request *mrq;
  int ios_err;
@@ -728,17 +733,38 @@ static void pd10_init_card(struct mmc_host *mmc,struct mmc_card *card)
 static void pd10_enable_sdio_irq(struct mmc_host *mmc,int enable)
 {
  struct pd10_host *h=mmc_priv(mmc);
+ unsigned long flags;
  if(!h->sdio)return;
  atomic_set(&h->sdio_irq_en,enable?1:0);
- if(enable && h->sdio_poll_task)wake_up_process(h->sdio_poll_task);
+ if(h->irq>0){
+  spin_lock_irqsave(&h->int_lock,flags);
+  change(h,INTEN,BIT(1),enable?BIT(1):0);
+  spin_unlock_irqrestore(&h->int_lock,flags);
+ }
+ if(enable && !atomic_read(&h->sdio_hw_irqs) && h->sdio_poll_task)
+  wake_up_process(h->sdio_poll_task);
+}
+static irqreturn_t pd10_sdio_irq(int irq,void *dev_id)
+{
+ struct pd10_host *h=dev_id;
+ unsigned long flags;
+ if(!(rd(h,INT)&BIT(1)))return IRQ_NONE;
+ spin_lock_irqsave(&h->int_lock,flags);
+ change(h,INTEN,BIT(1),0);
+ wr(h,INT,BIT(1));
+ spin_unlock_irqrestore(&h->int_lock,flags);
+ atomic_inc(&h->sdio_hw_irqs);
+ mmc_signal_sdio_irq(h->mmc);
+ return IRQ_HANDLED;
 }
 static int pd10_sdio_poll_fn(void *data)
 {
  struct pd10_host *h=data;
  while(!kthread_should_stop()){
-  if(!atomic_read(&h->sdio_irq_en)){
+  if(atomic_read(&h->sdio_hw_irqs)>0 || !atomic_read(&h->sdio_irq_en)){
    set_current_state(TASK_INTERRUPTIBLE);
-   if(!atomic_read(&h->sdio_irq_en)&&!kthread_should_stop())schedule();
+   if((atomic_read(&h->sdio_hw_irqs)>0 || !atomic_read(&h->sdio_irq_en))&&!kthread_should_stop())
+    schedule();
    __set_current_state(TASK_RUNNING);
    continue;
   }
@@ -749,7 +775,7 @@ static int pd10_sdio_poll_fn(void *data)
   }else{
    schedule_timeout_interruptible(2);
   }
-  if(atomic_read(&h->sdio_irq_en)&&!kthread_should_stop())
+  if(!atomic_read(&h->sdio_hw_irqs)&&atomic_read(&h->sdio_irq_en)&&!kthread_should_stop())
    mmc_signal_sdio_irq(h->mmc);
  }
  return 0;
@@ -902,6 +928,7 @@ static int pd10_probe(struct platform_device *pdev)
  h->emmc_wide=!h->sdio&&of_property_read_bool(pdev->dev.of_node,"yecon,emmc-wide");
  h->wmt_hold=h->sdio&&of_property_read_bool(pdev->dev.of_node,"yecon,wmt-before-sdio");
  mutex_init(&h->wmt_lock);
+ spin_lock_init(&h->int_lock);
  mutex_init(&h->layout_lock);h->layout.mbr_lba=PD10_MBR_UNKNOWN;
  h->base=devm_platform_ioremap_resource(pdev,0);
  if(IS_ERR(h->base)){rc=PTR_ERR(h->base);goto free;}
@@ -928,7 +955,7 @@ static int pd10_probe(struct platform_device *pdev)
  rc=pd10_hw_init(h);
  if(rc){dev_err(&pdev->dev,"MSDC-lab init failed %d\n",rc);goto free;}
  dev_info(&pdev->dev,"PD10 %s legacy PIO lab\n",h->sdio?(wlan_runtime?"SDIO3 native runtime transport":"SDIO3 powered, restricted firmware boot"):(emmc_state_rw?"eMMC0 bounded state RW":"eMMC0 read-only"));
- mmc->ops=&ops; mmc->f_min=200000; mmc->f_max=h->sdio?clamp(sdio_max_hz,1000000U,25000000U):pd10_read_cap(emmc_max_hz,8000000U);
+ mmc->ops=&ops; mmc->f_min=200000; mmc->f_max=h->sdio?clamp(sdio_max_hz,1000000U,25000000U):pd10_read_cap(emmc_max_hz,26000000U);
  mmc->caps=MMC_CAP_NONREMOVABLE|((h->sdio||h->emmc_wide)?MMC_CAP_4_BIT_DATA:0);
  if(h->emmc_wide)mmc->caps|=MMC_CAP_8_BIT_DATA;
  mmc->ocr_avail=MMC_VDD_32_33|MMC_VDD_33_34;
@@ -940,10 +967,15 @@ static int pd10_probe(struct platform_device *pdev)
  mmc->max_req_size=h->sdio?(wlan_runtime?PD10_SDIO_RUNTIME_MAX:PD10_FW_WIRE):mmc->max_blk_count*512;
  mmc->max_seg_size=mmc->max_req_size; mmc->max_segs=h->sdio?1:PD10_READ_BLOCKS;
  if(h->sdio){
+  int irq=platform_get_irq_optional(pdev,0);
+  if(irq>0 && !devm_request_irq(&pdev->dev,irq,pd10_sdio_irq,0,dev_name(&pdev->dev),h)){
+   h->irq=irq;
+   mmc->caps|=MMC_CAP_SDIO_IRQ;
+   dev_info(&pdev->dev,"PD10 SDIO3 hardware DAT1 IRQ=%d enabled (poll fallback dormant on first IRQ)\n",irq);
+  }
   h->sdio_poll_task=kthread_run(pd10_sdio_poll_fn,h,"pd10-sdio-poll");
   if(!IS_ERR(h->sdio_poll_task)){
    mmc->caps|=MMC_CAP_SDIO_IRQ;
-   dev_info(&pdev->dev,"PD10 SDIO3 adaptive fast-poll IRQ enabled\n");
   }else{
    h->sdio_poll_task=NULL;
   }

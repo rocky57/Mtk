@@ -122,7 +122,7 @@ cp "$base/kernel.config" "$desired"
 # this image; CONFIGFS built-ins need no modprobe/udev on the target.
 linux/scripts/config --file "$desired" --disable USB_G_SERIAL --enable USB_CONFIGFS --enable USB_CONFIGFS_ACM --enable USB_CONFIGFS_MASS_STORAGE
 if [[ "$PD10_WLAN_STACK" == 1 ]]; then PD10_CONFIG_FILE="$desired" bash "$p/network/kernel-network.sh" /work/linux; fi
-for opt in RTC_CLASS RTC_INTF_DEV RTC_INTF_SYSFS RTC_INTF_PROC INPUT INPUT_EVDEV IIO POWER_SUPPLY WATCHDOG WATCHDOG_CORE WATCHDOG_HANDLE_BOOT_ENABLED WATCHDOG_SYSFS; do
+for opt in HIGH_RES_TIMERS RTC_CLASS RTC_INTF_DEV RTC_INTF_SYSFS RTC_INTF_PROC INPUT INPUT_EVDEV IIO POWER_SUPPLY WATCHDOG WATCHDOG_CORE WATCHDOG_HANDLE_BOOT_ENABLED WATCHDOG_SYSFS; do
  linux/scripts/config --file "$desired" --enable "$opt"
 done
 if [[ ${PD10_WMT_UART:-0} == 1 ]]; then

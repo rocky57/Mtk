@@ -12,7 +12,7 @@ static inline unsigned int pd10_read_cap(unsigned int requested,unsigned int lim
 }
 static inline unsigned int pd10_read_step(unsigned int rate,unsigned int goal)
 {
- unsigned int next=rate<2000000U?2000000U:rate<4000000U?4000000U:rate<8000000U?8000000U:12000000U;
+ unsigned int next=rate<2000000U?2000000U:rate<4000000U?4000000U:rate<8000000U?8000000U:rate<12000000U?12000000U:rate<25000000U?25000000U:26000000U;
  return next>goal?goal:next;
 }
 static inline int pd10_read_multi_count(int ready,int reading,int blocks)
