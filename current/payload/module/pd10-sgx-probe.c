@@ -2897,7 +2897,16 @@ static const struct drm_connector_helper_funcs pd10_kms_conn_helper_funcs = {
 	.get_modes = pd10_kms_conn_get_modes,
 };
 
+static enum drm_connector_status pd10_kms_conn_detect(struct drm_connector *conn,
+						      bool force)
+{
+	(void)conn;
+	(void)force;
+	return connector_status_connected;
+}
+
 static const struct drm_connector_funcs pd10_kms_conn_funcs = {
+	.detect = pd10_kms_conn_detect,
 	.reset = drm_atomic_helper_connector_reset,
 	.fill_modes = drm_helper_probe_single_connector_modes,
 	.destroy = drm_connector_cleanup,
@@ -3168,6 +3177,9 @@ static int pd10_sgx_drm_setup(struct pd10_sgx_probe *s, struct device *dev)
 		return ret;
 	}
 	drm_mode_config_reset(drm);
+	mutex_lock(&drm->mode_config.mutex);
+	drm_helper_probe_single_connector_modes(&s->kms_conn, 1024, 600);
+	mutex_unlock(&drm->mode_config.mutex);
 	s->kms_ready = true;
 #endif
 

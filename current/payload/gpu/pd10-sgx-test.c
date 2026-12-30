@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <time.h>
 #include <unistd.h>
 #ifdef __linux__
 #include <linux/fb.h>
@@ -45,6 +46,218 @@ struct pd10_drm_gem_close {
 
 #define PD10_DRM_IOCTL_VERSION   _IOWR('d', 0x00, struct pd10_drm_version)
 #define PD10_DRM_IOCTL_GEM_CLOSE _IOW('d', 0x09, struct pd10_drm_gem_close)
+
+struct pd10_drm_mode_modeinfo {
+	uint32_t clock;
+	uint16_t hdisplay, hsync_start, hsync_end, htotal, hskew;
+	uint16_t vdisplay, vsync_start, vsync_end, vtotal, vscan;
+	uint32_t vrefresh, flags, type;
+	char name[32];
+};
+
+struct pd10_drm_mode_card_res {
+	uint64_t fb_id_ptr, crtc_id_ptr, connector_id_ptr, encoder_id_ptr;
+	uint32_t count_fbs, count_crtcs, count_connectors, count_encoders;
+	uint32_t min_width, max_width, min_height, max_height;
+};
+
+struct pd10_drm_mode_get_connector {
+	uint64_t encoders_ptr, modes_ptr, props_ptr, prop_values_ptr;
+	uint32_t count_modes, count_props, count_encoders;
+	uint32_t encoder_id, connector_id, connector_type, connector_type_id;
+	uint32_t connection, mm_width, mm_height, subpixel, pad;
+};
+
+struct pd10_drm_mode_crtc {
+	uint64_t set_connectors_ptr;
+	uint32_t count_connectors, crtc_id, fb_id, x, y, gamma_size, mode_valid;
+	struct pd10_drm_mode_modeinfo mode;
+};
+
+struct pd10_drm_mode_crtc_page_flip {
+	uint32_t crtc_id, fb_id, flags, reserved;
+	uint64_t user_data;
+};
+
+struct pd10_drm_mode_create_dumb {
+	uint32_t height, width, bpp, flags, handle, pitch;
+	uint64_t size;
+};
+
+struct pd10_drm_mode_map_dumb {
+	uint32_t handle, pad;
+	uint64_t offset;
+};
+
+struct pd10_drm_mode_destroy_dumb {
+	uint32_t handle;
+};
+
+struct pd10_drm_mode_fb_cmd2 {
+	uint32_t fb_id, width, height, pixel_format, flags;
+	uint32_t handles[4], pitches[4], offsets[4];
+	uint64_t modifier[4];
+};
+
+#define PD10_DRM_IOCTL_MODE_GETRESOURCES _IOWR('d', 0xA0, struct pd10_drm_mode_card_res)
+#define PD10_DRM_IOCTL_MODE_SETCRTC      _IOWR('d', 0xA2, struct pd10_drm_mode_crtc)
+#define PD10_DRM_IOCTL_MODE_GETCONNECTOR _IOWR('d', 0xA7, struct pd10_drm_mode_get_connector)
+#define PD10_DRM_IOCTL_MODE_RMFB         _IOWR('d', 0xAF, unsigned int)
+#define PD10_DRM_IOCTL_MODE_PAGE_FLIP    _IOWR('d', 0xB0, struct pd10_drm_mode_crtc_page_flip)
+#define PD10_DRM_IOCTL_MODE_CREATE_DUMB  _IOWR('d', 0xB2, struct pd10_drm_mode_create_dumb)
+#define PD10_DRM_IOCTL_MODE_MAP_DUMB     _IOWR('d', 0xB3, struct pd10_drm_mode_map_dumb)
+#define PD10_DRM_IOCTL_MODE_DESTROY_DUMB _IOWR('d', 0xB4, struct pd10_drm_mode_destroy_dumb)
+#define PD10_DRM_IOCTL_MODE_ADDFB2       _IOWR('d', 0xB8, struct pd10_drm_mode_fb_cmd2)
+#define PD10_DRM_FORMAT_RGB565           0x36314752U
+
+static int run_kms_test(void)
+{
+#ifndef __linux__
+	printf("KMS_FLIP_TEST=SKIP REASON=non-linux\n");
+	return 0;
+#else
+	struct pd10_drm_mode_card_res res;
+	struct pd10_drm_mode_get_connector conn;
+	struct pd10_drm_mode_modeinfo modes[4];
+	struct pd10_drm_mode_create_dumb dumb[2];
+	struct pd10_drm_mode_map_dumb map;
+	struct pd10_drm_mode_fb_cmd2 fb[2];
+	struct pd10_drm_mode_crtc crtc;
+	struct pd10_drm_mode_crtc_page_flip pf;
+	struct timespec t0, t1;
+	uint32_t crtcs[4], conns[4], encs[4], fb_ids[4];
+	void *ptrs[2] = { NULL, NULL };
+	int fd, i, rc = 1, saved_err = 0;
+	const char *stage = "open";
+	long flip_us = 0;
+
+	memset(&res, 0, sizeof res);
+	memset(&conn, 0, sizeof conn);
+	fd = open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
+	if (fd < 0) {
+		printf("KMS_FLIP_TEST=FAIL STAGE=%s ERRNO=%d\n", stage, errno);
+		return 1;
+	}
+	res.fb_id_ptr = (uint64_t)(uintptr_t)fb_ids;
+	res.crtc_id_ptr = (uint64_t)(uintptr_t)crtcs;
+	res.connector_id_ptr = (uint64_t)(uintptr_t)conns;
+	res.encoder_id_ptr = (uint64_t)(uintptr_t)encs;
+	res.count_fbs = 4U;
+	res.count_crtcs = 4U;
+	res.count_connectors = 4U;
+	res.count_encoders = 4U;
+	stage = "getresources";
+	if (ioctl(fd, PD10_DRM_IOCTL_MODE_GETRESOURCES, &res) != 0 ||
+	    res.count_crtcs == 0U || res.count_connectors == 0U) {
+		saved_err = errno;
+		goto fail;
+	}
+
+	memset(modes, 0, sizeof modes);
+	conn.connector_id = conns[0];
+	conn.modes_ptr = (uint64_t)(uintptr_t)modes;
+	conn.count_modes = 4U;
+	stage = "getconnector";
+	if (ioctl(fd, PD10_DRM_IOCTL_MODE_GETCONNECTOR, &conn) != 0 ||
+	    conn.count_modes == 0U) {
+		saved_err = errno;
+		goto fail;
+	}
+
+	memset(dumb, 0, sizeof dumb);
+	memset(fb, 0, sizeof fb);
+	for (i = 0; i < 2; i++) {
+		dumb[i].width = modes[0].hdisplay;
+		dumb[i].height = modes[0].vdisplay;
+		dumb[i].bpp = 16U;
+		stage = "create_dumb";
+		if (ioctl(fd, PD10_DRM_IOCTL_MODE_CREATE_DUMB, &dumb[i]) != 0) {
+			saved_err = errno;
+			goto cleanup;
+		}
+		memset(&map, 0, sizeof map);
+		map.handle = dumb[i].handle;
+		stage = "map_dumb";
+		if (ioctl(fd, PD10_DRM_IOCTL_MODE_MAP_DUMB, &map) != 0) {
+			saved_err = errno;
+			goto cleanup;
+		}
+		stage = "mmap";
+		ptrs[i] = mmap(NULL, (size_t)dumb[i].size, PROT_READ | PROT_WRITE,
+			       MAP_SHARED, fd, (off_t)map.offset);
+		if (ptrs[i] == MAP_FAILED) {
+			saved_err = errno;
+			ptrs[i] = NULL;
+			goto cleanup;
+		}
+		memset(ptrs[i], i ? 0x10 : 0x08, (size_t)dumb[i].size);
+		fb[i].width = dumb[i].width;
+		fb[i].height = dumb[i].height;
+		fb[i].pixel_format = PD10_DRM_FORMAT_RGB565;
+		fb[i].handles[0] = dumb[i].handle;
+		fb[i].pitches[0] = dumb[i].pitch;
+		stage = "addfb2";
+		if (ioctl(fd, PD10_DRM_IOCTL_MODE_ADDFB2, &fb[i]) != 0) {
+			saved_err = errno;
+			goto cleanup;
+		}
+	}
+
+	memset(&crtc, 0, sizeof crtc);
+	crtc.set_connectors_ptr = (uint64_t)(uintptr_t)&conns[0];
+	crtc.count_connectors = 1U;
+	crtc.crtc_id = crtcs[0];
+	crtc.fb_id = fb[0].fb_id;
+	crtc.mode_valid = 1U;
+	crtc.mode = modes[0];
+	stage = "setcrtc";
+	if (ioctl(fd, PD10_DRM_IOCTL_MODE_SETCRTC, &crtc) != 0) {
+		saved_err = errno;
+		goto cleanup;
+	}
+
+	(void)clock_gettime(CLOCK_MONOTONIC, &t0);
+	for (i = 0; i < 2; i++) {
+		memset(&pf, 0, sizeof pf);
+		pf.crtc_id = crtcs[0];
+		pf.fb_id = fb[1 - i].fb_id;
+		stage = "page_flip";
+		if (ioctl(fd, PD10_DRM_IOCTL_MODE_PAGE_FLIP, &pf) != 0) {
+			saved_err = errno;
+			goto cleanup;
+		}
+	}
+	(void)clock_gettime(CLOCK_MONOTONIC, &t1);
+	flip_us = (long)(((t1.tv_sec - t0.tv_sec) * 1000000L +
+			  (t1.tv_nsec - t0.tv_nsec) / 1000L) / 2L);
+	rc = 0;
+
+cleanup:
+	for (i = 1; i >= 0; i--) {
+		if (fb[i].fb_id) {
+			unsigned int fid = fb[i].fb_id;
+			(void)ioctl(fd, PD10_DRM_IOCTL_MODE_RMFB, &fid);
+		}
+		if (ptrs[i])
+			(void)munmap(ptrs[i], (size_t)dumb[i].size);
+		if (dumb[i].handle) {
+			struct pd10_drm_mode_destroy_dumb dd;
+			dd.handle = dumb[i].handle;
+			(void)ioctl(fd, PD10_DRM_IOCTL_MODE_DESTROY_DUMB, &dd);
+		}
+	}
+fail:
+	if (rc != 0)
+		printf("KMS_FLIP_TEST=FAIL STAGE=%s ERRNO=%d CRTC=%u CONN=%u MODES=%u\n",
+		       stage, saved_err, res.count_crtcs, res.count_connectors, conn.count_modes);
+	else
+		printf("KMS_FLIP_TEST=PASS MODE=%ux%u PITCH=%u FLIPS=2 AVG_US=%ld CRTC=%u CONN=%u\n",
+		       modes[0].hdisplay, modes[0].vdisplay, dumb[0].pitch, flip_us,
+		       crtcs[0], conns[0]);
+	close(fd);
+	return rc;
+#endif
+}
 
 static int close_gem(int fd, uint32_t handle)
 {
@@ -1874,6 +2087,7 @@ int main(int argc, char **argv)
  if(argc==2 && !strcmp(argv[1],"--faza5"))return faza5_ta_gles2_test();
  if(argc==2 && !strcmp(argv[1],"--faza6"))return faza6_cube_1024x600_test();
  if (argc==2 && !strcmp(argv[1],"--reference")) return reference();
+ if (argc==2 && !strcmp(argv[1],"--kms-test")) return run_kms_test();
  for (ai = 1; ai < argc; ai++) {
 		if (!strcmp(argv[ai],"--prepare-ta")) dynamic=5;
   else if (!strcmp(argv[ai],"--prepare-ta-triangle")) dynamic=6;

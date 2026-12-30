@@ -1,7 +1,7 @@
 # Modul: drm_kms
-- Etap: wdrożono krok `KMS-1` — `CONFIG_DRM_KMS_HELPER=m` + `drm_simple_display_pipe` (`1024x600@60 RGB565`, `card0-DPI-1`) na `/dev/dri/card0` nad `pd10_dpi_flip`.
-- Slowa kluczowe logow: drm,kms,pd10-mt6575-display,fb0,lcd,dpi,vsync,vblank,flip,page_flip,dmabuf,prime,card0,sgx
-- Ostatni dzialajacy punkt: `boot-3cbff235`: `pd10-mt6575-display` (`1024x600 RGB565`, `vsync=1`, `pd10_dpi_flip`), `drm.ko` załadowany, `STAGE9=MESA_GLES2` (`PRESENT=CPU_RGB565`).
-- Ostatnia zmiana: włączono `CONFIG_DRM_KMS_HELPER=m` (bez `DRM_FBDEV_EMULATION`), spakowano i załadowano `drm_kms_helper.ko` w `rebuild.sh`/`prepare.py`/`verify.py`/`init`, dodano `DRIVER_MODESET | DRIVER_ATOMIC`, `drm_simple_display_pipe`, `pd10_kms_dumb_create`, `drm_gem_fb_create`, flip przez `pd10_dpi_flip` + `lastclose` restore `fb0` w `pd10-sgx-probe.c` oraz diagnostykę `card0-DPI-1` w `init`.
-- Oczekiwane na urzadzeniu: `DRM_KMS_HELPER=LOADED`, `KMS_DPI_STATUS=connected`, `KMS_DPI_MODES=1024x600`, brak regresji `/dev/fb0` i `nano-home`.
-- Nastepny krok: zbudować obraz w CI, wgrać na PD10, zweryfikować `sgx-probe.txt` i przejść do kroku `KMS-2` (zero-copy page-flip + optymalizacja 1-VSYNC w `pd10_dpi_flip`).
+- Etap: wdrożono krok `KMS-2` — `pd10_kms_conn_detect` (`connected`, `1024x600`) + pierwszy sprzętowy test zero-copy `pd10-sgx-test --kms-test` (`CREATE_DUMB -> MAP_DUMB -> ADDFB2 -> SETCRTC -> 2x PAGE_FLIP` + `lastclose` restore `fb0`).
+- Slowa kluczowe logow: drm,kms,pd10-mt6575-display,fb0,lcd,dpi,vsync,vblank,flip,page_flip,dmabuf,prime,card0,sgx,KMS_FLIP_TEST
+- Ostatni dzialajacy punkt: `boot-09603650` (`b395-da3814b`): `DRM_KMS_HELPER=LOADED`, `card0-DPI-1` dodane, `[drm] Initialized pd10-sgx 0.2.0 20261230`, `STAGE6..9=PASS` (`PRESENT=CPU_RGB565`).
+- Ostatnia zmiana: dodano `pd10_kms_conn_detect()` + startowe `drm_helper_probe_single_connector_modes()` w `pd10-sgx-probe.c`, dopisano tryb `--kms-test` w `pd10-sgx-test.c` i jego wywołanie w `init` do `sgx-probe.txt`.
+- Oczekiwane na urzadzeniu: `KMS_DPI_STATUS=connected`, `KMS_DPI_MODES=1024x600`, `KMS_FLIP_TEST=PASS MODE=1024x600 PITCH=2048 FLIPS=2 AVG_US=~16700`, brak regresji `fb0`/`nano-home`.
+- Nastepny krok: po wgraniu obrazu zweryfikować `KMS_FLIP_TEST=PASS` w `sgx-probe.txt` i przełączyć w `KMS-3` prezentację `nano-home`/`sgx-present.h` z `/dev/fb0` na zero-copy `/dev/dri/card0`.
