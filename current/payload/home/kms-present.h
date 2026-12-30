@@ -82,7 +82,7 @@ struct kms_mode_fb_cmd2 {
 #define KMS_FORMAT_RGB565      0x36314752U
 #endif
 
-static int kms_active = 0;
+static int __attribute__((unused)) kms_active = 0;
 #if defined(__linux__) && !defined(NANO_HOST_TEST)
 static int kms_fd = -1;
 static int kms_back = 1;
@@ -93,6 +93,7 @@ static uint32_t kms_pitch = 0;
 static size_t kms_size[2] = { 0, 0 };
 static void *kms_map[2] = { NULL, NULL };
 static unsigned kms_flips = 0;
+static int kms_prev_valid = 0, kms_prev_x0 = 0, kms_prev_y0 = 0, kms_prev_x1 = 0, kms_prev_y1 = 0;
 
 static void kms_mark_summary(void)
 {
@@ -103,7 +104,7 @@ static void kms_mark_summary(void)
   char line[192];
   while (fgets(line, sizeof line, in))
    if (strncmp(line, "PRESENT=", 8)) fputs(line, out);
-  fprintf(out, "PRESENT=DRM_KMS\n");
+  fprintf(out, "PRESENT=DRM_KMS_ZERO_COPY\n");
   int bad = ferror(in) || ferror(out);
   if (!fclose(out) && !bad)
    rename("/run/pd10/.sgx-summary.kms", "/run/pd10/sgx-summary.txt");
@@ -112,7 +113,7 @@ static void kms_mark_summary(void)
 }
 #endif
 
-static void kms_close(void)
+static void __attribute__((unused)) kms_close(void)
 {
 #if defined(__linux__) && !defined(NANO_HOST_TEST)
  int i;
@@ -136,11 +137,12 @@ static void kms_close(void)
  }
  close(kms_fd);
  kms_fd = -1;
+ kms_prev_valid = 0;
 #endif
  kms_active = 0;
 }
 
-static int kms_try_init(int w, int h)
+static int __attribute__((unused)) kms_try_init(int w, int h)
 {
 #if !defined(__linux__) || defined(NANO_HOST_TEST)
  (void)w; (void)h;
@@ -219,15 +221,84 @@ static int kms_try_init(int w, int h)
  crtc.mode = modes[0];
  if (ioctl(fd, KMS_IOCTL_SETCRTC, &crtc) != 0) { kms_close(); return 0; }
  kms_back = 1;
+ kms_prev_valid = 0;
  kms_active = 1;
  kms_mark_summary();
- fprintf(stderr, "[nano-home] DRM KMS active on /dev/dri/card0 %dx%d pitch=%u\n",
+ fprintf(stderr, "[nano-home] DRM KMS zero-copy active on /dev/dri/card0 %dx%d pitch=%u\n",
          w, h, kms_pitch);
  return 1;
 #endif
 }
 
-static int kms_present_pixels(const uint16_t *src, int w, int h)
+static uint16_t __attribute__((unused)) *kms_prepare_backbuffer(int w, int h, int full_redraw)
+{
+#if !defined(__linux__) || defined(NANO_HOST_TEST)
+ (void)w; (void)h; (void)full_redraw;
+ return NULL;
+#else
+ if (!kms_active || kms_fd < 0 || !kms_map[kms_back] || kms_pitch != (uint32_t)w * 2U)
+  return NULL;
+ if (!full_redraw && kms_prev_valid && kms_map[kms_back ^ 1]) {
+  int x0 = kms_prev_x0 < 0 ? 0 : kms_prev_x0;
+  int y0 = kms_prev_y0 < 0 ? 0 : kms_prev_y0;
+  int x1 = kms_prev_x1 > w ? w : kms_prev_x1;
+  int y1 = kms_prev_y1 > h ? h : kms_prev_y1;
+  if (x1 > x0 && y1 > y0) {
+   const uint16_t *front = (const uint16_t *)kms_map[kms_back ^ 1];
+   uint16_t *back = (uint16_t *)kms_map[kms_back];
+   if (x0 == 0 && x1 == w) {
+    memcpy(back + (size_t)y0 * (size_t)w, front + (size_t)y0 * (size_t)w,
+           (size_t)(y1 - y0) * (size_t)w * 2U);
+   } else {
+    size_t rb = (size_t)(x1 - x0) * 2U;
+    for (int y = y0; y < y1; y++)
+     memcpy(back + (size_t)y * (size_t)w + (size_t)x0,
+            front + (size_t)y * (size_t)w + (size_t)x0, rb);
+   }
+  }
+ }
+ return (uint16_t *)kms_map[kms_back];
+#endif
+}
+
+static int __attribute__((unused)) kms_flip_direct(int x0, int y0, int x1, int y1)
+{
+#if !defined(__linux__) || defined(NANO_HOST_TEST)
+ (void)x0; (void)y0; (void)x1; (void)y1;
+ return 0;
+#else
+ struct kms_mode_page_flip pf;
+ struct pollfd pfd;
+ unsigned char evbuf[64];
+ int tries, prc;
+ if (!kms_active || kms_fd < 0 || !kms_map[kms_back]) return 0;
+ memset(&pf, 0, sizeof pf);
+ pf.crtc_id = kms_crtc_id;
+ pf.fb_id = kms_fb_id[kms_back];
+ pf.flags = 1U; /* DRM_MODE_PAGE_FLIP_EVENT */
+ for (tries = 0; tries < 4; tries++) {
+  if (ioctl(kms_fd, KMS_IOCTL_PAGE_FLIP, &pf) == 0) break;
+  if (errno != EBUSY) { kms_close(); return 0; }
+  {
+   struct timespec ts = { 0, 4000000L };
+   (void)nanosleep(&ts, NULL);
+  }
+ }
+ if (tries == 4) { kms_close(); return 0; }
+ pfd.fd = kms_fd; pfd.events = POLLIN; pfd.revents = 0;
+ prc = poll(&pfd, 1, 80);
+ if (prc > 0 && read(kms_fd, evbuf, sizeof evbuf) < 0) {}
+ kms_prev_x0 = x0; kms_prev_y0 = y0;
+ kms_prev_x1 = x1; kms_prev_y1 = y1;
+ kms_prev_valid = 1;
+ kms_back ^= 1;
+ kms_flips++;
+ if (kms_flips == 1U || kms_flips == 30U) kms_mark_summary();
+ return 1;
+#endif
+}
+
+static int __attribute__((unused)) kms_present_pixels(const uint16_t *src, int w, int h)
 {
 #if !defined(__linux__) || defined(NANO_HOST_TEST)
  (void)src; (void)w; (void)h;

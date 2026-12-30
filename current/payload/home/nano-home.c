@@ -25,7 +25,8 @@
 #include "wifi-backend.h"
 #define W 1024
 #define H 600
-static uint16_t pixels[W*H], overlay[W*H], area[W*H];
+static uint16_t pixels_ram[W*H], overlay[W*H], area[W*H];
+static uint16_t *pixels = pixels_ram;
 #define PHOTO_PATH "/run/pd10/slides/current.ppm"
 #define NEXT_PATH "/run/pd10/photo-next"
 #define AUDIO_TEST_PATH "/run/pd10/audio-test-request"
@@ -802,8 +803,8 @@ int main(int argc,char **argv){
    touch_wake_policy(photo_settings_action,mono.tv_sec);dirty=1;
   }
   if(force_day&&mono.tv_sec>=day_until){force_day=0;dirty=1;}
-  now=time(NULL);if(!mesa_mini_busy&&(dirty||now/60!=last)){last=now/60;dirty=0;sgx_new_scene();render(now,0);hw_keys_render();render_alarm();photo_display_state("/run/pd10/photo-display.txt",now);int sgx_ok=sgx_submit_view(now,0);if(!sgx_ok||(sgx_shared&&sgx_shared->mesa_active)){if(!sgx_ok&&sgx_count){bento_on_screen=0;sgx_new_scene();render(now,0);hw_keys_render();render_alarm();}if(!kms_active)(void)kms_try_init(W,H);if(!kms_active||!kms_present_pixels(pixels,W,H)){int y0=ui_dirty_y0<0?0:ui_dirty_y0,y1=ui_dirty_y1>H?H:ui_dirty_y1,x0=ui_dirty_x0<0?0:ui_dirty_x0,x1=ui_dirty_x1>W?W:ui_dirty_x1;if(x1>x0){size_t rb=(size_t)(x1-x0)*2U;for(int y=y0;y<y1;y++)memcpy((char*)fb+(size_t)y*f.line_length+(size_t)x0*2U,pixels+y*W+x0,rb);}}}if(!ready){int r=open("/run/pd10/home-ready",O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(r>=0){close(r);ready=1;}}}
-  else if(!mesa_mini_busy&&bento_anim_tick&&!hw_blanked&&!sgx_busy&&!(photo_mode&&have_photo&&!night_visible)&&bento_anim_redraw(ui_daylight,bento_eq_active())){int eq_redrawn=bento_eq_redraw(ui_daylight);int skip_mesa=(sgx_shared&&sgx_shared->mesa_active);if(skip_mesa||!sgx_submit_view(now,0)){if(!kms_active||!kms_present_pixels(pixels,W,H)){for(int y=BENTO_ANIM_Y;y<BENTO_ANIM_Y+BENTO_ANIM_H;y++)memcpy((char*)fb+y*f.line_length+BENTO_ANIM_X*2,pixels+y*W+BENTO_ANIM_X,BENTO_ANIM_W*2);if(eq_redrawn){for(int y=BENTO_EQ_Y;y<BENTO_EQ_Y+BENTO_EQ_H;y++)memcpy((char*)fb+y*f.line_length+BENTO_EQ_X*2,pixels+y*W+BENTO_EQ_X,BENTO_EQ_W*2);}}}}
+  now=time(NULL);if(!mesa_mini_busy&&(dirty||now/60!=last)){last=now/60;dirty=0;if(!kms_active&&kms_try_init(W,H))bento_on_screen=0;uint16_t *kms_dst=kms_prepare_backbuffer(W,H,0);pixels=kms_dst?kms_dst:pixels_ram;sgx_new_scene();render(now,0);hw_keys_render();render_alarm();photo_display_state("/run/pd10/photo-display.txt",now);int sgx_ok=sgx_submit_view(now,0);if(!sgx_ok||(sgx_shared&&sgx_shared->mesa_active)){if(!sgx_ok&&sgx_count){bento_on_screen=0;sgx_new_scene();render(now,0);hw_keys_render();render_alarm();}int y0=ui_dirty_y0<0?0:ui_dirty_y0,y1=ui_dirty_y1>H?H:ui_dirty_y1,x0=ui_dirty_x0<0?0:ui_dirty_x0,x1=ui_dirty_x1>W?W:ui_dirty_x1;if(kms_dst){if(!kms_flip_direct(x0,y0,x1,y1)){bento_on_screen=0;dirty=1;}}else if(x1>x0){size_t rb=(size_t)(x1-x0)*2U;for(int y=y0;y<y1;y++)memcpy((char*)fb+(size_t)y*f.line_length+(size_t)x0*2U,pixels+y*W+x0,rb);}}pixels=pixels_ram;if(!ready){int r=open("/run/pd10/home-ready",O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(r>=0){close(r);ready=1;}}}
+  else if(!mesa_mini_busy&&bento_anim_tick&&!hw_blanked&&!sgx_busy&&!(photo_mode&&have_photo&&!night_visible)){uint16_t *kms_dst=kms_prepare_backbuffer(W,H,0);pixels=kms_dst?kms_dst:pixels_ram;if(bento_anim_redraw(ui_daylight,bento_eq_active())){int eq_redrawn=bento_eq_redraw(ui_daylight);int skip_mesa=(sgx_shared&&sgx_shared->mesa_active);if(skip_mesa||!sgx_submit_view(now,0)){int ax0=BENTO_ANIM_X,ay0=BENTO_ANIM_Y,ax1=BENTO_ANIM_X+BENTO_ANIM_W,ay1=BENTO_ANIM_Y+BENTO_ANIM_H;if(eq_redrawn){if(BENTO_EQ_X<ax0)ax0=BENTO_EQ_X;if(BENTO_EQ_Y<ay0)ay0=BENTO_EQ_Y;if(BENTO_EQ_X+BENTO_EQ_W>ax1)ax1=BENTO_EQ_X+BENTO_EQ_W;if(BENTO_EQ_Y+BENTO_EQ_H>ay1)ay1=BENTO_EQ_Y+BENTO_EQ_H;}if(kms_dst){if(!kms_flip_direct(ax0,ay0,ax1,ay1)){bento_on_screen=0;dirty=1;}}else{for(int y=BENTO_ANIM_Y;y<BENTO_ANIM_Y+BENTO_ANIM_H;y++)memcpy((char*)fb+y*f.line_length+BENTO_ANIM_X*2,pixels+y*W+BENTO_ANIM_X,BENTO_ANIM_W*2);if(eq_redrawn){for(int y=BENTO_EQ_Y;y<BENTO_EQ_Y+BENTO_EQ_H;y++)memcpy((char*)fb+y*f.line_length+BENTO_EQ_X*2,pixels+y*W+BENTO_EQ_X,BENTO_EQ_W*2);}}}}pixels=pixels_ram;}
   else if(!mesa_mini_busy&&sgx_active&&!hw_blanked&&!sgx_busy&&sgx_dots>=0&&sgx_second!=(int)(now&1)&&!sgx_submit_view(now,1))dirty=1;
   struct pollfd waits[4];nfds_t nw=0;
   if(sgx_link>=0)waits[nw++]=(struct pollfd){.fd=sgx_link,.events=POLLIN};
@@ -812,7 +813,7 @@ int main(int argc,char **argv){
   if(hw_key_fd>=0)waits[nw++]=(struct pollfd){.fd=hw_key_fd,.events=POLLIN};
   (void)poll(waits,nw,bento_ui_animating()?20:music_ui_animating()?100:(desktop_page==1&&!yt_keyboard&&yt_ui_busy())?150:sgx_ui_animating()?150:bento_home_anim?75:(hw_keys.power_down?100:1000));
  }
- sgx_stop_pipe();kms_close();hw_keys_close();wifi_stop();wifi_forget_form();smb_ui_clear_secrets();
+ sgx_stop_pipe();pixels=pixels_ram;kms_close();hw_keys_close();wifi_stop();wifi_forget_form();smb_ui_clear_secrets();
  if(touch_fd>=0)close(touch_fd);
  if(graphics)ioctl(tty,KDSETMODE,KD_TEXT);
  if(tty>=0)close(tty);
