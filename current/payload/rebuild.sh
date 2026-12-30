@@ -129,7 +129,9 @@ if [[ ${PD10_WMT_UART:-0} == 1 ]]; then
  for opt in SERIAL_8250 SERIAL_8250_MT6577; do linux/scripts/config --file "$desired" --enable "$opt"; done
 fi
 if [[ ${PD10_SGX_PROBE:-0} == 1 ]]; then
- linux/scripts/config --file "$desired" --module DRM --disable DRM_FBDEV_EMULATION --module DRM_KMS_HELPER --disable DRM_LEGACY --disable DRM_DEBUG_MM --disable DRM_LOAD_EDID_FIRMWARE --disable DRM_DP_AUX_CHARDEV --disable DRM_DP_CEC --disable DRM_DEBUG_FS
+ # DRM_KMS_HELPER is a non-prompt Kconfig symbol in Linux 5.19; DRM_VKMS=m selects it
+ # without packaging vkms.ko or enabling DRM_FBDEV_EMULATION.
+ linux/scripts/config --file "$desired" --module DRM --disable DRM_FBDEV_EMULATION --module DRM_VKMS --disable DRM_LEGACY --disable DRM_DEBUG_MM --disable DRM_LOAD_EDID_FIRMWARE --disable DRM_DP_AUX_CHARDEV --disable DRM_DP_CEC --disable DRM_DEBUG_FS
 fi
 # Linux 5.19 usr/Kconfig explicitly supports compressing the raw built-in
 # initramfs together with the kernel, avoiding nested XZ's 1 MiB dictionary.
