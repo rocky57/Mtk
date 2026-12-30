@@ -276,20 +276,18 @@ static int response_type(struct mmc_command *c)
  if (!(c->flags&MMC_RSP_CRC)) return 3;
  return 1;
 }
-/* MT6575 lacks hrtimers (CONFIG_HZ=100 -> 10 ms per usleep_range). Busy-poll
- * briefly with cond_resched() before falling back to sleeping poll. */
+/* Short busy-poll (<=100 us) for fast CMD/FIFO edges, then hrtimer usleep_range. */
 static int pd10_poll_fast(void __iomem *reg,u32 mask,bool any_set,u32 *out,unsigned int busy_us,unsigned int timeout_us)
 {
  ktime_t end=ktime_add_us(ktime_get(),timeout_us);
- unsigned int waited=0;
+ unsigned int waited=0, cap=busy_us>100U?100U:busy_us;
  u32 v;
  for(;;){
   v=readl(reg);
   if(any_set?!!(v&mask):!(v&mask)){*out=v;return 0;}
   if(!ktime_before(ktime_get(),end)){*out=v;return -ETIMEDOUT;}
-  if(waited<busy_us){
+  if(waited<cap){
    udelay(5);waited+=5;
-   if((waited%100U)==0)cond_resched();
   }else usleep_range(50,100);
  }
 }
@@ -773,7 +771,7 @@ static int pd10_sdio_poll_fn(void *data)
    set_current_state(TASK_INTERRUPTIBLE);
    schedule_hrtimeout_range(&kt,250000,HRTIMER_MODE_REL);
   }else{
-   schedule_timeout_interruptible(2);
+   schedule_timeout_interruptible(msecs_to_jiffies(20));
   }
   if(!atomic_read(&h->sdio_hw_irqs)&&atomic_read(&h->sdio_irq_en)&&!kthread_should_stop())
    mmc_signal_sdio_irq(h->mmc);

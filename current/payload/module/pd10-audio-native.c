@@ -530,9 +530,8 @@ static void queue_control_work(struct audio *a)
   a->control_unbound_queued++;
  spin_unlock_irqrestore(&a->diag_lock, flags);
 }
-/* Absolute start avoids the extra tick added to relative low-resolution
- * timeouts. With highres disabled the system tick runs this hrtimer. */
-#define PD10_POLL_NS (NSEC_PER_SEC / HZ)
+/* Fixed 5 ms hrtimer fallback period, independent of CONFIG_HZ. */
+#define PD10_POLL_NS (5U * NSEC_PER_MSEC)
 static void arm_pcm_timer(struct audio *a)
 {
  ktime_t expires = ktime_add_ns(ktime_get(), PD10_POLL_NS);

@@ -122,6 +122,7 @@ cp "$base/kernel.config" "$desired"
 # this image; CONFIGFS built-ins need no modprobe/udev on the target.
 linux/scripts/config --file "$desired" --disable USB_G_SERIAL --enable USB_CONFIGFS --enable USB_CONFIGFS_ACM --enable USB_CONFIGFS_MASS_STORAGE
 if [[ "$PD10_WLAN_STACK" == 1 ]]; then PD10_CONFIG_FILE="$desired" bash "$p/network/kernel-network.sh" /work/linux; fi
+linux/scripts/config --file "$desired" --disable HZ_100 --enable HZ_250
 for opt in HIGH_RES_TIMERS RTC_CLASS RTC_INTF_DEV RTC_INTF_SYSFS RTC_INTF_PROC INPUT INPUT_EVDEV IIO POWER_SUPPLY WATCHDOG WATCHDOG_CORE WATCHDOG_HANDLE_BOOT_ENABLED WATCHDOG_SYSFS; do
  linux/scripts/config --file "$desired" --enable "$opt"
 done
@@ -166,7 +167,7 @@ if [[ ${PD10_SGX_PROBE:-0} == 1 ]]; then
  grep -qx 'CONFIG_DRM_KMS_HELPER=m' linux/.config || { echo 'Missing CONFIG_DRM_KMS_HELPER=m for DRM KMS' >&2; exit 1; }
  grep -qx '# CONFIG_DRM_FBDEV_EMULATION is not set' linux/.config || ! grep -qx 'CONFIG_DRM_FBDEV_EMULATION=y' linux/.config
 fi
-for opt in RTC_CLASS INPUT INPUT_EVDEV IIO POWER_SUPPLY WATCHDOG WATCHDOG_CORE WATCHDOG_HANDLE_BOOT_ENABLED WATCHDOG_SYSFS; do grep -qx "CONFIG_${opt}=y" linux/.config || { echo "Missing hardware class CONFIG_${opt}=y" >&2; exit 1; }; done
+for opt in HIGH_RES_TIMERS HZ_250 RTC_CLASS INPUT INPUT_EVDEV IIO POWER_SUPPLY WATCHDOG WATCHDOG_CORE WATCHDOG_HANDLE_BOOT_ENABLED WATCHDOG_SYSFS; do grep -qx "CONFIG_${opt}=y" linux/.config || { echo "Missing hardware class CONFIG_${opt}=y" >&2; exit 1; }; done
 if [[ "$PD10_WLAN_STACK" == 1 ]]; then
  bash "$p/network/kernel-network.sh" --check /work/linux
 fi
