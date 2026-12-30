@@ -70,6 +70,13 @@ static void sgx_accent(int x,int y,int w,int h,uint16_t c)
  sgx_accents[sgx_count++]=(struct pd10_rect){x,y,w,h,sgx_expand(c)};
 }
 
+/* Queue a GPU rect for Mesa GLES2 without modifying CPU RGB565 pixels[]. */
+static __attribute__((unused)) void sgx_mesa_rect(int x,int y,int w,int h,uint32_t argb)
+{
+ if(!sgx_live_is_mesa() || sgx_count>=PD10_RECT_MAX || w<=0 || h<=0)return;
+ sgx_accents[sgx_count++]=(struct pd10_rect){x,y,w,h,argb};
+}
+
 /* Each digit stays inside its own tile columns. Horizontal and vertical
  * strokes never share a tile row. Four digits, two dots and two accents
  * fit the existing 32-object scene even for 88:88. */
@@ -440,7 +447,7 @@ static int sgx_submit_view(time_t now,int animate)
 {
  if(!sgx_active)return 0;
  if(sgx_busy){sgx_pending=1;return 1;}
- if(animate)sgx_shared->offset=sgx_shared->bytes=0;
+ if(animate || sgx_shared->mesa_active)sgx_shared->offset=sgx_shared->bytes=0;
  else sgx_delta(sgx_shared,!sgx_view_sent);
  sgx_view_sent=1;
  sgx_second=(int)(now&1);

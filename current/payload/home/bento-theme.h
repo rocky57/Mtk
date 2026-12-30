@@ -1,10 +1,39 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* Shared PD10 TabletOS Bento UI visual primitives (Aurora / Day / Night).
- * Included before wifi-ui.h so every sub-screen shares identical glass style. */
+ * Optimized scanline-span and perimeter-only primitives (zero O(w*h) borders,
+ * zero per-pixel divisions, 32-bit word fills for opaque spans). */
 #ifndef NANO_BENTO_THEME_H
 #define NANO_BENTO_THEME_H
 
-static int bento_in_rr(int px, int py, int w, int h, int r) {
+static inline void bento_span_fill(uint16_t *dst, int count, uint16_t color) {
+ if (count <= 0) return;
+ if (((uintptr_t)dst & 2U) && count > 0) { *dst++ = color; count--; }
+ uint32_t pair = ((uint32_t)color << 16) | (uint32_t)color;
+ uint32_t *d32 = (uint32_t *)dst;
+ int pairs = count >> 1;
+ while (pairs--) *d32++ = pair;
+ if (count & 1) *(uint16_t *)d32 = color;
+}
+
+static inline void bento_span_blend(uint16_t *dst, int count, uint16_t color, unsigned a) {
+ if (count <= 0 || a == 0U) return;
+ if (a >= 248U) { bento_span_fill(dst, count, color); return; }
+ unsigned b = 255U - a;
+ unsigned sr = (color >> 11) * a + 128U;
+ unsigned sg = ((color >> 5) & 63U) * a + 128U;
+ unsigned sb = (color & 31U) * a + 128U;
+ for (int i = 0; i < count; i++) {
+  uint16_t d = dst[i];
+  unsigned r = sr + (d >> 11) * b;
+  unsigned g = sg + ((d >> 5) & 63U) * b;
+  unsigned bl = sb + (d & 31U) * b;
+  dst[i] = (uint16_t)((((r + (r >> 8)) >> 8) << 11) |
+                      (((g + (g >> 8)) >> 8) << 5) |
+                      ((bl + (bl >> 8)) >> 8));
+ }
+}
+
+static inline int bento_in_rr(int px, int py, int w, int h, int r) {
  if (r < 1) return 1;
  if (r * 2 > w) r = w / 2;
  if (r * 2 > h) r = h / 2;
@@ -13,42 +42,109 @@ static int bento_in_rr(int px, int py, int w, int h, int r) {
  return cx * cx + cy * cy <= r * r;
 }
 
-static void bento_fill_rr(int x, int y, int w, int h, int r, uint16_t color, unsigned alpha) {
+static inline int bento_isqrt(int v) {
+ if (v <= 0) return 0;
+ int res = 0, bit = 1 << 14;
+ while (bit > v) bit >>= 2;
+ while (bit != 0) {
+  if (v >= res + bit) { v -= res + bit; res = (res >> 1) + bit; }
+  else res >>= 1;
+  bit >>= 2;
+ }
+ return res;
+}
+
+static inline int bento_clamp_r(int w, int h, int r) {
+ if (r < 1) return 0;
+ if (r * 2 > w) r = w / 2;
+ if (r * 2 > h) r = h / 2;
+ return r;
+}
+
+/* Exact horizontal inset for row ly in [0, h) of a rounded rect with radius r. */
+static inline int bento_rr_inset(int ly, int h, int r) {
+ if (r < 1) return 0;
+ int cy = ly < r ? r - ly : ly >= h - r ? ly - (h - r - 1) : 0;
+ if (cy <= 0) return 0;
+ int rem = r * r - cy * cy;
+ if (rem <= 0) return r;
+ int dx = bento_isqrt(rem);
+ return r > dx ? r - dx : 0;
+}
+
+static void bento_fill_rr_clip(int x, int y, int w, int h, int r, uint16_t color, unsigned alpha,
+                               int cx0, int cy0, int cx1, int cy1) {
  if (alpha == 0 || w <= 0 || h <= 0) return;
  int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
  int x1 = x + w > W ? W : x + w, y1 = y + h > H ? H : y + h;
- if (r < 1) {
-  for (int j = y0; j < y1; j++) {
-   uint16_t *row = pixels + j * W;
-   if (alpha >= 255U) {
-    for (int i = x0; i < x1; i++) row[i] = color;
-   } else {
-    for (int i = x0; i < x1; i++) row[i] = blend565(color, row[i], alpha);
-   }
-  }
-  return;
- }
+ if (x0 < cx0) x0 = cx0;
+ if (y0 < cy0) y0 = cy0;
+ if (x1 > cx1) x1 = cx1;
+ if (y1 > cy1) y1 = cy1;
+ if (x0 >= x1 || y0 >= y1) return;
+ r = bento_clamp_r(w, h, r);
  for (int j = y0; j < y1; j++) {
-  for (int i = x0; i < x1; i++) {
-   if (bento_in_rr(i - x, j - y, w, h, r))
-    pixels[j * W + i] = alpha >= 255U ? color : blend565(color, pixels[j * W + i], alpha);
+  int ins = bento_rr_inset(j - y, h, r);
+  int sx = x + ins, ex = x + w - ins;
+  if (sx < x0) sx = x0;
+  if (ex > x1) ex = x1;
+  if (sx < ex) bento_span_blend(pixels + j * W + sx, ex - sx, color, alpha);
+ }
+}
+
+static void bento_fill_rr(int x, int y, int w, int h, int r, uint16_t color, unsigned alpha) {
+ bento_fill_rr_clip(x, y, w, h, r, color, alpha, 0, 0, W, H);
+}
+
+/* O(w + h) perimeter-only rounded-rectangle border (never scans interior pixels). */
+static void bento_stroke_rr_clip(int x, int y, int w, int h, int r, uint16_t color, unsigned alpha,
+                                 int cx0, int cy0, int cx1, int cy1) {
+ if (alpha == 0 || w <= 0 || h <= 0) return;
+ int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
+ int x1 = x + w > W ? W : x + w, y1 = y + h > H ? H : y + h;
+ if (x0 < cx0) x0 = cx0;
+ if (y0 < cy0) y0 = cy0;
+ if (x1 > cx1) x1 = cx1;
+ if (y1 > cy1) y1 = cy1;
+ if (x0 >= x1 || y0 >= y1) return;
+ r = bento_clamp_r(w, h, r);
+ int ir = r > 1 ? bento_clamp_r(w - 2, h - 2, r - 1) : 0;
+ for (int j = y0; j < y1; j++) {
+  int ly = j - y;
+  uint16_t *row = pixels + j * W;
+  if (ly == 0 || ly == h - 1) {
+   int ins = bento_rr_inset(ly, h, r);
+   int sx = x + ins, ex = x + w - ins;
+   if (sx < x0) sx = x0;
+   if (ex > x1) ex = x1;
+   if (sx < ex) bento_span_blend(row + sx, ex - sx, color, alpha);
+  } else if (ly >= r && ly < h - r) {
+   if (x >= x0 && x < x1) row[x] = blend565(color, row[x], alpha);
+   int rx = x + w - 1;
+   if (rx > x && rx >= x0 && rx < x1) row[rx] = blend565(color, row[rx], alpha);
+  } else {
+   int o_ins = bento_rr_inset(ly, h, r);
+   int i_ins = 1 + bento_rr_inset(ly - 1, h - 2, ir);
+   if (i_ins <= o_ins) i_ins = o_ins + 1;
+   int ls = x + o_ins, le = x + i_ins;
+   int rs = x + w - i_ins, re = x + w - o_ins;
+   if (le > rs) {
+    int sx = ls < x0 ? x0 : ls, ex = re > x1 ? x1 : re;
+    if (sx < ex) bento_span_blend(row + sx, ex - sx, color, alpha);
+   } else {
+    if (ls < x0) ls = x0;
+    if (le > x1) le = x1;
+    if (ls < le) bento_span_blend(row + ls, le - ls, color, alpha);
+    if (rs < x0) rs = x0;
+    if (re > x1) re = x1;
+    if (rs < re) bento_span_blend(row + rs, re - rs, color, alpha);
+   }
   }
  }
 }
 
 static void bento_stroke_rr(int x, int y, int w, int h, int r, uint16_t color, unsigned alpha) {
- int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
- int x1 = x + w > W ? W : x + w, y1 = y + h > H ? H : y + h;
- for (int j = y0; j < y1; j++) {
-  for (int i = x0; i < x1; i++) {
-   int lx = i - x, ly = j - y;
-   if (!bento_in_rr(lx, ly, w, h, r)) continue;
-   int inner = lx > 0 && ly > 0 && lx < w - 1 && ly < h - 1 &&
-               bento_in_rr(lx - 1, ly - 1, w - 2, h - 2, r > 1 ? r - 1 : 0);
-   if (!inner)
-    pixels[j * W + i] = blend565(color, pixels[j * W + i], alpha);
-  }
- }
+ bento_stroke_rr_clip(x, y, w, h, r, color, alpha, 0, 0, W, H);
 }
 
 static void bento_glass(int x, int y, int w, int h, int r,
@@ -59,80 +155,39 @@ static void bento_glass(int x, int y, int w, int h, int r,
 }
 
 static void bento_hline(int x, int y, int w, uint16_t color, unsigned alpha) {
- if (y < 0 || y >= H) return;
+ if (y < 0 || y >= H || w <= 0 || alpha == 0) return;
  int x0 = x < 0 ? 0 : x, x1 = x + w > W ? W : x + w;
- for (int i = x0; i < x1; i++)
-  pixels[y * W + i] = blend565(color, pixels[y * W + i], alpha);
+ if (x0 < x1) bento_span_blend(pixels + y * W + x0, x1 - x0, color, alpha);
 }
 
 static void bento_hline_clip(int x, int y, int w, uint16_t color, unsigned alpha,
                              int cx0, int cy0, int cx1, int cy1) {
- if (y < 0 || y >= H || y < cy0 || y >= cy1) return;
+ if (y < 0 || y >= H || y < cy0 || y >= cy1 || w <= 0 || alpha == 0) return;
  int x0 = x < 0 ? 0 : x, x1 = x + w > W ? W : x + w;
  if (x0 < cx0) x0 = cx0;
  if (x1 > cx1) x1 = cx1;
- for (int i = x0; i < x1; i++)
-  pixels[y * W + i] = blend565(color, pixels[y * W + i], alpha);
-}
-
-static void bento_dot(int cx, int cy, int r, uint16_t color) {
- for (int j = cy - r; j <= cy + r; j++) {
-  if (j < 0 || j >= H) continue;
-  for (int i = cx - r; i <= cx + r; i++) {
-   if (i < 0 || i >= W) continue;
-   int dx = i - cx, dy = j - cy;
-   if (dx * dx + dy * dy <= r * r) pixels[j * W + i] = color;
-  }
- }
+ if (x0 < x1) bento_span_blend(pixels + y * W + x0, x1 - x0, color, alpha);
 }
 
 static void bento_dot_clip(int cx, int cy, int r, uint16_t color, unsigned alpha,
                            int cx0, int cy0, int cx1, int cy1) {
- int x0 = cx - r, x1 = cx + r, y0 = cy - r, y1 = cy + r;
- if (x0 < 0) x0 = 0; if (x0 < cx0) x0 = cx0;
+ if (r < 0 || alpha == 0) return;
+ int y0 = cy - r, y1 = cy + r;
  if (y0 < 0) y0 = 0; if (y0 < cy0) y0 = cy0;
- if (x1 >= W) x1 = W - 1; if (x1 >= cx1) x1 = cx1 - 1;
  if (y1 >= H) y1 = H - 1; if (y1 >= cy1) y1 = cy1 - 1;
+ int rr = r * r;
  for (int j = y0; j <= y1; j++) {
   int dy = j - cy;
-  for (int i = x0; i <= x1; i++) {
-   int dx = i - cx;
-   if (dx * dx + dy * dy <= r * r)
-    pixels[j * W + i] = alpha >= 255U ? color : blend565(color, pixels[j * W + i], alpha);
-  }
+  int dx = bento_isqrt(rr - dy * dy);
+  int sx = cx - dx, ex = cx + dx + 1;
+  if (sx < 0) sx = 0; if (sx < cx0) sx = cx0;
+  if (ex > W) ex = W; if (ex > cx1) ex = cx1;
+  if (sx < ex) bento_span_blend(pixels + j * W + sx, ex - sx, color, alpha);
  }
 }
 
-static void bento_fill_rr_clip(int x, int y, int w, int h, int r, uint16_t color, unsigned alpha,
-                               int cx0, int cy0, int cx1, int cy1) {
- int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
- int x1 = x + w > W ? W : x + w, y1 = y + h > H ? H : y + h;
- if (x0 < cx0) x0 = cx0; if (y0 < cy0) y0 = cy0;
- if (x1 > cx1) x1 = cx1; if (y1 > cy1) y1 = cy1;
- for (int j = y0; j < y1; j++) {
-  for (int i = x0; i < x1; i++) {
-   if (bento_in_rr(i - x, j - y, w, h, r))
-    pixels[j * W + i] = blend565(color, pixels[j * W + i], alpha);
-  }
- }
-}
-
-static void bento_stroke_rr_clip(int x, int y, int w, int h, int r, uint16_t color, unsigned alpha,
-                                 int cx0, int cy0, int cx1, int cy1) {
- int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
- int x1 = x + w > W ? W : x + w, y1 = y + h > H ? H : y + h;
- if (x0 < cx0) x0 = cx0; if (y0 < cy0) y0 = cy0;
- if (x1 > cx1) x1 = cx1; if (y1 > cy1) y1 = cy1;
- for (int j = y0; j < y1; j++) {
-  for (int i = x0; i < x1; i++) {
-   int lx = i - x, ly = j - y;
-   if (!bento_in_rr(lx, ly, w, h, r)) continue;
-   int inner = lx > 0 && ly > 0 && lx < w - 1 && ly < h - 1 &&
-               bento_in_rr(lx - 1, ly - 1, w - 2, h - 2, r > 1 ? r - 1 : 0);
-   if (!inner)
-    pixels[j * W + i] = blend565(color, pixels[j * W + i], alpha);
-  }
- }
+static void bento_dot(int cx, int cy, int r, uint16_t color) {
+ bento_dot_clip(cx, cy, r, color, 255U, 0, 0, W, H);
 }
 
 static void bento_glass_clip(int x, int y, int w, int h, int r,
@@ -145,24 +200,49 @@ static void bento_glass_clip(int x, int y, int w, int h, int r,
 
 static void bento_fill_rr_grad(int x, int y, int w, int h, int r,
                                uint16_t top_col, uint16_t bot_col, unsigned alpha) {
- if (h <= 0 || w <= 0) return;
+ if (h <= 0 || w <= 0 || alpha == 0) return;
  int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
  int x1 = x + w > W ? W : x + w, y1 = y + h > H ? H : y + h;
+ if (x0 >= x1 || y0 >= y1) return;
+ r = bento_clamp_r(w, h, r);
+ int den = h > 1 ? h - 1 : 1;
  for (int j = y0; j < y1; j++) {
-  unsigned t = (unsigned)((j - y) * 255 / (h > 1 ? h - 1 : 1));
+  unsigned t = (unsigned)((j - y) * 255 / den);
   uint16_t row_c = blend565(bot_col, top_col, t);
-  for (int i = x0; i < x1; i++) {
-   if (bento_in_rr(i - x, j - y, w, h, r))
-    pixels[j * W + i] = blend565(row_c, pixels[j * W + i], alpha);
-  }
+  int ins = bento_rr_inset(j - y, h, r);
+  int sx = x + ins, ex = x + w - ins;
+  if (sx < x0) sx = x0;
+  if (ex > x1) ex = x1;
+  if (sx < ex) bento_span_blend(pixels + j * W + sx, ex - sx, row_c, alpha);
  }
 }
 
+/* Rim-only drop shadow: never blends interior pixels covered by the card above. */
 static void bento_shadow_rr(int x, int y, int w, int h, int r, int spread, unsigned alpha) {
- if (spread <= 0 || alpha == 0) return;
- uint16_t black = 0;
- bento_fill_rr(x - spread / 2, y + spread / 2, w + spread, h + spread, r + spread / 2, black, alpha / 2U);
- bento_fill_rr(x, y + 3, w, h + 2, r, black, alpha);
+ if (spread <= 0 || alpha == 0 || w <= 0 || h <= 0) return;
+ int rim = spread > 4 ? spread : 4;
+ int rr = bento_clamp_r(w, h, r);
+ /* Bottom exposed strip (y + h .. y + h + rim) */
+ for (int dy = 0; dy < rim; dy++) {
+  int py = y + h + dy;
+  if (py < 0 || py >= H) continue;
+  unsigned a = (alpha * (unsigned)(rim - dy)) / (unsigned)(rim + 1);
+  if (a < 6U) continue;
+  int ins = (rr > 2 ? rr / 2 : 0) + dy;
+  int sx = x + ins, ex = x + w - ins + 2;
+  if (sx < 0) sx = 0; if (ex > W) ex = W;
+  if (sx < ex) bento_span_blend(pixels + py * W + sx, ex - sx, 0, a);
+ }
+ /* Right exposed edge (x + w .. x + w + 2) */
+ int rx0 = x + w, rx1 = x + w + 2;
+ if (rx0 < W && rx1 > 0) {
+  if (rx0 < 0) rx0 = 0;
+  if (rx1 > W) rx1 = W;
+  int sy = y + rr, ey = y + h;
+  if (sy < 0) sy = 0; if (ey > H) ey = H;
+  for (int py = sy; py < ey; py++)
+   bento_span_blend(pixels + py * W + rx0, rx1 - rx0, 0, alpha / 2U);
+ }
 }
 
 static void bento_glass_elevated(int x, int y, int w, int h, int r,

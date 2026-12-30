@@ -244,6 +244,10 @@ static void ha_ui_render(void) {
  }
 
  /* Netflix Cinema Top Navigation Bar */
+#ifdef PD10_SGX_LIVE_METRICS
+ sgx_mesa_rect(0, 0, W, 58, 0xeb08090eU);
+ sgx_mesa_rect(722, 10, 134, 38, 0xffe50914U);
+#endif
  bento_fill_rr(0, 0, W, 58, 0, rgb(8, 9, 14), 235U);
  bento_hline(0, 57, W, rgb(255, 255, 255), 24U);
  ha_draw_home_logo(18, 12);

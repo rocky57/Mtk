@@ -16,6 +16,8 @@ static char yt_status[192] = "Wpisz frazę w pasek wyszukiwania lub wybierz kate
 static char yt_title[192] = "";
 static int yt_playing;
 static int yt_keyboard;
+static int yt_kb_drawn;
+static int yt_kb_text_only;
 static int yt_kb_mode; /* 0 = abc, 2 = 123/# */
 static int yt_vcodec_ready = -1;
 static int yt_progress = 0;
@@ -233,38 +235,73 @@ static void yt_cast_modal_touch(int x, int y) {
  }
 }
 
+static ino_t yt_stat_st_ino, yt_stat_res_ino;
+static time_t yt_stat_st_mt, yt_stat_res_mt;
+static off_t yt_stat_st_sz, yt_stat_res_sz;
+static int yt_stat_inited;
+
+static int yt_ui_busy(void) {
+ return yt_cast_loading ||
+        !strncmp(yt_status, "Szukanie", 8) ||
+        !strncmp(yt_status, "Wysyłanie", 9) ||
+        !strncmp(yt_status, "Pobieranie", 10);
+}
+
 static void yt_poll_status(void) {
- FILE *f = fopen("/run/pd10/yt-status.txt", "rb");
- if (f) {
-  char buf[256];
-  if (fgets(buf, sizeof buf, f)) {
-   size_t n = strlen(buf);
-   while (n && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) buf[--n] = 0;
-   if (buf[0]) {
-    snprintf(yt_status, sizeof yt_status, "%.191s", buf);
-    /* Authoritatively sync playing state from worker status: never show PAUZA when idle/failed. */
-    if (!strncmp(yt_status, "Odtwarzanie", 11) || !strncmp(yt_status, "Wznowiono", 9)) {
-     yt_playing = 1;
-    } else if (!strncmp(yt_status, "Brak", 4) || !strncmp(yt_status, "Błąd", 5) ||
-               !strncmp(yt_status, "Nie ", 4) || !strncmp(yt_status, "Timeout", 7) ||
-               !strncmp(yt_status, "Zatrzymano", 10) || !strncmp(yt_status, "Wstrzymano", 10) ||
-               !strncmp(yt_status, "Najpierw", 8) || !strncmp(yt_status, "Chromecast nie", 14) ||
-               !strncmp(yt_status, "Strumień MP4 gotowy", 20) || !strncmp(yt_status, "Znaleziono", 10) ||
-               !strncmp(yt_status, "Szukanie", 8) || !strncmp(yt_status, "Wpisz", 5) ||
-               !strncmp(yt_status, "Pobieranie", 10) || !strncmp(yt_status, "Wysyłanie", 9) ||
-               !strncmp(yt_status, "Ładowanie", 10)) {
-     yt_playing = 0;
+ struct stat st;
+ int read_st = !yt_stat_inited;
+ if (stat("/run/pd10/yt-status.txt", &st) == 0) {
+  if (st.st_ino != yt_stat_st_ino || st.st_mtime != yt_stat_st_mt || st.st_size != yt_stat_st_sz) {
+   yt_stat_st_ino = st.st_ino; yt_stat_st_mt = st.st_mtime; yt_stat_st_sz = st.st_size;
+   read_st = 1;
+  }
+ }
+ if (read_st) {
+  FILE *f = fopen("/run/pd10/yt-status.txt", "rb");
+  if (f) {
+   char buf[256];
+   if (fgets(buf, sizeof buf, f)) {
+    size_t n = strlen(buf);
+    while (n && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) buf[--n] = 0;
+    if (buf[0]) {
+     snprintf(yt_status, sizeof yt_status, "%.191s", buf);
+     /* Authoritatively sync playing state from worker status: never show PAUZA when idle/failed. */
+     if (!strncmp(yt_status, "Odtwarzanie", 11) || !strncmp(yt_status, "Wznowiono", 9)) {
+      yt_playing = 1;
+     } else if (!strncmp(yt_status, "Brak", 4) || !strncmp(yt_status, "Błąd", 5) ||
+                !strncmp(yt_status, "Nie ", 4) || !strncmp(yt_status, "Timeout", 7) ||
+                !strncmp(yt_status, "Zatrzymano", 10) || !strncmp(yt_status, "Wstrzymano", 10) ||
+                !strncmp(yt_status, "Najpierw", 8) || !strncmp(yt_status, "Chromecast nie", 14) ||
+                !strncmp(yt_status, "Strumień MP4 gotowy", 20) || !strncmp(yt_status, "Znaleziono", 10) ||
+                !strncmp(yt_status, "Szukanie", 8) || !strncmp(yt_status, "Wpisz", 5) ||
+                !strncmp(yt_status, "Pobieranie", 10) || !strncmp(yt_status, "Wysyłanie", 9) ||
+                !strncmp(yt_status, "Ładowanie", 10)) {
+      yt_playing = 0;
+     }
     }
    }
+   if (fgets(buf, sizeof buf, f)) {
+    size_t n = strlen(buf);
+    while (n && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) buf[--n] = 0;
+    if (buf[0]) snprintf(yt_title, sizeof yt_title, "%.191s", buf);
+   }
+   fclose(f);
   }
-  if (fgets(buf, sizeof buf, f)) {
-   size_t n = strlen(buf);
-   while (n && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) buf[--n] = 0;
-   if (buf[0]) snprintf(yt_title, sizeof yt_title, "%.191s", buf);
-  }
-  fclose(f);
  }
- FILE *rf = fopen("/run/pd10/yt-results.txt", "rb");
+ int read_res = !yt_stat_inited;
+ int has_res_file = (stat("/run/pd10/yt-results.txt", &st) == 0);
+ if (has_res_file) {
+  if (st.st_ino != yt_stat_res_ino || st.st_mtime != yt_stat_res_mt || st.st_size != yt_stat_res_sz) {
+   yt_stat_res_ino = st.st_ino; yt_stat_res_mt = st.st_mtime; yt_stat_res_sz = st.st_size;
+   read_res = 1;
+  }
+ } else if (yt_stat_res_ino != 0 || yt_list_count > 0) {
+  yt_stat_res_ino = 0; yt_stat_res_mt = 0; yt_stat_res_sz = 0;
+  read_res = 1;
+ }
+ yt_stat_inited = 1;
+ if (!read_res) return;
+ FILE *rf = has_res_file ? fopen("/run/pd10/yt-results.txt", "rb") : NULL;
  if (rf) {
   char line[256];
   int idx = 0;
@@ -323,15 +360,19 @@ static void yt_draw_loupe(int cx, int cy, uint16_t col) {
  bento_fill_rr(cx + 4, cy + 4, 5, 2, 1, col, 255U);
 }
 
+static uint16_t yt_bg_cache[W * H];
+static int yt_bg_ready;
 static void yt_cinema_bg(void) {
- for (int y = 0; y < H; y++) {
-  unsigned r = 8U + (unsigned)(y * 5 / H);
-  unsigned g = 9U + (unsigned)(y * 6 / H);
-  unsigned b = 13U + (unsigned)(y * 10 / H);
-  uint16_t rowc = rgb(r, g, b);
-  uint16_t *dst = pixels + y * W;
-  for (int x = 0; x < W; x++) dst[x] = rowc;
+ if (!yt_bg_ready) {
+  for (int y = 0; y < H; y++) {
+   unsigned r = 8U + (unsigned)(y * 5 / H);
+   unsigned g = 9U + (unsigned)(y * 6 / H);
+   unsigned b = 13U + (unsigned)(y * 10 / H);
+   bento_span_fill(yt_bg_cache + y * W, W, rgb(r, g, b));
+  }
+  yt_bg_ready = 1;
  }
+ memcpy(pixels, yt_bg_cache, sizeof yt_bg_cache);
 }
 
 /* Cached RGB565 thumbnails in RAM (avoids 760 fseek+fread & 370k divisions per frame). */
@@ -556,9 +597,25 @@ static void yt_trigger_search(const char *q) {
 static void yt_ui_render(void) {
  uint16_t white = rgb(246, 248, 252), muted = rgb(156, 163, 175);
  uint16_t crimson = rgb(229, 9, 20), mint = rgb(52, 211, 153), dark = rgb(12, 14, 20);
+ /* Ultra-fast dirty-rect path while typing on YouTube keyboard (< 1 ms, 4% of screen). */
+ if (yt_keyboard && yt_kb_drawn && yt_kb_text_only) {
+  yt_kb_text_only = 0;
+  bento_fill_rr(34, 78, 954, 52, 0, rgb(14, 16, 24), 255U);
+  text_wrap_clip(40, 88, yt_query[0] ? yt_query : "Wpisz nazwę filmu, kanału lub link YouTube...", 2,
+                 yt_query[0] ? white : muted, 46, 1, 36, 82, 980, 128);
+#ifdef NANO_BENTO_UI_H
+  ui_dirty_set(34, 78, 954, 52);
+#endif
+  return;
+ }
  yt_check_vcodec();
  yt_poll_status();
  yt_cinema_bg();
+
+#ifdef PD10_SGX_LIVE_METRICS
+ sgx_mesa_rect(0, 0, W, 58, 0xeb08090eU);
+ sgx_mesa_rect(666, 10, 112, 38, 0xffe50914U);
+#endif
 
  /* Translucent Netflix Cinema Top Navigation Bar */
  bento_fill_rr(0, 0, W, 58, 0, rgb(8, 9, 14), 235U);
@@ -624,11 +681,19 @@ static void yt_ui_render(void) {
   text(872, 398, "ODTWÓRZ", 1, dark);
   music_pill_btn(36, 512, 168, 44, "ZAMKNIJ", 0, 0);
   text_wrap_clip(224, 526, yt_status, 1, muted, 74, 1, 220, 516, 984, 558);
+  yt_kb_drawn = 1;
+  yt_kb_text_only = 0;
   return;
  }
+ yt_kb_drawn = 0;
+ yt_kb_text_only = 0;
 
  /* Netflix Full-Bleed Hero Billboard (x=18..1006, y=68..324, 988x256) */
  int hx = 18, hy = 68, hw = 988, hh = 256;
+#ifdef PD10_SGX_LIVE_METRICS
+ sgx_mesa_rect(hx, hy, hw, hh, 0xff140e18U);
+ sgx_mesa_rect(hx + 26, hy + 194, 174, 44, yt_playing ? 0xffe50914U : 0xfff6f8fcU);
+#endif
  bento_fill_rr_grad(hx, hy, hw, hh, 18, rgb(28, 14, 24), rgb(12, 14, 22), 255U);
  int drew_hero = yt_draw_hero_cached(yt_selected, hx + 4, hy + 4, hw - 8, hh - 8);
  if (!drew_hero) {
@@ -732,18 +797,18 @@ static void yt_ui_render(void) {
 static void yt_ui_touch(int x, int y) {
  if (yt_cast_modal) { yt_cast_modal_touch(x, y); return; }
  /* Top bar */
- if (hit(x, y, 16, 10, 102, 38)) { desktop_page = 0; yt_keyboard = 0; yt_cast_modal = 0; return; }
- if (hit(x, y, 312, 10, 344, 38)) { yt_keyboard = 1; return; }
- if (hit(x, y, 666, 10, 112, 38)) { yt_trigger_search(yt_query); return; }
+ if (hit(x, y, 16, 10, 102, 38)) { desktop_page = 0; yt_keyboard = 0; yt_kb_drawn = 0; yt_kb_text_only = 0; yt_cast_modal = 0; return; }
+ if (hit(x, y, 312, 10, 344, 38)) { yt_keyboard = 1; yt_kb_drawn = 0; yt_kb_text_only = 0; return; }
+ if (hit(x, y, 666, 10, 112, 38)) { yt_kb_drawn = 0; yt_kb_text_only = 0; yt_trigger_search(yt_query); return; }
  if (hit(x, y, 788, 10, 130, 38)) {
   const char *target = (yt_selected >= 0 && yt_selected < yt_list_count) ? yt_list[yt_selected].url : yt_query;
-  yt_keyboard = 0;
+  yt_keyboard = 0; yt_kb_drawn = 0; yt_kb_text_only = 0;
   yt_open_cast_modal(target);
   return;
  }
 
  if (yt_keyboard) {
-  if (hit(x, y, 36, 512, 168, 44)) { yt_keyboard = 0; return; }
+  if (hit(x, y, 36, 512, 168, 44)) { yt_keyboard = 0; yt_kb_drawn = 0; yt_kb_text_only = 0; return; }
   if (y >= 152 && y < 368) {
    int km = yt_kb_mode == 2 ? 2 : 0;
    int row = (y - 152) / 54;
@@ -752,27 +817,28 @@ static void yt_ui_touch(int x, int y) {
     int n = (int)strlen(keys), start = (W - 88 * n) / 2;
     if (x >= start && x < start + n * 88 && (x - start) % 88 < 82 && (y - 152) % 54 < 46) {
      size_t len = strlen(yt_query);
-     if (len + 1 < sizeof yt_query) { yt_query[len] = keys[(x - start) / 88]; yt_query[len + 1] = 0; }
+     if (len + 1 < sizeof yt_query) { yt_query[len] = keys[(x - start) / 88]; yt_query[len + 1] = 0; yt_kb_text_only = 1; }
     }
    }
    return;
   }
-  if (hit(x, y, 36, 382, 128, 48)) { yt_kb_mode = yt_kb_mode == 2 ? 0 : 2; }
+  if (hit(x, y, 36, 382, 128, 48)) { yt_kb_mode = yt_kb_mode == 2 ? 0 : 2; yt_kb_drawn = 0; yt_kb_text_only = 0; }
   else if (hit(x, y, 176, 382, 210, 48)) {
    size_t len = strlen(yt_query);
-   if (len + 1 < sizeof yt_query) { yt_query[len] = ' '; yt_query[len + 1] = 0; }
+   if (len + 1 < sizeof yt_query) { yt_query[len] = ' '; yt_query[len + 1] = 0; yt_kb_text_only = 1; }
   } else if (hit(x, y, 398, 382, 120, 48)) {
    size_t len = strlen(yt_query);
-   if (len) yt_query[len - 1] = 0;
+   if (len) { yt_query[len - 1] = 0; yt_kb_text_only = 1; }
   } else if (hit(x, y, 530, 382, 126, 48)) {
-   yt_query[0] = 0;
+   yt_query[0] = 0; yt_kb_text_only = 1;
   } else if (hit(x, y, 668, 382, 154, 48)) {
+   yt_kb_drawn = 0; yt_kb_text_only = 0;
    yt_trigger_search(yt_query);
   } else if (hit(x, y, 834, 382, 150, 48)) {
    if (yt_query[0]) {
     yt_playing = 0;
     snprintf(yt_title, sizeof yt_title, "%.191s", yt_query);
-    yt_keyboard = 0;
+    yt_keyboard = 0; yt_kb_drawn = 0; yt_kb_text_only = 0;
     if (yt_cast_ip[0] || music_cast_key[0]) {
      snprintf(yt_status, sizeof yt_status, "Wysyłanie na Chromecast...");
      yt_write_request("cast", yt_query);

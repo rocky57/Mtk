@@ -83,6 +83,8 @@ struct mesa_gl_state {
  void (*glActiveTexture)(unsigned int tex);
  void (*glUniform1i)(mesa_gl_int_t loc, int v);
  void (*glReadPixels)(int x, int y, int w, int h, unsigned int fmt, unsigned int type, void *data);
+ void (*glEnable)(unsigned int cap);
+ void (*glBlendFunc)(unsigned int sfactor, unsigned int dfactor);
 };
 
 static struct mesa_gl_state g_mesa_gl = { .drm_fd = -1 };
@@ -162,6 +164,8 @@ static int mesa_gl_init(int width, int height)
  g_mesa_gl.glActiveTexture = dlsym(g_mesa_gl.lib_gles, "glActiveTexture");
  g_mesa_gl.glUniform1i = dlsym(g_mesa_gl.lib_gles, "glUniform1i");
  g_mesa_gl.glReadPixels = dlsym(g_mesa_gl.lib_gles, "glReadPixels");
+ g_mesa_gl.glEnable = dlsym(g_mesa_gl.lib_gles, "glEnable");
+ g_mesa_gl.glBlendFunc = dlsym(g_mesa_gl.lib_gles, "glBlendFunc");
 
  if (!g_mesa_gl.gbm_create_device || !g_mesa_gl.eglGetDisplay ||
      !g_mesa_gl.eglInitialize || !g_mesa_gl.eglCreateContext ||
@@ -287,6 +291,10 @@ static void mesa_gl_begin_frame(uint32_t clear_argb)
  float g = ((clear_argb >> 8) & 0xff) / 255.0f;
  float b = (clear_argb & 0xff) / 255.0f;
  g_mesa_gl.glViewport(0, 0, g_mesa_gl.width, g_mesa_gl.height);
+ if (g_mesa_gl.glEnable && g_mesa_gl.glBlendFunc) {
+  g_mesa_gl.glEnable(0x0BE2 /* GL_BLEND */);
+  g_mesa_gl.glBlendFunc(0x0302 /* GL_SRC_ALPHA */, 0x0303 /* GL_ONE_MINUS_SRC_ALPHA */);
+ }
  g_mesa_gl.glClearColor(r, g, b, a);
  g_mesa_gl.glClear(0x4000); /* GL_COLOR_BUFFER_BIT */
 }
