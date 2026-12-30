@@ -1,16 +1,12 @@
-# Plan kroku: vcodec (M11 — odczyt SYSRAM RDMA0 + ścieżki alternatywne CRZ/RGBROT1 i VDO_ROT0)
-Cel: ustalić, czy `RDMA0` realnie wczytuje `0xf81f` do SYSRAM (`0xc2001000`), i przepchnąć piksele alternatywną ścieżką bez `PRZ0` (`CRZ->IPP->VRZ0->RGBROT1` lub `VDO_ROT0`) do RAM (`PIX_NZ>0`, `ROT_WR>0`).
-Dowód z `boot-a62511bf` (`M10_*`):
-- Wszystkie warianty `M10_RDIR_190_{1,2}_*` zatrzymały się dokładnie na `RPOS=00040000`, `IPOS=00000000`, `PRZ0=00000002` — czyli `RDMA0` zatrzymuje się na 4 liniach niezależnie od `mm1+0x190`.
-- Nie sprawdziliśmy jeszcze zawartości `RDMA0` SYSRAM (`0xc2001000`) ani ścieżki `RDMA0(DIR)` z pominięciem `PRZ0` (`CRZ->IPP->VRZ0->RGBROT1`) ani bezpośredniego `VDO_ROT0` (`PRZ0_MOUT_SEL=0x02`).
-Zmiany w `current/payload/module/pd10-vcodec-drv.c` (1 boot, `M11_*`):
-- Wyczyścić przed każdym testem 64 B w `sysram+0x1000` (`0xdeadbeef`) i logować `RD_W=%08x/%08x` (`sysram+0x1000/+0x1004`) — natychmiastowy dowód, czy `RDMA0` wczytał `f81ff81f` z RAM.
-- Zwarty zestaw 6 niezależnych testów `M11_*`:
-  1. `M11_RDIR_CRZ_R1_M1` (`mm1+0x138=0x01`, `CRZ_ISEL=0`, `CRZ/IPP/VRZ0` bypass -> `RGBROT1` DIR)
-  2. `M11_RDIR_CRZ_R1_M2` (`mm1+0x138=0x02`, `CRZ_ISEL=0`, `CRZ/IPP/VRZ0` bypass -> `RGBROT1` DIR)
-  3. `M11_RDIR_CRZ_R1_M4` (`mm1+0x138=0x04`, `CRZ_ISEL=1`, `CRZ/IPP/VRZ0` bypass -> `RGBROT1` DIR)
-  4. `M11_RDIR_PRZ0_R0_C0` (`RDMA0 CON=0x80000082`, `mm1+0x138=0x04`, `PRZ0` 1:1 -> `RGBROT0` DIR)
-  5. `M11_RDIR_PRZ0_R0_C1` (`RDMA0 CON=0x00000082`, `mm1+0x138=0x04`, `PRZ0` 1:1 -> `RGBROT0` DIR)
-  6. `M11_RDIR_M07_I0` (`mm1+0x138=0x04`, `mm1+0x190=0x01`, `PRZ0` bypass -> `RGBROT0` DIR)
-- Bezpieczeństwo: wyłącznie dolne 32 KiB MDP SYSRAM (`0xc2000000..0xc2007fff`), 0 zapisów do `LARB3`/`AUDIO_SRAM`, pełny save/restore `MMSYS1`.
-Sukces: `RD_W=f81ff81f` oraz `IPOS>0`, `ROT_WR>0`, `PIX_NZ>0` przy `JPEG_HW rc=0`, `V1_VDEC_MFV_ALIVE OK=1`, `FHD_CHECK rc=0`.
+# Plan kroku: vcodec (M12 — diagnostyka LARB1/RDMA0 SYSRAM + FIFO/CFG/DESC)
+Hipoteza: w `boot-5222b694` wszystkie 6 testów `M11_*` dały `RD_W=deadbeef/deadbeef` mimo `RPOS=00040000` i `Q=1/1` — `RDMA0` nie zapisał ani bajtu pod `sysram+0x1000`, bo albo (a) `LARB1` ma aktywny/błędny M4U lub blokadę portu, (b) `rdma0+0x384` oczekuje offsetu względnego zamiast `0xc2001000`, albo (c) brakuje `CFG=0x8000` / geometrii FIFO (`+0x36c/+0x370`) / trybu deskryptorowego.
+Audyt długu technicznego (Rule 3):
+- Brak protez w ścieżce `JPEG_HW`/`VDEC` (oba `OK=1`); macierz `M12_*` zastępuje `M11_*` w tym samym bloku z pełnym save/restore `MMSYS1`.
+Zmiany w `current/payload/module/pd10-vcodec-drv.c` (1 boot, niezależna macierz `M12_*`):
+1. `M12_LARB1_DUMP`: jednorazowy zrzut `LARB1` (`+0x200/+0x204/+0x380/+0xa00/+0xa04`) i readback `RDMA0` (`+0x18/+0x340/+0x360/+0x384/+0x388/+0x3c0/+0x3c4/+0x3c8`).
+2. `M12_RDMA_SYSRAM_REL`: `rdma0+0x384=0x00001000` (offset względny) + skan całych 32 KiB `sysram` (`SYS_WR` = liczba słów != `0xdeadbeef`).
+3. `M12_RDMA_CFG8000`: `rdma0+0x18=0x00008000` (bit init jak w `ROTDMA`) + `PRZ0` 1:1 -> `RGBROT0`.
+4. `M12_RDMA_FIFO_CFG`: `rdma0+0x36c=0x0110200f`, `+0x370=0x00020011`, `+0x384=0xc2001000` + `PRZ0` 1:1 -> `RGBROT0`.
+5. `M12_RDMA_DESC1`: `RDMA0` w trybie deskryptorowym (`CFG=0x00028080`, `nwords=1`, `src_dma` do `+0x70`) + `PRZ0` 1:1 -> `RGBROT0`.
+Bezpieczeństwo: wyłącznie dolne 32 KiB MDP SYSRAM (`0xc2000000..0xc2007fff`), 0 zapisów do `LARB3`/`AUDIO_SRAM`.
+Weryfikacja: `test-vcodec-drv.py`, `test-vcodec-policy.py`; na PD10: `SYS_WR>0` lub `RD_W=f81ff81f` / `IPOS>0` / `PIX_NZ>0` przy zachowaniu `JPEG_HW rc=0`, `V1_VDEC_MFV_ALIVE OK=1`, `FHD_CHECK rc=0`.

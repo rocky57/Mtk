@@ -241,6 +241,9 @@ static int sgx_open_pipe(struct sgx_pipe *p)
 
 static void sgx_summary_mode(const char *mode,const char *present)
 {
+#ifdef PD10_KMS_PRESENT_H
+ if(kms_active)present="DRM_KMS_ZERO_COPY";
+#endif
  FILE *in=fopen("/run/pd10/sgx-summary.txt","r");
  if(!in)return;
  FILE *out=fopen("/run/pd10/.sgx-summary.next","w");

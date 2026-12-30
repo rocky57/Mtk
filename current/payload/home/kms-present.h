@@ -276,7 +276,7 @@ static int __attribute__((unused)) kms_flip_direct(int x0, int y0, int x1, int y
  pf.crtc_id = kms_crtc_id;
  pf.fb_id = kms_fb_id[kms_back];
  pf.flags = 1U; /* DRM_MODE_PAGE_FLIP_EVENT */
- for (tries = 0; tries < 4; tries++) {
+ for (tries = 0; tries < 8; tries++) {
   if (ioctl(kms_fd, KMS_IOCTL_PAGE_FLIP, &pf) == 0) break;
   if (errno != EBUSY) { kms_close(); return 0; }
   {
@@ -284,7 +284,7 @@ static int __attribute__((unused)) kms_flip_direct(int x0, int y0, int x1, int y
    (void)nanosleep(&ts, NULL);
   }
  }
- if (tries == 4) { kms_close(); return 0; }
+ if (tries == 8) { kms_close(); return 0; }
  pfd.fd = kms_fd; pfd.events = POLLIN; pfd.revents = 0;
  prc = poll(&pfd, 1, 80);
  if (prc > 0 && read(kms_fd, evbuf, sizeof evbuf) < 0) {}
@@ -320,7 +320,7 @@ static int __attribute__((unused)) kms_present_pixels(const uint16_t *src, int w
  pf.crtc_id = kms_crtc_id;
  pf.fb_id = kms_fb_id[kms_back];
  pf.flags = 1U; /* DRM_MODE_PAGE_FLIP_EVENT */
- for (tries = 0; tries < 4; tries++) {
+ for (tries = 0; tries < 8; tries++) {
   if (ioctl(kms_fd, KMS_IOCTL_PAGE_FLIP, &pf) == 0) break;
   if (errno != EBUSY) { kms_close(); return 0; }
   {
@@ -328,7 +328,7 @@ static int __attribute__((unused)) kms_present_pixels(const uint16_t *src, int w
    (void)nanosleep(&ts, NULL);
   }
  }
- if (tries == 4) { kms_close(); return 0; }
+ if (tries == 8) { kms_close(); return 0; }
  pfd.fd = kms_fd; pfd.events = POLLIN; pfd.revents = 0;
  prc = poll(&pfd, 1, 80);
  if (prc > 0 && read(kms_fd, evbuf, sizeof evbuf) < 0) {}

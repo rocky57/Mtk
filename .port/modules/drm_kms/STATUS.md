@@ -1,7 +1,7 @@
 # Modul: drm_kms
-- Etap: wdrożono krok `KMS-5` — prawdziwe zero-copy w `nano-home` (rysowanie wprost do `kms_map[kms_back]` + buffer-age dirty sync + sprzętowy `PAGE_FLIP` 60 Hz na `/dev/dri/card0`, 0× pełnego `memcpy`).
+- Etap: wdrożono krok `KMS-5b` — fix retry `EBUSY` (`8 × 4 ms = 32 ms` > 1 VSYNC) w `kms-present.h` + ochrona `PRESENT=DRM_KMS_ZERO_COPY` w `sgx_summary_mode()`.
 - Slowa kluczowe logow: drm,kms,pd10-mt6575-display,fb0,lcd,dpi,vsync,vblank,flip,page_flip,card0,sgx,KMS_FLIP_TEST,PRESENT=DRM_KMS_ZERO_COPY
-- Ostatni dzialajacy punkt: `boot-a62511bf` (`b400-bab8ab0`): `KMS_FLIP_TEST=PASS MODE=1024x600 PITCH=2048 FLIPS=4 AVG_US=15895 CRTC=34 CONN=31`.
-- Ostatnia zmiana: w `kms-present.h` dodano `kms_prepare_backbuffer()` (synchronizacja wyłącznie `prev_dirty` z `front -> back`) i `kms_flip_direct()` (`PRESENT=DRM_KMS_ZERO_COPY`), a w `nano-home.c` zamieniono `pixels` na wskaźnik przełączany na aktywny back-buffer KMS (z bezpiecznym fallbackiem `pixels_ram` + `/dev/fb0`).
-- Oczekiwane na urzadzeniu: `PRESENT=DRM_KMS_ZERO_COPY` w `sgx-summary.txt`, brak tearingu, zauważalnie niższe zużycie CPU przy animacjach i przewijaniu.
-- Nastepny krok: po wgraniu obrazu zweryfikować `PRESENT=DRM_KMS_ZERO_COPY` oraz płynność `nano-home` na PD10.
+- Ostatni dzialajacy punkt: `boot-5222b694` (`b401-5799efa`): `DRM KMS active on /dev/dri/card0 1024x600 pitch=2048`, `pd10-dpi` 126 IRQ, `KMS_FLIP_TEST=PASS AVG_US=16559`.
+- Ostatnia zmiana: zwiększono budżet retry `EBUSY` z `4` na `8` w `kms-present.h` i zablokowano nadpisywanie `PRESENT=DRM_KMS_ZERO_COPY` na `CPU_RGB565` w `sgx-present.h`.
+- Oczekiwane na urzadzeniu: pojedynczy wpis `[nano-home] DRM KMS zero-copy active` w `home.txt` i `PRESENT=DRM_KMS_ZERO_COPY` w `sgx-summary.txt`.
+- Nastepny krok: po wgraniu obrazu z `KMS-5` + `KMS-5b` zweryfikować `PRESENT=DRM_KMS_ZERO_COPY` i płynność `nano-home` na PD10.

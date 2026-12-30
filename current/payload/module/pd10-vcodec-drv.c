@@ -640,7 +640,8 @@ static bool pd10_mdp_rotdma_start(void __iomem *rot, dma_addr_t dst_dma, bool di
 }
 
 static bool pd10_mdp_rdma0_start(void __iomem *rdma0, dma_addr_t src_dma,
-				 u32 cfg_val, u32 nwords, u32 con_val, u32 rq_trace[4])
+				 u32 cfg_val, u32 nwords, u32 con_val,
+				 u32 sysram_base, bool set_fifo, u32 rq_trace[4])
 {
 	bool qok = true;
 	u32 w;
@@ -654,8 +655,13 @@ static bool pd10_mdp_rdma0_start(void __iomem *rdma0, dma_addr_t src_dma,
 	writel((16U << 16) | 16U, rdma0 + 0x358U);    /* CLIP_W_H */
 	writel(32U, rdma0 + 0x35cU);                  /* CLIP_W_IN_BYTE */
 	writel(con_val, rdma0 + 0x360U);              /* CON (RGB565=2) */
-	writel(0U, rdma0 + 0x370U);
-	writel(0xc2001000U, rdma0 + 0x384U);          /* RDMA0 SYSRAM base */
+	if (set_fifo) {
+		writel(0x0110200fU, rdma0 + 0x36cU);  /* FIFO_CFG (16 lines, 32B/line) */
+		writel(0x00020011U, rdma0 + 0x370U);  /* Y FIFO */
+	} else {
+		writel(0U, rdma0 + 0x370U);
+	}
+	writel(sysram_base, rdma0 + 0x384U);          /* RDMA0 SYSRAM base */
 	writel(0x00001000U, rdma0 + 0x388U);          /* RDMA0 SYSRAM size */
 	writel(0x00230000U, rdma0 + 0x00U);           /* IRQ_FLAG_CLR */
 	writel(0x00000023U, rdma0 + 0x08U);           /* IRQ_EN */
@@ -686,18 +692,19 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 {
 	static const struct {
 		const char *name;
-		u8 flags; /* bit0=is_jpg, bit1=rot_dir, bit2=prz_1to1, bit4=use_crz_r1 */
-		u32 p0;   /* RDMA0_MOUT_SEL (mm1+0x138) */
-		u32 m190; /* RDMA0_MOUT_SEL2 (mm1+0x190) */
-		u32 p1;   /* PRZ0_ISEL or CRZ_ISEL */
-		u32 con;  /* RDMA0 CON (+0x360) */
+		u8 flags;      /* bit0=is_jpg, bit1=rot_dir, bit2=prz_1to1, bit4=use_crz_r1, bit5=set_fifo */
+		u32 p0;        /* RDMA0_MOUT_SEL (mm1+0x138) */
+		u32 m190;      /* RDMA0_MOUT_SEL2 (mm1+0x190) */
+		u32 p1;        /* PRZ0_ISEL or CRZ_ISEL */
+		u32 con;       /* RDMA0 CON (+0x360) */
+		u32 rcfg;      /* RDMA0 CFG (+0x18) */
+		u32 rnwords;   /* RDMA0 queue words */
+		u32 sbase;     /* RDMA0 SYSRAM base (+0x384) */
 	} cases[] = {
-		{ "M11_RDIR_CRZ_R1_M1",  0x12U, 0x01U, 0x00U, 0U, 0x8000f082U },
-		{ "M11_RDIR_CRZ_R1_M2",  0x12U, 0x02U, 0x00U, 0U, 0x8000f082U },
-		{ "M11_RDIR_CRZ_R1_M4",  0x12U, 0x04U, 0x00U, 1U, 0x8000f082U },
-		{ "M11_RDIR_PRZ0_R0_C0", 0x06U, 0x04U, 0x00U, 0U, 0x80000082U },
-		{ "M11_RDIR_PRZ0_R0_C1", 0x06U, 0x04U, 0x00U, 0U, 0x00000082U },
-		{ "M11_RDIR_M07_I0",     0x02U, 0x04U, 0x01U, 0U, 0x8000f082U },
+		{ "M12_RDMA_SYSRAM_REL", 0x06U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00000000U, 0U, 0x00001000U },
+		{ "M12_RDMA_CFG8000",    0x06U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00008000U, 0U, 0xc2001000U },
+		{ "M12_RDMA_FIFO_CFG",   0x26U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00008000U, 0U, 0xc2001000U },
+		{ "M12_RDMA_DESC1",      0x06U, 0x04U, 0x00U, 0U, 0x8000f082U, 0x00028080U, 1U, 0xc2001000U },
 	};
 	const u32 cg0_mask = BIT(7); /* MM10_SMI_LARB1_EMI */
 	const u32 cg1_mask = BIT(12) | BIT(15) | BIT(25) | BIT(26); /* RGB_ROT0 | VDO_ROT0 | BRZ_MOUT | BRZ */
@@ -800,6 +807,14 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 			  r1 == 0x5a5aa5a5U && r2 == 0xa5a55a5aU),
 			 b1, b2, r1, r2);
 	}
+	dev_info(v->dev,
+		 "VCODEC_MDP_MTX NAME=M12_LARB1_DUMP OK=1 L1_200=%08x/%08x L1_380=%08x L1_A00=%08x/%08x RDMA_RB=%08x/%08x/%08x/%08x/%08x/%08x/%08x/%08x\n",
+		 readl(larb1 + 0x200U), readl(larb1 + 0x204U), readl(larb1 + 0x380U),
+		 readl(larb1 + 0xa00U), readl(larb1 + 0xa04U),
+		 rdma0 ? readl(rdma0 + 0x18U) : 0U, rdma0 ? readl(rdma0 + 0x340U) : 0U,
+		 rdma0 ? readl(rdma0 + 0x360U) : 0U, rdma0 ? readl(rdma0 + 0x384U) : 0U,
+		 rdma0 ? readl(rdma0 + 0x388U) : 0U, rdma0 ? readl(rdma0 + 0x3c0U) : 0U,
+		 rdma0 ? readl(rdma0 + 0x3c4U) : 0U, rdma0 ? readl(rdma0 + 0x3c8U) : 0U);
 
 	/* Save prior MMSYS1 mux/MOUT state before independent M4 matrix. */
 	mout_100 = readl(mm1 + 0x100U);
@@ -836,9 +851,10 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 		bool rot_dir = ((cases[c].flags & 0x02U) != 0U);
 		bool prz_1to1 = ((cases[c].flags & 0x04U) != 0U);
 		bool use_crz_r1 = ((cases[c].flags & 0x10U) != 0U);
+		bool set_fifo = ((cases[c].flags & 0x20U) != 0U);
 		u32 rq_tr[4] = { 0U, 0U, 0U, 0U };
 		void __iomem *active_rot = use_crz_r1 ? rot1 : rot0;
-		u32 pix_nz = 0U, pix_crc = 0U, brz_wr = 0U, rot_wr = 0U;
+		u32 pix_nz = 0U, pix_crc = 0U, brz_wr = 0U, rot_wr = 0U, sys_wr = 0U;
 		u32 bw0 = 0U, bw1 = 0U, rdw0 = 0U, rdw1 = 0U;
 		bool ok_dec = false, q_rot = false, q_rdma = false;
 
@@ -848,12 +864,8 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 		/* Clean baseline reset of all MDP stages before each independent test. */
 		memset(dst_cpu, 0, PD10_M4U_PAGE_SIZE);
 		if (sysram) {
-			for (i = 0U; i < 128U; i++)
+			for (i = 0U; i < (0x8000U / 4U); i++)
 				writel(0xdeadbeefU, sysram + (i * 4U));
-			for (i = 0U; i < 16U; i++)
-				writel(0xdeadbeefU, sysram + 0x1000U + (i * 4U));
-			for (i = 0U; i < 256U; i++)
-				writel(0xdeadbeefU, sysram + 0x4000U + (i * 4U));
 		}
 		writel(0U, brz + 0x00U);
 		writel(0x00010000U, brz + 0x00U);
@@ -946,7 +958,9 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 						      0U, 0U);
 			udelay(200U);
 		} else {
-			q_rdma = pd10_mdp_rdma0_start(rdma0, rdma_src_dma, 0U, 0U, cases[c].con, rq_tr);
+			q_rdma = pd10_mdp_rdma0_start(rdma0, rdma_src_dma, cases[c].rcfg,
+						      cases[c].rnwords, cases[c].con,
+						      cases[c].sbase, set_fifo, rq_tr);
 			udelay(500U);
 		}
 		dma_rmb();
@@ -968,6 +982,10 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 				if (readl(sysram + 0x4000U + (i * 4U)) != 0xdeadbeefU)
 					rot_wr++;
 			}
+			for (i = 0U; i < (0x8000U / 4U); i++) {
+				if (readl(sysram + (i * 4U)) != 0xdeadbeefU)
+					sys_wr++;
+			}
 		}
 		if (!is_rdma) {
 			dev_info(v->dev,
@@ -982,8 +1000,8 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 				 readl(active_rot + 0x68U), readl(larb1 + PD10_LARB_STAT));
 		} else {
 			dev_info(v->dev,
-				 "VCODEC_MDP_MTX NAME=%s OK=%u PIX_NZ=%u PIX_CRC=%08x ROT_WR=%u Q=%u/%u RD_W=%08x/%08x QSTA=%08x/%08x RPOS=%08x IPOS=%08x PRZ0=%08x RDMA0=%08x/%08x ROT=%08x/%08x/%08x LARB1=%08x\n",
-				 cases[c].name, (pix_nz > 0U), pix_nz, pix_crc, rot_wr,
+				 "VCODEC_MDP_MTX NAME=%s OK=%u PIX_NZ=%u PIX_CRC=%08x ROT_WR=%u SYS_WR=%u Q=%u/%u RD_W=%08x/%08x QSTA=%08x/%08x RPOS=%08x IPOS=%08x PRZ0=%08x RDMA0=%08x/%08x ROT=%08x/%08x/%08x LARB1=%08x\n",
+				 cases[c].name, (pix_nz > 0U), pix_nz, pix_crc, rot_wr, sys_wr,
 				 q_rdma, q_rot, rdw0, rdw1,
 				 readl(active_rot + 0x58U), readl(active_rot + 0x5cU),
 				 readl(rdma0 + 0x3c8U), readl(active_rot + 0x430U),

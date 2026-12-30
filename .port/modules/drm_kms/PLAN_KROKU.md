@@ -1,10 +1,10 @@
-# Plan kroku: drm_kms (KMS-5 — prawdziwe zero-copy: rysowanie wprost do back-buffera KMS + buffer-age dirty sync)
-Cel: wyeliminować kopiowanie pełnej klatki `1,23 MB` (`memcpy(pixels -> kms_map)`) w `nano-home` poprzez bezpośrednie rysowanie w zmapowanym dumb BO `/dev/dri/card0` i sprzętowy `PAGE_FLIP` 60 Hz.
-Dowód z `boot-a62511bf` (`KMS-3`):
-- `KMS_FLIP_TEST=PASS MODE=1024x600 PITCH=2048 FLIPS=4 AVG_US=15895` (`PITCH == W * 2` = dokładny layout `pixels[]`).
-Zmiany:
-1. `current/payload/home/kms-present.h`: dodać `kms_prepare_backbuffer(w, h, full_redraw)` (buffer-age: kopiuje z `front -> back` wyłącznie poprzedni zmieniony prostokąt `prev_dirty`, np. 12 KB dla animacji zamiast 1,23 MB) oraz `kms_flip_direct(x0, y0, x1, y1)` zapisujące `PRESENT=DRM_KMS_ZERO_COPY`.
-2. `current/payload/home/nano-home.c`: zamienić `pixels[W*H]` na wskaźnik `pixels` (domyślnie `pixels_ram`), przed renderem przełączać `pixels = kms_prepare_backbuffer(W, H, 0)` i prezentować przez `kms_flip_direct()` (0× pełnego `memcpy`, bezpieczny fallback na `pixels_ram` + `/dev/fb0` przed `kms_close()`).
+# Plan kroku: drm_kms (KMS-5b — fix EBUSY retry > 1 VSYNC + nie nadpisywać PRESENT=DRM_KMS_ZERO_COPY)
+Hipoteza: w `boot-5222b694` (`b401-5799efa`) `DRM KMS` odpalił się poprawnie (`[nano-home] DRM KMS active ... 1024x600 pitch=2048`, `pd10-dpi` 126 IRQ, `AVG_US=16559`), ale: (1) `sgx_summary_mode()` nadpisało `PRESENT=DRM_KMS*` z powrotem na `CPU_RGB565`, (2) pętla `EBUSY` w `kms-present.h` miała `4 × 4 ms = 16 ms < 16.559 ms` (1 VSYNC), przez co potrafiła zamknąć i ponownie otworzyć KMS (2× wpis w `home.txt`).
+Audyt długu technicznego (Rule 3):
+- `sgx_summary_mode()` i `sgx-desktop.h` nie wiedziały o `kms_active`, przez co raportowały stary `PRESENT=CPU_RGB565` mimo aktywnego KMS.
+Zmiany (1 mały krok naprawczy):
+1. `current/payload/home/kms-present.h`: zwiększyć limit retry `EBUSY` w `kms_flip_direct()` (i `kms_present_pixels()`) z `4` do `8` (`8 × 4 ms = 32 ms` > 1 pełny okres VSYNC 16.6 ms).
+2. `current/payload/home/sgx-present.h`: w `sgx_summary_mode()` jeśli `kms_active` jest ustawione, zapisywać `PRESENT=DRM_KMS_ZERO_COPY` zamiast nadpisywać go `CPU_RGB565`.
 Weryfikacja:
-- Host: `test-bento-reorg.py`, `test-bento-clock.py`, `test-music-bento.py`, `git diff --check`.
-- PD10: `PRESENT=DRM_KMS_ZERO_COPY` w `sgx-summary.txt`, brak tearingu i niższe obciążenie CPU.
+- Host: `git diff --check`, `cc -std=c99 -Wall -Wextra -Werror -DNANO_HOST_TEST -x c -fsyntax-only current/payload/home/kms-present.h`, `test-bento-reorg.py`, `test-bento-clock.py`, `test-music-bento.py`.
+- PD10 (po wgraniu obrazu z `1184da4` + `KMS-5b`): pojedynczy wpis `[nano-home] DRM KMS zero-copy active` w `home.txt` i `PRESENT=DRM_KMS_ZERO_COPY` w `sgx-summary.txt`.
