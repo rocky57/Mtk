@@ -63,7 +63,7 @@ def prepare(w,network=False,native_audio=False,native_wlan=False,sgx_drm=False,s
    require(not any(len(x.split())>1 and x.split()[1]==dst for x in result.splitlines()),'Duplicate network entry '+dst)
    result+=f'file {dst} {src} {mode} 0 0\n'
  if sgx_drm:
-  drm_mods=('drivers/gpu/drm/drm_panel_orientation_quirks.ko','drivers/gpu/drm/drm.ko')
+  drm_mods=('drivers/gpu/drm/drm_panel_orientation_quirks.ko','drivers/gpu/drm/drm.ko','drivers/gpu/drm/drm_kms_helper.ko')
   for rel in drm_mods:
    if (w/'linux'/rel).is_file():
     dst='/lib/pd10/'+Path(rel).name

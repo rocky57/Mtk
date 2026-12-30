@@ -33,6 +33,18 @@
 #include <drm/drm_gem.h>
 #include <drm/drm_ioctl.h>
 #include <drm/drm_mm.h>
+#if IS_ENABLED(CONFIG_DRM_KMS_HELPER)
+#include <drm/drm_atomic_helper.h>
+#include <drm/drm_atomic_state_helper.h>
+#include <drm/drm_connector.h>
+#include <drm/drm_fourcc.h>
+#include <drm/drm_gem_framebuffer_helper.h>
+#include <drm/drm_mode_config.h>
+#include <drm/drm_modeset_helper_vtables.h>
+#include <drm/drm_probe_helper.h>
+#include <drm/drm_simple_kms_helper.h>
+#include <drm/drm_vblank.h>
+#endif
 #include "pd10-sgx-uapi.h"
 #include "pd10-sgx-stage6.h"
 #include "pd10-sgx-faza2.h"
@@ -167,6 +179,11 @@ struct pd10_sgx_probe {
 #if IS_ENABLED(CONFIG_DRM)
 	struct device *dev;
 	struct drm_device *drm;
+#if IS_ENABLED(CONFIG_DRM_KMS_HELPER)
+	struct drm_simple_display_pipe kms_pipe;
+	struct drm_connector kms_conn;
+	bool kms_ready;
+#endif
 	struct mutex mmu_lock;
  struct drm_file *lcd_owner;
  struct drm_gem_object *front, *quarantine;
@@ -2854,17 +2871,173 @@ static const struct drm_ioctl_desc pd10_sgx_ioctls[] = {
 
 DEFINE_DRM_GEM_FOPS(pd10_sgx_drm_fops);
 
+#if IS_ENABLED(CONFIG_DRM_KMS_HELPER)
+static const u32 pd10_kms_formats[] = {
+	DRM_FORMAT_RGB565,
+};
+
+static const struct drm_display_mode pd10_kms_dpi_mode = {
+	DRM_SIMPLE_MODE(1024, 600, 154, 90),
+};
+
+static int pd10_kms_conn_get_modes(struct drm_connector *conn)
+{
+	struct drm_display_mode *mode;
+
+	mode = drm_mode_duplicate(conn->dev, &pd10_kms_dpi_mode);
+	if (!mode)
+		return 0;
+	mode->type |= DRM_MODE_TYPE_DRIVER | DRM_MODE_TYPE_PREFERRED;
+	drm_mode_set_name(mode);
+	drm_mode_probed_add(conn, mode);
+	return 1;
+}
+
+static const struct drm_connector_helper_funcs pd10_kms_conn_helper_funcs = {
+	.get_modes = pd10_kms_conn_get_modes,
+};
+
+static const struct drm_connector_funcs pd10_kms_conn_funcs = {
+	.reset = drm_atomic_helper_connector_reset,
+	.fill_modes = drm_helper_probe_single_connector_modes,
+	.destroy = drm_connector_cleanup,
+	.atomic_duplicate_state = drm_atomic_helper_connector_duplicate_state,
+	.atomic_destroy_state = drm_atomic_helper_connector_destroy_state,
+};
+
+static void pd10_kms_restore_fb0(struct pd10_sgx_probe *s)
+{
+	typeof(&pd10_dpi_flip) flip = symbol_get(pd10_dpi_flip);
+	u32 seq = 0U;
+
+	if (!flip)
+		return;
+	mutex_lock(&s->hw_lock);
+	(void)flip(0U, &seq);
+	mutex_unlock(&s->hw_lock);
+	symbol_put(pd10_dpi_flip);
+}
+
+static void pd10_kms_pipe_enable(struct drm_simple_display_pipe *pipe,
+				 struct drm_crtc_state *crtc_state,
+				 struct drm_plane_state *plane_state)
+{
+	(void)pipe;
+	(void)crtc_state;
+	(void)plane_state;
+}
+
+static void pd10_kms_pipe_disable(struct drm_simple_display_pipe *pipe)
+{
+	struct pd10_sgx_probe *s = pipe->crtc.dev->dev_private;
+
+	if (s)
+		pd10_kms_restore_fb0(s);
+}
+
+static void pd10_kms_pipe_update(struct drm_simple_display_pipe *pipe,
+				 struct drm_plane_state *old_state)
+{
+	struct drm_crtc *crtc = &pipe->crtc;
+	struct drm_plane_state *state = pipe->plane.state;
+	struct pd10_sgx_probe *s = crtc->dev->dev_private;
+	struct drm_pending_vblank_event *event;
+	u32 seq = 0U;
+
+	(void)old_state;
+	if (s && state && state->fb) {
+		struct drm_gem_object *obj = drm_gem_fb_get_obj(state->fb, 0);
+
+		if (obj) {
+			struct pd10_sgx_bo *bo = container_of(obj, struct pd10_sgx_bo, base);
+
+			if (!bo->pages && bo->dma_addr &&
+			    bo->dma_addr <= 0x20000000U - (1024U * 600U * 2U)) {
+				typeof(&pd10_dpi_flip) flip = symbol_get(pd10_dpi_flip);
+
+				if (flip) {
+					mutex_lock(&s->hw_lock);
+					(void)flip((u32)bo->dma_addr, &seq);
+					mutex_unlock(&s->hw_lock);
+					symbol_put(pd10_dpi_flip);
+				}
+			}
+		}
+	}
+	spin_lock_irq(&crtc->dev->event_lock);
+	event = crtc->state ? crtc->state->event : NULL;
+	if (event) {
+		crtc->state->event = NULL;
+		drm_crtc_send_vblank_event(crtc, event);
+	}
+	spin_unlock_irq(&crtc->dev->event_lock);
+}
+
+static const struct drm_simple_display_pipe_funcs pd10_kms_pipe_funcs = {
+	.enable = pd10_kms_pipe_enable,
+	.disable = pd10_kms_pipe_disable,
+	.update = pd10_kms_pipe_update,
+};
+
+static const struct drm_mode_config_funcs pd10_kms_mode_funcs = {
+	.fb_create = drm_gem_fb_create,
+	.atomic_check = drm_atomic_helper_check,
+	.atomic_commit = drm_atomic_helper_commit,
+};
+
+static int pd10_kms_dumb_create(struct drm_file *file, struct drm_device *drm,
+				struct drm_mode_create_dumb *args)
+{
+	struct drm_pd10_sgx_bo_create req = {};
+	u32 pitch;
+	u64 size;
+	int ret;
+
+	if (!args->width || !args->height || !args->bpp)
+		return -EINVAL;
+	pitch = ALIGN(DIV_ROUND_UP(args->width * args->bpp, 8U), 64U);
+	size = (u64)pitch * (u64)args->height;
+	if (size == 0ULL || size > PD10_SGX_BO_MAX_SIZE)
+		return -EINVAL;
+	req.size = (u32)ALIGN(size, 4096U);
+	ret = pd10_sgx_ioctl_bo_create(drm, &req, file);
+	if (ret)
+		return ret;
+	args->handle = req.handle;
+	args->pitch = pitch;
+	args->size = req.size;
+	return 0;
+}
+
+static void pd10_kms_lastclose(struct drm_device *drm)
+{
+	struct pd10_sgx_probe *s = drm->dev_private;
+
+	if (s && s->kms_ready)
+		pd10_kms_restore_fb0(s);
+}
+#endif
+
 static const struct drm_driver pd10_sgx_drm_driver = {
-	.driver_features = DRIVER_GEM | DRIVER_RENDER,
- .open=pd10_client_open, .postclose=pd10_client_close,
+	.driver_features = DRIVER_GEM | DRIVER_RENDER
+#if IS_ENABLED(CONFIG_DRM_KMS_HELPER)
+			   | DRIVER_MODESET | DRIVER_ATOMIC
+#endif
+			   ,
+	.open = pd10_client_open,
+	.postclose = pd10_client_close,
+#if IS_ENABLED(CONFIG_DRM_KMS_HELPER)
+	.dumb_create = pd10_kms_dumb_create,
+	.lastclose = pd10_kms_lastclose,
+#endif
 	.ioctls = pd10_sgx_ioctls,
 	.num_ioctls = ARRAY_SIZE(pd10_sgx_ioctls),
 	.fops = &pd10_sgx_drm_fops,
 	.name = "pd10-sgx",
-	.desc = "MT6575 PowerVR SGX531 DRM render node",
-	.date = "20261220",
+	.desc = "MT6575 PowerVR SGX531 DRM KMS+render driver",
+	.date = "20261230",
 	.major = 0,
-	.minor = 1,
+	.minor = 2,
 	.patchlevel = 0,
 };
 
@@ -2873,6 +3046,10 @@ static void pd10_sgx_drm_teardown(struct pd10_sgx_probe *s)
 	int i;
 
 	if (s->drm_registered && s->drm) {
+#if IS_ENABLED(CONFIG_DRM_KMS_HELPER)
+		if (s->kms_ready)
+			drm_atomic_helper_shutdown(s->drm);
+#endif
 		drm_dev_unregister(s->drm);
 		s->drm_registered = false;
 	}
@@ -2960,6 +3137,39 @@ static int pd10_sgx_drm_setup(struct pd10_sgx_probe *s, struct device *dev)
 	}
 	drm->dev_private = s;
 	s->drm = drm;
+
+#if IS_ENABLED(CONFIG_DRM_KMS_HELPER)
+	ret = drmm_mode_config_init(drm);
+	if (ret) {
+		pd10_sgx_drm_teardown(s);
+		return ret;
+	}
+	drm->mode_config.min_width = 1024;
+	drm->mode_config.max_width = 1024;
+	drm->mode_config.min_height = 600;
+	drm->mode_config.max_height = 600;
+	drm->mode_config.preferred_depth = 16;
+	drm->mode_config.funcs = &pd10_kms_mode_funcs;
+
+	drm_connector_helper_add(&s->kms_conn, &pd10_kms_conn_helper_funcs);
+	ret = drm_connector_init(drm, &s->kms_conn, &pd10_kms_conn_funcs,
+				 DRM_MODE_CONNECTOR_DPI);
+	if (ret) {
+		pd10_sgx_drm_teardown(s);
+		return ret;
+	}
+	ret = drm_simple_display_pipe_init(drm, &s->kms_pipe,
+					   &pd10_kms_pipe_funcs,
+					   pd10_kms_formats,
+					   ARRAY_SIZE(pd10_kms_formats),
+					   NULL, &s->kms_conn);
+	if (ret) {
+		pd10_sgx_drm_teardown(s);
+		return ret;
+	}
+	drm_mode_config_reset(drm);
+	s->kms_ready = true;
+#endif
 
 	ret = drm_dev_register(drm, 0);
 	if (ret) {

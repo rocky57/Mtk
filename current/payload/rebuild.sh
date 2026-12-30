@@ -129,7 +129,7 @@ if [[ ${PD10_WMT_UART:-0} == 1 ]]; then
  for opt in SERIAL_8250 SERIAL_8250_MT6577; do linux/scripts/config --file "$desired" --enable "$opt"; done
 fi
 if [[ ${PD10_SGX_PROBE:-0} == 1 ]]; then
- linux/scripts/config --file "$desired" --module DRM --disable DRM_FBDEV_EMULATION --disable DRM_KMS_HELPER --disable DRM_LEGACY --disable DRM_DEBUG_MM --disable DRM_LOAD_EDID_FIRMWARE --disable DRM_DP_AUX_CHARDEV --disable DRM_DP_CEC --disable DRM_DEBUG_FS
+ linux/scripts/config --file "$desired" --module DRM --disable DRM_FBDEV_EMULATION --module DRM_KMS_HELPER --disable DRM_LEGACY --disable DRM_DEBUG_MM --disable DRM_LOAD_EDID_FIRMWARE --disable DRM_DP_AUX_CHARDEV --disable DRM_DP_CEC --disable DRM_DEBUG_FS
 fi
 # Linux 5.19 usr/Kconfig explicitly supports compressing the raw built-in
 # initramfs together with the kernel, avoiding nested XZ's 1 MiB dictionary.
@@ -161,6 +161,7 @@ if [[ ${PD10_WMT_UART:-0} == 1 ]]; then
 fi
 if [[ ${PD10_SGX_PROBE:-0} == 1 ]]; then
  grep -qx 'CONFIG_DRM=m' linux/.config || { echo 'Missing CONFIG_DRM=m for SGX Stage-4a' >&2; exit 1; }
+ grep -qx 'CONFIG_DRM_KMS_HELPER=m' linux/.config || { echo 'Missing CONFIG_DRM_KMS_HELPER=m for DRM KMS' >&2; exit 1; }
  grep -qx '# CONFIG_DRM_FBDEV_EMULATION is not set' linux/.config || ! grep -qx 'CONFIG_DRM_FBDEV_EMULATION=y' linux/.config
 fi
 for opt in RTC_CLASS INPUT INPUT_EVDEV IIO POWER_SUPPLY WATCHDOG WATCHDOG_CORE WATCHDOG_HANDLE_BOOT_ENABLED WATCHDOG_SYSFS; do grep -qx "CONFIG_${opt}=y" linux/.config || { echo "Missing hardware class CONFIG_${opt}=y" >&2; exit 1; }; done

@@ -817,6 +817,7 @@ unified_worker() {
   note 'SGX STAGE4B: loading drm modules'
   [ ! -f /lib/pd10/drm_panel_orientation_quirks.ko ] || lab_load drm_panel_orientation_quirks
   [ ! -f /lib/pd10/drm.ko ] || lab_load drm
+  [ ! -f /lib/pd10/drm_kms_helper.ko ] || lab_load drm_kms_helper
   note 'SGX STAGE4B: loading pd10-sgx-probe'
   sgx_ota_ko=/var/lib/pd10-ota/active/pd10-sgx-probe.ko
   sgx_krel=$($BB uname -r 2>/dev/null || :)
@@ -833,6 +834,18 @@ unified_worker() {
     printf 'DRM_MODULE=LOADED\n'
    else
     printf 'DRM_MODULE=ABSENT\n'
+   fi
+   if [ -d /sys/module/drm_kms_helper ]; then
+    printf 'DRM_KMS_HELPER=LOADED\n'
+   else
+    printf 'DRM_KMS_HELPER=ABSENT\n'
+   fi
+   if [ -d /sys/class/drm/card0-DPI-1 ]; then
+    printf 'KMS_DPI_STATUS=%s\n' "$($BB cat /sys/class/drm/card0-DPI-1/status 2>/dev/null || printf unknown)"
+    printf 'KMS_DPI_ENABLED=%s\n' "$($BB cat /sys/class/drm/card0-DPI-1/enabled 2>/dev/null || printf unknown)"
+    printf 'KMS_DPI_MODES=%s\n' "$($BB tr '\n' ' ' < /sys/class/drm/card0-DPI-1/modes 2>/dev/null || printf none)"
+   else
+    printf 'KMS_DPI_STATUS=ABSENT\n'
    fi
    if [ -r /sys/bus/platform/devices/c2060000.gpu/sgx_info ]; then
     printf 'SGX_PROBE_SYSFS=PRESENT\n'
