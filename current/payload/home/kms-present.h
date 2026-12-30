@@ -83,8 +83,9 @@ struct kms_mode_fb_cmd2 {
 #endif
 
 static int __attribute__((unused)) kms_active = 0;
+static int __attribute__((unused)) kms_fd = -1;
+static int __attribute__((unused)) kms_flip_pending = 0;
 #if defined(__linux__) && !defined(NANO_HOST_TEST)
-static int kms_fd = -1;
 static int kms_back = 1;
 static uint32_t kms_crtc_id = 0;
 static uint32_t kms_fb_id[2] = { 0, 0 };
@@ -93,7 +94,6 @@ static uint32_t kms_pitch = 0;
 static size_t kms_size[2] = { 0, 0 };
 static void *kms_map[2] = { NULL, NULL };
 static unsigned kms_flips = 0;
-static int __attribute__((unused)) kms_flip_pending = 0;
 static int kms_prev_valid = 0, kms_prev_x0 = 0, kms_prev_y0 = 0, kms_prev_x1 = 0, kms_prev_y1 = 0;
 
 static void kms_mark_summary(void)
@@ -141,6 +141,7 @@ static void __attribute__((unused)) kms_close(void)
  kms_prev_valid = 0;
 #endif
  kms_active = 0;
+ kms_flip_pending = 0;
 }
 
 static int __attribute__((unused)) kms_try_init(int w, int h)
