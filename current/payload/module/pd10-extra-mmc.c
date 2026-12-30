@@ -12,6 +12,7 @@
 #include <linux/iopoll.h>
 #include <linux/delay.h>
 #include <linux/ktime.h>
+#include <linux/hrtimer.h>
 #include <linux/workqueue.h>
 #include <linux/kthread.h>
 #include <linux/scatterlist.h>
@@ -742,7 +743,9 @@ static int pd10_sdio_poll_fn(void *data)
    continue;
   }
   if(time_before(jiffies,READ_ONCE(h->sdio_last_xfer)+msecs_to_jiffies(200))){
-   schedule_timeout_interruptible(1);
+   ktime_t kt=ktime_set(0,250000);
+   set_current_state(TASK_INTERRUPTIBLE);
+   schedule_hrtimeout_range(&kt,250000,HRTIMER_MODE_REL);
   }else{
    schedule_timeout_interruptible(2);
   }
