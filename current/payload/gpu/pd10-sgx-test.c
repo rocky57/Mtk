@@ -235,7 +235,10 @@ static int run_kms_test(void)
 				saved_err = errno;
 				goto cleanup;
 			}
-			usleep(5000);
+			{
+				struct timespec ts = { 0, 5000000L };
+				(void)nanosleep(&ts, NULL);
+			}
 		}
 		if (tries == 8) {
 			saved_err = EBUSY;
