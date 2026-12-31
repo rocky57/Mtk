@@ -569,6 +569,57 @@ static int parse_alarm_volume(const char *text,unsigned *volume){
  if(errno||end==text||*end||value<1||value>70)return 0;
  *volume=(unsigned)value;return 1;
 }
+static int mic_test(unsigned seconds){
+ if(!seconds||seconds>10)return 2;
+ pcm_setup_stage="OPEN";
+ int f=open("/dev/snd/pcmC0D0c",O_RDWR|O_CLOEXEC|O_NOFOLLOW);
+ if(f<0)return pcm_setup_failed("Mic");
+ struct snd_pcm_hw_params p={0};
+ for(size_t n=0;n<sizeof(p.masks)/sizeof(p.masks[0]);n++)memset(&p.masks[n],255,sizeof(p.masks[n]));
+ for(size_t n=0;n<sizeof(p.intervals)/sizeof(p.intervals[0]);n++)p.intervals[n].max=UINT_MAX;
+ mask(&p,SNDRV_PCM_HW_PARAM_ACCESS,SNDRV_PCM_ACCESS_RW_INTERLEAVED);
+ mask(&p,SNDRV_PCM_HW_PARAM_FORMAT,SNDRV_PCM_FORMAT_S16_LE);
+ mask(&p,SNDRV_PCM_HW_PARAM_SUBFORMAT,SNDRV_PCM_SUBFORMAT_STD);
+ exact(&p,SNDRV_PCM_HW_PARAM_CHANNELS,2U);
+ exact(&p,SNDRV_PCM_HW_PARAM_RATE,16000U);
+ exact(&p,SNDRV_PCM_HW_PARAM_PERIOD_SIZE,512U);
+ exact(&p,SNDRV_PCM_HW_PARAM_BUFFER_SIZE,2048U);
+ p.rmask=UINT_MAX;
+ pcm_setup_stage="HW_PARAMS";
+ if(ioctl(f,SNDRV_PCM_IOCTL_HW_PARAMS,&p)<0){int rc=pcm_setup_failed("Mic");close(f);return rc;}
+ struct snd_pcm_sw_params s={0};
+ s.period_step=1;s.avail_min=512;s.start_threshold=1;s.stop_threshold=2048;s.boundary=2048;
+ while(s.boundary<=((snd_pcm_uframes_t)LONG_MAX-2048U)/2U)s.boundary*=2;
+ pcm_setup_stage="SW_PARAMS";
+ if(ioctl(f,SNDRV_PCM_IOCTL_SW_PARAMS,&s)<0){int rc=pcm_setup_failed("Mic");close(f);return rc;}
+ pcm_setup_stage="PREPARE";
+ if(ioctl(f,SNDRV_PCM_IOCTL_PREPARE)<0){int rc=pcm_setup_failed("Mic");close(f);return rc;}
+ int16_t buf[512*2];
+ uint64_t total=0,target=(uint64_t)seconds*16000U,nonzero=0;
+ int peak=0,rc=0;
+ while(total<target&&!stopped){
+  size_t want=target-total>512?512:(size_t)(target-total);
+  struct snd_xferi x={.buf=buf,.frames=want};
+  if(ioctl(f,SNDRV_PCM_IOCTL_READI_FRAMES,&x)<0){
+   if(errno==EINTR)continue;
+   if(errno==EPIPE&&ioctl(f,SNDRV_PCM_IOCTL_PREPARE)==0)continue;
+   pcm_io_stage="READI";pcm_transfer_failed("Mic");rc=5;break;
+  }
+  if(x.result<=0){rc=5;break;}
+  size_t got=(size_t)x.result;
+  for(size_t i=0;i<got*2;i++){
+   int a=buf[i]<0?-buf[i]:buf[i];
+   if(a>peak)peak=a;
+   if(a>0)nonzero++;
+  }
+  total+=got;
+ }
+ if(stopped)rc=130;
+ ioctl(f,SNDRV_PCM_IOCTL_DROP);
+ close(f);
+ if(!rc)printf("MIC_TEST PASS frames=%llu peak=%d nonzero=%llu\n",(unsigned long long)total,peak,(unsigned long long)nonzero);
+ return rc;
+}
 int main(int argc,char **argv){struct sigaction sa={.sa_handler=stop};sigemptyset(&sa.sa_mask);sigaction(SIGTERM,&sa,NULL);sigaction(SIGINT,&sa,NULL);
  if(argc==4&&!strcmp(argv[1],"jpeg"))return jpg(argv[2],argv[3]);
  if(argc==4&&!strcmp(argv[1],"photo"))return photo_decode(argv[2],argv[3]);
@@ -589,6 +640,8 @@ int main(int argc,char **argv){struct sigaction sa={.sa_handler=stop};sigemptyse
  int alarm_cmd=alarm_tone_cmd||alarm_mp3_cmd;
  int left_cmd=argc==2&&!strcmp(argv[1],"test-tone-left");
  int right_cmd=argc==2&&!strcmp(argv[1],"test-tone-right");
+ int mic_cmd=argc==2&&!strcmp(argv[1],"test-mic");
+ if(mic_cmd)return mic_test(2);
  int late_cmd=argc==2&&!strcmp(argv[1],"test-tone-src2-late");
  int settled_cmd=argc==2&&!strcmp(argv[1],"test-tone-src2-settled");
  int high_cmd=argc==2&&!strcmp(argv[1],"test-tone-1000");

@@ -187,7 +187,7 @@ static int media_hub_start_child(const char *dir, int listener, int active_clien
 	if (snprintf(fpath, sizeof(fpath), "%s/media-frame.raw", dir) >= (int)sizeof(fpath) ||
 	    snprintf(spath, sizeof(spath), "%s/media-state.txt", dir) >= (int)sizeof(spath) ||
 	    snprintf(cpath, sizeof(cpath), "%s/media-ctrl.txt", dir) >= (int)sizeof(cpath) ||
-	    snprintf(lpath, sizeof(lpath), "%s/pcm.lock", dir) >= (int)sizeof(lpath) ||
+	    snprintf(lpath, sizeof(lpath), "%s/pcm-owner.lock", dir) >= (int)sizeof(lpath) ||
 	    snprintf(apath, sizeof(apath), "%s/alarm-pcm-priority", dir) >= (int)sizeof(apath) ||
 	    snprintf(authp, sizeof(authp), "%s/media-auth.secret", dir) >= (int)sizeof(authp) ||
 	    snprintf(vlogp, sizeof(vlogp), "%s/media-video.log", dir) >= (int)sizeof(vlogp))

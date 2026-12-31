@@ -153,4 +153,28 @@ static const struct pd10_audio_step pd10_source_poweroff[] = {
 	{ 0x4c4, PD10_AUDIO_BANK_ABB, 0x00000001, 0x00000000, 0 },
 };
 
+/*
+ * MT6575 Voice Uplink (VUL) 16 kHz capture path from ABB ADC/MICBIAS.
+ * Analog bias and PGA/ADC power-up (AUDIO_CON20..32) + AFE UL_SRC_0 (0x114).
+ */
+static const struct pd10_audio_step pd10_source_capture_analog[] = {
+	{ 0x30c, PD10_AUDIO_BANK_ABB, 0x0002, 0x0000, 0 }, /* AUDIO_CON3: bias on */
+	{ 0x350, PD10_AUDIO_BANK_ABB, 0xffff, 0x0000, 0 }, /* AUDIO_CON20 */
+	{ 0x354, PD10_AUDIO_BANK_ABB, 0xffff, 0x0100, 0 }, /* AUDIO_CON21 */
+	{ 0x358, PD10_AUDIO_BANK_ABB, 0xffff, 0x0200, 0 }, /* AUDIO_CON22 */
+	{ 0x35c, PD10_AUDIO_BANK_ABB, 0xffff, 0x4400, 0 }, /* AUDIO_CON23 */
+	{ 0x374, PD10_AUDIO_BANK_ABB, 0xffff, 0x1154, 0 }, /* AUDIO_CON29 */
+	{ 0x378, PD10_AUDIO_BANK_ABB, 0xffff, 0x0154, 0 }, /* AUDIO_CON30 */
+	{ 0x380, PD10_AUDIO_BANK_ABB, 0xffff, 0x1f1f, 0 }, /* AUDIO_CON32 */
+};
+
+static const struct pd10_audio_step pd10_source_capture_ul[] = {
+	{ 0x014, PD10_AUDIO_BANK_AFE, 0x004f0000, 0x00010000, 0 }, /* DAC_CON1: VUL 16 kHz stereo */
+	{ 0x114, PD10_AUDIO_BANK_AFE, 0x00060403, 0x00020403, 0 }, /* AFE_UL_SRC_0: 16 kHz, UL_SRC_ON */
+};
+
+static const struct pd10_audio_step pd10_source_capture_poweroff[] = {
+	{ 0x114, PD10_AUDIO_BANK_AFE, 0x00000003, 0x00000000, 0 }, /* AFE_UL_SRC_0 off */
+};
+
 #endif

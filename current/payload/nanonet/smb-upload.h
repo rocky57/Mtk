@@ -60,7 +60,7 @@ static int smb_log_entry(size_t idx, const char **name_out, size_t *max_out) {
  static const char *const small[] = {
   "power.txt", "power-samples.txt", "hang-watch.txt", "hang-trace.txt", "wdt-status.txt", "audio-test.txt",
   "audio-test-src2-late.txt", "audio-test-src2-settled.txt",
-  "audio-test-left.txt", "audio-test-right.txt",
+  "audio-test-left.txt", "audio-test-right.txt", "audio-test-mic.txt",
   "audio-hardware-test.txt", "audio-test-status.txt",
   "audio-test-result.txt", "audio-observation.txt",
   "alarm-audio.txt", "alarm-audio-status.txt",

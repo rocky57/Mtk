@@ -408,7 +408,7 @@ static void photo_settings_touch(int x,int y,time_t monotonic_now,time_t now){
  if(hit(x,y,32,224,300,52)){photo_settings_screen=0;audio_settings_screen=1;return;}
  if(hit(x,y,354,224,300,52)){photo_settings_screen=0;settings_screen=1;settings_return=0;return;}
 }
-static const char *audio_test_name(void){static const char *names[]={"none","pcm","amplifier","pcm-left","pcm-right","pcm-src2-late","pcm-src2-settled","pcm-matrix","mp3-selftest"};return names[audio_selected_test];}
+static const char *audio_test_name(void){static const char *names[]={"none","pcm","amplifier","pcm-left","pcm-right","pcm-src2-late","pcm-src2-settled","pcm-matrix","mp3-selftest","mic"};return names[audio_selected_test];}
 static void audio_settings_start(const char *request,int kind){
  if(audio_test_waiting){snprintf(audio_observation_hint,sizeof audio_observation_hint,"Poczekaj na wynik albo naciśnij STOP TESTU");return;}
  char previous[128];audio_result_seen=music_read("audio-test-result.txt",previous,sizeof previous,&audio_result_before);
@@ -444,7 +444,8 @@ static void audio_settings_render(void){
  wifi_button(58,246,300,56,"PCM LEWY / 3 s",audio_selected_test==3,1);wifi_button(390,246,300,56,"PCM PRAWY / 3 s",audio_selected_test==4,1);
  wifi_button(722,246,244,56,"C: SRC2 PO AFE",audio_selected_test==5,1);
  wifi_button(722,310,244,56,"D: SRC2 + 200us",audio_selected_test==6,1);
- wifi_button(58,310,632,56,"E: DRAM / SYSRAM / IRQ - TEST",audio_selected_test==7,1);
+ wifi_button(58,310,390,56,"E: DRAM / SYSRAM / IRQ - TEST",audio_selected_test==7,1);
+ wifi_button(468,310,222,56,"TEST MIKROFONU",audio_selected_test==9,1);
  text_wrap_clip(58,376,audio_selected_test==7&&audio_test_waiting&&audio_matrix_stage[0]?audio_matrix_stage:audio_test_status,1,white,90,2,58,372,966,414);
  wifi_button(58,440,300,56,"SŁYCHAĆ",audio_feedback_choice==1,1);wifi_button(390,440,300,56,"CISZA",audio_feedback_choice==2,1);wifi_button(722,440,244,56,"TEST MP3",audio_selected_test==8,1);
  text_wrap_clip(58,514,audio_observation_hint[0]?audio_observation_hint:"Po próbie zaznacz, czy było słychać dźwięk. Wynik trafi do logu.",1,mint,90,2,58,508,966,552);
@@ -459,7 +460,8 @@ static void audio_settings_touch(int x,int y){
  else if(hit(x,y,390,246,300,56))audio_settings_start(audio_right_test_request_path,4);
  else if(hit(x,y,722,246,244,56))audio_settings_start(audio_late_test_request_path,5);
  else if(hit(x,y,722,310,244,56))audio_settings_start(audio_settled_test_request_path,6);
- else if(hit(x,y,58,310,632,56))audio_settings_start(audio_matrix_test_request_path,7);
+ else if(hit(x,y,58,310,390,56))audio_settings_start(audio_matrix_test_request_path,7);
+ else if(hit(x,y,468,310,222,56))audio_settings_start("/run/pd10/audio-test-mic-request",9);
  else if(hit(x,y,722,174,244,56)){snprintf(audio_observation_hint,sizeof audio_observation_hint,"%s",audio_request(audio_stop_test_request_path)?"Wysłano STOP testu":"Nie udało się wysłać STOP");}
  else if(hit(x,y,58,440,300,56)){audio_feedback_choice=1;audio_observe(1);}
  else if(hit(x,y,390,440,300,56)){audio_feedback_choice=2;audio_observe(0);}

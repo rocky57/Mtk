@@ -300,10 +300,39 @@ fail:
 	}
 }
 
-static int alsa_write_frames(struct pd10_alsa_out *a, const struct video_cfg *cfg,
-			     const int16_t *pcm, size_t frames)
+static unsigned read_live_local_volume(unsigned fallback)
 {
+	int fd = open("/run/pd10/local-volume.txt", O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+	if (fd < 0) return fallback;
+	struct stat st;
+	char b[16];
+	ssize_t n = -1;
+	if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size < (off_t)sizeof(b))
+		n = read(fd, b, sizeof(b) - 1);
+	close(fd);
+	if (n <= 0) return fallback;
+	b[n] = 0;
+	char *end = NULL;
+	errno = 0;
+	long v = strtol(b, &end, 10);
+	if (errno || end == b || v < 0 || v > 100) return fallback;
+	while (*end == '\r' || *end == '\n' || *end == ' ') end++;
+	return *end == 0 ? (unsigned)v : fallback;
+}
+
+static int alsa_write_frames(struct pd10_alsa_out *a, const struct video_cfg *cfg,
+			     int16_t *pcm, size_t frames)
+{
+	static unsigned vol_ticks;
+	static unsigned cur_vol = 60;
 	if (!a || a->pcm_fd < 0 || !pcm || !frames) return 0;
+	if ((vol_ticks++ & 7U) == 0) cur_vol = read_live_local_volume(cur_vol);
+	for (size_t i = 0; i < frames; i++) {
+		int32_t mono = ((int32_t)pcm[2 * i] + (int32_t)pcm[2 * i + 1]) / 2;
+		if (cur_vol == 0) mono = 0;
+		else if (cur_vol < 100) mono = mono * (int32_t)cur_vol / 100;
+		pcm[2 * i] = pcm[2 * i + 1] = (int16_t)mono;
+	}
 	const uint8_t *p = (const uint8_t *)pcm;
 	unsigned retries = 0;
 	while (frames > 0 && !g_stop) {
@@ -678,7 +707,7 @@ int main(int argc, char **argv)
 	cfg.frame_path = "/run/pd10/media-frame.raw";
 	cfg.state_path = "/run/pd10/media-state.txt";
 	cfg.ctrl_path = "/run/pd10/media-ctrl.txt";
-	cfg.pcm_lock = "/run/pd10/pcm.lock";
+	cfg.pcm_lock = "/run/pd10/pcm-owner.lock";
 	cfg.alarm_prio = "/run/pd10/alarm-pcm-priority";
 
 	for (int i = 1; i < argc; i++) {

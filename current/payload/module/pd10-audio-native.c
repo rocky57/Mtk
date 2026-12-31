@@ -38,6 +38,9 @@
 #define DL1_BASE 0x040
 #define DL1_CUR 0x044
 #define DL1_END 0x048
+#define VUL_BASE 0x050
+#define VUL_CUR 0x054
+#define VUL_END 0x058
 #define IRQ_CON 0x3a0
 #define IRQ_STATUS 0x3a4
 #define IRQ_CLEAR 0x3a8
@@ -49,6 +52,7 @@
 #define TOP_CONTROL 0x200
 #define TONE_ENABLE BIT(30)
 #define DL1_ENABLE (BIT(0) | BIT(1))
+#define VUL_ENABLE BIT(3)
 /* PD10 readback: DAC_CON0[12] is asserted by hardware when AFE starts.
  * Its meaning is not documented here; preserve it, never treat it as DL1. */
 #define DAC0_HW_OBSERVED BIT(12)
@@ -124,7 +128,14 @@ struct audio {
  int nclk;
  struct snd_pcm_substream *stream;
  struct snd_pcm_substream *prepared_stream, *running_stream;
- struct hrtimer poll;
+ struct snd_pcm_substream *cap_stream, *cap_prepared, *cap_running;
+ struct hrtimer poll, cap_poll;
+ void *cap_dma_area;
+ dma_addr_t cap_dma;
+ struct snd_dma_buffer cap_dmabuf;
+ size_t cap_bytes;
+ unsigned int cap_period_bytes, cap_last, cap_last_observed, cap_carry;
+ bool cap_profile_on;
  struct work_struct amp_stop_work;
  struct work_struct control_work, control_unbound_work;
  spinlock_t lock;
@@ -159,6 +170,15 @@ static const struct snd_pcm_hardware hw = {
  .rate_min = PD10_AUDIO_RATE, .rate_max = PD10_AUDIO_RATE,
  .channels_min = 2, .channels_max = 2,
  .buffer_bytes_max = MAX_BYTES, .period_bytes_min = 2048,
+ .period_bytes_max = 6144, .periods_min = 2, .periods_max = 6,
+};
+static const struct snd_pcm_hardware cap_hw = {
+ .info = SNDRV_PCM_INFO_INTERLEAVED | SNDRV_PCM_INFO_BLOCK_TRANSFER,
+ .formats = SNDRV_PCM_FMTBIT_S16_LE,
+ .rates = SNDRV_PCM_RATE_16000,
+ .rate_min = 16000, .rate_max = 16000,
+ .channels_min = 2, .channels_max = 2,
+ .buffer_bytes_max = MAX_BYTES, .period_bytes_min = 1024,
  .period_bytes_max = 6144, .periods_min = 2, .periods_max = 6,
 };
 static bool audio_sram_variant(unsigned int v)
@@ -1304,6 +1324,182 @@ static const struct snd_pcm_ops sram_ops = {
  .copy_user = sram_copy_user, .copy_kernel = sram_copy_kernel,
  .fill_silence = sram_fill_silence,
 };
+#if PD10_AUDIO_PROFILE_SOURCE
+static enum hrtimer_restart poll_cap(struct hrtimer *timer)
+{
+ struct audio *a = container_of(timer, struct audio, cap_poll);
+ struct snd_pcm_substream *s;
+ unsigned long flags;
+ u32 cur, pos, delta;
+ bool elapsed = false;
+
+ spin_lock_irqsave(&a->lock, flags);
+ s = a->cap_running;
+ if (!s) {
+  spin_unlock_irqrestore(&a->lock, flags);
+  return HRTIMER_NORESTART;
+ }
+ cur = readl(a->afe + VUL_CUR);
+ if (cur >= a->cap_dma && cur - a->cap_dma < a->cap_bytes) {
+  pos = (cur - a->cap_dma) & ~3U;
+  delta = (pos + a->cap_bytes - a->cap_last_observed) % a->cap_bytes;
+  a->cap_last_observed = pos;
+  a->cap_last = pos;
+  a->cap_carry += delta;
+  if (a->cap_carry >= a->cap_period_bytes) {
+   a->cap_carry %= a->cap_period_bytes;
+   elapsed = true;
+  }
+ }
+ spin_unlock_irqrestore(&a->lock, flags);
+ if (elapsed) snd_pcm_period_elapsed(s);
+ spin_lock_irqsave(&a->lock, flags);
+ if (a->cap_running != s) {
+  spin_unlock_irqrestore(&a->lock, flags);
+  return HRTIMER_NORESTART;
+ }
+ hrtimer_forward_now(timer, ns_to_ktime(PD10_POLL_NS));
+ spin_unlock_irqrestore(&a->lock, flags);
+ return HRTIMER_RESTART;
+}
+static int cap_open(struct snd_pcm_substream *s)
+{
+ struct audio *a = snd_pcm_substream_chip(s);
+ int rc = 0;
+ mutex_lock(&a->path_lock);
+ if (READ_ONCE(a->fault)) { rc = -EIO; goto out; }
+ if (a->cap_stream) { rc = -EBUSY; goto out; }
+ s->runtime->hw = cap_hw;
+ rc = snd_pcm_hw_constraint_step(s->runtime, 0, SNDRV_PCM_HW_PARAM_BUFFER_BYTES, 32);
+ if (!rc) rc = snd_pcm_hw_constraint_step(s->runtime, 0, SNDRV_PCM_HW_PARAM_PERIOD_BYTES, 32);
+ if (!rc) rc = snd_pcm_hw_constraint_integer(s->runtime, SNDRV_PCM_HW_PARAM_PERIODS);
+ if (rc < 0) goto out;
+ WRITE_ONCE(a->cap_stream, s);
+ rc = 0;
+out:
+ mutex_unlock(&a->path_lock);
+ return rc;
+}
+static int cap_hw_params(struct snd_pcm_substream *s, struct snd_pcm_hw_params *p)
+{
+ struct audio *a = snd_pcm_substream_chip(s);
+ size_t n = params_buffer_bytes(p);
+ if (READ_ONCE(a->fault)) return -EIO;
+ if (!n || n > MAX_BYTES || (n & 31)) return -EINVAL;
+ snd_pcm_set_runtime_buffer(s, &a->cap_dmabuf);
+ s->runtime->dma_bytes = n;
+ return 0;
+}
+static int cap_hw_free(struct snd_pcm_substream *s)
+{
+ struct audio *a = snd_pcm_substream_chip(s);
+ mutex_lock(&a->path_lock);
+ if (a->cap_profile_on) {
+  apply_steps(a, pd10_source_capture_poweroff, ARRAY_SIZE(pd10_source_capture_poweroff));
+  a->cap_profile_on = false;
+ }
+ a->cap_prepared = NULL;
+ snd_pcm_set_runtime_buffer(s, NULL);
+ mutex_unlock(&a->path_lock);
+ return 0;
+}
+static int cap_close(struct snd_pcm_substream *s)
+{
+ struct audio *a = snd_pcm_substream_chip(s);
+ mutex_lock(&a->path_lock);
+ a->cap_prepared = NULL;
+ WRITE_ONCE(a->cap_stream, NULL);
+ mutex_unlock(&a->path_lock);
+ return 0;
+}
+static int cap_prepare(struct snd_pcm_substream *s)
+{
+ struct audio *a = snd_pcm_substream_chip(s);
+ unsigned long flags;
+ int rc = 0;
+ mutex_lock(&a->path_lock);
+ if (a->cap_stream != s) { rc = -EBADFD; goto out; }
+ if (READ_ONCE(a->fault) || !s->runtime->dma_bytes || s->runtime->dma_bytes > MAX_BYTES) {
+  rc = -EIO; goto out;
+ }
+ a->cap_period_bytes = frames_to_bytes(s->runtime, s->runtime->period_size);
+ if (s->runtime->channels != 2 || s->runtime->rate != 16000 ||
+     !a->cap_period_bytes || (a->cap_period_bytes & 31) ||
+     a->cap_period_bytes >= s->runtime->dma_bytes) {
+  rc = -EINVAL; goto out;
+ }
+ writel(readl(a->sc_clk) | SC_CLKREQ2MD, a->sc_clk);
+ readl(a->sc_clk);
+ writel(readl(a->afe + TOP) & ~(BIT(2) | BIT(16)), a->afe + TOP);
+ rc = apply_steps(a, pd10_source_capture_analog, ARRAY_SIZE(pd10_source_capture_analog));
+ if (!rc) rc = apply_steps(a, pd10_source_capture_ul, ARRAY_SIZE(pd10_source_capture_ul));
+ if (rc) goto out;
+ a->cap_profile_on = true;
+ a->cap_bytes = s->runtime->dma_bytes;
+ a->cap_last = a->cap_last_observed = a->cap_carry = 0;
+ memset(a->cap_dma_area, 0, a->cap_bytes);
+ dma_wmb();
+ writel(lower_32_bits(a->cap_dma), a->afe + VUL_BASE);
+ writel(lower_32_bits(a->cap_dma) + a->cap_bytes - 1, a->afe + VUL_END);
+ rc = dac0_enable_afe(a);
+ if (rc) goto out;
+ spin_lock_irqsave(&a->lock, flags);
+ a->cap_prepared = s;
+ spin_unlock_irqrestore(&a->lock, flags);
+out:
+ mutex_unlock(&a->path_lock);
+ return rc;
+}
+static int cap_trigger(struct snd_pcm_substream *s, int cmd)
+{
+ struct audio *a = snd_pcm_substream_chip(s);
+ unsigned long flags;
+ int rc = 0;
+ spin_lock_irqsave(&a->lock, flags);
+ switch (cmd) {
+ case SNDRV_PCM_TRIGGER_START:
+  if (a->cap_prepared != s || READ_ONCE(a->fault)) { rc = -EIO; break; }
+  a->cap_last = a->cap_last_observed = a->cap_carry = 0;
+  writel(readl(a->afe + DAC0) | VUL_ENABLE | BIT(0), a->afe + DAC0);
+  readl(a->afe + DAC0);
+  a->cap_running = s;
+  hrtimer_start(&a->cap_poll, ns_to_ktime(PD10_POLL_NS), HRTIMER_MODE_REL);
+  break;
+ case SNDRV_PCM_TRIGGER_STOP:
+ case SNDRV_PCM_TRIGGER_SUSPEND:
+  writel(readl(a->afe + DAC0) & ~VUL_ENABLE, a->afe + DAC0);
+  readl(a->afe + DAC0);
+  a->cap_running = NULL;
+  hrtimer_try_to_cancel(&a->cap_poll);
+  break;
+ default:
+  rc = -EINVAL;
+ }
+ spin_unlock_irqrestore(&a->lock, flags);
+ return rc;
+}
+static snd_pcm_uframes_t cap_pointer(struct snd_pcm_substream *s)
+{
+ struct audio *a = snd_pcm_substream_chip(s);
+ unsigned long flags;
+ u32 pos;
+ spin_lock_irqsave(&a->lock, flags);
+ pos = a->cap_last;
+ spin_unlock_irqrestore(&a->lock, flags);
+ return bytes_to_frames(s->runtime, pos);
+}
+static int cap_sync_stop(struct snd_pcm_substream *s)
+{
+ struct audio *a = snd_pcm_substream_chip(s);
+ hrtimer_cancel(&a->cap_poll);
+ return 0;
+}
+static const struct snd_pcm_ops cap_ops = {
+ .open = cap_open, .close = cap_close, .hw_params = cap_hw_params,
+ .hw_free = cap_hw_free, .prepare = cap_prepare, .trigger = cap_trigger,
+ .sync_stop = cap_sync_stop, .pointer = cap_pointer,
+};
+#endif
 static int volume_info(struct snd_kcontrol *k, struct snd_ctl_elem_info *i)
 {
  i->type = SNDRV_CTL_ELEM_TYPE_INTEGER;
@@ -1457,6 +1653,10 @@ static int probe_inner(struct platform_device *pdev)
  mutex_init(&a->path_lock); mutex_init(&a->amp_lock);
  hrtimer_init(&a->poll, CLOCK_MONOTONIC, HRTIMER_MODE_ABS);
  a->poll.function = poll_pcm;
+#if PD10_AUDIO_PROFILE_SOURCE
+ hrtimer_init(&a->cap_poll, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ a->cap_poll.function = poll_cap;
+#endif
  INIT_WORK(&a->amp_stop_work, amp_stop_work);
  INIT_WORK(&a->control_work, control_work);
  INIT_WORK(&a->control_unbound_work, control_unbound_work);
@@ -1507,11 +1707,21 @@ static int probe_inner(struct platform_device *pdev)
  a->dmabuf.dev.type = SNDRV_DMA_TYPE_DEV; a->dmabuf.dev.dev = d;
  a->dmabuf.area = a->dma_area; a->dmabuf.addr = a->dma;
  a->dmabuf.bytes = DMA_BYTES;
+#if PD10_AUDIO_PROFILE_SOURCE
+ a->cap_dma_area = dma_alloc_coherent(d, DMA_BYTES, &a->cap_dma, GFP_KERNEL);
+ if (!a->cap_dma_area) { rc = -ENOMEM; goto free_dma; }
+ a->cap_dmabuf.dev.type = SNDRV_DMA_TYPE_DEV; a->cap_dmabuf.dev.dev = d;
+ a->cap_dmabuf.area = a->cap_dma_area; a->cap_dmabuf.addr = a->cap_dma;
+ a->cap_dmabuf.bytes = DMA_BYTES;
+#endif
  if (pcm_route_ready()) {
-  rc = snd_pcm_new(card, "DL1 speaker", 0, 1, 0, &pcm);
+  rc = snd_pcm_new(card, "DL1 speaker", 0, 1, PD10_AUDIO_PROFILE_SOURCE ? 1 : 0, &pcm);
   if (rc) goto free_dma;
   pcm->private_data = a;
   snd_pcm_set_ops(pcm, SNDRV_PCM_STREAM_PLAYBACK, &ops);
+#if PD10_AUDIO_PROFILE_SOURCE
+  snd_pcm_set_ops(pcm, SNDRV_PCM_STREAM_CAPTURE, &cap_ops);
+#endif
 #if PD10_AUDIO_PROFILE_SOURCE && PD10_AUDIO_SOURCE_PCM_READY
   /* Separate device nodes choose test routes per stream, without a shared
    * writable mode affecting the alarm or default MP3. All share path_lock,
@@ -1563,6 +1773,9 @@ static int probe_inner(struct platform_device *pdev)
           "LIVE_CAPTURE_VALIDATED_OUTPUT_UNVERIFIED", pcm_route_ready(), PD10_AUDIO_RATE);
  return 0;
 free_dma:
+#if PD10_AUDIO_PROFILE_SOURCE
+ if (a->cap_dma_area) dma_free_coherent(d, DMA_BYTES, a->cap_dma_area, a->cap_dma);
+#endif
  dma_free_coherent(d, DMA_BYTES, a->dma_area, a->dma);
 disable_clocks:
  clk_bulk_disable_unprepare(a->nclk, a->clks);
