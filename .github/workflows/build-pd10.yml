@@ -31,6 +31,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     timeout-minutes: 360
     env:
       MTK_CI_ROOT: /home/runner/.cache/mtk-pd10-ci
@@ -177,24 +179,6 @@ jobs:
           if [[ -f "$boot_tag" ]]; then args+=(--bootimg "$boot_tag"); elif [[ -f "$boot_plain" ]]; then args+=(--bootimg "$boot_plain"); fi
           [[ -f "$out/system.squashfs" ]] && args+=(--system-squash "$out/system.squashfs")
           python3 tools/publish-smb-ota.py "${args[@]}"
-      - name: Publish GitHub eMMC Delta-OTA bundle (pd10-ota-latest)
-        if: steps.build.outcome == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          ota="$MTK_CI_ROOT/system-ota-bundle"
-          test -s "$ota/pd10-ota-manifest.txt"
-          tag=pd10-ota-latest
-          notes="Rolling eMMC A/B + RAM Delta-OTA bundle (including Mesa Gallium ARMv7 when enabled) from commit ${GITHUB_SHA:0:7} (build b${GITHUB_RUN_NUMBER})."
-          if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "PD10 Hot-OTA (latest main)" --notes "$notes"
-          else
-            gh release edit "$tag" --target "$GITHUB_SHA" --notes "$notes"
-          fi
-          shopt -s nullglob
-          assets=("$ota"/*)
-          [[ ${#assets[@]} -gt 0 ]]
-          gh release upload "$tag" "${assets[@]}" --clobber
       - name: Upload fast Delta-OTA bundle artifact
         if: steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
@@ -212,6 +196,24 @@ jobs:
           if-no-files-found: error
           compression-level: 1
           retention-days: 7
+      - name: Publish GitHub eMMC Delta-OTA bundle (pd10-ota-latest)
+        if: steps.build.outcome == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ota="$MTK_CI_ROOT/system-ota-bundle"
+          test -s "$ota/pd10-ota-manifest.txt"
+          tag=pd10-ota-latest
+          notes="Rolling eMMC A/B + RAM Delta-OTA bundle (including Mesa Gallium ARMv7 when enabled) from commit ${GITHUB_SHA:0:7} (build b${GITHUB_RUN_NUMBER})."
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "PD10 Hot-OTA (latest main)" --notes "$notes"
+          else
+            gh release edit "$tag" --notes "$notes" || echo "WARN: gh release edit failed (check repo Actions write permissions / release immutability)" >&2
+          fi
+          shopt -s nullglob
+          assets=("$ota"/*)
+          [[ ${#assets[@]} -gt 0 ]]
+          gh release upload "$tag" "${assets[@]}" --clobber
       - name: Upload recoverable ARM candidate on packaging failure
         if: failure()
         uses: actions/upload-artifact@v4
