@@ -34,7 +34,12 @@ static inline int pd10_vcodec_open(struct pd10_vcodec_ctx *ctx)
 {
 	if (!ctx) return -EINVAL;
 	memset(ctx, 0, sizeof(*ctx));
+#ifdef O_CLOEXEC
 	ctx->fd = open("/dev/pd10-vcodec", O_RDWR | O_CLOEXEC);
+#else
+	ctx->fd = open("/dev/pd10-vcodec", O_RDWR);
+	if (ctx->fd >= 0) (void)fcntl(ctx->fd, F_SETFD, FD_CLOEXEC);
+#endif
 	if (ctx->fd < 0) return -errno;
 	if (ioctl(ctx->fd, PD10_VCODEC_IOCTL_INFO, &ctx->info) != 0) {
 		int err = -errno;
