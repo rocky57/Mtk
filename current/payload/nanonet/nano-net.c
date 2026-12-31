@@ -1908,7 +1908,7 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
    snprintf(body,sizeof body,"%s%.11s%s",clients[ci].pre,vid,clients[ci].suf);
    int got=https_post_prefix_ex(clients[ci].host,"/youtubei/v1/player?prettyPrint=false",clients[ci].ua,use_hdrs,body,json,jcap,pdiag,sizeof pdiag);
    if(got<=0&&clients[ci].use_oauth&&oauth_ref[0]&&(strstr(pdiag,"401")||strstr(pdiag,"403"))){
-    char rbody[1024],rjson[4096],rdiag[96]="";
+    char rbody[1536],rjson[4096],rdiag[96]="";
     snprintf(rbody,sizeof rbody,"{\"client_id\":\"%s\",\"client_secret\":\"%s\",\"refresh_token\":\"%s\",\"grant_type\":\"refresh_token\"}",oauth_cid,oauth_sec,oauth_ref);
     if(https_post_prefix_ex("www.youtube.com","/o/oauth2/token","Mozilla/5.0 (Cobalt) AppleWebKit/537.36",NULL,rbody,rjson,sizeof rjson,rdiag,sizeof rdiag)>0){
      const char *ap=strstr(rjson,"\"access_token\"");

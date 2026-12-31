@@ -116,7 +116,7 @@ static int pcm_write(struct pcm_sink *sink,const void *data,size_t frames){
     while(off<bytes&&!stopped&&!matrix_expired){
      ssize_t nw=write(afd,p+off,bytes-off);
      if(nw>0){off+=(size_t)nw;continue;}
-     if(nw<0&&(errno==EAGAIN||errno==EINTR)){usleep(2000);continue;}
+     if(nw<0&&(errno==EAGAIN||errno==EINTR)){struct timespec ts={0,2000000L};nanosleep(&ts,NULL);continue;}
      break;
     }
     close(afd);
