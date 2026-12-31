@@ -16,6 +16,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #ifndef O_NOFOLLOW
 #define O_NOFOLLOW 0
@@ -135,7 +136,8 @@ static void media_hub_stop(const char *dir)
 				media_stream_job = 0;
 				break;
 			}
-			usleep(20000);
+			struct timespec ts = { 0, 20000000L };
+			(void)nanosleep(&ts, NULL);
 		}
 		if (media_stream_job > 0) {
 			kill(media_stream_job, SIGKILL);
