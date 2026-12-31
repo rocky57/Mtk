@@ -36,6 +36,8 @@ typedef uint64_t __u64;
 #define PD10_VCODEC_CAP_MMAP_BUF   (1U << 7)
 #define PD10_VCODEC_CAP_FHD_1080P  (1U << 8)
 #define PD10_VCODEC_CAP_CACHE_SYNC (1U << 9)
+#define PD10_VCODEC_CAP_MDP_BLIT   (1U << 10)
+#define PD10_VCODEC_CAP_MFV_DBK    (1U << 11)
 
 struct pd10_vcodec_info {
 	__u32 abi_version;
@@ -98,6 +100,40 @@ struct pd10_vcodec_sync_req {
 	__u32 dir;        /* in: PD10_VCODEC_SYNC_TO_DEVICE / FROM_DEVICE */
 };
 
+#define PD10_VCODEC_FMT_RGB565   0U
+#define PD10_VCODEC_FMT_I420     1U
+#define PD10_VCODEC_FMT_XRGB8888 2U
+
+/* Hardware MDP blit/scale/CSC (RDMA0 -> PRZ0 -> RGB_ROT0). */
+struct pd10_vcodec_mdp_req {
+	__u32 src_handle; /* in: BUF_ALLOC handle containing RGB565 or I420 YUV */
+	__u32 dst_handle; /* in: BUF_ALLOC handle for RGB565 output */
+	__u32 src_fmt;    /* in: PD10_VCODEC_FMT_RGB565 or PD10_VCODEC_FMT_I420 */
+	__u32 dst_fmt;    /* in: PD10_VCODEC_FMT_RGB565 */
+	__u32 src_w;      /* in: source width in pixels (16..1920, even) */
+	__u32 src_h;      /* in: source height in pixels (16..1088, even) */
+	__u32 src_stride; /* in: Y/RGB565 row stride in bytes */
+	__u32 u_offset;   /* in: byte offset of U plane in src_handle (I420) */
+	__u32 v_offset;   /* in: byte offset of V plane in src_handle (I420) */
+	__u32 dst_w;      /* in: target width in pixels (16..1920, even) */
+	__u32 dst_h;      /* in: target height in pixels (16..1088, even) */
+	__u32 timeout_ms; /* in: bounded [1..5000] */
+};
+
+/* Hardware MFV RISC H.264 in-loop deblocking filter (0xc2084000). */
+struct pd10_vcodec_mfv_dbk_req {
+	__u32 pic_handle;     /* in: BUF_ALLOC handle containing I420 Y/U/V (in-place) */
+	__u32 mb_info_handle; /* in: BUF_ALLOC handle with per-MB bS/QP metadata */
+	__u32 work_handle;    /* in: BUF_ALLOC handle for MFV DBK line buffer */
+	__u32 fw_handle;      /* in: BUF_ALLOC handle with h264_dec_hp_inst_pac */
+	__u32 mb_w;           /* in: picture width in macroblocks (1..120) */
+	__u32 mb_h;           /* in: picture height in macroblocks (1..68) */
+	__u32 rows_px;        /* in: rows to filter in pixels (0 = full mb_h*16) */
+	__u32 profile_idc;    /* in: 66=Baseline (+0xfe8=0), >66=Main/High (+0xfe8=1) */
+	__u32 timeout_ms;     /* in: bounded [1..5000] */
+	__u32 irq_status;     /* out: latched MFV +0x10 status */
+};
+
 #define PD10_VCODEC_IOC_MAGIC 'V'
 #define PD10_VCODEC_IOCTL_INFO       _IOR(PD10_VCODEC_IOC_MAGIC, 0x01, struct pd10_vcodec_info)
 #define PD10_VCODEC_IOCTL_HW_LOCK    _IOW(PD10_VCODEC_IOC_MAGIC, 0x02, struct pd10_vcodec_lock_req)
@@ -108,5 +144,7 @@ struct pd10_vcodec_sync_req {
 #define PD10_VCODEC_IOCTL_REG_RW     _IOWR(PD10_VCODEC_IOC_MAGIC, 0x07, struct pd10_vcodec_reg_req)
 #define PD10_VCODEC_IOCTL_JPEG_DEC   _IOWR(PD10_VCODEC_IOC_MAGIC, 0x08, struct pd10_vcodec_jpeg_req)
 #define PD10_VCODEC_IOCTL_CACHE_SYNC _IOW(PD10_VCODEC_IOC_MAGIC, 0x09, struct pd10_vcodec_sync_req)
+#define PD10_VCODEC_IOCTL_MDP_BLIT   _IOWR(PD10_VCODEC_IOC_MAGIC, 0x0a, struct pd10_vcodec_mdp_req)
+#define PD10_VCODEC_IOCTL_MFV_DBK    _IOWR(PD10_VCODEC_IOC_MAGIC, 0x0b, struct pd10_vcodec_mfv_dbk_req)
 
 #endif /* PD10_VCODEC_UAPI_H */

@@ -12,6 +12,7 @@
 
 #include "../module/pd10-vcodec-m4u.h"
 #include "../module/pd10-vcodec-uapi.h"
+#include "pd10-vcodec-mdp.h"
 #include "pd10-yuv-rgb565.h"
 
 /* Exact 1920x1080 High@L4.0 Annex-B H.264 SPS (120x68 MBs, bottom crop 8 px). */
@@ -322,6 +323,50 @@ out:
 	return rc;
 }
 
+static int cmd_mdp_test(void)
+{
+	struct pd10_vcodec_ctx ctx;
+	struct pd10_vcodec_buf sbuf = { 0 }, dbuf = { 0 };
+	uint8_t *sp, *dp;
+	uint32_t i, nz = 0, p0 = 0;
+	int rc;
+
+	rc = pd10_vcodec_open(&ctx);
+	if (rc != 0) {
+		fprintf(stderr, "MDP_TEST open failed: %d\n", rc);
+		return 1;
+	}
+	if (!(ctx.info.caps & PD10_VCODEC_CAP_MDP_BLIT)) {
+		printf("MDP_TEST SKIP caps=0x%08x\n", ctx.info.caps);
+		pd10_vcodec_close(&ctx);
+		return 0;
+	}
+	if (pd10_vcodec_buf_alloc(&ctx, 4096U, &sbuf) != 0 ||
+	    pd10_vcodec_buf_alloc(&ctx, 4096U, &dbuf) != 0) {
+		fprintf(stderr, "MDP_TEST alloc failed\n");
+		rc = 1;
+		goto out;
+	}
+	sp = (uint8_t *)sbuf.map;
+	dp = (uint8_t *)dbuf.map;
+	memset(sp, 81, 256U);
+	memset(sp + 256U, 90, 64U);
+	memset(sp + 320U, 240, 64U);
+	memset(dp, 0, 2048U);
+	rc = pd10_vcodec_mdp_i420_to_rgb565(&ctx, &sbuf, &dbuf, 16U, 16U, 32U, 32U, 250U);
+	for (i = 0; i < 2048U; i++)
+		if (dp[i] != 0U)
+			nz++;
+	p0 = (uint32_t)dp[0] | ((uint32_t)dp[1] << 8) | ((uint32_t)dp[2] << 16) | ((uint32_t)dp[3] << 24);
+	printf("MDP_TEST rc=%d pix_nz=%u p0=0x%08x caps=0x%08x\n", rc, nz, p0, ctx.info.caps);
+	rc = (rc == 0 && nz == 2048U) ? 0 : 1;
+out:
+	pd10_vcodec_buf_free(&ctx, &dbuf);
+	pd10_vcodec_buf_free(&ctx, &sbuf);
+	pd10_vcodec_close(&ctx);
+	return rc;
+}
+
 int main(int argc, char **argv)
 {
 	const char *cmd = (argc > 1) ? argv[1] : "info";
@@ -329,6 +374,8 @@ int main(int argc, char **argv)
 
 	if (strcmp(cmd, "--selftest") == 0)
 		return cmd_selftest();
+	if (strcmp(cmd, "mdp-test") == 0 || strcmp(cmd, "--mdp-test") == 0)
+		return cmd_mdp_test();
 
 	fd = open("/dev/pd10-vcodec", O_RDWR);
 	if (fd < 0) {

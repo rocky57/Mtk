@@ -1,9 +1,12 @@
-# Plan kroku: drm_kms (DONE — zweryfikowano KMS-6b na sprzęcie)
-Status: zakończony — brak wymaganych zmian w kodzie.
-Dowód z `boot-b35ac74e` (`b405-87261b0`):
-- `home.txt`: pojedynczy wpis `[nano-home] DRM KMS zero-copy active on /dev/dri/card0 1024x600 pitch=2048`.
-- `sgx-summary.txt`: `RENDERER=MESA_GLES2`, `PRESENT=DRM_KMS_ZERO_COPY`.
-- `sgx-stage9.txt`: `RENDERER=MESA_GLES2 PRESENT=DRM_KMS_ZERO_COPY CPU_WIDGETS=1 FRAMES=150`.
-- `sgx-display.txt`: `FORMAT=RGB565 PRESENT=DRM_KMS_ZERO_COPY VSYNC=1 FLIPS=480 BUFFERS=2`.
-- `unified.txt`: aktywne przerwania `pd10-dpi` (`MT_SYSIRQ 11 Level`), usunięty martwy kod `kms_present_pixels()`.
-Następny opcjonalny etap (osobna decyzja): bezpośredni scanout EGL/Mesa na `DRM KMS` bez pośredniego kopiowania.
+# Plan kroku: drm_kms (KMS-7: sprzętowy scanout Mesa XR24 -> MDP -> DPI i aktywacja GPU_UI=1)
+
+- Hipoteza (`boot-48272246`, `b411-0583700`): w `nano-home` skompilowały się wszystkie 6 shaderów GLES2 i 3 atlasy czcionek (`rect=3 tex=6 batch=9 grad=12 shadow=15 bg=18 font=1`), a SGX531 wyrenderował 210 klatek `1024x600` (`GPU_US=28663`, `bif=00008000/00000000`), ale `gpu_ui=0` i `CPU_UI=1 DIRECT_KMS=0`, bo (1) `sgx_dri.so` wspiera render target `XR24` (`XRGB8888`), nie `RGB565`, więc `mesa-gl.h` spadł do `fmt=XR24` z `scanout565=0` (bez `GBM_BO_USE_SCANOUT` i bez eksportu PRIME), oraz (2) DRM KMS (`pd10-sgx-probe.c` / `kms-present.h`) akceptował wyłącznie `DRM_FORMAT_RGB565`, a MT6575 DPI (`DPI_CNTL=0x7000`) skanuje z DRAM `RGB565`.
+- Zakres: `current/payload/home/mesa-gl.h`, `current/payload/home/sgx-present.h`, `current/payload/home/kms-present.h`, `current/payload/module/pd10-sgx-probe.c`, `current/payload/module/pd10-vcodec-drv.c` (eksport `pd10_mdp_blit_phys`), `current/payload/init` (kolejność ładowania `pd10-vcodec-drv` przed `sgx-ready`).
+- Zmiana:
+  1. W `mesa-gl.h`: na ścieżce `cfg_565` dodać `EGL_NATIVE_VISUAL_ID=RGB565` i log przyczyny odrzucenia; na ścieżce `XR24` tworzyć powierzchnię GBM z `GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING` (fallback `RENDERING`), ustawiać `scanout_ready=1` i eksportować PRIME DMA-BUF fd w `mesa_gl_swap_export_dmabuf()` dla obu formatów (`RG16` i `XR24`).
+  2. W `sgx-present.h` i `kms-present.h`: aktywować `gpu_ui_ready=1` gdy `g_mesa_gl.scanout_ready` (nie tylko `RGB565`) i przepuszczać `KMS_FORMAT_XRGB8888` (`0x34325258U`) przez `ADDFB2` + `PAGE_FLIP` na `/dev/dri/card0`.
+  3. W `pd10-vcodec-drv.c`: wyeksportować `pd10_mdp_blit_phys(src_pa, dst_pa, fmt, w, h, src_stride)` obsługujący sprzętowe `XRGB8888 -> RGB565` (`RDMA0 CON=0x8000f080`, `PRZ0` bypass `0x8000`, `RGB_ROT0 RGB565`, polling `ROT_DONE`, 0% CPU) + dodać w selfteście `M19_MDP_XR24_RED` weryfikujący kolejność kanałów R/B (`0x8000f080` vs `0x8000f280`).
+  4. W `pd10-sgx-probe.c`: dodać `DRM_FORMAT_XRGB8888` do `pd10_kms_formats[]`, zaalokować 2 ciągłe bufory scanout `RGB565` (`1024x600x2`), a w `pd10_kms_pipe_update()` dla `XR24` wywoływać sprzętowo `symbol_get(pd10_mdp_blit_phys)` → `pd10_dpi_flip()` (odrzucać `XR24` w `fb_create`, gdy `pd10_mdp_blit_phys` niezaładowany — zero ryzyka czarnego ekranu).
+  5. W `init`: upewnić się, że `pd10-vcodec-drv` ładuje się przed wystawieniem `sgx-ready` (żeby `pd10_mdp_blit_phys` był dostępny od 1. klatki `nano-home`).
+- Dług techniczny (Reguła 3): usuwa blokadę `scanout565=0` w `nano-home`, zamyka ścieżkę `CPU_UI=1` na żywym sprzęcie bez przebudowywania Mesy i bez żadnej konwersji pikseli na CPU (`SGX531 XR24 → PRIME → MDP HW → DPI RGB565`).
+- Kryterium sukcesu: w `sgx-nano-home.txt` i `sgx-stage9.txt` pojawia się `CPU_UI=0 GPU_UI=1 DL_CMDS>0 DL_DROP=0 DIRECT_KMS=1 PRESENT=SGX_DRM_KMS_DIRECT`, poprawny obraz UI (prawidłowe kolory R/B) na ekranie PD10 i brak regresji `DRM_KMS` / `vcodec` / audio.

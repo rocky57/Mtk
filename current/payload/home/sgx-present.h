@@ -432,15 +432,15 @@ static void sgx_compositor(int link)
   mesa_gl_init_extra_fonts(glyph_medium,glyph_clock);
   sgx_shared->grad_shader_ok=(g_mesa_gl.prog_grad!=0);
   sgx_shared->shadow_shader_ok=(g_mesa_gl.prog_shadow!=0);
-  sgx_shared->gpu_ui_ready=(g_mesa_gl.ready&&g_mesa_gl.scanout_rgb565&&
+  sgx_shared->gpu_ui_ready=(g_mesa_gl.ready&&g_mesa_gl.scanout_ok&&
                             g_mesa_gl.prog_rect&&g_mesa_gl.prog_tex&&
                             g_mesa_gl.prog_grad&&sgx_shared->font_atlas_ok)?1:0;
   snprintf(sgx_shared->mesa_renderer,sizeof sgx_shared->mesa_renderer,"%.47s",
            g_mesa_gl.renderer[0]?g_mesa_gl.renderer:"Mesa GLES2");
  }
- fprintf(stderr,"[nano-home] mesa_gl_init rc=%d active=%d gpu_ui=%d renderer=%s scanout565=%d font=%d grad=%d bg=%u\n",
+ fprintf(stderr,"[nano-home] mesa_gl_init rc=%d active=%d gpu_ui=%d renderer=%s scanout_ok=%d fmt=%08x font=%d grad=%d bg=%u\n",
          mesa_rc,sgx_shared->mesa_active,sgx_shared->gpu_ui_ready,g_mesa_gl.renderer,
-         g_mesa_gl.scanout_rgb565,sgx_shared->font_atlas_ok,sgx_shared->grad_shader_ok,g_mesa_gl.prog_bg);
+         g_mesa_gl.scanout_ok,g_mesa_gl.gbm_format,sgx_shared->font_atlas_ok,sgx_shared->grad_shader_ok,g_mesa_gl.prog_bg);
  fflush(stderr);
  if(!g_mesa_gl.ready){
   alarm(5);
@@ -501,7 +501,7 @@ static void sgx_compositor(int link)
    }
    uint32_t pitch=0,fmt=0;
    out_dmabuf_fd=mesa_gl_swap_export_dmabuf(&pitch,&fmt);
-   if(out_dmabuf_fd>=0&&fmt==MESA_GBM_FORMAT_RGB565){
+   if(out_dmabuf_fd>=0&&(fmt==MESA_GBM_FORMAT_RGB565||fmt==MESA_GBM_FORMAT_XRGB8888)){
     sgx_shared->dmabuf_pitch=pitch;
     sgx_shared->dmabuf_fmt=fmt;
     sgx_shared->direct_kms=1;

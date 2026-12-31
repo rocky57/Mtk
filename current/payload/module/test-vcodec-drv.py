@@ -36,6 +36,7 @@ def test_m4u_and_jpeg_c_policy() -> None:
 #include <string.h>
 #include "pd10-vcodec-m4u.h"
 #include "pd10-vcodec-uapi.h"
+#include "../media/pd10-vcodec-mdp.h"
 
 _Static_assert(sizeof(struct pd10_vcodec_info) == 32, "info ABI size");
 _Static_assert(sizeof(struct pd10_vcodec_lock_req) == 8, "lock ABI size");
@@ -44,6 +45,8 @@ _Static_assert(sizeof(struct pd10_vcodec_buf_req) == 16, "buf ABI size");
 _Static_assert(sizeof(struct pd10_vcodec_reg_req) == 16, "reg ABI size");
 _Static_assert(sizeof(struct pd10_vcodec_jpeg_req) == 32, "jpeg ABI size");
 _Static_assert(sizeof(struct pd10_vcodec_sync_req) == 16, "sync ABI size");
+_Static_assert(sizeof(struct pd10_vcodec_mdp_req) == 48, "mdp ABI size");
+_Static_assert(sizeof(struct pd10_vcodec_mfv_dbk_req) == 40, "mfv dbk ABI size");
 
 static size_t make_sof(u8 *out, u8 sof_marker, u16 w, u16 h, u8 comps,
                        const u8 *hv, const u8 *qid)
@@ -195,6 +198,9 @@ int main(void)
     assert(pd10_vdec_calc_geom(3840U, 2160U, 4U, &vg) == -EOPNOTSUPP);
     assert(pd10_vdec_calc_geom(0U, 1080U, 4U, &vg) == -EOPNOTSUPP);
     assert(pd10_h264_sps_parse(sps_1080p, 4, &sps) == -EINVAL);
+    /* 6. Verify MDP ratio formula matches stock libmhalmdp.so (1:1 and 16->32). */
+    assert(pd10_mdp_calc_ratio(16U, 16U) == 0x00100000U);
+    assert(pd10_mdp_calc_ratio(16U, 32U) == 0x0007bdefU);
     return 0;
 }
 '''

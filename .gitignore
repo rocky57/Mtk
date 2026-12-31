@@ -14,3 +14,4 @@ private-backup/
 *.key
 *.pem
 pd10-wifi-nvram.bin
+.port/modules/vcodec/disasm/

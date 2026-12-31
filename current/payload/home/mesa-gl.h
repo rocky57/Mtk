@@ -34,6 +34,7 @@ struct mesa_gl_state {
  int width;
  int height;
  int scanout_rgb565;
+ int scanout_ok;
  uint32_t gbm_format;
  void *lib_gbm;
  void *lib_egl;
@@ -325,6 +326,7 @@ static int mesa_gl_init(int width, int height)
  const int cfg_565[] = {
   0x3033, 4, /* EGL_SURFACE_TYPE = EGL_WINDOW_BIT */
   0x3040, 4, /* EGL_RENDERABLE_TYPE = EGL_OPENGL_ES2_BIT */
+  0x302e, (int)MESA_GBM_FORMAT_RGB565, /* EGL_NATIVE_VISUAL_ID */
   0x3024, 5, /* EGL_RED_SIZE = 5 */
   0x3023, 6, /* EGL_GREEN_SIZE = 6 */
   0x3022, 5, /* EGL_BLUE_SIZE = 5 */
@@ -346,14 +348,19 @@ static int mesa_gl_init(int width, int height)
     g_mesa_gl.egl_surf = w565;
     g_mesa_gl.gbm_format = MESA_GBM_FORMAT_RGB565;
     g_mesa_gl.scanout_rgb565 = 1;
+    g_mesa_gl.scanout_ok = 1;
     fprintf(stderr, "[mesa-gl] step=scanout_rgb565_ok %dx%d\n", width, height); fflush(stderr);
    } else {
     g_mesa_gl.gbm_surface_destroy(s565);
    }
+  } else {
+   fprintf(stderr, "[mesa-gl] rg16_gbm_create=NULL (fallback XR24)\n"); fflush(stderr);
   }
+ } else {
+  fprintf(stderr, "[mesa-gl] rg16_cfg ncfg=%d (fallback XR24)\n", ncfg); fflush(stderr);
  }
 
- /* Fallback to XRGB8888 rendering surface if RGB565 scanout config is unavailable. */
+ /* Fallback to XRGB8888 scanout/rendering surface (PRIME -> DRM KMS -> MDP HW RGB565 -> DPI). */
  if (!g_mesa_gl.egl_surf) {
   const int cfg_attr[] = {
    0x3033, 4, /* EGL_SURFACE_TYPE = EGL_WINDOW_BIT */
@@ -370,7 +377,12 @@ static int mesa_gl_init(int width, int height)
   g_mesa_gl.egl_ctx = g_mesa_gl.eglCreateContext(g_mesa_gl.egl_dpy, cfg, NULL, ctx_attr);
   g_mesa_gl.gbm_surf = g_mesa_gl.gbm_surface_create(g_mesa_gl.gbm_dev,
                                                     (uint32_t)width, (uint32_t)height,
-                                                    MESA_GBM_FORMAT_XRGB8888, MESA_GBM_BO_USE_RENDERING);
+                                                    MESA_GBM_FORMAT_XRGB8888,
+                                                    MESA_GBM_BO_USE_SCANOUT | MESA_GBM_BO_USE_RENDERING);
+  if (!g_mesa_gl.gbm_surf)
+   g_mesa_gl.gbm_surf = g_mesa_gl.gbm_surface_create(g_mesa_gl.gbm_dev,
+                                                     (uint32_t)width, (uint32_t)height,
+                                                     MESA_GBM_FORMAT_XRGB8888, MESA_GBM_BO_USE_RENDERING);
   if (!g_mesa_gl.gbm_surf) { fprintf(stderr, "[mesa-gl] gbm_surface_create failed\n"); fflush(stderr); mesa_gl_shutdown(); return -1; }
   g_mesa_gl.egl_surf = g_mesa_gl.eglCreateWindowSurface(g_mesa_gl.egl_dpy, cfg, g_mesa_gl.gbm_surf, NULL);
   if (!g_mesa_gl.egl_ctx || !g_mesa_gl.egl_surf ||
@@ -380,7 +392,8 @@ static int mesa_gl_init(int width, int height)
    return -1;
   }
   g_mesa_gl.gbm_format = MESA_GBM_FORMAT_XRGB8888;
-  fprintf(stderr, "[mesa-gl] step=egl_current_ok fmt=XR24\n"); fflush(stderr);
+  g_mesa_gl.scanout_ok = (g_mesa_gl.gbm_surface_lock_front_buffer && g_mesa_gl.gbm_bo_get_fd) ? 1 : 0;
+  fprintf(stderr, "[mesa-gl] step=egl_current_ok fmt=XR24 scanout_ok=%d\n", g_mesa_gl.scanout_ok); fflush(stderr);
  }
 
  /* 1. Solid / alpha-blended rectangle shader */
@@ -692,7 +705,7 @@ static void mesa_gl_end_frame(void)
  * Returns >= 0 fd on success (caller owns fd), or -1 if RGB565 scanout/PRIME is unavailable. */
 static __attribute__((unused)) int mesa_gl_swap_export_dmabuf(uint32_t *pitch_out, uint32_t *fmt_out)
 {
- if (!g_mesa_gl.ready || !g_mesa_gl.scanout_rgb565 ||
+ if (!g_mesa_gl.ready || !g_mesa_gl.scanout_ok ||
      !g_mesa_gl.gbm_surface_lock_front_buffer || !g_mesa_gl.gbm_bo_get_fd)
   return -1;
  g_mesa_gl.eglSwapBuffers(g_mesa_gl.egl_dpy, g_mesa_gl.egl_surf);
@@ -704,10 +717,15 @@ static __attribute__((unused)) int mesa_gl_swap_export_dmabuf(uint32_t *pitch_ou
    g_mesa_gl.gbm_surface_release_buffer(g_mesa_gl.gbm_surf, bo);
   return -1;
  }
- if (pitch_out && g_mesa_gl.gbm_bo_get_stride)
-  *pitch_out = g_mesa_gl.gbm_bo_get_stride(bo);
- if (fmt_out && g_mesa_gl.gbm_bo_get_format)
-  *fmt_out = g_mesa_gl.gbm_bo_get_format(bo);
+ if (pitch_out) {
+  uint32_t st = g_mesa_gl.gbm_bo_get_stride ? g_mesa_gl.gbm_bo_get_stride(bo) : 0U;
+  *pitch_out = st ? st : ((g_mesa_gl.gbm_format == MESA_GBM_FORMAT_XRGB8888) ?
+                          (uint32_t)g_mesa_gl.width * 4U : (uint32_t)g_mesa_gl.width * 2U);
+ }
+ if (fmt_out) {
+  uint32_t fm = g_mesa_gl.gbm_bo_get_format ? g_mesa_gl.gbm_bo_get_format(bo) : 0U;
+  *fmt_out = fm ? fm : g_mesa_gl.gbm_format;
+ }
  if (g_mesa_gl.gbm_prev_bo && g_mesa_gl.gbm_surface_release_buffer)
   g_mesa_gl.gbm_surface_release_buffer(g_mesa_gl.gbm_surf, g_mesa_gl.gbm_prev_bo);
  g_mesa_gl.gbm_prev_bo = g_mesa_gl.gbm_cur_bo;

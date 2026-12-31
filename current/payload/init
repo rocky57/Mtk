@@ -1040,13 +1040,6 @@ $result"
  sgx_record display PRESENT=FB0
  sgx_record recovery "SUBMIT_SAFE=$safe" "FAZA2_RECOVER=$faza2_res" "$faza2_info"
  sgx_summary COMPLETE
- if [ "$eight" = PASS ] && [ "$safe" = 1 ]; then
-  mode161=0
-  [ "$blend" != PASS ] || mode161=1
-  [ "$texture" != PASS ] || mode161=$((mode161+2))
-  printf '%s %s\n' "$mode161" "$BUILD_TAG" > "$LOG/sgx-ready.tmp" && $BB mv "$LOG/sgx-ready.tmp" "$LOG/sgx-ready"
- fi
-
  if [ -d /sys/firmware/devicetree/base/vcodec@c2084000 ]; then
   lab_load pd10-vcodec-drv
   {
@@ -1062,6 +1055,7 @@ $result"
     if [ -x /bin/pd10-vcodec-ctl ]; then
      $BB timeout -s KILL 5 /bin/pd10-vcodec-ctl info || :
      $BB timeout -s KILL 5 /bin/pd10-vcodec-ctl jpeg-test || :
+     $BB timeout -s KILL 5 /bin/pd10-vcodec-ctl mdp-test || :
      $BB timeout -s KILL 5 /bin/pd10-vcodec-ctl fhd-check || :
     else
      printf 'VCODEC_CTL=ABSENT\n'
@@ -1071,6 +1065,13 @@ $result"
    fi
    $BB dmesg | $BB grep -iE 'vcodec|VCODEC_MTX|c2084000|c2085000' | $BB tail -n 25
   } > "$LOG/vcodec-probe.tmp" 2>&1 && $BB mv -f "$LOG/vcodec-probe.tmp" "$LOG/vcodec-probe.txt" || $BB rm -f "$LOG/vcodec-probe.tmp"
+ fi
+
+ if [ "$eight" = PASS ] && [ "$safe" = 1 ]; then
+  mode161=0
+  [ "$blend" != PASS ] || mode161=1
+  [ "$texture" != PASS ] || mode161=$((mode161+2))
+  printf '%s %s\n' "$mode161" "$BUILD_TAG" > "$LOG/sgx-ready.tmp" && $BB mv "$LOG/sgx-ready.tmp" "$LOG/sgx-ready"
  fi
  mesa_smoke_bin=''
  for cand in /run/pd10/ota/pd10-mesa-smoke /var/lib/pd10-ota/active/pd10-mesa-smoke /bin/pd10-mesa-smoke; do

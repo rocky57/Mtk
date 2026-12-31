@@ -185,6 +185,9 @@ struct pd10_sgx_probe {
 	struct drm_simple_display_pipe kms_pipe;
 	struct drm_connector kms_conn;
 	bool kms_ready;
+	void *kms_xr24_cpu[2];
+	dma_addr_t kms_xr24_dma[2];
+	u8 kms_xr24_slot;
 #endif
 	struct mutex mmu_lock;
  struct drm_file *lcd_owner;
@@ -2928,6 +2931,7 @@ DEFINE_DRM_GEM_FOPS(pd10_sgx_drm_fops);
 #if IS_ENABLED(CONFIG_DRM_KMS_HELPER)
 static const u32 pd10_kms_formats[] = {
 	DRM_FORMAT_RGB565,
+	DRM_FORMAT_XRGB8888,
 };
 
 static const struct drm_display_mode pd10_kms_dpi_mode = {
@@ -3013,15 +3017,39 @@ static void pd10_kms_pipe_update(struct drm_simple_display_pipe *pipe,
 
 		if (obj) {
 			struct pd10_sgx_bo *bo = container_of(obj, struct pd10_sgx_bo, base);
+			u32 fmt = state->fb->format ? state->fb->format->format : 0U;
 
-			if (!bo->pages && bo->dma_addr &&
-			    bo->dma_addr <= 0x20000000U - (1024U * 600U * 2U)) {
+			if (!bo->pages && bo->dma_addr) {
 				typeof(&pd10_dpi_flip) flip = symbol_get(pd10_dpi_flip);
 
 				if (flip) {
-					mutex_lock(&s->hw_lock);
-					(void)flip((u32)bo->dma_addr, &seq);
-					mutex_unlock(&s->hw_lock);
+					if (fmt == DRM_FORMAT_RGB565 &&
+					    bo->dma_addr <= 0x20000000U - (1024U * 600U * 2U)) {
+						mutex_lock(&s->hw_lock);
+						(void)flip((u32)bo->dma_addr, &seq);
+						mutex_unlock(&s->hw_lock);
+					} else if (fmt == DRM_FORMAT_XRGB8888 &&
+						   s->kms_xr24_dma[0] && s->kms_xr24_dma[1] &&
+						   bo->size >= (size_t)state->fb->pitches[0] * 600U) {
+						typeof(&pd10_mdp_blit_phys) mdp = symbol_get(pd10_mdp_blit_phys);
+
+						if (mdp) {
+							u8 slot = s->kms_xr24_slot;
+							int brc;
+
+							s->kms_xr24_slot ^= 1U;
+							brc = mdp((u32)bo->dma_addr,
+								  (u32)s->kms_xr24_dma[slot],
+								  PD10_MDP_FMT_XRGB8888,
+								  1024U, 600U, state->fb->pitches[0]);
+							symbol_put(pd10_mdp_blit_phys);
+							if (brc == 0) {
+								mutex_lock(&s->hw_lock);
+								(void)flip((u32)s->kms_xr24_dma[slot], &seq);
+								mutex_unlock(&s->hw_lock);
+							}
+						}
+					}
 					symbol_put(pd10_dpi_flip);
 				}
 			}
@@ -3042,8 +3070,27 @@ static const struct drm_simple_display_pipe_funcs pd10_kms_pipe_funcs = {
 	.update = pd10_kms_pipe_update,
 };
 
+static struct drm_framebuffer *pd10_kms_fb_create(struct drm_device *drm,
+						  struct drm_file *file,
+						  const struct drm_mode_fb_cmd2 *mode_cmd)
+{
+	struct pd10_sgx_probe *s = drm->dev_private;
+
+	if (mode_cmd->pixel_format == DRM_FORMAT_XRGB8888) {
+		typeof(&pd10_mdp_blit_phys) mdp;
+
+		if (!s || !s->kms_xr24_dma[0] || !s->kms_xr24_dma[1])
+			return ERR_PTR(-EOPNOTSUPP);
+		mdp = symbol_get(pd10_mdp_blit_phys);
+		if (!mdp)
+			return ERR_PTR(-EOPNOTSUPP);
+		symbol_put(pd10_mdp_blit_phys);
+	}
+	return drm_gem_fb_create(drm, file, mode_cmd);
+}
+
 static const struct drm_mode_config_funcs pd10_kms_mode_funcs = {
-	.fb_create = drm_gem_fb_create,
+	.fb_create = pd10_kms_fb_create,
 	.atomic_check = drm_atomic_helper_check,
 	.atomic_commit = drm_atomic_helper_commit,
 };
@@ -3119,6 +3166,16 @@ static void pd10_sgx_drm_teardown(struct pd10_sgx_probe *s)
 		drm_dev_unregister(s->drm);
 		s->drm_registered = false;
 	}
+#if IS_ENABLED(CONFIG_DRM_KMS_HELPER)
+	for (i = 0; i < 2; i++) {
+		if (s->kms_xr24_cpu[i]) {
+			dma_free_coherent(s->dev, 1024U * 600U * 2U,
+					  s->kms_xr24_cpu[i], s->kms_xr24_dma[i]);
+			s->kms_xr24_cpu[i] = NULL;
+			s->kms_xr24_dma[i] = 0;
+		}
+	}
+#endif
 	if (s->drm) {
 		drm_dev_put(s->drm);
 		s->drm = NULL;
@@ -3216,6 +3273,19 @@ static int pd10_sgx_drm_setup(struct pd10_sgx_probe *s, struct device *dev)
 	drm->mode_config.max_height = 600;
 	drm->mode_config.preferred_depth = 16;
 	drm->mode_config.funcs = &pd10_kms_mode_funcs;
+	for (ret = 0; ret < 2; ret++) {
+		s->kms_xr24_cpu[ret] = dma_alloc_coherent(dev, 1024U * 600U * 2U,
+							  &s->kms_xr24_dma[ret], GFP_KERNEL);
+		if (!s->kms_xr24_cpu[ret] ||
+		    s->kms_xr24_dma[ret] > 0x20000000U - (1024U * 600U * 2U)) {
+			if (s->kms_xr24_cpu[ret]) {
+				dma_free_coherent(dev, 1024U * 600U * 2U,
+						  s->kms_xr24_cpu[ret], s->kms_xr24_dma[ret]);
+				s->kms_xr24_cpu[ret] = NULL;
+				s->kms_xr24_dma[ret] = 0;
+			}
+		}
+	}
 
 	drm_connector_helper_add(&s->kms_conn, &pd10_kms_conn_helper_funcs);
 	ret = drm_connector_init(drm, &s->kms_conn, &pd10_kms_conn_funcs,

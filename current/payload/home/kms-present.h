@@ -91,6 +91,7 @@ struct kms_gem_close {
 #define KMS_IOCTL_DESTROY_DUMB    _IOWR('d', 0xB4, struct kms_mode_destroy_dumb)
 #define KMS_IOCTL_ADDFB2          _IOWR('d', 0xB8, struct kms_mode_fb_cmd2)
 #define KMS_FORMAT_RGB565         0x36314752U
+#define KMS_FORMAT_XRGB8888       0x34325258U
 #endif
 
 static int __attribute__((unused)) kms_active = 0;
@@ -336,7 +337,8 @@ static int __attribute__((unused)) kms_present_dmabuf(
  int slot;
 
  if (dmabuf_fd < 0) return 0;
- if (!kms_active || kms_fd < 0 || fmt != KMS_FORMAT_RGB565 || !pitch) {
+ if (!kms_active || kms_fd < 0 ||
+     (fmt != KMS_FORMAT_RGB565 && fmt != KMS_FORMAT_XRGB8888) || !pitch) {
   close(dmabuf_fd);
   return 0;
  }
@@ -355,7 +357,7 @@ static int __attribute__((unused)) kms_present_dmabuf(
  memset(&fb, 0, sizeof fb);
  fb.width = w;
  fb.height = h;
- fb.pixel_format = KMS_FORMAT_RGB565;
+ fb.pixel_format = fmt;
  fb.handles[0] = ph.handle;
  fb.pitches[0] = pitch;
  if (ioctl(kms_fd, KMS_IOCTL_ADDFB2, &fb) != 0 || !fb.fb_id) {
