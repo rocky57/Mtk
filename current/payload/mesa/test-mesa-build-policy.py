@@ -33,7 +33,7 @@ def main() -> None:
     subprocess.run(['bash', '-n', str(P / 'build-mesa.sh')], check=True)
     for want in ('-Dllvm=disabled', '-Dvulkan-drivers=', '-Dplatforms=', '-Dglx=disabled',
                  '-Dgles2=enabled', '-Degl=enabled', '-Dgbm=enabled', '48 * 1024 * 1024',
-                 '0x30008000u', 'PIPE_FORMAT_B5G6R5_UNORM'):
+                 '0x30008000u', 'PIPE_FORMAT_B5G6R5_UNORM', 'sgx_resource.c linear target RGB565'):
         assert want in script, f'missing {want} in build-mesa.sh'
 
     # 3. Verify Dockerfile.mesa layers cleanly on bookworm-armhf-media-v3 without LLVM

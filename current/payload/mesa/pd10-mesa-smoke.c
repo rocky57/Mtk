@@ -30,6 +30,8 @@ typedef unsigned int EGLenum;
 #define EGL_WINDOW_BIT      0x0004
 #define EGL_NATIVE_VISUAL_ID 0x302E
 #define GBM_FORMAT_XRGB8888 0x34325258U
+#define GBM_FORMAT_RGB565   0x36314752U
+#define GBM_BO_USE_SCANOUT   (1U << 0)
 #define GBM_BO_USE_RENDERING (1U << 2)
 #define EGL_RENDERABLE_TYPE 0x3040
 #define EGL_OPENGL_ES2_BIT  0x0004
@@ -128,15 +130,19 @@ int main(int argc, char **argv) {
  typedef EGLBoolean (*eglInitialize_fn)(EGLDisplay, EGLint *, EGLint *);
  typedef EGLBoolean (*eglBindAPI_fn)(EGLenum);
  typedef EGLBoolean (*eglChooseConfig_fn)(EGLDisplay, const EGLint *, EGLConfig *, EGLint, EGLint *);
+ typedef EGLBoolean (*eglGetConfigAttrib_fn)(EGLDisplay, EGLConfig, EGLint, EGLint *);
  typedef EGLContext (*eglCreateContext_fn)(EGLDisplay, EGLConfig, EGLContext, const EGLint *);
+ typedef EGLBoolean (*eglDestroyContext_fn)(EGLDisplay, EGLContext);
  typedef EGLSurface (*eglCreatePbufferSurface_fn)(EGLDisplay, EGLConfig, const EGLint *);
  typedef EGLSurface (*eglCreateWindowSurface_fn)(EGLDisplay, EGLConfig, void *, const EGLint *);
+ typedef EGLBoolean (*eglDestroySurface_fn)(EGLDisplay, EGLSurface);
  typedef EGLBoolean (*eglMakeCurrent_fn)(EGLDisplay, EGLSurface, EGLSurface, EGLContext);
  typedef EGLBoolean (*eglTerminate_fn)(EGLDisplay);
  typedef EGLint (*eglGetError_fn)(void);
  typedef const unsigned char *(*glGetString_fn)(unsigned int);
  typedef void (*glClearColor_fn)(float, float, float, float);
  typedef void (*glClear_fn)(unsigned int);
+ typedef void (*glFinish_fn)(void);
  typedef void (*glReadPixels_fn)(int, int, int, int, unsigned int, unsigned int, void *);
 
  gbm_create_fn p_gbm_create = gbm_lib ? (gbm_create_fn)dlsym(gbm_lib, "gbm_create_device") : NULL;
@@ -147,15 +153,19 @@ int main(int argc, char **argv) {
  eglInitialize_fn p_init = (eglInitialize_fn)dlsym(egl_lib, "eglInitialize");
  eglBindAPI_fn p_bind = (eglBindAPI_fn)dlsym(egl_lib, "eglBindAPI");
  eglChooseConfig_fn p_cfg = (eglChooseConfig_fn)dlsym(egl_lib, "eglChooseConfig");
+ eglGetConfigAttrib_fn p_cfg_attr = (eglGetConfigAttrib_fn)dlsym(egl_lib, "eglGetConfigAttrib");
  eglCreateContext_fn p_ctx = (eglCreateContext_fn)dlsym(egl_lib, "eglCreateContext");
+ eglDestroyContext_fn p_dctx = (eglDestroyContext_fn)dlsym(egl_lib, "eglDestroyContext");
  eglCreatePbufferSurface_fn p_pbuf = (eglCreatePbufferSurface_fn)dlsym(egl_lib, "eglCreatePbufferSurface");
  eglCreateWindowSurface_fn p_win = (eglCreateWindowSurface_fn)dlsym(egl_lib, "eglCreateWindowSurface");
+ eglDestroySurface_fn p_dsurf = (eglDestroySurface_fn)dlsym(egl_lib, "eglDestroySurface");
  eglMakeCurrent_fn p_cur = (eglMakeCurrent_fn)dlsym(egl_lib, "eglMakeCurrent");
  eglTerminate_fn p_term = (eglTerminate_fn)dlsym(egl_lib, "eglTerminate");
  eglGetError_fn p_err = (eglGetError_fn)dlsym(egl_lib, "eglGetError");
  glGetString_fn p_glstr = (glGetString_fn)dlsym(gl_lib, "glGetString");
  glClearColor_fn p_clear_color = (glClearColor_fn)dlsym(gl_lib, "glClearColor");
  glClear_fn p_clear = (glClear_fn)dlsym(gl_lib, "glClear");
+ glFinish_fn p_finish = (glFinish_fn)dlsym(gl_lib, "glFinish");
  glReadPixels_fn p_read_px = (glReadPixels_fn)dlsym(gl_lib, "glReadPixels");
 
  if (!p_get_dpy || !p_init || !p_bind || !p_cfg || !p_ctx || !p_pbuf || !p_cur || !p_term || !p_glstr) {
@@ -192,18 +202,33 @@ int main(int argc, char **argv) {
  };
  static const EGLint ctx_attr[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
  static const EGLint pb_attr[]  = { EGL_WIDTH, 64, EGL_HEIGHT, 64, EGL_NONE };
- EGLConfig cfg = NULL;
+ EGLConfig cfg = NULL, cfgs[32];
  EGLint ncfg = 0;
  EGLContext ctx = EGL_NO_CONTEXT;
  EGLSurface surf = EGL_NO_SURFACE;
  void *gbm_surf = NULL;
  int ok = 0;
  if (gbm_dev && p_gbm_surf_create && p_win &&
-     p_cfg(dpy, win_attr, &cfg, 1, &ncfg) && ncfg > 0) {
+     p_cfg(dpy, win_attr, cfgs, 32, &ncfg) && ncfg > 0) {
+  for (EGLint i = 0; i < ncfg && i < 32; i++) {
+   EGLint vid = 0;
+   if (p_cfg_attr && p_cfg_attr(dpy, cfgs[i], EGL_NATIVE_VISUAL_ID, &vid) &&
+       vid == (EGLint)GBM_FORMAT_XRGB8888) {
+    cfg = cfgs[i];
+    break;
+   }
+  }
+  if (!cfg) cfg = cfgs[0];
   ctx = p_ctx(dpy, cfg, EGL_NO_CONTEXT, ctx_attr);
   gbm_surf = p_gbm_surf_create(gbm_dev, 64, 64, GBM_FORMAT_XRGB8888, GBM_BO_USE_RENDERING);
   if (ctx != EGL_NO_CONTEXT && gbm_surf)
    surf = p_win(dpy, cfg, gbm_surf, NULL);
+  if (surf == EGL_NO_SURFACE) {
+   if (ctx != EGL_NO_CONTEXT && p_dctx) p_dctx(dpy, ctx);
+   ctx = EGL_NO_CONTEXT;
+   if (gbm_surf && p_gbm_surf_destroy) p_gbm_surf_destroy(gbm_surf);
+   gbm_surf = NULL;
+  }
  }
  if (ctx == EGL_NO_CONTEXT && p_cfg(dpy, pb_cfg_attr, &cfg, 1, &ncfg) && ncfg > 0) {
   ctx = p_ctx(dpy, cfg, EGL_NO_CONTEXT, ctx_attr);
@@ -211,18 +236,52 @@ int main(int argc, char **argv) {
  }
  if (ctx != EGL_NO_CONTEXT && (surf != EGL_NO_SURFACE || p_cur(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, ctx))) {
   if (surf == EGL_NO_SURFACE || p_cur(dpy, surf, surf, ctx)) {
-   uint8_t px[4] = {0, 0, 0, 0};
+   uint8_t px[4] = {0, 0, 0, 0}, px565[4] = {0, 0, 0, 0};
+   int ok565 = 0;
    if (surf != EGL_NO_SURFACE && p_clear_color && p_clear && p_read_px) {
     p_clear_color(0.0f, 1.0f, 0.25f, 1.0f);
     p_clear(GL_COLOR_BUFFER_BIT);
+    if (p_finish) p_finish();
     p_read_px(32, 32, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
    }
-   printf("MESA_SMOKE=PASS PLATFORM=%s EGL=%d.%d VENDOR=\"%s\" RENDERER=\"%s\" VERSION=\"%s\" CLEAR_RGB=%02x%02x%02x\n",
+   /* Also verify native RGB565 scanout surface render + readback. */
+   if (gbm_dev && p_gbm_surf_create && p_win && p_cfg_attr &&
+       p_cfg(dpy, win_attr, cfgs, 32, &ncfg) && ncfg > 0) {
+    EGLConfig c565 = NULL;
+    for (EGLint i = 0; i < ncfg && i < 32; i++) {
+     EGLint vid = 0;
+     if (p_cfg_attr(dpy, cfgs[i], EGL_NATIVE_VISUAL_ID, &vid) &&
+         vid == (EGLint)GBM_FORMAT_RGB565) {
+      c565 = cfgs[i];
+      break;
+     }
+    }
+    if (c565) {
+     void *gs565 = p_gbm_surf_create(gbm_dev, 64, 64, GBM_FORMAT_RGB565,
+                                     GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING);
+     EGLContext ctx565 = gs565 ? p_ctx(dpy, c565, EGL_NO_CONTEXT, ctx_attr) : EGL_NO_CONTEXT;
+     EGLSurface s565 = (ctx565 != EGL_NO_CONTEXT) ? p_win(dpy, c565, gs565, NULL) : EGL_NO_SURFACE;
+     if (s565 != EGL_NO_SURFACE && p_cur(dpy, s565, s565, ctx565) &&
+         p_clear_color && p_clear && p_read_px) {
+      p_clear_color(0.0f, 1.0f, 0.25f, 1.0f);
+      p_clear(GL_COLOR_BUFFER_BIT);
+      if (p_finish) p_finish();
+      p_read_px(32, 32, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px565);
+      ok565 = 1;
+     }
+     p_cur(dpy, surf, surf, ctx);
+     if (s565 != EGL_NO_SURFACE && p_dsurf) p_dsurf(dpy, s565);
+     if (ctx565 != EGL_NO_CONTEXT && p_dctx) p_dctx(dpy, ctx565);
+     if (gs565 && p_gbm_surf_destroy) p_gbm_surf_destroy(gs565);
+    }
+   }
+   printf("MESA_SMOKE=PASS PLATFORM=%s EGL=%d.%d VENDOR=\"%s\" RENDERER=\"%s\" VERSION=\"%s\" CLEAR_RGB=%02x%02x%02x RGB565_OK=%d CLEAR_RGB565=%02x%02x%02x\n",
           platform_used, maj, min,
           safe_str(p_glstr(GL_VENDOR)),
           safe_str(p_glstr(GL_RENDERER)),
           safe_str(p_glstr(GL_VERSION)),
-          px[0], px[1], px[2]);
+          px[0], px[1], px[2],
+          ok565, px565[0], px565[1], px565[2]);
    ok = 1;
   }
  }

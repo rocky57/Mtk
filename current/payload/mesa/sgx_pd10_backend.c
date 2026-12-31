@@ -396,6 +396,7 @@ static void pd10_ctx_fini(struct sgxws_ctx *ctx) {
 
 static int pd10_rt_init(struct sgxws_ctx *ctx, struct sgxws_rt *rt) {
  fprintf(stderr, "[sgx_pd10] rt_init ctx=%p rt=%p\n", (void *)ctx, (void *)rt);
+ fflush(stderr);
  return 0;
 }
 
@@ -429,12 +430,14 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
   req.use10_va = j->pixel_event;
   req.timeout_ms = 500;
   int rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_SUBMIT_JOB, &req);
-  if (seq <= 3U || rc != 0)
+  if (seq <= 3U || rc != 0) {
    fprintf(stderr, "[sgx_pd10] ht_kick seq=%u pb=%u rt=%u %ux%u pb_va=0x%x rgn=0x%x pds=0x%x u0=0x%x pixev=0x%x rows=%u rc=%d irq=%u bif=%08x/%08x\n",
            seq, req.ta_handle, req.rt_handle, req.width, req.height,
            req.request_base, j->region_headers, req.pds_va, req.use0_va,
            j->pixel_event, j->pixel_event_rows, rc, req.r3d_irq_hits,
            req.bif_int_stat, req.bif_fault);
+   fflush(stderr);
+  }
   return rc;
  }
  struct pd10_kif_bo *ta_bo = pd10_find_bo(kd, &c->vdm.bo);

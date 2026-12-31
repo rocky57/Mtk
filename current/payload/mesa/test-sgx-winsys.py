@@ -249,6 +249,7 @@ def main() -> None:
     assert 'bo->impl = NULL;' in backend, 'sgx_pd10_backend.c must clear bo->impl in pd10_bo_free()'
     smoke = (P / 'pd10-mesa-smoke.c').read_text(encoding='utf-8')
     assert 'EGL_NATIVE_VISUAL_ID' in smoke, 'pd10-mesa-smoke.c must pin EGL_NATIVE_VISUAL_ID=XRGB8888'
+    assert 'eglGetConfigAttrib' in smoke and 'CLEAR_RGB565' in smoke, 'pd10-mesa-smoke.c must match visual ID via eglGetConfigAttrib and verify RGB565'
 
     cc = shlex.split(os.environ.get('CC', 'cc'))
     with tempfile.TemporaryDirectory() as td:

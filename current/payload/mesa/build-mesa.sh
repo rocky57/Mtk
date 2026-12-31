@@ -280,6 +280,17 @@ r = patch_once(
     "   case PIPE_FORMAT_B8G8R8X8_UNORM:",
     "sgx_resource.c format_shareable RGB565",
 )
+r = patch_once(
+    r,
+    "   if (!res->bo.va || !res->pitch || level || layer ||\n"
+    "       util_format_get_blocksize(res->base.format) != 4)\n"
+    "      return false;",
+    "   if (!res->bo.va || !res->pitch || level || layer ||\n"
+    "       (util_format_get_blocksize(res->base.format) != 4 &&\n"
+    "        res->base.format != PIPE_FORMAT_B5G6R5_UNORM))\n"
+    "      return false;",
+    "sgx_resource.c linear target RGB565",
+)
 res.write_text(r)
 print("[pd10-mesa-build] Patched sgx_resource.c: enabled native RGB565 PRIME shareable/target/modifiers")
 PY
