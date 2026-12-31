@@ -289,7 +289,8 @@ static void media_player_render(void)
  bento_fill_rr(0, 486, W, 114, 0, rgb(8, 10, 16), 215U);
  if (!is_live && mp_dur_s > 0) {
   int pct = (mp_pos_s * 100) / mp_dur_s;
-  if (pct < 0) pct = 0; if (pct > 100) pct = 100;
+  if (pct < 0) pct = 0;
+  if (pct > 100) pct = 100;
   bento_fill_rr(mp_bar_seek.x, mp_bar_seek.y + 8, mp_bar_seek.w, 8, 4, rgb(44, 48, 62), 255U);
   int fw = (mp_bar_seek.w * pct) / 100;
   if (fw > 4) bento_fill_rr(mp_bar_seek.x, mp_bar_seek.y + 8, fw, 8, 4, crimson, 255U);
