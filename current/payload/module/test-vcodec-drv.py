@@ -23,6 +23,8 @@ def test_driver_safety_invariants() -> None:
     assert 'mutex_lock_interruptible(' in code_only
     assert 'dma_mmap_coherent(' in code_only
     assert 'v->bufs[idx].busy' in code_only and 'v->bufs[sidx].busy' in code_only
+    assert '((const u16 *)dst_cpu)[i] == 0xf800U' in code_only and 'pix_nz == 256U' in code_only
+    assert '0xc200c000U' in code_only
     assert 'LARB3' not in code_only and '0xc20c1000' not in code_only.lower()
     print('PASS: active pd10-vcodec-drv.c safety, locking, mmap, and LARB3 isolation verified')
 

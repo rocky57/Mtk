@@ -622,8 +622,8 @@ static void pd10_mdp_rotdma_start(void __iomem *rot, dma_addr_t dst_dma,
 	writel(0U, rot + 0x300U);
 	writel(0xc2004000U, rot + 0x308U);      /* ROT SYSRAM Y start */
 	writel(0xc2004000U, rot + 0x310U);      /* ROT SYSRAM Y cur */
-	writel(0xc2004200U, rot + 0x380U);      /* ROT SYSRAM UV start */
-	writel(0xc2004200U, rot + 0x388U);      /* ROT SYSRAM UV cur */
+	writel(0xc200c000U, rot + 0x380U);      /* ROT SYSRAM UV start (32 KiB after Y for 1024x600) */
+	writel(0xc200c000U, rot + 0x388U);      /* ROT SYSRAM UV cur */
 	writel(lower_32_bits(dst_dma), rot + 0x318U); /* Y_DST_STR_ADDR */
 	writel(0U, rot + 0x320U);
 	writel(0U, rot + 0x328U);
@@ -879,11 +879,11 @@ static void pd10_vcodec_selftest_mdp_brz(struct pd10_vcodec_drv *v,
 				       PD10_VCODEC_FMT_XRGB8888, 16U, 16U, 64U, 16U, 16U, 50U);
 		p0 = (u32)dst_cpu[0] | ((u32)dst_cpu[1] << 8) | ((u32)dst_cpu[2] << 16) | ((u32)dst_cpu[3] << 24);
 	}
-	for (i = 0U, pix_nz = 0U; i < 512U; i++)
-		if (dst_cpu[i] != 0U)
+	for (i = 0U, pix_nz = 0U; i < 256U; i++)
+		if (((const u16 *)dst_cpu)[i] == 0xf800U)
 			pix_nz++;
 	dev_info(v->dev, "VCODEC_MDP_MTX NAME=M19_MDP_XR24_RED OK=%u RC=%d CON=%08x PIX_NZ=%u P0=%08x\n",
-		 (rc == 0 && pix_nz == 512U && (p0 & 0xffffU) == 0xf800U),
+		 (rc == 0 && pix_nz == 256U && (p0 & 0xffffU) == 0xf800U),
 		 rc, v->mdp_xr24_con, pix_nz, p0);
 out:
 	if (rdma_src_cpu)

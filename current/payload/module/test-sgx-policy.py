@@ -572,6 +572,16 @@ int main(void) {
     assert 'SGX531_DMS_CTRL' in probe_src and 'PD10_SGX_DMS_CTRL' in probe_src and 'SGX531_EDM_CTRL' in probe_src
     assert 'PD10_SGX_USE_LIMM_SW_LO' in probe_src and 'PD10_SGX_USE_STR_EVT_LO' in probe_src and 'STAGE4F_USSE=' in probe_src and 'USE_FAULT=' in probe_src and 'PD10_SGX_EVT_CLEAR_SW' in probe_src and 'PD10_SGX_EVENT_KICKER_VA' in probe_src and 'PDS_W0=' in probe_src and 'PD10_SGX_MNE_SYSCACHE_BYP' in probe_src and 'PD10_SGX_SOFT_RESET_BIF_UP' in probe_src and 'D00=' in probe_src and 'CLK_4D=' in probe_src
     assert 'pds_code[3] = 0U;' in probe_src and 'pds_code[4] = PD10_SGX_PDS_INST_DOUTU;' in probe_src and 'pds_code[5] = PD10_SGX_PDS_INST_HALT;' in probe_src
+    # Regression guard (b415-13919ee): CLKGATECTL_AUTO (0x000aaa6a) sets FORCE_ON on bit 3
+    # (CLKGATESTATUS=0x8), pinning MMSYS2_MFG_IDLE=0 and causing -EAGAIN on every subsequent submit.
+    # All post-SOFT_RESET idle paths must zero CLKGATECTL/CLKGATECTL2 instead.
+    for anchor in ('static u32 pd10_sgx_wait_mfg_idle(', 'reset_gpu:', 'static int pd10_sgx_ioctl_recover('):
+        pos = probe_src.index(anchor)
+        end = probe_src.index('\n}\n', pos)
+        window = probe_src[pos:end]
+        assert 'PD10_SGX_CLKGATECTL_AUTO' not in window, f'{anchor} must not write CLKGATECTL_AUTO after SOFT_RESET'
+        assert 'writel(0U, sgx + SGX531_CLKGATECTL);' in window, f'{anchor} must zero CLKGATECTL after SOFT_RESET'
+    assert 'XR24_BUF=%u' in probe_src
 
     # Verify userspace DRM self-test compiles cleanly under strict C99.
     sgx_test_bin = tmp / 'pd10-sgx-test'

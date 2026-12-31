@@ -1,7 +1,7 @@
 # Modul: vcodec
-- Etap: wdrożono krok `M19` — produkcyjny `PD10_VCODEC_IOCTL_MDP_BLIT` (`CAP_MDP_BLIT`), eksport `pd10_mdp_blit_phys()` dla DRM KMS (`XR24 -> RGB565`), usunięty dług techniczny (`udelay(500)` → polling `ROT_DONE`, 7 zbędnych `ioremap`, dead-code `M4..M16`) oraz `--mdp-test` w `pd10-vcodec-ctl`.
+- Etap: wdrożono krok `M19b` — poprawiony 16-bitowy predykat selftestu `M19_MDP_XR24_RED` oraz poszerzony odstęp SYSRAM `RGB_ROT0` (`UV` na `0xc200c000`) pod pełnoekranowe blity `1024x600`.
 - Slowa kluczowe logow: vcodec,VCODEC_DRV,VCODEC_MTX,VCODEC_JPG_MTX,VCODEC_MDP_MTX,VCODEC_VDEC_MTX,JPEG_HW,FHD_CHECK,MDP_TEST
-- Ostatni dzialajacy punkt: `boot-48272246` (`b411-0583700`): 5/5 `M18_*` PASS (bit-exact `RGB565`, `2x` scaling `2048 B`, `I420` biały `ef5d` i czerwony `e861`, `PRZ0=0 ROT=00330001/00000000 REQ=0/0 LARB1=0`), `V1_VDEC_MFV_ALIVE` i `T4_JPEG_HW_DEC` PASS.
-- Ostatnia zmiana: wydzielono `pd10_mdp_run_blit()`, wyeksportowano `pd10_mdp_blit_phys()`, dodano `IOCTL_MDP_BLIT`, zredukowano selftest do `M19_MDP_I420_2X` + `M19_MDP_XR24_RED` (z autokalibracją R/B `0x8000f080`/`0x8000f280`), dodano `mdp-test` w `pd10-vcodec-ctl` i `init`.
-- Oczekiwane na urzadzeniu: `M19_MDP_I420_2X OK=1 PIX_NZ=2048 P0=e861e861`, `M19_MDP_XR24_RED OK=1 P0=f800f800`, `MDP_TEST rc=0 pix_nz=2048`, zero regresji `JPEG_HW`, `V1_VDEC_MFV_ALIVE`, audio i LCD.
-- Nastepny krok: po zaliczeniu `M19` + `KMS-7` podpiąć `pd10-vcodec-mdp.h` do strumienia kamery HA i YouTube/FFmpeg NEON.
+- Ostatni dzialajacy punkt: `boot-0880d80a` (`b415-13919ee`): `M19_MDP_I420_2X OK=1 PIX_NZ=2048 P0=e861e861`, userspace `MDP_TEST rc=0 pix_nz=2048`, `M19_MDP_XR24_RED RC=0 CON=8000f080 P0=f800f800` (bit-exact czerwień RGB565), `JPEG_HW rc=0`, `V1_VDEC_MFV_ALIVE OK=1`, `M4U_FAULTS=0`.
+- Ostatnia zmiana: poprawiono predykat `M19_MDP_XR24_RED` w `pd10-vcodec-drv.c` (zliczanie 256 pikseli `u16 == 0xf800U` zamiast 512 bajtów), przesunięto `ROT SYSRAM UV` na `0xc200c000U` i dodano regresyjną asercję w `test-vcodec-drv.py`.
+- Oczekiwane na urzadzeniu: `M19_MDP_I420_2X OK=1`, `M19_MDP_XR24_RED OK=1 CON=8000f080 PIX_NZ=256 P0=f800f800`, `MDP_TEST rc=0`, poprawne blity `1024x600` dla `pd10_mdp_blit_phys()`, zero regresji JPEG/VDEC/audio/LCD.
+- Nastepny krok: po zaliczeniu `M19b` + `KMS-7b` podpiąć `pd10-vcodec-mdp.h` do kamery HA i YouTube/FFmpeg NEON.

@@ -355,10 +355,13 @@ static int __attribute__((unused)) kms_present_dmabuf(
  struct kms_mode_fb_cmd2 fb;
  struct kms_mode_page_flip pf;
  int slot;
+ static int err_logged = 0;
 
  if (dmabuf_fd < 0) return 0;
  if (!kms_active || kms_fd < 0 ||
      (fmt != KMS_FORMAT_RGB565 && fmt != KMS_FORMAT_XRGB8888) || !pitch) {
+  if (!err_logged++)
+   fprintf(stderr, "[kms] dmabuf reject active=%d fd=%d fmt=0x%08x pitch=%u\n", kms_active, kms_fd, fmt, pitch);
   close(dmabuf_fd);
   return 0;
  }
@@ -370,6 +373,8 @@ static int __attribute__((unused)) kms_present_dmabuf(
  memset(&ph, 0, sizeof ph);
  ph.fd = dmabuf_fd;
  if (ioctl(kms_fd, KMS_IOCTL_PRIME_FD_TO_HND, &ph) != 0 || !ph.handle) {
+  if (!err_logged++)
+   fprintf(stderr, "[kms] PRIME_FD_TO_HND failed errno=%d hnd=%u\n", errno, ph.handle);
   close(dmabuf_fd);
   return 0;
  }
@@ -381,6 +386,8 @@ static int __attribute__((unused)) kms_present_dmabuf(
  fb.handles[0] = ph.handle;
  fb.pitches[0] = pitch;
  if (ioctl(kms_fd, KMS_IOCTL_ADDFB2, &fb) != 0 || !fb.fb_id) {
+  if (!err_logged++)
+   fprintf(stderr, "[kms] ADDFB2 failed errno=%d fmt=0x%08x %ux%u pitch=%u\n", errno, fmt, w, h, pitch);
   struct kms_gem_close cl = { ph.handle, 0U };
   (void)ioctl(kms_fd, KMS_IOCTL_GEM_CLOSE, &cl);
   return 0;
@@ -390,11 +397,14 @@ static int __attribute__((unused)) kms_present_dmabuf(
  pf.fb_id = fb.fb_id;
  pf.flags = 1U; /* DRM_MODE_PAGE_FLIP_EVENT */
  if (ioctl(kms_fd, KMS_IOCTL_PAGE_FLIP, &pf) != 0) {
+  int e = errno;
   unsigned int fid = fb.fb_id;
   struct kms_gem_close cl = { ph.handle, 0U };
   (void)ioctl(kms_fd, KMS_IOCTL_RMFB, &fid);
   (void)ioctl(kms_fd, KMS_IOCTL_GEM_CLOSE, &cl);
-  return (errno == EBUSY) ? 1 : 0;
+  if (e != EBUSY && !err_logged++)
+   fprintf(stderr, "[kms] PAGE_FLIP failed errno=%d fb=%u fmt=0x%08x\n", e, fid, fmt);
+  return (e == EBUSY) ? 1 : 0;
  }
  slot = kms_prime_slot;
  if (kms_prime_fb[slot]) {
