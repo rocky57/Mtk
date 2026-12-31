@@ -1,6 +1,8 @@
-# Plan 1 kroku (bluetooth)
-- Hipoteza: W `boot-5645b63c` (eMMC) warstwa sprzętowa i transportowa Bluetooth przez `pd10-wmt` + `hci_vhci` działa w pełni: `wmt-ready` ma `bluetooth=hci0`, `BT_HCI_REQUESTED=1`, `HCI_DEVICES=1`, `bt-probe.txt` raportuje `BT_IOCTL_DEV=hci0 bdaddr=5C:E2:F4:06:1C:63 acl_mtu=1021 cmd_tx=78 evt_rx=78 err_rx=0 err_tx=0` (zgodne ze stockowym adresem z `bluetooth/radio-camera.txt`). Jedynym brakiem jest `up=0` (`HCIDEVUP` -> `ENOSYS=38` przy braku demona userspace BlueZ/mgmt) oraz brak stosu BlueZ (`bluetoothd`/`bluetoothctl`) i UI parowania.
-- Zakres:
-  - Transport jądra (`hci0` + `pd10-wmt` + `wlan0`): zweryfikowany na PD10 (`boot-5645b63c`), bez dalszych zmian w `pd10-wmt.c`/`stp-runtime.h`.
-  - Następny krok (osobny etap userspace): integracja pakietów `bluez` (`bluetoothd`, `bluetoothctl`) w rootfs + panel Bluetooth w `current/payload/home/` (skanowanie i parowanie).
-- Weryfikacja: na PD10 po dodaniu BlueZ — `bluetoothctl power on` -> `scan on` -> parowanie przy aktywnym `wlan0`.
+# Plan kroku: bluetooth (A2DP + SBC audio na PD10)
+
+- **Cel**: Pełne odtwarzanie dźwięku (muzyka, YouTube, `pd10-media`/`pd10-video`) na podłączonym głośniku Bluetooth przez A2DP bez ciężkiego `bluetoothd`/BlueZ (limit Recovery `6 291 456 B`).
+- **Zakres**:
+  1. `current/payload/home/bt-ui.h`: pełna sygnalizacja AVDTP (`DISCOVER` → `GET_CAPABILITIES` → `SET_CONFIGURATION` SBC 48/44.1 kHz → `OPEN` → drugi socket L2CAP `PSM 0x0019` Media → `START`) oraz keepalive.
+  2. `current/payload/home/bt-a2dp-sbc.h` (nowy lekki nagłówek w czystym C): enkoder SBC + pakowanie RTP/SBC (`12 B` RTP + `1 B` SBC header + ramki SBC), czytający PCM S16LE stereo z FIFO `/run/pd10/bt-a2dp.pcm` i wysyłający na kanał L2CAP Media z pacingiem.
+  3. `current/payload/media/pd10-media.c` + `pd10-video.c`: gdy istnieje `/run/pd10/bt-a2dp.pcm`, kierować PCM do FIFO A2DP zamiast lokalnego `/dev/snd/pcmC0D0p` (z zachowaniem priorytetu alarmu offline na głośnik lokalny).
+- **Weryfikacja**: `test-gpu-dl.py`, `test-pcm-io.py`, `test-vcodec-media.py`, a na PD10 połączenie z głośnikiem BT i odtwarzanie muzyki/YouTube.
