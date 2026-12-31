@@ -1869,7 +1869,7 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
     "{\"context\":{\"client\":{\"clientName\":\"WEB_EMBEDDED_PLAYER\",\"clientVersion\":\"1.20250310.01.00\",\"hl\":\"en\",\"gl\":\"US\"},\"thirdParty\":{\"embedUrl\":\"https://www.youtube.com/\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
     "\"}", 0},
   };
-  char oauth_tok[512]="",oauth_ref[512]="";
+  char oauth_tok[1024]="",oauth_ref[1024]="";
   char oauth_cid[160]="861556708454-d6dlm3lh05idd8npek18k6be8ba3oc68.apps.googleusercontent.com";
   char oauth_sec[160]="SboVhoG9s0rNafixCSGGKXAT";
   int oauth_custom=0;
@@ -1882,8 +1882,8 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
     char aline[600];
     while(fgets(aline,sizeof aline,af)){
      aline[strcspn(aline,"\r\n")]=0;
-     if(!strncmp(aline,"access_token=",13)&&aline[13])snprintf(oauth_tok,sizeof oauth_tok,"%.511s",aline+13);
-     else if(!strncmp(aline,"refresh_token=",14)&&aline[14])snprintf(oauth_ref,sizeof oauth_ref,"%.511s",aline+14);
+     if(!strncmp(aline,"access_token=",13)&&aline[13])snprintf(oauth_tok,sizeof oauth_tok,"%.1023s",aline+13);
+     else if(!strncmp(aline,"refresh_token=",14)&&aline[14])snprintf(oauth_ref,sizeof oauth_ref,"%.1023s",aline+14);
      else if(!strncmp(aline,"client_id=",10)&&aline[10]){snprintf(oauth_cid,sizeof oauth_cid,"%.159s",aline+10);oauth_sec[0]=0;oauth_custom=1;}
      else if(!strncmp(aline,"client_secret=",14)&&aline[14])snprintf(oauth_sec,sizeof oauth_sec,"%.159s",aline+14);
     }
@@ -1892,8 +1892,14 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
   }
   size_t dlen=0;
   for(size_t ci=0;ci<sizeof clients/sizeof *clients&&!ok;ci++){
-   if(clients[ci].use_oauth&&!oauth_tok[0])continue;
-   char body[640],pdiag[128]="",auth_hdr[768]="";
+   if(clients[ci].use_oauth&&!oauth_tok[0]){
+    if(diag&&diag_cap&&dlen+12<diag_cap){
+     int wn=snprintf(diag+dlen,diag_cap-dlen,"%s%s:NO_TOK",dlen?" | ":"",clients[ci].tag);
+     if(wn>0)dlen+=(size_t)wn<diag_cap-dlen?(size_t)wn:diag_cap-dlen-1;
+    }
+    continue;
+   }
+   char body[640],pdiag[128]="",auth_hdr[1280]="";
    const char *use_hdrs=clients[ci].hdrs;
    if(clients[ci].use_oauth&&oauth_tok[0]){
     snprintf(auth_hdr,sizeof auth_hdr,"%sAuthorization: Bearer %s\r\n",clients[ci].hdrs,oauth_tok);
@@ -1915,7 +1921,7 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
         while(*ap&&*ap!='"'&&an+1<sizeof oauth_tok)oauth_tok[an++]=*ap++;
         oauth_tok[an]=0;
         if(an>8){
-         char cbuf[1536];
+         char cbuf[2560];
          if(oauth_custom)snprintf(cbuf,sizeof cbuf,"client_id=%s\nclient_secret=%s\naccess_token=%s\nrefresh_token=%s\n",oauth_cid,oauth_sec,oauth_tok,oauth_ref);
          else snprintf(cbuf,sizeof cbuf,"access_token=%s\nrefresh_token=%s\n",oauth_tok,oauth_ref);
          if(smb_pass_save_to(yt_oauth_file,cbuf)!=0)(void)atomic(run_dir,"yt-oauth.conf",cbuf);
@@ -2045,10 +2051,10 @@ static void yt_login_device_flow(void){
    tgot=https_post_prefix_ex("oauth2.googleapis.com","/token","Mozilla/5.0","Content-Type: application/x-www-form-urlencoded\r\n",tbody,tjson,sizeof tjson,tdiag,sizeof tdiag);
   }
   if(tgot>0){
-   char atok[512]="",rtok[512]="";
+   char atok[1024]="",rtok[1024]="";
    if(yt_oauth_json_str(tjson,"access_token",atok,sizeof atok)){
     (void)yt_oauth_json_str(tjson,"refresh_token",rtok,sizeof rtok);
-    char cbuf[1536];
+    char cbuf[2560];
     if(custom_cid)
      snprintf(cbuf,sizeof cbuf,"client_id=%s\nclient_secret=%s\naccess_token=%s\nrefresh_token=%s\n",cid,csec,atok,rtok);
     else
