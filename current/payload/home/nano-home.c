@@ -894,7 +894,7 @@ int main(int argc,char **argv){
    touch_wake_policy(photo_settings_action,mono.tv_sec);dirty=1;
   }
   if(force_day&&mono.tv_sec>=day_until){force_day=0;dirty=1;}
-  now=time(NULL);kms_drain_events();if(!kms_active&&kms_try_init(W,H))bento_on_screen=0;int pure_gpu=(sgx_live_gpu_ui()&&kms_active);
+  now=time(NULL);kms_drain_events();if(!kms_active&&kms_try_init(W,H))bento_on_screen=0;int pure_gpu=(sgx_live_gpu_ui()&&(kms_active||(sgx_shared&&sgx_shared->direct_kms)));
   if(pure_gpu&&bento_anim_tick&&!hw_blanked&&!sgx_busy&&!(photo_mode&&have_photo&&!night_visible)){dirty=1;bento_anim_tick=0;}
   if(!(kms_active&&kms_flip_pending)&&(dirty||now/60!=last)){
    if(pure_gpu&&sgx_busy){sgx_pending=1;}

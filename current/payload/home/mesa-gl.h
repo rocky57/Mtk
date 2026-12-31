@@ -127,6 +127,7 @@ struct mesa_gl_state {
  int (*eglBindAPI)(unsigned int api);
  int (*eglGetError)(void);
  int (*eglChooseConfig)(mesa_egl_display_t dpy, const int *attrib, mesa_egl_config_t *configs, int size, int *num);
+ int (*eglGetConfigAttrib)(mesa_egl_display_t dpy, mesa_egl_config_t config, int attribute, int *value);
  mesa_egl_context_t (*eglCreateContext)(mesa_egl_display_t dpy, mesa_egl_config_t cfg, mesa_egl_context_t share, const int *attrib);
  mesa_egl_surface_t (*eglCreateWindowSurface)(mesa_egl_display_t dpy, mesa_egl_config_t cfg, void *win, const int *attrib);
  int (*eglMakeCurrent)(mesa_egl_display_t dpy, mesa_egl_surface_t draw, mesa_egl_surface_t read, mesa_egl_context_t ctx);
@@ -266,6 +267,7 @@ static int mesa_gl_init(int width, int height)
  g_mesa_gl.eglBindAPI = dlsym(g_mesa_gl.lib_egl, "eglBindAPI");
  g_mesa_gl.eglGetError = dlsym(g_mesa_gl.lib_egl, "eglGetError");
  g_mesa_gl.eglChooseConfig = dlsym(g_mesa_gl.lib_egl, "eglChooseConfig");
+ g_mesa_gl.eglGetConfigAttrib = dlsym(g_mesa_gl.lib_egl, "eglGetConfigAttrib");
  g_mesa_gl.eglCreateContext = dlsym(g_mesa_gl.lib_egl, "eglCreateContext");
  g_mesa_gl.eglCreateWindowSurface = dlsym(g_mesa_gl.lib_egl, "eglCreateWindowSurface");
  g_mesa_gl.eglMakeCurrent = dlsym(g_mesa_gl.lib_egl, "eglMakeCurrent");
@@ -343,34 +345,50 @@ static int mesa_gl_init(int width, int height)
   0x3021, 0, /* EGL_ALPHA_SIZE = 0 */
   0x3038
  };
- if (g_mesa_gl.gbm_surface_lock_front_buffer && g_mesa_gl.gbm_bo_get_fd &&
-     g_mesa_gl.eglChooseConfig(g_mesa_gl.egl_dpy, cfg_565, &cfg, 1, &ncfg) && ncfg >= 1) {
-  void *s565 = g_mesa_gl.gbm_surface_create(g_mesa_gl.gbm_dev,
-                                            (uint32_t)width, (uint32_t)height,
-                                            MESA_GBM_FORMAT_RGB565,
-                                            MESA_GBM_BO_USE_SCANOUT | MESA_GBM_BO_USE_RENDERING);
-  if (s565) {
-   mesa_egl_context_t c565 = g_mesa_gl.eglCreateContext(g_mesa_gl.egl_dpy, cfg, NULL, ctx_attr);
-   mesa_egl_surface_t w565 = c565 ? g_mesa_gl.eglCreateWindowSurface(g_mesa_gl.egl_dpy, cfg, s565, NULL) : NULL;
-   if (c565 && w565 && g_mesa_gl.eglMakeCurrent(g_mesa_gl.egl_dpy, w565, w565, c565)) {
-    g_mesa_gl.gbm_surf = s565;
-    g_mesa_gl.egl_ctx = c565;
-    g_mesa_gl.egl_surf = w565;
-    g_mesa_gl.gbm_format = MESA_GBM_FORMAT_RGB565;
-    g_mesa_gl.scanout_rgb565 = 1;
-    g_mesa_gl.scanout_ok = 1;
-    fprintf(stderr, "[mesa-gl] step=scanout_rgb565_ok %dx%d\n", width, height); fflush(stderr);
+ if (g_mesa_gl.gbm_surface_lock_front_buffer && g_mesa_gl.gbm_bo_get_fd) {
+  void *cfgs_565[32];
+  int ncfg_565 = 0;
+  void *cfg_565_match = NULL;
+  if (g_mesa_gl.eglChooseConfig(g_mesa_gl.egl_dpy, cfg_565, cfgs_565, 32, &ncfg_565) && ncfg_565 >= 1) {
+   for (int ci = 0; ci < ncfg_565 && ci < 32; ci++) {
+    int vid = 0;
+    if (g_mesa_gl.eglGetConfigAttrib &&
+        g_mesa_gl.eglGetConfigAttrib(g_mesa_gl.egl_dpy, cfgs_565[ci], 0x302e /* EGL_NATIVE_VISUAL_ID */, &vid) &&
+        vid == (int)MESA_GBM_FORMAT_RGB565) {
+     cfg_565_match = cfgs_565[ci];
+     break;
+    }
+   }
+  }
+  if (cfg_565_match) {
+   cfg = cfg_565_match;
+   void *s565 = g_mesa_gl.gbm_surface_create(g_mesa_gl.gbm_dev,
+                                             (uint32_t)width, (uint32_t)height,
+                                             MESA_GBM_FORMAT_RGB565,
+                                             MESA_GBM_BO_USE_SCANOUT | MESA_GBM_BO_USE_RENDERING);
+   if (s565) {
+    mesa_egl_context_t c565 = g_mesa_gl.eglCreateContext(g_mesa_gl.egl_dpy, cfg, NULL, ctx_attr);
+    mesa_egl_surface_t w565 = c565 ? g_mesa_gl.eglCreateWindowSurface(g_mesa_gl.egl_dpy, cfg, s565, NULL) : NULL;
+    if (c565 && w565 && g_mesa_gl.eglMakeCurrent(g_mesa_gl.egl_dpy, w565, w565, c565)) {
+     g_mesa_gl.gbm_surf = s565;
+     g_mesa_gl.egl_ctx = c565;
+     g_mesa_gl.egl_surf = w565;
+     g_mesa_gl.gbm_format = MESA_GBM_FORMAT_RGB565;
+     g_mesa_gl.scanout_rgb565 = 1;
+     g_mesa_gl.scanout_ok = 1;
+     fprintf(stderr, "[mesa-gl] step=scanout_rgb565_ok %dx%d\n", width, height); fflush(stderr);
+    } else {
+     fprintf(stderr, "[mesa-gl] rg16_egl_fail c=%p w=%p err=0x%04x (fallback XR24)\n",
+             c565, w565, g_mesa_gl.eglGetError ? (unsigned)g_mesa_gl.eglGetError() : 0U);
+     fflush(stderr);
+     g_mesa_gl.gbm_surface_destroy(s565);
+    }
    } else {
-    fprintf(stderr, "[mesa-gl] rg16_egl_fail c=%p w=%p err=0x%04x (fallback XR24)\n",
-            c565, w565, g_mesa_gl.eglGetError ? (unsigned)g_mesa_gl.eglGetError() : 0U);
-    fflush(stderr);
-    g_mesa_gl.gbm_surface_destroy(s565);
+    fprintf(stderr, "[mesa-gl] rg16_gbm_create=NULL (fallback XR24)\n"); fflush(stderr);
    }
   } else {
-   fprintf(stderr, "[mesa-gl] rg16_gbm_create=NULL (fallback XR24)\n"); fflush(stderr);
+   fprintf(stderr, "[mesa-gl] rg16_no_visual_match ncfg=%d (fallback XR24)\n", ncfg_565); fflush(stderr);
   }
- } else {
-  fprintf(stderr, "[mesa-gl] rg16_cfg ncfg=%d (fallback XR24)\n", ncfg); fflush(stderr);
  }
 
  /* Fallback to XRGB8888/ARGB8888 scanout/rendering surface (PRIME -> DRM KMS -> MDP HW RGB565 -> DPI). */
