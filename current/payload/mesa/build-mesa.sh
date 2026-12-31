@@ -197,7 +197,7 @@ new_prog = (
     "         pds[2] = prog_prims[tri->prog];\n"
     "         { static int pd10_pd = 0; if (pd10_pd < 6) { pd10_pd++;\n"
     "           const uint32_t *sd = tri->n_sa ? (w + sa_at / 4 + tri->sa) : NULL;\n"
-    "           const uint32_t *uc = (c->usse_bo && c->usse_bo->map && p->code >= c->usse_bo->va) ? (const uint32_t *)((const uint8_t *)c->usse_bo->map + (p->code - c->usse_bo->va)) : NULL;\n"
+    "           const uint32_t *uc = (c->usse.bo.map && p->code >= c->usse.bo.va) ? (const uint32_t *)((const uint8_t *)c->usse.bo.map + (p->code - c->usse.bo.va)) : NULL;\n"
     "           fprintf(stderr, \"[sgx_ht] prog=%d code=0x%x psize=%u n_iters=%u n_tex=%u sa_base=%u n_sa=%u sa_va=0x%x pds=%08x/%08x/%08x sa0..3=%08x,%08x,%08x,%08x u=%08x,%08x,%08x,%08x\\n\",\n"
     "                   tri->prog, p->code, p->psize, p->n_iters, p->n_tex, p->sa_base, tri->n_sa,\n"
     "                   tri->n_sa ? (base + sa_at + tri->sa * 4) : 0u, pds[0], pds[1], pds[2],\n"
