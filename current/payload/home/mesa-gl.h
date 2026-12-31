@@ -571,7 +571,7 @@ static int mesa_gl_init(int width, int height)
    "  float r = min(uParams.z, min(halfSz.x, halfSz.y));\n"
    "  vec2 q = max(p - (halfSz - vec2(r)), vec2(0.0));\n"
    "  float d2 = dot(q, q);\n"
-   "  if (d2 > r * r) discard;\n"
+   "  if (r > 0.0 && d2 > r * r) discard;\n"
    "  vec4 fill = mix(uTopCol, uBotCol, vLocal.y);\n"
    "  vec4 outCol = fill;\n"
    "  if (uParams.w > 0.0) {\n"
@@ -766,12 +766,14 @@ static void mesa_gl_draw_rect(int x, int y, int w, int h, uint32_t argb)
  float r = ((argb >> 16) & 0xff) / 255.0f;
  float g = ((argb >> 8) & 0xff) / 255.0f;
  float b = (argb & 0xff) / 255.0f;
+ if (a >= 0.996f && g_mesa_gl.glDisable) g_mesa_gl.glDisable(0x0BE2 /* GL_BLEND */);
  g_mesa_gl.glUseProgram(g_mesa_gl.prog_rect);
  g_mesa_gl.glUniform4f(g_mesa_gl.loc_rect, nx, ny, nw, nh);
  g_mesa_gl.glUniform4f(g_mesa_gl.loc_color, r, g, b, a);
  g_mesa_gl.glEnableVertexAttribArray(0);
  g_mesa_gl.glVertexAttribPointer(0, 2, 0x1406 /* GL_FLOAT */, 0, 0, quad);
  g_mesa_gl.glDrawArrays(0x0005 /* GL_TRIANGLE_STRIP */, 0, 4);
+ if (a >= 0.996f && g_mesa_gl.glEnable) g_mesa_gl.glEnable(0x0BE2 /* GL_BLEND */);
 }
 
 static __attribute__((unused)) void mesa_gl_draw_rr_grad(

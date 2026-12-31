@@ -1341,11 +1341,11 @@ static enum hrtimer_restart poll_cap(struct hrtimer *timer)
  }
  cur = readl(a->afe + VUL_CUR);
  {
-  static bool cap_cur_logged;
-  if (!cap_cur_logged) {
-   cap_cur_logged = true;
-   dev_info(a->dev, "CAP_CUR_DIAG vul_cur=%08x cap_dma=%08x sram=%d dac0=%08x ul_src0=%08x\n",
-            cur, (u32)a->cap_dma, !!a->sram, readl(a->afe + DAC0), readl(a->afe + 0x114));
+  static int cap_poll_cnt;
+  cap_poll_cnt++;
+  if (cap_poll_cnt == 1 || cap_poll_cnt == 5) {
+   dev_info(a->dev, "CAP_CUR_DIAG n=%d vul_cur=%08x cap_dma=%08x sram=%d dac0=%08x dac1=%08x ul_src0=%08x\n",
+            cap_poll_cnt, cur, (u32)a->cap_dma, !!a->sram, readl(a->afe + DAC0), readl(a->afe + DAC1), readl(a->afe + 0x114));
   }
  }
  if (cur >= a->cap_dma && cur - a->cap_dma < a->cap_bytes) {
