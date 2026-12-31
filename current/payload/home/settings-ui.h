@@ -22,8 +22,11 @@ static void settings_render(void) {
  bento_sub_bg();
  bento_fill_rr(0, 0, W, 76, 0, rgb(9, 14, 26), 192U);
  bento_hline(0, 76, W, card_brd, 48U);
- text_clip(28, 14, "Ustawienia systemu", 2, white, 24, 8, 600, 50);
- text_clip(28, 50, "Wi-Fi, Bluetooth, logi SMB, OTA, GPU SGX531, audio i ekran", 1, muted, 24, 46, 620, 72);
+ text_clip(28, 14, "Ustawienia systemu", 2, white, 24, 8, 436, 50);
+ text_clip(28, 50, "Wi-Fi, Bluetooth, SMB, OTA, GPU, SD, audio", 1, muted, 24, 46, 436, 72);
+#ifdef NANO_SD_UI_H
+ wifi_button(444, 16, 190, 44, sd_ui_has_error() ? "KARTA SD: BŁĄD!" : "KARTA SD: OK", sd_ui_has_error(), 1);
+#endif
  wifi_button(646, 16, 192, 44, ui_daylight ? "TRYB: DZIEŃ" : "TRYB: AURORA", 0, 1);
  wifi_button(850, 16, 142, 44, "WRÓĆ", 0, 2);
 
@@ -68,6 +71,9 @@ static void settings_render(void) {
 static void settings_touch(int x, int y, time_t now) {
  if (hit(x, y, 850, 16, 142, 44)) { settings_screen = 0; settings_return = 0; return; }
  if (hit(x, y, 646, 16, 192, 44)) { ui_daylight = !ui_daylight; return; }
+#ifdef NANO_SD_UI_H
+ if (hit(x, y, 444, 16, 190, 44)) { settings_screen = 0; settings_return = 1; sd_ui_open(); return; }
+#endif
  for (int i = 0; i < 9; i++) {
   int row = i / 3, col = i % 3;
   int bx = 24 + col * 330, by = 92 + row * 158;

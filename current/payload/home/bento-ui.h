@@ -89,6 +89,23 @@ static void bento_mini_eq(int x, int y, int w, int h, int active, unsigned phase
 }
 
 static void bento_photo_fallback(int x, int y, int w, int h, int r) {
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) {
+  gpu_dl_rr_grad_clip(x, y, w, h, r,
+                      gpu_dl_argb(rgb(30, 27, 135), 255U),
+                      gpu_dl_argb(rgb(175, 72, 75), 255U),
+                      0U, 0, x, y, x + w, y + h);
+  gpu_dl_rr_grad_clip(x, y + (h * 58 / 100), w, h - (h * 58 / 100), r,
+                      gpu_dl_argb(rgb(49, 46, 129), 255U),
+                      gpu_dl_argb(rgb(34, 34, 96), 255U),
+                      0U, 0, x, y, x + w, y + h);
+  gpu_dl_rr_grad_clip(x, y + (h * 72 / 100), w, h - (h * 72 / 100), r,
+                      gpu_dl_argb(rgb(22, 24, 58), 255U),
+                      gpu_dl_argb(rgb(14, 16, 40), 255U),
+                      0U, 0, x, y, x + w, y + h);
+  return;
+ }
+#endif
  for (int j = 0; j < h; j++) {
   int py = y + j;
   if (py < 0 || py >= H) continue;
@@ -108,6 +125,9 @@ static void bento_photo_fallback(int x, int y, int w, int h, int r) {
 }
 
 static void bento_draw_line(int x0, int y0, int x1, int y1, uint16_t c) {
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) { gpu_dl_line_clip(x0, y0, x1, y1, gpu_dl_argb(c, 255U), 0, 0, W, H); return; }
+#endif
  int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
  int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
  int err = dx + dy;
@@ -123,6 +143,7 @@ static void bento_draw_line(int x0, int y0, int x1, int y1, uint16_t c) {
 #ifndef PD10_SGX_LIVE_METRICS
 static const char *sgx_live_renderer(void) { return sgx_active ? "SGX531 DPI" : sgx_wall_visible ? "SGX531 BG" : "CPU FB"; }
 static int sgx_live_is_mesa(void) { return 0; }
+static int sgx_live_gpu_ui(void) { return 0; }
 static unsigned sgx_live_gpu_pct(void) { return 0U; }
 static unsigned sgx_live_gpu_us(void) { return 0U; }
 static unsigned sgx_live_gpu_frames(void) { return 0U; }
@@ -208,7 +229,12 @@ static int bento_ui_animating(void) {
 }
 
 static __attribute__((unused)) void bento_desktop_start_slide(int dir) {
- memcpy(desktop_prev_frame, pixels, sizeof desktop_prev_frame);
+#ifdef PD10_GPU_DL_H
+ if (sgx_live_gpu_ui()) {
+  if (sgx_shared) gpu_dl_copy(&sgx_shared->dl_prev, &sgx_shared->dl_cur);
+ } else
+#endif
+  memcpy(desktop_prev_frame, pixels, sizeof desktop_prev_frame);
  desktop_slide_dir = dir >= 0 ? 1 : -1;
  desktop_slide_x = desktop_slide_dir * W;
  desktop_slide_active = 1;
@@ -218,6 +244,9 @@ static __attribute__((unused)) void bento_desktop_start_slide(int dir) {
 }
 
 static __attribute__((unused)) void bento_desktop_composite_slide(void) {
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) return;
+#endif
  int sx = desktop_slide_x;
  if (sx < -W) sx = -W;
  if (sx > W) sx = W;
@@ -369,6 +398,16 @@ static void bento_anim_character(int cx, int cy, int music_playing, int day,
 
 static void bento_background(int night, int day) {
  sgx_wall_visible = 0;
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) {
+  if (!night && have_photo) {
+   gpu_dl_image_clip(GPU_IMG_PHOTO, 0, 0, W, H, 0, 0xffffffffU, 0, 0, W, H);
+   return;
+  }
+  gpu_dl_bg_mesh(night ? 2 : day ? 1 : 0);
+  return;
+ }
+#endif
  if (!night && have_photo) { memcpy(pixels, photo, sizeof(photo)); return; }
  if (!night && !day && sgx_wall()) { sgx_wall_visible = 1; return; }
  for (int y = 0; y < H; y++) {
@@ -714,7 +753,11 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
  hero_key = bento_fnv_str(hero_key, net_agenda);
  hero_key = bento_fnv_str(hero_key, weather_view);
 
- if (!night && bento_home_cache_valid && bento_base_cache_key == base_key) {
+ int use_cpu_cache = 1;
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) use_cpu_cache = 0;
+#endif
+ if (use_cpu_cache && !night && bento_home_cache_valid && bento_base_cache_key == base_key) {
   int hero_changed = (bento_hero_cache_key != hero_key);
   if (sh_now == 0) {
    if (bento_on_screen && bento_prev_sh == 0 && hero_changed) {
@@ -763,7 +806,7 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
 
  bento_background(night, day);
  snprintf(gpu_pill, sizeof gpu_pill, "%s",
-          sgx_active ? "SGX531 • DPI" : sgx_wall_visible ? "SGX531 • BG" : "SGX531 • CPU");
+          sgx_live_gpu_ui() ? "SGX531 • GPU UI" : sgx_active ? "SGX531 • DPI" : sgx_wall_visible ? "SGX531 • BG" : "SGX531 • CPU");
 
  /* Top Status Bar (h=44); leave right edge unoccluded when showing a photo */
  if (!(!night && have_photo)) {
@@ -804,7 +847,8 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
  /* Left Column: Hero Clock / Mini-Calendar Carousel Card (x=16, y=56, w=404, h=350) */
  bento_glass_elevated(BENTO_LEFT_X, BENTO_ROW1_Y, BENTO_LEFT_W, BENTO_HERO_H, 16,
                       card_top, card_bot, card_a, card_brd, brd_a, hi_col, hi_a);
- bento_blit_hero_region(bento_hero_bg, BENTO_LEFT_W, pixels + BENTO_ROW1_Y * W + BENTO_LEFT_X, W);
+ if (use_cpu_cache)
+  bento_blit_hero_region(bento_hero_bg, BENTO_LEFT_W, pixels + BENTO_ROW1_Y * W + BENTO_LEFT_X, W);
  bento_render_hero_content(now, day, snoozed, shade_h, stamp, date, card_fill, card_brd, fg, muted, sky, emerald, amber);
 
  /* Left Bottom: Quick Hardware Status Strip (x=16, y=418, w=404, h=114) */
@@ -813,13 +857,23 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
  text_clip(BENTO_LEFT_X + 16, BENTO_HW_Y + 14, "Silnik SGX531 + Hardware", 1, fg,
            BENTO_LEFT_X + 12, BENTO_HW_Y + 10, BENTO_LEFT_X + 272, BENTO_HW_Y + 36);
  text_clip(BENTO_LEFT_X + 280, BENTO_HW_Y + 14,
-           preview_mode ? "HOST PREVIEW" : sgx_wall_visible ? "GPU BG OK" : "CPU FB",
+           preview_mode ? "HOST PREVIEW" : sgx_live_gpu_ui() ? "GPU 100%" : sgx_wall_visible ? "GPU BG OK" : "CPU FB",
            1, emerald, BENTO_LEFT_X + 276, BENTO_HW_Y + 10, BENTO_LEFT_X + BENTO_LEFT_W - 14, BENTO_HW_Y + 36);
- snprintf(sd_short, sizeof sd_short, "%s", strstr(sd_label, "CARD") ? "OK" : "WAIT");
+ snprintf(sd_short, sizeof sd_short, "%s",
+#ifdef NANO_SD_UI_H
+          sd_ui_has_error() ? "BŁĄD!" :
+#endif
+          strstr(sd_label, "CARD") || strstr(sd_label, "LOCAL") ? "OK" : "WAIT");
  snprintf(usb_short, sizeof usb_short, "%s", strstr(usb_label, "CONNECTED") ? "HOST" : strstr(usb_label, "SD") ? "MSC" : "CHG");
  const char *hw_k[3] = {"GPU BIF", "Karta SD", "USB"};
- const char *hw_v[3] = {sgx_wall_visible || sgx_active ? "SGX OK" : "CPU", sd_short, usb_short};
- uint16_t hw_c[3] = {emerald, sky, violet};
+ const char *hw_v[3] = {sgx_live_gpu_ui() ? "GPU UI" : (sgx_wall_visible || sgx_active ? "SGX OK" : "CPU"), sd_short, usb_short};
+ uint16_t hw_c[3] = {emerald,
+#ifdef NANO_SD_UI_H
+                     sd_ui_has_error() ? rgb(248, 113, 113) : sky,
+#else
+                     sky,
+#endif
+                     violet};
  for (int i = 0; i < 3; i++) {
   int mx = BENTO_LEFT_X + 14 + i * 128;
   bento_glass(mx, BENTO_HW_Y + 42, 120, 58, 10,
@@ -875,8 +929,19 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
  /* Right Row 1 Col 2: Photo Frame Tile (x=726, y=56, w=282, h=232) */
  bento_glass_elevated(BENTO_COL2_X, BENTO_ROW1_Y, BENTO_TILE_W, BENTO_TILE_H, 16,
                       card_top, card_bot, card_a, card_brd, brd_a, hi_col, hi_a);
- if (have_photo) ui_scale(pixels + (BENTO_ROW1_Y + 8) * W + (BENTO_COL2_X + 8), W, BENTO_TILE_W - 16, BENTO_TILE_H - 16, photo, W, H);
- else bento_photo_fallback(BENTO_COL2_X + 2, BENTO_ROW1_Y + 2, BENTO_TILE_W - 4, BENTO_TILE_H - 4, 14);
+ if (have_photo) {
+#ifdef PD10_GPU_DL_H
+  if (gpu_dl_active())
+   gpu_dl_image_clip(GPU_IMG_PHOTO, BENTO_COL2_X + 8, BENTO_ROW1_Y + 8,
+                     BENTO_TILE_W - 16, BENTO_TILE_H - 16, 10, 0xffffffffU,
+                     BENTO_COL2_X + 8, BENTO_ROW1_Y + 8,
+                     BENTO_COL2_X + BENTO_TILE_W - 8, BENTO_ROW1_Y + BENTO_TILE_H - 8);
+  else
+#endif
+   ui_scale(pixels + (BENTO_ROW1_Y + 8) * W + (BENTO_COL2_X + 8), W, BENTO_TILE_W - 16, BENTO_TILE_H - 16, photo, W, H);
+ } else {
+  bento_photo_fallback(BENTO_COL2_X + 2, BENTO_ROW1_Y + 2, BENTO_TILE_W - 4, BENTO_TILE_H - 4, 14);
+ }
  bento_pill(BENTO_COL2_X + 14, BENTO_ROW1_Y + 14, 106, 24, rgb(0, 0, 0), 130U, rgb(255, 255, 255), 40U, "RAMKA SD", rgb(255, 255, 255));
  bento_pill(BENTO_COL2_X + BENTO_TILE_W - 96, BENTO_ROW1_Y + 14, 82, 24, rgb(0, 0, 0), 130U, emerald, 80U, have_photo ? "ACTIVE" : "IDLE", emerald);
  bento_glass(BENTO_COL2_X + 12, BENTO_ROW1_Y + BENTO_TILE_H - 60, BENTO_TILE_W - 24, 48, 12,
@@ -898,9 +963,11 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
             BENTO_RIGHT_X + 140, BENTO_ROW2_Y + 12, BENTO_RIGHT_X + BENTO_TILE_W - 14, BENTO_ROW2_Y + 38);
   bento_fill_rr_grad(BENTO_ANIM_X, BENTO_ANIM_Y, BENTO_ANIM_W, BENTO_ANIM_H, 12, rgb(12, 22, 42), rgb(5, 9, 20), 255U);
   bento_stroke_rr(BENTO_ANIM_X, BENTO_ANIM_Y, BENTO_ANIM_W, BENTO_ANIM_H, 12, card_brd, 48U);
-  for (int r = 0; r < BENTO_ANIM_H; r++)
-   memcpy(bento_anim_bg + r * BENTO_ANIM_W, pixels + (BENTO_ANIM_Y + r) * W + BENTO_ANIM_X, BENTO_ANIM_W * sizeof(uint16_t));
-  bento_anim_bg_valid = 1;
+  if (use_cpu_cache) {
+   for (int r = 0; r < BENTO_ANIM_H; r++)
+    memcpy(bento_anim_bg + r * BENTO_ANIM_W, pixels + (BENTO_ANIM_Y + r) * W + BENTO_ANIM_X, BENTO_ANIM_W * sizeof(uint16_t));
+   bento_anim_bg_valid = 1;
+  }
   bento_anim_character(BENTO_RIGHT_X + BENTO_TILE_W / 2, BENTO_ROW2_Y + 112, music_playing, day, sky, emerald, amber);
   text(BENTO_RIGHT_X + 16, BENTO_ROW2_Y + 198, music_playing ? "Muzyka gra!" : "Animacja live", 1, muted);
   text(BENTO_RIGHT_X + BENTO_TILE_W - 64, BENTO_ROW2_Y + 198, "GPU->", 1, sky);
@@ -923,10 +990,12 @@ static void bento_render_home(time_t now, int night, int preview_mode) {
                    amber, 46U, amber, 120U, ui_daylight ? "Tryb Aurora" : "Tryb Dzień", "Motyw UI", fg, day ? amber : rgb(254, 243, 199));
 
  bento_dock_render(0, day, night);
- memcpy(bento_home_cache, pixels, sizeof bento_home_cache);
- bento_base_cache_key = base_key;
- bento_hero_cache_key = hero_key;
- bento_home_cache_valid = 1;
+ if (use_cpu_cache) {
+  memcpy(bento_home_cache, pixels, sizeof bento_home_cache);
+  bento_base_cache_key = base_key;
+  bento_hero_cache_key = hero_key;
+  bento_home_cache_valid = 1;
+ }
 
 draw_shade:
  /* Animated Pull-down Top Bar Shade (smooth slide-down / slide-up + dimmed scrim) */
@@ -1124,8 +1193,11 @@ static void bento_touch_home(int x, int y, int night, time_t now) {
   /* Hero clock page -> Budzik (with Data i czas button inside) */
   alarm_settings_open(); return;
  }
- /* Hardware status strip -> SGX lab */
+ /* Hardware status strip -> Karta SD tile opens SD diagnostics, rest opens SGX lab */
  if (hit(x, y, BENTO_LEFT_X, BENTO_HW_Y, BENTO_LEFT_W, BENTO_HW_H)) {
+#ifdef NANO_SD_UI_H
+  if (hit(x, y, BENTO_LEFT_X + 142, BENTO_HW_Y + 42, 120, 58)) { sd_ui_open(); return; }
+#endif
   sgx_ui_open(); return;
  }
  /* Music tile */

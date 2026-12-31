@@ -273,13 +273,40 @@ static void sgx_ui_run_mesa_demo(void) {
 
 static void sgx_ui_render(void) {
  if(sgx_full){
-  FILE *in=fopen("/run/pd10/sgx-wall.rgb565","rb");
-  if(in){
-   int ok=fread(pixels,sizeof(uint16_t),W*H,in)==W*H;
-   fclose(in);
-   if(ok)return;
+#ifdef PD10_GPU_DL_H
+  if(gpu_dl_active()){
+   static uint16_t sgx_wall_buf[W*H];
+   static ino_t wall_ino;
+   static time_t wall_mt;
+   static uint32_t wall_gen;
+   struct stat st;
+   if(stat("/run/pd10/sgx-wall.rgb565",&st)==0){
+    if(st.st_ino!=wall_ino||st.st_mtime!=wall_mt||!wall_gen){
+     FILE *in=fopen("/run/pd10/sgx-wall.rgb565","rb");
+     if(in){
+      int ok=fread(sgx_wall_buf,sizeof(uint16_t),W*H,in)==W*H;
+      fclose(in);
+      if(ok){wall_ino=st.st_ino;wall_mt=st.st_mtime;wall_gen++;if(!wall_gen)wall_gen=1U;}
+     }
+    }
+    if(wall_gen){
+     gpu_dl_publish_image(GPU_IMG_HA_CAM,W,H,sgx_wall_buf,wall_gen);
+     gpu_dl_image_clip(GPU_IMG_HA_CAM,0,0,W,H,0,0xffffffffU,0,0,W,H);
+     return;
+    }
+   }
+   sgx_full=0;
+  } else
+#endif
+  {
+   FILE *in=fopen("/run/pd10/sgx-wall.rgb565","rb");
+   if(in){
+    int ok=fread(pixels,sizeof(uint16_t),W*H,in)==W*H;
+    fclose(in);
+    if(ok)return;
+   }
+   sgx_full=0;
   }
-  sgx_full=0;
  }
  uint16_t white = rgb(235, 246, 251), muted = rgb(157, 181, 198);
  uint16_t mint = rgb(120, 226, 188), warn = rgb(243, 181, 123);
@@ -291,6 +318,14 @@ static void sgx_ui_render(void) {
  const int vx = 32, vy = 84, vw = 512, vh = 256;
  rect(vx - 2, vy - 2, vw + 4, vh + 4, sgx_ui_have_frame ? mint : warn);
  if (sgx_ui_have_frame) {
+#ifdef PD10_GPU_DL_H
+  if (gpu_dl_active()) {
+   uint32_t sgen = (uint32_t)((sgx_ui_runs << 16) ^ sgx_ui_anim_frame ^ (sgx_ui_preset << 8));
+   if (!sgen) sgen = 1U;
+   gpu_dl_publish_image(GPU_IMG_SGX_PREVIEW, SGX_UI_W, SGX_UI_H, sgx_ui_frame, sgen);
+   gpu_dl_image_clip(GPU_IMG_SGX_PREVIEW, vx, vy, vw, vh, 0, 0xffffffffU, vx, vy, vx + vw, vy + vh);
+  } else
+#endif
   for (unsigned y = 0; y < SGX_UI_H; y++) {
    const uint16_t *src = sgx_ui_frame + y * SGX_UI_W;
    uint16_t *dst0 = pixels + (vy + (int)(y * 2U)) * W + vx;

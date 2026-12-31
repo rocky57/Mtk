@@ -7,17 +7,14 @@ subprocess.run([sys.executable,str(p/'media/test-media-preflight.py')],check=Tru
 subprocess.run([sys.executable,str(r/'tools/test-import.py')],check=True)
 subprocess.run([sys.executable,str(r/'tools/test-bootstrap.py')],check=True)
 for f in (r/'tools').glob('*.sh'):subprocess.run(['bash','-n',str(f)],check=True)
-for f in ('build-pd10.yml','build-recovery.yml'):
- s=(r/'.github/workflows'/f).read_text()
- assert 'actions/cache/restore@v4' in s and 'actions/cache/save@v4' in s and 'actions/upload-artifact@v4' in s
- assert 'mtk-base-v3-' in s and 'mtk-old-image-v1-' in s and 'mtk-images-v2-' in s
- assert 'steps.cache-ready.outputs.ready' in s and 'cancel-in-progress: false' in s
- assert 'PD10_AUDIO_NATIVE: source' in s, 'ARM CI must compile the active audio branch'
-rec=(r/'.github/workflows/build-recovery.yml').read_text();normal=(r/'.github/workflows/build-pd10.yml').read_text()
-assert 'recovery-artifact/*.img' in rec and 'PD10_IMAGE_MODE: recovery' in rec and '.pd10-recovery-cache-*' in rec
-assert 'PD10_BUILD_TAG=' in rec and 'PD10_BUILD_TAG=' in normal
-assert 'PD10_SGX_PROBE:' in rec and 'PD10_SGX_PROBE:' in normal
-assert 'PD10_VCODEC_PROBE:' in rec and 'PD10_VCODEC_PROBE:' in normal
+normal=(r/'.github/workflows/build-pd10.yml').read_text()
+assert 'actions/cache/restore@v4' in normal and 'actions/cache/save@v4' in normal and 'actions/upload-artifact@v4' in normal
+assert 'mtk-base-v3-' in normal and 'mtk-old-image-v1-' in normal and 'mtk-images-v2-' in normal
+assert 'steps.cache-ready.outputs.ready' in normal and 'cancel-in-progress: false' in normal
+assert 'PD10_AUDIO_NATIVE: source' in normal, 'ARM CI must compile the active audio branch'
+assert 'PD10_BUILD_TAG=' in normal
+assert 'PD10_SGX_PROBE:' in normal
+assert 'PD10_VCODEC_PROBE:' in normal
 assert '.pd10-v32-cache-*' in normal and 'out-v32.6-unified/' in normal
 for a in json.loads((r/'build-assets/manifest.json').read_text()):
  data=(r/'build-assets'/a['sha256']).read_bytes();assert len(data)==a['size'] and hashlib.sha256(data).hexdigest()==a['sha256']

@@ -75,6 +75,14 @@ static inline int bento_rr_inset(int ly, int h, int r) {
 static void bento_fill_rr_clip(int x, int y, int w, int h, int r, uint16_t color, unsigned alpha,
                                int cx0, int cy0, int cx1, int cy1) {
  if (alpha == 0 || w <= 0 || h <= 0) return;
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) {
+  uint32_t col = gpu_dl_argb(color, alpha);
+  if (r < 1) gpu_dl_rect_clip(x, y, w, h, col, cx0, cy0, cx1, cy1);
+  else gpu_dl_rr_grad_clip(x, y, w, h, bento_clamp_r(w, h, r), col, col, 0U, 0, cx0, cy0, cx1, cy1);
+  return;
+ }
+#endif
  int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
  int x1 = x + w > W ? W : x + w, y1 = y + h > H ? H : y + h;
  if (x0 < cx0) x0 = cx0;
@@ -100,6 +108,13 @@ static void bento_fill_rr(int x, int y, int w, int h, int r, uint16_t color, uns
 static void bento_stroke_rr_clip(int x, int y, int w, int h, int r, uint16_t color, unsigned alpha,
                                  int cx0, int cy0, int cx1, int cy1) {
  if (alpha == 0 || w <= 0 || h <= 0) return;
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) {
+  gpu_dl_rr_grad_clip(x, y, w, h, bento_clamp_r(w, h, r), 0U, 0U,
+                      gpu_dl_argb(color, alpha), 15, cx0, cy0, cx1, cy1);
+  return;
+ }
+#endif
  int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
  int x1 = x + w > W ? W : x + w, y1 = y + h > H ? H : y + h;
  if (x0 < cx0) x0 = cx0;
@@ -150,12 +165,23 @@ static void bento_stroke_rr(int x, int y, int w, int h, int r, uint16_t color, u
 static void bento_glass(int x, int y, int w, int h, int r,
                         uint16_t fill, unsigned fill_a,
                         uint16_t border, unsigned border_a) {
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) {
+  uint32_t fc = gpu_dl_argb(fill, fill_a);
+  uint32_t bc = gpu_dl_argb(border, border_a);
+  gpu_dl_rr_grad_clip(x, y, w, h, bento_clamp_r(w, h, r), fc, fc, bc, border_a ? 15 : 0, 0, 0, W, H);
+  return;
+ }
+#endif
  bento_fill_rr(x, y, w, h, r, fill, fill_a);
  bento_stroke_rr(x, y, w, h, r, border, border_a);
 }
 
 static void bento_hline(int x, int y, int w, uint16_t color, unsigned alpha) {
  if (y < 0 || y >= H || w <= 0 || alpha == 0) return;
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) { gpu_dl_rect(x, y, w, 1, gpu_dl_argb(color, alpha)); return; }
+#endif
  int x0 = x < 0 ? 0 : x, x1 = x + w > W ? W : x + w;
  if (x0 < x1) bento_span_blend(pixels + y * W + x0, x1 - x0, color, alpha);
 }
@@ -163,6 +189,9 @@ static void bento_hline(int x, int y, int w, uint16_t color, unsigned alpha) {
 static void bento_hline_clip(int x, int y, int w, uint16_t color, unsigned alpha,
                              int cx0, int cy0, int cx1, int cy1) {
  if (y < 0 || y >= H || y < cy0 || y >= cy1 || w <= 0 || alpha == 0) return;
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) { gpu_dl_rect_clip(x, y, w, 1, gpu_dl_argb(color, alpha), cx0, cy0, cx1, cy1); return; }
+#endif
  int x0 = x < 0 ? 0 : x, x1 = x + w > W ? W : x + w;
  if (x0 < cx0) x0 = cx0;
  if (x1 > cx1) x1 = cx1;
@@ -172,6 +201,15 @@ static void bento_hline_clip(int x, int y, int w, uint16_t color, unsigned alpha
 static void bento_dot_clip(int cx, int cy, int r, uint16_t color, unsigned alpha,
                            int cx0, int cy0, int cx1, int cy1) {
  if (r < 0 || alpha == 0) return;
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) {
+  int d = r * 2 + 1;
+  uint32_t col = gpu_dl_argb(color, alpha);
+  if (r == 0) gpu_dl_rect_clip(cx, cy, 1, 1, col, cx0, cy0, cx1, cy1);
+  else gpu_dl_rr_grad_clip(cx - r, cy - r, d, d, r + 1, col, col, 0U, 0, cx0, cy0, cx1, cy1);
+  return;
+ }
+#endif
  int y0 = cy - r, y1 = cy + r;
  if (y0 < 0) y0 = 0; if (y0 < cy0) y0 = cy0;
  if (y1 >= H) y1 = H - 1; if (y1 >= cy1) y1 = cy1 - 1;
@@ -194,6 +232,14 @@ static void bento_glass_clip(int x, int y, int w, int h, int r,
                              uint16_t fill, unsigned fill_a,
                              uint16_t border, unsigned border_a,
                              int cx0, int cy0, int cx1, int cy1) {
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) {
+  uint32_t fc = gpu_dl_argb(fill, fill_a);
+  uint32_t bc = gpu_dl_argb(border, border_a);
+  gpu_dl_rr_grad_clip(x, y, w, h, bento_clamp_r(w, h, r), fc, fc, bc, border_a ? 15 : 0, cx0, cy0, cx1, cy1);
+  return;
+ }
+#endif
  bento_fill_rr_clip(x, y, w, h, r, fill, fill_a, cx0, cy0, cx1, cy1);
  bento_stroke_rr_clip(x, y, w, h, r, border, border_a, cx0, cy0, cx1, cy1);
 }
@@ -201,6 +247,14 @@ static void bento_glass_clip(int x, int y, int w, int h, int r,
 static void bento_fill_rr_grad(int x, int y, int w, int h, int r,
                                uint16_t top_col, uint16_t bot_col, unsigned alpha) {
  if (h <= 0 || w <= 0 || alpha == 0) return;
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) {
+  gpu_dl_rr_grad_clip(x, y, w, h, bento_clamp_r(w, h, r),
+                      gpu_dl_argb(top_col, alpha), gpu_dl_argb(bot_col, alpha),
+                      0U, 0, 0, 0, W, H);
+  return;
+ }
+#endif
  int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
  int x1 = x + w > W ? W : x + w, y1 = y + h > H ? H : y + h;
  if (x0 >= x1 || y0 >= y1) return;
@@ -220,6 +274,12 @@ static void bento_fill_rr_grad(int x, int y, int w, int h, int r,
 /* Rim-only drop shadow: never blends interior pixels covered by the card above. */
 static void bento_shadow_rr(int x, int y, int w, int h, int r, int spread, unsigned alpha) {
  if (spread <= 0 || alpha == 0 || w <= 0 || h <= 0) return;
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) {
+  gpu_dl_shadow(x, y, w, h, bento_clamp_r(w, h, r), spread > 4 ? spread : 4, (alpha << 24));
+  return;
+ }
+#endif
  int rim = spread > 4 ? spread : 4;
  int rr = bento_clamp_r(w, h, r);
  /* Bottom exposed strip (y + h .. y + h + rim) */
@@ -249,6 +309,18 @@ static void bento_glass_elevated(int x, int y, int w, int h, int r,
                                  uint16_t top_fill, uint16_t bot_fill, unsigned fill_a,
                                  uint16_t border, unsigned border_a,
                                  uint16_t hi_col, unsigned hi_a) {
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) {
+  int cr = bento_clamp_r(w, h, r);
+  gpu_dl_shadow(x, y, w, h, cr, 4, (42U << 24));
+  gpu_dl_rr_grad_clip(x, y, w, h, cr,
+                      gpu_dl_argb(top_fill, fill_a), gpu_dl_argb(bot_fill, fill_a),
+                      gpu_dl_argb(border, border_a), border_a ? 15 : 0, 0, 0, W, H);
+  if (w > r * 2 && hi_a > 0)
+   gpu_dl_rect(x + r, y + 1, w - r * 2, 1, gpu_dl_argb(hi_col, hi_a));
+  return;
+ }
+#endif
  bento_shadow_rr(x, y, w, h, r, 4, 42U);
  bento_fill_rr_grad(x, y, w, h, r, top_fill, bot_fill, fill_a);
  bento_stroke_rr(x, y, w, h, r, border, border_a);
@@ -304,6 +376,14 @@ static void bento_draw_weather_icon(int cx, int cy, int code, int day,
 static uint16_t bento_sub_bg_cache[W * H];
 static int bento_sub_bg_ready;
 static void bento_sub_bg(void) {
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) {
+  gpu_dl_bg_mesh(0);
+  gpu_dl_rect(0, 0, W, 76, gpu_dl_argb(rgb(9, 14, 26), 178U));
+  gpu_dl_rect(0, 76, W, 1, gpu_dl_argb(rgb(148, 163, 184), 48U));
+  return;
+ }
+#endif
  if (!bento_sub_bg_ready) {
   for (int y = 0; y < H; y++) {
    for (int x = 0; x < W; x++) {

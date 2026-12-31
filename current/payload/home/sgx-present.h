@@ -5,6 +5,7 @@
 #include <sys/wait.h>
 #include <stdarg.h>
 #include <dlfcn.h>
+#include "gpu-dl.h"
 #include "mesa-gl.h"
 #ifndef SGX_PIPE_IOCTL
 #define SGX_PIPE_IOCTL(fd,op,arg) ioctl(fd,op,arg)
@@ -14,9 +15,18 @@
 struct sgx_view {
  uint16_t image[W*H];
  uint16_t prev_image[W*H];
+ uint16_t img_music[256*256];
+ uint16_t img_yt_hero[490*124];
+ uint16_t img_yt_card[4][232*126];
+ uint16_t img_sgx_prev[256*128];
+ struct gpu_img_meta imgs[GPU_IMG_SLOTS];
+ struct gpu_dl dl_cur;
+ struct gpu_dl dl_prev;
  struct pd10_rect accents[PD10_RECT_MAX];
  unsigned count,offset,bytes;
  int mesa_active;
+ int gpu_ui_ready;
+ int gpu_ui_mode;
  int direct_kms;
  int font_atlas_ok;
  int grad_shader_ok;
@@ -48,9 +58,43 @@ static const char *sgx_live_renderer(void){
  return sgx_active?"SGX531 DPI":sgx_wall_visible?"SGX531 BG":"CPU FB";
 }
 static int sgx_live_is_mesa(void){return sgx_shared&&sgx_shared->mesa_active;}
+static int sgx_live_gpu_ui(void){return sgx_active&&sgx_shared&&sgx_shared->gpu_ui_ready;}
 static unsigned sgx_live_gpu_pct(void){return sgx_shared?sgx_shared->gpu_busy_pct:0U;}
 static unsigned sgx_live_gpu_us(void){return sgx_shared?sgx_shared->gpu_frame_us:0U;}
 static unsigned sgx_live_gpu_frames(void){return sgx_shared?sgx_shared->gpu_frames:0U;}
+
+static uint16_t *sgx_img_slot_ptr(struct sgx_view *v, int slot, size_t *cap_px)
+{
+ if (!v) return NULL;
+ switch (slot) {
+  case GPU_IMG_PHOTO:       if (cap_px) *cap_px = (size_t)W * H; return v->image;
+  case GPU_IMG_HA_CAM:      if (cap_px) *cap_px = (size_t)W * H; return v->prev_image;
+  case GPU_IMG_MUSIC_COVER: if (cap_px) *cap_px = 256U * 256U; return v->img_music;
+  case GPU_IMG_YT_HERO:     if (cap_px) *cap_px = 490U * 124U; return v->img_yt_hero;
+  case GPU_IMG_YT_CARD0:    if (cap_px) *cap_px = 232U * 126U; return v->img_yt_card[0];
+  case GPU_IMG_YT_CARD1:    if (cap_px) *cap_px = 232U * 126U; return v->img_yt_card[1];
+  case GPU_IMG_YT_CARD2:    if (cap_px) *cap_px = 232U * 126U; return v->img_yt_card[2];
+  case GPU_IMG_YT_CARD3:    if (cap_px) *cap_px = 232U * 126U; return v->img_yt_card[3];
+  case GPU_IMG_SGX_PREVIEW: if (cap_px) *cap_px = 256U * 128U; return v->img_sgx_prev;
+  default: return NULL;
+ }
+}
+
+static __attribute__((unused)) void sgx_publish_image(int slot, int w, int h, const uint16_t *pix, uint32_t gen)
+{
+ if (!sgx_shared || !pix || w <= 0 || h <= 0 || !gen || slot < 0 || slot >= GPU_IMG_SLOTS) return;
+ if (sgx_shared->imgs[slot].gen == gen && sgx_shared->imgs[slot].w == (uint16_t)w &&
+     sgx_shared->imgs[slot].h == (uint16_t)h)
+  return;
+ size_t cap = 0;
+ uint16_t *dst = sgx_img_slot_ptr(sgx_shared, slot, &cap);
+ size_t need = (size_t)w * (size_t)h;
+ if (!dst || need > cap) return;
+ memcpy(dst, pix, need * sizeof(uint16_t));
+ sgx_shared->imgs[slot].w = (uint16_t)w;
+ sgx_shared->imgs[slot].h = (uint16_t)h;
+ sgx_shared->imgs[slot].gen = gen;
+}
 
 static void sgx_report(const char *name,const char *format,...)
 {
@@ -75,6 +119,7 @@ static uint32_t sgx_expand(uint16_t c)
 }
 static void sgx_accent(int x,int y,int w,int h,uint16_t c)
 {
+ if(gpu_dl_active()){gpu_dl_rect(x,y,w,h,gpu_dl_argb(c,255U));return;}
  if(!sgx_active || sgx_count>=PD10_RECT_MAX || hw_menu || (!sgx_count && hw_alarm())){
   rect(x,y,w,h,c);
   return;
@@ -85,6 +130,7 @@ static void sgx_accent(int x,int y,int w,int h,uint16_t c)
 /* Queue a GPU rect for Mesa GLES2 without modifying CPU RGB565 pixels[]. */
 static __attribute__((unused)) void sgx_mesa_rect(int x,int y,int w,int h,uint32_t argb)
 {
+ if(gpu_dl_active()){return;}
  if(!sgx_live_is_mesa() || sgx_count>=PD10_RECT_MAX || w<=0 || h<=0)return;
  sgx_accents[sgx_count++]=(struct pd10_rect){x,y,w,h,argb};
 }
@@ -95,6 +141,7 @@ static __attribute__((unused)) void sgx_mesa_rect(int x,int y,int w,int h,uint32
 static int sgx_dots=-1,sgx_second=-1;
 static int sgx_digits(const char *stamp,int night,uint16_t colour)
 {
+ if(gpu_dl_active())return 0;
  static const unsigned masks[]={63,6,91,79,102,109,125,7,127,111};
  static const unsigned strokes[7][4]={
   {8,0,48,10},{54,16,10,32},{54,80,10,32},{8,112,48,10},
@@ -382,14 +429,18 @@ static void sgx_compositor(int link)
  if(mesa_rc==0){
   sgx_shared->mesa_active=1;
   sgx_shared->font_atlas_ok=mesa_gl_init_font_atlas(glyph_small);
+  mesa_gl_init_extra_fonts(glyph_medium,glyph_clock);
   sgx_shared->grad_shader_ok=(g_mesa_gl.prog_grad!=0);
   sgx_shared->shadow_shader_ok=(g_mesa_gl.prog_shadow!=0);
+  sgx_shared->gpu_ui_ready=(g_mesa_gl.ready&&g_mesa_gl.scanout_rgb565&&
+                            g_mesa_gl.prog_rect&&g_mesa_gl.prog_tex&&
+                            g_mesa_gl.prog_grad&&sgx_shared->font_atlas_ok)?1:0;
   snprintf(sgx_shared->mesa_renderer,sizeof sgx_shared->mesa_renderer,"%.47s",
            g_mesa_gl.renderer[0]?g_mesa_gl.renderer:"Mesa GLES2");
  }
- fprintf(stderr,"[nano-home] mesa_gl_init rc=%d active=%d renderer=%s scanout565=%d font=%d grad=%d\n",
-         mesa_rc,sgx_shared->mesa_active,g_mesa_gl.renderer,
-         g_mesa_gl.scanout_rgb565,sgx_shared->font_atlas_ok,sgx_shared->grad_shader_ok);
+ fprintf(stderr,"[nano-home] mesa_gl_init rc=%d active=%d gpu_ui=%d renderer=%s scanout565=%d font=%d grad=%d bg=%u\n",
+         mesa_rc,sgx_shared->mesa_active,sgx_shared->gpu_ui_ready,g_mesa_gl.renderer,
+         g_mesa_gl.scanout_rgb565,sgx_shared->font_atlas_ok,sgx_shared->grad_shader_ok,g_mesa_gl.prog_bg);
  fflush(stderr);
  if(!g_mesa_gl.ready){
   alarm(5);
@@ -404,28 +455,48 @@ static void sgx_compositor(int link)
   alarm(15);
   if(g_mesa_gl.ready){
    mesa_gl_begin_frame(0xff0a1122U);
-   if(sgx_shared->bytes){
-    int y0=(int)(sgx_shared->offset/(W*2U));
-    int rows=(int)(sgx_shared->bytes/(W*2U));
-    mesa_gl_upload_surface_rows(0,W,H,y0,rows,sgx_shared->image);
-   } else if(!g_mesa_gl.ui_tex_w[0]) {
-    mesa_gl_upload_surface_rows(0,W,H,0,H,sgx_shared->image);
-   }
-   if(sgx_shared->slide_active){
-    if(sgx_shared->slide_gen!=last_slide_gen||!g_mesa_gl.ui_tex_w[1]){
-     mesa_gl_upload_surface_rows(1,W,H,0,H,sgx_shared->prev_image);
-     mesa_gl_upload_surface_rows(0,W,H,0,H,sgx_shared->image);
-     last_slide_gen=sgx_shared->slide_gen;
+   if(sgx_shared->gpu_ui_mode){
+    /* 100% pure GPU UI path: sync only changed image slots, then execute Display List on SGX531. */
+    for(int s=0;s<GPU_IMG_SLOTS;s++){
+     if(sgx_shared->imgs[s].gen){
+      size_t cap=0;
+      const uint16_t *sp=sgx_img_slot_ptr(sgx_shared,s,&cap);
+      if(sp&&(size_t)sgx_shared->imgs[s].w*(size_t)sgx_shared->imgs[s].h<=cap)
+       mesa_gl_sync_image(s,sgx_shared->imgs[s].w,sgx_shared->imgs[s].h,sgx_shared->imgs[s].gen,sp);
+     }
     }
-    int sx=sgx_shared->slide_x;
-    int prev_x=sx-sgx_shared->slide_dir*W;
-    mesa_gl_draw_surface(1,prev_x,0,W,H,0.92f);
-    mesa_gl_draw_surface(0,sx,0,W,H,1.0f);
+    if(sgx_shared->slide_active){
+     int sx=sgx_shared->slide_x;
+     int prev_x=sx-sgx_shared->slide_dir*W;
+     mesa_gl_exec_dl(&sgx_shared->dl_prev,prev_x);
+     mesa_gl_exec_dl(&sgx_shared->dl_cur,sx);
+    } else {
+     mesa_gl_exec_dl(&sgx_shared->dl_cur,0);
+    }
    } else {
-    mesa_gl_draw_surface(0,0,0,W,H,1.0f);
-    for(unsigned i=0;i<sgx_shared->count&&i<PD10_RECT_MAX;i++){
-     struct pd10_rect r=sgx_shared->accents[i];
-     mesa_gl_draw_rect(r.x,r.y,r.w,r.h,r.rgba);
+    if(sgx_shared->bytes){
+     int y0=(int)(sgx_shared->offset/(W*2U));
+     int rows=(int)(sgx_shared->bytes/(W*2U));
+     mesa_gl_upload_surface_rows(0,W,H,y0,rows,sgx_shared->image);
+    } else if(!g_mesa_gl.ui_tex_w[0]) {
+     mesa_gl_upload_surface_rows(0,W,H,0,H,sgx_shared->image);
+    }
+    if(sgx_shared->slide_active){
+     if(sgx_shared->slide_gen!=last_slide_gen||!g_mesa_gl.ui_tex_w[1]){
+      mesa_gl_upload_surface_rows(1,W,H,0,H,sgx_shared->prev_image);
+      mesa_gl_upload_surface_rows(0,W,H,0,H,sgx_shared->image);
+      last_slide_gen=sgx_shared->slide_gen;
+     }
+     int sx=sgx_shared->slide_x;
+     int prev_x=sx-sgx_shared->slide_dir*W;
+     mesa_gl_draw_surface(1,prev_x,0,W,H,0.92f);
+     mesa_gl_draw_surface(0,sx,0,W,H,1.0f);
+    } else {
+     mesa_gl_draw_surface(0,0,0,W,H,1.0f);
+     for(unsigned i=0;i<sgx_shared->count&&i<PD10_RECT_MAX;i++){
+      struct pd10_rect r=sgx_shared->accents[i];
+      mesa_gl_draw_rect(r.x,r.y,r.w,r.h,r.rgba);
+     }
     }
    }
    uint32_t pitch=0,fmt=0;
@@ -439,6 +510,7 @@ static void sgx_compositor(int link)
     if(out_dmabuf_fd>=0){close(out_dmabuf_fd);out_dmabuf_fd=-1;}
     mesa_gl_end_frame();
     sgx_shared->direct_kms=0;
+    sgx_shared->gpu_ui_ready=0;
     p.raster=1;
    }
    p.frames++;
@@ -467,10 +539,12 @@ static void sgx_compositor(int link)
    if(!sgx_shared->kms_active)
     sgx_report("display","FORMAT=RGB565 PRESENT=%s VSYNC=%u FLIPS=%u BUFFERS=2\n",present,p.vsync,p.raster?0:p.frames);
    sgx_report("queue","TICKET=%u IRQ=%u GPU_US=%u RECTANGLES=%u\n",p.wait.ticket,p.wait.irq,sgx_shared->gpu_frame_us,sgx_shared->count);
-   sgx_report("nano-home","RENDERER=%s FRAMES=%u GPU_US=%u GPU_PCT=%u DRAW_RECTS=%u TEX_UI=1 FONT_ATLAS=%d GRAD_SHADER=%d DIRECT_KMS=%d\n",
+   sgx_report("nano-home","RENDERER=%s FRAMES=%u GPU_US=%u GPU_PCT=%u DRAW_RECTS=%u CPU_UI=%d GPU_UI=%d DL_CMDS=%u DL_DROP=%u FONT_ATLAS=%d GRAD_SHADER=%d DIRECT_KMS=%d\n",
               mode,p.frames,sgx_shared->gpu_frame_us,sgx_shared->gpu_busy_pct,sgx_shared->count,
+              sgx_shared->gpu_ui_mode?0:1,sgx_shared->gpu_ui_mode,sgx_shared->dl_cur.count,sgx_shared->dl_cur.dropped,
               sgx_shared->font_atlas_ok,sgx_shared->grad_shader_ok,sgx_shared->direct_kms);
-   sgx_report("stage9","RENDERER=%s PRESENT=%s TEX_UI=1 DIRECT_KMS=%d FRAMES=%u\n",mode,present,sgx_shared->direct_kms,p.frames);
+   sgx_report("stage9","RENDERER=%s PRESENT=%s CPU_UI=%d GPU_UI=%d DL_CMDS=%u DIRECT_KMS=%d FRAMES=%u\n",
+              mode,present,sgx_shared->gpu_ui_mode?0:1,sgx_shared->gpu_ui_mode,sgx_shared->dl_cur.count,sgx_shared->direct_kms,p.frames);
   }
   int s_rc=sgx_send_ack_fd(link,ack,out_dmabuf_fd);
   if(out_dmabuf_fd>=0)close(out_dmabuf_fd);
@@ -523,11 +597,13 @@ static int sgx_tick_pipe(void)
   }
   if(dmabuf_fd>=0){
 #ifdef PD10_KMS_PRESENT_H
-   if(!kms_present_dmabuf(dmabuf_fd,W,H,sgx_shared->dmabuf_pitch,sgx_shared->dmabuf_fmt))
+   if(!kms_present_dmabuf(dmabuf_fd,W,H,sgx_shared->dmabuf_pitch,sgx_shared->dmabuf_fmt)){
     sgx_shared->direct_kms=0;
+    sgx_shared->gpu_ui_ready=0;
+   }
 #else
    close(dmabuf_fd);
-   if(sgx_shared)sgx_shared->direct_kms=0;
+   if(sgx_shared){sgx_shared->direct_kms=0;sgx_shared->gpu_ui_ready=0;}
 #endif
   }
   int dirty=!sgx_active||sgx_pending;
@@ -577,7 +653,8 @@ static int sgx_submit_view(time_t now,int animate)
  sgx_shared->kms_active=(unsigned)kms_active;
 #endif
  if(sgx_busy){sgx_pending=1;return 1;}
- if(animate)sgx_shared->offset=sgx_shared->bytes=0;
+ if(sgx_shared->gpu_ui_mode){sgx_shared->offset=sgx_shared->bytes=0;}
+ else if(animate)sgx_shared->offset=sgx_shared->bytes=0;
  else if(sgx_shared->slide_active&&sgx_view_sent)sgx_shared->offset=sgx_shared->bytes=0;
  else sgx_delta(sgx_shared,!sgx_view_sent);
  sgx_view_sent=1;

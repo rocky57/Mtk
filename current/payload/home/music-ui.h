@@ -412,6 +412,14 @@ static void music_draw_cover_art(int x,int y,int size,const char *seed,const cha
  /* Soft elevation shadow under album art */
  bento_shadow_rr(x,y,size,size,22,6,60U);
  if(music_cover_ok&&music_cover_w>0&&music_cover_h>0){
+#ifdef PD10_GPU_DL_H
+  if(gpu_dl_active()){
+   uint32_t cgen=(uint32_t)(music_cover_ino^((uint32_t)music_cover_mtime<<16)^((uint32_t)music_cover_w<<8)^(uint32_t)music_cover_h);
+   if(!cgen)cgen=1U;
+   gpu_dl_publish_image(GPU_IMG_MUSIC_COVER,music_cover_w,music_cover_h,music_cover_buf,cgen);
+   gpu_dl_image_clip(GPU_IMG_MUSIC_COVER,x,y,size,size,22,0xffffffffU,x,y,x+size,y+size);
+  }else
+#endif
   for(int j=0;j<size;j++){
    int sy=j*music_cover_h/size;
    for(int i=0;i<size;i++){

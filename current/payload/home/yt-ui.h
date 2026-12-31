@@ -363,6 +363,9 @@ static void yt_draw_loupe(int cx, int cy, uint16_t col) {
 static uint16_t yt_bg_cache[W * H];
 static int yt_bg_ready;
 static void yt_cinema_bg(void) {
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) { gpu_dl_bg_mesh(3); return; }
+#endif
  if (!yt_bg_ready) {
   for (int y = 0; y < H; y++) {
    unsigned r = 8U + (unsigned)(y * 5 / H);
@@ -501,6 +504,15 @@ static int yt_draw_hero_cached(int slot, int sx, int sy, int sw, int sh) {
   yt_hero_cache.valid = yt_load_ppm_scaled("/run/pd10/yt-thumb.ppm", yt_hero_cache.px, YT_HERO_TW, YT_HERO_TH, 1, &yt_hero_cache.ino, &yt_hero_cache.mtime);
  }
  if (!yt_hero_cache.valid) return 0;
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) {
+  uint32_t gen = (uint32_t)(yt_hero_cache.ino ^ ((uint32_t)yt_hero_cache.mtime << 16) ^ ((uint32_t)(slot + 7) << 24));
+  if (!gen) gen = 1U;
+  gpu_dl_publish_image(GPU_IMG_YT_HERO, YT_HERO_TW, YT_HERO_TH, yt_hero_cache.px, gen);
+  gpu_dl_image_clip(GPU_IMG_YT_HERO, sx, sy, sw, sh, 0, 0xffffffffU, sx, sy, sx + sw, sy + sh);
+  return 1;
+ }
+#endif
  /* Fast 2x integer blit from 490x124 cache to 980x248 hero area (zero divisions!) */
  for (int dy = 0; dy < sh; dy++) {
   int py = sy + dy;
@@ -525,6 +537,16 @@ static int yt_draw_card_cached(int slot, int sx, int sy) {
  yt_card_cache[slot].valid = yt_load_ppm_scaled(ppath, yt_card_cache[slot].px, YT_CARD_TW, YT_CARD_TH, 0,
                                                 &yt_card_cache[slot].ino, &yt_card_cache[slot].mtime);
  if (!yt_card_cache[slot].valid) return 0;
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) {
+  uint32_t gen = (uint32_t)(yt_card_cache[slot].ino ^ ((uint32_t)yt_card_cache[slot].mtime << 16) ^ ((uint32_t)(slot + 1) << 24));
+  if (!gen) gen = 1U;
+  gpu_dl_publish_image(GPU_IMG_YT_CARD0 + slot, YT_CARD_TW, YT_CARD_TH, yt_card_cache[slot].px, gen);
+  gpu_dl_image_clip(GPU_IMG_YT_CARD0 + slot, sx, sy, YT_CARD_TW, YT_CARD_TH, 0, 0xffffffffU,
+                    sx, sy, sx + YT_CARD_TW, sy + YT_CARD_TH);
+  return 1;
+ }
+#endif
  for (int dy = 0; dy < YT_CARD_TH; dy++) {
   int py = sy + dy;
   if (py < 0 || py >= H) continue;
@@ -545,6 +567,15 @@ static int yt_draw_ppm_box(const char *ppm_path, int sx, int sy, int sw, int sh,
  }
  if (!yt_load_ppm_scaled(ppm_path, ext_px, YT_HERO_TW, YT_HERO_TH, hero_vignette, &ext_ino, &ext_mt))
   return 0;
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) {
+  uint32_t gen = (uint32_t)(ext_ino ^ ((uint32_t)ext_mt << 16) ^ 0x55a50000U);
+  if (!gen) gen = 1U;
+  gpu_dl_publish_image(GPU_IMG_YT_HERO, YT_HERO_TW, YT_HERO_TH, ext_px, gen);
+  gpu_dl_image_clip(GPU_IMG_YT_HERO, sx, sy, sw, sh, 0, 0xffffffffU, sx, sy, sx + sw, sy + sh);
+  return 1;
+ }
+#endif
  uint32_t step_x = ((uint32_t)YT_HERO_TW << 16) / (uint32_t)(sw > 0 ? sw : 1);
  uint32_t step_y = ((uint32_t)YT_HERO_TH << 16) / (uint32_t)(sh > 0 ? sh : 1);
  uint32_t ay = 0;
@@ -598,7 +629,11 @@ static void yt_ui_render(void) {
  uint16_t white = rgb(246, 248, 252), muted = rgb(156, 163, 175);
  uint16_t crimson = rgb(229, 9, 20), mint = rgb(52, 211, 153), dark = rgb(12, 14, 20);
  /* Ultra-fast dirty-rect path while typing on YouTube keyboard (< 1 ms, 4% of screen). */
- if (yt_keyboard && yt_kb_drawn && yt_kb_text_only) {
+ int yt_allow_partial = 1;
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) yt_allow_partial = 0;
+#endif
+ if (yt_allow_partial && yt_keyboard && yt_kb_drawn && yt_kb_text_only) {
   yt_kb_text_only = 0;
   bento_fill_rr(34, 78, 954, 52, 0, rgb(14, 16, 24), 255U);
   text_wrap_clip(40, 88, yt_query[0] ? yt_query : "Wpisz nazwę filmu, kanału lub link YouTube...", 2,

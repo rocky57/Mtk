@@ -173,6 +173,39 @@ static void ha_draw_toggle_pill(int x, int y, int w, int h, int on) {
 
 /* Draw decoded 1024x600 P6 PPM frame from /run/pd10/ha-cam.ppm fullscreen. */
 static int ha_draw_cam_ppm(void) {
+#ifdef PD10_GPU_DL_H
+ if (gpu_dl_active()) {
+  static ino_t cam_ino;
+  static time_t cam_mt;
+  static uint32_t cam_gen;
+  static uint16_t cam_buf[W * H];
+  struct stat st;
+  if (stat("/run/pd10/ha-cam.ppm", &st) != 0) return 0;
+  if (st.st_ino != cam_ino || st.st_mtime != cam_mt || !cam_gen) {
+   FILE *f = fopen("/run/pd10/ha-cam.ppm", "rb");
+   if (!f) return 0;
+   char hdr[16];
+   if (fread(hdr, 1, 15, f) != 15 || memcmp(hdr, "P6\n1024 600\n255", 15) != 0 || fgetc(f) != '\n') {
+    fclose(f);
+    return 0;
+   }
+   unsigned char row[W * 3];
+   for (int y = 0; y < H; y++) {
+    if (fread(row, 1, sizeof row, f) != sizeof row) { fclose(f); return 0; }
+    uint16_t *dst = cam_buf + y * W;
+    for (int x = 0; x < W; x++) dst[x] = rgb(row[x * 3], row[x * 3 + 1], row[x * 3 + 2]);
+   }
+   fclose(f);
+   cam_ino = st.st_ino;
+   cam_mt = st.st_mtime;
+   cam_gen++;
+   if (!cam_gen) cam_gen = 1U;
+  }
+  gpu_dl_publish_image(GPU_IMG_HA_CAM, W, H, cam_buf, cam_gen);
+  gpu_dl_image_clip(GPU_IMG_HA_CAM, 0, 0, W, H, 0, 0xffffffffU, 0, 0, W, H);
+  return 1;
+ }
+#endif
  FILE *f = fopen("/run/pd10/ha-cam.ppm", "rb");
  if (!f) return 0;
  char hdr[16];
