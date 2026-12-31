@@ -8,8 +8,9 @@
  *    and immediate preemption by offline alarm (/run/pd10/alarm-pcm-priority).
  *  - Secrets: optional HTTP header (e.g. HA Bearer token) loaded from 0600 --auth-file,
  *    immediately unlinked and scrubbed from RAM (never in argv, ps, logs or state). */
-#define _POSIX_C_SOURCE 200809L
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 #ifdef __APPLE__
 #define _DARWIN_C_SOURCE
 #endif
@@ -202,7 +203,7 @@ static __attribute__((unused)) int alarm_preempts(const struct video_cfg *cfg)
 		access(cfg->alarm_prio, F_OK) == 0);
 }
 
-#ifdef __linux__
+#if defined(__linux__) && defined(PD10_VIDEO_HAVE_FFMPEG)
 struct pd10_alsa_out {
 	int lock_fd;
 	int pcm_fd;
@@ -644,7 +645,7 @@ static int run_selftest(const struct video_cfg *cfg, const char *auth_hdr)
 	enum ctrl_action act = poll_ctrl(cfg->ctrl_path, &arg);
 	printf("PD10_VIDEO_SELFTEST=PASS BACKEND=%s SEQ=%u CTRL=%d ARG=%d AUTH_LEN=%zu\n",
 	       used_hw ? "MDP_HW" : "CPU", (unsigned)fw.seq, (int)act, arg,
-	       auth_hdr ? strlen(auth_hdr) : 0U);
+	       auth_hdr ? strlen(auth_hdr) : (size_t)0);
 	pd10_media_frame_writer_close(&fw);
 	pd10_vcodec_engine_close(&eng);
 	return (used_hw < 0) ? 3 : 0;

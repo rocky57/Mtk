@@ -23,6 +23,7 @@ CC = shlex.split(os.environ.get('CC', 'cc'))
 
 def test_abi_and_engine() -> None:
     code = r'''
+#define _POSIX_C_SOURCE 200809L
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -72,7 +73,7 @@ int main(void) {
         exe = t / 'test'
         src.write_text(code, encoding='utf-8')
         subprocess.run(
-            [*CC, '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT), str(src), '-o', str(exe)],
+            [*CC, '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror', '-I', str(ROOT), str(src), '-o', str(exe)],
             check=True,
         )
         subprocess.run([str(exe)], check=True)
@@ -138,6 +139,7 @@ def test_pd10_video_selftest_and_secrets() -> None:
 
 def test_media_hub_and_player_ui() -> None:
     code = r'''
+#define _POSIX_C_SOURCE 200809L
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -195,6 +197,7 @@ int main(int argc, char **argv) {
 
     # Verify media-player-ui.h compiles cleanly and HUD buttons stay inside 1024x600 without overlap.
     ui_code = r'''
+#define _POSIX_C_SOURCE 200809L
 #include <assert.h>
 #include <stdint.h>
 #define W 1024
