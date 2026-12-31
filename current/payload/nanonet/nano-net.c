@@ -1842,7 +1842,7 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
       char *tok=aline+13;
       size_t tl=strcspn(tok,"\r\n");
       tok[tl]=0;
-      if(tl>8&&tl<sizeof oauth_tok)snprintf(oauth_tok,sizeof oauth_tok,"%s",tok);
+      if(tl>8&&tl<sizeof oauth_tok){memcpy(oauth_tok,tok,tl);oauth_tok[tl]=0;}
       break;
      }
     }
