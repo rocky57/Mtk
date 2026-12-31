@@ -14,12 +14,13 @@ dscs=(dosfstools_*.dsc)
 dpkg-source -x "${dscs[0]}" source
 cd source
 
+export PKG_CONFIG_LIBDIR=/usr/lib/arm-linux-gnueabihf/pkgconfig:/usr/share/pkgconfig
 ./configure \
+ --build="$(dpkg-architecture -qDEB_BUILD_GNU_TYPE)" \
  --host=arm-linux-gnueabihf \
- --without-udev \
  --without-iconv \
- CFLAGS='-Os -march=armv7-a -mfloat-abi=hard' \
- LDFLAGS='-static'
+ CFLAGS='-Os -march=armv7-a -mfpu=vfpv3-d16 -mfloat-abi=hard' \
+ LDFLAGS='-static' || { tail -n 60 config.log >&2; exit 1; }
 
 make -j"$(nproc)" -C src fsck.fat
 mkdir -p "$prefix/bin"
