@@ -1361,7 +1361,9 @@ static enum hrtimer_restart poll_cap(struct hrtimer *timer)
  } else if (a->sram) {
   const u32 vul_off = 0x2700U, vul_len = 0x180U;
   u32 sram_pos = vul_len;
-  if (cur >= AUDIO_SRAM_PA + vul_off && cur < AUDIO_SRAM_PA + vul_off + vul_len)
+  if (cur <= vul_len)
+   sram_pos = (cur == vul_len) ? 0U : (cur & ~3U);
+  else if (cur >= AUDIO_SRAM_PA + vul_off && cur < AUDIO_SRAM_PA + vul_off + vul_len)
    sram_pos = (cur - (AUDIO_SRAM_PA + vul_off)) & ~3U;
   else if (cur >= vul_off && cur < vul_off + vul_len)
    sram_pos = (cur - vul_off) & ~3U;

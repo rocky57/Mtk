@@ -1833,6 +1833,16 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
  /* 1. Primary: Direct YouTube Innertube player (ANDROID_VR, IOS, WEB_EMBEDDED_PLAYER with client headers). */
  {
   static const struct { const char *tag; const char *host; const char *ua; const char *hdrs; const char *pre; const char *suf; int use_oauth; } clients[] = {
+   {"AND", "youtubei.googleapis.com",
+    "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+    "X-YouTube-Client-Name: 3\r\nX-YouTube-Client-Version: 20.10.38\r\n",
+    "{\"context\":{\"client\":{\"clientName\":\"ANDROID\",\"clientVersion\":\"20.10.38\",\"androidSdkVersion\":34,\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
+    "\"}", 0},
+   {"AEMB", "youtubei.googleapis.com",
+    "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+    "X-YouTube-Client-Name: 55\r\nX-YouTube-Client-Version: 20.10.38\r\n",
+    "{\"context\":{\"client\":{\"clientName\":\"ANDROID_EMBEDDED_PLAYER\",\"clientVersion\":\"20.10.38\",\"androidSdkVersion\":34,\"hl\":\"en\",\"gl\":\"US\"},\"thirdParty\":{\"embedUrl\":\"https://www.youtube.com/\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
+    "\"}", 0},
    {"VR", "youtubei.googleapis.com",
     "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
     "X-YouTube-Client-Name: 28\r\nX-YouTube-Client-Version: 1.61.48\r\n",
