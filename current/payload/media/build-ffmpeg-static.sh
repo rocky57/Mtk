@@ -25,7 +25,7 @@ export PKG_CONFIG_LIBDIR=/usr/lib/arm-linux-gnueabihf/pkgconfig:/usr/share/pkgco
  --cpu=cortex-a9 \
  --enable-neon \
  --enable-vfp \
- --extra-cflags='-Os -march=armv7-a -mfpu=neon -mfloat-abi=hard -I/usr/include/arm-linux-gnueabihf' \
+ --extra-cflags='-Os -march=armv7-a -mfpu=neon -mfloat-abi=hard -I/usr/include/arm-linux-gnueabihf -idirafter /usr/include' \
  --extra-ldflags='-L/usr/lib/arm-linux-gnueabihf' \
  --extra-libs='-lmbedtls -lmbedx509 -lmbedcrypto -lz -lm -pthread' \
  --pkg-config=pkg-config \
@@ -43,6 +43,7 @@ export PKG_CONFIG_LIBDIR=/usr/lib/arm-linux-gnueabihf/pkgconfig:/usr/share/pkgco
  --enable-avformat \
  --enable-avutil \
  --enable-swresample \
+ --enable-version3 \
  --enable-zlib \
  --enable-mbedtls \
  --enable-protocol=file,http,https,tcp,tls,crypto,hls,pipe \
