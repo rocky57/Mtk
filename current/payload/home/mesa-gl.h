@@ -136,6 +136,7 @@ struct mesa_gl_state {
  int (*eglTerminate)(mesa_egl_display_t dpy);
 
  const unsigned char *(*glGetString)(unsigned int name);
+ unsigned int (*glGetError)(void);
  void (*glViewport)(int x, int y, int w, int h);
  void (*glClearColor)(float r, float g, float b, float a);
  void (*glClear)(unsigned int mask);
@@ -277,6 +278,7 @@ static int mesa_gl_init(int width, int height)
  g_mesa_gl.eglTerminate = dlsym(g_mesa_gl.lib_egl, "eglTerminate");
 
  g_mesa_gl.glGetString = dlsym(g_mesa_gl.lib_gles, "glGetString");
+ g_mesa_gl.glGetError = dlsym(g_mesa_gl.lib_gles, "glGetError");
  g_mesa_gl.glViewport = dlsym(g_mesa_gl.lib_gles, "glViewport");
  g_mesa_gl.glClearColor = dlsym(g_mesa_gl.lib_gles, "glClearColor");
  g_mesa_gl.glClear = dlsym(g_mesa_gl.lib_gles, "glClear");
@@ -1140,34 +1142,49 @@ static __attribute__((unused)) void mesa_gl_draw_bg_mesh(int mode, int x, int y,
  g_mesa_gl.glDrawArrays(0x0005, 0, 4);
 }
 
-/* Verify GPU clear + solid/gradient/mesh shaders via readback before taking over scanout.
+/* Verify GPU clear + opaque/blended/gradient/textured shaders via readback before taking over scanout.
  * Prevents flipping corrupted/green frames onto the LCD if a format or shader path misbehaves. */
 static __attribute__((unused)) int mesa_gl_verify_rendering(void)
 {
- if (!g_mesa_gl.ready || !g_mesa_gl.glReadPixels || g_mesa_gl.width < 192 || g_mesa_gl.height < 320)
+ if (!g_mesa_gl.ready || !g_mesa_gl.glReadPixels || g_mesa_gl.width < 256 || g_mesa_gl.height < 320)
   return 0;
- uint8_t p_clr[4] = {0}, p_rect[4] = {0}, p_grad[4] = {0}, p_bg[4] = {0};
+ uint8_t p_clr[4] = {0}, p_rop[4] = {0}, p_rbl[4] = {0}, p_grad[4] = {0}, p_tex[4] = {0};
+ static const uint16_t green_2x2[4] = { 0x07e0U, 0x07e0U, 0x07e0U, 0x07e0U };
+ if (g_mesa_gl.glGetError) while (g_mesa_gl.glGetError() != 0U) {}
  mesa_gl_begin_frame(0xff0a1122U);
+ if (g_mesa_gl.glDisable) g_mesa_gl.glDisable(0x0BE2 /* GL_BLEND */);
  mesa_gl_draw_rect(0, 0, 64, 64, 0xffe82020U);
- mesa_gl_draw_rr_grad(64, 0, 64, 64, 0.0f, 0xff1860e8U, 0xff1860e8U, 0U);
- mesa_gl_draw_bg_mesh(0, 128, 0, 64, 64);
+ if (g_mesa_gl.glEnable) g_mesa_gl.glEnable(0x0BE2 /* GL_BLEND */);
+ mesa_gl_draw_rect(64, 0, 64, 64, 0xffe82020U);
+ if (g_mesa_gl.glDisable) g_mesa_gl.glDisable(0x0BE2 /* GL_BLEND */);
+ mesa_gl_draw_rr_grad(128, 0, 64, 64, 0.0f, 0xff1860e8U, 0xff1860e8U, 0U);
+ mesa_gl_sync_image(0, 2, 2, 1U, green_2x2);
+ mesa_gl_draw_image(0, 192, 0, 64, 64, 0xffffffffU);
+ g_mesa_gl.ui_img_gen[0] = 0U; g_mesa_gl.ui_img_w[0] = 0; g_mesa_gl.ui_img_h[0] = 0;
+ if (g_mesa_gl.glEnable) g_mesa_gl.glEnable(0x0BE2 /* GL_BLEND */);
  if (g_mesa_gl.glFinish) g_mesa_gl.glFinish();
+ unsigned int gl_err = g_mesa_gl.glGetError ? g_mesa_gl.glGetError() : 0U;
  g_mesa_gl.glReadPixels(32, g_mesa_gl.height - 1 - 300, 1, 1, 0x1908 /* GL_RGBA */, 0x1401 /* GL_UNSIGNED_BYTE */, p_clr);
- g_mesa_gl.glReadPixels(32, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_rect);
- g_mesa_gl.glReadPixels(96, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_grad);
- g_mesa_gl.glReadPixels(160, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_bg);
+ g_mesa_gl.glReadPixels(32, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_rop);
+ g_mesa_gl.glReadPixels(96, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_rbl);
+ g_mesa_gl.glReadPixels(160, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_grad);
+ g_mesa_gl.glReadPixels(224, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_tex);
  int clr_ok  = (p_clr[0] < 48 && p_clr[1] < 56 && p_clr[2] < 72);
- int rect_ok = (p_rect[0] > 170 && p_rect[1] < 80 && p_rect[2] < 80);
+ int rop_ok  = (p_rop[0] > 170 && p_rop[1] < 80 && p_rop[2] < 80);
+ int rbl_ok  = (p_rbl[0] > 170 && p_rbl[1] < 80 && p_rbl[2] < 80);
  int grad_ok = (p_grad[2] > 160 && p_grad[0] < 80);
- int bg_ok   = (p_bg[0] < 96 && p_bg[1] < 130 && p_bg[2] < 180);
- int ok = (clr_ok && rect_ok && grad_ok && bg_ok) ? 1 : 0;
+ int tex_ok  = (p_tex[1] > 170 && p_tex[0] < 80 && p_tex[2] < 80);
+ int ok = (clr_ok && rop_ok && rbl_ok && grad_ok && tex_ok) ? 1 : 0;
  fprintf(stderr,
-         "[mesa-gl] verify fmt=0x%08x clr=%02x%02x%02x(%d) rect=%02x%02x%02x(%d) grad=%02x%02x%02x(%d) bg=%02x%02x%02x(%d) ok=%d\n",
+         "[mesa-gl] verify fmt=0x%08x clr=%02x%02x%02x(%d) rop=%02x%02x%02x(%d) rbl=%02x%02x%02x(%d) grad=%02x%02x%02x(%d) tex=%02x%02x%02x(%d) err=0x%x locs=%d,%d,%d,%d ok=%d\n",
          (unsigned)g_mesa_gl.gbm_format,
          p_clr[0], p_clr[1], p_clr[2], clr_ok,
-         p_rect[0], p_rect[1], p_rect[2], rect_ok,
+         p_rop[0], p_rop[1], p_rop[2], rop_ok,
+         p_rbl[0], p_rbl[1], p_rbl[2], rbl_ok,
          p_grad[0], p_grad[1], p_grad[2], grad_ok,
-         p_bg[0], p_bg[1], p_bg[2], bg_ok, ok);
+         p_tex[0], p_tex[1], p_tex[2], tex_ok,
+         gl_err, (int)g_mesa_gl.loc_rect, (int)g_mesa_gl.loc_color,
+         (int)g_mesa_gl.loc_grad_top, (int)g_mesa_gl.loc_tex_tint, ok);
  fflush(stderr);
  g_mesa_gl.verify_ok = ok;
  return ok;

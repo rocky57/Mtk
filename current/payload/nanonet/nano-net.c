@@ -1642,7 +1642,8 @@ static int https_post_prefix_ex(const char *host,const char *uri,const char *ua,
   close(fd);return -1;
  }
  char req[2560];size_t blen=strlen(body);
- int rn=snprintf(req,sizeof req,"POST %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\n%sAccept: application/json\r\nAccept-Encoding: identity\r\nContent-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",uri,host,ua&&*ua?ua:"Mozilla/5.0",extra_hdrs?extra_hdrs:"",blen,body);
+ const char *ct=(extra_hdrs&&strcasestr(extra_hdrs,"Content-Type:"))?"":"Content-Type: application/json\r\n";
+ int rn=snprintf(req,sizeof req,"POST %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\n%sAccept: application/json\r\nAccept-Encoding: identity\r\n%sContent-Length: %zu\r\nConnection: close\r\n\r\n%s",uri,host,ua&&*ua?ua:"Mozilla/5.0",extra_hdrs?extra_hdrs:"",ct,blen,body);
  size_t rmax=cap+16384U,used=0;
  char *raw=malloc(rmax+1U);
  int ret=-1,last_r=0;
@@ -1670,7 +1671,23 @@ static int https_post_prefix_ex(const char *host,const char *uri,const char *ua,
   int hcode=(isdigit((unsigned char)raw[9])&&isdigit((unsigned char)raw[10])&&isdigit((unsigned char)raw[11]))?
             (raw[9]-'0')*100+(raw[10]-'0')*10+(raw[11]-'0'):0;
   if(hcode<200||hcode>=300){
-   if(diag&&diag_cap)snprintf(diag,diag_cap,"HTTP %d",hcode);
+   if(diag&&diag_cap){
+    const char *ep=strstr(hdr_end+4,"\"error\"");
+    char ebuf[48]="";
+    if(ep){
+     ep=strchr(ep+7,':');
+     if(ep){
+      while(*ep==':'||*ep==' '||*ep=='\t')ep++;
+      if(*ep=='"'){
+       ep++;size_t en=0;
+       while(*ep&&*ep!='"'&&en+1<sizeof ebuf)ebuf[en++]=*ep++;
+       ebuf[en]=0;
+      }
+     }
+    }
+    if(ebuf[0])snprintf(diag,diag_cap,"HTTP %d (%s)",hcode,ebuf);
+    else snprintf(diag,diag_cap,"HTTP %d",hcode);
+   }
    goto done;
   }
   *hdr_end=0;
@@ -1916,11 +1933,37 @@ static int yt_oauth_json_str(const char *json,const char *key,char *out,size_t c
  return n>0;
 }
 static void yt_login_device_flow(void){
- const char *cid="861556708454-d6dlm3lh05idd8npek18k6be8ba3oc68.apps.googleusercontent.com";
- char body[384],json[4096],diag[128]="";
+ char cid[160]="861556708454-d6dlm3lh05idd8npek18k6be8ba3oc68.apps.googleusercontent.com";
+ char csec[160]="";
+ int custom_cid=0;
+ {
+  FILE *af=fopen("/etc/pd10/yt-oauth.conf","r");
+  if(!af)af=fopen("/run/pd10/yt-oauth.conf","r");
+  if(af){
+   char aline[256];
+   while(fgets(aline,sizeof aline,af)){
+    aline[strcspn(aline,"\r\n")]=0;
+    if(!strncmp(aline,"client_id=",10)&&aline[10]){
+     snprintf(cid,sizeof cid,"%.159s",aline+10);
+     custom_cid=1;
+    }else if(!strncmp(aline,"client_secret=",14)&&aline[14]){
+     snprintf(csec,sizeof csec,"%.159s",aline+14);
+    }
+   }
+   fclose(af);
+  }
+ }
+ char body[640],json[4096],diag[128]="";
  yt_write_login_state("WAIT","","https://www.google.com/device","Pobieranie kodu logowania...");
- snprintf(body,sizeof body,"client_id=%s&scope=https%%3A%%2F%%2Fwww.googleapis.com%%2Fauth%%2Fyoutube.readonly",cid);
- int got=https_post_prefix_ex("oauth2.googleapis.com","/device/code","Mozilla/5.0","Content-Type: application/x-www-form-urlencoded\r\n",body,json,sizeof json,diag,sizeof diag);
+ int got=-1;
+ if(!custom_cid){
+  snprintf(body,sizeof body,"{\"client_id\":\"%s\",\"scope\":\"http://gdata.youtube.com https://www.googleapis.com/auth/youtube-paid-content\",\"device_model\":\"ytlr::\"}",cid);
+  got=https_post_prefix_ex("www.youtube.com","/o/oauth2/device/code","Mozilla/5.0 (Cobalt) AppleWebKit/537.36",NULL,body,json,sizeof json,diag,sizeof diag);
+ }
+ if(got<=0){
+  snprintf(body,sizeof body,"client_id=%s&scope=https%%3A%%2F%%2Fwww.googleapis.com%%2Fauth%%2Fyoutube.readonly",cid);
+  got=https_post_prefix_ex("oauth2.googleapis.com","/device/code","Mozilla/5.0","Content-Type: application/x-www-form-urlencoded\r\n",body,json,sizeof json,diag,sizeof diag);
+ }
  char dcode[256]="",ucode[32]="",vurl[128]="https://www.google.com/device";
  if(got<=0||!yt_oauth_json_str(json,"device_code",dcode,sizeof dcode)||!yt_oauth_json_str(json,"user_code",ucode,sizeof ucode)){
   yt_write_login_state("ERR","","https://www.google.com/device",diag[0]?diag:"Błąd połączenia z Google OAuth");
@@ -1931,15 +1974,21 @@ static void yt_login_device_flow(void){
  alarm(130);
  for(int i=0;i<24;i++){
   sleep(5);
-  char tbody[512],tjson[4096],tdiag[128]="";
-  snprintf(tbody,sizeof tbody,"client_id=%s&device_code=%s&grant_type=urn%%3Aietf%%3Aparams%%3Aoauth%%3Agrant-type%%3Adevice_code",cid,dcode);
+  char tbody[768],tjson[4096],tdiag[128]="";
+  if(csec[0])
+   snprintf(tbody,sizeof tbody,"client_id=%s&client_secret=%s&device_code=%s&grant_type=urn%%3Aietf%%3Aparams%%3Aoauth%%3Agrant-type%%3Adevice_code",cid,csec,dcode);
+  else
+   snprintf(tbody,sizeof tbody,"client_id=%s&device_code=%s&grant_type=urn%%3Aietf%%3Aparams%%3Aoauth%%3Agrant-type%%3Adevice_code",cid,dcode);
   int tgot=https_post_prefix_ex("oauth2.googleapis.com","/token","Mozilla/5.0","Content-Type: application/x-www-form-urlencoded\r\n",tbody,tjson,sizeof tjson,tdiag,sizeof tdiag);
   if(tgot>0){
    char atok[512]="",rtok[512]="";
    if(yt_oauth_json_str(tjson,"access_token",atok,sizeof atok)){
     (void)yt_oauth_json_str(tjson,"refresh_token",rtok,sizeof rtok);
-    char cbuf[1100];
-    snprintf(cbuf,sizeof cbuf,"access_token=%s\nrefresh_token=%s\n",atok,rtok);
+    char cbuf[1536];
+    if(custom_cid)
+     snprintf(cbuf,sizeof cbuf,"client_id=%s\nclient_secret=%s\naccess_token=%s\nrefresh_token=%s\n",cid,csec,atok,rtok);
+    else
+     snprintf(cbuf,sizeof cbuf,"access_token=%s\nrefresh_token=%s\n",atok,rtok);
     if(atomic("/etc/pd10","yt-oauth.conf",cbuf)!=0)(void)atomic(run_dir,"yt-oauth.conf",cbuf);
     yt_write_login_state("OK",ucode,vurl,"Zalogowano do YouTube!");
     return;

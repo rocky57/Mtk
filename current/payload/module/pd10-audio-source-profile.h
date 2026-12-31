@@ -158,6 +158,12 @@ static const struct pd10_audio_step pd10_source_poweroff[] = {
  * Analog bias and PGA/ADC power-up (AUDIO_CON20..32) + AFE UL_SRC_0 (0x114).
  */
 static const struct pd10_audio_step pd10_source_capture_analog[] = {
+	{ 0x440, PD10_AUDIO_BANK_ABB, 0xffff, 0x1030, 0 }, /* AUDIO_LDO0 */
+	{ 0x444, PD10_AUDIO_BANK_ABB, 0xffff, 0x3010, 0 }, /* AUDIO_LDO1 */
+	{ 0x448, PD10_AUDIO_BANK_ABB, 0xffff, 0x0013, 0 }, /* AUDIO_LDO2 */
+	{ 0x480, PD10_AUDIO_BANK_ABB, 0xffff, 0x2920, 0 }, /* AUDIO_GLB0 */
+	{ 0x484, PD10_AUDIO_BANK_ABB, 0xffff, 0x0000, 0 }, /* AUDIO_GLB1 */
+	{ 0x4c4, PD10_AUDIO_BANK_ABB, 0xffff, 0x0001, 0 }, /* AUDIO_REG1 */
 	{ 0x30c, PD10_AUDIO_BANK_ABB, 0x0002, 0x0000, 0 }, /* AUDIO_CON3: bias on */
 	{ 0x350, PD10_AUDIO_BANK_ABB, 0xffff, 0x0000, 0 }, /* AUDIO_CON20 */
 	{ 0x354, PD10_AUDIO_BANK_ABB, 0xffff, 0x0100, 0 }, /* AUDIO_CON21 */

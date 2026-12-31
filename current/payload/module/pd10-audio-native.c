@@ -1430,7 +1430,18 @@ static int cap_prepare(struct snd_pcm_substream *s)
  }
  writel(readl(a->sc_clk) | SC_CLKREQ2MD, a->sc_clk);
  readl(a->sc_clk);
+ usleep_range(1000, 2000);
+ if (!(readl(a->sc_clk) & SC_CLKREQ2MD)) {
+  rc = audio_error(a, "cap-clock-request-readback", -EIO,
+                   BANK_SC, 0x300, SC_CLKREQ2MD, SC_CLKREQ2MD, readl(a->sc_clk));
+  goto out;
+ }
  writel(readl(a->afe + TOP) & ~(BIT(2) | BIT(16)), a->afe + TOP);
+ if (readl(a->afe + TOP) & (BIT(2) | BIT(16))) {
+  rc = audio_error(a, "cap-afe-clock-readback", -EIO,
+                   BANK_AFE, TOP, BIT(2) | BIT(16), 0, readl(a->afe + TOP));
+  goto out;
+ }
  rc = apply_steps(a, pd10_source_capture_analog, ARRAY_SIZE(pd10_source_capture_analog));
  if (!rc) rc = apply_steps(a, pd10_source_capture_ul, ARRAY_SIZE(pd10_source_capture_ul));
  if (rc) goto out;

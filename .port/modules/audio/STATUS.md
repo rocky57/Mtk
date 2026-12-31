@@ -1,7 +1,10 @@
-# Modul: audio
-- Etap: Ujednolicenie locka PCM (`/run/pd10/pcm-owner.lock`) oraz toru audio w `pd10-video.c` (dual-mono + live `local-volume.txt`); tor `pd10-audio-native` działa na `boot-d23af623`/`boot-0880d80a`.
-- Slowa kluczowe logow: asoc,i2s,snd,codec,audio,afe,sdm,src2,mt6329,pd10-media
-- Ostatni dzialajacy punkt: `boot-0880d80a`: `pd10-audio-native` live, radio `44100->48000` OK, brak `AUDIO_FAIL`.
-- Ostatnia zmiana: `media-hub.h` i `pd10-video.c` używają wspólnego `/run/pd10/pcm-owner.lock`; `pd10-video.c` miksuje stereo->dual-mono `(L+R)/2` i skaluje głośność z `/run/pd10/local-volume.txt`.
-- Oczekiwane na urzadzeniu: brak wyścigu `-EBUSY` między wideo (YouTube/HA) a `pd10-media`/radiem/budzikiem, pełny dźwięk mono na jednym głośniku PD10 i płynna regulacja Vol+/Vol- (`eed0627c`).
-- Nastepny krok: (1) uruchomić `audio-test-matrix` (D0/D3/D4/D5) na PD10 pod kątem przełączenia domyślnego `D0` na sprzętowe AFE IRQ1 (SPI 91), (2) backlog kernel bring-up: obsługa mikrofonu (ścieżka UL / ADC w MT6575 AFE + MT6329 PMIC).
+# Status modułu: audio (MT6575 AFE + ABB, Linux 5.19)
+
+- **Ostatni test sprzętowy (`boot-3c013102`, `b438-4224730`)**:
+  - `audio-test-mic.txt`: `Mic PCM setup failed: stage=PREPARE errno=5` — `AUDIO_FAIL OP=profile-readback BANK=ABB REG=354 EXPECTED=00000100 OBSERVED=00000000`.
+- **Przyczyna**: `cap_prepare()` nie czekało `usleep_range(1000, 2000)` po `SC_CLKREQ2MD` (w przeciwieństwie do `begin_path()`), a `pd10_source_capture_analog` nie włączało bloków zasilania `ABB` (`AUDIO_LDO0/1/2`, `AUDIO_GLB0/1`, `AUDIO_REG1`) przed zapisem `AUDIO_CON20..32`.
+- **Zmieniono**:
+  - `current/payload/module/pd10-audio-native.c`: w `cap_prepare()` dodano `usleep_range(1000, 2000)` oraz weryfikację readback `SC_CLKREQ2MD` i `AFE TOP`.
+  - `current/payload/module/pd10-audio-source-profile.h`: w `pd10_source_capture_analog` dodano włączenie `AUDIO_LDO0/1/2`, `AUDIO_GLB0/1`, `AUDIO_REG1` przed `AUDIO_CON3`/`AUDIO_CON20..32`.
+- **Oczekiwane na urządzeniu**: `pcmC0D0c` przechodzi `PREPARE` bez błędu `ABB 0x354`, a `audio-test-mic.txt` raportuje `MIC_TEST PASS frames=32000 peak=...` (`TEST=mic STATE=PASS`).
+- **Następny krok**: commit → build CI → Full eMMC OTA (zmieniony moduł `pd10-audio-native.ko`) → weryfikacja testu mikrofonu na PD10.
