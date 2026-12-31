@@ -62,6 +62,7 @@ static int bt_screen;
 static int bt_scanning;
 static pid_t bt_pid = -1;
 static int bt_pipe = -1;
+static time_t bt_scan_deadline;
 static struct bt_scan_result bt_data;
 
 static void bt_read_probe_info(struct bt_scan_result *r)
@@ -148,13 +149,135 @@ static void bt_query_remote_name(int fd, const struct bt_inquiry_info *inf, char
    return;
   }
  }
- /* Cancel timed-out paging so the next device query starts cleanly. */
+ /* Cancel timed-out paging and briefly drain completion so radio stays clean. */
  uint8_t cancel[10] = {
   0x01, 0x1a, 0x04, 6,
   inf->bdaddr[0], inf->bdaddr[1], inf->bdaddr[2],
   inf->bdaddr[3], inf->bdaddr[4], inf->bdaddr[5]
  };
- if(write(fd, cancel, sizeof cancel) < 0) {}
+ if (write(fd, cancel, sizeof cancel) == (ssize_t)sizeof cancel) {
+  struct pollfd cp = { .fd = fd, .events = POLLIN };
+  for (int c = 0; c < 4 && poll(&cp, 1, 150) > 0 && (cp.revents & POLLIN); c++) {
+   uint8_t cev[264];
+   ssize_t cnr = read(fd, cev, sizeof cev);
+   if (cnr >= 4 && cev[0] == 0x04 && cev[1] == 0x07) break;
+  }
+ }
+}
+
+static int bt_send_le_cmd(int fd, uint16_t opcode, const uint8_t *params, uint8_t plen, int timeout_ms)
+{
+ uint8_t pkt[32];
+ if (plen > sizeof(pkt) - 4) return -1;
+ pkt[0] = 0x01;
+ pkt[1] = (uint8_t)(opcode & 0xffU);
+ pkt[2] = (uint8_t)((opcode >> 8) & 0xffU);
+ pkt[3] = plen;
+ if (plen && params) memcpy(pkt + 4, params, plen);
+ if (write(fd, pkt, (size_t)(4 + plen)) != (ssize_t)(4 + plen)) return -1;
+ struct timespec t0, now;
+ clock_gettime(CLOCK_MONOTONIC, &t0);
+ int64_t end_ms = (int64_t)t0.tv_sec * 1000 + t0.tv_nsec / 1000000 + timeout_ms;
+ for (;;) {
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  int64_t left = end_ms - ((int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000);
+  if (left <= 0) return -2;
+  struct pollfd p = { .fd = fd, .events = POLLIN };
+  int prc = poll(&p, 1, (int)left);
+  if (prc < 0 && errno == EINTR) continue;
+  if (prc <= 0 || !(p.revents & POLLIN)) return -2;
+  uint8_t ev[264];
+  ssize_t nr = read(fd, ev, sizeof ev);
+  if (nr < 7 || ev[0] != 0x04) continue;
+  if (ev[1] == 0x0e && ev[4] == pkt[1] && ev[5] == pkt[2]) return (int)ev[6];
+  if (ev[1] == 0x0f && ev[5] == pkt[1] && ev[6] == pkt[2]) return (int)ev[3];
+ }
+}
+
+static void bt_parse_ad_name(const uint8_t *ad, size_t len, char *out, size_t out_cap)
+{
+ size_t i = 0;
+ while (i < len) {
+  uint8_t flen = ad[i];
+  if (flen == 0 || i + 1 + flen > len) break;
+  uint8_t ftype = ad[i + 1];
+  if ((ftype == 0x09 || ftype == 0x08) && flen > 1) {
+   bt_sanitize_name(ad + i + 2, (size_t)(flen - 1), out, out_cap);
+   if (ftype == 0x09 && out[0]) return;
+  }
+  i += (size_t)(1 + flen);
+ }
+}
+
+static int bt_do_le_scan(int fd, struct bt_scan_result *r)
+{
+ struct bt_sockaddr_hci sa = { .hci_family = BT_AF_BLUETOOTH, .hci_dev = 0, .hci_channel = 0 };
+ struct bt_hci_filter flt;
+ memset(&flt, 0, sizeof flt);
+ flt.type_mask = 1U << 4; /* HCI_EVENT_PKT */
+ flt.event_mask[0] = (1U << 0x0e) | (1U << 0x0f);
+ flt.event_mask[1] = 1U << (0x3e - 32); /* EVT_LE_META_EVENT */
+ (void)bind(fd, (struct sockaddr *)&sa, sizeof sa);
+ if (setsockopt(fd, BT_SOL_HCI, BT_HCI_FILTER, &flt, sizeof flt) < 0) return -1;
+
+ /* Ensure any previous LE scan is off, then configure passive LE scan (window=0x30, interval=0x60). */
+ uint8_t dis[2] = { 0x00, 0x00 };
+ (void)bt_send_le_cmd(fd, 0x200cU, dis, 2, 300);
+ uint8_t sp[7] = { 0x00, 0x60, 0x00, 0x30, 0x00, 0x00, 0x00 };
+ int rc = bt_send_le_cmd(fd, 0x200bU, sp, 7, 500);
+ if (rc != 0) return rc;
+ uint8_t en[2] = { 0x01, 0x01 };
+ rc = bt_send_le_cmd(fd, 0x200cU, en, 2, 500);
+ if (rc != 0) return rc;
+
+ int added = 0;
+ struct timespec t0, now;
+ clock_gettime(CLOCK_MONOTONIC, &t0);
+ int64_t end_ms = (int64_t)t0.tv_sec * 1000 + t0.tv_nsec / 1000000 + 2500;
+ while (r->count < BT_MAX_DEVS) {
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  int64_t left = end_ms - ((int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000);
+  if (left <= 0) break;
+  struct pollfd p = { .fd = fd, .events = POLLIN };
+  int prc = poll(&p, 1, (int)left);
+  if (prc < 0 && errno == EINTR) continue;
+  if (prc <= 0 || !(p.revents & POLLIN)) break;
+  uint8_t ev[264];
+  ssize_t nr = read(fd, ev, sizeof ev);
+  if (nr < 15 || ev[0] != 0x04 || ev[1] != 0x3e || ev[3] != 0x02) continue;
+  uint8_t nrep = ev[4];
+  size_t off = 5;
+  for (uint8_t k = 0; k < nrep && off + 10 <= (size_t)nr; k++) {
+   const uint8_t *a = ev + off + 2;
+   uint8_t dlen = ev[off + 8];
+   if (off + 9 + dlen + 1 > (size_t)nr) break;
+   const uint8_t *ad = ev + off + 9;
+   int8_t rssi = (int8_t)ev[off + 9 + dlen];
+   off += (size_t)(10 + dlen);
+   char mac[20];
+   snprintf(mac, sizeof mac, "%02X:%02X:%02X:%02X:%02X:%02X",
+            a[5], a[4], a[3], a[2], a[1], a[0]);
+   int existing = -1;
+   for (int j = 0; j < r->count; j++) {
+    if (!strcmp(r->devs[j].addr, mac)) { existing = j; break; }
+   }
+   char nm[48] = "";
+   bt_parse_ad_name(ad, dlen, nm, sizeof nm);
+   if (existing >= 0) {
+    if (!r->devs[existing].name[0] && nm[0])
+     snprintf(r->devs[existing].name, sizeof r->devs[existing].name, "%s", nm);
+    continue;
+   }
+   if (r->count >= BT_MAX_DEVS) break;
+   int idx = r->count++;
+   snprintf(r->devs[idx].addr, sizeof r->devs[idx].addr, "%s", mac);
+   snprintf(r->devs[idx].name, sizeof r->devs[idx].name, "%s", nm);
+   snprintf(r->devs[idx].cls, sizeof r->devs[idx].cls, "BLE (%d dBm)", (int)rssi);
+   added++;
+  }
+ }
+ (void)bt_send_le_cmd(fd, 0x200cU, dis, 2, 300);
+ return added;
 }
 
 static struct bt_scan_result bt_do_scan(void)
@@ -189,52 +312,68 @@ static struct bt_scan_result bt_do_scan(void)
  req->dev_id = 0;
  req->flags = 1; /* IREQ_CACHE_FLUSH */
  req->lap[0] = 0x33; req->lap[1] = 0x8b; req->lap[2] = 0x9e;
- req->length = 4; /* ~5.12s inquiry */
+ req->length = 6; /* ~7.68s Classic inquiry (better margin with active Wi-Fi coex) */
  req->num_rsp = BT_MAX_DEVS;
 
- if (ioctl(fd, BT_HCIINQUIRY, (unsigned long)buf) < 0) {
-  snprintf(r.status, sizeof r.status, "Blad skanowania HCI (errno=%d)", errno);
-  free(buf);
-  close(fd);
-  return r;
- }
+ int inq_rc = ioctl(fd, BT_HCIINQUIRY, (unsigned long)buf);
+ int inq_err = inq_rc < 0 ? errno : 0;
+ int n = 0;
+ if (inq_rc >= 0) {
+  n = req->num_rsp;
+  if (n > BT_MAX_DEVS) n = BT_MAX_DEVS;
+  struct bt_inquiry_info *info = (struct bt_inquiry_info *)(buf + sizeof(*req));
 
- int n = req->num_rsp;
- if (n > BT_MAX_DEVS) n = BT_MAX_DEVS;
- struct bt_inquiry_info *info = (struct bt_inquiry_info *)(buf + sizeof(*req));
-
- int name_ok = 0;
- if (n > 0) {
-  struct bt_sockaddr_hci sa = { .hci_family = BT_AF_BLUETOOTH, .hci_dev = 0, .hci_channel = 0 };
-  struct bt_hci_filter flt;
-  memset(&flt, 0, sizeof flt);
-  flt.type_mask = 1U << 4; /* HCI_EVENT_PKT */
-  flt.event_mask[0] = (1U << 0x07) | (1U << 0x0f);
-  if (bind(fd, (struct sockaddr *)&sa, sizeof sa) == 0 &&
-      setsockopt(fd, BT_SOL_HCI, BT_HCI_FILTER, &flt, sizeof flt) == 0)
-   name_ok = 1;
+  int name_ok = 0;
+  if (n > 0) {
+   struct bt_sockaddr_hci sa = { .hci_family = BT_AF_BLUETOOTH, .hci_dev = 0, .hci_channel = 0 };
+   struct bt_hci_filter flt;
+   memset(&flt, 0, sizeof flt);
+   flt.type_mask = 1U << 4; /* HCI_EVENT_PKT */
+   flt.event_mask[0] = (1U << 0x07) | (1U << 0x0f);
+   if (bind(fd, (struct sockaddr *)&sa, sizeof sa) == 0 &&
+       setsockopt(fd, BT_SOL_HCI, BT_HCI_FILTER, &flt, sizeof flt) == 0)
+    name_ok = 1;
+  }
+  struct timespec t_start, t_now;
+  clock_gettime(CLOCK_MONOTONIC, &t_start);
+  for (int i = 0; i < n; i++) {
+   const uint8_t *a = info[i].bdaddr;
+   snprintf(r.devs[i].addr, sizeof r.devs[i].addr, "%02X:%02X:%02X:%02X:%02X:%02X",
+            a[5], a[4], a[3], a[2], a[1], a[0]);
+   unsigned cod = ((unsigned)info[i].dev_class[2] << 16) |
+                  ((unsigned)info[i].dev_class[1] << 8) |
+                  (unsigned)info[i].dev_class[0];
+   snprintf(r.devs[i].cls, sizeof r.devs[i].cls, "%s (0x%06x)", bt_cod_major_label(cod), cod);
+   if (name_ok) {
+    clock_gettime(CLOCK_MONOTONIC, &t_now);
+    if (t_now.tv_sec - t_start.tv_sec < 8)
+     bt_query_remote_name(fd, &info[i], r.devs[i].name, sizeof r.devs[i].name);
+   }
+  }
+  r.count = n;
  }
- struct timespec t_start, t_now;
- clock_gettime(CLOCK_MONOTONIC, &t_start);
- for (int i = 0; i < n; i++) {
-  const uint8_t *a = info[i].bdaddr;
-  snprintf(r.devs[i].addr, sizeof r.devs[i].addr, "%02X:%02X:%02X:%02X:%02X:%02X",
-           a[5], a[4], a[3], a[2], a[1], a[0]);
-  unsigned cod = ((unsigned)info[i].dev_class[2] << 16) |
-                 ((unsigned)info[i].dev_class[1] << 8) |
-                 (unsigned)info[i].dev_class[0];
-  snprintf(r.devs[i].cls, sizeof r.devs[i].cls, "%s (0x%06x)", bt_cod_major_label(cod), cod);
-  if (name_ok) {
-   clock_gettime(CLOCK_MONOTONIC, &t_now);
-   if (t_now.tv_sec - t_start.tv_sec < 10)
-    bt_query_remote_name(fd, &info[i], r.devs[i].name, sizeof r.devs[i].name);
+ free(buf);
+
+ int le_added = 0;
+ if (r.count < BT_MAX_DEVS) {
+  int le_fd = socket(BT_AF_BLUETOOTH, SOCK_RAW | SOCK_CLOEXEC, BT_PROTO_HCI);
+  if (le_fd >= 0) {
+   le_added = bt_do_le_scan(le_fd, &r);
+   close(le_fd);
   }
  }
- r.count = n;
- if (n > 0) snprintf(r.status, sizeof r.status, "Znaleziono urzadzen: %d", n);
- else snprintf(r.status, sizeof r.status, "Brak urzadzen Bluetooth w zasiegu");
- free(buf);
  close(fd);
+
+ FILE *lf = fopen("/run/pd10/bt-scan.txt", "w");
+ if (lf) {
+  fprintf(lf, "CLASSIC_RC=%d CLASSIC_ERR=%d CLASSIC_N=%d LE_RC=%d TOTAL=%d\n",
+          inq_rc, inq_err, n, le_added, r.count);
+  fclose(lf);
+ }
+
+ if (r.count > 0) snprintf(r.status, sizeof r.status, "Znaleziono urzadzen: %d", r.count);
+ else if (inq_rc < 0) snprintf(r.status, sizeof r.status, "Blad skanowania HCI (errno=%d)", inq_err);
+ else snprintf(r.status, sizeof r.status, "Brak urzadzen BT/BLE w zasiegu");
  return r;
 }
 
@@ -260,7 +399,10 @@ static void bt_ui_start_scan(void)
  bt_pipe = f[0];
  bt_pid = pid;
  bt_scanning = 1;
- snprintf(bt_data.status, sizeof bt_data.status, "Skanowanie Bluetooth (hci0)...");
+ struct timespec ts;
+ clock_gettime(CLOCK_MONOTONIC, &ts);
+ bt_scan_deadline = ts.tv_sec + 25;
+ snprintf(bt_data.status, sizeof bt_data.status, "Skanowanie Bluetooth Classic + BLE (hci0)...");
 }
 
 static int bt_ui_poll(void)
@@ -268,7 +410,21 @@ static int bt_ui_poll(void)
  if (bt_pid < 0 || bt_pipe < 0) return 0;
  struct bt_scan_result r;
  ssize_t n = read(bt_pipe, &r, sizeof r);
- if (n < 0 && (errno == EAGAIN || errno == EINTR)) return 0;
+ if (n < 0 && (errno == EAGAIN || errno == EINTR)) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  if (bt_scan_deadline > 0 && ts.tv_sec >= bt_scan_deadline) {
+   kill(bt_pid, SIGKILL);
+   close(bt_pipe);
+   bt_pipe = -1;
+   while (waitpid(bt_pid, NULL, 0) < 0 && errno == EINTR) {}
+   bt_pid = -1;
+   bt_scanning = 0;
+   snprintf(bt_data.status, sizeof bt_data.status, "Przekroczono czas skanowania BT");
+   return 1;
+  }
+  return 0;
+ }
  close(bt_pipe);
  bt_pipe = -1;
  while (waitpid(bt_pid, NULL, 0) < 0 && errno == EINTR) {}
