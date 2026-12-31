@@ -120,7 +120,7 @@ static int jpg(const char *in,const char *out){
  while(s->c.output_scanline<fit.sh&&!stopped){unsigned y=s->c.output_scanline;if(jpeg_read_scanlines(&s->c,row,1)!=1)goto finish;photo_row(s->dst,row[0],y,&fit);}
  if(stopped||fit.done!=(orientation>=5?fit.dw:fit.dh)||!jpeg_finish_decompress(&s->c)||s->error.warned)goto finish;
  ok=photo_write(out,s->dst);
- if(ok)printf("PHOTO FORMAT=JPEG WIDTH=%u HEIGHT=%u ORIENTATION=%u OUTPUT=1024x600 SCALER=%s\n",s->c.image_width,s->c.image_height,orientation,mdp_done?"MDP_HW":"CPU");
+ if(ok)printf("PHOTO FORMAT=JPEG WIDTH=%u HEIGHT=%u ORIENTATION=%u OUTPUT=1024x600 SCALER=%s\n",s->c.image_width,s->c.image_height,orientation,"CPU");
 finish:
  if(!ok)fprintf(stderr,"PHOTO JPEG failed: %s\n",s->error.detail[0]?s->error.detail:stopped?"cancelled":"incomplete frame or output failure");
  if(s->created)jpeg_destroy_decompress(&s->c);if(s->file)fclose(s->file);free(s->dst);free(s);
