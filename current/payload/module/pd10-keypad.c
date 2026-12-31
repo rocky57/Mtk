@@ -8,6 +8,8 @@
 #include <linux/io.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/ktime.h>
+#include <linux/reboot.h>
 #include "pd10-keypad-policy.h"
 struct pd10_kpd {
  void __iomem *base;
@@ -15,6 +17,7 @@ struct pd10_kpd {
  unsigned short keycodes[PD10_KPD_KEYS];
  struct device_node *pmic_node;
  unsigned int power_last, power_candidate, power_samples, power_tick;
+ struct pd10_pwrkey_hold power_hold;
 };
 static void pd10_put_node(void *data){of_node_put(data);}
 /* The bound MT6329 regulator driver has already checked the silicon ID.
@@ -34,12 +37,21 @@ static int pd10_power_read(struct pd10_kpd *k,unsigned int *value)
 static bool pd10_power_poll(struct pd10_kpd *k,struct input_dev *input)
 {
  unsigned int value,pressed;
+ enum pd10_pwrkey_hold_action hold_act;
  if(!k->pmic_node||++k->power_tick<2)return false;
  k->power_tick=0;
  if(pd10_power_read(k,&value)){k->power_samples=0;return false;}
  pressed=pd10_powerkey_pressed(value);
  if(!k->power_samples||pressed!=k->power_candidate){k->power_candidate=pressed;k->power_samples=1;return false;}
  if(k->power_samples<2)k->power_samples++;
+ hold_act=pd10_pwrkey_hold_update(&k->power_hold,pressed,(unsigned long long)ktime_to_ms(ktime_get_boottime()));
+ if(hold_act==PD10_PWRKEY_HOLD_ORDERLY_OFF){
+  dev_emerg(&input->dev,"PD10 POWER held 5s: initiating orderly poweroff\n");
+  orderly_poweroff(true);
+ }else if(hold_act==PD10_PWRKEY_HOLD_FORCE_OFF){
+  dev_emerg(&input->dev,"PD10 POWER held 8s: forcing kernel poweroff\n");
+  kernel_power_off();
+ }
  if(pressed==k->power_last)return false;
  k->power_last=pressed;input_report_key(input,KEY_POWER,pressed);return true;
 }

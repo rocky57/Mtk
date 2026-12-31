@@ -121,6 +121,19 @@ static int fake_ioctl(int fd, unsigned long request, ...)
   configured_channels=channels;return 0;
  }
  if(request==SNDRV_PCM_IOCTL_SW_PARAMS){if(sw_params_error){errno=sw_params_error;return -1;}return 0;}
+ if(request==SNDRV_PCM_IOCTL_READI_FRAMES){
+  va_list ap;va_start(ap,request);struct snd_xferi *a=va_arg(ap,struct snd_xferi *);va_end(ap);
+  struct reply r={.rc=0,.frames=(snd_pcm_sframes_t)a->frames};
+  if(replies_at<replies_count)r=replies[replies_at++];
+  if(r.rc==0&&r.frames>0&&(snd_pcm_uframes_t)r.frames<=a->frames){
+   int16_t *samples=a->buf;
+   for(snd_pcm_sframes_t i=0;i<r.frames*2;i++)samples[i]=(int16_t)((i&1)?-1234:1234);
+  }
+  a->result=r.frames;
+  if(r.cancel)stopped=1;
+  if(r.rc<0)errno=r.error;
+  return r.rc;
+ }
  assert(request==SNDRV_PCM_IOCTL_WRITEI_FRAMES);
  va_list ap;va_start(ap,request);struct snd_xferi *a=va_arg(ap,struct snd_xferi *);va_end(ap);
  if(expected_data){
@@ -507,6 +520,17 @@ int main(int argc,char **argv)
  reset();cancel_decode=1;
  assert(alarm_mp3(argv[1],25)==130&&opens==1&&closes==1&&drops==1&&!drains);
  pass("cancelled offline MP3 never starts a fallback tone");
+
+ assert(mic_test(0)==2&&mic_test(11)==2);
+ reset();expected_pcm_path="/dev/snd/pcmC0D0c";
+ reply(-1,EPIPE,0,0);reply(0,0,512,0);
+ assert(mic_test(1)==0&&opens==1&&prepares==2&&drops==1&&closes==1);
+ reset();expected_pcm_path="/dev/snd/pcmC0D0c";pcm_open_error=ENODEV;
+ assert(mic_test(1)==4&&opens==1&&!closes);
+ reset();expected_pcm_path="/dev/snd/pcmC0D0c";reply(0,0,512,1);
+ assert(mic_test(1)==130&&opens==1&&prepares==1&&drops==1&&closes==1);
+ expected_pcm_path="/dev/snd/pcmC0D0p";
+ pass("mic_test validates duration, recovers overrun, maps missing capture device, and honors cancellation");
 
  printf("PASS: %u production PCM/MP3 control-flow groups; no hardware audio assertion.\n",groups);
  return 0;

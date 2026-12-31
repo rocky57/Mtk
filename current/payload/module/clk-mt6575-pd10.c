@@ -14,6 +14,7 @@
 #include <linux/interrupt.h>
 #include <linux/of_irq.h>
 #include <linux/reboot.h>
+#include <linux/pm.h>
 #define MSDC0 15
 #define MSDC1 16
 #define MSDC3 18
@@ -548,6 +549,31 @@ static void pd10_unregister_restart(void *data)
  struct pd10_clock *c = data;
  unregister_restart_handler(&c->restart_nb);
 }
+static struct pd10_clock *pd10_poweroff_clk;
+static void pd10_rtc_power_off(void)
+{
+ struct pd10_clock *c = READ_ONCE(pd10_poweroff_clk);
+ if (!c || !c->rtc || !c->chip || (readl(c->chip) & 0xffffU) != 0x6575U)
+  return;
+ pr_emerg("PD10: MT6575 RTC BBPU poweroff\n");
+ (void)rtc_wait(c);
+ writew(pd10_rtc_bbpu_powerdown_value(true), c->rtc + PD10_RTC_BBPU_REG);
+ (void)rtc_commit(c);
+ mdelay(200);
+ /* Fallback if external power keeps AUTO latched: drop AUTO as well. */
+ (void)rtc_wait(c);
+ writew(pd10_rtc_bbpu_powerdown_value(false), c->rtc + PD10_RTC_BBPU_REG);
+ (void)rtc_commit(c);
+ mdelay(500);
+}
+static void pd10_unregister_poweroff(void *data)
+{
+ struct pd10_clock *c = data;
+ if (pm_power_off == pd10_rtc_power_off)
+  pm_power_off = NULL;
+ if (READ_ONCE(pd10_poweroff_clk) == c)
+  WRITE_ONCE(pd10_poweroff_clk, NULL);
+}
 static DEVICE_ATTR_WO(rtc_reboot_mode);
 static struct attribute *pd10_clk_attrs[]={&dev_attr_rtc_time.attr,&dev_attr_rtc_raw.attr,&dev_attr_rtc_reboot_mode.attr,NULL};
 static const struct attribute_group pd10_clk_group={.attrs=pd10_clk_attrs};
@@ -622,6 +648,13 @@ static int pd10_clk_probe(struct platform_device *pdev)
   }
  }else{
   dev_warn(d,"PD10 RGU restart ioremap failed\n");
+ }
+ WRITE_ONCE(pd10_poweroff_clk, c);
+ if (!pm_power_off) {
+  pm_power_off = pd10_rtc_power_off;
+  ret = devm_add_action_or_reset(d, pd10_unregister_poweroff, c);
+  if (ret)
+   dev_warn(d, "PD10 RTC poweroff cleanup registration failed: %d\n", ret);
  }
  return 0;
 }

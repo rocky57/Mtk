@@ -56,6 +56,15 @@ int main(void) {
  assert(pd10_rgu_is_recovery_cmd("", true));
  assert(!pd10_rgu_is_recovery_cmd("charger", false));
  assert(pd10_rgu_is_recovery_cmd("charger", true));
+
+ /* MT6575 RTC BBPU power-down values: KEY(0x4300), PWREN(0)=0, BBPU(2)=0. */
+ assert(PD10_RTC_BBPU_REG == 0x00U);
+ assert(PD10_RTC_WRTGR_REG == 0x74U);
+ assert(pd10_rtc_bbpu_powerdown_value(true) == 0x4308U);
+ assert((pd10_rtc_bbpu_powerdown_value(true) & PD10_RTC_BBPU_PWREN) == 0U);
+ assert((pd10_rtc_bbpu_powerdown_value(true) & PD10_RTC_BBPU_BBPU) == 0U);
+ assert(pd10_rtc_bbpu_powerdown_value(false) == 0x4300U);
+ assert((pd10_rtc_bbpu_powerdown_value(false) & PD10_RTC_BBPU_AUTO) == 0U);
  return 0;
 }
 """)
@@ -72,4 +81,7 @@ assert 'c->restart_nb.priority=200;' in clk
 assert 'register_restart_handler(&c->restart_nb)' in clk
 assert 'unregister_restart_handler(&c->restart_nb)' in clk
 assert clk.index('PD10_RGU_RESTART_KEY') < clk.index('writew(mode, c->rgu + PD10_RGU_MODE)') < clk.index('udelay(100)') < clk.index('PD10_RGU_SWRST_KEY')
-print('PASS: MT6575 TopRGU restart handler register values, recovery/normal selection and clk integration')
+assert 'pm_power_off = pd10_rtc_power_off;' in clk
+assert 'pd10_rtc_bbpu_powerdown_value(true)' in clk
+assert 'pd10_unregister_poweroff' in clk
+print('PASS: MT6575 TopRGU restart and RTC BBPU pm_power_off handlers verified')

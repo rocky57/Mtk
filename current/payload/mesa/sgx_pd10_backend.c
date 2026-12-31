@@ -32,6 +32,7 @@ struct pd10_drm_gem_close {
 #define PD10_DRM_RDWR    O_RDWR
 
 struct pd10_kif_bo {
+ struct sgxws_bo_impl base;
  struct sgxws_bo *bo;
  uint32_t handle;
  uint32_t size;
@@ -42,6 +43,8 @@ struct pd10_kif_bo {
  bool is_suballoc;
  struct pd10_kif_bo *next;
 };
+
+static const struct sgxws_kif pd10_kif;
 
 struct pd10_pool {
  uint32_t handle;
@@ -173,6 +176,9 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
   kb->bo = bo;
   kb->handle = pool->handle;
   kb->size = size ? size : 4096U;
+  kb->base.kif = &pd10_kif;
+  kb->base.size = kb->size;
+  kb->base.cpu_dirty = false;
   kb->gpu_va = va;
   kb->cpu = cpu;
   kb->is_suballoc = true;
@@ -186,7 +192,7 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
   }
   bo->va = kb->gpu_va;
   bo->map = kb->cpu;
-  bo->impl = (struct sgxws_bo_impl *)kb;
+  bo->impl = &kb->base;
   return 0;
  }
  struct drm_pd10_sgx_bo_create req;
@@ -245,9 +251,12 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
 
  kb->next = kd->bos;
  kd->bos = kb;
+ kb->base.kif = &pd10_kif;
+ kb->base.size = kb->size;
+ kb->base.cpu_dirty = false;
  bo->va = kb->gpu_va;
  bo->map = kb->cpu;
- bo->impl = (struct sgxws_bo_impl *)kb;
+ bo->impl = &kb->base;
  return 0;
 }
 
@@ -331,9 +340,12 @@ static int pd10_bo_import(struct sgxws_dev *d, struct sgxws_bo *bo,
  kb->cpu = p;
  kb->next = kd->bos;
  kd->bos = kb;
+ kb->base.kif = &pd10_kif;
+ kb->base.size = kb->size;
+ kb->base.cpu_dirty = false;
  bo->va = kb->gpu_va;
  bo->map = kb->cpu;
- bo->impl = (struct sgxws_bo_impl *)kb;
+ bo->impl = &kb->base;
  return 0;
 }
 

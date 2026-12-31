@@ -17,18 +17,21 @@ int main(void){
  assert(hw_key_event(&s,KEY_POWER,1,3000)==HW_NONE);
  assert(hw_key_hold(&s,4200)==HW_MENU);
  assert(hw_key_hold(&s,5000)==HW_NONE);
- assert(hw_key_event(&s,KEY_POWER,0,6000)==HW_NONE);
- assert(hw_key_event(&s,KEY_POWER,1,7000)==HW_NONE);
- assert(hw_key_event(&s,KEY_POWER,0,8200)==HW_MENU);
+ assert(hw_key_hold(&s,7999)==HW_NONE);
+ assert(hw_key_hold(&s,8000)==HW_POWEROFF);
+ assert(hw_key_hold(&s,8500)==HW_NONE);
+ assert(hw_key_event(&s,KEY_POWER,0,9000)==HW_NONE);
+ assert(hw_key_event(&s,KEY_POWER,1,10000)==HW_NONE);
+ assert(hw_key_event(&s,KEY_POWER,0,11200)==HW_MENU);
  s.suppress=1;s.power_down=1;
- assert(hw_key_hold(&s,10000)==HW_NONE);
- assert(hw_key_event(&s,KEY_POWER,0,10000)==HW_NONE);
- assert(hw_key_event(&s,KEY_VOLUMEUP,1,11000)==HW_UP);
- assert(hw_key_event(&s,KEY_VOLUMEUP,2,11074)==HW_NONE);
- assert(hw_key_event(&s,KEY_VOLUMEUP,2,11075)==HW_UP);
- assert(hw_key_event(&s,KEY_VOLUMEDOWN,1,11201)==HW_DOWN);
- assert(hw_key_event(&s,KEY_VOLUMEDOWN,0,11300)==HW_NONE);
- assert(hw_key_event(&s,KEY_A,1,12000)==HW_NONE);
+ assert(hw_key_hold(&s,20000)==HW_NONE);
+ assert(hw_key_event(&s,KEY_POWER,0,20000)==HW_NONE);
+ assert(hw_key_event(&s,KEY_VOLUMEUP,1,21000)==HW_UP);
+ assert(hw_key_event(&s,KEY_VOLUMEUP,2,21074)==HW_NONE);
+ assert(hw_key_event(&s,KEY_VOLUMEUP,2,21075)==HW_UP);
+ assert(hw_key_event(&s,KEY_VOLUMEDOWN,1,21201)==HW_DOWN);
+ assert(hw_key_event(&s,KEY_VOLUMEDOWN,0,21300)==HW_NONE);
+ assert(hw_key_event(&s,KEY_A,1,22000)==HW_NONE);
  for(int i=0;i<=HW_MAX_GAIN;i++){assert(hw_gain_step(i,1)==(i==HW_MAX_GAIN?HW_MAX_GAIN:i+1));assert(hw_gain_step(i,-1)==(i==0?0:i-1));}
  return 0;
 }'''

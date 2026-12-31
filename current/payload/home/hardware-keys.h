@@ -93,9 +93,16 @@ static void hw_save_request(int gain,uint64_t now){
  hw_save_start(gain,now);
 }
 static int hw_alarm(void){return access("/run/pd10/alarm-pcm-priority",F_OK)==0;}
+static int hw_power_send(const char *cmd);
 static int hw_act(enum hw_action a,uint64_t now){
  if(a==HW_NONE)return 0;
  hw_events++;
+ if(a==HW_POWEROFF){
+  hw_menu=0;
+  hw_show(hw_power_send("POWEROFF")?"Wyłączanie tabletu (POWER 5s)...":"Błąd zlecenia wyłączenia",now);
+  hw_log("power-hold-5s");
+  return 1;
+ }
  if(a==HW_UP||a==HW_DOWN){
   if(hw_alarm()){hw_show("Budzik ma pierwszenstwo",now);hw_log("alarm-priority");return 1;}
   int gain=-1,actual=-1;
@@ -178,7 +185,7 @@ static void hw_keys_render(void){
   wifi_button(522,266,260,56,"RESTART BOOTLOADER",0,1);
   wifi_button(242,338,260,56,"WYŁĄCZ TABLET",0,1);
   wifi_button(522,338,260,56,"ANULUJ",1,1);
-  text_clip(242,414,"Długie naciśnięcie POWER otwiera to okno • Dotknij poza oknem aby zamknąć",1,muted,240,408,788,480);
+  text_clip(242,414,"Przytrzymaj 5s POWER aby wyłączyć tablet • Dotknij poza oknem aby zamknąć",1,muted,240,408,788,480);
  }
  else if(hw_overlay_until){
   bento_fill_rr_grad(292,460,440,72,16,rgb(16,30,48),rgb(10,19,34),245U);

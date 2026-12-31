@@ -50,4 +50,21 @@ static inline bool pd10_rgu_is_recovery_cmd(const char *cmd, bool latched_recove
 	return latched_recovery;
 }
 
+/* MT6575 RTC_BBPU (rtc+0x00) power-down helpers for pm_power_off.
+ * Clearing PWREN (bit 0) and BBPU (bit 2) with key 0x4300 and committing
+ * RTC_WRTGR (rtc+0x74) drops PWRHOLD to MT6329 PMIC. */
+#define PD10_RTC_BBPU_REG 0x00U
+#define PD10_RTC_WRTGR_REG 0x74U
+#define PD10_RTC_BBPU_KEY 0x4300U
+#define PD10_RTC_BBPU_PWREN 0x0001U
+#define PD10_RTC_BBPU_BBPU 0x0004U
+#define PD10_RTC_BBPU_AUTO 0x0008U
+#define PD10_RTC_BBPU_CBUSY 0x0040U
+
+static inline unsigned short pd10_rtc_bbpu_powerdown_value(bool keep_auto)
+{
+	return (unsigned short)(PD10_RTC_BBPU_KEY |
+				(keep_auto ? PD10_RTC_BBPU_AUTO : 0U));
+}
+
 #endif

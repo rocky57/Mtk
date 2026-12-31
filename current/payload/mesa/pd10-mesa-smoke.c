@@ -113,6 +113,7 @@ int main(int argc, char **argv) {
  void *egl_lib = dlopen("libEGL.so.1", RTLD_NOW | RTLD_LOCAL);
  void *gl_lib  = dlopen("libGLESv2.so.2", RTLD_NOW | RTLD_LOCAL);
  printf("MESA_LIBS gbm=%d egl=%d gles2=%d drm_fd=%d\n", !!gbm_lib, !!egl_lib, !!gl_lib, drm_fd);
+ fflush(stdout);
  if (!egl_lib || !gl_lib) {
   printf("MESA_SMOKE=ABSENT\n");
   if (drm_fd >= 0) close(drm_fd);
@@ -245,8 +246,13 @@ int main(int argc, char **argv) {
     p_read_px(32, 32, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
    }
    /* Also verify native RGB565 scanout surface render + readback. */
+   static const EGLint win_attr_565[] = {
+    EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+    EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+    EGL_NONE
+   };
    if (gbm_dev && p_gbm_surf_create && p_win && p_cfg_attr &&
-       p_cfg(dpy, win_attr, cfgs, 32, &ncfg) && ncfg > 0) {
+       p_cfg(dpy, win_attr_565, cfgs, 32, &ncfg) && ncfg > 0) {
     EGLConfig c565 = NULL;
     for (EGLint i = 0; i < ncfg && i < 32; i++) {
      EGLint vid = 0;

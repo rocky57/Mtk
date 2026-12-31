@@ -427,19 +427,29 @@ static void sgx_compositor(int link)
  sigaction(SIGBUS,&sa,NULL);
  int mesa_rc=mesa_gl_init(W,H);
  if(mesa_rc==0){
-  sgx_shared->mesa_active=1;
-  sgx_shared->font_atlas_ok=mesa_gl_init_font_atlas(glyph_small);
-  mesa_gl_init_extra_fonts(glyph_medium,glyph_clock);
-  sgx_shared->grad_shader_ok=(g_mesa_gl.prog_grad!=0);
-  sgx_shared->shadow_shader_ok=(g_mesa_gl.prog_shadow!=0);
-  sgx_shared->gpu_ui_ready=(g_mesa_gl.ready&&g_mesa_gl.scanout_ok&&
-                            g_mesa_gl.prog_rect&&g_mesa_gl.prog_tex&&
-                            g_mesa_gl.prog_grad&&sgx_shared->font_atlas_ok)?1:0;
-  snprintf(sgx_shared->mesa_renderer,sizeof sgx_shared->mesa_renderer,"%.47s",
-           g_mesa_gl.renderer[0]?g_mesa_gl.renderer:"Mesa GLES2");
+  int v_ok=mesa_gl_verify_rendering();
+  if(!v_ok&&g_mesa_gl.scanout_rgb565){
+   fprintf(stderr,"[mesa-gl] rg16 verify failed -> retrying XR24\n");
+   fflush(stderr);
+   if(mesa_gl_reinit_xr24()==0)v_ok=mesa_gl_verify_rendering();
+   else mesa_rc=-1;
+  }
+  if(mesa_rc==0){
+   if(!v_ok)g_mesa_gl.scanout_ok=0;
+   sgx_shared->mesa_active=1;
+   sgx_shared->font_atlas_ok=mesa_gl_init_font_atlas(glyph_small);
+   mesa_gl_init_extra_fonts(glyph_medium,glyph_clock);
+   sgx_shared->grad_shader_ok=(g_mesa_gl.prog_grad!=0);
+   sgx_shared->shadow_shader_ok=(g_mesa_gl.prog_shadow!=0);
+   sgx_shared->gpu_ui_ready=(g_mesa_gl.ready&&g_mesa_gl.scanout_ok&&v_ok&&
+                             g_mesa_gl.prog_rect&&g_mesa_gl.prog_tex&&
+                             g_mesa_gl.prog_grad&&sgx_shared->font_atlas_ok)?1:0;
+   snprintf(sgx_shared->mesa_renderer,sizeof sgx_shared->mesa_renderer,"%.47s",
+            g_mesa_gl.renderer[0]?g_mesa_gl.renderer:"Mesa GLES2");
+  }
  }
- fprintf(stderr,"[nano-home] mesa_gl_init rc=%d active=%d gpu_ui=%d renderer=%s scanout_ok=%d fmt=%08x font=%d grad=%d bg=%u\n",
-         mesa_rc,sgx_shared->mesa_active,sgx_shared->gpu_ui_ready,g_mesa_gl.renderer,
+ fprintf(stderr,"[nano-home] mesa_gl_init rc=%d active=%d gpu_ui=%d verify=%d renderer=%s scanout_ok=%d fmt=%08x font=%d grad=%d bg=%u\n",
+         mesa_rc,sgx_shared->mesa_active,sgx_shared->gpu_ui_ready,g_mesa_gl.verify_ok,g_mesa_gl.renderer,
          g_mesa_gl.scanout_ok,g_mesa_gl.gbm_format,sgx_shared->font_atlas_ok,sgx_shared->grad_shader_ok,g_mesa_gl.prog_bg);
  fflush(stderr);
  if(!g_mesa_gl.ready){
