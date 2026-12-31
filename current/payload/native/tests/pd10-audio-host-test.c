@@ -376,19 +376,18 @@ static void test_gain(void)
 
  a=fixture();c=control_named("Speaker Playback Volume");
  k.private_data=a;k.private_value=c->private_value;
- assert(amp_on(a)==0);calls=host_i2c_calls;
+ assert(amp_on(a)==0);calls=host_i2c_calls;size_t log_before=host_pmic_count;
  value.value.integer.value[0]=2;assert(c->put(&k,&value)==1);
  int n=host_i2c_calls-calls;assert(n>0);
  assert((host_pmic[0x47]&7)==1 && (host_pmic[0x4d]&7)==1);
  assert(a->amp_on && (host_pmic[0x46]&1) && (host_pmic[0x4c]&1));
- size_t gain_l=SIZE_MAX,gain_r=SIZE_MAX,enable_l=SIZE_MAX,enable_r=SIZE_MAX;
- for(size_t i=0;i<host_pmic_count;i++){
+ size_t gain_l=SIZE_MAX,gain_r=SIZE_MAX;
+ for(size_t i=log_before;i<host_pmic_count;i++){
   if(host_pmic_log[i].reg==0x47&&(host_pmic_log[i].value&7)==1)gain_l=i;
   if(host_pmic_log[i].reg==0x4d&&(host_pmic_log[i].value&7)==1)gain_r=i;
-  if(host_pmic_log[i].reg==0x46&&(host_pmic_log[i].value&1))enable_l=i;
-  if(host_pmic_log[i].reg==0x4c&&(host_pmic_log[i].value&1))enable_r=i;
+  assert(host_pmic_log[i].reg!=0x46 && host_pmic_log[i].reg!=0x4c);
  }
- assert(gain_l<enable_l&&gain_r<enable_r);
+ assert(gain_l!=SIZE_MAX && gain_r!=SIZE_MAX);
  value.value.integer.value[0]=8;assert(c->put(&k,&value)==1);
  assert((host_pmic[0x47]&7)==5 && (host_pmic[0x4d]&7)==5);
  assert_speaker_masks();
