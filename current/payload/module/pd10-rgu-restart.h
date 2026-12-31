@@ -43,7 +43,7 @@ static inline unsigned short pd10_rgu_restart_mode_value(bool recovery)
 
 static inline bool pd10_rgu_is_recovery_cmd(const char *cmd, bool latched_recovery)
 {
-	if (cmd && !strcmp(cmd, "recovery"))
+	if (cmd && (!strcmp(cmd, "recovery") || !strcmp(cmd, "bootloader") || !strcmp(cmd, "fastboot")))
 		return true;
 	if (cmd && !strcmp(cmd, "normal"))
 		return false;

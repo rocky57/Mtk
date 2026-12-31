@@ -6,6 +6,7 @@
 #define NANO_OTA_UI_H
 
 static int ota_screen, ota_ui_pending;
+static char ota_ui_active_cmd[24];
 static unsigned ota_ui_serial;
 static time_t ota_ui_deadline;
 static char ota_ui_id[40];
@@ -123,6 +124,7 @@ static int ota_ui_send(const char *cmd) {
   return 0;
  }
  ota_ui_pending = 1;
+ snprintf(ota_ui_active_cmd, sizeof ota_ui_active_cmd, "%.23s", cmd);
  ota_ui_deadline = music_now() + 15;
  snprintf(ota_ui_hint, sizeof ota_ui_hint, "%s",
           !strcmp(cmd, "REBOOT_RECOVERY") ? "Restartuję tablet do trybu RECOVERY..." :
@@ -154,6 +156,7 @@ static int ota_ui_poll(void) {
      strspn(resp + end, "\r\n ") == strlen(resp + end) &&
      !strcmp(rid, ota_ui_id)) {
   ota_ui_pending = 0;
+  ota_ui_active_cmd[0] = 0;
   if (!strcmp(result, "QUEUED"))
    snprintf(ota_ui_hint, sizeof ota_ui_hint, "Zadanie OTA uruchomione w tle (patrz status powyżej).");
   else if (!strcmp(result, "BUSY"))
@@ -167,6 +170,7 @@ static int ota_ui_poll(void) {
  if (music_now() >= ota_ui_deadline) {
   ota_ui_remove_unclaimed();
   ota_ui_pending = 0;
+  ota_ui_active_cmd[0] = 0;
   snprintf(ota_ui_hint, sizeof ota_ui_hint, "Brak odpowiedzi z usługi nano-net.");
   return 1;
  }
@@ -178,23 +182,23 @@ static void ota_ui_render(void) {
  uint16_t mint = rgb(120, 226, 188), warn = rgb(243, 181, 123);
  bento_sub_bg();
  text(32, 20, "Aktualizacja OTA (GitHub)", 2, white);
- wifi_button(850, 18, 142, 48, "BACK", 0, 2);
+ wifi_button(850, 18, 142, 48, "WRÓĆ", 0, 2);
 
  rect(32, 82, 960, 214, rgb(20, 38, 54));
  text(52, 94, ota_build_info, 1, mint);
  text(52, 120, "Źródło: github.com/rocky57/Mtk (pd10-ota-latest)", 1, muted);
- text(52, 144, "RAM: tylko UI. RECOVERY (eMMC): pełny obraz 6 MiB + podpis + readback SHA-256.", 1, muted);
+ text(52, 144, "RAM: tylko UI. PEŁNY SYSTEM: BOOTIMG + SYSTEM SquashFS + readback SHA-256.", 1, muted);
  text(52, 172, "Status usługi:", 1, mint);
  text_wrap_clip(52, 196, ota_live_status, 1, white, 88, 3, 52, 192, 976, 286);
 
- wifi_button(32, 316, 464, 58, "SPRAWDŹ GITHUB", 0, 1);
- wifi_button(528, 316, 226, 58, "AKTUALIZUJ (GITHUB)", ota_ui_pending, 1);
- wifi_button(766, 316, 226, 58, "AKTUALIZUJ (SMB)", ota_ui_pending, 1);
- wifi_button(32, 388, 360, 58, "PEŁNY SYSTEM (BOOT+SYS)", ota_ui_pending, 1);
- wifi_button(404, 388, 284, 58, "PEŁNY RECOVERY (eMMC)", ota_ui_pending, 1);
+ wifi_button(32, 316, 464, 58, "SPRAWDŹ GITHUB", ota_ui_pending && !strcmp(ota_ui_active_cmd, "CHECK"), 1);
+ wifi_button(528, 316, 226, 58, "AKTUALIZUJ (GITHUB)", ota_ui_pending && !strcmp(ota_ui_active_cmd, "APPLY"), 1);
+ wifi_button(766, 316, 226, 58, "AKTUALIZUJ (SMB)", ota_ui_pending && !strcmp(ota_ui_active_cmd, "SMB_APPLY"), 1);
+ wifi_button(32, 388, 360, 58, "PEŁNY SYSTEM (BOOT+SYS)", ota_ui_pending && !strcmp(ota_ui_active_cmd, "FLASH_FULL_SYSTEM"), 1);
+ wifi_button(404, 388, 284, 58, "PEŁNY RECOVERY (eMMC)", ota_ui_pending && !strcmp(ota_ui_active_cmd, "FLASH_RECOVERY"), 1);
  wifi_button(700, 388, 292, 58, "KOPIA WI-FI/SMB NA SD", 0, 1);
- wifi_button(32, 456, 464, 48, "REBOOT (NORMAL)", ota_ui_pending, 1);
- wifi_button(528, 456, 464, 48, "REBOOT RECOVERY", ota_ui_pending, 1);
+ wifi_button(32, 456, 464, 48, "REBOOT (NORMAL)", ota_ui_pending && !strcmp(ota_ui_active_cmd, "REBOOT"), 1);
+ wifi_button(528, 456, 464, 48, "REBOOT RECOVERY", ota_ui_pending && !strcmp(ota_ui_active_cmd, "REBOOT_RECOVERY"), 1);
 
  text_wrap_clip(32, 512, ota_ui_hint, 1, warn, 112, 2, 32, 510, 992, 544);
  text_wrap_clip(32, 546, ota_sd_backup_status, 1, mint, 112, 2, 32, 544, 992, 578);

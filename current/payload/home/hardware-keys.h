@@ -143,16 +143,50 @@ static int hw_keys_tick(struct timespec t){
  if(hw_overlay_until&&now>=hw_overlay_until){hw_overlay_until=0;dirty=1;}
  return dirty;
 }
+static unsigned hw_pwr_serial;
+static int hw_power_send(const char *cmd){
+ char target[]="/run/pd10/ota-action",tmp[]="/run/pd10/.ota-pwr.XXXXXX",body[96];
+ int n=snprintf(body,sizeof body,"PD10OTA 1 p%lu_%u %.23s\n",(unsigned long)getpid(),++hw_pwr_serial,cmd);
+ if(n<=0||(size_t)n>=sizeof body)return 0;
+ int fd=mkstemp(tmp),ok=fd>=0;
+ if(ok){
+  ok=!fchmod(fd,0600)&&write(fd,body,(size_t)n)==(ssize_t)n;
+  if(close(fd))ok=0;
+ }
+ if(!ok||rename(tmp,target)!=0){unlink(tmp);return 0;}
+ return 1;
+}
 static void hw_keys_render(void){
- if(hw_menu){panel(222,160,580,276,rgb(13,25,38),255);text(250,186,"Zasilanie / ekran",2,rgb(235,246,251));
-  text(250,250,"Systemowe wylaczanie niezweryfikowane",1,rgb(157,181,198));
-  wifi_button(250,332,250,62,"WYGAS EKRAN",0,1);wifi_button(522,332,250,62,"WROC",0,1);}
- else if(hw_overlay_until){panel(292,460,440,72,rgb(13,25,38),250);text(314,484,hw_hint,1,rgb(235,246,251));}
+ if(hw_menu){
+  uint16_t white=rgb(241,245,249),muted=rgb(148,163,184),sky=rgb(56,189,248);
+  bento_fill_rr(0,0,W,H,0,rgb(6,9,16),168U);
+  bento_fill_rr_grad(212,102,600,396,20,rgb(18,32,52),rgb(11,19,34),252U);
+  bento_stroke_rr(212,102,600,396,20,sky,130U);
+  text(242,126,"Menu zasilania",2,white);
+  text(242,162,"Wybierz akcję dla tabletu PD10:",1,muted);
+  wifi_button(242,194,260,56,"WYGAŚ EKRAN",0,1);
+  wifi_button(522,194,260,56,"RESTART",0,1);
+  wifi_button(242,266,260,56,"RESTART RECOVERY",0,1);
+  wifi_button(522,266,260,56,"RESTART BOOTLOADER",0,1);
+  wifi_button(242,338,260,56,"WYŁĄCZ TABLET",0,1);
+  wifi_button(522,338,260,56,"ANULUJ",1,1);
+  text_clip(242,414,"Długie naciśnięcie POWER otwiera to okno • Dotknij poza oknem aby zamknąć",1,muted,240,408,788,480);
+ }
+ else if(hw_overlay_until){
+  bento_fill_rr_grad(292,460,440,72,16,rgb(16,30,48),rgb(10,19,34),245U);
+  bento_stroke_rr(292,460,440,72,16,rgb(56,189,248),110U);
+  text(314,487,hw_hint,1,rgb(235,246,251));
+ }
 }
 static int hw_keys_touch(int x,int y,int action,uint64_t now){
  if(!hw_menu)return 0;
- if(action==1&&hit(x,y,250,332,250,62)){if(!hw_alarm()&&!hw_backlight(1))hw_show("Blad podswietlenia",now);hw_menu=0;hw_log("menu-display-off");}
- else if(action==1&&hit(x,y,522,332,250,62))hw_menu=0;
+ if(action!=1)return 1;
+ if(!hit(x,y,212,102,600,396)||hit(x,y,522,338,260,56)){hw_menu=0;hw_log("power-menu-close");return 1;}
+ if(hit(x,y,242,194,260,56)){if(!hw_alarm()&&!hw_backlight(1))hw_show("Błąd podświetlenia",now);hw_menu=0;hw_log("menu-display-off");}
+ else if(hit(x,y,522,194,260,56)){hw_menu=0;hw_show(hw_power_send("REBOOT")?"Restartowanie tabletu...":"Błąd zlecenia restartu",now);hw_log("menu-reboot");}
+ else if(hit(x,y,242,266,260,56)){hw_menu=0;hw_show(hw_power_send("REBOOT_RECOVERY")?"Restart do RECOVERY...":"Błąd zlecenia recovery",now);hw_log("menu-reboot-recovery");}
+ else if(hit(x,y,522,266,260,56)){hw_menu=0;hw_show(hw_power_send("REBOOT_BOOTLOADER")?"Restart do BOOTLOADERA...":"Błąd zlecenia bootloadera",now);hw_log("menu-reboot-bootloader");}
+ else if(hit(x,y,242,338,260,56)){hw_menu=0;hw_show(hw_power_send("POWEROFF")?"Wyłączanie tabletu...":"Błąd zlecenia wyłączenia",now);hw_log("menu-poweroff");}
  return 1;
 }
 static void hw_keys_close(void){if(hw_key_fd>=0)close(hw_key_fd);if(hw_blanked)hw_backlight(0);}

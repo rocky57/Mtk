@@ -657,39 +657,42 @@ static void yt_ui_render(void) {
  bento_hline(0, 57, W, rgb(255, 255, 255), 24U);
 
  /* Back to Home */
- bento_fill_rr(16, 10, 102, 38, 19, rgb(24, 27, 38), 245U);
- bento_stroke_rr(16, 10, 102, 38, 19, rgb(255, 255, 255), 34U);
- text(30, 21, "← PULPIT", 1, white);
+ bento_fill_rr(16, 10, 104, 38, 19, rgb(24, 27, 38), 245U);
+ bento_stroke_rr(16, 10, 104, 38, 19, rgb(255, 255, 255), 34U);
+ text(28, 20, "← PULPIT", 1, white);
 
  /* Brand Wordmark */
- yt_draw_logo(130, 16);
- text(176, 19, "YOUTUBE", 2, white);
+ yt_draw_logo(128, 16);
+ text(168, 19, "YOUTUBE", 2, white);
 
  /* Sleek Search Pill */
- bento_fill_rr(312, 10, 344, 38, 19, rgb(20, 23, 33), 255U);
- bento_stroke_rr(312, 10, 344, 38, 19, yt_keyboard ? crimson : rgb(255, 255, 255), yt_keyboard ? 180U : 38U);
- yt_draw_loupe(332, 28, yt_keyboard ? crimson : muted);
- text_wrap_clip(348, 21, yt_query[0] ? yt_query : "Szukaj filmów, muzyki, URL...", 1,
-                yt_query[0] ? white : muted, 34, 1, 346, 14, 648, 44);
+ bento_fill_rr(318, 10, 338, 38, 19, rgb(20, 23, 33), 255U);
+ bento_stroke_rr(318, 10, 338, 38, 19, yt_keyboard ? crimson : rgb(255, 255, 255), yt_keyboard ? 180U : 38U);
+ yt_draw_loupe(336, 28, yt_keyboard ? crimson : muted);
+ text_wrap_clip(352, 20, yt_query[0] ? yt_query : "Szukaj filmów, muzyki, URL...", 1,
+                yt_query[0] ? white : muted, 30, 1, 350, 14, 650, 44);
 
  /* Primary Red Search Button */
  bento_fill_rr(666, 10, 112, 38, 19, crimson, 255U);
- text(690, 21, "SZUKAJ", 1, white);
+ text(692, 20, "SZUKAJ", 1, white);
 
  /* Cast & VCODEC Compact Status */
  {
   const char *cname = yt_cast_name[0] ? yt_cast_name : (music_cast_device[0] ? music_cast_device : "");
   char clbl[32];
-  if (cname[0]) snprintf(clbl, sizeof clbl, "CAST: %.10s", cname);
+  if (cname[0]) snprintf(clbl, sizeof clbl, "CAST: %.7s", cname);
   else snprintf(clbl, sizeof clbl, "CAST NA TV");
   bento_fill_rr(788, 10, 130, 38, 19, cname[0] ? rgb(20, 44, 52) : rgb(28, 32, 46), 245U);
   bento_stroke_rr(788, 10, 130, 38, 19, cname[0] ? mint : rgb(255, 255, 255), cname[0] ? 150U : 42U);
-  text_wrap_clip(798, 21, clbl, 1, cname[0] ? mint : white, 15, 1, 794, 14, 914, 44);
+  int cw = text_cols(clbl) * 10;
+  int cx = 788 + (130 - cw) / 2;
+  if (cx < 794) cx = 794;
+  text_wrap_clip(cx, 20, clbl, 1, cname[0] ? mint : white, 12, 1, 792, 14, 914, 44);
  }
 
  bento_fill_rr(926, 10, 82, 38, 19, yt_vcodec_ready ? rgb(14, 48, 40) : rgb(30, 24, 36), 245U);
- bento_dot(940, 29, 4, yt_vcodec_ready ? mint : muted);
- text(950, 21, "HW", 1, yt_vcodec_ready ? mint : muted);
+ bento_dot(942, 29, 4, yt_vcodec_ready ? mint : muted);
+ text(954, 20, "HW", 1, yt_vcodec_ready ? mint : muted);
 
  if (yt_keyboard) {
   bento_fill_rr(18, 68, 988, 514, 20, rgb(14, 16, 24), 252U);
@@ -741,13 +744,21 @@ static void yt_ui_render(void) {
  bento_stroke_rr(hx, hy, hw, hh, 18, yt_playing ? crimson : rgb(255, 255, 255), yt_playing ? 175U : 44U);
 
  /* Hero Metadata Badges */
- bento_fill_rr(hx + 26, hy + 20, 114, 24, 12, yt_playing ? mint : crimson, 255U);
- text(hx + 36, hy + 26, yt_playing ? "● GRA NA TV" : (yt_has_results ? "● WYNIK YT" : "● YOUTUBE"), 1, yt_playing ? dark : white);
- char hbadge[24] = "HD";
- if (yt_selected >= 0 && yt_selected < yt_list_count) yt_extract_badge(yt_list[yt_selected].channel, hbadge, sizeof hbadge);
- bento_fill_rr(hx + 150, hy + 20, 74, 24, 12, rgb(28, 32, 44), 225U);
- bento_stroke_rr(hx + 150, hy + 20, 74, 24, 12, rgb(255, 255, 255), 54U);
- text(hx + 166, hy + 26, hbadge, 1, white);
+ {
+  const char *blbl = yt_playing ? "● GRA NA TV" : (yt_has_results ? "● WYNIK YT" : "● YOUTUBE");
+  int bw = text_cols(blbl) * 10 + 24;
+  if (bw < 120) bw = 120;
+  bento_fill_rr(hx + 26, hy + 20, bw, 24, 12, yt_playing ? mint : crimson, 255U);
+  text(hx + 38, hy + 24, blbl, 1, yt_playing ? dark : white);
+  char hbadge[24] = "HD";
+  if (yt_selected >= 0 && yt_selected < yt_list_count) yt_extract_badge(yt_list[yt_selected].channel, hbadge, sizeof hbadge);
+  int bx = hx + 26 + bw + 10;
+  int hbw = text_cols(hbadge) * 10 + 28;
+  if (hbw < 64) hbw = 64;
+  bento_fill_rr(bx, hy + 20, hbw, 24, 12, rgb(28, 32, 44), 225U);
+  bento_stroke_rr(bx, hy + 20, hbw, 24, 12, rgb(255, 255, 255), 54U);
+  text(bx + (hbw - text_cols(hbadge) * 10) / 2, hy + 24, hbadge, 1, white);
+ }
 
  /* Hero Title & Subtitle */
  const char *hero_title = (yt_selected >= 0 && yt_selected < yt_list_count && yt_list[yt_selected].title[0])
@@ -762,15 +773,18 @@ static void yt_ui_render(void) {
  /* Netflix Primary CTA Buttons Row (y = hy + 194 = 262, h = 44) */
  bento_fill_rr(hx + 26, hy + 194, 174, 44, 10, yt_playing ? crimson : white, 255U);
  yt_draw_play_glyph(hx + 52, hy + 216, 7, yt_playing, yt_playing ? white : dark);
- text(hx + 72, hy + 208, yt_playing ? "PAUZA" : "ODTWÓRZ", 1, yt_playing ? white : dark);
+ text(hx + 74, hy + 207, yt_playing ? "PAUZA" : "ODTWÓRZ", 1, yt_playing ? white : dark);
 
  bento_fill_rr(hx + 212, hy + 194, 162, 44, 10, rgb(36, 40, 54), 225U);
  bento_stroke_rr(hx + 212, hy + 194, 162, 44, 10, rgb(255, 255, 255), 70U);
- text(hx + 246, hy + 208, "CAST NA TV", 1, white);
+ text(hx + 243, hy + 207, "CAST NA TV", 1, white);
 
- bento_fill_rr(hx + 386, hy + 194, 106, 44, 10, rgb(28, 31, 42), 215U);
- bento_stroke_rr(hx + 386, hy + 194, 106, 44, 10, rgb(255, 255, 255), 50U);
- text(hx + 414, hy + 208, yt_playing ? "■ STOP" : "SZUKAJ", 1, white);
+ bento_fill_rr(hx + 386, hy + 194, 114, 44, 10, rgb(28, 31, 42), 215U);
+ bento_stroke_rr(hx + 386, hy + 194, 114, 44, 10, rgb(255, 255, 255), 50U);
+ {
+  const char *slbl = yt_playing ? "■ STOP" : "SZUKAJ";
+  text(hx + 386 + (114 - text_cols(slbl) * 10) / 2, hy + 207, slbl, 1, white);
+ }
 
  /* Sleek Live Accent Line at bottom of Hero only when actually playing */
  if (yt_playing) {
@@ -786,9 +800,11 @@ static void yt_ui_render(void) {
  static const char *const chips[4] = {"LO-FI", "MUZYKA", "4K NATURA", "WIADOMOŚCI"};
  for (int i = 0; i < 4; i++) {
   int cx = 460 + i * 138;
+  int tx = cx + (130 - text_cols(chips[i]) * 10) / 2;
+  if (tx < cx + 8) tx = cx + 8;
   bento_fill_rr(cx, 336, 130, 30, 15, rgb(22, 25, 36), 245U);
   bento_stroke_rr(cx, 336, 130, 30, 15, rgb(255, 255, 255), 42U);
-  text_wrap_clip(cx + 12, 344, chips[i], 1, rgb(229, 231, 235), 14, 1, cx + 6, 338, cx + 124, 364);
+  text_wrap_clip(tx, 343, chips[i], 1, rgb(229, 231, 235), 12, 1, cx + 6, 338, cx + 124, 364);
  }
 
  /* Netflix Horizontal 4-Card 16:9 Poster Rail (y=376..574) */
@@ -818,8 +834,8 @@ static void yt_ui_render(void) {
    text_wrap_clip(rx + rw - 62, ry + 105, cbadge, 1, white, 7, 1, rx + rw - 66, ry + 102, rx + rw - 8, ry + 122);
 
    /* Card Title & Channel */
-   text_wrap_clip(rx + 10, ry + 134, yt_list[i].title, 1, white, 26, 2, rx + 8, ry + 132, rx + rw - 8, ry + 172);
-   text_wrap_clip(rx + 10, ry + 174, yt_list[i].channel, 1, sel ? crimson : muted, 26, 1, rx + 8, ry + 172, rx + rw - 8, ry + 194);
+   text_wrap_clip(rx + 10, ry + 134, yt_list[i].title, 1, white, 21, 2, rx + 8, ry + 132, rx + rw - 8, ry + 172);
+   text_wrap_clip(rx + 10, ry + 174, yt_list[i].channel, 1, sel ? crimson : muted, 21, 1, rx + 8, ry + 172, rx + rw - 8, ry + 194);
 
    /* Netflix Crimson Selection Focus Frame */
    bento_stroke_rr(rx, ry, rw, rh, 14, sel ? crimson : rgb(255, 255, 255), sel ? 235U : 34U);
@@ -832,8 +848,8 @@ static void yt_ui_render(void) {
 static void yt_ui_touch(int x, int y) {
  if (yt_cast_modal) { yt_cast_modal_touch(x, y); return; }
  /* Top bar */
- if (hit(x, y, 16, 10, 102, 38)) { desktop_page = 0; yt_keyboard = 0; yt_kb_drawn = 0; yt_kb_text_only = 0; yt_cast_modal = 0; return; }
- if (hit(x, y, 312, 10, 344, 38)) { yt_keyboard = 1; yt_kb_drawn = 0; yt_kb_text_only = 0; return; }
+ if (hit(x, y, 16, 10, 104, 38)) { desktop_page = 0; yt_keyboard = 0; yt_kb_drawn = 0; yt_kb_text_only = 0; yt_cast_modal = 0; return; }
+ if (hit(x, y, 318, 10, 338, 38)) { yt_keyboard = 1; yt_kb_drawn = 0; yt_kb_text_only = 0; return; }
  if (hit(x, y, 666, 10, 112, 38)) { yt_kb_drawn = 0; yt_kb_text_only = 0; yt_trigger_search(yt_query); return; }
  if (hit(x, y, 788, 10, 130, 38)) {
   const char *target = (yt_selected >= 0 && yt_selected < yt_list_count) ? yt_list[yt_selected].url : yt_query;
@@ -912,7 +928,7 @@ static void yt_ui_touch(int x, int y) {
   }
   return;
  }
- if (hit(x, y, 404, 262, 106, 44)) {
+ if (hit(x, y, 404, 262, 114, 44)) {
   if (yt_playing) {
    yt_playing = 0;
    snprintf(yt_status, sizeof yt_status, "Zatrzymano");

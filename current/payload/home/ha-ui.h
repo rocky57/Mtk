@@ -248,16 +248,16 @@ static void ha_cam_render(void) {
  bento_hline(0, 61, W, rgb(255, 255, 255), 24U);
  bento_fill_rr(16, 12, 134, 38, 19, rgb(26, 29, 42), 245U);
  bento_stroke_rr(16, 12, 134, 38, 19, rgb(255, 255, 255), 42U);
- text(32, 23, "← POWRÓT", 1, white);
- bento_fill_rr(164, 18, 66, 26, 13, crimson, 255U);
- text(176, 25, "● LIVE", 1, white);
- text_wrap_clip(242, 12, ha_cam_name[0] ? ha_cam_name : ha_cam_id, 2, white, 22, 1, 238, 8, 660, 42);
- text_wrap_clip(242, 42, ha_status, 1, ha_status_err ? coral : muted, 46, 1, 238, 38, 660, 60);
+ text(43, 22, "← POWRÓT", 1, white);
+ bento_fill_rr(160, 18, 84, 26, 13, crimson, 255U);
+ text(172, 23, "● LIVE", 1, white);
+ text_wrap_clip(256, 12, ha_cam_name[0] ? ha_cam_name : ha_cam_id, 2, white, 20, 1, 252, 8, 666, 42);
+ text_wrap_clip(256, 42, ha_status, 1, ha_status_err ? coral : muted, 41, 1, 252, 38, 666, 60);
  bento_fill_rr(680, 12, 152, 38, 19, white, 255U);
- text(718, 23, "ODŚWIEŻ", 1, rgb(12, 14, 20));
+ text(721, 22, "ODŚWIEŻ", 1, rgb(12, 14, 20));
  bento_fill_rr(844, 12, 162, 38, 19, rgb(26, 29, 42), 245U);
  bento_stroke_rr(844, 12, 162, 38, 19, rgb(255, 255, 255), 42U);
- text(878, 23, "PULPIT →", 1, white);
+ text(885, 22, "PULPIT →", 1, white);
 }
 
 static void ha_ui_render(void) {
@@ -295,23 +295,25 @@ static void ha_ui_render(void) {
  text_wrap_clip(316, 21, host_lbl, 1, white, 20, 1, 314, 14, 496, 44);
 
  bento_fill_rr(722, 10, 134, 38, 19, crimson, 255U);
- text(752, 21, "ODŚWIEŻ", 1, white);
+ text(754, 20, "ODŚWIEŻ", 1, white);
  bento_fill_rr(868, 10, 138, 38, 19, rgb(24, 27, 38), 245U);
  bento_stroke_rr(868, 10, 138, 38, 19, rgb(255, 255, 255), 40U);
- text(894, 21, "PULPIT →", 1, white);
+ text(897, 20, "PULPIT →", 1, white);
 
  /* Category Filter Pills Strip (y=66..98) */
  static const char *const tabs[4] = {"WSZYSTKIE", "KAMERY", "ŚWIATŁA", "CZUJNIKI"};
  for (int i = 0; i < 4; i++) {
   int tx = 18 + i * 164;
   int act = (ha_filter == i);
+  int lx = tx + (154 - text_cols(tabs[i]) * 10) / 2;
+  if (lx < tx + 8) lx = tx + 8;
   bento_fill_rr(tx, 66, 154, 30, 15, act ? white : rgb(22, 25, 36), 255U);
   if (!act) bento_stroke_rr(tx, 66, 154, 30, 15, rgb(255, 255, 255), 36U);
-  text_wrap_clip(tx + 18, 74, tabs[i], 1, act ? dark : rgb(209, 213, 219), 15, 1, tx + 8, 68, tx + 148, 94);
+  text_wrap_clip(lx, 73, tabs[i], 1, act ? dark : rgb(209, 213, 219), 14, 1, tx + 6, 68, tx + 148, 94);
  }
  char sum_lbl[64];
  snprintf(sum_lbl, sizeof sum_lbl, "KAM: %d • WŁ: %d • CZUJ: %d", n_cams, n_on, n_sens);
- text(702, 74, sum_lbl, 1, muted);
+ text_clip(684, 73, sum_lbl, 1, muted, 680, 68, 1006, 94);
 
  /* Netflix Full-Bleed Live Camera / Smart Home Hero Billboard (x=18..1006, y=106..332, 988x226) */
  int hx = 18, hy = 106, hw = 988, hh = 226;
@@ -333,20 +335,28 @@ static void ha_ui_render(void) {
  bento_stroke_rr(hx, hy, hw, hh, 18, cam_idx >= 0 ? crimson : sky, 120U);
 
  /* Hero Overlay Content */
- bento_fill_rr(hx + 26, hy + 18, 128, 24, 12, cam_idx >= 0 ? crimson : sky, 255U);
- text(hx + 38, hy + 24, cam_idx >= 0 ? "● LIVE KAMERA" : "● SMART HOME", 1, cam_idx >= 0 ? white : dark);
+ {
+  const char *hbl = cam_idx >= 0 ? "● LIVE KAMERA" : "● SMART HOME";
+  int hbw = text_cols(hbl) * 10 + 26;
+  bento_fill_rr(hx + 26, hy + 18, hbw, 24, 12, cam_idx >= 0 ? crimson : sky, 255U);
+  text(hx + 39, hy + 22, hbl, 1, cam_idx >= 0 ? white : dark);
+ }
  const char *htitle = (cam_idx >= 0) ? ha_items[cam_idx].name : "Panel Home Assistant";
  text_wrap_clip(hx + 26, hy + 54, htitle, 2, white, 28, 1, hx + 24, hy + 48, hx + 580, hy + 92);
- text_wrap_clip(hx + 26, hy + 98, ha_status, 1, ha_status_err ? coral : rgb(209, 213, 219), 58, 2,
+ text_wrap_clip(hx + 26, hy + 98, ha_status, 1, ha_status_err ? coral : rgb(209, 213, 219), 55, 2,
                 hx + 24, hy + 94, hx + 580, hy + 144);
 
  /* Hero Primary Netflix CTAs (y = hy + 162 = 268, h = 44) */
- bento_fill_rr(hx + 26, hy + 162, 194, 44, 10, white, 255U);
- text(hx + 52, hy + 176, cam_idx >= 0 ? "▶ PEŁNY EKRAN" : "ODŚWIEŻ ENCJE", 1, dark);
+ {
+  const char *c1 = cam_idx >= 0 ? "▶ PEŁNY EKRAN" : "ODŚWIEŻ ENCJE";
+  const char *c2 = cam_idx >= 0 ? "ODŚWIEŻ KLATKĘ" : "ZMIEŃ HOST";
+  bento_fill_rr(hx + 26, hy + 162, 194, 44, 10, white, 255U);
+  text(hx + 26 + (194 - text_cols(c1) * 10) / 2, hy + 175, c1, 1, dark);
 
- bento_fill_rr(hx + 232, hy + 162, 174, 44, 10, rgb(34, 38, 52), 225U);
- bento_stroke_rr(hx + 232, hy + 162, 174, 44, 10, rgb(255, 255, 255), 64U);
- text(hx + 258, hy + 176, cam_idx >= 0 ? "ODŚWIEŻ KLATKĘ" : "ZMIEŃ HOST", 1, white);
+  bento_fill_rr(hx + 232, hy + 162, 186, 44, 10, rgb(34, 38, 52), 225U);
+  bento_stroke_rr(hx + 232, hy + 162, 186, 44, 10, rgb(255, 255, 255), 64U);
+  text(hx + 232 + (186 - text_cols(c2) * 10) / 2, hy + 175, c2, 1, white);
+ }
 
  /* Horizontal 4-Card Device & Camera Rail Header (y=344..376) */
  int fidx[HA_UI_MAX_ITEMS];
@@ -358,13 +368,13 @@ static void ha_ui_render(void) {
   int pages = (fcnt + 3) / 4;
   char plbl[32];
   snprintf(plbl, sizeof plbl, "STRONA %d/%d", ha_page + 1, pages);
-  text(694, 352, plbl, 1, muted);
+  text(690, 352, plbl, 1, muted);
   bento_fill_rr(812, 344, 90, 28, 14, rgb(24, 27, 38), 245U);
   bento_stroke_rr(812, 344, 90, 28, 14, rgb(255, 255, 255), 44U);
-  text(830, 351, "← POP.", 1, white);
+  text(827, 350, "← POP.", 1, white);
   bento_fill_rr(912, 344, 94, 28, 14, rgb(24, 27, 38), 245U);
   bento_stroke_rr(912, 344, 94, 28, 14, rgb(255, 255, 255), 44U);
-  text(930, 351, "NAST. →", 1, white);
+  text(924, 350, "NAST. →", 1, white);
  }
 
  if (fcnt == 0) {
@@ -395,16 +405,16 @@ static void ha_ui_render(void) {
    text(rx + 66, ry + 28, e->is_camera ? "KAMERA" : e->is_sensor ? "CZUJNIK" : is_light ? "ŚWIATŁO" : "STEROWANIE", 1, acc);
 
    /* Friendly Name */
-   text_wrap_clip(rx + 14, ry + 70, e->name, 2, white, 12, 2, rx + 12, ry + 66, rx + rw - 12, ry + 132);
+   text_wrap_clip(rx + 14, ry + 70, e->name, 2, white, 10, 2, rx + 12, ry + 66, rx + rw - 12, ry + 132);
 
    /* Bottom Control Area */
    if (e->is_camera) {
     bento_fill_rr(rx + 14, ry + 138, rw - 28, 38, 10, crimson, 255U);
-    text(rx + 48, ry + 149, "● PODGLĄD LIVE", 1, white);
+    text(rx + 14 + (rw - 28 - 140) / 2, ry + 149, "● PODGLĄD LIVE", 1, white);
    } else if (e->is_sensor) {
     bento_fill_rr(rx + 14, ry + 136, rw - 28, 40, 10, rgb(10, 14, 24), 245U);
     bento_stroke_rr(rx + 14, ry + 136, rw - 28, 40, 10, sky, 90U);
-    text_wrap_clip(rx + 26, ry + 147, e->state, 2, sky, 11, 1, rx + 20, ry + 140, rx + rw - 20, ry + 174);
+    text_wrap_clip(rx + 22, ry + 147, e->state, 2, sky, 10, 1, rx + 18, ry + 140, rx + rw - 18, ry + 174);
    } else {
     text(rx + 16, ry + 150, active ? "WŁĄCZONE" : "WYŁĄCZONE", 1, active ? acc : muted);
     ha_draw_toggle_pill(rx + rw - 78, ry + 142, 64, 32, active);
@@ -468,7 +478,7 @@ static void ha_ui_touch(int x, int y) {
   }
   return;
  }
- if (hit(x, y, 250, 268, 174, 44)) {
+ if (hit(x, y, 250, 268, 186, 44)) {
   if (cam_idx >= 0) {
    ha_status_err = 0;
    snprintf(ha_status, sizeof ha_status, "Odświeżanie klatki z %.63s...", ha_items[cam_idx].name);

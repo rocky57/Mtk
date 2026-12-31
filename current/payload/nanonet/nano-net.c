@@ -2309,19 +2309,24 @@ static int ota_action_claim(char*body,size_t cap){
  if(memchr(body,0,used))return -1;
  return 1;
 }
-static int ota_start_reboot(int listener,int recovery){
+static int ota_start_reboot(int listener,int mode_id){
  if(ota_job>0)return -2;
- atomic(run_dir,"ota-status.txt",recovery?"OTA REBOOTING: uruchamianie ponownie w trybie RECOVERY...\n":"OTA REBOOTING: restart tabletu...\n");
+ const char *st=mode_id==1?"OTA REBOOTING: uruchamianie ponownie w trybie RECOVERY...\n":
+                mode_id==2?"OTA REBOOTING: uruchamianie ponownie w trybie BOOTLOADER...\n":
+                mode_id==3?"OTA POWEROFF: wyłączanie tabletu...\n":
+                "OTA REBOOTING: restart tabletu...\n";
+ atomic(run_dir,"ota-status.txt",st);
  pid_t p=fork();
  if(!p){
   if(listener>=0)close(listener);
   if(active_client>=0)close(active_client);
   alarm(15);
   if(test_mode){
-   atomic(run_dir,"test-reboot-cmd.txt",recovery?"REBOOT_RECOVERY\n":"REBOOT\n");
+   atomic(run_dir,"test-reboot-cmd.txt",
+          mode_id==1?"REBOOT_RECOVERY\n":mode_id==2?"REBOOT_BOOTLOADER\n":mode_id==3?"POWEROFF\n":"REBOOT\n");
    _exit(0);
   }
-  const char *mode=recovery?"recovery\n":"normal\n";
+  const char *mode=mode_id==1?"recovery\n":mode_id==2?"bootloader\n":"normal\n";
   int rfd=open("/sys/bus/platform/devices/c100000c.clock-controller/rtc_reboot_mode",O_WRONLY|O_NOFOLLOW|O_CLOEXEC);
   if(rfd>=0){
    ssize_t w=write(rfd,mode,strlen(mode));
@@ -2331,9 +2336,17 @@ static int ota_start_reboot(int listener,int recovery){
   sync();
   usleep(350000);
   sync();
+  if(mode_id==3){
+   (void)reboot(LINUX_REBOOT_CMD_POWER_OFF);
+   execl("/bin/busybox","busybox","poweroff","-f",(char*)NULL);
+   atomic(run_dir,"ota-status.txt","OTA POWEROFF FAILED: poweroff syscall returned\n");
+   _exit(1);
+  }
 #if defined(SYS_reboot) && defined(LINUX_REBOOT_CMD_RESTART2)
-  if(recovery)
+  if(mode_id==1)
    (void)syscall(SYS_reboot,LINUX_REBOOT_MAGIC1,LINUX_REBOOT_MAGIC2,LINUX_REBOOT_CMD_RESTART2,"recovery");
+  else if(mode_id==2)
+   (void)syscall(SYS_reboot,LINUX_REBOOT_MAGIC1,LINUX_REBOOT_MAGIC2,LINUX_REBOOT_CMD_RESTART2,"bootloader");
 #endif
   (void)reboot(LINUX_REBOOT_CMD_RESTART);
   execl("/bin/busybox","busybox","reboot","-f",(char*)NULL);
@@ -2349,8 +2362,9 @@ static void ota_local_action(int listener){
  if(claimed<=0)return;
  char *nl=strchr(body,'\n');if(nl){if(nl[1])return;*nl=0;}
  if(sscanf(body,"PD10OTA 1 %39s %27s%n",id,cmd,&pos)!=2||body[pos]||!alarm_action_token(id))return;
- if(!strcmp(cmd,"REBOOT")||!strcmp(cmd,"REBOOT_RECOVERY")){
-  int rc=ota_start_reboot(listener,!strcmp(cmd,"REBOOT_RECOVERY"));
+ if(!strcmp(cmd,"REBOOT")||!strcmp(cmd,"REBOOT_RECOVERY")||!strcmp(cmd,"REBOOT_BOOTLOADER")||!strcmp(cmd,"POWEROFF")){
+  int rm=!strcmp(cmd,"REBOOT_RECOVERY")?1:!strcmp(cmd,"REBOOT_BOOTLOADER")?2:!strcmp(cmd,"POWEROFF")?3:0;
+  int rc=ota_start_reboot(listener,rm);
   ota_action_response(id,rc==0?"QUEUED":rc==-2?"BUSY":"FAILED");
   return;
  }

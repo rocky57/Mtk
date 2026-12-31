@@ -48,6 +48,8 @@ int main(void) {
  assert(pd10_rgu_is_recovery_cmd(NULL, true));
  assert(pd10_rgu_is_recovery_cmd("recovery", false));
  assert(pd10_rgu_is_recovery_cmd("recovery", true));
+ assert(pd10_rgu_is_recovery_cmd("bootloader", false));
+ assert(pd10_rgu_is_recovery_cmd("fastboot", false));
  assert(!pd10_rgu_is_recovery_cmd("normal", true));
  assert(!pd10_rgu_is_recovery_cmd("normal", false));
  assert(!pd10_rgu_is_recovery_cmd("", false));

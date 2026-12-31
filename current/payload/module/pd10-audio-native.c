@@ -590,6 +590,17 @@ static int amp_on_level_locked(struct audio *a, unsigned int gain)
 out:
  return rc;
 }
+/* Live MT6329 Class-D speaker gain update without shutting off the amplifier
+ * or sleeping 55 ms (prevents audible playback cutout on Vol+/Vol-). */
+static int amp_set_gain_live_locked(struct audio *a, unsigned int gain)
+{
+ int rc;
+ if (gain > MAX_HW_SPEAKER_GAIN) return -EINVAL;
+ if ((rc = pmic_update(a, 0x47, 7, gain)) ||
+     (rc = pmic_update(a, 0x4d, 7, gain)))
+  return rc;
+ return 0;
+}
 static int amp_on_level(struct audio *a, unsigned int gain)
 {
  int rc;
@@ -1325,7 +1336,7 @@ static int volume_put(struct snd_kcontrol *k, struct snd_ctl_elem_value *v)
  if (a->profile_on && !a->tone_on)
   rc = apply_digital_volume(a, (unsigned int)gain);
  if (!rc && a->amp_on && new_hw != old_hw)
-  rc = amp_on_level_locked(a, new_hw);
+  rc = amp_set_gain_live_locked(a, new_hw);
  if (rc) {
   amp_off_locked(a);
   WRITE_ONCE(a->fault, true);

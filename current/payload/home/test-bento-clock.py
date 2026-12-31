@@ -61,6 +61,25 @@ int main(void) {{
  int lit = 0;
  for (int y = 0; y < 40; y++) for (int x = 0; x < 40; x++) if (pixels[y * W + x]) lit++;
  assert(lit == 9);
+ /* 2b. Verify UI arrows/media symbols (←, →, ■, ▶, ●) render real vector shapes, never '?'. */
+ {{
+  uint16_t qbuf[40 * 40];
+  memset(pixels, 0, sizeof pixels);
+  text_clip(10, 10, "?", 1, 0xffff, 0, 0, W, H);
+  for (int y = 0; y < 40; y++) memcpy(qbuf + y * 40, pixels + y * W, 40 * sizeof(uint16_t));
+  const char *syms[] = {{ "\\xe2\\x86\\x90", "\\xe2\\x86\\x92", "\\xe2\\x96\\xa0", "\\xe2\\x96\\xb6", "\\xe2\\x97\\x8f" }};
+  for (size_t s = 0; s < sizeof(syms) / sizeof(syms[0]); s++) {{
+   memset(pixels, 0, sizeof pixels);
+   text_clip(10, 10, syms[s], 1, 0xffff, 0, 0, W, H);
+   int px = 0, same = 1;
+   for (int y = 0; y < 40; y++)
+    for (int x = 0; x < 40; x++) {{
+     if (pixels[y * W + x]) px++;
+     if (pixels[y * W + x] != qbuf[y * 40 + x]) same = 0;
+    }}
+   assert(px > 10 && !same);
+  }}
+ }}
  /* 3. Guard against scale <= 0. */
  memset(pixels, 0, sizeof pixels);
  text_clip(10, 10, "13:09", 0, 0xffff, 0, 0, W, H);

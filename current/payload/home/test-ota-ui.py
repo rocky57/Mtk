@@ -32,8 +32,11 @@ static int text_wrap_clip(int x,int y,const char *s,int sc,uint16_t c,int cols,i
  (void)x;(void)y;(void)s;(void)sc;(void)c;(void)cols;(void)rows;(void)x0;(void)y0;(void)x1;(void)y1;return 1;
 }
 static int hit(int x,int y,int bx,int by,int bw,int bh){return x>=bx&&x<bx+bw&&y>=by&&y<by+bh;}
+static int stub_active_btn_count;
+static char stub_active_btn_label[64];
 static void wifi_button(int x,int y,int w,int h,const char *label,int active,int scale){
- (void)x;(void)y;(void)w;(void)h;(void)label;(void)active;(void)scale;
+ (void)x;(void)y;(void)w;(void)h;(void)scale;
+ if(active){stub_active_btn_count++;snprintf(stub_active_btn_label,sizeof stub_active_btn_label,"%s",label?label:"");}
 }
 static void bento_sub_bg(void){}
 static time_t music_now(void){struct timespec t;return clock_gettime(CLOCK_MONOTONIC,&t)?0:t.tv_sec;}
@@ -109,6 +112,12 @@ int main(int argc, char **argv) {
  /* 1. Tap CHECK button -> writes 0600 mailbox request, rejects overlapping tap. */
  ota_ui_touch(200, 340);
  assert(ota_ui_pending);
+#ifndef TEST_FULL_NANO_HOME
+ stub_active_btn_count = 0;
+ stub_active_btn_label[0] = 0;
+ ota_ui_render();
+ assert(stub_active_btn_count == 1 && !strcmp(stub_active_btn_label, "SPRAWDŹ GITHUB"));
+#endif
  for (size_t i = 0; ota_ui_id[i]; i++)
   assert(isalnum((unsigned char)ota_ui_id[i]) || ota_ui_id[i] == '_');
  char req[128] = "";

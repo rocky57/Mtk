@@ -462,9 +462,10 @@ static ssize_t rtc_raw_show(struct device *dev,struct device_attribute *attr,cha
 }
 static DEVICE_ATTR_RO(rtc_raw);
 /* MT6575 RTC_PDN1 (rtc+0x58): bits [5:4] = RTC_PDN1_RECOVERY_MASK (0x0030),
- * bit 4 = RTC_PDN1_FAC_RESET (0x0010) boots RECOVERY in uboot/lk.
+ * bit 4 = RTC_PDN1_FAC_RESET (0x0010) boots RECOVERY in uboot/lk,
+ * bit 5 = RTC_PDN1_FASTBOOT (0x0020) boots BOOTLOADER/FASTBOOT.
  * Preserves BIT(9) (RADIO32K) and all unrelated bits. */
-static int pd10_rtc_set_reboot_mode_locked(struct pd10_clock *c, bool recovery)
+static int pd10_rtc_set_reboot_mode_locked(struct pd10_clock *c, u16 mode_bits)
 {
  u16 pdn, next;
  int rc;
@@ -474,7 +475,7 @@ static int pd10_rtc_set_reboot_mode_locked(struct pd10_clock *c, bool recovery)
  if (rc)
   return rc;
  pdn = readw(c->rtc + 0x58);
- next = (u16)((pdn & ~0x0030U) | (recovery ? 0x0010U : 0U));
+ next = (u16)((pdn & ~0x0030U) | (mode_bits & 0x0030U));
  writew(0x586a, c->rtc + 0x68);
  rc = rtc_commit(c);
  if (rc)
@@ -501,16 +502,22 @@ static int pd10_rtc_set_reboot_mode_locked(struct pd10_clock *c, bool recovery)
 static ssize_t rtc_reboot_mode_store(struct device *dev, struct device_attribute *attr, const char *buf, size_t count)
 {
  struct pd10_clock *c = dev_get_drvdata(dev);
+ u16 mode_bits;
  bool recovery;
  int rc;
- if (sysfs_streq(buf, "recovery"))
+ if (sysfs_streq(buf, "recovery")) {
+  mode_bits = 0x0010U;
   recovery = true;
- else if (sysfs_streq(buf, "normal"))
+ } else if (sysfs_streq(buf, "bootloader") || sysfs_streq(buf, "fastboot")) {
+  mode_bits = 0x0020U;
+  recovery = true;
+ } else if (sysfs_streq(buf, "normal")) {
+  mode_bits = 0U;
   recovery = false;
- else
+ } else
   return -EINVAL;
  mutex_lock(&c->rtc_lock);
- rc = pd10_rtc_set_reboot_mode_locked(c, recovery);
+ rc = pd10_rtc_set_reboot_mode_locked(c, mode_bits);
  if (!rc)
   WRITE_ONCE(c->reboot_recovery, recovery);
  mutex_unlock(&c->rtc_lock);

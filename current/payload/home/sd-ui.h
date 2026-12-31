@@ -163,7 +163,7 @@ static void sd_ui_render(void) {
  text_wrap_clip(50, 316, sd_health.check_status, 1, white, 90, 2, 46, 312, 976, 362);
 
  /* Action buttons */
- wifi_button(32, 388, 308, 58, "SPRAWDŹ KARTĘ SD (RO)", 1, 1);
+ wifi_button(32, 388, 308, 58, "SPRAWDŹ KARTĘ SD (RO)", !(is_err || is_warn), 1);
  wifi_button(358, 388, 308, 58, "NAPRAW BŁĘDY (FAT)", is_err || is_warn, 1);
  wifi_button(684, 388, 308, 58, "ODŚWIEŻ STAN", 0, 1);
 

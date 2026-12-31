@@ -1128,6 +1128,14 @@ static unsigned char mesa_gl_glyph_base(unsigned cp, int *mark)
   case 0x2018: case 0x2019: return '\'';
   case 0x201c: case 0x201d: return '"';
   case 0x2022: *mark = 6; return ' ';
+  case 0x2026: return '.';
+  case 0x2190: *mark = 7; return ' ';
+  case 0x2192: *mark = 8; return ' ';
+  case 0x25a0: *mark = 9; return ' ';
+  case 0x25b6: *mark = 10; return ' ';
+  case 0x25cf: *mark = 11; return ' ';
+  case 0x2191: *mark = 12; return ' ';
+  case 0x2193: *mark = 13; return ' ';
   default: return (cp >= 32U && cp <= 126U) ? (unsigned char)cp : '?';
  }
 }
@@ -1260,6 +1268,38 @@ static void mesa_gl_draw_text_dl(int x, int y, const char *s, size_t len, int sc
    mesa_gl_draw_rect(mx + 6 * scale, y, scale, 3 * scale, argb);
   } else if (mk == 6) {
    mesa_gl_draw_rect(mx + 4 * scale, y + 7 * scale, 3 * scale, 3 * scale, argb);
+  } else if (mk == 7) { /* ← */
+   mesa_gl_draw_rect(mx + 1 * scale, y + 8 * scale, 8 * scale, 2 * scale, argb);
+   for (int k = 0; k < 4; k++) {
+    mesa_gl_draw_rect(mx + (1 + k) * scale, y + (8 - k) * scale, scale, 2 * scale, argb);
+    mesa_gl_draw_rect(mx + (1 + k) * scale, y + (8 + k) * scale, scale, 2 * scale, argb);
+   }
+  } else if (mk == 8) { /* → */
+   mesa_gl_draw_rect(mx + 1 * scale, y + 8 * scale, 8 * scale, 2 * scale, argb);
+   for (int k = 0; k < 4; k++) {
+    mesa_gl_draw_rect(mx + (8 - k) * scale, y + (8 - k) * scale, scale, 2 * scale, argb);
+    mesa_gl_draw_rect(mx + (8 - k) * scale, y + (8 + k) * scale, scale, 2 * scale, argb);
+   }
+  } else if (mk == 9) { /* ■ */
+   mesa_gl_draw_rect(mx + 2 * scale, y + 5 * scale, 7 * scale, 7 * scale, argb);
+  } else if (mk == 10) { /* ▶ */
+   for (int k = 0; k < 5; k++)
+    mesa_gl_draw_rect(mx + (2 + k) * scale, y + (4 + k) * scale, scale, (9 - 2 * k) * scale, argb);
+  } else if (mk == 11) { /* ● */
+   mesa_gl_draw_rect(mx + 3 * scale, y + 6 * scale, 5 * scale, 6 * scale, argb);
+   mesa_gl_draw_rect(mx + 2 * scale, y + 7 * scale, 7 * scale, 4 * scale, argb);
+  } else if (mk == 12) { /* ↑ */
+   mesa_gl_draw_rect(mx + 4 * scale, y + 4 * scale, 2 * scale, 9 * scale, argb);
+   for (int k = 0; k < 4; k++) {
+    mesa_gl_draw_rect(mx + (4 - k) * scale, y + (4 + k) * scale, 2 * scale, scale, argb);
+    mesa_gl_draw_rect(mx + (4 + k) * scale, y + (4 + k) * scale, 2 * scale, scale, argb);
+   }
+  } else if (mk == 13) { /* ↓ */
+   mesa_gl_draw_rect(mx + 4 * scale, y + 4 * scale, 2 * scale, 9 * scale, argb);
+   for (int k = 0; k < 4; k++) {
+    mesa_gl_draw_rect(mx + (4 - k) * scale, y + (12 - k) * scale, 2 * scale, scale, argb);
+    mesa_gl_draw_rect(mx + (4 + k) * scale, y + (12 - k) * scale, 2 * scale, scale, argb);
+   }
   }
  }
 }
