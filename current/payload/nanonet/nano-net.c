@@ -1892,6 +1892,67 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
  free(json);
  return ok;
 }
+static void yt_write_login_state(const char *st,const char *code,const char *url,const char *msg){
+ char buf[512];
+ snprintf(buf,sizeof buf,"STATE=%s\nCODE=%s\nURL=%s\nMSG=%s\n",st?st:"IDLE",code?code:"",url?url:"https://www.google.com/device",msg?msg:"");
+ write_atomic_str(run_dir,"yt-login.txt",buf);
+}
+static int yt_json_str(const char *json,const char *key,char *out,size_t cap){
+ char pat[64];
+ snprintf(pat,sizeof pat,"\"%s\"",key);
+ const char *p=strstr(json,pat);
+ if(!p)return 0;
+ p=strchr(p+strlen(pat),':');
+ if(!p)return 0;
+ while(*p==':'||*p==' '||*p=='\t')p++;
+ if(*p!='"')return 0;
+ p++;
+ size_t n=0;
+ while(*p&&*p!='"'&&n+1<cap){
+  if(*p=='\\'&&p[1]){p++;}
+  out[n++]=*p++;
+ }
+ out[n]=0;
+ return n>0;
+}
+static void yt_login_device_flow(void){
+ const char *cid="861556708454-d6dlm3lh05idd8npek18k6be8ba3oc68.apps.googleusercontent.com";
+ char body[384],json[4096],diag[128]="";
+ yt_write_login_state("WAIT","","https://www.google.com/device","Pobieranie kodu logowania...");
+ snprintf(body,sizeof body,"client_id=%s&scope=https%%3A%%2F%%2Fwww.googleapis.com%%2Fauth%%2Fyoutube.readonly",cid);
+ int got=https_post_prefix_ex("oauth2.googleapis.com","/device/code","Mozilla/5.0","Content-Type: application/x-www-form-urlencoded\r\n",body,json,sizeof json,diag,sizeof diag);
+ char dcode[256]="",ucode[32]="",vurl[128]="https://www.google.com/device";
+ if(got<=0||!yt_json_str(json,"device_code",dcode,sizeof dcode)||!yt_json_str(json,"user_code",ucode,sizeof ucode)){
+  yt_write_login_state("ERR","","https://www.google.com/device",diag[0]?diag:"Błąd połączenia z Google OAuth");
+  return;
+ }
+ (void)yt_json_str(json,"verification_url",vurl,sizeof vurl);
+ yt_write_login_state("WAIT",ucode,vurl,"Otwórz link / zeskanuj QR i wpisz kod");
+ alarm(130);
+ for(int i=0;i<24;i++){
+  sleep(5);
+  char tbody[512],tjson[4096],tdiag[128]="";
+  snprintf(tbody,sizeof tbody,"client_id=%s&device_code=%s&grant_type=urn%%3Aietf%%3Aparams%%3Aoauth%%3Agrant-type%%3Adevice_code",cid,dcode);
+  int tgot=https_post_prefix_ex("oauth2.googleapis.com","/token","Mozilla/5.0","Content-Type: application/x-www-form-urlencoded\r\n",tbody,tjson,sizeof tjson,tdiag,sizeof tdiag);
+  if(tgot>0){
+   char atok[512]="",rtok[512]="";
+   if(yt_json_str(tjson,"access_token",atok,sizeof atok)){
+    (void)yt_json_str(tjson,"refresh_token",rtok,sizeof rtok);
+    char cbuf[1100];
+    snprintf(cbuf,sizeof cbuf,"access_token=%s\nrefresh_token=%s\n",atok,rtok);
+    if(write_atomic_str("/etc/pd10","yt-oauth.conf",cbuf)!=0)write_atomic_str(run_dir,"yt-oauth.conf",cbuf);
+    yt_write_login_state("OK",ucode,vurl,"Zalogowano do YouTube!");
+    return;
+   }
+   char err[64]="";
+   if(yt_json_str(tjson,"error",err,sizeof err)&&strcmp(err,"authorization_pending")!=0&&strcmp(err,"slow_down")!=0){
+    yt_write_login_state("ERR",ucode,vurl,err);
+    return;
+   }
+  }
+ }
+ yt_write_login_state("ERR",ucode,vurl,"Przekroczono czas logowania");
+}
 static void yt_worker_run(const char *cmd,const char *arg,const char *cast_ip){
  char msg[256],diag[140]="";
  if(cast_ip&&cast_ip[0]&&local_ip(cast_ip))snprintf(cfg.cast,sizeof cfg.cast,"%.15s",cast_ip);
@@ -1908,6 +1969,10 @@ static void yt_worker_run(const char *cmd,const char *arg,const char *cast_ip){
   }else{
    yt_write_status(!strcmp(cmd,"stop")?"Zatrzymano":!strcmp(cmd,"pause")?"Wstrzymano":"Wznowiono",NULL);
   }
+  return;
+ }
+ if(!strcmp(cmd,"login_start")){
+  yt_login_device_flow();
   return;
  }
  if(!arg||!arg[0]){yt_write_status("Wpisz frazę lub link YouTube",NULL);return;}

@@ -33,6 +33,143 @@ struct yt_cast_dev {
 static int yt_cast_modal;
 static int yt_cast_page;
 static int yt_cast_loading;
+static int yt_login_modal;
+static char yt_login_state[16] = "IDLE";
+static char yt_login_code[32] = "";
+static char yt_login_url[128] = "https://www.google.com/device";
+static char yt_login_msg[128] = "";
+
+static void yt_poll_login_file(void) {
+ FILE *f = fopen("/run/pd10/yt-login.txt", "r");
+ if (!f) return;
+ char line[192];
+ while (fgets(line, sizeof line, f)) {
+  size_t l = strcspn(line, "\r\n");
+  line[l] = 0;
+  if (strncmp(line, "STATE=", 6) == 0) snprintf(yt_login_state, sizeof yt_login_state, "%.15s", line + 6);
+  else if (strncmp(line, "CODE=", 5) == 0) snprintf(yt_login_code, sizeof yt_login_code, "%.31s", line + 5);
+  else if (strncmp(line, "URL=", 4) == 0 && line[4]) snprintf(yt_login_url, sizeof yt_login_url, "%.127s", line + 4);
+  else if (strncmp(line, "MSG=", 4) == 0) snprintf(yt_login_msg, sizeof yt_login_msg, "%.127s", line + 4);
+ }
+ fclose(f);
+}
+
+/* Compact QR Version 2 (25x25, ECC-L: 34 data + 10 EC codewords) for short URLs */
+static void yt_qr_draw(int ox, int oy, int scale, const char *url) {
+ enum { N = 25, DC = 34, EC = 10 };
+ uint8_t m[N][N], res[N][N];
+ memset(m, 0, sizeof m);
+ memset(res, 0, sizeof res);
+ /* Finder patterns (7x7) + separators */
+ static const int fp[3][2] = {{0, 0}, {N - 7, 0}, {0, N - 7}};
+ for (int k = 0; k < 3; k++) {
+  int fx = fp[k][0], fy = fp[k][1];
+  for (int dy = -1; dy <= 7; dy++) {
+   for (int dx = -1; dx <= 7; dx++) {
+    int x = fx + dx, y = fy + dy;
+    if (x < 0 || x >= N || y < 0 || y >= N) continue;
+    res[y][x] = 1;
+    if (dx >= 0 && dx < 7 && dy >= 0 && dy < 7) {
+     int b = (dx == 0 || dx == 6 || dy == 0 || dy == 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4));
+     m[y][x] = (uint8_t)b;
+    }
+   }
+  }
+ }
+ /* Alignment pattern at (18,18) */
+ for (int dy = -2; dy <= 2; dy++) {
+  for (int dx = -2; dx <= 2; dx++) {
+   int x = 18 + dx, y = 18 + dy;
+   res[y][x] = 1;
+   m[y][x] = (dx == -2 || dx == 2 || dy == -2 || dy == 2 || (dx == 0 && dy == 0)) ? 1 : 0;
+  }
+ }
+ /* Timing patterns + dark module */
+ for (int i = 8; i < N - 8; i++) {
+  res[6][i] = res[i][6] = 1;
+  m[6][i] = m[i][6] = (uint8_t)((i & 1) == 0);
+ }
+ res[N - 8][8] = 1;
+ m[N - 8][8] = 1;
+ /* Reserve format info */
+ for (int i = 0; i < 9; i++) { res[8][i] = res[i][8] = 1; }
+ for (int i = 0; i < 8; i++) { res[8][N - 1 - i] = res[N - 1 - i][8] = 1; }
+ /* Encode Byte mode (4-bit mode 0100, 8-bit len, data, pad 0xEC/0x11) */
+ uint8_t cw[DC + EC];
+ memset(cw, 0, sizeof cw);
+ size_t len = strlen(url);
+ if (len > 32) len = 32;
+ uint8_t bits[DC * 8];
+ int nb = 0;
+ for (int b = 3; b >= 0; b--) bits[nb++] = (uint8_t)((4 >> b) & 1);
+ for (int b = 7; b >= 0; b--) bits[nb++] = (uint8_t)((len >> b) & 1);
+ for (size_t i = 0; i < len; i++) {
+  uint8_t c = (uint8_t)url[i];
+  for (int b = 7; b >= 0; b--) bits[nb++] = (uint8_t)((c >> b) & 1);
+ }
+ for (int t = 0; t < 4 && nb < DC * 8; t++) bits[nb++] = 0;
+ while (nb % 8 && nb < DC * 8) bits[nb++] = 0;
+ for (int i = 0; i < nb / 8; i++) {
+  uint8_t v = 0;
+  for (int b = 0; b < 8; b++) v = (uint8_t)((v << 1) | bits[i * 8 + b]);
+  cw[i] = v;
+ }
+ for (int i = nb / 8, p = 0; i < DC; i++, p ^= 1) cw[i] = p ? 0x11 : 0xEC;
+ /* Reed-Solomon ECC (10 codewords, GF(256) poly 0x11d) */
+ static const uint8_t gen[EC + 1] = {1, 216, 194, 159, 111, 199, 94, 95, 113, 157, 193};
+ uint8_t gf_exp[512], gf_log[256];
+ int x = 1;
+ for (int i = 0; i < 255; i++) {
+  gf_exp[i] = (uint8_t)x;
+  gf_exp[i + 255] = (uint8_t)x;
+  gf_log[x] = (uint8_t)i;
+  x <<= 1;
+  if (x & 0x100) x ^= 0x11d;
+ }
+ for (int i = 0; i < DC; i++) {
+  uint8_t f = (uint8_t)(cw[i] ^ cw[DC]);
+  memmove(&cw[DC], &cw[DC + 1], EC - 1);
+  cw[DC + EC - 1] = 0;
+  if (f) {
+   for (int j = 0; j < EC; j++) {
+    if (gen[j + 1]) cw[DC + j] ^= gf_exp[gf_log[f] + gf_log[gen[j + 1]]];
+   }
+  }
+ }
+ /* Place data + mask 0 ((x+y)%2==0) */
+ int bit_idx = 0, total_bits = (DC + EC) * 8, dir = -1, col = N - 1;
+ while (col > 0) {
+  if (col == 6) col--;
+  for (int r = 0; r < N; r++) {
+   int y = (dir < 0) ? (N - 1 - r) : r;
+   for (int dc = 0; dc < 2; dc++) {
+    int cx = col - dc;
+    if (!res[y][cx]) {
+     int b = (bit_idx < total_bits) ? ((cw[bit_idx >> 3] >> (7 - (bit_idx & 7))) & 1) : 0;
+     bit_idx++;
+     if (((cx + y) & 1) == 0) b ^= 1;
+     m[y][cx] = (uint8_t)b;
+    }
+   }
+  }
+  col -= 2;
+  dir = -dir;
+ }
+ /* Format info for ECC-L (01) + Mask 0 (000) -> 0x77C4 */
+ static const uint16_t fmt = 0x77C4;
+ for (int i = 0; i < 6; i++) m[8][i] = m[N - 1 - i][8] = (fmt >> (14 - i)) & 1;
+ m[8][7] = m[N - 7][8] = (fmt >> 8) & 1;
+ m[8][8] = m[8][N - 8] = (fmt >> 7) & 1;
+ m[7][8] = m[8][N - 7] = (fmt >> 6) & 1;
+ for (int i = 0; i < 6; i++) m[5 - i][8] = m[8][N - 6 + i] = (fmt >> (5 - i)) & 1;
+ /* Render white quiet zone + black modules */
+ bento_fill_rr(ox - scale * 2, oy - scale * 2, N * scale + scale * 4, N * scale + scale * 4, 8, rgb(255, 255, 255), 255U);
+ for (int y = 0; y < N; y++) {
+  for (int cx = 0; cx < N; cx++) {
+   if (m[y][cx]) bento_fill_rr(ox + cx * scale, oy + y * scale, scale, scale, 0, rgb(0, 0, 0), 255U);
+  }
+ }
+}
 static char yt_cast_ip[32] = "";
 static char yt_cast_name[64] = "";
 static char yt_cast_pending_url[128] = "";
@@ -133,6 +270,31 @@ static void yt_cast_send_to(const char *ip, const char *name) {
  } else {
   snprintf(yt_status, sizeof yt_status, "Odbiornik YouTube: %.48s", yt_cast_name);
  }
+}
+
+static void yt_login_modal_render(void) {
+ int mx = 222, my = 96, mw = 580, mh = 408;
+ bento_fill_rr(0, 0, W, H, 0, rgb(4, 7, 14), 195U);
+ bento_fill_rr(mx, my, mw, mh, 18, rgb(18, 22, 34), 255U);
+ bento_stroke_rr(mx, my, mw, mh, 18, rgb(229, 9, 20), 220U);
+ text(mx + 24, my + 22, "LOGOWANIE DO YOUTUBE", 2, rgb(255, 255, 255));
+ text(mx + 24, my + 62, "1. Zeskanuj kod QR lub otwórz:", 1, rgb(180, 192, 212));
+ text(mx + 24, my + 86, yt_login_url, 1, rgb(56, 189, 248));
+ text(mx + 24, my + 124, "2. Wpisz kod na telefonie / PC:", 1, rgb(180, 192, 212));
+ bento_fill_rr(mx + 24, my + 150, 320, 62, 12, rgb(11, 14, 24), 255U);
+ bento_stroke_rr(mx + 24, my + 150, 320, 62, 12, rgb(255, 255, 255), 60U);
+ text(mx + 44, my + 168, yt_login_code[0] ? yt_login_code : "...", 2, rgb(52, 211, 153));
+ text_wrap_clip(mx + 24, my + 234, yt_login_msg[0] ? yt_login_msg : "Oczekiwanie...", 1,
+                strcmp(yt_login_state, "OK") == 0 ? rgb(52, 211, 153) : strcmp(yt_login_state, "ERR") == 0 ? rgb(229, 9, 20) : rgb(229, 231, 235),
+                32, 3, mx + 24, my + 230, mx + 356, my + 320);
+ yt_qr_draw(mx + 392, my + 116, 6, yt_login_url);
+ bento_fill_rr(mx + 24, my + 340, 160, 44, 10, rgb(36, 40, 54), 255U);
+ bento_stroke_rr(mx + 24, my + 340, 160, 44, 10, rgb(255, 255, 255), 70U);
+ text(mx + 64, my + 353, "ZAMKNIJ", 1, rgb(255, 255, 255));
+}
+
+static void yt_login_modal_touch(int x, int y) {
+ if (hit(x, y, 246, 436, 160, 44) || !hit(x, y, 222, 96, 580, 408)) yt_login_modal = 0;
 }
 
 static void yt_cast_modal_render(void) {
@@ -786,6 +948,13 @@ static void yt_ui_render(void) {
   text(hx + 386 + (114 - text_cols(slbl) * 10) / 2, hy + 207, slbl, 1, white);
  }
 
+ bento_fill_rr(hx + 512, hy + 194, 114, 44, 10, strcmp(yt_login_state, "OK") == 0 ? rgb(20, 83, 45) : rgb(36, 40, 54), 225U);
+ bento_stroke_rr(hx + 512, hy + 194, 114, 44, 10, rgb(255, 255, 255), 70U);
+ {
+  const char *llbl = strcmp(yt_login_state, "OK") == 0 ? "KONTO OK" : "ZALOGUJ";
+  text(hx + 512 + (114 - text_cols(llbl) * 10) / 2, hy + 207, llbl, 1, white);
+ }
+
  /* Sleek Live Accent Line at bottom of Hero only when actually playing */
  if (yt_playing) {
   bento_fill_rr(hx + 16, hy + hh - 8, hw - 32, 4, 2, crimson, 220U);
@@ -842,10 +1011,12 @@ static void yt_ui_render(void) {
    if (sel) bento_fill_rr(rx + 18, ry + rh - 4, rw - 36, 4, 2, crimson, 255U);
   }
  }
+ if (yt_login_modal) { yt_poll_login_file(); yt_login_modal_render(); }
  if (yt_cast_modal) yt_cast_modal_render();
 }
 
 static void yt_ui_touch(int x, int y) {
+ if (yt_login_modal) { yt_login_modal_touch(x, y); return; }
  if (yt_cast_modal) { yt_cast_modal_touch(x, y); return; }
  /* Top bar */
  if (hit(x, y, 18, 10, 104, 38)) { desktop_page = 0; yt_keyboard = 0; yt_kb_drawn = 0; yt_kb_text_only = 0; yt_cast_modal = 0; return; }
@@ -933,6 +1104,14 @@ static void yt_ui_touch(int x, int y) {
   } else {
    yt_keyboard = 1;
   }
+  return;
+ }
+ if (hit(x, y, 530, 262, 114, 44)) {
+  yt_login_modal = 1;
+  snprintf(yt_login_state, sizeof yt_login_state, "WAIT");
+  yt_login_code[0] = 0;
+  snprintf(yt_login_msg, sizeof yt_login_msg, "Pobieranie kodu...");
+  yt_write_request("login_start", "");
   return;
  }
 
