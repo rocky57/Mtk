@@ -186,7 +186,7 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
   }
   bo->va = kb->gpu_va;
   bo->map = kb->cpu;
-  bo->impl = kb;
+  bo->impl = (struct sgxws_bo_impl *)kb;
   return 0;
  }
  struct drm_pd10_sgx_bo_create req;
@@ -247,7 +247,7 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
  kd->bos = kb;
  bo->va = kb->gpu_va;
  bo->map = kb->cpu;
- bo->impl = kb;
+ bo->impl = (struct sgxws_bo_impl *)kb;
  return 0;
 }
 
@@ -333,7 +333,7 @@ static int pd10_bo_import(struct sgxws_dev *d, struct sgxws_bo *bo,
  kd->bos = kb;
  bo->va = kb->gpu_va;
  bo->map = kb->cpu;
- bo->impl = kb;
+ bo->impl = (struct sgxws_bo_impl *)kb;
  return 0;
 }
 

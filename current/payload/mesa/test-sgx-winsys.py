@@ -245,7 +245,7 @@ def main() -> None:
         assert want in drv, f'missing {want} in pd10-sgx-probe.c'
 
     backend = (P / 'sgx_pd10_backend.c').read_text(encoding='utf-8')
-    assert backend.count('bo->impl = kb;') >= 3, 'sgx_pd10_backend.c must populate bo->impl for sgxws_bo_valid()'
+    assert backend.count('bo->impl = (struct sgxws_bo_impl *)kb;') >= 3, 'sgx_pd10_backend.c must populate bo->impl for sgxws_bo_valid()'
     assert 'bo->impl = NULL;' in backend, 'sgx_pd10_backend.c must clear bo->impl in pd10_bo_free()'
     smoke = (P / 'pd10-mesa-smoke.c').read_text(encoding='utf-8')
     assert 'EGL_NATIVE_VISUAL_ID' in smoke, 'pd10-mesa-smoke.c must pin EGL_NATIVE_VISUAL_ID=XRGB8888'
