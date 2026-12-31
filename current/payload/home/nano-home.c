@@ -819,7 +819,7 @@ int main(int argc,char **argv){
   dirty|=media_player_tick(hw_msec(mono), hw_alarm());
   if(desktop_page==-1&&ha_cam_active&&!hw_blanked){static time_t ha_cam_ui_sec;if(now!=ha_cam_ui_sec){ha_cam_ui_sec=now;dirty=1;}}
   if(desktop_page==1&&!yt_keyboard&&!hw_blanked){static uint64_t yt_ui_ms;uint64_t now_ms=hw_msec(mono);uint64_t step=yt_ui_busy()?150ULL:1000ULL;if(now_ms>=yt_ui_ms){yt_ui_ms=now_ms+step;if(yt_ui_poll_dirty())dirty=1;}}
-  int bento_home_anim = !hw_blanked && !hw_alarm() && !cal_screen && !clock_screen && !calendar_screen && !settings_screen && !sd_screen && !wifi_screen &&
+  int bento_home_anim = !hw_blanked && !hw_menu && !hw_alarm() && !cal_screen && !clock_screen && !calendar_screen && !settings_screen && !sd_screen && !wifi_screen &&
                         !photo_settings_screen && !audio_settings_screen && !music_screen &&
                         !alarm_settings_screen && !smb_log_screen && !ota_screen && !sgx_screen && !bt_screen &&
                         desktop_page==0 && !photo_night(now) && !sgx_busy;

@@ -227,6 +227,12 @@ if [[ ${PD10_MESA_STACK:-0} == 1 && ${PD10_SGX_RECOVERY_SLIM:-0} != 1 && -f /opt
  chmod 0755 "$p/pd10-mesa-smoke"
  arm-linux-gnueabihf-readelf -h "$p/pd10-mesa-smoke" | grep -Eq 'Machine:.*ARM'
 fi
+if [[ ${PD10_SGX_RECOVERY_SLIM:-0} != 1 && -f /opt/pd10-tools-armhf/bin/fsck.fat ]]; then
+ cp -f /opt/pd10-tools-armhf/bin/fsck.fat "$p/fsck.fat"
+ chmod 0755 "$p/fsck.fat"
+ arm-linux-gnueabihf-readelf -h "$p/fsck.fat" | grep -Eq 'Machine:.*ARM'
+ if arm-linux-gnueabihf-readelf -l "$p/fsck.fat" | grep -q INTERP; then echo 'fsck.fat not static' >&2; exit 1; fi
+fi
 python3 "$p/prepare.py" /work > "$p/unified-rootfs.list"
 make -C linux -j"$jobs" M="$p/module" modules
 audio_build_report="$p/native/audio-arm-build.txt"

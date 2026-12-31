@@ -269,9 +269,11 @@ static int ota_parse_manifest(const char *text, size_t len, struct ota_manifest 
    unsigned long fsize = 0;
    int consumed = 0;
    if (sscanf(line + 5, "%31s %lu %67s%n", fname, &fsize, fsha, &consumed) != 3 ||
-       line[5 + consumed] != 0) return -1;
+       line[5 + consumed] != 0 || !ota_safe_token(fname, sizeof fname - 1) ||
+       fsize == 0 || !ota_hex64_ok(fsha)) return -1;
    const struct ota_spec *sp = ota_lookup_spec(fname);
-   if (!sp || fsize == 0 || fsize > sp->max_bytes || !ota_hex64_ok(fsha)) return -1;
+   if (!sp) continue; /* Forward-compatible: ignore new files from newer builds */
+   if (fsize > sp->max_bytes) return -1;
    for (size_t i = 0; i < m->count; i++)
     if (!strcmp(m->files[i].name, fname)) return -1;
    struct ota_entry *e = &m->files[m->count++];

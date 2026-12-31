@@ -649,50 +649,50 @@ static void yt_ui_render(void) {
 
 #ifdef PD10_SGX_LIVE_METRICS
  sgx_mesa_rect(0, 0, W, 58, 0xeb08090eU);
- sgx_mesa_rect(666, 10, 112, 38, 0xffe50914U);
+ sgx_mesa_rect(672, 10, 104, 38, 0xffe50914U);
 #endif
 
- /* Translucent Netflix Cinema Top Navigation Bar */
+ /* Translucent Netflix Cinema Top Navigation Bar (aligned to 18..1006 grid, cy=29) */
  bento_fill_rr(0, 0, W, 58, 0, rgb(8, 9, 14), 235U);
  bento_hline(0, 57, W, rgb(255, 255, 255), 24U);
 
- /* Back to Home */
- bento_fill_rr(16, 10, 104, 38, 19, rgb(24, 27, 38), 245U);
- bento_stroke_rr(16, 10, 104, 38, 19, rgb(255, 255, 255), 34U);
- text(28, 20, "← PULPIT", 1, white);
+ /* Back to Home (18..122) */
+ bento_fill_rr(18, 10, 104, 38, 19, rgb(24, 27, 38), 245U);
+ bento_stroke_rr(18, 10, 104, 38, 19, rgb(255, 255, 255), 34U);
+ text(30, 21, "← PULPIT", 1, white);
 
- /* Brand Wordmark */
- yt_draw_logo(128, 16);
- text(168, 19, "YOUTUBE", 2, white);
+ /* Brand Wordmark (132..304) */
+ yt_draw_logo(132, 16);
+ text(178, 16, "YOUTUBE", 2, white);
 
- /* Sleek Search Pill */
- bento_fill_rr(318, 10, 338, 38, 19, rgb(20, 23, 33), 255U);
- bento_stroke_rr(318, 10, 338, 38, 19, yt_keyboard ? crimson : rgb(255, 255, 255), yt_keyboard ? 180U : 38U);
- yt_draw_loupe(336, 28, yt_keyboard ? crimson : muted);
- text_wrap_clip(352, 20, yt_query[0] ? yt_query : "Szukaj filmów, muzyki, URL...", 1,
-                yt_query[0] ? white : muted, 30, 1, 350, 14, 650, 44);
+ /* Sleek Search Pill (316..662) */
+ bento_fill_rr(316, 10, 346, 38, 19, rgb(20, 23, 33), 255U);
+ bento_stroke_rr(316, 10, 346, 38, 19, yt_keyboard ? crimson : rgb(255, 255, 255), yt_keyboard ? 180U : 38U);
+ yt_draw_loupe(334, 29, yt_keyboard ? crimson : muted);
+ text_wrap_clip(350, 21, yt_query[0] ? yt_query : "Szukaj filmów, muzyki, URL...", 1,
+                yt_query[0] ? white : muted, 30, 1, 348, 14, 654, 44);
 
- /* Primary Red Search Button */
- bento_fill_rr(666, 10, 112, 38, 19, crimson, 255U);
- text(692, 20, "SZUKAJ", 1, white);
+ /* Primary Red Search Button (672..776) */
+ bento_fill_rr(672, 10, 104, 38, 19, crimson, 255U);
+ text(694, 21, "SZUKAJ", 1, white);
 
- /* Cast & VCODEC Compact Status */
+ /* Cast & VCODEC Compact Status (786..920 and 930..1006) */
  {
   const char *cname = yt_cast_name[0] ? yt_cast_name : (music_cast_device[0] ? music_cast_device : "");
   char clbl[32];
   if (cname[0]) snprintf(clbl, sizeof clbl, "CAST: %.7s", cname);
   else snprintf(clbl, sizeof clbl, "CAST NA TV");
-  bento_fill_rr(788, 10, 130, 38, 19, cname[0] ? rgb(20, 44, 52) : rgb(28, 32, 46), 245U);
-  bento_stroke_rr(788, 10, 130, 38, 19, cname[0] ? mint : rgb(255, 255, 255), cname[0] ? 150U : 42U);
+  bento_fill_rr(786, 10, 134, 38, 19, cname[0] ? rgb(20, 44, 52) : rgb(28, 32, 46), 245U);
+  bento_stroke_rr(786, 10, 134, 38, 19, cname[0] ? mint : rgb(255, 255, 255), cname[0] ? 150U : 42U);
   int cw = text_cols(clbl) * 10;
-  int cx = 788 + (130 - cw) / 2;
+  int cx = 786 + (134 - cw) / 2;
   if (cx < 794) cx = 794;
-  text_wrap_clip(cx, 20, clbl, 1, cname[0] ? mint : white, 12, 1, 792, 14, 914, 44);
+  text_wrap_clip(cx, 21, clbl, 1, cname[0] ? mint : white, 12, 1, 792, 14, 914, 44);
  }
 
- bento_fill_rr(926, 10, 82, 38, 19, yt_vcodec_ready ? rgb(14, 48, 40) : rgb(30, 24, 36), 245U);
- bento_dot(942, 29, 4, yt_vcodec_ready ? mint : muted);
- text(954, 20, "HW", 1, yt_vcodec_ready ? mint : muted);
+ bento_fill_rr(930, 10, 76, 38, 19, yt_vcodec_ready ? rgb(14, 48, 40) : rgb(30, 24, 36), 245U);
+ bento_dot(946, 29, 4, yt_vcodec_ready ? mint : muted);
+ text(958, 21, "HW", 1, yt_vcodec_ready ? mint : muted);
 
  if (yt_keyboard) {
   bento_fill_rr(18, 68, 988, 514, 20, rgb(14, 16, 24), 252U);
@@ -795,11 +795,11 @@ static void yt_ui_render(void) {
   }
  }
 
- /* Section Header + Quick Netflix Genre Chips (y=334..368) */
- text(22, 344, yt_has_results ? "WYNIKI WYSZUKIWANIA" : "POLECANE DLA CIEBIE", 1, white);
+ /* Section Header + Quick Netflix Genre Chips (y=334..368, flush 18..1006) */
+ text(18, 343, yt_has_results ? "WYNIKI WYSZUKIWANIA" : "POLECANE DLA CIEBIE", 1, white);
  static const char *const chips[4] = {"LO-FI", "MUZYKA", "4K NATURA", "WIADOMOŚCI"};
  for (int i = 0; i < 4; i++) {
-  int cx = 460 + i * 138;
+  int cx = 456 + i * 140;
   int tx = cx + (130 - text_cols(chips[i]) * 10) / 2;
   if (tx < cx + 8) tx = cx + 8;
   bento_fill_rr(cx, 336, 130, 30, 15, rgb(22, 25, 36), 245U);
@@ -848,10 +848,10 @@ static void yt_ui_render(void) {
 static void yt_ui_touch(int x, int y) {
  if (yt_cast_modal) { yt_cast_modal_touch(x, y); return; }
  /* Top bar */
- if (hit(x, y, 16, 10, 104, 38)) { desktop_page = 0; yt_keyboard = 0; yt_kb_drawn = 0; yt_kb_text_only = 0; yt_cast_modal = 0; return; }
- if (hit(x, y, 318, 10, 338, 38)) { yt_keyboard = 1; yt_kb_drawn = 0; yt_kb_text_only = 0; return; }
- if (hit(x, y, 666, 10, 112, 38)) { yt_kb_drawn = 0; yt_kb_text_only = 0; yt_trigger_search(yt_query); return; }
- if (hit(x, y, 788, 10, 130, 38)) {
+ if (hit(x, y, 18, 10, 104, 38)) { desktop_page = 0; yt_keyboard = 0; yt_kb_drawn = 0; yt_kb_text_only = 0; yt_cast_modal = 0; return; }
+ if (hit(x, y, 316, 10, 346, 38)) { yt_keyboard = 1; yt_kb_drawn = 0; yt_kb_text_only = 0; return; }
+ if (hit(x, y, 672, 10, 104, 38)) { yt_kb_drawn = 0; yt_kb_text_only = 0; yt_trigger_search(yt_query); return; }
+ if (hit(x, y, 786, 10, 134, 38)) {
   const char *target = (yt_selected >= 0 && yt_selected < yt_list_count) ? yt_list[yt_selected].url : yt_query;
   yt_keyboard = 0; yt_kb_drawn = 0; yt_kb_text_only = 0;
   yt_open_cast_modal(target);
@@ -941,7 +941,7 @@ static void yt_ui_touch(int x, int y) {
   "lofi hip hop radio", "najnowsze hity muzyka", "4k nature relax hdr", "wiadomosci polska na zywo"
  };
  for (int i = 0; i < 4; i++) {
-  if (hit(x, y, 460 + i * 138, 336, 130, 30)) {
+  if (hit(x, y, 456 + i * 140, 336, 130, 30)) {
    yt_trigger_search(chip_queries[i]);
    return;
   }

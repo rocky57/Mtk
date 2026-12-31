@@ -276,7 +276,7 @@ static void ha_ui_render(void) {
   else if (ha_items[i].is_on) n_on++;
  }
 
- /* Netflix Cinema Top Navigation Bar */
+ /* Netflix Cinema Top Navigation Bar (aligned to 18..1006 grid, cy=29) */
 #ifdef PD10_SGX_LIVE_METRICS
  sgx_mesa_rect(0, 0, W, 58, 0xeb08090eU);
  sgx_mesa_rect(722, 10, 134, 38, 0xffe50914U);
@@ -284,36 +284,42 @@ static void ha_ui_render(void) {
  bento_fill_rr(0, 0, W, 58, 0, rgb(8, 9, 14), 235U);
  bento_hline(0, 57, W, rgb(255, 255, 255), 24U);
  ha_draw_home_logo(18, 12);
- text(62, 19, "SMART HOME", 2, white);
+ text(62, 16, "SMART HOME", 2, white);
 
- /* Live Host Status Pill */
- bento_fill_rr(286, 10, 218, 38, 19, rgb(20, 23, 34), 245U);
- bento_stroke_rr(286, 10, 218, 38, 19, ha_status_err ? coral : mint, 110U);
+ /* Live Host Status Pill (286..710, flush gap before ODŚWIEŻ) */
+ bento_fill_rr(286, 10, 424, 38, 19, rgb(20, 23, 34), 245U);
+ bento_stroke_rr(286, 10, 424, 38, 19, ha_status_err ? coral : mint, 110U);
  bento_dot(304, 29, 4, ha_status_err ? coral : mint);
  char host_lbl[128];
- snprintf(host_lbl, sizeof host_lbl, "%.18s:%.6s", ha_host, ha_port);
- text_wrap_clip(316, 21, host_lbl, 1, white, 20, 1, 314, 14, 496, 44);
+ snprintf(host_lbl, sizeof host_lbl, "%.28s:%.6s", ha_host, ha_port);
+ text_wrap_clip(318, 21, host_lbl, 1, white, 36, 1, 314, 14, 702, 44);
 
  bento_fill_rr(722, 10, 134, 38, 19, crimson, 255U);
- text(754, 20, "ODŚWIEŻ", 1, white);
+ text(754, 21, "ODŚWIEŻ", 1, white);
  bento_fill_rr(868, 10, 138, 38, 19, rgb(24, 27, 38), 245U);
  bento_stroke_rr(868, 10, 138, 38, 19, rgb(255, 255, 255), 40U);
- text(897, 20, "PULPIT →", 1, white);
+ text(897, 21, "PULPIT →", 1, white);
 
- /* Category Filter Pills Strip (y=66..98) */
+ /* Category Filter Pills Strip (y=66..96, flush 18..1006) */
  static const char *const tabs[4] = {"WSZYSTKIE", "KAMERY", "ŚWIATŁA", "CZUJNIKI"};
  for (int i = 0; i < 4; i++) {
-  int tx = 18 + i * 164;
+  int tx = 18 + i * 162;
   int act = (ha_filter == i);
-  int lx = tx + (154 - text_cols(tabs[i]) * 10) / 2;
+  int lx = tx + (152 - text_cols(tabs[i]) * 10) / 2;
   if (lx < tx + 8) lx = tx + 8;
-  bento_fill_rr(tx, 66, 154, 30, 15, act ? white : rgb(22, 25, 36), 255U);
-  if (!act) bento_stroke_rr(tx, 66, 154, 30, 15, rgb(255, 255, 255), 36U);
-  text_wrap_clip(lx, 73, tabs[i], 1, act ? dark : rgb(209, 213, 219), 14, 1, tx + 6, 68, tx + 148, 94);
+  bento_fill_rr(tx, 66, 152, 30, 15, act ? white : rgb(22, 25, 36), 255U);
+  if (!act) bento_stroke_rr(tx, 66, 152, 30, 15, rgb(255, 255, 255), 36U);
+  text_wrap_clip(lx, 73, tabs[i], 1, act ? dark : rgb(209, 213, 219), 14, 1, tx + 6, 68, tx + 146, 94);
  }
- char sum_lbl[64];
- snprintf(sum_lbl, sizeof sum_lbl, "KAM: %d • WŁ: %d • CZUJ: %d", n_cams, n_on, n_sens);
- text_clip(684, 73, sum_lbl, 1, muted, 680, 68, 1006, 94);
+ {
+  char sum_lbl[64];
+  snprintf(sum_lbl, sizeof sum_lbl, "KAM: %d • WŁ: %d • CZUJ: %d", n_cams, n_on, n_sens);
+  bento_fill_rr(672, 66, 334, 30, 15, rgb(18, 21, 32), 230U);
+  bento_stroke_rr(672, 66, 334, 30, 15, rgb(255, 255, 255), 28U);
+  int sx = 672 + (334 - text_cols(sum_lbl) * 10) / 2;
+  if (sx < 684) sx = 684;
+  text_clip(sx, 73, sum_lbl, 1, muted, 680, 68, 1000, 94);
+ }
 
  /* Netflix Full-Bleed Live Camera / Smart Home Hero Billboard (x=18..1006, y=106..332, 988x226) */
  int hx = 18, hy = 106, hw = 988, hh = 226;
@@ -363,7 +369,7 @@ static void ha_ui_render(void) {
  int fcnt = ha_collect_filtered(fidx, HA_UI_MAX_ITEMS);
  if (ha_page * 4 >= fcnt) ha_page = 0;
 
- text(22, 352, "TWOJE URZĄDZENIA I KAMERY", 1, white);
+ text(18, 351, "TWOJE URZĄDZENIA I KAMERY", 1, white);
  if (fcnt > 4) {
   int pages = (fcnt + 3) / 4;
   char plbl[32];
@@ -443,7 +449,7 @@ static void ha_ui_touch(int x, int y) {
   ha_write_request("refresh", "");
   return;
  }
- if (hit(x, y, 286, 10, 218, 38)) {
+ if (hit(x, y, 286, 10, 424, 38)) {
   ha_host_override = 1;
   if (!strcmp(ha_host, "pliki")) snprintf(ha_host, sizeof ha_host, "pliki.local");
   else snprintf(ha_host, sizeof ha_host, "pliki");
@@ -454,7 +460,7 @@ static void ha_ui_touch(int x, int y) {
 
  /* Category Filter Tabs (y=66..96) */
  for (int i = 0; i < 4; i++) {
-  if (hit(x, y, 18 + i * 164, 66, 154, 30)) {
+  if (hit(x, y, 18 + i * 162, 66, 152, 30)) {
    ha_filter = i;
    ha_page = 0;
    return;

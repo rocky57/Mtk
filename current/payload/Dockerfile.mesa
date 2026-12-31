@@ -1,6 +1,7 @@
 FROM localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3-wlan-v3
-LABEL org.tabletos.pd10.mesa-revision="7"
+LABEL org.tabletos.pd10.mesa-revision="8"
 COPY enable-debian-sources.sh /tmp/pd10-enable-debian-sources.sh
+COPY build-fsck-fat-static.sh /tmp/pd10-build-fsck-fat-static.sh
 COPY mesa/cross-armhf.ini mesa/build-mesa.sh mesa/sgx_winsys_pd10.h mesa/sgx_winsys_pd10.c mesa/sgx_pd10_backend.c mesa/pd10-mesa-smoke.c /tmp/pd10-mesa/
 COPY media/build-ffmpeg-static.sh /tmp/pd10-ffmpeg/build-ffmpeg-static.sh
 COPY module/pd10-sgx-uapi.h /tmp/pd10-mesa/module/pd10-sgx-uapi.h
@@ -11,8 +12,9 @@ RUN bash /tmp/pd10-enable-debian-sources.sh /etc/apt && \
       g++-arm-linux-gnueabihf pkg-config meson ninja-build python3-pip python3-mako python3-yaml python3-pycparser bison flex patch curl xz-utils ca-certificates \
       libdrm-dev:armhf zlib1g-dev:armhf libexpat1-dev:armhf libelf-dev:armhf && \
     pip3 install --break-system-packages 'meson>=1.4.0' && \
-    chmod +x /tmp/pd10-mesa/build-mesa.sh /tmp/pd10-ffmpeg/build-ffmpeg-static.sh && \
+    chmod +x /tmp/pd10-mesa/build-mesa.sh /tmp/pd10-ffmpeg/build-ffmpeg-static.sh /tmp/pd10-build-fsck-fat-static.sh && \
     PD10_FETCH_POWERVR_SGX=1 PD10_MESA_CROSS_FILE=/tmp/pd10-mesa/cross-armhf.ini \
       bash /tmp/pd10-mesa/build-mesa.sh /opt/pd10-mesa-armhf && \
     bash /tmp/pd10-ffmpeg/build-ffmpeg-static.sh /opt/pd10-ffmpeg-armhf && \
-    rm -rf /var/lib/apt/lists/* /tmp/pd10-enable-debian-sources.sh /tmp/pd10-mesa /tmp/pd10-ffmpeg /tmp/module
+    bash /tmp/pd10-build-fsck-fat-static.sh /opt/pd10-tools-armhf && \
+    rm -rf /var/lib/apt/lists/* /tmp/pd10-enable-debian-sources.sh /tmp/pd10-build-fsck-fat-static.sh /tmp/pd10-mesa /tmp/pd10-ffmpeg /tmp/module

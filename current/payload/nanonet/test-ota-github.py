@@ -67,6 +67,14 @@ static void test_sha256_and_parsers(void) {
   "PD10OTA 1\nBUILD=b1\nRUNTIME=v32.21\nKERNEL=5.19\n"
   "FILE pd10-sgx-probe.ko 128 ZZZ0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n";
  assert(ota_parse_manifest(bad_sha, strlen(bad_sha), &m) != 0);
+
+ /* Forward-compat: unknown safe-named future FILE is skipped without breaking OTA. */
+ const char *fwd_compat =
+  "PD10OTA 1\nBUILD=b99-abcdef0\nRUNTIME=v32.21\nKERNEL=5.19\n"
+  "FILE pd10-future-tool 4096 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n"
+  "FILE nano-home 128 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n";
+ assert(ota_parse_manifest(fwd_compat, strlen(fwd_compat), &m) == 0);
+ assert(m.count == 1 && !strcmp(m.files[0].name, "nano-home"));
 }
 
 int main(int argc, char **argv) {

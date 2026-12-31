@@ -1,15 +1,12 @@
-# Plan kroku: mesa (cache warstwy dla Hero Zegar/Kalendarz + pełny kalendarz z listą wydarzeń)
+# Plan kroku: mesa (fix Power Menu animacji + wyrównanie paska/siatki YouTube i HA + test RGB565)
 
-- **Log sprzętowy (`boot-2ffd74ba`, `b367-3957de6`)**:
-  - Poprzedni krok w 100% skuteczny: `CPU_BUSY_PCT=17.3–19.3%`, `D_TASKS count=0 streak=0`, `load=0.40–0.65`, `GPU_US=7860` (`7.8 ms/klatkę`), `MINI_MESA=PASS frames=174 fps=17.38`.
-  - **Dlaczego przesuwanie Hero (Zegar↔Kalendarz) nadal laguje?** `bento_home_cache` działał tylko przy `sh_now > 0` (pasek górny), a `hero_slide_x`/`hero_drag_dx` unieważniały cache — każda klatka przesuwania Hero przerysowywała całe `1024x600` (tło + 5 pozostałych kafelków + dok + pełny blit `1.2 MB`).
-  - **Dlaczego pełny kalendarz pokazywał tylko 1 wydarzenie i nie otwierał się po kliknięciu dnia?** `bento_touch_home` zmieniał tylko `cal_view_day` bez `calendar_screen=1`, a `nano-net.c` (`agenda_refresh`) zapisywał do `/run/pd10/net-calendar.txt` wyłącznie jedno najbliższe wydarzenie.
-- **Zakres**:
-  - `current/payload/home/bento-ui.h` (wspólny cache pulpitu dla Hero + paska, kliknięcie mini-kalendarza -> pełny ekran)
-  - `current/payload/nanonet/nano-net.c` (`agenda_refresh`: zapis pełnej listy wydarzeń do `/run/pd10/net-calendar-all.txt`, bez zmiany formatu `net-calendar.txt`)
-  - `current/payload/home/calendar-ui.h` (odczyt `net-calendar-all.txt`: kropki na wszystkich dniach miesiąca + lista wszystkich wydarzeń na pełnym ekranie)
-- **Zmiana (1 krok)**:
-  1. W `bento-ui.h`: wykluczyć `hero_slide_x`/`hero_drag_dx` z klucza statycznego tła, dodać lekki cache kafelka Hero / pulpitu tak, by ruch `hero_slide_x`/`hero_drag_dx` kopiował z cache i przerysowywał wyłącznie wnętrze karty Hero (`404×350`) zamiast całego ekranu.
-  2. W `bento-ui.h`: kliknięcie dnia lub obszaru mini-kalendarza (`hero_page == 1`, poza `<`/`>` i dolnym paskiem) ustawia wybrany dzień i od razu otwiera pełnoekranowy kalendarz (`calendar_screen = 1`).
-  3. W `nano-net.c` + `calendar-ui.h`: zapisać posortowaną listę do 64 wydarzeń do `/run/pd10/net-calendar-all.txt` i wyświetlić w pełnoekranowym kalendarzu wszystkie wydarzenia (z wyróżnieniem wybranego dnia oraz kropkami w siatce miesiąca).
-- **Weryfikacja**: Host (`test-bento-reorg.py`, `test-bento-clock.py`, `test-net.py` / parser kalendarza, `git diff --check`); PD10: płynne przesuwanie Zegar↔Kalendarz bez lagu, kliknięcie mini-kalendarza otwiera pełny ekran z listą wszystkich wydarzeń.
+- Hipoteza (`boot-1cf53ae3` + audyt `65b7a95`):
+  1. Objawy „okienko Cast zamiast odtwarzacza YT” i „brak `RGB565`/`blur`” wynikają z tego, że tablet nadal bootował stary obraz `b416-148fc79` (`state=ram`); w `65b7a95` `ODTWÓRZ` wywołuje już `media_player_open_now("yt","video",...)` i `sgx_dri.so` ma natywny `RGB565`.
+  2. Prześwitywanie animacji w Power Menu to realny bug w `nano-home.c:822`: `bento_home_anim` nie sprawdza `!hw_menu`, więc animacja kostki/EQ rysuje się nadal pod/nad otwartym oknem Power Menu.
+  3. Krzywe wyrównanie YT i HA to realne rozjazdy współrzędnych w `yt-ui.h:659-695` (górny pasek `16..1008` zamiast siatki Hero `18..1006`, niespójne `y=16/19/20/28`) i `ha-ui.h:284-317` (pusta dziura `504..722`, ikona `y=12` poza środkiem `29`, licznik bez wyrównania do prawej `1006`).
+- Zakres: `current/payload/home/nano-home.c`, `current/payload/home/hardware-keys.h`, `current/payload/home/yt-ui.h`, `current/payload/home/ha-ui.h`.
+- Zmiana (1 krok):
+  1. `nano-home.c`: dodać `!hw_menu` do `bento_home_anim` (zatrzymać animację kostki/EQ i `bento_anim_redraw` gdy otwarte Power Menu); w `hardware-keys.h` podnieść krycie tła modalnego ze `168U` na `210U` i tła panelu blur na `235U`.
+  2. `yt-ui.h`: wyrównać górny pasek do dokładnie `x=18..1006` (zgodnej z Hero i kartami), wyśrodkować pionowo logo, tekst, lupę i pigułki (`y=10, h=38`, środek `29`) oraz zaktualizować identyczne `hit()` w `yt_ui_touch`.
+  3. `ha-ui.h`: wyrównać górny pasek i pasek filtrów do `x=18..1006`, wyśrodkować logo `ha_draw_home_logo` na `y=15`, rozszerzyć/wyrównać pigułkę hosta i prawą pigułkę podsumowania `KAM/WŁ/CZUJ` do `x=1006` oraz zsynchronizować `hit()`.
+- Weryfikacja: host `test-gpu-dl.py`, `test-vcodec-media.py`, `test-yt-client.py`, `test-ha-client.py`; na PD10 po Pełnej aktualizacji eMMC: brak prześwitywania w Power Menu, równe paski YT/HA, lokalny player VCodec po kliknięciu `ODTWÓRZ` oraz `scanout565=1 DIRECT_KMS=1`.

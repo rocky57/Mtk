@@ -159,11 +159,11 @@ static int hw_power_send(const char *cmd){
 static void hw_keys_render(void){
  if(hw_menu){
   uint16_t white=rgb(241,245,249),muted=rgb(148,163,184),sky=rgb(56,189,248);
-  bento_fill_rr(0,0,W,H,0,rgb(6,9,16),168U);
+  bento_fill_rr(0,0,W,H,0,rgb(6,9,16),210U);
 #ifdef PD10_GPU_DL_H
   if(gpu_dl_active()){
-   gpu_dl_shadow(212,108,600,396,20,18,0x78000000U);
-   gpu_dl_blur_panel(212,102,600,396,20,GPU_IMG_PHOTO,gpu_dl_argb(rgb(14,24,42),216U),gpu_dl_argb(sky,150U));
+   gpu_dl_shadow(212,108,600,396,20,18,0x8c000000U);
+   gpu_dl_blur_panel(212,102,600,396,20,GPU_IMG_PHOTO,gpu_dl_argb(rgb(14,24,42),236U),gpu_dl_argb(sky,165U));
   } else
 #endif
   {

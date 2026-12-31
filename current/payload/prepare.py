@@ -80,6 +80,10 @@ def prepare(w,network=False,native_audio=False,native_wlan=False,sgx_drm=False,s
   dst='/bin/pd10-video'
   require(not any(len(x.split())>1 and x.split()[1]==dst for x in result.splitlines()),'Duplicate PD10 video entry '+dst)
   result+=f'file {dst} {target}/pd10-video 0755 0 0\n'
+ if not slim_sgx_recovery and (p/'fsck.fat').is_file():
+  dst='/bin/fsck.fat'
+  require(not any(len(x.split())>1 and x.split()[1]==dst for x in result.splitlines()),'Duplicate fsck.fat entry '+dst)
+  result+=f'file {dst} {target}/fsck.fat 0755 0 0\n'
  if mesa_stack:
   require(not slim_sgx_recovery,'Mesa runtime must never be packaged into 6 MiB Recovery image')
   mroot=Path(mesa_root)/'lib'
