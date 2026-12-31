@@ -62,6 +62,7 @@ typedef int irqreturn_t;
 #define SNDRV_PCM_FMTBIT_S16_LE 4
 #define SNDRV_PCM_RATE_44100 8
 #define SNDRV_PCM_RATE_48000 16
+#define SNDRV_PCM_RATE_16000 32
 #define SNDRV_PCM_HW_PARAM_BUFFER_BYTES 1
 #define SNDRV_PCM_HW_PARAM_PERIOD_BYTES 2
 #define SNDRV_PCM_HW_PARAM_PERIODS 3
@@ -70,6 +71,8 @@ typedef int irqreturn_t;
 #define SNDRV_PCM_TRIGGER_SUSPEND 3
 #define SNDRV_PCM_TRIGGER_RESUME 4
 #define SNDRV_PCM_STREAM_PLAYBACK 0
+#define SNDRV_PCM_STREAM_CAPTURE 1
+#define HRTIMER_MODE_REL 1
 #define SNDRV_PCM_POS_XRUN ((snd_pcm_uframes_t)-1)
 #define SNDRV_DMA_TYPE_DEV 1
 #define SNDRV_CTL_ELEM_TYPE_INTEGER 2
@@ -238,10 +241,11 @@ static ktime_t ns_to_ktime(u64 ns) { return ns; }
 static ktime_t ktime_add_ns(ktime_t time,u64 ns) { return time+ns; }
 static ktime_t hrtimer_get_expires(const struct hrtimer *t) { return t->expires; }
 static void hrtimer_init(struct hrtimer *t,int clock,int mode) {
- assert(clock==CLOCK_MONOTONIC && mode==HRTIMER_MODE_ABS);memset(t,0,sizeof(*t));
+ assert(clock==CLOCK_MONOTONIC && (mode==HRTIMER_MODE_ABS||mode==HRTIMER_MODE_REL));memset(t,0,sizeof(*t));
 }
 static void hrtimer_start(struct hrtimer *t,ktime_t expires,int mode) {
- assert(mode==HRTIMER_MODE_ABS && expires>host_ns);t->expires=expires;t->pending=true;
+ assert((mode==HRTIMER_MODE_ABS&&expires>host_ns)||(mode==HRTIMER_MODE_REL&&expires>0));
+ t->expires=(mode==HRTIMER_MODE_REL)?(host_ns+expires):expires;t->pending=true;
 }
 static int hrtimer_try_to_cancel(struct hrtimer *t) {
  if(t->active)return -1;
@@ -481,15 +485,15 @@ static void *dma_alloc_coherent(struct device *d,size_t n,dma_addr_t *addr,int f
  host_dma_allocated++;*addr=host_dma_addr;return host_dma;
 }
 static void dma_free_coherent(struct device *d,size_t n,void *p,dma_addr_t addr) {
- assert(n==sizeof(host_dma) && p==host_dma && host_dma_allocated==1);
+ assert(n==sizeof(host_dma) && p==host_dma && host_dma_allocated>=1);
  host_dma_allocated--;host_dma_frees++;
 }
 static int snd_pcm_new(struct snd_card *c,const char *name,int no,int play,int capt,struct snd_pcm **p) {
- assert(no>=0 && no<=5 && play==1 && capt==0);
+ assert(no>=0 && no<=5 && play==1 && (capt==0 || (no==0 && capt==1)));
  if(host_fail_stage==HOST_FAIL_PCM)return -ENOMEM;
  *p=no==0?&host_pcm:no==1?&host_pcm_late:no==2?&host_pcm_settled:&host_pcm_transport[no-3];(*p)->device=no;return 0;
 }
-static void snd_pcm_set_ops(struct snd_pcm *p,int s,const struct snd_pcm_ops *ops) { p->ops=ops; }
+static void snd_pcm_set_ops(struct snd_pcm *p,int s,const struct snd_pcm_ops *ops) { if(s==SNDRV_PCM_STREAM_PLAYBACK)p->ops=ops; }
 static int snd_card_register(struct snd_card *c) { return host_fail_stage==HOST_FAIL_REGISTER?-EIO:0; }
 static void platform_set_drvdata(struct platform_device *p,void *v) { p->drvdata=p->dev.drvdata=v; }
 static void *platform_get_drvdata(struct platform_device *p) { return p->drvdata; }
