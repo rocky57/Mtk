@@ -551,6 +551,7 @@ sd_cfg_stage_snapshot() {
  local src_ha="${PD10_ETC_HA_TOKEN:-/etc/pd10-ha-token}"
  local src_spotify="${PD10_ETC_SPOTIFY_TOKEN:-/etc/nano-home.spotify-token}"
  local src_webpass="${PD10_ETC_WEB_PASS:-/etc/pd10-web-pass}"
+ local src_yt="${PD10_ETC_YT_OAUTH:-/etc/pd10-yt-oauth}"
  local wpa_cand blocks sz
  sd_cfg_staged=''
  $BB rm -rf "$snap"
@@ -561,6 +562,7 @@ sd_cfg_stage_snapshot() {
  sd_cfg_stage_opt "$snap" "$src_ha" pd10-ha-token 512 || return 1
  sd_cfg_stage_opt "$snap" "$src_spotify" pd10-spotify-token 8192 || return 1
  sd_cfg_stage_opt "$snap" "$src_webpass" pd10-web-pass 512 || return 1
+ sd_cfg_stage_opt "$snap" "$src_yt" pd10-yt-oauth 4096 || return 1
  for wpa_cand in "$LOG/wpa-ram-profile.conf" "$src_wpa" "$LOG/wpa.conf"; do
   [ -f "$wpa_cand" ] && [ ! -L "$wpa_cand" ] || continue
   sz=$($BB head -c 8193 "$wpa_cand" 2>/dev/null | $BB awk '{n += length($0) + 1} END {print n + 0}') || sz=0

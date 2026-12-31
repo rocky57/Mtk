@@ -1,7 +1,6 @@
-# Plan kroku: mesa (boot-dfc449fa)
+# Plan kroku: mesa (boot-f67eaa44)
 
-- **Hipoteza**: W `boot-dfc449fa` `clr=0a1122(1)`, `rop=e82020(1)` (`ef2021` RGB565) oraz **`traw=00ff00` (tekstura `DOUTT` bez `sa_secondary`) przeszły 100% co do piksela**, natomiast wszystkie 5 testów z `tri->prog >= 0` + `sa_secondary()` (`DOUTD` → `sa`: `rbl`, `grad`, `tex`, `fsc`, `fsu`) zawiodły. W `pd10_sgx_run_hw()` (`pd10-sgx-probe.c:944-951`) przed `ht_kick` nadpisujemy rejestry `0x0A78`/`0x0A7C`/`0x0A80`/`0x0A00`/`0x0ABC` wartościami z SGX545/`libsrv_init` (zerując `DMS_G2/G3/G4` i nadpisując `USE_G0`), których upstreamowy `sgx530_init_regs` w ogóle nie dotyka po resecie.
-- **Zakres**: `current/payload/module/pd10-sgx-probe.c` (`pd10_sgx_run_hw` w gałęzi `s->ht_cur.active`).
-- **Zmiana**:
-  1. W `pd10_sgx_run_hw()` przy `s->ht_cur.active` pominąć zerowanie `SGX531_DMS_G2/G3/G4` (`0x0A7C/0x0A80/0x0A78`) oraz nadpisywanie `SGX531_USE_G0` (`0x0A00`) i `SGX531_PDS_KICK_SZ` (`0x0ABC`), zachowując sprzętowe wartości z resetu SGX531 (analogicznie do `sgx530_init_regs` w `pvrsgx_core.c`) + jednorazowo zalogować ich wartości po resecie (`HT_RESET_REGS`).
-- **Weryfikacja**: `python3 current/payload/module/test-sgx-policy.py`; na PD10 w `home.txt` sprawdzić `[mesa-gl] verify ... rbl=... grad=... tex=... fsc=... fsu=... ok=1` oraz `HT_RESET_REGS` w `kernel-boot.log`.
+- **Hipoteza**: `HT_RESET_REGS` wykluczyło rejestry `DMS_G1..G4`/`USE_G0`/`PDS_KICK_SZ`; `clr`, `rop` i `traw` (`DOUTT`) działają co do piksela, natomiast wszystkie 5 testów z `tri->prog >= 0` (`rbl`, `grad`, `tex`, `fsc=0000ff`, `fsu=000000`) zawodzą deterministycznie — czyli problem leży w słowach `sa_secondary()` / `pds[0..2]` albo w konkretnych instrukcjach USSE generowanych przez kompilator SGX530 na SGX531 rev `1.1.0`.
+- **Zakres**: `current/payload/mesa/build-mesa.sh` (krótki zrzut diagnostyczny w `sgx_frame530.c` przy `tri->prog >= 0`), `current/payload/Dockerfile.mesa` + `current/wrapper.sh.in` (`mesa-revision` 11 → 12).
+- **Zmiana**: W `sgx_frame530.c` (dla pierwszych 5 obiektów `tri->prog >= 0` w procesie) wypisać na `stderr` 1 linię: `prog=%d code=0x%x psize=%u sa_base=%u n_sa=%u pds=%08x/%08x/%08x sa0..3=%08x,%08x,%08x,%08x` + zrzut `p->code` (pierwsze 8 słów USSE z `sgxws_usse_upload` lub `pb`).
+- **Weryfikacja**: `python3 current/payload/mesa/test-mesa-build-policy.py`; na PD10 zrzut w `home.txt` wskaże dokładnie, czy psuje się `sa_secondary()` (`DOUTD`), `pds[1]`, czy konkretna instrukcja USSE.

@@ -61,6 +61,7 @@ static char smb_secret_file[PATH_MAX]="/etc/pd10-smb-secret";
 static char smb_photo_secret_file[PATH_MAX]="/etc/pd10-smb-photo-secret";
 static char ha_token_file[PATH_MAX]="/etc/pd10-ha-token";
 static char web_pass_file[PATH_MAX]="/etc/pd10-web-pass";
+static char yt_oauth_file[PATH_MAX]="/etc/pd10-yt-oauth";
 static unsigned short webport=PORT;
 static uint32_t mask=0xffffff00U;
 static int test_mode=0;
@@ -1831,51 +1832,55 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
  int ok=0;
  /* 1. Primary: Direct YouTube Innertube player (ANDROID_VR, IOS, WEB_EMBEDDED_PLAYER with client headers). */
  {
-  static const struct { const char *host; const char *ua; const char *hdrs; const char *pre; const char *suf; int use_oauth; } clients[] = {
-   {"youtubei.googleapis.com",
-    "Mozilla/5.0 (Cobalt) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/88.0.4324.152 Safari/537.36",
-    "X-YouTube-Client-Name: 85\r\nX-YouTube-Client-Version: 2.0\r\n",
-    "{\"context\":{\"client\":{\"clientName\":\"TVHTML5_SIMPLY_EMBEDDED_PLAYER\",\"clientVersion\":\"2.0\",\"hl\":\"en\",\"gl\":\"US\"},\"thirdParty\":{\"embedUrl\":\"https://www.youtube.com/\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
-    "\"}", 1},
-   {"youtubei.googleapis.com",
-    "Mozilla/5.0 (Cobalt) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/88.0.4324.152 Safari/537.36",
-    "X-YouTube-Client-Name: 7\r\nX-YouTube-Client-Version: 7.20250312.16.00\r\n",
-    "{\"context\":{\"client\":{\"clientName\":\"TVHTML5\",\"clientVersion\":\"7.20250312.16.00\",\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
-    "\"}", 1},
-   {"youtubei.googleapis.com",
+  static const struct { const char *tag; const char *host; const char *ua; const char *hdrs; const char *pre; const char *suf; int use_oauth; } clients[] = {
+   {"VR", "youtubei.googleapis.com",
     "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
     "X-YouTube-Client-Name: 28\r\nX-YouTube-Client-Version: 1.61.48\r\n",
     "{\"context\":{\"client\":{\"clientName\":\"ANDROID_VR\",\"clientVersion\":\"1.61.48\",\"deviceMake\":\"Oculus\",\"deviceModel\":\"Quest 3\",\"osName\":\"Android\",\"osVersion\":\"12L\",\"androidSdkVersion\":32,\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
     "\"}", 0},
-   {"youtubei.googleapis.com",
+   {"IOS", "youtubei.googleapis.com",
     "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
     "X-YouTube-Client-Name: 5\r\nX-YouTube-Client-Version: 20.10.4\r\n",
     "{\"context\":{\"client\":{\"clientName\":\"IOS\",\"clientVersion\":\"20.10.4\",\"deviceMake\":\"Apple\",\"deviceModel\":\"iPhone16,2\",\"osName\":\"iPhone\",\"osVersion\":\"18.3.2.22D82\",\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
     "\"}", 0},
-   {"www.youtube.com",
+   {"TV", "youtubei.googleapis.com",
+    "Mozilla/5.0 (Cobalt) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/88.0.4324.152 Safari/537.36",
+    "X-YouTube-Client-Name: 7\r\nX-YouTube-Client-Version: 7.20250312.16.00\r\n",
+    "{\"context\":{\"client\":{\"clientName\":\"TVHTML5\",\"clientVersion\":\"7.20250312.16.00\",\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
+    "\"}", 1},
+   {"TVE", "youtubei.googleapis.com",
+    "Mozilla/5.0 (Cobalt) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/88.0.4324.152 Safari/537.36",
+    "X-YouTube-Client-Name: 85\r\nX-YouTube-Client-Version: 2.0\r\n",
+    "{\"context\":{\"client\":{\"clientName\":\"TVHTML5_SIMPLY_EMBEDDED_PLAYER\",\"clientVersion\":\"2.0\",\"hl\":\"en\",\"gl\":\"US\"},\"thirdParty\":{\"embedUrl\":\"https://www.youtube.com/\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
+    "\"}", 0},
+   {"WEB", "www.youtube.com",
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
     "X-YouTube-Client-Name: 56\r\nX-YouTube-Client-Version: 1.20250310.01.00\r\nOrigin: https://www.youtube.com\r\n",
     "{\"context\":{\"client\":{\"clientName\":\"WEB_EMBEDDED_PLAYER\",\"clientVersion\":\"1.20250310.01.00\",\"hl\":\"en\",\"gl\":\"US\"},\"thirdParty\":{\"embedUrl\":\"https://www.youtube.com/\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
     "\"}", 0},
   };
-  char oauth_tok[512]="";
+  char oauth_tok[512]="",oauth_ref[512]="";
+  char oauth_cid[160]="861556708454-d6dlm3lh05idd8npek18k6be8ba3oc68.apps.googleusercontent.com";
+  char oauth_sec[160]="SboVhoG9s0rNafixCSGGKXAT";
+  int oauth_custom=0;
   {
-   FILE *af=fopen("/etc/pd10/yt-oauth.conf","r");
-   if(!af)af=fopen("/run/pd10/yt-oauth.conf","r");
+   char rp[PATH_MAX];
+   FILE *af=fopen(yt_oauth_file,"r");
+   if(!af)af=fopen("/etc/pd10/yt-oauth.conf","r");
+   if(!af&&path(rp,sizeof rp,run_dir,"yt-oauth.conf"))af=fopen(rp,"r");
    if(af){
     char aline[600];
     while(fgets(aline,sizeof aline,af)){
-     if(strncmp(aline,"access_token=",13)==0){
-      char *tok=aline+13;
-      size_t tl=strcspn(tok,"\r\n");
-      tok[tl]=0;
-      if(tl>8&&tl<sizeof oauth_tok){memcpy(oauth_tok,tok,tl);oauth_tok[tl]=0;}
-      break;
-     }
+     aline[strcspn(aline,"\r\n")]=0;
+     if(!strncmp(aline,"access_token=",13)&&aline[13])snprintf(oauth_tok,sizeof oauth_tok,"%.511s",aline+13);
+     else if(!strncmp(aline,"refresh_token=",14)&&aline[14])snprintf(oauth_ref,sizeof oauth_ref,"%.511s",aline+14);
+     else if(!strncmp(aline,"client_id=",10)&&aline[10]){snprintf(oauth_cid,sizeof oauth_cid,"%.159s",aline+10);oauth_sec[0]=0;oauth_custom=1;}
+     else if(!strncmp(aline,"client_secret=",14)&&aline[14])snprintf(oauth_sec,sizeof oauth_sec,"%.159s",aline+14);
     }
     fclose(af);
    }
   }
+  size_t dlen=0;
   for(size_t ci=0;ci<sizeof clients/sizeof *clients&&!ok;ci++){
    if(clients[ci].use_oauth&&!oauth_tok[0])continue;
    char body[640],pdiag[128]="",auth_hdr[768]="";
@@ -1886,16 +1891,44 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
    }
    snprintf(body,sizeof body,"%s%.11s%s",clients[ci].pre,vid,clients[ci].suf);
    int got=https_post_prefix_ex(clients[ci].host,"/youtubei/v1/player?prettyPrint=false",clients[ci].ua,use_hdrs,body,json,jcap,pdiag,sizeof pdiag);
+   if(got<=0&&clients[ci].use_oauth&&oauth_ref[0]&&(strstr(pdiag,"401")||strstr(pdiag,"403"))){
+    char rbody[1024],rjson[4096],rdiag[96]="";
+    snprintf(rbody,sizeof rbody,"{\"client_id\":\"%s\",\"client_secret\":\"%s\",\"refresh_token\":\"%s\",\"grant_type\":\"refresh_token\"}",oauth_cid,oauth_sec,oauth_ref);
+    if(https_post_prefix_ex("www.youtube.com","/o/oauth2/token","Mozilla/5.0 (Cobalt) AppleWebKit/537.36",NULL,rbody,rjson,sizeof rjson,rdiag,sizeof rdiag)>0){
+     const char *ap=strstr(rjson,"\"access_token\"");
+     if(ap){
+      ap=strchr(ap+14,':');
+      if(ap){
+       while(*ap==':'||*ap==' '||*ap=='\t')ap++;
+       if(*ap=='"'){
+        ap++;size_t an=0;
+        while(*ap&&*ap!='"'&&an+1<sizeof oauth_tok)oauth_tok[an++]=*ap++;
+        oauth_tok[an]=0;
+        if(an>8){
+         char cbuf[1536];
+         if(oauth_custom)snprintf(cbuf,sizeof cbuf,"client_id=%s\nclient_secret=%s\naccess_token=%s\nrefresh_token=%s\n",oauth_cid,oauth_sec,oauth_tok,oauth_ref);
+         else snprintf(cbuf,sizeof cbuf,"access_token=%s\nrefresh_token=%s\n",oauth_tok,oauth_ref);
+         if(smb_pass_save_to(yt_oauth_file,cbuf)!=0)(void)atomic(run_dir,"yt-oauth.conf",cbuf);
+         snprintf(auth_hdr,sizeof auth_hdr,"%sAuthorization: Bearer %s\r\n",clients[ci].hdrs,oauth_tok);
+         got=https_post_prefix_ex(clients[ci].host,"/youtubei/v1/player?prettyPrint=false",clients[ci].ua,auth_hdr,body,json,jcap,pdiag,sizeof pdiag);
+        }
+       }
+      }
+     }
+    }
+   }
    if(got>0){
     if(audio_fb&&audio_cap&&!audio_fb[0])(void)yt_parse_audio_stream(json,audio_fb,audio_cap);
     if(yt_parse_video_stream(json,mp4,mp4_cap,title,title_cap,author,author_cap))ok=1;
-    else if(diag&&diag_cap&&!diag[0]){
-     char why[112]="";
-     if(yt_extract_playability(json,why,sizeof why))snprintf(diag,diag_cap,"%.111s",why);
-     else snprintf(diag,diag_cap,"brak strumienia (%d B)",got);
+    else if(diag&&diag_cap&&dlen+12<diag_cap){
+     char why[64]="";
+     if(!yt_extract_playability(json,why,sizeof why))snprintf(why,sizeof why,"no-mp4(%d)",got);
+     int wn=snprintf(diag+dlen,diag_cap-dlen,"%s%s:%.24s",dlen?" | ":"",clients[ci].tag,why);
+     if(wn>0)dlen+=(size_t)wn<diag_cap-dlen?(size_t)wn:diag_cap-dlen-1;
     }
-   }else if(diag&&diag_cap&&!diag[0]){
-    snprintf(diag,diag_cap,"%.120s",pdiag[0]?pdiag:"błąd player");
+   }else if(diag&&diag_cap&&dlen+12<diag_cap){
+    int wn=snprintf(diag+dlen,diag_cap-dlen,"%s%s:%.24s",dlen?" | ":"",clients[ci].tag,pdiag[0]?pdiag:"err");
+    if(wn>0)dlen+=(size_t)wn<diag_cap-dlen?(size_t)wn:diag_cap-dlen-1;
    }
   }
  }
@@ -1948,8 +1981,10 @@ static void yt_login_device_flow(void){
  char csec[160]="SboVhoG9s0rNafixCSGGKXAT";
  int custom_cid=0;
  {
-  FILE *af=fopen("/etc/pd10/yt-oauth.conf","r");
-  if(!af)af=fopen("/run/pd10/yt-oauth.conf","r");
+  char rp[PATH_MAX];
+  FILE *af=fopen(yt_oauth_file,"r");
+  if(!af)af=fopen("/etc/pd10/yt-oauth.conf","r");
+  if(!af&&path(rp,sizeof rp,run_dir,"yt-oauth.conf"))af=fopen(rp,"r");
   if(af){
    char aline[256];
    while(fgets(aline,sizeof aline,af)){
@@ -2008,8 +2043,8 @@ static void yt_login_device_flow(void){
      snprintf(cbuf,sizeof cbuf,"client_id=%s\nclient_secret=%s\naccess_token=%s\nrefresh_token=%s\n",cid,csec,atok,rtok);
     else
      snprintf(cbuf,sizeof cbuf,"access_token=%s\nrefresh_token=%s\n",atok,rtok);
-    if(atomic("/etc/pd10","yt-oauth.conf",cbuf)!=0)(void)atomic(run_dir,"yt-oauth.conf",cbuf);
-    yt_write_login_state("OK",ucode,vurl,"Zalogowano do YouTube!");
+    if(smb_pass_save_to(yt_oauth_file,cbuf)!=0)(void)atomic(run_dir,"yt-oauth.conf",cbuf);
+    yt_write_login_state("OK",ucode,vurl,"Zalogowano i zapisano w bazie!");
     return;
    }
   }else if(tdiag[0]&&!strstr(tdiag,"authorization_pending")&&!strstr(tdiag,"slow_down")&&!strstr(tdiag,"428")){
@@ -2345,6 +2380,20 @@ static void import_sd(void){
   }
   snprintf(spotify_token_file,sizeof spotify_token_file,"%s",prev_stf);
  }
+ if(lstat(yt_oauth_file,&st)!=0&&path(p,sizeof p,cache_dir,"pd10-yt-oauth")&&lstat(p,&st)==0&&S_ISREG(st.st_mode)&&st.st_size>0&&st.st_size<=4096){
+  int fd=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+  if(fd>=0){
+   struct stat fst;
+   if(!fstat(fd,&fst)&&S_ISREG(fst.st_mode)&&fst.st_size>0&&fst.st_size<=4096){
+    char yb[4097];ssize_t yn=read(fd,yb,4096);
+    if(yn>0){yb[yn]=0;if(strstr(yb,"access_token=")||strstr(yb,"refresh_token="))(void)smb_pass_save_to(yt_oauth_file,yb);}
+    smb_zero(yb,sizeof yb);
+   }
+   close(fd);
+  }
+ }
+ if(lstat(yt_oauth_file,&st)==0&&S_ISREG(st.st_mode)&&st.st_size>0)
+  yt_write_login_state("OK","","https://www.google.com/device","Konto YouTube zapisane");
 }
 static void schedule_sync(int listener,int discover_only){
  if(sync_job>0)return;sync_job=fork();
@@ -2874,7 +2923,7 @@ static int daemon_run(void){
 #ifndef NANO_LIBRARY
 int main(int argc,char**argv){umask(077);setenv("TZ",TZ_WARSAW,1);tzset();signal(SIGPIPE,SIG_IGN);signal(SIGTERM,stop);signal(SIGINT,stop);if(argc==4&&!strcmp(argv[1],"--bench")&&(!strcmp(argv[3],"SD")||!strcmp(argv[3],"eMMC")))return bench_read(argv[2],argv[3]);if(argc!=1){
 #ifdef NANO_HOST_TEST
- int p;if(argc!=4||strcmp(argv[1],"--test-server")||!number(argv[3],1024,65535,&p)||strlen(argv[2])>PATH_MAX-32)return 2;test_mode=1;webport=(unsigned short)p;snprintf(run_dir,sizeof run_dir,"%s",argv[2]);snprintf(cache_dir,sizeof cache_dir,"%s",argv[2]);snprintf(settings,sizeof settings,"%s/settings",argv[2]);snprintf(spotify_token_file,sizeof spotify_token_file,"%s/spotify-token",argv[2]);snprintf(smb_secret_file,sizeof smb_secret_file,"%s/smb-secret",argv[2]);snprintf(smb_photo_secret_file,sizeof smb_photo_secret_file,"%s/smb-photo-secret",argv[2]);snprintf(ha_token_file,sizeof ha_token_file,"%s/ha-token",argv[2]);snprintf(web_pass_file,sizeof web_pass_file,"%s/web-pass",argv[2]);
+ int p;if(argc!=4||strcmp(argv[1],"--test-server")||!number(argv[3],1024,65535,&p)||strlen(argv[2])>PATH_MAX-32)return 2;test_mode=1;webport=(unsigned short)p;snprintf(run_dir,sizeof run_dir,"%s",argv[2]);snprintf(cache_dir,sizeof cache_dir,"%s",argv[2]);snprintf(settings,sizeof settings,"%s/settings",argv[2]);snprintf(spotify_token_file,sizeof spotify_token_file,"%s/spotify-token",argv[2]);snprintf(smb_secret_file,sizeof smb_secret_file,"%s/smb-secret",argv[2]);snprintf(smb_photo_secret_file,sizeof smb_photo_secret_file,"%s/smb-photo-secret",argv[2]);snprintf(ha_token_file,sizeof ha_token_file,"%s/ha-token",argv[2]);snprintf(web_pass_file,sizeof web_pass_file,"%s/web-pass",argv[2]);snprintf(yt_oauth_file,sizeof yt_oauth_file,"%s/yt-oauth",argv[2]);
 #else
  (void)argv;return 2;
 #endif

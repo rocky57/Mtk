@@ -1340,6 +1340,14 @@ static enum hrtimer_restart poll_cap(struct hrtimer *timer)
   return HRTIMER_NORESTART;
  }
  cur = readl(a->afe + VUL_CUR);
+ {
+  static bool cap_cur_logged;
+  if (!cap_cur_logged) {
+   cap_cur_logged = true;
+   dev_info(a->dev, "CAP_CUR_DIAG vul_cur=%08x cap_dma=%08x sram=%d dac0=%08x ul_src0=%08x\n",
+            cur, (u32)a->cap_dma, !!a->sram, readl(a->afe + DAC0), readl(a->afe + 0x114));
+  }
+ }
  if (cur >= a->cap_dma && cur - a->cap_dma < a->cap_bytes) {
   pos = (cur - a->cap_dma) & ~3U;
   delta = (pos + a->cap_bytes - a->cap_last_observed) % a->cap_bytes;
@@ -1349,6 +1357,35 @@ static enum hrtimer_restart poll_cap(struct hrtimer *timer)
   if (a->cap_carry >= a->cap_period_bytes) {
    a->cap_carry %= a->cap_period_bytes;
    elapsed = true;
+  }
+ } else if (a->sram) {
+  const u32 vul_off = 0x2700U, vul_len = 0x180U;
+  u32 sram_pos = vul_len;
+  if (cur >= AUDIO_SRAM_PA + vul_off && cur < AUDIO_SRAM_PA + vul_off + vul_len)
+   sram_pos = (cur - (AUDIO_SRAM_PA + vul_off)) & ~3U;
+  else if (cur >= vul_off && cur < vul_off + vul_len)
+   sram_pos = (cur - vul_off) & ~3U;
+  if (sram_pos < vul_len) {
+   delta = (sram_pos + vul_len - a->cap_last_observed) % vul_len;
+   if (delta > 0 && a->cap_dma_area && a->cap_bytes >= 4U) {
+    u32 src = a->cap_last_observed;
+    u32 dst = a->cap_last;
+    u32 left = delta;
+    while (left >= 4U) {
+     u32 w = readl(a->sram + vul_off + src);
+     memcpy((u8 *)a->cap_dma_area + dst, &w, 4U);
+     src = (src + 4U) % vul_len;
+     dst = (dst + 4U) % a->cap_bytes;
+     left -= 4U;
+    }
+    a->cap_last_observed = sram_pos;
+    a->cap_last = dst;
+    a->cap_carry += delta;
+    if (a->cap_carry >= a->cap_period_bytes) {
+     a->cap_carry %= a->cap_period_bytes;
+     elapsed = true;
+    }
+   }
   }
  }
  spin_unlock_irqrestore(&a->lock, flags);

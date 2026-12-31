@@ -192,6 +192,24 @@ if old_pbe in s:
 else:
     print("[pd10-mesa-build] ERROR: HT_PBE word 2 pattern not found in sgx_frame530.c", file=sys.stderr)
     sys.exit(1)
+old_prog = "         pds[2] = prog_prims[tri->prog];"
+new_prog = (
+    "         pds[2] = prog_prims[tri->prog];\n"
+    "         { static int pd10_pd = 0; if (pd10_pd < 6) { pd10_pd++;\n"
+    "           const uint32_t *sd = tri->n_sa ? (w + sa_at / 4 + tri->sa) : NULL;\n"
+    "           fprintf(stderr, \"[sgx_ht] prog=%d code=0x%x psize=%u n_iters=%u n_tex=%u sa_base=%u n_sa=%u sa_va=0x%x pds=%08x/%08x/%08x sa0..3=%08x,%08x,%08x,%08x\\n\",\n"
+    "                   tri->prog, p->code, p->psize, p->n_iters, p->n_tex, p->sa_base, tri->n_sa,\n"
+    "                   tri->n_sa ? (base + sa_at + tri->sa * 4) : 0u, pds[0], pds[1], pds[2],\n"
+    "                   sd && tri->n_sa > 0 ? sd[0] : 0u, sd && tri->n_sa > 1 ? sd[1] : 0u,\n"
+    "                   sd && tri->n_sa > 2 ? sd[2] : 0u, sd && tri->n_sa > 3 ? sd[3] : 0u);\n"
+    "           fflush(stderr); } }"
+)
+if old_prog in s:
+    s = s.replace(old_prog, new_prog, 1)
+    print("[pd10-mesa-build] Patched sgx_frame530.c: added one-shot [sgx_ht] prog/SA dump")
+else:
+    print("[pd10-mesa-build] ERROR: prog_prims pattern not found in sgx_frame530.c", file=sys.stderr)
+    sys.exit(1)
 p.write_text(s)
 PY
    python3 - "$MESA_SRC/src/gallium/drivers/sgx/sgx_screen.c" "$MESA_SRC/src/gallium/drivers/sgx/sgx_resource.c" <<'PY'

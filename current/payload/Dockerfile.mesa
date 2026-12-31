@@ -1,5 +1,5 @@
 FROM localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3-wlan-v3
-LABEL org.tabletos.pd10.mesa-revision="11"
+LABEL org.tabletos.pd10.mesa-revision="12"
 COPY enable-debian-sources.sh /tmp/pd10-enable-debian-sources.sh
 COPY build-fsck-fat-static.sh /tmp/pd10-build-fsck-fat-static.sh
 COPY mesa/cross-armhf.ini mesa/build-mesa.sh mesa/sgx_winsys_pd10.h mesa/sgx_winsys_pd10.c mesa/sgx_pd10_backend.c mesa/pd10-mesa-smoke.c /tmp/pd10-mesa/
