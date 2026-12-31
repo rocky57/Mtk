@@ -1921,7 +1921,7 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
     if(audio_fb&&audio_cap&&!audio_fb[0])(void)yt_parse_audio_stream(json,audio_fb,audio_cap);
     if(yt_parse_video_stream(json,mp4,mp4_cap,title,title_cap,author,author_cap))ok=1;
     else if(diag&&diag_cap&&dlen+12<diag_cap){
-     char why[64]="";
+     char why[128]="";
      if(!yt_extract_playability(json,why,sizeof why))snprintf(why,sizeof why,"no-mp4(%d)",got);
      int wn=snprintf(diag+dlen,diag_cap-dlen,"%s%s:%.24s",dlen?" | ":"",clients[ci].tag,why);
      if(wn>0)dlen+=(size_t)wn<diag_cap-dlen?(size_t)wn:diag_cap-dlen-1;
