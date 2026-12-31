@@ -942,14 +942,28 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 	writel(0U, sgx + SGX531_EVENT_TIMER);
 	writel(0U, sgx + SGX531_EVT_ENABLE2);
 	writel(0U, sgx + SGX531_EVT_TIMER);
-	writel(0U, sgx + SGX531_DMS_G2);
-	writel(0U, sgx + SGX531_DMS_G3);
-	writel(PD10_SGX_DMS_G1, sgx + SGX531_DMS_G1);
-	writel(PD10_SGX_MNE_CTRL, sgx + SGX531_MNE_CTRL);
-	writel(0U, sgx + SGX531_DMS_G4);
-	writel(0x00000040U, sgx + SGX531_PDS_KICK_SZ);
-	writel(0x0000ffffU, sgx + SGX531_EDM_MASK);
-	writel(0x0007c000U, sgx + SGX531_USE_G0);
+	if (s->ht_cur.active) {
+		static bool ht_reset_logged;
+		if (!ht_reset_logged) {
+			ht_reset_logged = true;
+			dev_info(s->dev,
+				"HT_RESET_REGS dms_g1=%08x dms_g2=%08x dms_g3=%08x dms_g4=%08x use_g0=%08x pds_ksz=%08x\n",
+				readl(sgx + SGX531_DMS_G1), readl(sgx + SGX531_DMS_G2),
+				readl(sgx + SGX531_DMS_G3), readl(sgx + SGX531_DMS_G4),
+				readl(sgx + SGX531_USE_G0), readl(sgx + SGX531_PDS_KICK_SZ));
+		}
+		writel(PD10_SGX_MNE_CTRL, sgx + SGX531_MNE_CTRL);
+		writel(0x0000ffffU, sgx + SGX531_EDM_MASK);
+	} else {
+		writel(0U, sgx + SGX531_DMS_G2);
+		writel(0U, sgx + SGX531_DMS_G3);
+		writel(PD10_SGX_DMS_G1, sgx + SGX531_DMS_G1);
+		writel(PD10_SGX_MNE_CTRL, sgx + SGX531_MNE_CTRL);
+		writel(0U, sgx + SGX531_DMS_G4);
+		writel(0x00000040U, sgx + SGX531_PDS_KICK_SZ);
+		writel(0x0000ffffU, sgx + SGX531_EDM_MASK);
+		writel(0x0007c000U, sgx + SGX531_USE_G0);
+	}
 	for (i = 0; i < 15U; i++)
 		writel(0U, sgx + SGX531_USE_CODE_BASE0 + (i * 4U));
 	writel(use15_want, sgx + SGX531_USE_CODE_BASE15);

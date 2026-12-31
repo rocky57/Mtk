@@ -171,7 +171,7 @@ static const struct pd10_audio_step pd10_source_capture_analog[] = {
 	{ 0x38c, PD10_AUDIO_BANK_ABB, 0xffff, 0x4400, 0 }, /* AUDIO_CON23 */
 	{ 0x3a4, PD10_AUDIO_BANK_ABB, 0xffff, 0x1154, 0 }, /* AUDIO_CON29 */
 	{ 0x3a8, PD10_AUDIO_BANK_ABB, 0xffff, 0x0154, 0 }, /* AUDIO_CON30 */
-	{ 0x3b0, PD10_AUDIO_BANK_ABB, 0xffff, 0x1f1f, 0 }, /* AUDIO_CON32 */
+	{ 0x3b0, PD10_AUDIO_BANK_ABB, 0x1515, 0x1515, 0 }, /* AUDIO_CON32 */
 };
 
 static const struct pd10_audio_step pd10_source_capture_ul[] = {

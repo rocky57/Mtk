@@ -1,10 +1,7 @@
-# Plan kroku: mesa (boot-fa10a088)
+# Plan kroku: mesa (boot-dfc449fa)
 
-- **Hipoteza**: W `boot-fa10a088` `clr=0a1122(1)` i `rop=e82020(1)` (`ef2021` w RGB565) działają co do piksela (fixed `iter_shader` bez SA/USSE), natomiast `rbl=21175b(0)`, `grad=0a1122(0)` i `tex=000000(0)` zawodzą — czyli psuje się jedna z 3 rzeczy: (A) teksturowanie `DOUTT`, (B) skompilowane instrukcje USSE / `doutu()`, albo (C) ładowanie uniformów `sa_secondary()` (`DOUTD`).
-- **Zakres**: `current/payload/home/mesa-gl.h` (`mesa_gl_verify_rendering`), `current/payload/module/pd10-sgx-probe.c` (`pd10_sgx_bo_mmap` dług techniczny: `pgprot_writecombine`).
-- **Macierz diagnostyczna (1 boot, 3 nowe izolujące pola na czystym tle `0a1122`, `GL_BLEND` OFF)**:
-  1. `tex_raw` — shader `gl_FragColor = texture2D(uTex, vUv);` (bez `* uTint`, bez `sa_secondary` — czysty test `DOUTT`).
-  2. `fs_const` — skompilowany FS z wbudowaną stałą (`gl_FragColor = vec4(0.1, 0.9, 0.2, 1.0) + vec4(0.0, vUv.x*0.01, 0.0, 0.0);` — wymusza kompilator NIR→USSE, ale ZERO uniformów `sa_secondary`).
-  3. `fs_uni` — skompilowany FS z 1 uniformem `sa` (`gl_FragColor = uColor + vec4(0.0, vUv.x*0.01, 0.0, 0.0);` — testuje samo `sa_secondary` `DOUTD` bez `GL_BLEND`).
-  + w `pd10_sgx_bo_mmap()` dodać `pgprot_writecombine(vma->vm_page_prot)` dla `bo->pages`.
-- **Weryfikacja**: `python3 current/payload/home/test-gpu-dl.py`; na PD10 wynik `tex_raw`/`fs_const`/`fs_uni` w `home.txt` wskaże dokładnie czy winny jest `DOUTT`, kompilator USSE, czy `sa_secondary` (`DOUTD`).
+- **Hipoteza**: W `boot-dfc449fa` `clr=0a1122(1)`, `rop=e82020(1)` (`ef2021` RGB565) oraz **`traw=00ff00` (tekstura `DOUTT` bez `sa_secondary`) przeszły 100% co do piksela**, natomiast wszystkie 5 testów z `tri->prog >= 0` + `sa_secondary()` (`DOUTD` → `sa`: `rbl`, `grad`, `tex`, `fsc`, `fsu`) zawiodły. W `pd10_sgx_run_hw()` (`pd10-sgx-probe.c:944-951`) przed `ht_kick` nadpisujemy rejestry `0x0A78`/`0x0A7C`/`0x0A80`/`0x0A00`/`0x0ABC` wartościami z SGX545/`libsrv_init` (zerując `DMS_G2/G3/G4` i nadpisując `USE_G0`), których upstreamowy `sgx530_init_regs` w ogóle nie dotyka po resecie.
+- **Zakres**: `current/payload/module/pd10-sgx-probe.c` (`pd10_sgx_run_hw` w gałęzi `s->ht_cur.active`).
+- **Zmiana**:
+  1. W `pd10_sgx_run_hw()` przy `s->ht_cur.active` pominąć zerowanie `SGX531_DMS_G2/G3/G4` (`0x0A7C/0x0A80/0x0A78`) oraz nadpisywanie `SGX531_USE_G0` (`0x0A00`) i `SGX531_PDS_KICK_SZ` (`0x0ABC`), zachowując sprzętowe wartości z resetu SGX531 (analogicznie do `sgx530_init_regs` w `pvrsgx_core.c`) + jednorazowo zalogować ich wartości po resecie (`HT_RESET_REGS`).
+- **Weryfikacja**: `python3 current/payload/module/test-sgx-policy.py`; na PD10 w `home.txt` sprawdzić `[mesa-gl] verify ... rbl=... grad=... tex=... fsc=... fsu=... ok=1` oraz `HT_RESET_REGS` w `kernel-boot.log`.

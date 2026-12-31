@@ -1831,27 +1831,32 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
  int ok=0;
  /* 1. Primary: Direct YouTube Innertube player (ANDROID_VR, IOS, WEB_EMBEDDED_PLAYER with client headers). */
  {
-  static const struct { const char *host; const char *ua; const char *hdrs; const char *pre; const char *suf; } clients[] = {
+  static const struct { const char *host; const char *ua; const char *hdrs; const char *pre; const char *suf; int use_oauth; } clients[] = {
+   {"youtubei.googleapis.com",
+    "Mozilla/5.0 (Cobalt) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/88.0.4324.152 Safari/537.36",
+    "X-YouTube-Client-Name: 85\r\nX-YouTube-Client-Version: 2.0\r\n",
+    "{\"context\":{\"client\":{\"clientName\":\"TVHTML5_SIMPLY_EMBEDDED_PLAYER\",\"clientVersion\":\"2.0\",\"hl\":\"en\",\"gl\":\"US\"},\"thirdParty\":{\"embedUrl\":\"https://www.youtube.com/\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
+    "\"}", 1},
    {"youtubei.googleapis.com",
     "Mozilla/5.0 (Cobalt) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/88.0.4324.152 Safari/537.36",
     "X-YouTube-Client-Name: 7\r\nX-YouTube-Client-Version: 7.20250312.16.00\r\n",
     "{\"context\":{\"client\":{\"clientName\":\"TVHTML5\",\"clientVersion\":\"7.20250312.16.00\",\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
-    "\"}"},
+    "\"}", 1},
    {"youtubei.googleapis.com",
     "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
     "X-YouTube-Client-Name: 28\r\nX-YouTube-Client-Version: 1.61.48\r\n",
     "{\"context\":{\"client\":{\"clientName\":\"ANDROID_VR\",\"clientVersion\":\"1.61.48\",\"deviceMake\":\"Oculus\",\"deviceModel\":\"Quest 3\",\"osName\":\"Android\",\"osVersion\":\"12L\",\"androidSdkVersion\":32,\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
-    "\"}"},
+    "\"}", 0},
    {"youtubei.googleapis.com",
     "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
     "X-YouTube-Client-Name: 5\r\nX-YouTube-Client-Version: 20.10.4\r\n",
     "{\"context\":{\"client\":{\"clientName\":\"IOS\",\"clientVersion\":\"20.10.4\",\"deviceMake\":\"Apple\",\"deviceModel\":\"iPhone16,2\",\"osName\":\"iPhone\",\"osVersion\":\"18.3.2.22D82\",\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
-    "\"}"},
+    "\"}", 0},
    {"www.youtube.com",
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36",
     "X-YouTube-Client-Name: 56\r\nX-YouTube-Client-Version: 1.20250310.01.00\r\nOrigin: https://www.youtube.com\r\n",
     "{\"context\":{\"client\":{\"clientName\":\"WEB_EMBEDDED_PLAYER\",\"clientVersion\":\"1.20250310.01.00\",\"hl\":\"en\",\"gl\":\"US\"},\"thirdParty\":{\"embedUrl\":\"https://www.youtube.com/\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
-    "\"}"},
+    "\"}", 0},
   };
   char oauth_tok[512]="";
   {
@@ -1872,9 +1877,10 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
    }
   }
   for(size_t ci=0;ci<sizeof clients/sizeof *clients&&!ok;ci++){
+   if(clients[ci].use_oauth&&!oauth_tok[0])continue;
    char body[640],pdiag[128]="",auth_hdr[768]="";
    const char *use_hdrs=clients[ci].hdrs;
-   if(oauth_tok[0]&&strstr(clients[ci].host,"googleapis.com")){
+   if(clients[ci].use_oauth&&oauth_tok[0]){
     snprintf(auth_hdr,sizeof auth_hdr,"%sAuthorization: Bearer %s\r\n",clients[ci].hdrs,oauth_tok);
     use_hdrs=auth_hdr;
    }
