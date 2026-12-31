@@ -479,15 +479,15 @@ export_kernel_logs() { log_export_guard export_kernel_logs_impl; }
 
 # Explicit user-triggered backup of Wi-Fi and Samba config onto a marked SD card.
 # Strictly separate from PD10-Logs diagnostic exports; never copies secrets into logs.
-# Allows battery/unplugged OR power-only wall charger (VBUS=3 with UDC 'not attached',
-# STATE=0, FADDR=00, empty LUN, and no PC attachment), while rejecting any PC USB host.
+# Allows battery/unplugged OR power-only wall charger (VBUS=3 with UDC 'not attached'
+# or 'powered', STATE=0 or STATE=2, FADDR=00, empty LUN, and no PC attachment), while rejecting any PC USB host.
 sd_cfg_usb_safe() {
  if audio_disconnected; then return 0; fi
  [ -n "$udc" ] && [ -z "$attached" ] || return 1
- [ "$($BB cat "/sys/class/udc/$udc/state" 2>/dev/null)" = 'not attached' ] || return 1
+ case "$($BB cat "/sys/class/udc/$udc/state" 2>/dev/null)" in 'not attached'|powered) ;; *) return 1;; esac
  audio_lun_empty || return 1
  case "$($BB cat /sys/bus/platform/devices/c1210000.usb/usb_link 2>/dev/null)" in
-  *'READY=1 VBUS=3 DEVICE=1 '*' STATE=0 '*' FADDR=00 '*) return 0;;
+  *'READY=1 VBUS=3 DEVICE=1 '*' STATE=0 '*' FADDR=00 '*|*'READY=1 VBUS=3 DEVICE=1 '*' STATE=2 '*' FADDR=00 '*) return 0;;
   *) return 1;;
  esac
 }
@@ -949,7 +949,7 @@ EOF
     sd_cfg_usb_safe && audio_lun_empty &&
     printf '1\n' > "$PARAM" && [ "$(find_sd /sys)" = "$identity" ] &&
     { case "$($BB cat "$PARAM")" in Y|1) true;; *) false;; esac; }; then
-  $BB timeout -s KILL 45 "$fsck_bin" -a -w "$candidate" > "$LOG/.sd-fsck.out" 2>&1
+  $BB timeout -s KILL 120 "$fsck_bin" -a -w "$candidate" > "$LOG/.sd-fsck.out" 2>&1
   rc=$?
   $BB timeout -s KILL 15 $BB blockdev --flushbufs "$dev" || rc=99
  else
@@ -1112,7 +1112,7 @@ main() {
  done
  msg 'waiting for gadget or external SD'
  udc=''; mass=0
- attached=''; tried=''
+ attached=''; tried=''; powered_ticks=0
  while :; do
   if [ -z "$udc" ] && [ -r "$LOG/usb-gadget-ready" ]; then
    read -r candidate capable < "$LOG/usb-gadget-ready" || candidate=''
@@ -1192,9 +1192,20 @@ main() {
    # Do not restart media scans following a failed export while PC remains connected.
    storage_status 'PC WAIT / NO LOCAL SCAN'
   else
-   case "$state" in powered|default|addressed)
-    [ -z "$media_pid" ] || : > "$LOG/media-stop"
-    storage_status 'USB ENUMERATION / MEDIA PAUSED'; $BB sleep 1; continue;;
+   if [ "$state" = powered ]; then
+    powered_ticks=$((powered_ticks + 1))
+   else
+    powered_ticks=0
+   fi
+   case "$state" in
+    powered)
+     if [ "$powered_ticks" -le 3 ] || ! sd_cfg_usb_safe; then
+      [ -z "$media_pid" ] || : > "$LOG/media-stop"
+      storage_status 'USB ENUMERATION / MEDIA PAUSED'; $BB sleep 1; continue
+     fi;;
+    default|addressed)
+     [ -z "$media_pid" ] || : > "$LOG/media-stop"
+     storage_status 'USB ENUMERATION / MEDIA PAUSED'; $BB sleep 1; continue;;
    esac
    if [ "$mounted" = 0 ]; then
     if ! mount_local "$card"; then

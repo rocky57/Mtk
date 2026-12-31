@@ -1,9 +1,12 @@
-# Plan kroku: drm_kms (KMS-7d: weryfikacja 65b7a95 na eMMC + zbieranie logów KMS-7c/RGB565)
+# Plan kroku: drm_kms (KMS-7e: bo->impl w sgx_pd10_backend.c -> PRIME export + DIRECT_KMS=1)
 
-- Hipoteza (`boot-1cf53ae3`, 14:18–14:22): log z tabletu ma nadal `BUILD_TAG=b416-148fc79` (`SYSTEM=17017639 B`, `state=ram`, brak `blur=` i `KMS_XR24_PRIME_TEST`, obecny stary `mesa-mini.txt`), więc tablet nie uruchomił jeszcze builda `65b7a95` (zawierającego `KMS-7c` `AR24`/`XR24`, natywny SGX531 `RGB565` PBE `0x30008000u` oraz `pd10-video`). Ponieważ `state=ram`, szybka Delta-OTA nie przetrwa restartu — wymagana jest Pełna aktualizacja eMMC (`BOOT+SYSTEM`).
-- Zakres: bez zmian kodu kernela `drm_kms` przed pierwszym realnym bootem na `65b7a95`; po wgraniu `65b7a95` ocenić nowe pola diagnostyczne.
-- Krok weryfikacyjny na PD10:
-  1. Wgrać `65b7a95` przez **Pełna aktualizacja (eMMC)** (lub flash `boot.img` + `system.squashfs` z `pd10-ota-latest`), zrestartować tablet i wysłać logi SMB.
-  2. Sprawdzić w nowym `boot-*`: `BUILD_TAG=b425-65b7a95`, `KMS_XR24_PRIME_TEST=PASS` (w `sgx-probe.txt`), `[mesa-gl] step=scanout_rgb565_ok` lub `[mesa-gl] export ...` (w `home.txt`), oraz `DIRECT_KMS=1 PRESENT=SGX_DRM_KMS_DIRECT` (w `sgx-stage9.txt`).
-  3. Jeśli `scanout_rgb565_ok` lub `XR24` nadal odpadnie, użyć dokładnych wartości `fd/errno/fmt/stride` z `[mesa-gl] export fail` jako wejścia do `KMS-7e`.
-- Kryterium sukcesu: `BUILD_TAG` >= `65b7a95`, `KMS_XR24_PRIME_TEST=PASS`, `scanout565=1`, `CPU_UI=0 GPU_UI=1 DIRECT_KMS=1 PRESENT=SGX_DRM_KMS_DIRECT`.
+- Hipoteza (`boot-286542ef`, `b427-7b34a23`):
+  1. Kernel `drm_kms` + PRIME + MDP HW działa w 100%: `vcodec-probe.txt` zwraca `KMS_XR24_PRIME_TEST=PASS BO_VA=0x008c4000 DMA=0x0c400000 IMP_HND=1 FB_ID=39`.
+  2. `home.txt` pokazuje `[mesa-gl] export bo=0x148f200 fd=-1 errno=0 fmt=0x34325258 stride=4096`: ioctl `PRIME_HANDLE_TO_FD` w ogóle nie został wywołany, bo `sgx_resource.c:387` sprawdza `sgxws_bo_valid(&res->bo)` (`bo->impl != NULL`), a `sgx_pd10_backend.c` nigdy nie ustawia `bo->impl = kb`.
+- Zakres: `current/payload/mesa/sgx_pd10_backend.c`, `current/payload/home/mesa-gl.h`, `current/payload/mesa/pd10-mesa-smoke.c`, `current/payload/Dockerfile.mesa`, `current/wrapper.sh.in`.
+- Zmiana (1 krok):
+  1. W `sgx_pd10_backend.c`: ustawić `bo->impl = kb;` w `pd10_bo_alloc()` (oba warianty: suballoc i zwykły) oraz w `pd10_bo_import()`, a w `pd10_bo_free()` zerować `bo->impl = NULL;` oraz dodać jednorazowy log błędu w `pd10_bo_export()`.
+  2. W `mesa-gl.h`: w nieudanej gałęzi `RGB565` zalogować `eglGetError()` + `c565`/`w565` i czysto zwolnić zasoby przed fallbackiem na `XR24`.
+  3. W `pd10-mesa-smoke.c`: dodać `EGL_NATIVE_VISUAL_ID, GBM_FORMAT_XRGB8888` do `win_attr` (usuwa fałszywy mismatch `RGB565` config vs `XR24` gbm surface i przywraca `CLEAR_RGB=00ff40`).
+  4. Podbicie `mesa-revision` w `Dockerfile.mesa` i `wrapper.sh.in` (8 -> 9) dla przebudowy `sgx_dri.so` z poprawionym `sgx_pd10_backend.c`.
+- Weryfikacja: host `test-mesa-build-policy.py`, `test-sgx-winsys.py`, `test-gpu-dl.py`; na PD10: `MESA_SMOKE=PASS CLEAR_RGB=00ff40`, `[mesa-gl] export ... fd>=0`, `DIRECT_KMS=1 CPU_UI=0 GPU_UI=1 PRESENT=SGX_DRM_KMS_DIRECT`.

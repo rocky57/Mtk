@@ -28,6 +28,7 @@ typedef unsigned int EGLenum;
 #define EGL_SURFACE_TYPE    0x3033
 #define EGL_PBUFFER_BIT     0x0001
 #define EGL_WINDOW_BIT      0x0004
+#define EGL_NATIVE_VISUAL_ID 0x302E
 #define GBM_FORMAT_XRGB8888 0x34325258U
 #define GBM_BO_USE_RENDERING (1U << 2)
 #define EGL_RENDERABLE_TYPE 0x3040
@@ -181,6 +182,7 @@ int main(int argc, char **argv) {
  static const EGLint win_attr[] = {
   EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
   EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+  EGL_NATIVE_VISUAL_ID, (EGLint)GBM_FORMAT_XRGB8888,
   EGL_NONE
  };
  static const EGLint pb_cfg_attr[] = {

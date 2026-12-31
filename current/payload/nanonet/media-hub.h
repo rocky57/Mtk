@@ -183,13 +183,14 @@ static int media_hub_start_child(const char *dir, int listener, int active_clien
 				      "Brak /bin/pd10-video w tym obrazie systemu");
 		return -1;
 	}
-	char fpath[PATH_MAX], spath[PATH_MAX], cpath[PATH_MAX], lpath[PATH_MAX], apath[PATH_MAX], authp[PATH_MAX];
+	char fpath[PATH_MAX], spath[PATH_MAX], cpath[PATH_MAX], lpath[PATH_MAX], apath[PATH_MAX], authp[PATH_MAX], vlogp[PATH_MAX];
 	if (snprintf(fpath, sizeof(fpath), "%s/media-frame.raw", dir) >= (int)sizeof(fpath) ||
 	    snprintf(spath, sizeof(spath), "%s/media-state.txt", dir) >= (int)sizeof(spath) ||
 	    snprintf(cpath, sizeof(cpath), "%s/media-ctrl.txt", dir) >= (int)sizeof(cpath) ||
 	    snprintf(lpath, sizeof(lpath), "%s/pcm.lock", dir) >= (int)sizeof(lpath) ||
 	    snprintf(apath, sizeof(apath), "%s/alarm-pcm-priority", dir) >= (int)sizeof(apath) ||
-	    snprintf(authp, sizeof(authp), "%s/media-auth.secret", dir) >= (int)sizeof(authp))
+	    snprintf(authp, sizeof(authp), "%s/media-auth.secret", dir) >= (int)sizeof(authp) ||
+	    snprintf(vlogp, sizeof(vlogp), "%s/media-video.log", dir) >= (int)sizeof(vlogp))
 		return -1;
 
 	media_hub_write_state(dir, "BUFFERING", owner, kind, title, "Uruchamianie strumienia...");
@@ -197,6 +198,11 @@ static int media_hub_start_child(const char *dir, int listener, int active_clien
 	if (child == 0) {
 		if (listener >= 0) close(listener);
 		if (active_client >= 0) close(active_client);
+		int lfd = open(vlogp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644);
+		if (lfd >= 0) {
+			dup2(lfd, 2);
+			if (lfd > 2) close(lfd);
+		}
 		const char *argv[24];
 		int n = 0;
 		argv[n++] = bin;
@@ -250,7 +256,21 @@ static void media_hub_poll_requests(const char *dir, int listener, int active_cl
 	if (!cmd || !cmd[0]) return;
 	if (!strcmp(cmd, "stop")) {
 		media_hub_stop(dir);
-		media_hub_write_state(dir, "STOPPED", "media", "video", "", "Zatrzymano");
+		int keep_err = 0;
+		char spath[PATH_MAX], sbuf[32];
+		if (snprintf(spath, sizeof(spath), "%s/media-state.txt", dir) < (int)sizeof(spath)) {
+			int sfd = open(spath, O_RDONLY | O_NOFOLLOW);
+			if (sfd >= 0) {
+				ssize_t sn = read(sfd, sbuf, sizeof(sbuf) - 1U);
+				close(sfd);
+				if (sn > 0) {
+					sbuf[sn] = 0;
+					if (!strncmp(sbuf, "STATE=ERROR", 11)) keep_err = 1;
+				}
+			}
+		}
+		if (!keep_err)
+			media_hub_write_state(dir, "STOPPED", "media", "video", "", "Zatrzymano");
 		return;
 	}
 	if (!strcmp(cmd, "pause") || !strcmp(cmd, "resume") ||

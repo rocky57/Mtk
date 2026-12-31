@@ -186,6 +186,7 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
   }
   bo->va = kb->gpu_va;
   bo->map = kb->cpu;
+  bo->impl = kb;
   return 0;
  }
  struct drm_pd10_sgx_bo_create req;
@@ -246,6 +247,7 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
  kd->bos = kb;
  bo->va = kb->gpu_va;
  bo->map = kb->cpu;
+ bo->impl = kb;
  return 0;
 }
 
@@ -264,6 +266,7 @@ static void pd10_bo_free(struct sgxws_dev *d, struct sgxws_bo *bo) {
   pp = &kb->next;
  }
  bo->map = NULL;
+ bo->impl = NULL;
 }
 
 static int pd10_bo_import(struct sgxws_dev *d, struct sgxws_bo *bo,
@@ -330,6 +333,7 @@ static int pd10_bo_import(struct sgxws_dev *d, struct sgxws_bo *bo,
  kd->bos = kb;
  bo->va = kb->gpu_va;
  bo->map = kb->cpu;
+ bo->impl = kb;
  return 0;
 }
 
@@ -338,13 +342,21 @@ static int pd10_bo_export(struct sgxws_dev *d, const struct sgxws_bo *bo,
  if (!d || !bo || !fd) return -EINVAL;
  struct pd10_kif_dev *kd = pd10_dev(d);
  struct pd10_kif_bo *kb = pd10_find_bo(kd, bo);
- if (!kb || !kb->handle || kb->is_suballoc) return -ENOENT;
+ if (!kb || !kb->handle || kb->is_suballoc) {
+  fprintf(stderr, "[sgx_pd10] bo_export fail kb=%p h=%u sub=%d va=0x%llx\n",
+          (void *)kb, kb ? (unsigned)kb->handle : 0U, kb ? (int)kb->is_suballoc : -1,
+          (unsigned long long)bo->va);
+  return -ENOENT;
+ }
  struct pd10_drm_prime_handle ph;
  memset(&ph, 0, sizeof(ph));
  ph.handle = kb->handle;
  ph.flags = PD10_DRM_CLOEXEC | PD10_DRM_RDWR;
  int rc = pd10_xioctl(kd->fd, PD10_DRM_IOCTL_PRIME_HANDLE_TO_FD, &ph);
- if (rc) return rc;
+ if (rc) {
+  fprintf(stderr, "[sgx_pd10] bo_export ioctl h=%u rc=%d\n", (unsigned)kb->handle, rc);
+  return rc;
+ }
  *fd = ph.fd;
  return 0;
 }

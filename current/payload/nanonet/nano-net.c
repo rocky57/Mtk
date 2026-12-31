@@ -1712,11 +1712,19 @@ static int https_post_prefix(const char *host,const char *uri,const char *ua,con
 }
 static void yt_fetch_thumb_slot(const char *vid,int slot){
  if(!vid||strlen(vid)!=11)return;
- char uri[64];snprintf(uri,sizeof uri,"/vi/%.11s/mqdefault.jpg",vid);
- size_t cap=131072U;
+ char uri[64];
+ size_t cap=262144U;
  char *jpg=malloc(cap);if(!jpg)return;
- int code=0;
- int n=https_request("i.ytimg.com","GET",uri,NULL,"image/jpeg","",jpg,cap,&code);
+ int code=0,n=-1;
+ if(slot<0){
+  snprintf(uri,sizeof uri,"/vi/%.11s/maxresdefault.jpg",vid);
+  n=https_request("i.ytimg.com","GET",uri,NULL,"image/jpeg","",jpg,cap,&code);
+ }
+ if(n<=100||code!=200){
+  snprintf(uri,sizeof uri,"/vi/%.11s/mqdefault.jpg",vid);
+  code=0;
+  n=https_request("i.ytimg.com","GET",uri,NULL,"image/jpeg","",jpg,cap,&code);
+ }
  if(n>100&&code==200){
   char jname[32],pname[32],tname[40],jpath[PATH_MAX],ppath[PATH_MAX],tpath[PATH_MAX];
   if(slot>=0&&slot<YT_MAX_RESULTS){

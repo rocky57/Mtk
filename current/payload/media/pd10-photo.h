@@ -3,7 +3,6 @@
 #define PD10_PHOTO_H
 #include <png.h>
 #include <sys/resource.h>
-#include "pd10-vcodec-engine.h"
 
 /* v32.7-r1: RLIMIT_AS is not a physical RAM budget on Android/Scudo. */
 #include <sys/resource.h>
@@ -117,67 +116,9 @@ static int jpg(const char *in,const char *out){
  while(s->c.scale_denom<8&&ow/s->c.scale_denom>2*W&&oh/s->c.scale_denom>2*H)s->c.scale_denom*=2;
  if(!jpeg_start_decompress(&s->c)||!s->c.output_width||!s->c.output_height||s->c.output_components!=3)goto finish;
  struct photo_fit fit=photo_fit(s->c.output_width,s->c.output_height,orientation);
- /* Generic VCodec HW fast-path: use MT6575 MDP bilinear scaler + CSC for normal-orientation
-  * JPEGs (HA cameras, YouTube thumbnails, SMB photos) when /dev/pd10-vcodec is available. */
- int mdp_done=0;
- if(orientation==1&&fit.sw>=16U&&fit.sh>=16U&&fit.sw<=1920U&&fit.sh<=1088U&&fit.dw>=16U&&fit.dh>=16U){
-  struct pd10_vcodec_engine eng;
-  pd10_vcodec_engine_init(&eng);
-  if(eng.hw_mdp){
-   uint32_t swe=fit.sw&~1U, she=fit.sh&~1U, dwe=fit.dw&~1U, dhe=fit.dh&~1U;
-   uint32_t y_sz=swe*she, uv_sz=y_sz/4U;
-   uint8_t *ybuf=malloc(y_sz), *ubuf=malloc(uv_sz), *vbuf=malloc(uv_sz);
-   uint16_t *rgb565=malloc((size_t)dwe*dhe*2U);
-   JSAMPARRAY row=(*s->c.mem->alloc_sarray)((j_common_ptr)&s->c,JPOOL_IMAGE,fit.sw*3,1);
-   if(ybuf&&ubuf&&vbuf&&rgb565){
-    int read_ok=1;
-    for(uint32_t y=0;y<fit.sh&&!stopped;y++){
-     if(jpeg_read_scanlines(&s->c,row,1)!=1){read_ok=0;break;}
-     if(y>=she)continue;
-     const unsigned char *r=row[0];
-     uint8_t *yp=ybuf+(size_t)y*swe;
-     for(uint32_t x=0;x<swe;x++){
-      int R=r[x*3],G=r[x*3+1],B=r[x*3+2];
-      yp[x]=(uint8_t)(((66*R+129*G+25*B+128)>>8)+16);
-     }
-     if(!(y&1U)){
-      uint8_t *up=ubuf+(size_t)(y>>1)*(swe>>1);
-      uint8_t *vp=vbuf+(size_t)(y>>1)*(swe>>1);
-      for(uint32_t x=0;x<swe;x+=2U){
-       int R=r[x*3],G=r[x*3+1],B=r[x*3+2];
-       up[x>>1]=(uint8_t)(((-38*R-74*G+112*B+128)>>8)+128);
-       vp[x>>1]=(uint8_t)(((112*R-94*G-18*B+128)>>8)+128);
-      }
-     }
-    }
-    if(read_ok&&!stopped&&jpeg_finish_decompress(&s->c)&&!s->error.warned){
-     if(pd10_vcodec_engine_i420_to_rgb565(&eng,ybuf,ubuf,vbuf,swe,swe>>1,swe>>1,swe,she,rgb565,dwe,dwe,dhe)>=0){
-      uint32_t ox=(W-dwe)/2U, oy=(H-dhe)/2U;
-      for(uint32_t dy=0;dy<dhe;dy++){
-       unsigned char *dp=s->dst+((size_t)(oy+dy)*W+ox)*3U;
-       const uint16_t *sp=rgb565+(size_t)dy*dwe;
-       for(uint32_t dx=0;dx<dwe;dx++){
-        uint16_t px=sp[dx];
-        dp[dx*3+0]=(unsigned char)(((px>>11)&31U)*255U/31U);
-        dp[dx*3+1]=(unsigned char)(((px>>5)&63U)*255U/63U);
-        dp[dx*3+2]=(unsigned char)((px&31U)*255U/31U);
-       }
-      }
-      mdp_done=1;
-     }
-    }
-   }
-   free(ybuf);free(ubuf);free(vbuf);free(rgb565);
-   pd10_vcodec_engine_close(&eng);
-   if(!mdp_done)goto finish;
-  }
-  pd10_vcodec_engine_close(&eng);
- }
- if(!mdp_done){
-  JSAMPARRAY row=(*s->c.mem->alloc_sarray)((j_common_ptr)&s->c,JPOOL_IMAGE,fit.sw*3,1);
-  while(s->c.output_scanline<fit.sh&&!stopped){unsigned y=s->c.output_scanline;if(jpeg_read_scanlines(&s->c,row,1)!=1)goto finish;photo_row(s->dst,row[0],y,&fit);}
-  if(stopped||fit.done!=(orientation>=5?fit.dw:fit.dh)||!jpeg_finish_decompress(&s->c)||s->error.warned)goto finish;
- }
+ JSAMPARRAY row=(*s->c.mem->alloc_sarray)((j_common_ptr)&s->c,JPOOL_IMAGE,fit.sw*3,1);
+ while(s->c.output_scanline<fit.sh&&!stopped){unsigned y=s->c.output_scanline;if(jpeg_read_scanlines(&s->c,row,1)!=1)goto finish;photo_row(s->dst,row[0],y,&fit);}
+ if(stopped||fit.done!=(orientation>=5?fit.dw:fit.dh)||!jpeg_finish_decompress(&s->c)||s->error.warned)goto finish;
  ok=photo_write(out,s->dst);
  if(ok)printf("PHOTO FORMAT=JPEG WIDTH=%u HEIGHT=%u ORIENTATION=%u OUTPUT=1024x600 SCALER=%s\n",s->c.image_width,s->c.image_height,orientation,mdp_done?"MDP_HW":"CPU");
 finish:

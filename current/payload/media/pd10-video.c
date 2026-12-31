@@ -38,6 +38,7 @@
 #include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/imgutils.h>
+#include <libavutil/log.h>
 #include <libavutil/opt.h>
 #include <libavutil/time.h>
 #include <libswresample/swresample.h>
@@ -75,6 +76,7 @@ struct video_cfg {
 	const char *kind;
 	const char *url;
 	const char *title;
+	const char *user_agent;
 	const char *auth_file;
 	const char *frame_path;
 	const char *state_path;
@@ -406,12 +408,19 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 	fmt->interrupt_callback.callback = ffmpeg_interrupt_cb;
 	fmt->interrupt_callback.opaque = (void *)cfg;
 
+	av_log_set_level(AV_LOG_WARNING);
 	AVDictionary *opts = NULL;
 	av_dict_set(&opts, "rw_timeout", "12000000", 0);
 	av_dict_set(&opts, "reconnect", "1", 0);
 	av_dict_set(&opts, "reconnect_streamed", "1", 0);
 	av_dict_set(&opts, "reconnect_delay_max", "2", 0);
-	av_dict_set(&opts, "user_agent", "PD10-Media/1.0", 0);
+	const char *ua = (cfg->user_agent && cfg->user_agent[0]) ? cfg->user_agent :
+		(cfg->owner && !strcmp(cfg->owner, "yt"))
+		? "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+		: "PD10-Media/1.0";
+	av_dict_set(&opts, "user_agent", ua, 0);
+	if (access("/etc/ssl/certs/ca-certificates.crt", R_OK) == 0)
+		av_dict_set(&opts, "ca_file", "/etc/ssl/certs/ca-certificates.crt", 0);
 	if (auth_hdr && auth_hdr[0]) {
 		char hdr_buf[512];
 		snprintf(hdr_buf, sizeof(hdr_buf), "%s\r\n", auth_hdr);
@@ -419,18 +428,25 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 		secure_zero(hdr_buf, sizeof(hdr_buf));
 	}
 
+	fprintf(stderr, "[pd10-video] start owner=%s kind=%s backend=%s\n",
+		cfg->owner ? cfg->owner : "media", cfg->kind ? cfg->kind : "video", backend);
 	int open_rc = avformat_open_input(&fmt, cfg->url, NULL, &opts);
 	av_dict_free(&opts);
 	if (open_rc < 0) {
 		char errbuf[96], msg[160];
 		av_strerror(open_rc, errbuf, sizeof(errbuf));
+		fprintf(stderr, "[pd10-video] open_input rc=%d (%s)\n", open_rc, errbuf);
 		snprintf(msg, sizeof(msg), "Nie można otworzyć strumienia: %.80s", errbuf);
 		write_state(cfg, "ERROR", backend, codec_name, 0, 0, 0, 0, 0, msg);
 		goto fail;
 	}
 	fmt->max_analyze_duration = is_live ? 1500000 : 3000000;
 	fmt->probesize = is_live ? 262144 : 1048576;
-	if (avformat_find_stream_info(fmt, NULL) < 0) {
+	int info_rc = avformat_find_stream_info(fmt, NULL);
+	if (info_rc < 0) {
+		char errbuf[96];
+		av_strerror(info_rc, errbuf, sizeof(errbuf));
+		fprintf(stderr, "[pd10-video] find_stream_info rc=%d (%s)\n", info_rc, errbuf);
 		write_state(cfg, "ERROR", backend, codec_name, 0, 0, 0, 0, 0, "Brak rozpoznanych ścieżek w strumieniu");
 		goto fail;
 	}
@@ -671,6 +687,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--kind") && i + 1 < argc) cfg.kind = argv[++i];
 		else if (!strcmp(argv[i], "--url") && i + 1 < argc) cfg.url = argv[++i];
 		else if (!strcmp(argv[i], "--title") && i + 1 < argc) cfg.title = argv[++i];
+		else if (!strcmp(argv[i], "--ua") && i + 1 < argc) cfg.user_agent = argv[++i];
 		else if (!strcmp(argv[i], "--auth-file") && i + 1 < argc) cfg.auth_file = argv[++i];
 		else if (!strcmp(argv[i], "--frame") && i + 1 < argc) cfg.frame_path = argv[++i];
 		else if (!strcmp(argv[i], "--state") && i + 1 < argc) cfg.state_path = argv[++i];

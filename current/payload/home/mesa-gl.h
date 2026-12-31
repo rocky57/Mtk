@@ -361,6 +361,9 @@ static int mesa_gl_init(int width, int height)
     g_mesa_gl.scanout_ok = 1;
     fprintf(stderr, "[mesa-gl] step=scanout_rgb565_ok %dx%d\n", width, height); fflush(stderr);
    } else {
+    fprintf(stderr, "[mesa-gl] rg16_egl_fail c=%p w=%p err=0x%04x (fallback XR24)\n",
+            c565, w565, g_mesa_gl.eglGetError ? (unsigned)g_mesa_gl.eglGetError() : 0U);
+    fflush(stderr);
     g_mesa_gl.gbm_surface_destroy(s565);
    }
   } else {

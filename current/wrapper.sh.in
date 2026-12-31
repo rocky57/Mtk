@@ -190,7 +190,7 @@ image_id=$(podman image inspect --format '{{.Id}}' "$image")
 if [[ "${PD10_MESA_STACK:-0}" == 1 ]]; then
  echo 'Optional eMMC-only Mesa Gallium (no LLVM) ARMv7 runtime stack enabled.'
  mesa_image=localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3-mesa-v1
- if ! pd10_image_has_revision "$mesa_image" org.tabletos.pd10.mesa-revision 8; then
+ if ! pd10_image_has_revision "$mesa_image" org.tabletos.pd10.mesa-revision 9; then
   if ! podman build --pull=never -t "$mesa_image" -f "$payload/Dockerfile.mesa" "$payload" 2>&1 | tee "$work/build-v31.2-unified-mesa-toolchain.log"; then
    echo 'Optional Mesa toolchain failed. No prior image changed.' >&2; exit 1
   fi

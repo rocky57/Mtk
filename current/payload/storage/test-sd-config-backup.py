@@ -142,12 +142,16 @@ mock_bb() {
   cat)
    case "$2" in
     /sys/class/udc/mock-udc/state)
-     if [ "$mode" = usb_connected ]; then printf 'configured\n'; else printf 'not attached\n'; fi; return 0;;
+     if [ "$mode" = usb_connected ]; then printf 'configured\n'
+     elif [ "$mode" = wall_charger_powered ]; then printf 'powered\n'
+     else printf 'not attached\n'; fi; return 0;;
     /sys/bus/platform/devices/c1210000.usb/usb_link)
      if [ "$mode" = usb_connected ]; then
       printf 'READY=1 VBUS=3 DEVICE=1 PULLUP=1 STATE=7 BOUND=1 IRQ=5 RESET=1 CONNECT=1 DISCONNECT=0 RETRY=0 DEVCTL=99 POWER=60 FADDR=05 L1MASK=00000000 L1STATUS=00000000\n'
      elif [ "$mode" = wall_charger ]; then
       printf 'READY=1 VBUS=3 DEVICE=1 PULLUP=1 STATE=0 BOUND=1 IRQ=0 RESET=0 CONNECT=0 DISCONNECT=0 RETRY=0 DEVCTL=99 POWER=60 FADDR=00 L1MASK=00000000 L1STATUS=00000000\n'
+     elif [ "$mode" = wall_charger_powered ]; then
+      printf 'READY=1 VBUS=3 DEVICE=1 PULLUP=1 STATE=2 BOUND=1 IRQ=0 RESET=0 CONNECT=0 DISCONNECT=0 RETRY=1 DEVCTL=99 POWER=60 FADDR=00 L1MASK=00000000 L1STATUS=00000000\n'
      else
       printf 'READY=1 VBUS=0 DEVICE=1 PULLUP=0 STATE=0 BOUND=1 IRQ=0 RESET=0 CONNECT=0 DISCONNECT=0 RETRY=0 DEVCTL=80 POWER=60 FADDR=00 L1MASK=00000000 L1STATUS=00000000\n'
      fi; return 0;;
@@ -192,6 +196,15 @@ backup_sd_config_impl
         assert (mp / 'pd10-web-pass').read_text().startswith('sha256$')
         vault = (mp / 'pd10-vault.db').read_text()
         assert 'PD10_VAULT=1' in vault and 'pd10-ha-token' in vault and 'pd10-web-pass' in vault
+
+        # 3b. Wall charger with UDC 'powered' (VBUS=3, STATE=2, FADDR=00, empty LUN) -> MUST succeed!
+        for fn in ('nano-home.conf', 'pd10-smb-secret', 'pd10-smb-photo-secret', 'pd10-ha-token', 'pd10-spotify-token', 'pd10-web-pass', 'pd10-wpa.conf', 'pd10-vault.db'):
+            (mp / fn).unlink()
+        (log / 'sd-config-backup-request').write_text('1\n')
+        subprocess.run(['sh', str(driver), str(usb_sh), str(log), str(mp), str(etc), str(sysfs), 'wall_charger_powered'], check=True)
+        status = (log / 'sd-config-backup.txt').read_text()
+        assert 'SD CONFIG BACKUP OK: zapisano ' in status and 'pd10-vault.db' in status, status
+        assert not (log / 'sd-config-backup-request').exists()
 
         # 4. Battery / unplugged (VBUS=0) -> writes vault files, sanitizes WPA, re-locks write gate, clears snapshot & request.
         for fn in ('nano-home.conf', 'pd10-smb-secret', 'pd10-smb-photo-secret', 'pd10-ha-token', 'pd10-spotify-token', 'pd10-web-pass', 'pd10-wpa.conf', 'pd10-vault.db'):

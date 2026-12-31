@@ -1,11 +1,13 @@
 # Status modułu: mesa (SGX531, Linux 5.19)
 
-- **Ostatni test sprzętowy (`boot-2ffd74ba`, `b367-3957de6`)**:
-  - `CPU_BUSY_PCT=17.3–19.3%`, `D_TASKS count=0 streak=0`, `load=0.40–0.65`, `GPU_US=7860` (`7.8 ms/klatkę`), `MINI_MESA=PASS frames=174 fps=17.38`.
-  - Pozostały lag dotyczył przesuwania Hero (`Zegar ↔ Kalendarz`, nieobjętego cache'em), a pełnoekranowy kalendarz nie otwierał się po kliknięciu dnia i dostawał z `nano-net` tylko 1 wydarzenie.
+- **Ostatni test sprzętowy (`boot-286542ef`, `b427-7b34a23`)**:
+  - `pd10-sgx-test --kms-xr24-test` = `KMS_XR24_PRIME_TEST=PASS` (`IMP_HND=1 FB_ID=39`), `blur=21` aktywny.
+  - `pd10-mesa-smoke` zgłosiło `CLEAR_RGB=000000` (bo nie żądało `EGL_NATIVE_VISUAL_ID=GBM_FORMAT_XRGB8888`, więc po włączeniu `RGB565` w Mesie wybrało konfig `RGB565` dla bufora `XRGB8888`).
+  - `nano-home` logowało `[mesa-gl] export bo=... fd=-1 errno=0`, bo `sgx_pd10_backend.c` nie ustawiało `bo->impl = kb`, przez co `sgxws_bo_valid(bo)` zwracało `false` przed wywołaniem `pd10_bo_export()`.
 - **Zmieniono**:
-  - `current/payload/home/bento-ui.h` + `current/payload/home/nano-home.c`: zunifikowany, automatyczny cache 2 warstw (`bento_home_cache` + `bento_hero_bg`, osobne hashe `base_key`/`hero_key`) + dirty-rect blit (`ui_dirty_*`) na `/dev/fb0` (przesuwanie Hero przerysowuje i kopiuje tylko `404×350`, a ruch paska tylko wiersze `0..max_sh+16`; powrót z pod-ekranów odtwarza pulpit w ~2 ms).
-  - `current/payload/home/bento-ui.h`: kliknięcie dnia lub mini-kalendarza otwiera pełnoekranowy kalendarz dokładnie na klikniętym dniu i miesiącu (`calendar_open_view`).
-  - `current/payload/nanonet/nano-net.c` + `current/payload/home/calendar-ui.h`: zapis pełnej posortowanej listy do 64 wydarzeń w `/run/pd10/net-calendar-all.txt` (bez zmiany formatu `net-calendar.txt`), kropki w siatce na wszystkich dniach z wydarzeniami i lista wszystkich wydarzeń na pełnym ekranie.
-- **Oczekiwane na urządzeniu**: płynne przesuwanie `Zegar ↔ Kalendarz` i paska górnego bez przycięć, natychmiastowy pełny kalendarz z listą wszystkich wydarzeń po kliknięciu.
-- **Następny krok**: commit + push → build CI → aktualizacja OTA (wystarczy Delta-OTA, zmieniono tylko `nano-home` i `nano-net`!) → weryfikacja na PD10.
+  - `current/payload/mesa/sgx_pd10_backend.c`: ustawiono `bo->impl = kb` w `pd10_bo_alloc()` (suballoc i regular) oraz `pd10_bo_import()`, zerowanie `bo->impl = NULL` w `pd10_bo_free()`, plus log błędów w `pd10_bo_export()`.
+  - `current/payload/mesa/pd10-mesa-smoke.c`: dodano `EGL_NATIVE_VISUAL_ID, GBM_FORMAT_XRGB8888` do `win_attr`.
+  - `current/payload/home/mesa-gl.h`: dodano log `[mesa-gl] rg16_egl_fail c=%p w=%p err=0x%04x (fallback XR24)`.
+  - `current/payload/Dockerfile.mesa` + `current/wrapper.sh.in`: podbito `org.tabletos.pd10.mesa-revision` z `8` na `9`.
+- **Oczekiwane na urządzeniu**: `MESA_SMOKE=PASS CLEAR_RGB=00ff40`, `[mesa-gl] export ... fd>=0`, `DIRECT_KMS=1 PRESENT=SGX_DRM_KMS_DIRECT`.
+- **Następny krok**: commit → build CI → Full eMMC OTA (zmieniony `sgx_dri.so` i `pd10-mesa-smoke`) → weryfikacja `mesa-probe.txt` i `home.txt` na PD10.

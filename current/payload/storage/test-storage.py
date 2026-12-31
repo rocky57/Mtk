@@ -100,12 +100,15 @@ BB=mock_bb
 mock_bb() {
  if [ "$1" = cat ]; then
   case "$2" in
-   /sys/class/udc/mock-udc/state)
-    if { [ "$scenario" = unplug ] && [ "$exported" = 1 ]; } || { [ "$scenario" = replug-attach-failed ] && [ "$phase" = 1 ]; }; then echo 'not attached'
-    elif [ "$scenario" = suspended ] && [ "$exported" = 1 ]; then echo suspended
-    else echo configured; fi; return 0;;
-   /sys/bus/platform/devices/c1210000.usb/usb_link)
-    if [ "$scenario" = unplug ] || { [ "$scenario" = replug-attach-failed ] && [ "$phase" = 1 ]; }; then echo 'READY=1 VBUS=0 LINK=0'; else echo 'READY=1 VBUS=3 LINK=1'; fi; return 0;;
+    /sys/class/udc/mock-udc/state)
+     if { [ "$scenario" = unplug ] && [ "$exported" = 1 ]; } || { [ "$scenario" = replug-attach-failed ] && [ "$phase" = 1 ]; }; then echo 'not attached'
+     elif [ "$scenario" = suspended ] && [ "$exported" = 1 ]; then echo suspended
+     elif [ "$scenario" = wall-charger-powered ]; then echo powered
+     else echo configured; fi; return 0;;
+    /sys/bus/platform/devices/c1210000.usb/usb_link)
+     if [ "$scenario" = unplug ] || { [ "$scenario" = replug-attach-failed ] && [ "$phase" = 1 ]; }; then echo 'READY=1 VBUS=0 LINK=0'
+     elif [ "$scenario" = wall-charger-powered ]; then echo 'READY=1 VBUS=3 DEVICE=1 PULLUP=1 STATE=2 BOUND=1 IRQ=0 RESET=0 CONNECT=0 DISCONNECT=0 RETRY=1 DEVCTL=99 POWER=60 FADDR=00 L1MASK=00000000 L1STATUS=00000000'
+     else echo 'READY=1 VBUS=3 LINK=1'; fi; return 0;;
   esac
  fi
  if [ "$1" = sleep ]; then
@@ -151,12 +154,14 @@ start_local() {
 }
 main
 ''')
-    for scenario in ('eject','unplug','attach-failed','reclaim-failed','suspended','replug-attach-failed','cleanup-pending'):
+    for scenario in ('eject','unplug','attach-failed','reclaim-failed','suspended','replug-attach-failed','cleanup-pending','wall-charger-powered'):
         d=t/scenario;d.mkdir()
         result=subprocess.run(['sh',str(helper),str(p/'usb-storage.sh'),str(d),scenario],text=True,capture_output=True,timeout=5)
         assert result.returncode==0,(scenario,result.stdout,result.stderr,(d/'events').read_text() if (d/'events').exists() else '')
         events=(d/'events').read_text().splitlines()
-        if scenario in ('eject','unplug'):
+        if scenario=='wall-charger-powered':
+            assert 'ATTACH' not in events and events[-3:]==['MOUNT_RO','START_MEDIA','EJECT_SESSION=0'],events
+        elif scenario in ('eject','unplug'):
             assert events.count('ATTACH')==1,events
             assert events.index('RECLAIM')<len(events)-1,events
             assert events[-3:]==['MOUNT_RO','START_MEDIA','EJECT_SESSION='+('1' if scenario=='eject' else '0')],events
