@@ -23,6 +23,7 @@ typedef int mesa_gl_int_t;
 
 #define MESA_GBM_FORMAT_RGB565   0x36314752U
 #define MESA_GBM_FORMAT_XRGB8888 0x34325258U
+#define MESA_GBM_FORMAT_ARGB8888 0x34325241U
 #define MESA_GBM_BO_USE_SCANOUT   (1U << 0)
 #define MESA_GBM_BO_USE_RENDERING (1U << 2)
 #define MESA_UI_TEX_SLOTS 2
@@ -360,8 +361,18 @@ static int mesa_gl_init(int width, int height)
   fprintf(stderr, "[mesa-gl] rg16_cfg ncfg=%d (fallback XR24)\n", ncfg); fflush(stderr);
  }
 
- /* Fallback to XRGB8888 scanout/rendering surface (PRIME -> DRM KMS -> MDP HW RGB565 -> DPI). */
+ /* Fallback to XRGB8888/ARGB8888 scanout/rendering surface (PRIME -> DRM KMS -> MDP HW RGB565 -> DPI). */
  if (!g_mesa_gl.egl_surf) {
+  const int cfg_xr24[] = {
+   0x3033, 4, /* EGL_SURFACE_TYPE = EGL_WINDOW_BIT */
+   0x3040, 4, /* EGL_RENDERABLE_TYPE = EGL_OPENGL_ES2_BIT */
+   0x302e, (int)MESA_GBM_FORMAT_XRGB8888, /* EGL_NATIVE_VISUAL_ID */
+   0x3024, 8, /* EGL_RED_SIZE = 8 */
+   0x3023, 8, /* EGL_GREEN_SIZE = 8 */
+   0x3022, 8, /* EGL_BLUE_SIZE = 8 */
+   0x3021, 0, /* EGL_ALPHA_SIZE = 0 */
+   0x3038
+  };
   const int cfg_attr[] = {
    0x3033, 4, /* EGL_SURFACE_TYPE = EGL_WINDOW_BIT */
    0x3040, 4, /* EGL_RENDERABLE_TYPE = EGL_OPENGL_ES2_BIT */
@@ -369,10 +380,14 @@ static int mesa_gl_init(int width, int height)
   };
   cfg = NULL;
   ncfg = 0;
-  if (!g_mesa_gl.eglChooseConfig(g_mesa_gl.egl_dpy, cfg_attr, &cfg, 1, &ncfg) || ncfg < 1) {
-   fprintf(stderr, "[mesa-gl] eglChooseConfig failed ncfg=%d\n", ncfg); fflush(stderr);
-   mesa_gl_shutdown();
-   return -1;
+  if (!g_mesa_gl.eglChooseConfig(g_mesa_gl.egl_dpy, cfg_xr24, &cfg, 1, &ncfg) || ncfg < 1) {
+   cfg = NULL;
+   ncfg = 0;
+   if (!g_mesa_gl.eglChooseConfig(g_mesa_gl.egl_dpy, cfg_attr, &cfg, 1, &ncfg) || ncfg < 1) {
+    fprintf(stderr, "[mesa-gl] eglChooseConfig failed ncfg=%d\n", ncfg); fflush(stderr);
+    mesa_gl_shutdown();
+    return -1;
+   }
   }
   g_mesa_gl.egl_ctx = g_mesa_gl.eglCreateContext(g_mesa_gl.egl_dpy, cfg, NULL, ctx_attr);
   g_mesa_gl.gbm_surf = g_mesa_gl.gbm_surface_create(g_mesa_gl.gbm_dev,
@@ -705,27 +720,38 @@ static void mesa_gl_end_frame(void)
  * Returns >= 0 fd on success (caller owns fd), or -1 if RGB565 scanout/PRIME is unavailable. */
 static __attribute__((unused)) int mesa_gl_swap_export_dmabuf(uint32_t *pitch_out, uint32_t *fmt_out)
 {
+ static int export_logged = 0;
  if (!g_mesa_gl.ready || !g_mesa_gl.scanout_ok ||
      !g_mesa_gl.gbm_surface_lock_front_buffer || !g_mesa_gl.gbm_bo_get_fd)
   return -1;
  g_mesa_gl.eglSwapBuffers(g_mesa_gl.egl_dpy, g_mesa_gl.egl_surf);
  void *bo = g_mesa_gl.gbm_surface_lock_front_buffer(g_mesa_gl.gbm_surf);
- if (!bo) return -1;
+ if (!bo) {
+  if (!export_logged++) {
+   fprintf(stderr, "[mesa-gl] export fail: lock_front_buffer=NULL errno=%d\n", errno);
+   fflush(stderr);
+  }
+  return -1;
+ }
+ uint32_t st = g_mesa_gl.gbm_bo_get_stride ? g_mesa_gl.gbm_bo_get_stride(bo) : 0U;
+ uint32_t fm = g_mesa_gl.gbm_bo_get_format ? g_mesa_gl.gbm_bo_get_format(bo) : 0U;
  int fd = g_mesa_gl.gbm_bo_get_fd(bo);
+ if (!export_logged++) {
+  fprintf(stderr, "[mesa-gl] export bo=%p fd=%d errno=%d fmt=0x%08x stride=%u\n",
+          bo, fd, fd < 0 ? errno : 0, (unsigned)(fm ? fm : g_mesa_gl.gbm_format), (unsigned)st);
+  fflush(stderr);
+ }
  if (fd < 0) {
   if (g_mesa_gl.gbm_surface_release_buffer)
    g_mesa_gl.gbm_surface_release_buffer(g_mesa_gl.gbm_surf, bo);
   return -1;
  }
  if (pitch_out) {
-  uint32_t st = g_mesa_gl.gbm_bo_get_stride ? g_mesa_gl.gbm_bo_get_stride(bo) : 0U;
-  *pitch_out = st ? st : ((g_mesa_gl.gbm_format == MESA_GBM_FORMAT_XRGB8888) ?
-                          (uint32_t)g_mesa_gl.width * 4U : (uint32_t)g_mesa_gl.width * 2U);
+  *pitch_out = st ? st : ((g_mesa_gl.gbm_format == MESA_GBM_FORMAT_RGB565) ?
+                          (uint32_t)g_mesa_gl.width * 2U : (uint32_t)g_mesa_gl.width * 4U);
  }
- if (fmt_out) {
-  uint32_t fm = g_mesa_gl.gbm_bo_get_format ? g_mesa_gl.gbm_bo_get_format(bo) : 0U;
+ if (fmt_out)
   *fmt_out = fm ? fm : g_mesa_gl.gbm_format;
- }
  if (g_mesa_gl.gbm_prev_bo && g_mesa_gl.gbm_surface_release_buffer)
   g_mesa_gl.gbm_surface_release_buffer(g_mesa_gl.gbm_surf, g_mesa_gl.gbm_prev_bo);
  g_mesa_gl.gbm_prev_bo = g_mesa_gl.gbm_cur_bo;

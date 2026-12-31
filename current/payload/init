@@ -1060,6 +1060,9 @@ $result"
     else
      printf 'VCODEC_CTL=ABSENT\n'
     fi
+    if [ -x /bin/pd10-sgx-test ]; then
+     $BB timeout -s KILL 5 /bin/pd10-sgx-test --kms-xr24-test || :
+    fi
    else
     printf 'VCODEC_DEV=ABSENT\n'
    fi

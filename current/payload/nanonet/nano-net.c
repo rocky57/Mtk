@@ -40,6 +40,7 @@
 #include "ota-github.h"
 #include "ha-client.h"
 #include "yt-client.h"
+#include "media-hub.h"
 #ifdef NANO_MBEDTLS
 #include <mbedtls/version.h>
 #include <mbedtls/sha256.h>
@@ -1507,6 +1508,21 @@ static void ha_worker_run(const char *cmd,const char *req_host,const char *req_p
   return;
  }
  int is_cam=!strcmp(cmd,"camera")&&ent&&ha_entity_ok(ent);
+ if(!strcmp(cmd,"camera-stream")&&ent&&ha_entity_ok(ent)&&!strncmp(ent,"camera.",7)){
+  char url[512],auth_hdr[384]="";
+  snprintf(url,sizeof url,"http://%.95s:%.8s/api/camera_proxy_stream/%.63s",host,port,ent);
+  if(tok[0])snprintf(auth_hdr,sizeof auth_hdr,"Authorization: Bearer %.255s",tok);
+  int mrc=media_hub_request_play(run_dir,"ha","mjpeg",url,ent,auth_hdr[0]?auth_hdr:NULL);
+  smb_zero(auth_hdr,sizeof auth_hdr);
+  smb_zero(tok,sizeof tok);
+  if(mrc==0){
+   snprintf(status_msg,sizeof status_msg,"Strumień kamery %.63s uruchomiony (vcodec)\n",ent);
+   atomic(run_dir,"ha-status.txt",status_msg);
+  }else{
+   atomic(run_dir,"ha-status.txt","Błąd uruchomienia strumienia kamery HA\n");
+  }
+  return;
+ }
  size_t rcap=is_cam?2097152U:262144U;
  char *resp=malloc(rcap);
  if(!resp){smb_zero(tok,sizeof tok);atomic(run_dir,"ha-status.txt","Brak pamięci dla odpowiedzi HA\n");return;}
@@ -1853,10 +1869,11 @@ static void yt_worker_run(const char *cmd,const char *arg,const char *cast_ip){
   return;
  }
  if(!strcmp(cmd,"stop")||!strcmp(cmd,"pause")||!strcmp(cmd,"resume")){
+  (void)media_hub_request_cmd(run_dir,cmd,NULL);
   const char *ca=!strcmp(cmd,"stop")?"stop":!strcmp(cmd,"pause")?"pause":"play";
   if(local_ip(cfg.cast)&&cfg.cast[0]){
    int rc=cast_cmd_meta(ca,"",cfg.cast_music_volume,0,0,"YouTube","PD10",NULL);
-   yt_write_status(rc?"Chromecast nie odpowiedział":"Wysłano polecenie do Chromecast",NULL);
+   yt_write_status(rc?"Zatrzymano lokalnie":"Wysłano polecenie do odtwarzacza",NULL);
   }else{
    yt_write_status(!strcmp(cmd,"stop")?"Zatrzymano":!strcmp(cmd,"pause")?"Wstrzymano":"Wznowiono",NULL);
   }
@@ -1935,7 +1952,11 @@ static void yt_worker_run(const char *cmd,const char *arg,const char *cast_ip){
   return;
  }
  yt_fetch_thumb_slot(vid,-1);
- yt_write_status("Strumień MP4 gotowy! Kliknij CAST NA TV (lokalny VDEC w trakcie prac)",title);
+ if(media_hub_request_play(run_dir,"yt","video",mp4,title,NULL)==0){
+  yt_write_status("Odtwarzanie lokalne (vcodec MDP)",title);
+ }else{
+  yt_write_status("Błąd uruchomienia lokalnego odtwarzacza",title);
+ }
 }
 static void yt_poll_requests(int listener){
  char req[512];
@@ -1962,6 +1983,7 @@ static void yt_poll_requests(int listener){
 
 static void reap(void){int st;pid_t p;while((p=waitpid(-1,&st,WNOHANG))>0){
  if(p==ha_job){ha_job=0;if(!WIFEXITED(st))atomic(run_dir,"ha-status.txt","Timeout połączenia z Home Assistant\n");}
+ else if(media_hub_handle_reap(p,st,run_dir)){}
  else if(p==yt_job){yt_job=0;if(!WIFEXITED(st))yt_write_status("Timeout zapytania YouTube",NULL);}
  else if(p==smb_photo_job){
   smb_photo_job=0;
@@ -2177,6 +2199,7 @@ static void schedule_sync(int listener,int discover_only){
 static int clock_trusted(void){char b[128];return line(run_dir,"rtc.txt",b,sizeof b)&&(!strncmp(b,"RTC OK",6)||!strncmp(b,"NTP OK",6)||!strncmp(b,"MANUAL",6));}
 static void alarm_start(int listener,const char*status_text){
  music_alarm_preempt();
+ media_hub_stop(run_dir);
  alarm_active=1;alarm_cast_pending=0;alarm_remote_requested=0;alarm_retry_at=0;
  alarm_pcm_priority(1);atomic(run_dir,"alarm-status.txt",status_text);
  start_alarm_tone(listener);
@@ -2673,7 +2696,7 @@ static int daemon_run(void){
  agenda_refresh();char track[16];snprintf(track,sizeof track,"%d\n",cfg.track);atomic(run_dir,"cast-track",track);screen_info();
  int fd=-1;time_t next_sync=0,next_agenda=0;
  while(!dying){
-  reap();ha_poll_requests(fd);yt_poll_requests(fd);import_sd();time_t now=mono_time();char ip[16]="";int have=network_address(ip,sizeof ip);
+  reap();ha_poll_requests(fd);yt_poll_requests(fd);media_hub_poll_requests(run_dir,fd,active_client,test_mode,alarm_active);import_sd();time_t now=mono_time();char ip[16]="";int have=network_address(ip,sizeof ip);
   if(strcmp(myip,have?ip:"")){if(fd>=0)close(fd);fd=-1;snprintf(myip,sizeof myip,"%s",have?ip:"");screen_info();want_sync=1;cancel_cast();if(music_job.active&&music_job.cast)music_native_cancel("Google Cast stopped: network address changed.\n");if(*myip){smb_last_sig=0;next_smb_upload=0;}else if(cfg.smb_enabled){atomic(run_dir,"smb-log-status.txt","SMB LOGS IDLE: waiting for Wi-Fi\n");}}
   if(*myip&&fd<0){fd=listen_on();if(fd<0)status("Panel bind failed\n");else status("Panel ready / LAN\n");}
   if(fd>=0&&!sync_job&&(want_sync||(!test_mode&&now>=next_sync))){want_sync=0;next_sync=now+(clock_trusted()?900:60);schedule_sync(fd,0);}
@@ -2683,7 +2706,7 @@ static int daemon_run(void){
   alarm_tick(fd);offline_actions(fd);if(fd<0){sleep(1);continue;}
   struct pollfd p={fd,POLLIN,0};if(poll(&p,1,1000)>0&&(p.revents&POLLIN)){struct sockaddr_in a;socklen_t z=sizeof a;int c=accept4(fd,(void*)&a,&z,SOCK_CLOEXEC);if(c>=0){char peer[16]="";inet_ntop(AF_INET,&a.sin_addr,peer,sizeof peer);active_client=c;handle(c,fd,peer);active_client=-1;close(c);}}
  }
- if(fd>=0)close(fd);radio_local_stop();cancel_cast();stop_alarm_tone();alarm_pcm_priority(0);if(spotify_job>0){kill(spotify_job,SIGKILL);while(waitpid(spotify_job,NULL,0)<0&&errno==EINTR){}spotify_job=0;}if(alarm_config_job>0){kill(alarm_config_job,SIGKILL);while(waitpid(alarm_config_job,NULL,0)<0&&errno==EINTR){}alarm_config_job=0;}if(smb_config_job>0){kill(smb_config_job,SIGKILL);while(waitpid(smb_config_job,NULL,0)<0&&errno==EINTR){}smb_config_job=0;}if(smb_upload_job>0){kill(smb_upload_job,SIGKILL);while(waitpid(smb_upload_job,NULL,0)<0&&errno==EINTR){}smb_upload_job=0;}if(smb_photo_job>0){kill(smb_photo_job,SIGKILL);while(waitpid(smb_photo_job,NULL,0)<0&&errno==EINTR){}smb_photo_job=0;}if(ota_job>0){kill(ota_job,SIGKILL);while(waitpid(ota_job,NULL,0)<0&&errno==EINTR){}ota_job=0;}if(ha_job>0){kill(ha_job,SIGKILL);while(waitpid(ha_job,NULL,0)<0&&errno==EINTR){}ha_job=0;}if(yt_job>0){kill(yt_job,SIGKILL);while(waitpid(yt_job,NULL,0)<0&&errno==EINTR){}yt_job=0;}if(test_tone_job>0)kill(test_tone_job,SIGTERM);if(sync_job>0)kill(sync_job,SIGKILL);if(agenda_job>0)kill(agenda_job,SIGKILL);return 0;
+ if(fd>=0)close(fd);media_hub_stop(run_dir);radio_local_stop();cancel_cast();stop_alarm_tone();alarm_pcm_priority(0);if(spotify_job>0){kill(spotify_job,SIGKILL);while(waitpid(spotify_job,NULL,0)<0&&errno==EINTR){}spotify_job=0;}if(alarm_config_job>0){kill(alarm_config_job,SIGKILL);while(waitpid(alarm_config_job,NULL,0)<0&&errno==EINTR){}alarm_config_job=0;}if(smb_config_job>0){kill(smb_config_job,SIGKILL);while(waitpid(smb_config_job,NULL,0)<0&&errno==EINTR){}smb_config_job=0;}if(smb_upload_job>0){kill(smb_upload_job,SIGKILL);while(waitpid(smb_upload_job,NULL,0)<0&&errno==EINTR){}smb_upload_job=0;}if(smb_photo_job>0){kill(smb_photo_job,SIGKILL);while(waitpid(smb_photo_job,NULL,0)<0&&errno==EINTR){}smb_photo_job=0;}if(ota_job>0){kill(ota_job,SIGKILL);while(waitpid(ota_job,NULL,0)<0&&errno==EINTR){}ota_job=0;}if(ha_job>0){kill(ha_job,SIGKILL);while(waitpid(ha_job,NULL,0)<0&&errno==EINTR){}ha_job=0;}if(yt_job>0){kill(yt_job,SIGKILL);while(waitpid(yt_job,NULL,0)<0&&errno==EINTR){}yt_job=0;}if(test_tone_job>0)kill(test_tone_job,SIGTERM);if(sync_job>0)kill(sync_job,SIGKILL);if(agenda_job>0)kill(agenda_job,SIGKILL);return 0;
 }
 #ifndef NANO_LIBRARY
 int main(int argc,char**argv){umask(077);setenv("TZ",TZ_WARSAW,1);tzset();signal(SIGPIPE,SIG_IGN);signal(SIGTERM,stop);signal(SIGINT,stop);if(argc==4&&!strcmp(argv[1],"--bench")&&(!strcmp(argv[3],"SD")||!strcmp(argv[3],"eMMC")))return bench_read(argv[2],argv[3]);if(argc!=1){

@@ -92,6 +92,7 @@ struct kms_gem_close {
 #define KMS_IOCTL_ADDFB2          _IOWR('d', 0xB8, struct kms_mode_fb_cmd2)
 #define KMS_FORMAT_RGB565         0x36314752U
 #define KMS_FORMAT_XRGB8888       0x34325258U
+#define KMS_FORMAT_ARGB8888       0x34325241U
 #endif
 
 static int __attribute__((unused)) kms_active = 0;
@@ -359,7 +360,7 @@ static int __attribute__((unused)) kms_present_dmabuf(
 
  if (dmabuf_fd < 0) return 0;
  if (!kms_active || kms_fd < 0 ||
-     (fmt != KMS_FORMAT_RGB565 && fmt != KMS_FORMAT_XRGB8888) || !pitch) {
+     (fmt != KMS_FORMAT_RGB565 && fmt != KMS_FORMAT_XRGB8888 && fmt != KMS_FORMAT_ARGB8888) || !pitch) {
   if (!err_logged++)
    fprintf(stderr, "[kms] dmabuf reject active=%d fd=%d fmt=0x%08x pitch=%u\n", kms_active, kms_fd, fmt, pitch);
   close(dmabuf_fd);

@@ -501,14 +501,20 @@ static void sgx_compositor(int link)
    }
    uint32_t pitch=0,fmt=0;
    out_dmabuf_fd=mesa_gl_swap_export_dmabuf(&pitch,&fmt);
-   if(out_dmabuf_fd>=0&&(fmt==MESA_GBM_FORMAT_RGB565||fmt==MESA_GBM_FORMAT_XRGB8888)){
+   if(out_dmabuf_fd>=0&&(fmt==MESA_GBM_FORMAT_RGB565||fmt==MESA_GBM_FORMAT_XRGB8888||fmt==MESA_GBM_FORMAT_ARGB8888)){
     sgx_shared->dmabuf_pitch=pitch;
     sgx_shared->dmabuf_fmt=fmt;
     sgx_shared->direct_kms=1;
     p.raster=0;
    } else {
+    static int rej_logged=0;
+    if(!rej_logged++){
+     fprintf(stderr,"[sgx-present] direct_kms export rejected fd=%d fmt=0x%08x pitch=%u\n",
+             out_dmabuf_fd,(unsigned)fmt,(unsigned)pitch);
+     fflush(stderr);
+    }
     if(out_dmabuf_fd>=0){close(out_dmabuf_fd);out_dmabuf_fd=-1;}
-    mesa_gl_end_frame();
+    if(!g_mesa_gl.scanout_ok)mesa_gl_end_frame();
     sgx_shared->direct_kms=0;
     sgx_shared->gpu_ui_ready=0;
     p.raster=1;

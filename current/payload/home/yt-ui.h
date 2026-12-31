@@ -3,7 +3,7 @@
 
 /* Fullscreen YouTube Cinema UI (desktop_page == 1), Netflix / Smart-TV dark aesthetic. */
 
-static int desktop_page; /* -1 = Home Assistant, 0 = Home, 1 = YouTube */
+/* desktop_page (-1 = Home Assistant, 0 = Home, 1 = YouTube) declared in nano-home.c */
 
 struct yt_item {
  char title[72];
@@ -890,12 +890,9 @@ static void yt_ui_touch(int x, int y) {
     yt_playing = 0;
     snprintf(yt_title, sizeof yt_title, "%.191s", yt_query);
     yt_keyboard = 0; yt_kb_drawn = 0; yt_kb_text_only = 0;
-    if (yt_cast_ip[0] || music_cast_key[0]) {
-     snprintf(yt_status, sizeof yt_status, "Wysyłanie na Chromecast...");
-     yt_write_request("cast", yt_query);
-    } else {
-     yt_open_cast_modal(yt_query);
-    }
+    snprintf(yt_status, sizeof yt_status, "Uruchamianie filmu (vcodec)...");
+    yt_write_request("play", yt_query);
+    media_player_open_now("yt", "video", yt_title);
    }
   }
   return;
@@ -904,6 +901,7 @@ static void yt_ui_touch(int x, int y) {
  /* Hero Billboard CTAs (hx=18, hy=68 -> buttons at y=262, h=44) */
  if (hit(x, y, 44, 262, 174, 44)) {
   const char *target = (yt_selected >= 0 && yt_selected < yt_list_count) ? yt_list[yt_selected].url : yt_query;
+  const char *tname = (yt_selected >= 0 && yt_selected < yt_list_count) ? yt_list[yt_selected].title : yt_title;
   if (yt_playing) {
    yt_playing = 0;
    snprintf(yt_status, sizeof yt_status, "Wstrzymano");
@@ -911,11 +909,10 @@ static void yt_ui_touch(int x, int y) {
   } else if (!target[0]) {
    snprintf(yt_status, sizeof yt_status, "Najpierw wyszukaj lub wybierz film.");
    yt_keyboard = 1;
-  } else if (yt_cast_ip[0] || music_cast_key[0]) {
-   snprintf(yt_status, sizeof yt_status, "Wysyłanie strumienia na Chromecast...");
-   yt_write_request("cast", target);
   } else {
-   yt_open_cast_modal(target);
+   snprintf(yt_status, sizeof yt_status, "Uruchamianie filmu (vcodec)...");
+   yt_write_request("play", target);
+   media_player_open_now("yt", "video", tname[0] ? tname : target);
   }
   return;
  }
@@ -954,13 +951,10 @@ static void yt_ui_touch(int x, int y) {
  for (int i = 0; i < yt_list_count && i < 4; i++) {
   if (hit(x, y, 18 + i * 250, 376, 236, 198)) {
    if (yt_selected == i) {
-    /* Second tap on selected card: cast immediately if receiver chosen, else open Cast modal */
-    if (yt_cast_ip[0] || music_cast_key[0]) {
-     snprintf(yt_status, sizeof yt_status, "Wysyłanie: %.71s...", yt_list[i].title);
-     yt_write_request("cast", yt_list[i].url);
-    } else {
-     yt_open_cast_modal(yt_list[i].url);
-    }
+    /* Second tap on selected card: launch shared local vcodec media player */
+    snprintf(yt_status, sizeof yt_status, "Uruchamianie: %.71s...", yt_list[i].title);
+    yt_write_request("play", yt_list[i].url);
+    media_player_open_now("yt", "video", yt_list[i].title);
    } else {
     yt_selected = i;
     snprintf(yt_title, sizeof yt_title, "%.71s", yt_list[i].title);

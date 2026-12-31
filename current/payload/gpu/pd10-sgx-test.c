@@ -100,6 +100,14 @@ struct pd10_drm_mode_fb_cmd2 {
 	uint64_t modifier[4];
 };
 
+struct pd10_drm_prime_handle {
+	uint32_t handle;
+	uint32_t flags;
+	int32_t fd;
+};
+
+#define PD10_DRM_IOCTL_PRIME_HANDLE_TO_FD _IOWR('d', 0x2d, struct pd10_drm_prime_handle)
+#define PD10_DRM_IOCTL_PRIME_FD_TO_HANDLE _IOWR('d', 0x2e, struct pd10_drm_prime_handle)
 #define PD10_DRM_IOCTL_MODE_GETRESOURCES _IOWR('d', 0xA0, struct pd10_drm_mode_card_res)
 #define PD10_DRM_IOCTL_MODE_SETCRTC      _IOWR('d', 0xA2, struct pd10_drm_mode_crtc)
 #define PD10_DRM_IOCTL_MODE_GETCONNECTOR _IOWR('d', 0xA7, struct pd10_drm_mode_get_connector)
@@ -110,6 +118,82 @@ struct pd10_drm_mode_fb_cmd2 {
 #define PD10_DRM_IOCTL_MODE_DESTROY_DUMB _IOWR('d', 0xB4, struct pd10_drm_mode_destroy_dumb)
 #define PD10_DRM_IOCTL_MODE_ADDFB2       _IOWR('d', 0xB8, struct pd10_drm_mode_fb_cmd2)
 #define PD10_DRM_FORMAT_RGB565           0x36314752U
+#define PD10_DRM_FORMAT_XRGB8888         0x34325258U
+
+static int run_kms_xr24_prime_test(void)
+{
+#ifndef __linux__
+	printf("KMS_XR24_PRIME_TEST=SKIP REASON=non-linux\n");
+	return 0;
+#else
+	struct drm_pd10_sgx_bo_create bo;
+	struct pd10_drm_prime_handle exp_h, imp_h;
+	struct pd10_drm_mode_fb_cmd2 fb;
+	struct pd10_drm_gem_close cl;
+	int rfd = -1, cfd = -1, pfd = -1, rc = 1, saved_err = 0;
+	const char *stage = "open_render";
+
+	memset(&bo, 0, sizeof bo);
+	memset(&exp_h, 0, sizeof exp_h);
+	memset(&imp_h, 0, sizeof imp_h);
+	memset(&fb, 0, sizeof fb);
+	rfd = open("/dev/dri/renderD128", O_RDWR | O_CLOEXEC);
+	if (rfd < 0) { saved_err = errno; goto out; }
+	stage = "bo_create";
+	bo.size = 1024U * 600U * 4U;
+	if (ioctl(rfd, DRM_IOCTL_PD10_SGX_BO_CREATE, &bo) != 0 || !bo.handle) {
+		saved_err = errno; goto out;
+	}
+	stage = "prime_export";
+	exp_h.handle = bo.handle;
+	exp_h.flags = O_CLOEXEC | O_RDWR;
+	if (ioctl(rfd, PD10_DRM_IOCTL_PRIME_HANDLE_TO_FD, &exp_h) != 0 || exp_h.fd < 0) {
+		saved_err = errno; goto out;
+	}
+	pfd = exp_h.fd;
+	stage = "open_card0";
+	cfd = open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
+	if (cfd < 0) { saved_err = errno; goto out; }
+	stage = "prime_import";
+	imp_h.fd = pfd;
+	if (ioctl(cfd, PD10_DRM_IOCTL_PRIME_FD_TO_HANDLE, &imp_h) != 0 || !imp_h.handle) {
+		saved_err = errno; goto out;
+	}
+	stage = "addfb2_xr24";
+	fb.width = 1024U;
+	fb.height = 600U;
+	fb.pixel_format = PD10_DRM_FORMAT_XRGB8888;
+	fb.handles[0] = imp_h.handle;
+	fb.pitches[0] = 1024U * 4U;
+	if (ioctl(cfd, PD10_DRM_IOCTL_MODE_ADDFB2, &fb) != 0 || !fb.fb_id) {
+		saved_err = errno; goto out;
+	}
+	rc = 0;
+out:
+	if (fb.fb_id && cfd >= 0) {
+		unsigned int fid = fb.fb_id;
+		(void)ioctl(cfd, PD10_DRM_IOCTL_MODE_RMFB, &fid);
+	}
+	if (imp_h.handle && cfd >= 0) {
+		memset(&cl, 0, sizeof cl); cl.handle = imp_h.handle;
+		(void)ioctl(cfd, PD10_DRM_IOCTL_GEM_CLOSE, &cl);
+	}
+	if (pfd >= 0) close(pfd);
+	if (cfd >= 0) close(cfd);
+	if (bo.handle && rfd >= 0) {
+		memset(&cl, 0, sizeof cl); cl.handle = bo.handle;
+		(void)ioctl(rfd, PD10_DRM_IOCTL_GEM_CLOSE, &cl);
+	}
+	if (rfd >= 0) close(rfd);
+	if (rc == 0)
+		printf("KMS_XR24_PRIME_TEST=PASS BO_VA=0x%08x DMA=0x%08x IMP_HND=%u FB_ID=%u\n",
+		       (unsigned)bo.gpu_va, (unsigned)bo.dma_addr,
+		       (unsigned)imp_h.handle, (unsigned)fb.fb_id);
+	else
+		printf("KMS_XR24_PRIME_TEST=FAIL STAGE=%s ERRNO=%d\n", stage, saved_err);
+	return rc;
+#endif
+}
 
 static int run_kms_test(void)
 {
@@ -2115,6 +2199,7 @@ int main(int argc, char **argv)
  if(argc==2 && !strcmp(argv[1],"--faza6"))return faza6_cube_1024x600_test();
  if (argc==2 && !strcmp(argv[1],"--reference")) return reference();
  if (argc==2 && !strcmp(argv[1],"--kms-test")) return run_kms_test();
+ if (argc==2 && !strcmp(argv[1],"--kms-xr24-test")) return run_kms_xr24_prime_test();
  for (ai = 1; ai < argc; ai++) {
 		if (!strcmp(argv[ai],"--prepare-ta")) dynamic=5;
   else if (!strcmp(argv[ai],"--prepare-ta-triangle")) dynamic=6;

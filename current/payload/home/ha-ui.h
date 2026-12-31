@@ -465,13 +465,12 @@ static void ha_ui_touch(int x, int y) {
  int cam_idx = ha_first_camera_idx();
  if (hit(x, y, 44, 268, 194, 44)) {
   if (cam_idx >= 0) {
-   ha_cam_active = 1;
    snprintf(ha_cam_id, sizeof ha_cam_id, "%.63s", ha_items[cam_idx].id);
    snprintf(ha_cam_name, sizeof ha_cam_name, "%.63s", ha_items[cam_idx].name);
-   ha_cam_next_poll = time(NULL) + 4;
    ha_status_err = 0;
-   snprintf(ha_status, sizeof ha_status, "Pobieranie klatki z %.63s...", ha_cam_name);
-   ha_write_request("camera", ha_cam_id);
+   snprintf(ha_status, sizeof ha_status, "Strumień kamery %.63s...", ha_cam_name);
+   ha_write_request("camera-stream", ha_cam_id);
+   media_player_open_now("ha", "mjpeg", ha_cam_name);
   } else {
    ha_status_err = 0;
    ha_write_request("refresh", "");
@@ -511,13 +510,12 @@ static void ha_ui_touch(int x, int y) {
   int idx = fidx[fi];
   if (hit(x, y, 18 + i * 250, 382, 236, 192)) {
    if (ha_items[idx].is_camera) {
-    ha_cam_active = 1;
     snprintf(ha_cam_id, sizeof ha_cam_id, "%.63s", ha_items[idx].id);
     snprintf(ha_cam_name, sizeof ha_cam_name, "%.63s", ha_items[idx].name);
-    ha_cam_next_poll = time(NULL) + 4;
     ha_status_err = 0;
-    snprintf(ha_status, sizeof ha_status, "Pobieranie klatki z %.63s...", ha_cam_name);
-    ha_write_request("camera", ha_cam_id);
+    snprintf(ha_status, sizeof ha_status, "Strumień kamery %.63s...", ha_cam_name);
+    ha_write_request("camera-stream", ha_cam_id);
+    media_player_open_now("ha", "mjpeg", ha_cam_name);
     return;
    }
    if (ha_items[idx].is_sensor) {

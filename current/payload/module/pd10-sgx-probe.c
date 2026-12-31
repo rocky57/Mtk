@@ -2995,6 +2995,7 @@ DEFINE_DRM_GEM_FOPS(pd10_sgx_drm_fops);
 static const u32 pd10_kms_formats[] = {
 	DRM_FORMAT_RGB565,
 	DRM_FORMAT_XRGB8888,
+	DRM_FORMAT_ARGB8888,
 };
 
 static const struct drm_display_mode pd10_kms_dpi_mode = {
@@ -3091,7 +3092,7 @@ static void pd10_kms_pipe_update(struct drm_simple_display_pipe *pipe,
 						mutex_lock(&s->hw_lock);
 						(void)flip((u32)bo->dma_addr, &seq);
 						mutex_unlock(&s->hw_lock);
-					} else if (fmt == DRM_FORMAT_XRGB8888 &&
+					} else if ((fmt == DRM_FORMAT_XRGB8888 || fmt == DRM_FORMAT_ARGB8888) &&
 						   s->kms_xr24_dma[0] && s->kms_xr24_dma[1] &&
 						   bo->size >= (size_t)state->fb->pitches[0] * 600U) {
 						typeof(&pd10_mdp_blit_phys) mdp = symbol_get(pd10_mdp_blit_phys);
@@ -3144,7 +3145,8 @@ static struct drm_framebuffer *pd10_kms_fb_create(struct drm_device *drm,
 {
 	struct pd10_sgx_probe *s = drm->dev_private;
 
-	if (mode_cmd->pixel_format == DRM_FORMAT_XRGB8888) {
+	if (mode_cmd->pixel_format == DRM_FORMAT_XRGB8888 ||
+	    mode_cmd->pixel_format == DRM_FORMAT_ARGB8888) {
 		typeof(&pd10_mdp_blit_phys) mdp;
 
 		if (!s || !s->kms_xr24_dma[0] || !s->kms_xr24_dma[1]) {

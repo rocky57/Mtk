@@ -217,6 +217,11 @@ if [[ ${PD10_SGX_RECOVERY_SLIM:-0} != 1 && -f "$p/media/pd10-vcodec-ctl.c" ]]; t
  arm-linux-gnueabihf-readelf -h "$p/pd10-vcodec-ctl" | grep -Eq 'Machine:.*ARM'
  if arm-linux-gnueabihf-readelf -l "$p/pd10-vcodec-ctl" | grep -q INTERP; then echo 'VCODEC ctl not static' >&2; exit 1; fi
 fi
+if [[ ${PD10_SGX_RECOVERY_SLIM:-0} != 1 && -f "$p/media/pd10-video.c" && -s /opt/pd10-ffmpeg-armhf/lib/libavcodec.a ]]; then
+ pd10_cached_binary "$p/pd10-video" "$PD10_CACHE_KEY" "$p/media/pd10-video.c" "$p/media/pd10-vcodec-engine.h" -- arm-linux-gnueabihf-gcc -DPD10_VIDEO_HAVE_FFMPEG -static -Os -s -std=gnu11 -Wall -Wextra -Werror -I/opt/pd10-ffmpeg-armhf/include -I/usr/include/arm-linux-gnueabihf -idirafter /usr/include "$p/media/pd10-video.c" /opt/pd10-ffmpeg-armhf/lib/libavformat.a /opt/pd10-ffmpeg-armhf/lib/libavcodec.a /opt/pd10-ffmpeg-armhf/lib/libswresample.a /opt/pd10-ffmpeg-armhf/lib/libavutil.a /usr/lib/arm-linux-gnueabihf/libmbedtls.a /usr/lib/arm-linux-gnueabihf/libmbedx509.a /usr/lib/arm-linux-gnueabihf/libmbedcrypto.a /usr/lib/arm-linux-gnueabihf/libz.a -lm -pthread -o "$p/pd10-video"
+ arm-linux-gnueabihf-readelf -h "$p/pd10-video" | grep -Eq 'Machine:.*ARM'
+ if arm-linux-gnueabihf-readelf -l "$p/pd10-video" | grep -q INTERP; then echo 'PD10 video player not static' >&2; exit 1; fi
+fi
 if [[ ${PD10_MESA_STACK:-0} == 1 && ${PD10_SGX_RECOVERY_SLIM:-0} != 1 && -f "$p/home/pd10-mesa-mini.c" ]]; then
  pd10_cached_binary "$p/pd10-mesa-mini" "$PD10_CACHE_KEY" "$p/home/pd10-mesa-mini.c" "$p/home/mesa-gl.h" -- arm-linux-gnueabihf-gcc -O2 -s -Wall -Wextra -Werror -Wl,-rpath,/lib/pd10-mesa -I"$p/home" "$p/home/pd10-mesa-mini.c" -ldl -o "$p/pd10-mesa-mini"
  arm-linux-gnueabihf-readelf -h "$p/pd10-mesa-mini" | grep -Eq 'Machine:.*ARM'

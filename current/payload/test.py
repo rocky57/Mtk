@@ -152,6 +152,7 @@ print('PASS: CID write gate ordering, exclusive SD mount/LUN ownership wiring, f
 
 # Verify the actual Docker COPY dependency closure before ARM toolchain build.
 subprocess.run(['python3',str(p/'media/test-media-preflight.py')],check=True)
+subprocess.run(['python3',str(p/'media/test-vcodec-media.py')],check=True)
 
 # Regression for the reported missing -lmpg123 static archive.
 mb=(p/'build-media.sh').read_text(); ms=(p/'build-mpg123-static.sh').read_text(); df=(p/'Dockerfile').read_text()
