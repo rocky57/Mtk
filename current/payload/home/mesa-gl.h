@@ -585,7 +585,7 @@ static int mesa_gl_init(int width, int height)
    "      outCol = vec4((uBrdCol.rgb * ba + fill.rgb * fa) / max(oa, 0.001), oa);\n"
    "    }\n"
    "  }\n"
-   "  if (outCol.a < 0.004) discard;\n"
+   "  if (outCol.a < 0.004) outCol = vec4(0.0);\n"
    "  gl_FragColor = outCol;\n"
    "}\n";
   g_mesa_gl.prog_grad = mesa_gl_build_prog(gvs_src, gfs_src);
@@ -801,7 +801,7 @@ static __attribute__((unused)) void mesa_gl_draw_rr_grad(
  g_mesa_gl.glUniform4f(g_mesa_gl.loc_grad_brd,
                        ((brd_argb >> 16) & 0xff) / 255.0f, ((brd_argb >> 8) & 0xff) / 255.0f,
                        (brd_argb & 0xff) / 255.0f, ((brd_argb >> 24) & 0xff) / 255.0f);
- g_mesa_gl.glUniform4f(g_mesa_gl.loc_grad_params, (float)w, (float)h, radius, 1.5f);
+ g_mesa_gl.glUniform4f(g_mesa_gl.loc_grad_params, (float)w, (float)h, radius, brd_argb ? 1.5f : 0.0f);
  g_mesa_gl.glEnableVertexAttribArray(0);
  g_mesa_gl.glVertexAttribPointer(0, 2, 0x1406, 0, 0, quad);
  g_mesa_gl.glDrawArrays(0x0005, 0, 4);
