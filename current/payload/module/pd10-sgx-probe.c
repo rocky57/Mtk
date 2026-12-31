@@ -386,6 +386,7 @@ static int pd10_sgx_bo_mmap(struct drm_gem_object *obj, struct vm_area_struct *v
 		u32 i, n = (u32)(size >> 12);
 
 		vma->vm_flags |= VM_IO | VM_PFNMAP | VM_DONTEXPAND | VM_DONTDUMP;
+		vma->vm_page_prot = pgprot_writecombine(vma->vm_page_prot);
 		for (i = 0; i < n; i++) {
 			int r = remap_pfn_range(vma, vma->vm_start + ((unsigned long)i << 12),
 						page_to_pfn(bo->pages[i]), PAGE_SIZE,

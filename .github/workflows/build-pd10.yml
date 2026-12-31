@@ -213,7 +213,14 @@ jobs:
           shopt -s nullglob
           assets=("$ota"/*)
           [[ ${#assets[@]} -gt 0 ]]
-          gh release upload "$tag" "${assets[@]}" --clobber
+          for attempt in 1 2 3; do
+            if gh release upload "$tag" "${assets[@]}" --clobber; then
+              break
+            fi
+            [[ "$attempt" -lt 3 ]] || exit 1
+            echo "WARN: gh release upload failed (attempt $attempt/3), retrying in 5s..." >&2
+            sleep 5
+          done
       - name: Upload recoverable ARM candidate on packaging failure
         if: failure()
         uses: actions/upload-artifact@v4

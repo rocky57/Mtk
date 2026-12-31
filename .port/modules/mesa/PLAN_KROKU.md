@@ -1,12 +1,10 @@
-# Plan kroku: mesa (boot-3c013102)
+# Plan kroku: mesa (boot-fa10a088)
 
-- **Hipoteza**: `pd10-mesa-smoke` (`glClear`) przechodzi 100% na `XR24` i `RGB565` (`00ff40`/`00ff42`), natomiast w `nano-home` `mesa_gl_begin_frame()` włącza `GL_BLEND` przed `rect`/`grad`/`bg`, co w `sgx_draw530.c:745` wymusza skompilowany epilog USSE + SA data zamiast fixed `iter_shader` — stąd `rect=21175b`, `grad=0a1122` (`discard` przy zerowych uniformach SA) i `bg=000000`.
-- **Zakres**: `current/payload/home/mesa-gl.h` (`mesa_gl_verify_rendering`).
-- **Macierz diagnostyczna (1 boot, 5 niezależnych pól 64×64 na czystym tle `0a1122`)**:
-  1. `clr` — `glClear(0x0a1122)` (baza kontrolna `BGOBJ`).
-  2. `rect_op` — `glDisable(GL_BLEND)` + `mesa_gl_draw_rect(0,0,64,64, 0xffe82020)` (test fixed `iter_shader`, bez SA/blendu).
-  3. `rect_bl` — `glEnable(GL_BLEND)` + `mesa_gl_draw_rect(64,0,64,64, 0xffe82020)` (test skompilowanego epilogu `GL_BLEND` + SA).
-  4. `grad_op` — `glDisable(GL_BLEND)` + `mesa_gl_draw_rr_grad(128,0,64,64, 0, 0xff1860e8, 0xff1860e8, 0)` (test skompilowanego FS + SA bez blendu).
-  5. `tex_op` — `glDisable(GL_BLEND)` + tekstura 2×2 `0xff00ff00` na `(192,0,64,64)` (test ścieżki tekstur).
-  + wypisać `loc_rect/loc_color/loc_grad_top/loc_tex_tint` oraz `glGetError()` w linii `[mesa-gl] verify ...`.
-- **Weryfikacja**: `python3 current/payload/home/test-gpu-dl.py`; na PD10 tabela 5 pól w `home.txt` jednoznacznie wskaże, czy winny jest epilog `GL_BLEND`, skompilowany USSE/SA, czy `ht_tri`. Fallback `CPU_UI` chroni ekran przed zielonym artefaktem.
+- **Hipoteza**: W `boot-fa10a088` `clr=0a1122(1)` i `rop=e82020(1)` (`ef2021` w RGB565) działają co do piksela (fixed `iter_shader` bez SA/USSE), natomiast `rbl=21175b(0)`, `grad=0a1122(0)` i `tex=000000(0)` zawodzą — czyli psuje się jedna z 3 rzeczy: (A) teksturowanie `DOUTT`, (B) skompilowane instrukcje USSE / `doutu()`, albo (C) ładowanie uniformów `sa_secondary()` (`DOUTD`).
+- **Zakres**: `current/payload/home/mesa-gl.h` (`mesa_gl_verify_rendering`), `current/payload/module/pd10-sgx-probe.c` (`pd10_sgx_bo_mmap` dług techniczny: `pgprot_writecombine`).
+- **Macierz diagnostyczna (1 boot, 3 nowe izolujące pola na czystym tle `0a1122`, `GL_BLEND` OFF)**:
+  1. `tex_raw` — shader `gl_FragColor = texture2D(uTex, vUv);` (bez `* uTint`, bez `sa_secondary` — czysty test `DOUTT`).
+  2. `fs_const` — skompilowany FS z wbudowaną stałą (`gl_FragColor = vec4(0.1, 0.9, 0.2, 1.0) + vec4(0.0, vUv.x*0.01, 0.0, 0.0);` — wymusza kompilator NIR→USSE, ale ZERO uniformów `sa_secondary`).
+  3. `fs_uni` — skompilowany FS z 1 uniformem `sa` (`gl_FragColor = uColor + vec4(0.0, vUv.x*0.01, 0.0, 0.0);` — testuje samo `sa_secondary` `DOUTD` bez `GL_BLEND`).
+  + w `pd10_sgx_bo_mmap()` dodać `pgprot_writecombine(vma->vm_page_prot)` dla `bo->pages`.
+- **Weryfikacja**: `python3 current/payload/home/test-gpu-dl.py`; na PD10 wynik `tex_raw`/`fs_const`/`fs_uni` w `home.txt` wskaże dokładnie czy winny jest `DOUTT`, kompilator USSE, czy `sa_secondary` (`DOUTD`).

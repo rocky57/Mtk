@@ -1,9 +1,10 @@
 # Status modułu: mesa (SGX531, Linux 5.19)
 
-- **Ostatni test sprzętowy (`boot-3c013102`, `b438-4224730`)**:
-  - `mesa-probe.txt`: **PEŁNY PASS** (`MESA_SMOKE=PASS ... CLEAR_RGB=00ff40 RGB565_OK=1 CLEAR_RGB565=00ff42`).
-  - `home.txt`: `clr=081021(1)` / `0a1122(1)` PASS, ale `rect=21175b(0)`, `grad=0a1122(0)`, `bg=000000(1)` z włączonym `GL_BLEND` → bezpieczny fallback na `CPU_UI=1` (`DRM_KMS_ZERO_COPY`).
+- **Ostatni test sprzętowy (`boot-fa10a088`, `b439-aa90913`)**:
+  - `home.txt`: `clr=081021(1)` / `0a1122(1)` i **`rop=ef2021(1)` / `e82020(1)` PASS** (fixed `iter_shader` działa co do piksela na `RGB565` i `XR24`!).
+  - `rbl=21175b(0)`, `grad=0a1122(0)`, `tex=000000(0)` FAIL → bezpieczny fallback `CPU_UI=1`.
 - **Zmieniono**:
-  - `current/payload/home/mesa-gl.h`: dodano `glGetError` i rozbudowano `mesa_gl_verify_rendering()` o 5-punktową macierz niezależnych pól (`clr`, `rop` bez `GL_BLEND`, `rbl` z `GL_BLEND`, `grad` bez `GL_BLEND`, `tex` bez `GL_BLEND`) + log `err=0x... locs=...`.
-- **Oczekiwane na urządzeniu**: linia `[mesa-gl] verify fmt=... clr=... rop=... rbl=... grad=... tex=... err=... locs=... ok=...` w `home.txt`, jednoznacznie izolująca epilog `GL_BLEND` vs skompilowany USSE/SA vs `ht_tri`.
-- **Następny krok**: commit → build CI → OTA → odczyt 5-punktowej macierzy w `home.txt` i docelowy fix w `mesa-gl.h` / `sgx_dri.so`.
+  - `current/payload/home/mesa-gl.h`: w `mesa_gl_verify_rendering()` dodano 3 izolujące pola (`traw`: czyste `texture2D` bez `uTint`/`sa`, `fsc`: skompilowany FS bez uniformów `sa`, `fsu`: skompilowany FS z 1 uniformem `sa` bez `GL_BLEND`).
+  - `current/payload/module/pd10-sgx-probe.c`: dodano `pgprot_writecombine(vma->vm_page_prot)` w `pd10_sgx_bo_mmap()` dla dużych BO (`bo->pages`).
+- **Oczekiwane na urządzeniu**: linia `[mesa-gl] verify ... traw=... fsc=... fsu=...` w `home.txt` jednoznacznie rozdzieli `DOUTT` vs kompilator USSE vs `sa_secondary` (`DOUTD`).
+- **Następny krok**: commit → build CI → Full eMMC OTA → odczyt `traw`/`fsc`/`fsu` w `home.txt` i docelowy fix w `sgx_dri.so` / `pd10-sgx-probe.c`.

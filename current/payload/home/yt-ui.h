@@ -34,6 +34,7 @@ static int yt_cast_modal;
 static int yt_cast_page;
 static int yt_cast_loading;
 static int yt_login_modal;
+static time_t yt_login_ok_at;
 static char yt_login_state[16] = "IDLE";
 static char yt_login_code[32] = "";
 static char yt_login_url[128] = "https://www.google.com/device";
@@ -52,6 +53,14 @@ static void yt_poll_login_file(void) {
   else if (strncmp(line, "MSG=", 4) == 0) snprintf(yt_login_msg, sizeof yt_login_msg, "%.127s", line + 4);
  }
  fclose(f);
+ if (yt_login_modal && strcmp(yt_login_state, "OK") == 0) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  if (!yt_login_ok_at) yt_login_ok_at = ts.tv_sec;
+  else if (ts.tv_sec - yt_login_ok_at >= 2) { yt_login_modal = 0; yt_login_ok_at = 0; }
+ } else if (strcmp(yt_login_state, "OK") != 0) {
+  yt_login_ok_at = 0;
+ }
 }
 
 /* Compact QR Version 2 (25x25, ECC-L: 34 data + 10 EC codewords) for short URLs */
@@ -1108,6 +1117,7 @@ static void yt_ui_touch(int x, int y) {
  }
  if (hit(x, y, 530, 262, 114, 44)) {
   yt_login_modal = 1;
+  yt_login_ok_at = 0;
   snprintf(yt_login_state, sizeof yt_login_state, "WAIT");
   yt_login_code[0] = 0;
   snprintf(yt_login_msg, sizeof yt_login_msg, "Pobieranie kodu...");

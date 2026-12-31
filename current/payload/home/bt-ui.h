@@ -8,12 +8,51 @@
 #include <sys/wait.h>
 
 #define BT_MAX_DEVS 12
+#define BT_MAX_SHOW 8
 #define BT_AF_BLUETOOTH 31
+#define BT_PROTO_L2CAP 0
 #define BT_PROTO_HCI 1
 #define BT_HCIDEVUP   _IOW('H', 201, int)
 #define BT_HCIINQUIRY _IOR('H', 240, int)
 #define BT_SOL_HCI 0
 #define BT_HCI_FILTER 2
+#define BT_SOL_BLUETOOTH 274
+#define BT_SECURITY 4
+#define BT_SECURITY_LOW 1
+#define BT_L2_PSM_SDP   0x0001U
+#define BT_L2_PSM_AVDTP 0x0019U
+#define BT_L2_CID_ATT   0x0004U
+
+#define BT_BTN_SCAN_X 520
+#define BT_BTN_SCAN_Y 16
+#define BT_BTN_SCAN_W 152
+#define BT_BTN_SCAN_H 44
+#define BT_BTN_CONN_X 684
+#define BT_BTN_CONN_Y 16
+#define BT_BTN_CONN_W 154
+#define BT_BTN_CONN_H 44
+#define BT_BTN_BACK_X 850
+#define BT_BTN_BACK_Y 16
+#define BT_BTN_BACK_W 142
+#define BT_BTN_BACK_H 44
+#define BT_ROW_X      40
+#define BT_ROW_H      32
+#define BT_ROW_STEP   38
+
+static inline int bt_row_y(int i) { return 232 + i * BT_ROW_STEP; }
+
+struct bt_sockaddr_l2 {
+ sa_family_t l2_family;
+ uint16_t l2_psm;
+ uint8_t l2_bdaddr[6];
+ uint16_t l2_cid;
+ uint8_t l2_bdaddr_type;
+};
+
+struct bt_security_opt {
+ uint8_t level;
+ uint8_t key_size;
+};
 
 struct bt_sockaddr_hci {
  sa_family_t hci_family;
@@ -48,6 +87,9 @@ struct bt_dev_entry {
  char name[48];
  char addr[20];
  char cls[28];
+ uint8_t bdaddr[6];
+ uint8_t is_le;
+ uint8_t is_audio;
 };
 
 struct bt_scan_result {
@@ -58,11 +100,26 @@ struct bt_scan_result {
  struct bt_dev_entry devs[BT_MAX_DEVS];
 };
 
+struct bt_conn_msg {
+ int state; /* 1=connected, 2=disconnected, -1=error */
+ int err;
+ uint16_t psm;
+ char msg[96];
+};
+
 static int bt_screen;
 static int bt_scanning;
+static int bt_selected = -1;
+static int bt_connecting;
+static int bt_connected;
+static char bt_conn_addr[20];
+static char bt_conn_name[48];
 static pid_t bt_pid = -1;
 static int bt_pipe = -1;
 static time_t bt_scan_deadline;
+static pid_t bt_conn_pid = -1;
+static int bt_conn_pipe = -1;
+static time_t bt_conn_deadline;
 static struct bt_scan_result bt_data;
 
 static void bt_read_probe_info(struct bt_scan_result *r)
@@ -270,6 +327,9 @@ static int bt_do_le_scan(int fd, struct bt_scan_result *r)
    }
    if (r->count >= BT_MAX_DEVS) break;
    int idx = r->count++;
+   memcpy(r->devs[idx].bdaddr, a, 6);
+   r->devs[idx].is_le = 1;
+   r->devs[idx].is_audio = 0;
    snprintf(r->devs[idx].addr, sizeof r->devs[idx].addr, "%s", mac);
    snprintf(r->devs[idx].name, sizeof r->devs[idx].name, "%s", nm);
    snprintf(r->devs[idx].cls, sizeof r->devs[idx].cls, "BLE (%d dBm)", (int)rssi);
@@ -338,11 +398,14 @@ static struct bt_scan_result bt_do_scan(void)
   clock_gettime(CLOCK_MONOTONIC, &t_start);
   for (int i = 0; i < n; i++) {
    const uint8_t *a = info[i].bdaddr;
+   memcpy(r.devs[i].bdaddr, a, 6);
+   r.devs[i].is_le = 0;
    snprintf(r.devs[i].addr, sizeof r.devs[i].addr, "%02X:%02X:%02X:%02X:%02X:%02X",
             a[5], a[4], a[3], a[2], a[1], a[0]);
    unsigned cod = ((unsigned)info[i].dev_class[2] << 16) |
                   ((unsigned)info[i].dev_class[1] << 8) |
                   (unsigned)info[i].dev_class[0];
+   r.devs[i].is_audio = (((cod >> 8) & 0x1fU) == 4U) ? 1 : 0;
    snprintf(r.devs[i].cls, sizeof r.devs[i].cls, "%s (0x%06x)", bt_cod_major_label(cod), cod);
    if (name_ok) {
     clock_gettime(CLOCK_MONOTONIC, &t_now);
@@ -405,34 +468,259 @@ static void bt_ui_start_scan(void)
  snprintf(bt_data.status, sizeof bt_data.status, "Skanowanie Bluetooth Classic + BLE (hci0)...");
 }
 
+static int bt_l2cap_try_connect(const uint8_t bdaddr[6], uint16_t psm, uint16_t cid,
+                                uint8_t addr_type, int timeout_ms, int *err_out)
+{
+ int fd = socket(BT_AF_BLUETOOTH, SOCK_SEQPACKET | SOCK_NONBLOCK | SOCK_CLOEXEC, BT_PROTO_L2CAP);
+ if (fd < 0) { if (err_out) *err_out = errno; return -1; }
+ struct bt_security_opt sec = { .level = BT_SECURITY_LOW, .key_size = 0 };
+ (void)setsockopt(fd, BT_SOL_BLUETOOTH, BT_SECURITY, &sec, sizeof sec);
+ struct bt_sockaddr_l2 sa;
+ memset(&sa, 0, sizeof sa);
+ sa.l2_family = BT_AF_BLUETOOTH;
+ sa.l2_psm = psm;
+ sa.l2_cid = cid;
+ sa.l2_bdaddr_type = addr_type;
+ memcpy(sa.l2_bdaddr, bdaddr, 6);
+ int rc = connect(fd, (struct sockaddr *)&sa, sizeof sa);
+ if (rc < 0 && errno != EINPROGRESS) {
+  if (err_out) *err_out = errno;
+  close(fd);
+  return -1;
+ }
+ if (rc < 0) {
+  struct pollfd p = { .fd = fd, .events = POLLOUT };
+  int prc;
+  do { prc = poll(&p, 1, timeout_ms); } while (prc < 0 && errno == EINTR);
+  if (prc <= 0) {
+   if (err_out) *err_out = (prc == 0) ? ETIMEDOUT : errno;
+   close(fd);
+   return -1;
+  }
+  int so_err = 0;
+  socklen_t slen = sizeof so_err;
+  if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &so_err, &slen) < 0) so_err = errno;
+  if (so_err != 0) {
+   if (err_out) *err_out = so_err;
+   close(fd);
+   return -1;
+  }
+ }
+ if (err_out) *err_out = 0;
+ return fd;
+}
+
+static void bt_conn_send(int wfd, const struct bt_conn_msg *m)
+{
+ ssize_t n;
+ do { n = write(wfd, m, sizeof *m); } while (n < 0 && errno == EINTR);
+}
+
+static void bt_conn_worker(int wfd, struct bt_dev_entry dev)
+{
+ struct bt_conn_msg m;
+ memset(&m, 0, sizeof m);
+ int fd = -1, err = 0;
+ uint16_t used_psm = 0;
+ if (dev.is_le) {
+  fd = bt_l2cap_try_connect(dev.bdaddr, 0, BT_L2_CID_ATT, 1, 5000, &err);
+  if (fd < 0) fd = bt_l2cap_try_connect(dev.bdaddr, 0, BT_L2_CID_ATT, 2, 5000, &err);
+  used_psm = BT_L2_CID_ATT;
+ } else {
+  if (dev.is_audio) {
+   fd = bt_l2cap_try_connect(dev.bdaddr, BT_L2_PSM_AVDTP, 0, 0, 5500, &err);
+   used_psm = BT_L2_PSM_AVDTP;
+  }
+  if (fd < 0) {
+   fd = bt_l2cap_try_connect(dev.bdaddr, BT_L2_PSM_SDP, 0, 0, 5500, &err);
+   used_psm = BT_L2_PSM_SDP;
+  }
+ }
+ if (fd < 0) {
+  m.state = -1;
+  m.err = err;
+  if (err == ETIMEDOUT || err == EHOSTDOWN || err == EHOSTUNREACH)
+   snprintf(m.msg, sizeof m.msg, "Timeout polaczenia (wlacz tryb parowania, errno=%d)", err);
+  else if (err == ECONNREFUSED || err == EACCES || err == EPERM)
+   snprintf(m.msg, sizeof m.msg, "Odrzucono polaczenie (wymaga parowania, errno=%d)", err);
+  else
+   snprintf(m.msg, sizeof m.msg, "Blad polaczenia BT L2CAP (errno=%d)", err);
+  bt_conn_send(wfd, &m);
+  return;
+ }
+ FILE *cf = fopen("/run/pd10/bt-connected.txt", "w");
+ if (cf) {
+  fprintf(cf, "ADDR=%s\nNAME=%s\nPSM=0x%04x\nLE=%u\nAUDIO=%u\n",
+          dev.addr, dev.name[0] ? dev.name : dev.addr, (unsigned)used_psm,
+          (unsigned)dev.is_le, (unsigned)dev.is_audio);
+  fclose(cf);
+ }
+ m.state = 1;
+ m.psm = used_psm;
+ if (dev.is_audio)
+  snprintf(m.msg, sizeof m.msg, "Polaczono L2CAP (%.24s) • brak jeszcze A2DP audio",
+           dev.name[0] ? dev.name : dev.addr);
+ else
+  snprintf(m.msg, sizeof m.msg, "Polaczono L2CAP (%.32s, PSM 0x%04x)",
+           dev.name[0] ? dev.name : dev.addr, (unsigned)used_psm);
+ bt_conn_send(wfd, &m);
+
+ /* Keep ACL/L2CAP link alive until peer disconnects or UI sends SIGTERM. */
+ for (;;) {
+  struct pollfd p = { .fd = fd, .events = POLLIN | POLLHUP | POLLERR };
+  int prc = poll(&p, 1, 1000);
+  if (prc < 0) {
+   if (errno == EINTR) continue;
+   break;
+  }
+  if (prc > 0 && (p.revents & (POLLHUP | POLLERR | POLLNVAL))) break;
+  if (prc > 0 && (p.revents & POLLIN)) {
+   uint8_t sink[64];
+   ssize_t nr = read(fd, sink, sizeof sink);
+   if (nr <= 0 && errno != EAGAIN && errno != EINTR) break;
+  }
+ }
+ close(fd);
+ unlink("/run/pd10/bt-connected.txt");
+ memset(&m, 0, sizeof m);
+ m.state = 2;
+ snprintf(m.msg, sizeof m.msg, "Rozlaczono z %.40s", dev.name[0] ? dev.name : dev.addr);
+ bt_conn_send(wfd, &m);
+}
+
+static void bt_ui_disconnect(void)
+{
+ if (bt_conn_pid > 0) {
+  kill(bt_conn_pid, SIGTERM);
+  while (waitpid(bt_conn_pid, NULL, 0) < 0 && errno == EINTR) {}
+  bt_conn_pid = -1;
+ }
+ if (bt_conn_pipe >= 0) { close(bt_conn_pipe); bt_conn_pipe = -1; }
+ bt_connecting = 0;
+ bt_connected = 0;
+ bt_conn_addr[0] = 0;
+ bt_conn_name[0] = 0;
+ unlink("/run/pd10/bt-connected.txt");
+ snprintf(bt_data.status, sizeof bt_data.status, "Rozlaczono Bluetooth");
+}
+
+static void bt_ui_start_connect(int idx)
+{
+ if (idx < 0 || idx >= bt_data.count || bt_scanning) return;
+ if (bt_conn_pid > 0) bt_ui_disconnect();
+ struct bt_dev_entry target = bt_data.devs[idx];
+ int f[2];
+ if (pipe(f)) return;
+ fcntl(f[0], F_SETFL, O_NONBLOCK);
+ fcntl(f[0], F_SETFD, FD_CLOEXEC);
+ fcntl(f[1], F_SETFD, FD_CLOEXEC);
+ pid_t pid = fork();
+ if (pid < 0) { close(f[0]); close(f[1]); return; }
+ if (!pid) {
+  close(f[0]);
+  bt_conn_worker(f[1], target);
+  close(f[1]);
+  _exit(0);
+ }
+ close(f[1]);
+ bt_conn_pipe = f[0];
+ bt_conn_pid = pid;
+ bt_connecting = 1;
+ bt_connected = 0;
+ snprintf(bt_conn_addr, sizeof bt_conn_addr, "%s", target.addr);
+ snprintf(bt_conn_name, sizeof bt_conn_name, "%s", target.name[0] ? target.name : target.addr);
+ struct timespec ts;
+ clock_gettime(CLOCK_MONOTONIC, &ts);
+ bt_conn_deadline = ts.tv_sec + 15;
+ snprintf(bt_data.status, sizeof bt_data.status, "Laczenie z %.40s...", bt_conn_name);
+}
+
 static int bt_ui_poll(void)
 {
- if (bt_pid < 0 || bt_pipe < 0) return 0;
- struct bt_scan_result r;
- ssize_t n = read(bt_pipe, &r, sizeof r);
- if (n < 0 && (errno == EAGAIN || errno == EINTR)) {
-  struct timespec ts;
-  clock_gettime(CLOCK_MONOTONIC, &ts);
-  if (bt_scan_deadline > 0 && ts.tv_sec >= bt_scan_deadline) {
-   kill(bt_pid, SIGKILL);
+ int changed = 0;
+ if (bt_pid >= 0 && bt_pipe >= 0) {
+  struct bt_scan_result r;
+  ssize_t n = read(bt_pipe, &r, sizeof r);
+  if (n < 0 && (errno == EAGAIN || errno == EINTR)) {
+   struct timespec ts;
+   clock_gettime(CLOCK_MONOTONIC, &ts);
+   if (bt_scan_deadline > 0 && ts.tv_sec >= bt_scan_deadline) {
+    kill(bt_pid, SIGKILL);
+    close(bt_pipe);
+    bt_pipe = -1;
+    while (waitpid(bt_pid, NULL, 0) < 0 && errno == EINTR) {}
+    bt_pid = -1;
+    bt_scanning = 0;
+    snprintf(bt_data.status, sizeof bt_data.status, "Przekroczono czas skanowania BT");
+    changed = 1;
+   }
+  } else {
    close(bt_pipe);
    bt_pipe = -1;
    while (waitpid(bt_pid, NULL, 0) < 0 && errno == EINTR) {}
    bt_pid = -1;
    bt_scanning = 0;
-   snprintf(bt_data.status, sizeof bt_data.status, "Przekroczono czas skanowania BT");
-   return 1;
+   if (n == (ssize_t)sizeof r) {
+    bt_data = r;
+    if (bt_selected >= bt_data.count) bt_selected = bt_data.count > 0 ? 0 : -1;
+   } else {
+    snprintf(bt_data.status, sizeof bt_data.status, "Blad odczytu wyniku skanu BT");
+   }
+   changed = 1;
   }
-  return 0;
  }
- close(bt_pipe);
- bt_pipe = -1;
- while (waitpid(bt_pid, NULL, 0) < 0 && errno == EINTR) {}
- bt_pid = -1;
- bt_scanning = 0;
- if (n == (ssize_t)sizeof r) bt_data = r;
- else snprintf(bt_data.status, sizeof bt_data.status, "Blad odczytu wyniku skanu BT");
- return 1;
+ if (bt_conn_pid > 0 && bt_conn_pipe >= 0) {
+  struct bt_conn_msg m;
+  ssize_t n = read(bt_conn_pipe, &m, sizeof m);
+  if (n == (ssize_t)sizeof m) {
+   snprintf(bt_data.status, sizeof bt_data.status, "%.95s", m.msg);
+   if (m.state == 1) {
+    bt_connecting = 0;
+    bt_connected = 1;
+    bt_conn_deadline = 0;
+   } else {
+    bt_connecting = 0;
+    bt_connected = 0;
+    bt_conn_addr[0] = 0;
+    bt_conn_name[0] = 0;
+    close(bt_conn_pipe);
+    bt_conn_pipe = -1;
+    while (waitpid(bt_conn_pid, NULL, 0) < 0 && errno == EINTR) {}
+    bt_conn_pid = -1;
+   }
+   changed = 1;
+  } else if (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR)) {
+   close(bt_conn_pipe);
+   bt_conn_pipe = -1;
+   while (waitpid(bt_conn_pid, NULL, 0) < 0 && errno == EINTR) {}
+   bt_conn_pid = -1;
+   if (bt_connecting || bt_connected) {
+    bt_connecting = 0;
+    bt_connected = 0;
+    bt_conn_addr[0] = 0;
+    bt_conn_name[0] = 0;
+    snprintf(bt_data.status, sizeof bt_data.status, "Polaczenie BT zakonczone");
+    changed = 1;
+   }
+  } else if (bt_connecting && bt_conn_deadline > 0) {
+   struct timespec ts;
+   clock_gettime(CLOCK_MONOTONIC, &ts);
+   if (ts.tv_sec >= bt_conn_deadline) {
+    kill(bt_conn_pid, SIGKILL);
+    close(bt_conn_pipe);
+    bt_conn_pipe = -1;
+    while (waitpid(bt_conn_pid, NULL, 0) < 0 && errno == EINTR) {}
+    bt_conn_pid = -1;
+    bt_connecting = 0;
+    bt_connected = 0;
+    bt_conn_addr[0] = 0;
+    bt_conn_name[0] = 0;
+    snprintf(bt_data.status, sizeof bt_data.status, "Przekroczono czas laczenia BT");
+    changed = 1;
+   }
+  }
+ }
+ return changed;
 }
 
 static void bt_ui_open(void)
@@ -455,43 +743,69 @@ static void bt_ui_render(void)
  bento_sub_bg();
  bento_fill_rr(0, 0, W, 76, 0, rgb(9, 14, 26), 192U);
  bento_hline(0, 76, W, card_brd, 48U);
- text_clip(28, 14, "Bluetooth (MT6620 / hci0)", 2, white, 24, 8, 620, 50);
- text_clip(28, 50, "Wyszukiwanie urzadzen w zasiegu przez interfejs HCI", 1, muted, 24, 46, 680, 72);
- wifi_button(688, 16, 148, 44, bt_scanning ? "SKAN..." : "SZUKAJ", 1, 2);
- wifi_button(850, 16, 142, 44, "WRÓĆ", 0, 2);
+ text_clip(28, 14, "Bluetooth (MT6620 / hci0)", 2, white, 24, 8, 500, 50);
+ text_clip(28, 50, "Dotknij urzadzenie z listy i wybierz POLACZ", 1, muted, 24, 46, 510, 72);
+ wifi_button(BT_BTN_SCAN_X, BT_BTN_SCAN_Y, BT_BTN_SCAN_W, BT_BTN_SCAN_H, bt_scanning ? "SKAN..." : "SZUKAJ", 1, 2);
+ const char *cbtn = bt_connected ? "ROZŁĄCZ" : bt_connecting ? "ŁĄCZĘ..." : "POŁĄCZ";
+ wifi_button(BT_BTN_CONN_X, BT_BTN_CONN_Y, BT_BTN_CONN_W, BT_BTN_CONN_H, cbtn, (bt_connected || bt_selected >= 0) ? 1 : 0, 2);
+ wifi_button(BT_BTN_BACK_X, BT_BTN_BACK_Y, BT_BTN_BACK_W, BT_BTN_BACK_H, "WRÓĆ", 0, 2);
 
  bento_glass(24, 92, W - 48, 76, 16, card_fill, 168U, sky, 80U);
- char hdr[128];
- snprintf(hdr, sizeof hdr, "Adapter: %s   MAC: %s",
-          bt_data.hci_ok ? "hci0 (aktywny)" : "hci0 (sprawdz status)", bt_data.local_addr);
+ char hdr[160];
+ if (bt_connected && bt_conn_addr[0])
+  snprintf(hdr, sizeof hdr, "Adapter: hci0 (%s)   Polaczono: %.24s", bt_data.local_addr, bt_conn_name);
+ else
+  snprintf(hdr, sizeof hdr, "Adapter: %s   MAC: %s",
+           bt_data.hci_ok ? "hci0 (aktywny)" : "hci0 (sprawdz status)", bt_data.local_addr);
  text_clip(42, 106, hdr, 1, white, 38, 100, W - 40, 132);
  text_clip(42, 134, bt_data.status[0] ? bt_data.status : "Dotknij SZUKAJ, aby rozpoczac skan", 1,
-           bt_scanning ? sky : emerald, 38, 130, W - 40, 160);
+           (bt_scanning || bt_connecting) ? sky : emerald, 38, 130, W - 40, 160);
 
  bento_glass(24, 184, W - 48, 376, 16, card_fill, 156U, card_brd, 60U);
  text_clip(54, 198, "Nazwa urzadzenia", 1, muted, 48, 194, 410, 224);
  text_clip(420, 198, "Adres MAC", 1, muted, 414, 194, 675, 224);
- text_clip(685, 198, "Klasa", 1, muted, 680, 194, W - 48, 224);
+ text_clip(685, 198, "Klasa / Stan", 1, muted, 680, 194, W - 48, 224);
  if (bt_data.count == 0) {
   text_clip(54, 248, bt_scanning ? "Trwa skanowanie (~5-10 s)..." : "Brak wykrytych urzadzen", 1, white, 48, 240, W - 48, 280);
  } else {
-  int show = bt_data.count > 8 ? 8 : bt_data.count;
+  int show = bt_data.count > BT_MAX_SHOW ? BT_MAX_SHOW : bt_data.count;
   for (int i = 0; i < show; i++) {
-   int y = 232 + i * 38;
-   bento_fill_rr(40, y, W - 80, 32, 8, rgb(22, 34, 58), 180U);
+   int y = bt_row_y(i);
+   int is_conn = (bt_connected && bt_conn_addr[0] && !strcmp(bt_data.devs[i].addr, bt_conn_addr));
+   int is_sel = (i == bt_selected);
+   uint16_t row_bg = is_conn ? rgb(14, 52, 42) : is_sel ? rgb(28, 54, 96) : rgb(22, 34, 58);
+   bento_fill_rr(BT_ROW_X, y, W - 80, BT_ROW_H, 8, row_bg, 200U);
+   if (is_sel || is_conn)
+    bento_glass(BT_ROW_X, y, W - 80, BT_ROW_H, 8, row_bg, 40U, is_conn ? emerald : sky, 170U);
    const char *dname = bt_data.devs[i].name[0] ? bt_data.devs[i].name : "(brak nazwy)";
    text_clip(54, y + 8, dname, 1, bt_data.devs[i].name[0] ? white : muted, 50, y + 4, 410, y + 30);
    text_clip(420, y + 8, bt_data.devs[i].addr, 1, sky, 414, y + 4, 675, y + 30);
-   text_clip(685, y + 8, bt_data.devs[i].cls, 1, muted, 680, y + 4, W - 50, y + 30);
+   text_clip(685, y + 8, is_conn ? "POLACZONO (L2CAP)" : bt_data.devs[i].cls, 1,
+             is_conn ? emerald : muted, 680, y + 4, W - 50, y + 30);
   }
  }
- text_clip(24, 572, "PD10 TabletOS • Bluetooth HCI Inquiry", 1, muted, 20, 566, 990, 594);
+ text_clip(24, 572, "PD10 TabletOS • Bluetooth HCI + L2CAP (A2DP audio w osobnym etapie)", 1, muted, 20, 566, 990, 594);
 }
 
 static void bt_ui_touch(int x, int y)
 {
- if (hit(x, y, 850, 16, 142, 44)) { bt_screen = 0; return; }
- if (hit(x, y, 688, 16, 148, 44)) { bt_ui_start_scan(); return; }
+ if (hit(x, y, BT_BTN_BACK_X, BT_BTN_BACK_Y, BT_BTN_BACK_W, BT_BTN_BACK_H)) { bt_screen = 0; return; }
+ if (hit(x, y, BT_BTN_SCAN_X, BT_BTN_SCAN_Y, BT_BTN_SCAN_W, BT_BTN_SCAN_H)) { bt_ui_start_scan(); return; }
+ if (hit(x, y, BT_BTN_CONN_X, BT_BTN_CONN_Y, BT_BTN_CONN_W, BT_BTN_CONN_H)) {
+  if (bt_connected || bt_connecting) bt_ui_disconnect();
+  else if (bt_selected >= 0 && bt_selected < bt_data.count) bt_ui_start_connect(bt_selected);
+  else snprintf(bt_data.status, sizeof bt_data.status, "Najpierw dotknij urzadzenie z listy");
+  return;
+ }
+ int show = bt_data.count > BT_MAX_SHOW ? BT_MAX_SHOW : bt_data.count;
+ for (int i = 0; i < show; i++) {
+  if (hit(x, y, BT_ROW_X, bt_row_y(i), W - 80, BT_ROW_H)) {
+   bt_selected = i;
+   const char *nm = bt_data.devs[i].name[0] ? bt_data.devs[i].name : bt_data.devs[i].addr;
+   snprintf(bt_data.status, sizeof bt_data.status, "Wybrano: %.40s • dotknij POLACZ", nm);
+   return;
+  }
+ }
 }
 
 #endif

@@ -1833,6 +1833,11 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
  {
   static const struct { const char *host; const char *ua; const char *hdrs; const char *pre; const char *suf; } clients[] = {
    {"youtubei.googleapis.com",
+    "Mozilla/5.0 (Cobalt) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/88.0.4324.152 Safari/537.36",
+    "X-YouTube-Client-Name: 7\r\nX-YouTube-Client-Version: 7.20250312.16.00\r\n",
+    "{\"context\":{\"client\":{\"clientName\":\"TVHTML5\",\"clientVersion\":\"7.20250312.16.00\",\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
+    "\"}"},
+   {"youtubei.googleapis.com",
     "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
     "X-YouTube-Client-Name: 28\r\nX-YouTube-Client-Version: 1.61.48\r\n",
     "{\"context\":{\"client\":{\"clientName\":\"ANDROID_VR\",\"clientVersion\":\"1.61.48\",\"deviceMake\":\"Oculus\",\"deviceModel\":\"Quest 3\",\"osName\":\"Android\",\"osVersion\":\"12L\",\"androidSdkVersion\":32,\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
@@ -1934,7 +1939,7 @@ static int yt_oauth_json_str(const char *json,const char *key,char *out,size_t c
 }
 static void yt_login_device_flow(void){
  char cid[160]="861556708454-d6dlm3lh05idd8npek18k6be8ba3oc68.apps.googleusercontent.com";
- char csec[160]="";
+ char csec[160]="SboVhoG9s0rNafixCSGGKXAT";
  int custom_cid=0;
  {
   FILE *af=fopen("/etc/pd10/yt-oauth.conf","r");
@@ -1945,6 +1950,7 @@ static void yt_login_device_flow(void){
     aline[strcspn(aline,"\r\n")]=0;
     if(!strncmp(aline,"client_id=",10)&&aline[10]){
      snprintf(cid,sizeof cid,"%.159s",aline+10);
+     csec[0]=0;
      custom_cid=1;
     }else if(!strncmp(aline,"client_secret=",14)&&aline[14]){
      snprintf(csec,sizeof csec,"%.159s",aline+14);
@@ -1955,10 +1961,11 @@ static void yt_login_device_flow(void){
  }
  char body[640],json[4096],diag[128]="";
  yt_write_login_state("WAIT","","https://www.google.com/device","Pobieranie kodu logowania...");
- int got=-1;
+ int got=-1,used_yt_ep=0;
  if(!custom_cid){
   snprintf(body,sizeof body,"{\"client_id\":\"%s\",\"scope\":\"http://gdata.youtube.com https://www.googleapis.com/auth/youtube-paid-content\",\"device_model\":\"ytlr::\"}",cid);
   got=https_post_prefix_ex("www.youtube.com","/o/oauth2/device/code","Mozilla/5.0 (Cobalt) AppleWebKit/537.36",NULL,body,json,sizeof json,diag,sizeof diag);
+  if(got>0)used_yt_ep=1;
  }
  if(got<=0){
   snprintf(body,sizeof body,"client_id=%s&scope=https%%3A%%2F%%2Fwww.googleapis.com%%2Fauth%%2Fyoutube.readonly",cid);
@@ -1975,11 +1982,17 @@ static void yt_login_device_flow(void){
  for(int i=0;i<24;i++){
   sleep(5);
   char tbody[768],tjson[4096],tdiag[128]="";
-  if(csec[0])
-   snprintf(tbody,sizeof tbody,"client_id=%s&client_secret=%s&device_code=%s&grant_type=urn%%3Aietf%%3Aparams%%3Aoauth%%3Agrant-type%%3Adevice_code",cid,csec,dcode);
-  else
-   snprintf(tbody,sizeof tbody,"client_id=%s&device_code=%s&grant_type=urn%%3Aietf%%3Aparams%%3Aoauth%%3Agrant-type%%3Adevice_code",cid,dcode);
-  int tgot=https_post_prefix_ex("oauth2.googleapis.com","/token","Mozilla/5.0","Content-Type: application/x-www-form-urlencoded\r\n",tbody,tjson,sizeof tjson,tdiag,sizeof tdiag);
+  int tgot=-1;
+  if(used_yt_ep){
+   snprintf(tbody,sizeof tbody,"{\"client_id\":\"%s\",\"client_secret\":\"%s\",\"code\":\"%s\",\"grant_type\":\"http://oauth.net/grant_type/device/1.0\"}",cid,csec,dcode);
+   tgot=https_post_prefix_ex("www.youtube.com","/o/oauth2/token","Mozilla/5.0 (Cobalt) AppleWebKit/537.36",NULL,tbody,tjson,sizeof tjson,tdiag,sizeof tdiag);
+  }else{
+   if(csec[0])
+    snprintf(tbody,sizeof tbody,"client_id=%s&client_secret=%s&device_code=%s&grant_type=urn%%3Aietf%%3Aparams%%3Aoauth%%3Agrant-type%%3Adevice_code",cid,csec,dcode);
+   else
+    snprintf(tbody,sizeof tbody,"client_id=%s&device_code=%s&grant_type=urn%%3Aietf%%3Aparams%%3Aoauth%%3Agrant-type%%3Adevice_code",cid,dcode);
+   tgot=https_post_prefix_ex("oauth2.googleapis.com","/token","Mozilla/5.0","Content-Type: application/x-www-form-urlencoded\r\n",tbody,tjson,sizeof tjson,tdiag,sizeof tdiag);
+  }
   if(tgot>0){
    char atok[512]="",rtok[512]="";
    if(yt_oauth_json_str(tjson,"access_token",atok,sizeof atok)){
@@ -1993,11 +2006,9 @@ static void yt_login_device_flow(void){
     yt_write_login_state("OK",ucode,vurl,"Zalogowano do YouTube!");
     return;
    }
-   char err[64]="";
-   if(yt_oauth_json_str(tjson,"error",err,sizeof err)&&strcmp(err,"authorization_pending")!=0&&strcmp(err,"slow_down")!=0){
-    yt_write_login_state("ERR",ucode,vurl,err);
-    return;
-   }
+  }else if(tdiag[0]&&!strstr(tdiag,"authorization_pending")&&!strstr(tdiag,"slow_down")&&!strstr(tdiag,"428")){
+   yt_write_login_state("ERR",ucode,vurl,tdiag);
+   return;
   }
  }
  yt_write_login_state("ERR",ucode,vurl,"Przekroczono czas logowania");

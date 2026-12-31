@@ -38,9 +38,9 @@
 #define DL1_BASE 0x040
 #define DL1_CUR 0x044
 #define DL1_END 0x048
-#define VUL_BASE 0x050
-#define VUL_CUR 0x054
-#define VUL_END 0x058
+#define VUL_BASE 0x080
+#define VUL_CUR 0x084
+#define VUL_END 0x088
 #define IRQ_CON 0x3a0
 #define IRQ_STATUS 0x3a4
 #define IRQ_CLEAR 0x3a8

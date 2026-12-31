@@ -165,13 +165,13 @@ static const struct pd10_audio_step pd10_source_capture_analog[] = {
 	{ 0x484, PD10_AUDIO_BANK_ABB, 0xffff, 0x0000, 0 }, /* AUDIO_GLB1 */
 	{ 0x4c4, PD10_AUDIO_BANK_ABB, 0xffff, 0x0001, 0 }, /* AUDIO_REG1 */
 	{ 0x30c, PD10_AUDIO_BANK_ABB, 0x0002, 0x0000, 0 }, /* AUDIO_CON3: bias on */
-	{ 0x350, PD10_AUDIO_BANK_ABB, 0xffff, 0x0000, 0 }, /* AUDIO_CON20 */
-	{ 0x354, PD10_AUDIO_BANK_ABB, 0xffff, 0x0100, 0 }, /* AUDIO_CON21 */
-	{ 0x358, PD10_AUDIO_BANK_ABB, 0xffff, 0x0200, 0 }, /* AUDIO_CON22 */
-	{ 0x35c, PD10_AUDIO_BANK_ABB, 0xffff, 0x4400, 0 }, /* AUDIO_CON23 */
-	{ 0x374, PD10_AUDIO_BANK_ABB, 0xffff, 0x1154, 0 }, /* AUDIO_CON29 */
-	{ 0x378, PD10_AUDIO_BANK_ABB, 0xffff, 0x0154, 0 }, /* AUDIO_CON30 */
-	{ 0x380, PD10_AUDIO_BANK_ABB, 0xffff, 0x1f1f, 0 }, /* AUDIO_CON32 */
+	{ 0x380, PD10_AUDIO_BANK_ABB, 0xffff, 0x0000, 0 }, /* AUDIO_CON20 */
+	{ 0x384, PD10_AUDIO_BANK_ABB, 0xffff, 0x0100, 0 }, /* AUDIO_CON21 */
+	{ 0x388, PD10_AUDIO_BANK_ABB, 0xffff, 0x0200, 0 }, /* AUDIO_CON22 */
+	{ 0x38c, PD10_AUDIO_BANK_ABB, 0xffff, 0x4400, 0 }, /* AUDIO_CON23 */
+	{ 0x3a4, PD10_AUDIO_BANK_ABB, 0xffff, 0x1154, 0 }, /* AUDIO_CON29 */
+	{ 0x3a8, PD10_AUDIO_BANK_ABB, 0xffff, 0x0154, 0 }, /* AUDIO_CON30 */
+	{ 0x3b0, PD10_AUDIO_BANK_ABB, 0xffff, 0x1f1f, 0 }, /* AUDIO_CON32 */
 };
 
 static const struct pd10_audio_step pd10_source_capture_ul[] = {

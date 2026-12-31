@@ -283,6 +283,27 @@ int main(void) {
  assert(count_cmd_type(&v->dl_cur, GPU_CMD_IMAGE) >= 1);
  assert(v->imgs[GPU_IMG_MUSIC_COVER].w == 64 && v->imgs[GPU_IMG_MUSIC_COVER].h == 64);
 
+ /* 9. Verify Bluetooth UI list selection, connect guard and back button */
+ reset_screens();
+ bt_screen = 1;
+ bt_data.count = 2;
+ snprintf(bt_data.devs[0].name, sizeof bt_data.devs[0].name, "JBL Flip");
+ snprintf(bt_data.devs[0].addr, sizeof bt_data.devs[0].addr, "11:22:33:44:55:66");
+ bt_data.devs[0].is_audio = 1;
+ snprintf(bt_data.devs[1].name, sizeof bt_data.devs[1].name, "Sensor BLE");
+ snprintf(bt_data.devs[1].addr, sizeof bt_data.devs[1].addr, "AA:BB:CC:DD:EE:FF");
+ bt_data.devs[1].is_le = 1;
+ bt_selected = -1;
+ bt_ui_touch(BT_BTN_CONN_X + 10, BT_BTN_CONN_Y + 10);
+ assert(strstr(bt_data.status, "Najpierw dotknij") != NULL);
+ bt_ui_touch(BT_ROW_X + 20, bt_row_y(0) + 10);
+ assert(bt_selected == 0 && strstr(bt_data.status, "JBL Flip") != NULL);
+ verify_screen_gpu_only("bt_selected", v, now, 1, 1);
+ bt_ui_touch(BT_ROW_X + 20, bt_row_y(1) + 10);
+ assert(bt_selected == 1 && strstr(bt_data.status, "Sensor BLE") != NULL);
+ bt_ui_touch(BT_BTN_BACK_X + 10, BT_BTN_BACK_Y + 10);
+ assert(bt_screen == 0);
+
  free(v);
  puts("PASS: 100% pure GPU UI display list verified across all 20 screens with 0 CPU pixel writes");
  return 0;
