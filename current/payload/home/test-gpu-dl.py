@@ -188,11 +188,40 @@ int main(void) {
  topbar_anim_h = BENTO_TOP_SHADE_H;
  verify_screen_gpu_only("home_day_shade", v, now, 1, 1);
 
- /* 3. Home Night */
+ /* 3. Home Night (both pure GPU UI and CPU fallback with mesa_active=1 must draw the big clock!) */
  reset_screens();
  force_day = 0;
  photo_display_mode = PHOTO_NIGHT;
  verify_screen_gpu_only("home_night", v, now, 1, 1);
+ assert(sgx_dots == -1 && sgx_count == 0);
+ {
+  int found_big_clock = 0;
+  for (uint32_t i = 0; i < v->dl_cur.count; i++) {
+   if (v->dl_cur.cmds[i].type == GPU_CMD_TEXT && v->dl_cur.cmds[i].p0 == 10U)
+    found_big_clock = 1;
+  }
+  assert(found_big_clock);
+ }
+ /* CPU fallback regression: with sgx_active=1, mesa_active=1, direct_kms=0 (2nd night mode entry),
+  * sgx_digits() MUST return 0 so text(260, 176, stamp, 10, amber) draws visible amber pixels and
+  * sgx_dots stays -1 (preventing 1 Hz wasted Mesa kicks). */
+ {
+  v->direct_kms = 0;
+  v->gpu_ui_ready = 0;
+  g_gpu_dl_enabled = 0;
+  sgx_new_scene();
+  memset(pixels_ram, 0, sizeof(pixels_ram));
+  render(now, 0);
+  assert(sgx_dots == -1 && sgx_count == 0);
+  uint16_t amber = rgb(251, 191, 36);
+  int amber_px = 0;
+  for (int y = 176; y < 346; y++)
+   for (int x = 260; x < 760; x++)
+    if (pixels[y * W + x] == amber) amber_px++;
+  assert(amber_px > 500);
+  v->direct_kms = 1;
+  v->gpu_ui_ready = 1;
+ }
 
  /* 4. Home with Photo tile + Fullscreen Photo */
  reset_screens();

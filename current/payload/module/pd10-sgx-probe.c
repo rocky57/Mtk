@@ -773,6 +773,42 @@ static void pd10_stage6_trace(struct pd10_sgx_probe *s, u32 scene, const char *p
 		 readl(base + SGX531_BIF_INT_STAT), readl(base + SGX53X_CACHE_STATUS));
 }
 
+static u32 pd10_sgx_wait_mfg_idle(struct pd10_sgx_probe *s, u32 mm2_400_cur,
+				  u32 mm2_504_cur, u32 l3_mmu)
+{
+	void __iomem *mm2 = s->mm2;
+	void __iomem *sgx = s->sgx;
+	u32 idle = readl(mm2 + MMSYS2_MFG_IDLE);
+	int poll;
+
+	for (poll = 0; !(idle & 0x1U) && poll < 500; poll++) {
+		udelay(10);
+		idle = readl(mm2 + MMSYS2_MFG_IDLE);
+	}
+	if (!(idle & 0x1U) && sgx && s->valid_id &&
+	    pd10_sgx_mmio_gate(1, mm2_400_cur, mm2_504_cur) == PD10_SGX_MMIO_OK &&
+	    pd10_sgx_larb3_m4u_bypass(l3_mmu)) {
+		writel(PD10_SGX_SOFT_RESET_ALL, sgx + SGX531_SOFT_RESET);
+		(void)readl(sgx + SGX531_SOFT_RESET);
+		udelay(30);
+		writel(0U, sgx + SGX531_BIF_DIR_BASE0);
+		writel(0U, sgx + SGX531_SOFT_RESET);
+		udelay(20);
+		writel(PD10_SGX_CLKGATECTL_AUTO, sgx + SGX531_CLKGATECTL);
+		writel(PD10_SGX_CLKGATECTL2_AUTO, sgx + SGX531_CLKGATECTL2);
+		for (poll = 0; !(idle & 0x1U) && poll < 200; poll++) {
+			udelay(10);
+			idle = readl(mm2 + MMSYS2_MFG_IDLE);
+		}
+		if (!(idle & 0x1U))
+			dev_warn_ratelimited(s->dev,
+				"MFG_IDLE stuck 0 after reset: mm2_400=%08x mm2_504=%08x mm2_518=%08x l3_mmu=%08x clkstat=%08x\n",
+				mm2_400_cur, mm2_504_cur, idle, l3_mmu,
+				readl(sgx + SGX531_CLKGATESTATUS));
+	}
+	return idle;
+}
+
 static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 			   struct drm_pd10_sgx_submit *args,
 			   struct drm_pd10_sgx_render3d *render, const struct pd10_frame_layout *layout,
@@ -826,10 +862,13 @@ static int pd10_sgx_run_hw(struct pd10_sgx_probe *s, u32 target_va,
 		udelay(20);
 	}
 	mm2_504_cur = readl(mm2 + MMSYS2_MFG_CK_SEL);
-	mm2_518 = readl(mm2 + MMSYS2_MFG_IDLE);
 	l3_mmu = readl(larb3 + LARB3_MMU_EN);
+	mm2_518 = pd10_sgx_wait_mfg_idle(s, mm2_400_cur, mm2_504_cur, l3_mmu);
 	if (!pd10_sgx_stage2b_ready(pd10_sgx_mmio_gate(1, mm2_400_cur, mm2_504_cur),
 				    s->valid_id, 1, 1, l3_mmu, mm2_518)) {
+		dev_warn_ratelimited(s->dev,
+			"sgx gate -EAGAIN: mm2_400=%08x mm2_504=%08x mm2_518=%08x l3_mmu=%08x\n",
+			mm2_400_cur, mm2_504_cur, mm2_518, l3_mmu);
 		ret = -EAGAIN;
 		goto out_mm2;
 	}
@@ -1193,6 +1232,13 @@ reset_gpu:
 	writel(0U, sgx + SGX531_BIF_DIR_BASE0);
 	writel(0U, sgx + SGX531_SOFT_RESET);
 	udelay(20);
+	writel(PD10_SGX_CLKGATECTL_AUTO, sgx + SGX531_CLKGATECTL);
+	writel(PD10_SGX_CLKGATECTL2_AUTO, sgx + SGX531_CLKGATECTL2);
+	for (poll = 0; poll < 100; poll++) {
+		if (readl(mm2 + MMSYS2_MFG_IDLE) & 0x1U)
+			break;
+		udelay(10);
+	}
 
 	writel(0x000000ffU, gdc + GDC_08);
 	writel(1U, gdc + GDC_04);
@@ -1986,10 +2032,13 @@ static int pd10_sgx_ioctl_ta_submit(struct drm_device *drm, void *data,
 		udelay(20);
 	}
 	mm2_504_cur = readl(mm2 + MMSYS2_MFG_CK_SEL);
-	mm2_518 = readl(mm2 + MMSYS2_MFG_IDLE);
 	l3_mmu = readl(larb3 + LARB3_MMU_EN);
+	mm2_518 = pd10_sgx_wait_mfg_idle(s, mm2_400_cur, mm2_504_cur, l3_mmu);
 	if (!pd10_sgx_stage2b_ready(pd10_sgx_mmio_gate(1, mm2_400_cur, mm2_504_cur),
 				    s->valid_id, 1, 1, l3_mmu, mm2_518)) {
+		dev_warn_ratelimited(s->dev,
+			"sgx gate -EAGAIN: mm2_400=%08x mm2_504=%08x mm2_518=%08x l3_mmu=%08x\n",
+			mm2_400_cur, mm2_504_cur, mm2_518, l3_mmu);
 		ret = -EAGAIN;
 		goto out_mm2;
 	}
@@ -2469,6 +2518,13 @@ static int pd10_sgx_ioctl_recover(struct drm_device *drm, void *data,
 	}
 	writel(0U, sgx + SGX531_SOFT_RESET);
 	udelay(20);
+	writel(PD10_SGX_CLKGATECTL_AUTO, sgx + SGX531_CLKGATECTL);
+	writel(PD10_SGX_CLKGATECTL2_AUTO, sgx + SGX531_CLKGATECTL2);
+	for (poll = 0; poll < 100; poll++) {
+		if (readl(mm2 + MMSYS2_MFG_IDLE) & 0x1U)
+			break;
+		udelay(10);
+	}
 
 	args->post_core_id = readl(sgx + SGX531_CORE_ID);
 	args->post_core_rev = readl(sgx + SGX531_CORE_REV);

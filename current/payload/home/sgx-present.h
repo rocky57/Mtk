@@ -120,7 +120,7 @@ static uint32_t sgx_expand(uint16_t c)
 static void sgx_accent(int x,int y,int w,int h,uint16_t c)
 {
  if(gpu_dl_active()){gpu_dl_rect(x,y,w,h,gpu_dl_argb(c,255U));return;}
- if(!sgx_active || sgx_count>=PD10_RECT_MAX || hw_menu || (!sgx_count && hw_alarm())){
+ if(!sgx_active || sgx_live_is_mesa() || sgx_count>=PD10_RECT_MAX || hw_menu || (!sgx_count && hw_alarm())){
   rect(x,y,w,h,c);
   return;
  }
@@ -141,7 +141,7 @@ static __attribute__((unused)) void sgx_mesa_rect(int x,int y,int w,int h,uint32
 static int sgx_dots=-1,sgx_second=-1;
 static int sgx_digits(const char *stamp,int night,uint16_t colour)
 {
- if(gpu_dl_active())return 0;
+ if(gpu_dl_active()||sgx_live_is_mesa())return 0;
  static const unsigned masks[]={63,6,91,79,102,109,125,7,127,111};
  static const unsigned strokes[7][4]={
   {8,0,48,10},{54,16,10,32},{54,80,10,32},{8,112,48,10},
@@ -452,7 +452,7 @@ static void sgx_compositor(int link)
  while(recv(link,&ack,1,0)==1){
   uint64_t f_t0=sgx_mono_us();
   int out_dmabuf_fd=-1;
-  alarm(15);
+  alarm(5);
   if(g_mesa_gl.ready){
    mesa_gl_begin_frame(0xff0a1122U);
    if(sgx_shared->gpu_ui_mode){

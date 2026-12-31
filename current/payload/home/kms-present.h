@@ -110,7 +110,15 @@ static uint32_t kms_pitch = 0;
 static size_t kms_size[2] = { 0, 0 };
 static void *kms_map[2] = { NULL, NULL };
 static unsigned kms_flips = 0;
+static uint64_t kms_flip_ts_ms = 0;
 static int kms_prev_valid = 0, kms_prev_x0 = 0, kms_prev_y0 = 0, kms_prev_x1 = 0, kms_prev_y1 = 0;
+
+static uint64_t kms_mono_ms(void)
+{
+ struct timespec ts;
+ if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0ULL;
+ return (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)(ts.tv_nsec / 1000000L);
+}
 
 static void kms_mark_summary(void)
 {
@@ -165,6 +173,7 @@ static void __attribute__((unused)) kms_close(void)
  close(kms_fd);
  kms_fd = -1;
  kms_prev_valid = 0;
+ kms_flip_ts_ms = 0;
 #endif
  kms_active = 0;
  kms_flip_pending = 0;
@@ -252,6 +261,7 @@ static int __attribute__((unused)) kms_try_init(int w, int h)
  kms_back = 1;
  kms_prev_valid = 0;
  kms_flip_pending = 0;
+ kms_flip_ts_ms = 0;
  kms_active = 1;
  kms_mark_summary();
  fprintf(stderr, "[nano-home] DRM KMS zero-copy active on /dev/dri/card0 %dx%d pitch=%u\n",
@@ -270,7 +280,17 @@ static void __attribute__((unused)) kms_drain_events(void)
  while (poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN)) {
   if (read(kms_fd, evbuf, sizeof evbuf) <= 0) break;
   kms_flip_pending = 0;
+  kms_flip_ts_ms = 0;
   pfd.revents = 0;
+ }
+ if (kms_flip_pending && kms_flip_ts_ms) {
+  uint64_t now_ms = kms_mono_ms();
+  if (now_ms >= kms_flip_ts_ms && now_ms - kms_flip_ts_ms >= 300ULL) {
+   fprintf(stderr, "[nano-home] KMS flip event timeout (>300ms), clearing pending\n");
+   fflush(stderr);
+   kms_flip_pending = 0;
+   kms_flip_ts_ms = 0;
+  }
  }
 #endif
 }
@@ -389,6 +409,7 @@ static int __attribute__((unused)) kms_present_dmabuf(
  kms_prime_hnd[slot] = ph.handle;
  kms_prime_slot ^= 1;
  kms_flip_pending = 1;
+ kms_flip_ts_ms = kms_mono_ms();
  kms_direct_gpu = 1;
  kms_prev_valid = 0;
  kms_flips++;
@@ -416,6 +437,7 @@ static int __attribute__((unused)) kms_flip_direct(int x0, int y0, int x1, int y
   return 0;
  }
  kms_flip_pending = 1;
+ kms_flip_ts_ms = kms_mono_ms();
  kms_prev_x0 = x0; kms_prev_y0 = y0;
  kms_prev_x1 = x1; kms_prev_y1 = y1;
  kms_prev_valid = 1;
