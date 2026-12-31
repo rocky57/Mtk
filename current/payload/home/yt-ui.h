@@ -63,9 +63,9 @@ static void yt_poll_login_file(void) {
  }
 }
 
-/* Compact QR Version 2 (25x25, ECC-L: 34 data + 10 EC codewords) for short URLs */
+/* Compact QR Version 3 (29x29, ECC-L: 55 data + 15 EC codewords) for URL + user_code */
 static void yt_qr_draw(int ox, int oy, int scale, const char *url) {
- enum { N = 25, DC = 34, EC = 10 };
+ enum { N = 29, DC = 55, EC = 15 };
  uint8_t m[N][N], res[N][N];
  memset(m, 0, sizeof m);
  memset(res, 0, sizeof res);
@@ -85,10 +85,10 @@ static void yt_qr_draw(int ox, int oy, int scale, const char *url) {
    }
   }
  }
- /* Alignment pattern at (18,18) */
+ /* Alignment pattern at (22,22) */
  for (int dy = -2; dy <= 2; dy++) {
   for (int dx = -2; dx <= 2; dx++) {
-   int x = 18 + dx, y = 18 + dy;
+   int x = 22 + dx, y = 22 + dy;
    res[y][x] = 1;
    m[y][x] = (dx == -2 || dx == 2 || dy == -2 || dy == 2 || (dx == 0 && dy == 0)) ? 1 : 0;
   }
@@ -107,7 +107,7 @@ static void yt_qr_draw(int ox, int oy, int scale, const char *url) {
  uint8_t cw[DC + EC];
  memset(cw, 0, sizeof cw);
  size_t len = strlen(url);
- if (len > 32) len = 32;
+ if (len > 53) len = 53;
  uint8_t bits[DC * 8];
  int nb = 0;
  for (int b = 3; b >= 0; b--) bits[nb++] = (uint8_t)((4 >> b) & 1);
@@ -125,7 +125,7 @@ static void yt_qr_draw(int ox, int oy, int scale, const char *url) {
  }
  for (int i = nb / 8, p = 0; i < DC; i++, p ^= 1) cw[i] = p ? 0x11 : 0xEC;
  /* Reed-Solomon ECC (10 codewords, GF(256) poly 0x11d) */
- static const uint8_t gen[EC + 1] = {1, 216, 194, 159, 111, 199, 94, 95, 113, 157, 193};
+ static const uint8_t gen[EC + 1] = {1, 29, 196, 111, 163, 112, 74, 10, 105, 105, 139, 132, 151, 32, 134, 26};
  uint8_t gf_exp[512], gf_log[256];
  int x = 1;
  for (int i = 0; i < 255; i++) {
@@ -296,7 +296,12 @@ static void yt_login_modal_render(void) {
  text_wrap_clip(mx + 24, my + 234, yt_login_msg[0] ? yt_login_msg : "Oczekiwanie...", 1,
                 strcmp(yt_login_state, "OK") == 0 ? rgb(52, 211, 153) : strcmp(yt_login_state, "ERR") == 0 ? rgb(229, 9, 20) : rgb(229, 231, 235),
                 32, 3, mx + 24, my + 230, mx + 356, my + 320);
- yt_qr_draw(mx + 392, my + 116, 6, yt_login_url);
+ char qr_url[192];
+ if (yt_login_code[0] && !strstr(yt_login_url, "user_code="))
+  snprintf(qr_url, sizeof qr_url, "%s%suser_code=%s", yt_login_url, strchr(yt_login_url, '?') ? "&" : "?", yt_login_code);
+ else
+  snprintf(qr_url, sizeof qr_url, "%s", yt_login_url);
+ yt_qr_draw(mx + 392, my + 116, 5, qr_url);
  bento_fill_rr(mx + 24, my + 340, 160, 44, 10, rgb(36, 40, 54), 255U);
  bento_stroke_rr(mx + 24, my + 340, 160, 44, 10, rgb(255, 255, 255), 70U);
  text(mx + 64, my + 353, "ZAMKNIJ", 1, rgb(255, 255, 255));
