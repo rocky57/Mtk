@@ -103,7 +103,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: /home/runner/.cache/mtk-pd10-ci/images/mesa.*
-          key: mtk-mesa-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ci-images.sh', 'current/payload/Dockerfile.mesa', 'current/payload/mesa/**', 'current/payload/module/pd10-sgx-uapi.h') }}
+          key: mtk-mesa-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ci-images.sh', 'current/payload/Dockerfile.mesa', 'current/payload/mesa/**', 'current/payload/media/build-ffmpeg-static.sh', 'current/payload/module/pd10-sgx-uapi.h') }}
       - name: Prepare or load Mesa ARMv7 toolchain
         if: env.PD10_MESA_STACK == '1'
         run: bash tools/ci-images.sh mesa

@@ -35,6 +35,7 @@ enum gpu_cmd_type {
  GPU_CMD_LINE    = 5, /* (x,y)->(w,h) */
  GPU_CMD_TEXT    = 6, /* UTF-8 string in dl->text[text_off..+text_len], p0=scale */
  GPU_CMD_IMAGE   = 7, /* p0=slot, r=corner_r, c0=tint_argb */
+ GPU_CMD_BLUR    = 8, /* 9-tap frosted-glass blur panel: p0=bg slot, r=radius, c0=tint, c1=rim */
 };
 
 #define GPU_CMD_FLAG_CLIP 1U
@@ -241,6 +242,19 @@ static inline void gpu_dl_image_clip(int slot, int x, int y, int w, int h, int r
  c->p0 = gpu_dl_i16(slot);
  c->c0 = tint_argb;
  gpu_dl_set_clip(c, cx0, cy0, cx1, cy1);
+}
+
+static inline void gpu_dl_blur_panel(int x, int y, int w, int h, int r,
+                                     int bg_slot, uint32_t tint_argb, uint32_t rim_argb) {
+ if (w <= 0 || h <= 0) return;
+ struct gpu_cmd *c = gpu_dl_push(GPU_CMD_BLUR);
+ if (!c) return;
+ c->x = gpu_dl_i16(x); c->y = gpu_dl_i16(y);
+ c->w = gpu_dl_i16(w); c->h = gpu_dl_i16(h);
+ c->r = gpu_dl_i16(r);
+ c->p0 = gpu_dl_i16(bg_slot);
+ c->c0 = tint_argb;
+ c->c1 = rim_argb;
 }
 
 #endif

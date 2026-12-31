@@ -32,7 +32,8 @@ def main() -> None:
     script = (P / 'build-mesa.sh').read_text(encoding='utf-8')
     subprocess.run(['bash', '-n', str(P / 'build-mesa.sh')], check=True)
     for want in ('-Dllvm=disabled', '-Dvulkan-drivers=', '-Dplatforms=', '-Dglx=disabled',
-                 '-Dgles2=enabled', '-Degl=enabled', '-Dgbm=enabled', '48 * 1024 * 1024'):
+                 '-Dgles2=enabled', '-Degl=enabled', '-Dgbm=enabled', '48 * 1024 * 1024',
+                 '0x30008000u', 'PIPE_FORMAT_B5G6R5_UNORM'):
         assert want in script, f'missing {want} in build-mesa.sh'
 
     # 3. Verify Dockerfile.mesa layers cleanly on bookworm-armhf-media-v3 without LLVM
@@ -40,6 +41,15 @@ def main() -> None:
     assert 'FROM localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3' in df
     assert 'llvm' not in df.lower()
     assert 'build-mesa.sh' in df
+    wrapper = PAYLOAD.parent / 'wrapper.sh.in'
+    if wrapper.is_file():
+        import re
+        m_df = re.search(r'org\.tabletos\.pd10\.mesa-revision="(\d+)"', df)
+        m_wr = re.search(r'org\.tabletos\.pd10\.mesa-revision\s+(\d+)', wrapper.read_text(encoding='utf-8'))
+        assert m_df and m_wr and m_df.group(1) == m_wr.group(1), (
+            f'mesa-revision mismatch between Dockerfile.mesa ({m_df and m_df.group(1)}) '
+            f'and wrapper.sh.in ({m_wr and m_wr.group(1)})'
+        )
 
     # 4. Compile & self-check pd10-mesa-smoke.c with strict warnings
     cc = shlex.split(os.environ.get('CC', 'cc'))

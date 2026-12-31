@@ -160,8 +160,16 @@ static void hw_keys_render(void){
  if(hw_menu){
   uint16_t white=rgb(241,245,249),muted=rgb(148,163,184),sky=rgb(56,189,248);
   bento_fill_rr(0,0,W,H,0,rgb(6,9,16),168U);
-  bento_fill_rr_grad(212,102,600,396,20,rgb(18,32,52),rgb(11,19,34),252U);
-  bento_stroke_rr(212,102,600,396,20,sky,130U);
+#ifdef PD10_GPU_DL_H
+  if(gpu_dl_active()){
+   gpu_dl_shadow(212,108,600,396,20,18,0x78000000U);
+   gpu_dl_blur_panel(212,102,600,396,20,GPU_IMG_PHOTO,gpu_dl_argb(rgb(14,24,42),216U),gpu_dl_argb(sky,150U));
+  } else
+#endif
+  {
+   bento_fill_rr_grad(212,102,600,396,20,rgb(18,32,52),rgb(11,19,34),252U);
+   bento_stroke_rr(212,102,600,396,20,sky,130U);
+  }
   text(242,126,"Menu zasilania",2,white);
   text(242,162,"Wybierz akcję dla tabletu PD10:",1,muted);
   wifi_button(242,194,260,56,"WYGAŚ EKRAN",0,1);

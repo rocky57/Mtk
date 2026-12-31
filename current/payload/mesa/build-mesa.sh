@@ -179,11 +179,109 @@ s = p.read_text()
 old = "return (k >> 3) * 16 + ds1 * 8 + (k & 7);"
 new = "return (k >> 1) * 4 + ds1 * 2 + (k & 1); /* SGX531 2-word DS0/DS1 interleave */"
 if old in s:
-    p.write_text(s.replace(old, new, 1))
+    s = s.replace(old, new, 1)
     print("[pd10-mesa-build] Patched sgx_frame530.c: ds_word() 2-word DS0/DS1 interleave for SGX531")
 else:
     print("[pd10-mesa-build] ERROR: ds_word() pattern not found in sgx_frame530.c", file=sys.stderr)
     sys.exit(1)
+old_pbe = "   w[HT_PBE / 4 + 2] = 0x8000;"
+new_pbe = "   w[HT_PBE / 4 + 2] = (t->pbe_format == 3) ? 0x30008000u : 0x8000u; /* SGX531 stock RGB565 PBE */"
+if old_pbe in s:
+    s = s.replace(old_pbe, new_pbe, 1)
+    print("[pd10-mesa-build] Patched sgx_frame530.c: native SGX531 RGB565 PBE word 2 (0x30008000u)")
+else:
+    print("[pd10-mesa-build] ERROR: HT_PBE word 2 pattern not found in sgx_frame530.c", file=sys.stderr)
+    sys.exit(1)
+p.write_text(s)
+PY
+   python3 - "$MESA_SRC/src/gallium/drivers/sgx/sgx_screen.c" "$MESA_SRC/src/gallium/drivers/sgx/sgx_resource.c" <<'PY'
+import pathlib, sys
+
+scr = pathlib.Path(sys.argv[1])
+res = pathlib.Path(sys.argv[2])
+for p in (scr, res):
+    if not p.is_file():
+        print(f"[pd10-mesa-build] ERROR: {p} not found", file=sys.stderr)
+        sys.exit(1)
+
+def patch_once(text: str, old: str, new: str, label: str) -> str:
+    if old not in text:
+        print(f"[pd10-mesa-build] ERROR: pattern not found for {label}", file=sys.stderr)
+        sys.exit(1)
+    return text.replace(old, new, 1)
+
+s = scr.read_text()
+s = patch_once(
+    s,
+    "      if (format != PIPE_FORMAT_B8G8R8A8_UNORM &&\n"
+    "          format != PIPE_FORMAT_B8G8R8X8_UNORM)\n"
+    "         return false;",
+    "      if (format != PIPE_FORMAT_B8G8R8A8_UNORM &&\n"
+    "          format != PIPE_FORMAT_B8G8R8X8_UNORM &&\n"
+    "          format != PIPE_FORMAT_B5G6R5_UNORM)\n"
+    "         return false;",
+    "sgx_screen.c scanout RGB565",
+)
+s = patch_once(
+    s,
+    "      if (format == PIPE_FORMAT_B5G6R5_UNORM &&\n"
+    "          sgx_screen(pscreen)->core->host_tiled)\n"
+    "         return false;",
+    "      /* PD10 SGX531 supports native RGB565 PBE (0x30008000u) on host-tiled cores */",
+    "sgx_screen.c host_tiled RGB565 RT",
+)
+scr.write_text(s)
+print("[pd10-mesa-build] Patched sgx_screen.c: enabled native RGB565 scanout and render target")
+
+r = res.read_text()
+r = patch_once(
+    r,
+    "   return templ->target == PIPE_TEXTURE_2D && templ->last_level == 0 &&\n"
+    "          templ->array_size == 1 &&\n"
+    "          util_format_get_blocksize(templ->format) == 4 &&\n"
+    "          templ->nr_samples <= 1;",
+    "   return templ->target == PIPE_TEXTURE_2D && templ->last_level == 0 &&\n"
+    "          templ->array_size == 1 &&\n"
+    "          (util_format_get_blocksize(templ->format) == 4 ||\n"
+    "           templ->format == PIPE_FORMAT_B5G6R5_UNORM) &&\n"
+    "          templ->nr_samples <= 1;",
+    "sgx_resource.c shareable RGB565",
+)
+r = patch_once(
+    r,
+    "   res->stride = whandle->stride;\n"
+    "   res->pitch = whandle->stride / 4;",
+    "   res->stride = whandle->stride;\n"
+    "   res->pitch = whandle->stride / util_format_get_blocksize(templ->format);",
+    "sgx_resource.c from_handle pitch",
+)
+r = patch_once(
+    r,
+    "   case PIPE_FORMAT_B5G6R5_UNORM:\n"
+    "      /* (a host-tiled core's PBE stores BGRA8888 only: not a target) */\n"
+    "      if (screen->core->host_tiled)\n"
+    "         return false;",
+    "   case PIPE_FORMAT_B5G6R5_UNORM:\n"
+    "      /* PD10 SGX531 host-tiled PBE supports native RGB565 (0x30008000u) */",
+    "sgx_resource.c host_tiled RGB565 target",
+)
+r = patch_once(
+    r,
+    "format_shareable(enum pipe_format format)\n"
+    "{\n"
+    "   switch (format) {\n"
+    "   case PIPE_FORMAT_B8G8R8A8_UNORM:\n"
+    "   case PIPE_FORMAT_B8G8R8X8_UNORM:",
+    "format_shareable(enum pipe_format format)\n"
+    "{\n"
+    "   switch (format) {\n"
+    "   case PIPE_FORMAT_B5G6R5_UNORM:\n"
+    "   case PIPE_FORMAT_B8G8R8A8_UNORM:\n"
+    "   case PIPE_FORMAT_B8G8R8X8_UNORM:",
+    "sgx_resource.c format_shareable RGB565",
+)
+res.write_text(r)
+print("[pd10-mesa-build] Patched sgx_resource.c: enabled native RGB565 PRIME shareable/target/modifiers")
 PY
    uapi_src="$SGX_WINSYS_DIR/../module/pd10-sgx-uapi.h"
    [[ -f "$uapi_src" ]] || uapi_src="$SGX_WINSYS_DIR/module/pd10-sgx-uapi.h"

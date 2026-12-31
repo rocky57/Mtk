@@ -85,6 +85,14 @@ struct mesa_gl_state {
  mesa_gl_uint_t prog_tex_batch;
  mesa_gl_int_t loc_tb_tint;
  mesa_gl_int_t loc_tb_samp;
+ mesa_gl_uint_t prog_blur;
+ mesa_gl_int_t loc_blur_rect;
+ mesa_gl_int_t loc_blur_uv;
+ mesa_gl_int_t loc_blur_texel;
+ mesa_gl_int_t loc_blur_tint;
+ mesa_gl_int_t loc_blur_rim;
+ mesa_gl_int_t loc_blur_params;
+ mesa_gl_int_t loc_blur_samp;
 
  /* Dual full-screen RGB565 surface textures + multi-slot image pool + 3 font atlases */
  mesa_gl_uint_t ui_tex[MESA_UI_TEX_SLOTS];
@@ -609,6 +617,71 @@ static int mesa_gl_init(int width, int height)
    g_mesa_gl.loc_bg_o2   = g_mesa_gl.glGetUniformLocation(g_mesa_gl.prog_bg, "uOrb2");
    g_mesa_gl.loc_bg_o2c  = g_mesa_gl.glGetUniformLocation(g_mesa_gl.prog_bg, "uOrb2Col");
   }
+  /* 6. 9-tap frosted-glass blur rounded-rect shader (Power menu / modal glass) */
+  static const char *blvs_src =
+   "attribute vec2 aPos;\n"
+   "uniform vec4 uRect;\n"
+   "uniform vec4 uUvRect;\n"
+   "varying vec2 vLocal;\n"
+   "varying vec2 vUv;\n"
+   "void main(){\n"
+   "  vLocal = vec2(aPos.x, 1.0 - aPos.y);\n"
+   "  vUv = uUvRect.xy + vLocal * uUvRect.zw;\n"
+   "  vec2 p = uRect.xy + aPos * uRect.zw;\n"
+   "  gl_Position = vec4(p, 0.0, 1.0);\n"
+   "}\n";
+  static const char *blfs_src =
+   "precision mediump float;\n"
+   "varying vec2 vLocal;\n"
+   "varying vec2 vUv;\n"
+   "uniform sampler2D uTex;\n"
+   "uniform vec4 uTexel;\n"   /* (dx, dy, has_tex, 0) */
+   "uniform vec4 uTint;\n"
+   "uniform vec4 uRim;\n"
+   "uniform vec4 uParams;\n"  /* (w, h, radius, border_w) */
+   "void main(){\n"
+   "  vec2 halfSz = uParams.xy * 0.5;\n"
+   "  vec2 p = abs((vLocal - 0.5) * uParams.xy);\n"
+   "  float r = min(uParams.z, min(halfSz.x, halfSz.y));\n"
+   "  vec2 q = max(p - (halfSz - vec2(r)), vec2(0.0));\n"
+   "  float d2 = dot(q, q);\n"
+   "  if (r > 0.5 && d2 > r * r) discard;\n"
+   "  vec3 base = uTint.rgb;\n"
+   "  if (uTexel.z > 0.5) {\n"
+   "    vec2 d = uTexel.xy;\n"
+   "    vec3 acc = texture2D(uTex, vUv).rgb * 0.24;\n"
+   "    acc += texture2D(uTex, vUv + vec2( d.x,  0.0)).rgb * 0.12;\n"
+   "    acc += texture2D(uTex, vUv + vec2(-d.x,  0.0)).rgb * 0.12;\n"
+   "    acc += texture2D(uTex, vUv + vec2( 0.0,  d.y)).rgb * 0.12;\n"
+   "    acc += texture2D(uTex, vUv + vec2( 0.0, -d.y)).rgb * 0.12;\n"
+   "    acc += texture2D(uTex, vUv + vec2( d.x,  d.y)).rgb * 0.07;\n"
+   "    acc += texture2D(uTex, vUv + vec2(-d.x,  d.y)).rgb * 0.07;\n"
+   "    acc += texture2D(uTex, vUv + vec2( d.x, -d.y)).rgb * 0.07;\n"
+   "    acc += texture2D(uTex, vUv + vec2(-d.x, -d.y)).rgb * 0.07;\n"
+   "    base = mix(acc, uTint.rgb, uTint.a);\n"
+   "  }\n"
+   "  float gloss = clamp(1.0 - vLocal.y * 1.6, 0.0, 1.0) * 0.08;\n"
+   "  vec3 col = clamp(base + vec3(gloss), 0.0, 1.0);\n"
+   "  float alpha = (uTexel.z > 0.5) ? 0.96 : uTint.a;\n"
+   "  if (uParams.w > 0.1 && uRim.a > 0.004) {\n"
+   "    float bw = uParams.w;\n"
+   "    float inR = max(r - bw, 0.0);\n"
+   "    vec2 qi = max(p - (halfSz - vec2(bw + inR)), vec2(0.0));\n"
+   "    if ((inR > 0.5 && dot(qi, qi) > inR * inR) || p.x > halfSz.x - bw || p.y > halfSz.y - bw)\n"
+   "      col = mix(col, uRim.rgb, uRim.a);\n"
+   "  }\n"
+   "  gl_FragColor = vec4(col, alpha);\n"
+   "}\n";
+  g_mesa_gl.prog_blur = mesa_gl_build_prog(blvs_src, blfs_src);
+  if (g_mesa_gl.prog_blur) {
+   g_mesa_gl.loc_blur_rect = g_mesa_gl.glGetUniformLocation(g_mesa_gl.prog_blur, "uRect");
+   g_mesa_gl.loc_blur_uv = g_mesa_gl.glGetUniformLocation(g_mesa_gl.prog_blur, "uUvRect");
+   g_mesa_gl.loc_blur_texel = g_mesa_gl.glGetUniformLocation(g_mesa_gl.prog_blur, "uTexel");
+   g_mesa_gl.loc_blur_tint = g_mesa_gl.glGetUniformLocation(g_mesa_gl.prog_blur, "uTint");
+   g_mesa_gl.loc_blur_rim = g_mesa_gl.glGetUniformLocation(g_mesa_gl.prog_blur, "uRim");
+   g_mesa_gl.loc_blur_params = g_mesa_gl.glGetUniformLocation(g_mesa_gl.prog_blur, "uParams");
+   g_mesa_gl.loc_blur_samp = g_mesa_gl.glGetUniformLocation(g_mesa_gl.prog_blur, "uTex");
+  }
  }
 
  const unsigned char *r = g_mesa_gl.glGetString(0x1F01); /* GL_RENDERER */
@@ -616,9 +689,9 @@ static int mesa_gl_init(int width, int height)
  g_mesa_gl.width = width;
  g_mesa_gl.height = height;
  g_mesa_gl.ready = 1;
- fprintf(stderr, "[mesa-gl] shaders rect=%u tex=%u batch=%u grad=%u shadow=%u bg=%u scanout565=%d\n",
+ fprintf(stderr, "[mesa-gl] shaders rect=%u tex=%u batch=%u grad=%u shadow=%u bg=%u blur=%u scanout565=%d\n",
          g_mesa_gl.prog_rect, g_mesa_gl.prog_tex, g_mesa_gl.prog_tex_batch, g_mesa_gl.prog_grad,
-         g_mesa_gl.prog_shadow, g_mesa_gl.prog_bg, g_mesa_gl.scanout_rgb565);
+         g_mesa_gl.prog_shadow, g_mesa_gl.prog_bg, g_mesa_gl.prog_blur, g_mesa_gl.scanout_rgb565);
  fflush(stderr);
  return 0;
 }
@@ -1388,6 +1461,46 @@ static __attribute__((unused)) void mesa_gl_exec_dl(const struct gpu_dl *dl, int
    case GPU_CMD_IMAGE:
     mesa_gl_draw_image(c->p0, c->x + ox, c->y, c->w, c->h, c->c0 ? c->c0 : 0xffffffffU);
     break;
+   case GPU_CMD_BLUR: {
+    int x = c->x + ox, y = c->y, w = c->w, h = c->h;
+    if (!g_mesa_gl.prog_blur || w <= 0 || h <= 0) {
+     mesa_gl_draw_rect(x, y, w, h, c->c0);
+    } else {
+     static const float quad[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
+     int slot = c->p0;
+     int has_tex = (slot >= 0 && slot < MESA_IMG_TEX_SLOTS && g_mesa_gl.ui_img_w[slot] > 0);
+     float nx = (2.0f * x) / g_mesa_gl.width - 1.0f;
+     float ny = 1.0f - (2.0f * (y + h)) / g_mesa_gl.height;
+     float nw = (2.0f * w) / g_mesa_gl.width;
+     float nh = (2.0f * h) / g_mesa_gl.height;
+     g_mesa_gl.glUseProgram(g_mesa_gl.prog_blur);
+     g_mesa_gl.glUniform4f(g_mesa_gl.loc_blur_rect, nx, ny, nw, nh);
+     g_mesa_gl.glUniform4f(g_mesa_gl.loc_blur_uv,
+                           (float)x / g_mesa_gl.width, (float)y / g_mesa_gl.height,
+                           (float)w / g_mesa_gl.width, (float)h / g_mesa_gl.height);
+     if (has_tex) {
+      g_mesa_gl.glActiveTexture(0x84C0);
+      g_mesa_gl.glBindTexture(0x0DE1, g_mesa_gl.ui_img_tex[slot]);
+      g_mesa_gl.glUniform1i(g_mesa_gl.loc_blur_samp, 0);
+      g_mesa_gl.glUniform4f(g_mesa_gl.loc_blur_texel,
+                            3.5f / (float)g_mesa_gl.ui_img_w[slot],
+                            3.5f / (float)g_mesa_gl.ui_img_h[slot], 1.0f, 0.0f);
+     } else {
+      g_mesa_gl.glUniform4f(g_mesa_gl.loc_blur_texel, 0.0f, 0.0f, 0.0f, 0.0f);
+     }
+     g_mesa_gl.glUniform4f(g_mesa_gl.loc_blur_tint,
+                           ((c->c0 >> 16) & 0xff) / 255.0f, ((c->c0 >> 8) & 0xff) / 255.0f,
+                           (c->c0 & 0xff) / 255.0f, ((c->c0 >> 24) & 0xff) / 255.0f);
+     g_mesa_gl.glUniform4f(g_mesa_gl.loc_blur_rim,
+                           ((c->c1 >> 16) & 0xff) / 255.0f, ((c->c1 >> 8) & 0xff) / 255.0f,
+                           (c->c1 & 0xff) / 255.0f, ((c->c1 >> 24) & 0xff) / 255.0f);
+     g_mesa_gl.glUniform4f(g_mesa_gl.loc_blur_params, (float)w, (float)h, (float)c->r, 1.5f);
+     g_mesa_gl.glEnableVertexAttribArray(0);
+     g_mesa_gl.glVertexAttribPointer(0, 2, 0x1406, 0, 0, quad);
+     g_mesa_gl.glDrawArrays(0x0005, 0, 4);
+    }
+    break;
+   }
    default:
     break;
   }
