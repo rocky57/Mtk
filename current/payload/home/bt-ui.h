@@ -6,6 +6,7 @@
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
+#include "bt-a2dp-sbc.h"
 
 #define BT_MAX_DEVS 12
 #define BT_MAX_SHOW 8
@@ -542,6 +543,46 @@ static int bt_avdtp_discover(int fd, uint8_t tx_label, int *sink_seid_out)
  return 0;
 }
 
+static int bt_avdtp_cmd(int fd, uint8_t tx_label, uint8_t sig_id, const uint8_t *params, size_t plen, uint8_t *rsp, size_t rsp_cap)
+{
+ uint8_t cmd[32];
+ if (2 + plen > sizeof cmd) return -1;
+ cmd[0] = (uint8_t)((tx_label & 0x0fU) << 4);
+ cmd[1] = sig_id;
+ if (plen && params) memcpy(cmd + 2, params, plen);
+ if (write(fd, cmd, 2 + plen) != (ssize_t)(2 + plen)) return -1;
+ struct pollfd p = { .fd = fd, .events = POLLIN };
+ int prc;
+ do { prc = poll(&p, 1, 1500); } while (prc < 0 && errno == EINTR);
+ if (prc <= 0 || !(p.revents & POLLIN)) return -1;
+ ssize_t nr = read(fd, rsp, rsp_cap);
+ if (nr < 2 || (rsp[0] & 0x03U) != 0x02U || rsp[1] != sig_id) return -1;
+ return (int)nr;
+}
+
+static int bt_avdtp_setup_sbc(int sig_fd, const uint8_t bdaddr[6], int seid, int *media_fd_out)
+{
+ uint8_t rsp[64];
+ /* SET_CONFIGURATION: ACP_SEID, INT_SEID=1, Media Transport(0x01,0), Media Codec(0x07,6, Audio=0, SBC=0, 48kHz|Stereo, 16blk|8sb|Loudness, min=2, max=53) */
+ uint8_t cfg[12] = {
+  (uint8_t)((seid & 0x3fU) << 2), (uint8_t)(1U << 2),
+  0x01U, 0x00U,
+  0x07U, 0x06U, 0x00U, 0x00U, 0x11U, 0x15U, 0x02U, 0x35U
+ };
+ if (bt_avdtp_cmd(sig_fd, 2, 0x03U, cfg, sizeof cfg, rsp, sizeof rsp) < 0) return -1;
+ uint8_t seid_p[1] = { (uint8_t)((seid & 0x3fU) << 2) };
+ if (bt_avdtp_cmd(sig_fd, 3, 0x06U, seid_p, 1, rsp, sizeof rsp) < 0) return -1;
+ int err = 0;
+ int mfd = bt_l2cap_try_connect(bdaddr, BT_L2_PSM_AVDTP, 0, 0, 4000, &err);
+ if (mfd < 0) return -1;
+ if (bt_avdtp_cmd(sig_fd, 4, 0x07U, seid_p, 1, rsp, sizeof rsp) < 0) {
+  close(mfd);
+  return -1;
+ }
+ *media_fd_out = mfd;
+ return 0;
+}
+
 static void bt_conn_worker(int wfd, struct bt_dev_entry dev)
 {
  struct bt_conn_msg m;
@@ -574,48 +615,56 @@ static void bt_conn_worker(int wfd, struct bt_dev_entry dev)
   bt_conn_send(wfd, &m);
   return;
  }
- int sink_seid = 0;
- if (used_psm == BT_L2_PSM_AVDTP)
-  (void)bt_avdtp_discover(fd, 1, &sink_seid);
+ int sink_seid = 0, media_fd = -1;
+ if (used_psm == BT_L2_PSM_AVDTP && bt_avdtp_discover(fd, 1, &sink_seid) == 0 && sink_seid > 0)
+  (void)bt_avdtp_setup_sbc(fd, dev.bdaddr, sink_seid, &media_fd);
  FILE *cf = fopen("/run/pd10/bt-connected.txt", "w");
  if (cf) {
-  fprintf(cf, "ADDR=%s\nNAME=%s\nPSM=0x%04x\nLE=%u\nAUDIO=%u\nAVDTP_SINK_SEID=%d\n",
+  fprintf(cf, "ADDR=%s\nNAME=%s\nPSM=0x%04x\nLE=%u\nAUDIO=%u\nAVDTP_SINK_SEID=%d\nA2DP_READY=%d\n",
           dev.addr, dev.name[0] ? dev.name : dev.addr, (unsigned)used_psm,
-          (unsigned)dev.is_le, (unsigned)dev.is_audio, sink_seid);
+          (unsigned)dev.is_le, (unsigned)dev.is_audio, sink_seid, media_fd >= 0 ? 1 : 0);
   fclose(cf);
  }
  m.state = 1;
  m.psm = used_psm;
- if (dev.is_audio && sink_seid > 0)
-  snprintf(m.msg, sizeof m.msg, "Polaczono AVDTP SEID=%d (%.20s) • brak SBC audio",
+ if (dev.is_audio && media_fd >= 0)
+  snprintf(m.msg, sizeof m.msg, "Polaczono A2DP SBC (%.28s)",
+           dev.name[0] ? dev.name : dev.addr);
+ else if (dev.is_audio && sink_seid > 0)
+  snprintf(m.msg, sizeof m.msg, "Polaczono AVDTP SEID=%d (%.20s)",
            sink_seid, dev.name[0] ? dev.name : dev.addr);
  else if (dev.is_audio)
-  snprintf(m.msg, sizeof m.msg, "Polaczono L2CAP (%.24s) • brak jeszcze A2DP audio",
+  snprintf(m.msg, sizeof m.msg, "Polaczono L2CAP (%.24s)",
            dev.name[0] ? dev.name : dev.addr);
  else
   snprintf(m.msg, sizeof m.msg, "Polaczono L2CAP (%.32s, PSM 0x%04x)",
            dev.name[0] ? dev.name : dev.addr, (unsigned)used_psm);
  bt_conn_send(wfd, &m);
 
- /* Keep ACL/L2CAP link alive until peer disconnects or UI sends SIGTERM. */
- uint8_t tx_lbl = 2;
- for (;;) {
-  struct pollfd p = { .fd = fd, .events = POLLIN | POLLHUP | POLLERR };
-  int prc = poll(&p, 1, used_psm == BT_L2_PSM_AVDTP ? 3000 : 1000);
-  if (prc < 0) {
-   if (errno == EINTR) continue;
-   break;
-  }
-  if (prc == 0 && used_psm == BT_L2_PSM_AVDTP) {
-   uint8_t ka[2] = { (uint8_t)((tx_lbl++ & 0x0fU) << 4), 0x01U };
-   if (write(fd, ka, sizeof ka) != (ssize_t)sizeof ka) break;
-   continue;
-  }
-  if (prc > 0 && (p.revents & (POLLHUP | POLLERR | POLLNVAL))) break;
-  if (prc > 0 && (p.revents & POLLIN)) {
-   uint8_t sink[64];
-   ssize_t nr = read(fd, sink, sizeof sink);
-   if (nr <= 0 && errno != EAGAIN && errno != EINTR) break;
+ if (media_fd >= 0) {
+  bt_a2dp_stream_loop(fd, media_fd, 3 /* 48 kHz */);
+  close(media_fd);
+ } else {
+  /* Keep ACL/L2CAP link alive until peer disconnects or UI sends SIGTERM. */
+  uint8_t tx_lbl = 2;
+  for (;;) {
+   struct pollfd p = { .fd = fd, .events = POLLIN | POLLHUP | POLLERR };
+   int prc = poll(&p, 1, used_psm == BT_L2_PSM_AVDTP ? 3000 : 1000);
+   if (prc < 0) {
+    if (errno == EINTR) continue;
+    break;
+   }
+   if (prc == 0 && used_psm == BT_L2_PSM_AVDTP) {
+    uint8_t ka[2] = { (uint8_t)((tx_lbl++ & 0x0fU) << 4), 0x01U };
+    if (write(fd, ka, sizeof ka) != (ssize_t)sizeof ka) break;
+    continue;
+   }
+   if (prc > 0 && (p.revents & (POLLHUP | POLLERR | POLLNVAL))) break;
+   if (prc > 0 && (p.revents & POLLIN)) {
+    uint8_t sink[64];
+    ssize_t nr = read(fd, sink, sizeof sink);
+    if (nr <= 0 && errno != EAGAIN && errno != EINTR) break;
+   }
   }
  }
  close(fd);

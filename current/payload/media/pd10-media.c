@@ -109,6 +109,20 @@ static int pcm_write(struct pcm_sink *sink,const void *data,size_t frames){
   frames=(size_t)(sink->frame_limit-sink->frames);
  while(frames&&!stopped&&!matrix_expired){
   if(pcm_preemptible&&access("/run/pd10/alarm-pcm-priority",F_OK)==0){stopped=1;errno=EINTR;return -1;}
+  if(pcm_preemptible&&sink->channels==2&&access("/run/pd10/bt-a2dp.pcm",F_OK)==0){
+   int afd=open("/run/pd10/bt-a2dp.pcm",O_WRONLY|O_NONBLOCK|O_CLOEXEC);
+   if(afd>=0){
+    size_t bytes=frames*4U,off=0;
+    while(off<bytes&&!stopped&&!matrix_expired){
+     ssize_t nw=write(afd,p+off,bytes-off);
+     if(nw>0){off+=(size_t)nw;continue;}
+     if(nw<0&&(errno==EAGAIN||errno==EINTR)){usleep(2000);continue;}
+     break;
+    }
+    close(afd);
+    if(off==bytes){sink->frames+=frames;return 0;}
+   }
+  }
   struct snd_xferi a={.buf=(void*)p,.frames=frames};
   pcm_io_stage="WRITEI";
   int result=ioctl(sink->fd,SNDRV_PCM_IOCTL_WRITEI_FRAMES,&a);
