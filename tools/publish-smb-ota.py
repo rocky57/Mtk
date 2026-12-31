@@ -19,7 +19,7 @@ ALLOWED_FILES = {
     'pd10-sgx-test': 524288,
     'pd10-vcodec-ctl': 524288,
     'pd10-mesa-smoke': 524288,
-    'pd10-mesa-mini': 524288,
+    'pd10-video': 16777216,
     'nano-home': 3145728,
     'nano-net': 2097152,
     'libdrm.so.2': 524288,

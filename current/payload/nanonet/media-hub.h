@@ -165,7 +165,18 @@ static int media_hub_start_child(const char *dir, int listener, int active_clien
 		if (snprintf(bin, sizeof(bin), "%s/pd10-video-mock", dir) >= (int)sizeof(bin))
 			return -1;
 	} else {
+		static const char *const cands[3] = {
+			"/run/pd10/ota/pd10-video",
+			"/var/lib/pd10-ota/active/pd10-video",
+			"/bin/pd10-video"
+		};
 		snprintf(bin, sizeof(bin), "/bin/pd10-video");
+		for (int i = 0; i < 3; i++) {
+			if (access(cands[i], X_OK) == 0) {
+				snprintf(bin, sizeof(bin), "%s", cands[i]);
+				break;
+			}
+		}
 	}
 	if (access(bin, X_OK) != 0) {
 		media_hub_write_state(dir, "ERROR", owner, kind, title,

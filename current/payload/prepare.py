@@ -96,7 +96,7 @@ def prepare(w,network=False,native_audio=False,native_wlan=False,sgx_drm=False,s
      mode='0644'
     require(not any(len(x.split())>1 and x.split()[1]==dst for x in result.splitlines()),'Duplicate Mesa entry '+dst)
     result+=f'file {dst} {so} {mode} 0 0\n'
-  for mbin in ('pd10-mesa-smoke', 'pd10-mesa-mini'):
+  for mbin in ('pd10-mesa-smoke',):
    if (p/mbin).is_file():
     dst='/bin/'+mbin
     require(not any(len(x.split())>1 and x.split()[1]==dst for x in result.splitlines()),'Duplicate Mesa entry '+dst)

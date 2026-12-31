@@ -171,7 +171,7 @@ static const struct ota_spec *ota_lookup_spec(const char *name) {
   {"pd10-sgx-test",     "bin/pd10-sgx-test",          524288U,   0755, 0, 0},
   {"pd10-vcodec-ctl",   "bin/pd10-vcodec-ctl",        524288U,   0755, 0, 0},
   {"pd10-mesa-smoke",   "bin/pd10-mesa-smoke",        524288U,   0755, 0, 0},
-  {"pd10-mesa-mini",    "bin/pd10-mesa-mini",         524288U,   0755, 0, 0},
+  {"pd10-video",        "bin/pd10-video",             16777216U, 0755, 0, 0},
   {"nano-home",         "bin/nano-home",              3145728U,  0755, 0, 0},
   {"nano-net",          "bin/nano-net",               2097152U,  0755, 0, 0},
   {"libdrm.so.2",       "lib/pd10-mesa/libdrm.so.2",  524288U,   0644, 0, 1},
@@ -861,7 +861,7 @@ static int ota_persist_emmc_slot(const char *ota_dir, const char *persist_root,
 
  /* Seed next_slot with any previously active files so partial updates stay cumulative. */
  static const char *const all_names[OTA_MAX_ITEMS] = {
-  "pd10-sgx-probe.ko", "pd10-sgx-test", "pd10-vcodec-ctl", "pd10-mesa-smoke", "pd10-mesa-mini", "nano-home", "nano-net",
+  "pd10-sgx-probe.ko", "pd10-sgx-test", "pd10-vcodec-ctl", "pd10-mesa-smoke", "pd10-video", "nano-home", "nano-net",
   "libdrm.so.2", "libglapi.so.0", "libgbm.so.1", "libEGL.so.1", "libGLESv2.so.2", "sgx_dri.so", "libpd10_sgx_winsys.so"
  };
  for (size_t i = 0; i < OTA_MAX_ITEMS; i++) {

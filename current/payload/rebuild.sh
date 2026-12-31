@@ -222,10 +222,6 @@ if [[ ${PD10_SGX_RECOVERY_SLIM:-0} != 1 && -f "$p/media/pd10-video.c" && -s /opt
  arm-linux-gnueabihf-readelf -h "$p/pd10-video" | grep -Eq 'Machine:.*ARM'
  if arm-linux-gnueabihf-readelf -l "$p/pd10-video" | grep -q INTERP; then echo 'PD10 video player not static' >&2; exit 1; fi
 fi
-if [[ ${PD10_MESA_STACK:-0} == 1 && ${PD10_SGX_RECOVERY_SLIM:-0} != 1 && -f "$p/home/pd10-mesa-mini.c" ]]; then
- pd10_cached_binary "$p/pd10-mesa-mini" "$PD10_CACHE_KEY" "$p/home/pd10-mesa-mini.c" "$p/home/mesa-gl.h" -- arm-linux-gnueabihf-gcc -O2 -s -Wall -Wextra -Werror -Wl,-rpath,/lib/pd10-mesa -I"$p/home" "$p/home/pd10-mesa-mini.c" -ldl -o "$p/pd10-mesa-mini"
- arm-linux-gnueabihf-readelf -h "$p/pd10-mesa-mini" | grep -Eq 'Machine:.*ARM'
-fi
 if [[ ${PD10_MESA_STACK:-0} == 1 && ${PD10_SGX_RECOVERY_SLIM:-0} != 1 && -f /opt/pd10-mesa-armhf/bin/pd10-mesa-smoke ]]; then
  cp -f /opt/pd10-mesa-armhf/bin/pd10-mesa-smoke "$p/pd10-mesa-smoke"
  chmod 0755 "$p/pd10-mesa-smoke"
@@ -528,7 +524,7 @@ if [[ -s /work/out-v30.24-unified/SHA256SUMS ]]; then (cd /work/out-v30.24-unifi
  arm-linux-gnueabihf-gcc --version | head -n1
 } > "$stage/build-report.txt"
 mkdir -p "$stage/ota-extra"
-for bin_extra in pd10-sgx-test pd10-vcodec-ctl pd10-mesa-smoke pd10-mesa-mini; do
+for bin_extra in pd10-sgx-test pd10-vcodec-ctl pd10-video pd10-mesa-smoke; do
  [[ ! -f "$p/$bin_extra" ]] || cp -f "$p/$bin_extra" "$stage/ota-extra/$bin_extra"
 done
 if [[ ${PD10_MESA_STACK:-0} == 1 && -d /opt/pd10-mesa-armhf/lib ]]; then
