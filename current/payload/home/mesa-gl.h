@@ -1152,7 +1152,6 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
   return 0;
  uint8_t p_clr[4] = {0}, p_rop[4] = {0}, p_rbl[4] = {0}, p_grad[4] = {0}, p_tex[4] = {0};
  uint8_t p_traw[4] = {0}, p_fsc[4] = {0}, p_fsu[4] = {0}, p_fuv[4] = {0};
- uint8_t p_sa[4][4] = {{0}};
  static const uint16_t green_2x2[4] = { 0x07e0U, 0x07e0U, 0x07e0U, 0x07e0U };
  static const float quad[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
  static const char *v_iso =
@@ -1206,17 +1205,10 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
    if (g_mesa_gl.glDeleteProgram) g_mesa_gl.glDeleteProgram(pr_fsc);
   }
   if (pr_fsu) {
-   static const float sa_tag[4] = { 0.125f, 0.25f, 0.5f, 0.75f };
-   float ny2 = 1.0f - (2.0f * 128.0f) / g_mesa_gl.height;
    g_mesa_gl.glUseProgram(pr_fsu);
    g_mesa_gl.glUniform4f(g_mesa_gl.glGetUniformLocation(pr_fsu, "uRect"), (2.0f * 384.0f) / g_mesa_gl.width - 1.0f, ny, nw, nh);
    g_mesa_gl.glUniform4f(g_mesa_gl.glGetUniformLocation(pr_fsu, "uCol"), 0.1f, 0.4f, 0.9f, 1.0f);
    g_mesa_gl.glDrawArrays(0x0005, 0, 4);
-   for (int mi = 0; mi < 4; mi++) {
-    g_mesa_gl.glUniform4f(g_mesa_gl.glGetUniformLocation(pr_fsu, "uRect"), (2.0f * (mi * 64.0f)) / g_mesa_gl.width - 1.0f, ny2, nw, nh);
-    g_mesa_gl.glUniform4f(g_mesa_gl.glGetUniformLocation(pr_fsu, "uCol"), sa_tag[mi], 0.4f, 0.9f, 1.0f);
-    g_mesa_gl.glDrawArrays(0x0005, 0, 4);
-   }
    if (g_mesa_gl.glDeleteProgram) g_mesa_gl.glDeleteProgram(pr_fsu);
   }
   if (pr_fuv) {
@@ -1239,8 +1231,6 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
  g_mesa_gl.glReadPixels(352, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_fsc);
  g_mesa_gl.glReadPixels(416, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_fsu);
  g_mesa_gl.glReadPixels(480, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_fuv);
- for (int mi = 0; mi < 4; mi++)
-  g_mesa_gl.glReadPixels(32 + mi * 64, g_mesa_gl.height - 1 - 96, 1, 1, 0x1908, 0x1401, p_sa[mi]);
  int clr_ok  = (p_clr[0] < 48 && p_clr[1] < 56 && p_clr[2] < 72);
  int rop_ok  = (p_rop[0] > 170 && p_rop[1] < 80 && p_rop[2] < 80);
  int rbl_ok  = (p_rbl[0] > 170 && p_rbl[1] < 80 && p_rbl[2] < 80);
@@ -1248,7 +1238,7 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
  int tex_ok  = (p_tex[1] > 170 && p_tex[0] < 80 && p_tex[2] < 80);
  int ok = (clr_ok && rop_ok && rbl_ok && grad_ok && tex_ok) ? 1 : 0;
  fprintf(stderr,
-         "[mesa-gl] verify fmt=0x%08x clr=%02x%02x%02x(%d) rop=%02x%02x%02x(%d) rbl=%02x%02x%02x(%d) grad=%02x%02x%02x(%d) tex=%02x%02x%02x(%d) traw=%02x%02x%02x fsc=%02x%02x%02x fsu=%02x%02x%02x fuv=%02x%02x%02x sa=%02x%02x%02x/%02x%02x%02x/%02x%02x%02x/%02x%02x%02x err=0x%x ok=%d\n",
+         "[mesa-gl] verify fmt=0x%08x clr=%02x%02x%02x(%d) rop=%02x%02x%02x(%d) rbl=%02x%02x%02x(%d) grad=%02x%02x%02x(%d) tex=%02x%02x%02x(%d) traw=%02x%02x%02x fsc=%02x%02x%02x fsu=%02x%02x%02x fuv=%02x%02x%02x err=0x%x ok=%d\n",
          (unsigned)g_mesa_gl.gbm_format,
          p_clr[0], p_clr[1], p_clr[2], clr_ok,
          p_rop[0], p_rop[1], p_rop[2], rop_ok,
@@ -1259,10 +1249,6 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
          p_fsc[0], p_fsc[1], p_fsc[2],
          p_fsu[0], p_fsu[1], p_fsu[2],
          p_fuv[0], p_fuv[1], p_fuv[2],
-         p_sa[0][0], p_sa[0][1], p_sa[0][2],
-         p_sa[1][0], p_sa[1][1], p_sa[1][2],
-         p_sa[2][0], p_sa[2][1], p_sa[2][2],
-         p_sa[3][0], p_sa[3][1], p_sa[3][2],
          gl_err, ok);
  fflush(stderr);
  g_mesa_gl.verify_ok = ok;

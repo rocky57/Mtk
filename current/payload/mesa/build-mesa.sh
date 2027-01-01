@@ -206,86 +206,49 @@ old_sa_fn = (
     "      p[4 * (d + 1) + 1] = (MIN2(n - 16 * d, 16) - 1) | (base + 16 * d) << 8;\n"
     "   }\n"
     "   for (unsigned d = 0; d < dmas; d++)\n"
-    "      p[4 * rows + k++] = MOVS(d + 1, 0, 0, 1, DOUTD);"
+    "      p[4 * rows + k++] = MOVS(d + 1, 0, 0, 1, DOUTD);\n"
+    "   p[4 * rows + k++] = DOUTU_DS0;\n"
+    "   p[4 * rows + k++] = HALT;\n"
+    "   at = pds_put(c, p, rows, k, &rows);\n"
+    "   return pds_state(c, at, rows);\n"
+    "}"
 )
 new_sa_fn = (
-    "sa_secondary(struct sgxws_ctx *c, uint32_t va, unsigned n, unsigned base, int sa_mode)\n"
+    "sa_secondary(struct sgxws_ctx *c, const uint32_t *sa, unsigned n, unsigned base)\n"
     "{\n"
-    "   unsigned dmas = DIV_ROUND_UP(n, 16), rows = 1 + dmas, k = 0;\n"
-    "   uint32_t p[4 * 9 + 10], at;\n"
-    "\n"
-    "   memset(p, 0, sizeof(p));\n"
-    "   p[0] = doutu(c, c->ht->nop_use, 0);\n"
-    "   p[1] = 0x00000004;\n"
-    "   for (unsigned d = 0; d < dmas; d++) {\n"
-    "      unsigned cnt = MIN2(n - 16 * d, 16);\n"
-    "      unsigned dst = base + 16 * d;\n"
-    "      p[4 * (d + 1)] = va + 64 * d;\n"
-    "      if (sa_mode == 2)\n"
-    "         p[4 * (d + 1) + 1] = (cnt - 1) | (dst << 8) | (((cnt - 1) & 3u) << 22) | (1u << 25);\n"
-    "      else if (sa_mode == 3)\n"
-    "         p[4 * (d + 1) + 1] = (cnt - 1) | (dst << 4);\n"
-    "      else\n"
-    "         p[4 * (d + 1) + 1] = (cnt - 1) | (dst << 8);\n"
+    "   /* SGX531: load secondary attributes directly via USSE limm pa[base+i], #sa[i] */\n"
+    "   uint32_t code[2 * 128];\n"
+    "   unsigned cnt = MIN2(n, 128u);\n"
+    "   for (unsigned i = 0; i < cnt; i++) {\n"
+    "      uint32_t v = sa[i];\n"
+    "      unsigned reg = (base + i) & 0x7fu;\n"
+    "      code[2 * i] = (v & 0x1fffffu) | (reg << 21);\n"
+    "      code[2 * i + 1] = 0xfca00002u | ((i + 1 == cnt) ? 0x00040000u : 0u) |\n"
+    "                        (((v >> 21) & 0x1fu) << 4) | ((v >> 26) << 12);\n"
     "   }\n"
-    "   for (unsigned d = 0; d < dmas; d++)\n"
-    "      p[4 * rows + k++] = (sa_mode == 2) ? (MOVS(d + 1, 0x18, 0, 1, DOUTD) | (1u << 5)) : MOVS(d + 1, 0, 0, 1, DOUTD);"
+    "   uint32_t use = cnt ? sgxws_usse_upload(c, false, code, cnt, NULL, 0) : 0;\n"
+    "   if (use)\n"
+    "      sgxws_code_free(c, use);\n"
+    "   else\n"
+    "      use = c->ht->nop_use;\n"
+    "   uint32_t p[4 + 2] = { doutu(c, use, 0), 0x00000004, 0, 0, DOUTU_DS0, HALT };\n"
+    "   uint32_t rows = 1, at = pds_put(c, p, 1, 2, &rows);\n"
+    "   return pds_state(c, at, rows);\n"
+    "}"
 )
 if old_sa_fn in s:
     s = s.replace(old_sa_fn, new_sa_fn, 1)
-    print("[pd10-mesa-build] Patched sgx_frame530.c: 4-mode SA diagnostic matrix in sa_secondary()")
+    print("[pd10-mesa-build] Patched sgx_frame530.c: sa_secondary() USSE limm pa[base+i] for SGX531")
 else:
     print("[pd10-mesa-build] ERROR: sa_secondary() block not found in sgx_frame530.c", file=sys.stderr)
     sys.exit(1)
-old_sa_call = (
-    "         if (tri->n_sa && (!last_sec || tri->sa != last_sa || p->sa_base != last_base)) {\n"
-    "            last_sec = sa_secondary(c, base + sa_at + tri->sa * 4, tri->n_sa, p->sa_base);\n"
-    "            last_sa = tri->sa;\n"
-    "            last_base = p->sa_base;\n"
-    "         }\n"
-    "         if (tri->n_sa)\n"
-    "            pds[0] = last_sec;\n"
-    "         /* b18-21: the secondary attributes, sa0 on, in 32s (1 the stock\n"
-    "          * triangles'; 2026-12-07); 1 doesn't reach sa31 (2026-12-07) */\n"
-    "         pds[1] = ht_obj_ctl(p->psize) | ((p->sa_base + tri->n_sa) / 32 + 1) << 18;"
-)
-new_sa_call = (
-    "         int sa_mode = 0;\n"
-    "         if (tri->n_sa) {\n"
-    "            const uint32_t *sdm = w + sa_at / 4 + tri->sa;\n"
-    "            for (unsigned si = 0; si < tri->n_sa; si++) {\n"
-    "               if (sdm[si] == 0x3e800000u) { sa_mode = 1; break; }\n"
-    "               if (sdm[si] == 0x3f000000u) { sa_mode = 2; break; }\n"
-    "               if (sdm[si] == 0x3f400000u) { sa_mode = 3; break; }\n"
-    "            }\n"
-    "         }\n"
-    "         if (tri->n_sa && (!last_sec || tri->sa != last_sa || p->sa_base != last_base || sa_mode)) {\n"
-    "            last_sec = sa_secondary(c, base + sa_at + tri->sa * 4, tri->n_sa, p->sa_base, sa_mode);\n"
-    "            last_sa = tri->sa;\n"
-    "            last_base = p->sa_base;\n"
-    "         }\n"
-    "         if (tri->n_sa)\n"
-    "            pds[0] = last_sec;\n"
-    "         unsigned sa_chunks = (sa_mode >= 1) ? MIN2(15u, DIV_ROUND_UP(p->sa_base + tri->n_sa, 4)) : ((p->sa_base + tri->n_sa) / 32 + 1);\n"
-    "         pds[1] = ht_obj_ctl(p->psize) | sa_chunks << 18;\n"
-    "         if (sa_mode) {\n"
-    "            static unsigned sa_seen = 0;\n"
-    "            if (!(sa_seen & (1u << sa_mode))) {\n"
-    "               sa_seen |= (1u << sa_mode);\n"
-    "               const uint32_t *sdm = w + sa_at / 4 + tri->sa;\n"
-    "               fprintf(stderr, \"[sgx_ht_sa] mode=%d pds0=%08x pds1=%08x sa_base=%u n_sa=%u sa0..3=%08x,%08x,%08x,%08x\\n\",\n"
-    "                       sa_mode, pds[0], pds[1], p->sa_base, tri->n_sa,\n"
-    "                       tri->n_sa > 0 ? sdm[0] : 0u, tri->n_sa > 1 ? sdm[1] : 0u,\n"
-    "                       tri->n_sa > 2 ? sdm[2] : 0u, tri->n_sa > 3 ? sdm[3] : 0u);\n"
-    "               fflush(stderr);\n"
-    "            }\n"
-    "         }"
-)
+old_sa_call = "last_sec = sa_secondary(c, base + sa_at + tri->sa * 4, tri->n_sa, p->sa_base);"
+new_sa_call = "last_sec = sa_secondary(c, w + sa_at / 4 + tri->sa, tri->n_sa, p->sa_base);"
 if old_sa_call in s:
     s = s.replace(old_sa_call, new_sa_call, 1)
-    print("[pd10-mesa-build] Patched sgx_frame530.c: sa_mode sentinel dispatch and pds[1] sa_chunks")
+    print("[pd10-mesa-build] Patched sgx_frame530.c: sa_secondary() pass CPU SA pointer")
 else:
-    print("[pd10-mesa-build] ERROR: sa_secondary() call block not found in sgx_frame530.c", file=sys.stderr)
+    print("[pd10-mesa-build] ERROR: sa_secondary() call not found in sgx_frame530.c", file=sys.stderr)
     sys.exit(1)
 old_prog = "         pds[2] = prog_prims[tri->prog];"
 new_prog = (

@@ -403,11 +403,103 @@ static int publish_avframe(struct pd10_media_frame_writer *fw,
 	return -ENOTSUP;
 }
 
+#define GV_CHUNK_BYTES (1024 * 1024)
+
+struct gv_chunk_ctx {
+	const char *url;
+	const char *ua;
+	const struct video_cfg *cfg;
+	AVIOContext *inner;
+	int64_t pos;
+	int64_t chunk_end;
+	int64_t total_len;
+};
+
+static int64_t gv_parse_clen(const char *url)
+{
+	const char *p = strstr(url, "clen=");
+	if (!p) return -1;
+	if (p > url && p[-1] != '?' && p[-1] != '&') return -1;
+	char *endp = NULL;
+	long long v = strtoll(p + 5, &endp, 10);
+	return (endp && endp > p + 5 && v > 0) ? (int64_t)v : -1;
+}
+
+static int gv_open_chunk(struct gv_chunk_ctx *g, int64_t start)
+{
+	avio_closep(&g->inner);
+	if (g->total_len > 0 && start >= g->total_len) return AVERROR_EOF;
+	int64_t end = start + GV_CHUNK_BYTES - 1;
+	if (g->total_len > 0 && end >= g->total_len) end = g->total_len - 1;
+	char chunk_url[3072];
+	int n = snprintf(chunk_url, sizeof(chunk_url), "%s%srange=%lld-%lld",
+			 g->url, strchr(g->url, '?') ? "&" : "?",
+			 (long long)start, (long long)end);
+	if (n < 0 || (size_t)n >= sizeof(chunk_url)) return AVERROR(EINVAL);
+	AVDictionary *copts = NULL;
+	av_dict_set(&copts, "rw_timeout", "12000000", 0);
+	av_dict_set(&copts, "seekable", "0", 0);
+	av_dict_set(&copts, "user_agent", g->ua, 0);
+	if (access("/etc/ssl/certs/ca-certificates.crt", R_OK) == 0)
+		av_dict_set(&copts, "ca_file", "/etc/ssl/certs/ca-certificates.crt", 0);
+	AVIOInterruptCB cb = { ffmpeg_interrupt_cb, (void *)g->cfg };
+	int rc = avio_open2(&g->inner, chunk_url, AVIO_FLAG_READ, &cb, &copts);
+	av_dict_free(&copts);
+	if (rc == 0) {
+		g->pos = start;
+		g->chunk_end = end + 1;
+	}
+	return rc;
+}
+
+static int gv_read_packet(void *opaque, uint8_t *buf, int buf_size)
+{
+	struct gv_chunk_ctx *g = (struct gv_chunk_ctx *)opaque;
+	for (int attempt = 0; attempt < 2; attempt++) {
+		if (!g->inner || g->pos >= g->chunk_end) {
+			int rc = gv_open_chunk(g, g->pos);
+			if (rc < 0) return rc;
+		}
+		int r = avio_read(g->inner, buf, buf_size);
+		if (r > 0) {
+			g->pos += r;
+			return r;
+		}
+		if (r == AVERROR_EOF) {
+			avio_closep(&g->inner);
+			if (g->total_len > 0 && g->pos >= g->total_len) return AVERROR_EOF;
+			continue;
+		}
+		return r;
+	}
+	return AVERROR_EOF;
+}
+
+static int64_t gv_seek(void *opaque, int64_t offset, int whence)
+{
+	struct gv_chunk_ctx *g = (struct gv_chunk_ctx *)opaque;
+	if (whence == AVSEEK_SIZE) return g->total_len;
+	int64_t npos = -1;
+	if (whence == SEEK_SET) npos = offset;
+	else if (whence == SEEK_CUR) npos = g->pos + offset;
+	else if (whence == SEEK_END && g->total_len >= 0) npos = g->total_len + offset;
+	if (npos < 0 || (g->total_len > 0 && npos > g->total_len)) return AVERROR(EINVAL);
+	if (npos == g->pos) return npos;
+	avio_closep(&g->inner);
+	g->pos = npos;
+	g->chunk_end = npos;
+	return npos;
+}
+
 static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 {
 	struct pd10_vcodec_engine eng;
 	struct pd10_media_frame_writer fw;
 	AVFormatContext *fmt = NULL;
+	AVIOContext *gv_avio = NULL;
+	struct gv_chunk_ctx gv;
+	memset(&gv, 0, sizeof(gv));
+	gv.total_len = -1;
 	AVCodecContext *vctx = NULL, *actx = NULL;
 	SwrContext *swr = NULL;
 	AVPacket *pkt = NULL;
@@ -445,7 +537,7 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 	av_dict_set(&opts, "reconnect_delay_max", "2", 0);
 	const char *ua = (cfg->user_agent && cfg->user_agent[0]) ? cfg->user_agent :
 		(cfg->owner && !strcmp(cfg->owner, "yt"))
-		? "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+		? "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
 		: "PD10-Media/1.0";
 	av_dict_set(&opts, "user_agent", ua, 0);
 	if (access("/etc/ssl/certs/ca-certificates.crt", R_OK) == 0)
@@ -457,10 +549,28 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 		secure_zero(hdr_buf, sizeof(hdr_buf));
 	}
 
-	fprintf(stderr, "[pd10-video] start owner=%s kind=%s backend=%s\n",
-		cfg->owner ? cfg->owner : "media", cfg->kind ? cfg->kind : "video", backend);
-	int open_rc = avformat_open_input(&fmt, cfg->url, NULL, &opts);
-	av_dict_free(&opts);
+	int use_gv_chunk = (cfg->url && strstr(cfg->url, "googlevideo.com") != NULL &&
+			    !strstr(cfg->url, ".m3u8") && !strstr(cfg->url, "hls_playlist"));
+	fprintf(stderr, "[pd10-video] start owner=%s kind=%s backend=%s chunked=%d\n",
+		cfg->owner ? cfg->owner : "media", cfg->kind ? cfg->kind : "video", backend, use_gv_chunk);
+	int open_rc;
+	if (use_gv_chunk) {
+		unsigned char *io_buf = av_malloc(32768);
+		if (!io_buf) { av_dict_free(&opts); goto fail; }
+		gv.url = cfg->url;
+		gv.ua = ua;
+		gv.cfg = cfg;
+		gv.total_len = gv_parse_clen(cfg->url);
+		gv_avio = avio_alloc_context(io_buf, 32768, 0, &gv, gv_read_packet, NULL, gv_seek);
+		if (!gv_avio) { av_free(io_buf); av_dict_free(&opts); goto fail; }
+		fmt->pb = gv_avio;
+		fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
+		av_dict_free(&opts);
+		open_rc = avformat_open_input(&fmt, "", NULL, NULL);
+	} else {
+		open_rc = avformat_open_input(&fmt, cfg->url, NULL, &opts);
+		av_dict_free(&opts);
+	}
 	if (open_rc < 0) {
 		char errbuf[96], msg[160];
 		av_strerror(open_rc, errbuf, sizeof(errbuf));
@@ -662,6 +772,11 @@ fail:
 	avcodec_free_context(&actx);
 	avcodec_free_context(&vctx);
 	if (fmt) avformat_close_input(&fmt);
+	if (gv_avio) {
+		av_freep(&gv_avio->buffer);
+		avio_context_free(&gv_avio);
+	}
+	avio_closep(&gv.inner);
 	pd10_media_frame_writer_close(&fw);
 	pd10_vcodec_engine_close(&eng);
 	return rc;
