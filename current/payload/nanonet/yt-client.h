@@ -146,6 +146,12 @@ static int yt_json_nested_text(const char *start, const char *limit, const char 
  return 0;
 }
 
+static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap,
+                                 char *title, size_t title_cap,
+                                 char *author, size_t author_cap) {
+ return yt_parse_video_stream_ex(json, mp4_url, mp4_cap, title, title_cap, author, author_cap, 640);
+}
+
 static long yt_json_num(const char *start, const char *limit, const char *key) {
  if (!start || !limit || limit <= start) return -1;
  char pat[64];
@@ -176,6 +182,12 @@ static int yt_seen_id(const char seen[YT_MAX_RESULTS][12], int count, const char
   if (!strcmp(seen[i], vid)) return 1;
  }
  return 0;
+}
+
+static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap,
+                                 char *title, size_t title_cap,
+                                 char *author, size_t author_cap) {
+ return yt_parse_video_stream_ex(json, mp4_url, mp4_cap, title, title_cap, author, author_cap, 640);
 }
 
 /* Parse YouTube Innertube (/youtubei/v1/search), Invidious (/api/v1/search),
@@ -345,10 +357,11 @@ static int yt_extract_playability(const char *json, char *out, size_t cap) {
 
 /* Extract progressive MP4 (or HLS live / adaptive fallback) stream URL from YouTube
  * Innertube (/youtubei/v1/player), Invidious (/api/v1/videos/<id>), or Piped (/streams/<id>). */
-static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap,
-                                 char *title, size_t title_cap,
-                                 char *author, size_t author_cap) {
+static int yt_parse_video_stream_ex(const char *json, char *mp4_url, size_t mp4_cap,
+                                    char *title, size_t title_cap,
+                                    char *author, size_t author_cap, int max_w) {
  if (!json || !mp4_url || mp4_cap < 32) return 0;
+ if (max_w <= 0) max_w = 640;
  mp4_url[0] = 0;
  const char *end = json + strlen(json);
  const char *vd = strstr(json, "\"videoDetails\":{");
@@ -405,7 +418,7 @@ static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap
       const char *avc = strstr(vm, "avc1");
       if (avc && avc < lim) {
        long w = yt_json_num(obj, lim, "width");
-       if (w > 0 && w <= 854 && !best_sd[0]) snprintf(best_sd, sizeof best_sd, "%s", u);
+       if (w > 0 && w <= (long)max_w && !best_sd[0]) snprintf(best_sd, sizeof best_sd, "%s", u);
        if (!best_avc[0]) snprintf(best_avc, sizeof best_avc, "%s", u);
       } else if (!best_mp4[0]) {
        snprintf(best_mp4, sizeof best_mp4, "%s", u);
@@ -465,6 +478,12 @@ static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap
  return 0;
 }
 
+static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap,
+                                 char *title, size_t title_cap,
+                                 char *author, size_t author_cap) {
+ return yt_parse_video_stream_ex(json, mp4_url, mp4_cap, title, title_cap, author, author_cap, 640);
+}
+
 /* Extract an audio/mp4 (AAC) stream URL from adaptiveFormats for audio-only Cast receivers. */
 static int yt_parse_audio_stream(const char *json, char *audio_url, size_t audio_cap) {
  if (!json || !audio_url || audio_cap < 32) return 0;
@@ -494,6 +513,12 @@ static int yt_parse_audio_stream(const char *json, char *audio_url, size_t audio
   p = nxt;
  }
  return 0;
+}
+
+static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap,
+                                 char *title, size_t title_cap,
+                                 char *author, size_t author_cap) {
+ return yt_parse_video_stream_ex(json, mp4_url, mp4_cap, title, title_cap, author, author_cap, 640);
 }
 
 #endif

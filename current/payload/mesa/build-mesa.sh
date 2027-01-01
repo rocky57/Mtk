@@ -223,7 +223,7 @@ new_sa_fn = (
     "      uint32_t v = sa[i];\n"
     "      unsigned reg = (base + i) & 0x7fu;\n"
     "      code[2 * i] = (v & 0x1fffffu) | (reg << 21);\n"
-    "      code[2 * i + 1] = 0xfca00002u | ((i + 1 == cnt) ? 0x00040000u : 0u) |\n"
+    "      code[2 * i + 1] = 0xfca00003u | ((i + 1 == cnt) ? 0x00040000u : 0u) |\n"
     "                        (((v >> 21) & 0x1fu) << 4) | ((v >> 26) << 12);\n"
     "   }\n"
     "   uint32_t use = cnt ? sgxws_usse_upload(c, false, code, cnt, NULL, 0) : 0;\n"

@@ -34,6 +34,9 @@ static int yt_cast_modal;
 static int yt_cast_page;
 static int yt_cast_loading;
 static int yt_login_modal;
+static int yt_quality_idx = 0; /* 0=360p(640), 1=480p(854), 2=240p(426) */
+static const int yt_quality_w[3] = { 640, 854, 426 };
+static const char *const yt_quality_lbl[3] = { "360p", "480p", "240p" };
 static time_t yt_login_ok_at;
 static char yt_login_state[16] = "IDLE";
 static char yt_login_code[32] = "";
@@ -867,8 +870,8 @@ static void yt_ui_render(void) {
  }
 
  bento_fill_rr(930, 10, 76, 38, 19, yt_vcodec_ready ? rgb(14, 48, 40) : rgb(30, 24, 36), 245U);
- bento_dot(946, 29, 4, yt_vcodec_ready ? mint : muted);
- text(958, 21, "HW", 1, yt_vcodec_ready ? mint : muted);
+ bento_dot(944, 29, 4, yt_vcodec_ready ? mint : muted);
+ text(954, 21, yt_quality_lbl[yt_quality_idx], 1, yt_vcodec_ready ? mint : white);
 
  if (yt_keyboard) {
   bento_fill_rr(18, 68, 988, 514, 20, rgb(14, 16, 24), 252U);
@@ -1032,6 +1035,16 @@ static void yt_ui_render(void) {
 static void yt_ui_touch(int x, int y) {
  if (yt_login_modal) { yt_login_modal_touch(x, y); return; }
  if (yt_cast_modal) { yt_cast_modal_touch(x, y); return; }
+ if (hit(x, y, 930, 10, 76, 38)) {
+  yt_quality_idx = (yt_quality_idx + 1) % 3;
+  FILE *qf = fopen("/run/pd10/yt-quality.tmp", "wb");
+  if (qf) {
+   fprintf(qf, "%d\n", yt_quality_w[yt_quality_idx]);
+   if (fclose(qf) == 0) (void)rename("/run/pd10/yt-quality.tmp", "/run/pd10/yt-quality.txt");
+   else (void)unlink("/run/pd10/yt-quality.tmp");
+  }
+  return;
+ }
  /* Top bar */
  if (hit(x, y, 18, 10, 104, 38)) { desktop_page = 0; yt_keyboard = 0; yt_kb_drawn = 0; yt_kb_text_only = 0; yt_cast_modal = 0; return; }
  if (hit(x, y, 316, 10, 346, 38)) { yt_keyboard = 1; yt_kb_drawn = 0; yt_kb_text_only = 0; return; }

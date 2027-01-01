@@ -1890,6 +1890,14 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
     fclose(af);
    }
   }
+  int yt_max_w=640;
+  {
+   char qbuf[32];
+   if(read_bounded(run_dir,"yt-quality.txt",qbuf,sizeof qbuf)>0){
+    int qv=atoi(qbuf);
+    if(qv==426||qv==640||qv==854)yt_max_w=qv;
+   }
+  }
   size_t dlen=0;
   for(size_t ci=0;ci<sizeof clients/sizeof *clients&&!ok;ci++){
    if(clients[ci].use_oauth&&!oauth_tok[0]){
@@ -1935,7 +1943,7 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
    }
    if(got>0){
     if(audio_fb&&audio_cap&&!audio_fb[0])(void)yt_parse_audio_stream(json,audio_fb,audio_cap);
-    if(yt_parse_video_stream(json,mp4,mp4_cap,title,title_cap,author,author_cap))ok=1;
+    if(yt_parse_video_stream_ex(json,mp4,mp4_cap,title,title_cap,author,author_cap,yt_max_w))ok=1;
     else if(diag&&diag_cap&&dlen+12<diag_cap){
      char why[128]="";
      if(!yt_extract_playability(json,why,sizeof why))snprintf(why,sizeof why,"no-mp4(%d)",got);
@@ -2166,6 +2174,8 @@ static void yt_worker_run(const char *cmd,const char *arg,const char *cast_ip){
   return;
  }
  yt_fetch_thumb_slot(vid,-1);
+ if(audio_fb[0])(void)atomic(run_dir,"media-audio-url.txt",audio_fb);
+ else{char ap[PATH_MAX];if(path(ap,sizeof ap,run_dir,"media-audio-url.txt"))unlink(ap);}
  if(media_hub_request_play(run_dir,"yt","video",mp4,title,NULL)==0){
   yt_write_status("Odtwarzanie lokalne (vcodec MDP)",title);
  }else{

@@ -375,11 +375,29 @@ static int publish_avframe(struct pd10_media_frame_writer *fw,
 {
 	if (!f || f->width < 16 || f->height < 16) return -EINVAL;
 	if (f->format == AV_PIX_FMT_YUV420P || f->format == AV_PIX_FMT_YUVJ420P) {
-		return pd10_media_frame_publish_i420(
-			fw, eng,
-			f->data[0], f->data[1], f->data[2],
-			(uint32_t)f->linesize[0], (uint32_t)f->linesize[1], (uint32_t)f->linesize[2],
-			(uint32_t)f->width, (uint32_t)f->height, extra_flags);
+		uint32_t sw = (uint32_t)f->width & ~15U;
+		uint32_t sh = (uint32_t)f->height & ~1U;
+		if ((uint32_t)f->linesize[0] == sw && (uint32_t)f->linesize[1] == sw / 2U &&
+		    (uint32_t)f->linesize[2] == sw / 2U) {
+			return pd10_media_frame_publish_i420(
+				fw, eng, f->data[0], f->data[1], f->data[2],
+				sw, sw / 2U, sw / 2U, sw, sh, extra_flags);
+		}
+		uint32_t cw = sw / 2U, ch = sh / 2U;
+		uint8_t *yb = malloc((size_t)sw * sh + (size_t)cw * ch * 2U);
+		if (!yb) return -ENOMEM;
+		uint8_t *ub = yb + (size_t)sw * sh;
+		uint8_t *vb = ub + (size_t)cw * ch;
+		for (uint32_t r = 0; r < sh; r++)
+			memcpy(yb + (size_t)r * sw, f->data[0] + (size_t)r * (size_t)f->linesize[0], sw);
+		for (uint32_t r = 0; r < ch; r++) {
+			memcpy(ub + (size_t)r * cw, f->data[1] + (size_t)r * (size_t)f->linesize[1], cw);
+			memcpy(vb + (size_t)r * cw, f->data[2] + (size_t)r * (size_t)f->linesize[2], cw);
+		}
+		int rc = pd10_media_frame_publish_i420(
+			fw, eng, yb, ub, vb, sw, cw, cw, sw, sh, extra_flags);
+		free(yb);
+		return rc;
 	}
 	/* Convert 4:2:2 (e.g. MJPEG YUVJ422P) chroma vertically to I420 for hardware MDP. */
 	if (f->format == AV_PIX_FMT_YUV422P || f->format == AV_PIX_FMT_YUVJ422P) {
@@ -495,11 +513,14 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 {
 	struct pd10_vcodec_engine eng;
 	struct pd10_media_frame_writer fw;
-	AVFormatContext *fmt = NULL;
-	AVIOContext *gv_avio = NULL;
-	struct gv_chunk_ctx gv;
+	AVFormatContext *fmt = NULL, *afmt = NULL;
+	AVIOContext *gv_avio = NULL, *agv_avio = NULL;
+	struct gv_chunk_ctx gv, agv;
 	memset(&gv, 0, sizeof(gv));
+	memset(&agv, 0, sizeof(agv));
 	gv.total_len = -1;
+	agv.total_len = -1;
+	int sep_aidx = -1;
 	AVCodecContext *vctx = NULL, *actx = NULL;
 	SwrContext *swr = NULL;
 	AVPacket *pkt = NULL;
@@ -614,11 +635,65 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 		goto fail;
 	}
 
-	if (aidx >= 0) {
-		const AVCodec *ac = avcodec_find_decoder(fmt->streams[aidx]->codecpar->codec_id);
+	char sep_aurl[2048] = "";
+	if (aidx < 0 && !is_live) {
+		FILE *af = fopen("/run/pd10/media-audio-url.txt", "rb");
+		if (af) {
+			size_t an = fread(sep_aurl, 1, sizeof(sep_aurl) - 1U, af);
+			fclose(af);
+			sep_aurl[an] = 0;
+			while (an && (sep_aurl[an - 1] == '\n' || sep_aurl[an - 1] == '\r'))
+				sep_aurl[--an] = 0;
+		}
+		if (sep_aurl[0]) {
+			afmt = avformat_alloc_context();
+			if (afmt) {
+				afmt->interrupt_callback.callback = ffmpeg_interrupt_cb;
+				afmt->interrupt_callback.opaque = (void *)cfg;
+				int aopen = -1;
+				if (strstr(sep_aurl, "googlevideo.com")) {
+					unsigned char *abuf = av_malloc(32768);
+					if (abuf) {
+						agv.url = sep_aurl;
+						agv.ua = ua;
+						agv.cfg = cfg;
+						agv.total_len = gv_parse_clen(sep_aurl);
+						agv_avio = avio_alloc_context(abuf, 32768, 0, &agv, gv_read_packet, NULL, gv_seek);
+						if (agv_avio) {
+							afmt->pb = agv_avio;
+							afmt->flags |= AVFMT_FLAG_CUSTOM_IO;
+							aopen = avformat_open_input(&afmt, "", NULL, NULL);
+						} else {
+							av_free(abuf);
+						}
+					}
+				} else {
+					aopen = avformat_open_input(&afmt, sep_aurl, NULL, NULL);
+				}
+				if (aopen == 0 && avformat_find_stream_info(afmt, NULL) >= 0) {
+					for (unsigned i = 0; i < afmt->nb_streams; i++) {
+						if (afmt->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
+							sep_aidx = (int)i;
+							break;
+						}
+					}
+				}
+				if (sep_aidx < 0) {
+					avformat_close_input(&afmt);
+					if (agv_avio) { av_freep(&agv_avio->buffer); avio_context_free(&agv_avio); }
+					avio_closep(&agv.inner);
+				}
+			}
+		}
+	}
+
+	AVFormatContext *au_fmt = (sep_aidx >= 0) ? afmt : fmt;
+	int au_idx = (sep_aidx >= 0) ? sep_aidx : aidx;
+	if (au_idx >= 0) {
+		const AVCodec *ac = avcodec_find_decoder(au_fmt->streams[au_idx]->codecpar->codec_id);
 		if (ac) {
 			actx = avcodec_alloc_context3(ac);
-			if (actx && avcodec_parameters_to_context(actx, fmt->streams[aidx]->codecpar) >= 0 &&
+			if (actx && avcodec_parameters_to_context(actx, au_fmt->streams[au_idx]->codecpar) >= 0 &&
 			    avcodec_open2(actx, ac, NULL) >= 0) {
 #ifdef __linux__
 				if (alsa_open(&alsa, cfg, 48000U) == 0) {
@@ -678,6 +753,8 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 			if (target > dur_s) target = dur_s;
 			int64_t ts = (int64_t)target * AV_TIME_BASE;
 			if (av_seek_frame(fmt, -1, ts, AVSEEK_FLAG_BACKWARD) >= 0) {
+				if (afmt && sep_aidx >= 0)
+					(void)av_seek_frame(afmt, -1, ts, AVSEEK_FLAG_BACKWARD);
 				avcodec_flush_buffers(vctx);
 				if (actx) avcodec_flush_buffers(actx);
 				pos_s = target;
@@ -736,7 +813,7 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 					}
 				}
 			}
-		} else if (pkt->stream_index == aidx && actx && swr) {
+		} else if (sep_aidx < 0 && pkt->stream_index == aidx && actx && swr) {
 			if (avcodec_send_packet(actx, pkt) == 0) {
 				while (avcodec_receive_frame(actx, afrm) == 0 && !g_stop) {
 #ifdef __linux__
@@ -757,6 +834,29 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 			}
 		}
 		av_packet_unref(pkt);
+		if (sep_aidx >= 0 && afmt && actx && swr) {
+			if (av_read_frame(afmt, pkt) >= 0) {
+				if (pkt->stream_index == sep_aidx && avcodec_send_packet(actx, pkt) == 0) {
+					while (avcodec_receive_frame(actx, afrm) == 0 && !g_stop) {
+#ifdef __linux__
+						int out_n = (int)av_rescale_rnd(
+							swr_get_delay(swr, actx->sample_rate) + afrm->nb_samples,
+							48000, actx->sample_rate, AV_ROUND_UP);
+						if (out_n > 0 && out_n <= 16384) {
+							int16_t pcm[16384 * 2];
+							uint8_t *out_planes[1] = { (uint8_t *)pcm };
+							int conv = swr_convert(swr, out_planes, out_n,
+									       (const uint8_t **)afrm->extended_data,
+									       afrm->nb_samples);
+							if (conv > 0 && alsa_write_frames(&alsa, cfg, pcm, (size_t)conv) < 0)
+								alsa_close(&alsa);
+						}
+#endif
+					}
+				}
+				av_packet_unref(pkt);
+			}
+		}
 	}
 	rc = 0;
 	write_state(cfg, "STOPPED", backend, codec_name, last_w, last_h, 0, pos_s, dur_s,
@@ -772,11 +872,17 @@ fail:
 	avcodec_free_context(&actx);
 	avcodec_free_context(&vctx);
 	if (fmt) avformat_close_input(&fmt);
+	if (afmt) avformat_close_input(&afmt);
 	if (gv_avio) {
 		av_freep(&gv_avio->buffer);
 		avio_context_free(&gv_avio);
 	}
+	if (agv_avio) {
+		av_freep(&agv_avio->buffer);
+		avio_context_free(&agv_avio);
+	}
 	avio_closep(&gv.inner);
+	avio_closep(&agv.inner);
 	pd10_media_frame_writer_close(&fw);
 	pd10_vcodec_engine_close(&eng);
 	return rc;
