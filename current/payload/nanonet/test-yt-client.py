@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Host regression tests for current/payload/nanonet/yt-client.h."""
+import os
 import pathlib
+import shlex
 import subprocess
 import tempfile
 
@@ -149,6 +151,21 @@ int main(void) {
  assert(!yt_parse_video_stream(mixed,mp4,sizeof mp4,title,sizeof title,author,sizeof author));
  assert(yt_parse_audio_stream(mixed,aud,sizeof aud)&&!strcmp(aud,"https://cdn.example/audio"));
 
+ const char *compatible =
+  "{\"streamingData\":{\"formats\":["
+  "{\"mimeType\":\"audio/mp4\",\"url\":\"https://cdn.example/a\"},"
+  "{\"mimeType\":\"video/mp4; codecs=av01\",\"width\":320,\"url\":\"https://cdn.example/av1\"},"
+  "{\"mimeType\":\"video/mp4; codecs=avc1\",\"width\":1280,\"url\":\"https://cdn.example/large\"},"
+  "{\"mimeType\":\"video/mp4; codecs=avc1\",\"width\":320,\"url\":\"https://cdn.example/sd\"},"
+  "{\"mimeType\":\"video/mp4; codecs=avc1\",\"width\":640,\"url\":\"https://cdn.example/md\"}]}}";
+ assert(yt_parse_video_stream_ex(compatible,mp4,sizeof mp4,title,sizeof title,author,sizeof author,640));
+ assert(!strcmp(mp4,"https://cdn.example/md"));
+ assert(yt_parse_video_stream_ex(compatible,mp4,sizeof mp4,title,sizeof title,author,sizeof author,426));
+ assert(!strcmp(mp4,"https://cdn.example/sd"));
+ const char *only_av1 =
+  "{\"streamingData\":{\"adaptiveFormats\":[{\"mimeType\":\"video/mp4; codecs=av01\","
+  "\"url\":\"https://cdn.example/av1\"}]}}";
+ assert(!yt_parse_video_stream(only_av1,mp4,sizeof mp4,title,sizeof title,author,sizeof author));
  puts("PASS: yt-client (Innertube search/player + adaptive/long URL + audio fallback + playability diag + Invidious/Piped)");
  return 0;
 }
@@ -159,8 +176,9 @@ def main():
         src = pathlib.Path(td) / 'test.c'
         exe = pathlib.Path(td) / 'test'
         src.write_text(TEST_C)
-        for cc in ('cc', 'clang', 'gcc'):
-            subprocess.run([cc, '-O2', '-Wall', '-Wextra', '-Werror',
+        compilers = [shlex.split(os.environ['CC'])] if os.environ.get('CC') else [['cc'], ['clang'], ['gcc']]
+        for cc in compilers:
+            subprocess.run([*cc, '-O2', '-Wall', '-Wextra', '-Werror',
                             '-I', str(ROOT), str(src), '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
     # Regression guard: yt-ui.h must copy query before updating yt_query (no self-aliasing snprintf),

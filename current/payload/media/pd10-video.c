@@ -77,6 +77,7 @@ struct video_cfg {
 	const char *url;
 	const char *title;
 	const char *user_agent;
+	const char *audio_url;
 	const char *auth_file;
 	const char *frame_path;
 	const char *state_path;
@@ -433,6 +434,17 @@ struct gv_chunk_ctx {
 	int64_t total_len;
 };
 
+static int gv_is_https(const char *url)
+{
+	if (!url || strncmp(url, "https://", 8)) return 0;
+	const char *host = url + 8;
+	size_t n = strcspn(host, "/?#");
+	const char suffix[] = ".googlevideo.com";
+	return (n == sizeof("googlevideo.com") - 1 && !memcmp(host, "googlevideo.com", n)) ||
+		(n > sizeof(suffix) - 1 &&
+		 !memcmp(host + n - (sizeof(suffix) - 1), suffix, sizeof(suffix) - 1));
+}
+
 static int64_t gv_parse_clen(const char *url)
 {
 	const char *p = strstr(url, "clen=");
@@ -458,13 +470,14 @@ static int gv_open_chunk(struct gv_chunk_ctx *g, int64_t start)
 	av_dict_set(&copts, "rw_timeout", "12000000", 0);
 	av_dict_set(&copts, "seekable", "0", 0);
 	const char *ua = g->ua;
-	if (strstr(g->url, "c=IOS"))
+	if (!g->cfg->user_agent && strstr(g->url, "c=IOS"))
 		ua = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
-	else if (strstr(g->url, "c=ANDROID_VR"))
+	else if (!g->cfg->user_agent && strstr(g->url, "c=ANDROID_VR"))
 		ua = "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L) gzip";
-	else if (strstr(g->url, "c=ANDROID"))
+	else if (!g->cfg->user_agent && strstr(g->url, "c=ANDROID"))
 		ua = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip";
 	av_dict_set(&copts, "user_agent", ua, 0);
+	av_dict_set(&copts, "tls_verify", "1", 0);
 	if (access("/etc/ssl/certs/ca-certificates.crt", R_OK) == 0)
 		av_dict_set(&copts, "ca_file", "/etc/ssl/certs/ca-certificates.crt", 0);
 	AVIOInterruptCB cb = { ffmpeg_interrupt_cb, (void *)g->cfg };
@@ -485,7 +498,9 @@ static int gv_read_packet(void *opaque, uint8_t *buf, int buf_size)
 			int rc = gv_open_chunk(g, g->pos);
 			if (rc < 0) return rc;
 		}
-		int r = avio_read(g->inner, buf, buf_size);
+		int64_t left = g->chunk_end - g->pos;
+		int take = left < buf_size ? (int)left : buf_size;
+		int r = avio_read(g->inner, buf, take);
 		if (r > 0) {
 			g->pos += r;
 			return r;
@@ -557,7 +572,9 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 	fmt->interrupt_callback.callback = ffmpeg_interrupt_cb;
 	fmt->interrupt_callback.opaque = (void *)cfg;
 
-	av_log_set_level(AV_LOG_WARNING);
+	/* FFmpeg logs may contain signed stream URLs, which must stay out of SMB. */
+	int youtube = cfg->owner && !strcmp(cfg->owner, "yt");
+	av_log_set_level(youtube ? AV_LOG_QUIET : AV_LOG_WARNING);
 	AVDictionary *opts = NULL;
 	av_dict_set(&opts, "rw_timeout", "12000000", 0);
 	av_dict_set(&opts, "reconnect", "1", 0);
@@ -568,6 +585,7 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 		? "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
 		: "PD10-Media/1.0";
 	av_dict_set(&opts, "user_agent", ua, 0);
+	if (youtube) av_dict_set(&opts, "tls_verify", "1", 0);
 	if (access("/etc/ssl/certs/ca-certificates.crt", R_OK) == 0)
 		av_dict_set(&opts, "ca_file", "/etc/ssl/certs/ca-certificates.crt", 0);
 	if (auth_hdr && auth_hdr[0]) {
@@ -577,7 +595,7 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 		secure_zero(hdr_buf, sizeof(hdr_buf));
 	}
 
-	int use_gv_chunk = (cfg->url && strstr(cfg->url, "googlevideo.com") != NULL &&
+	int use_gv_chunk = (gv_is_https(cfg->url) &&
 			    !strstr(cfg->url, ".m3u8") && !strstr(cfg->url, "hls_playlist"));
 	fprintf(stderr, "[pd10-video] start owner=%s kind=%s backend=%s chunked=%d\n",
 		cfg->owner ? cfg->owner : "media", cfg->kind ? cfg->kind : "video", backend, use_gv_chunk);
@@ -603,10 +621,6 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 		char errbuf[96], msg[160];
 		av_strerror(open_rc, errbuf, sizeof(errbuf));
 		fprintf(stderr, "[pd10-video] open_input rc=%d (%s)\n", open_rc, errbuf);
-		if (cfg->url) {
-			const char *it = strstr(cfg->url, "itag="), *cl = strstr(cfg->url, "&c=");
-			fprintf(stderr, "[pd10-video] url_meta itag=%.12s c=%.16s\n", it ? it : "?", cl ? cl + 1 : "?");
-		}
 		snprintf(msg, sizeof(msg), "Nie można otworzyć strumienia: %.80s", errbuf);
 		write_state(cfg, "ERROR", backend, codec_name, 0, 0, 0, 0, 0, msg);
 		goto fail;
@@ -646,54 +660,51 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 		goto fail;
 	}
 
-	char sep_aurl[2048] = "";
-	if (aidx < 0 && !is_live) {
-		FILE *af = fopen("/run/pd10/media-audio-url.txt", "rb");
-		if (af) {
-			size_t an = fread(sep_aurl, 1, sizeof(sep_aurl) - 1U, af);
-			fclose(af);
-			sep_aurl[an] = 0;
-			while (an && (sep_aurl[an - 1] == '\n' || sep_aurl[an - 1] == '\r'))
-				sep_aurl[--an] = 0;
-		}
-		if (sep_aurl[0]) {
-			afmt = avformat_alloc_context();
-			if (afmt) {
-				afmt->interrupt_callback.callback = ffmpeg_interrupt_cb;
-				afmt->interrupt_callback.opaque = (void *)cfg;
-				int aopen = -1;
-				if (strstr(sep_aurl, "googlevideo.com")) {
-					unsigned char *abuf = av_malloc(32768);
-					if (abuf) {
-						agv.url = sep_aurl;
-						agv.ua = ua;
-						agv.cfg = cfg;
-						agv.total_len = gv_parse_clen(sep_aurl);
-						agv_avio = avio_alloc_context(abuf, 32768, 0, &agv, gv_read_packet, NULL, gv_seek);
-						if (agv_avio) {
-							afmt->pb = agv_avio;
-							afmt->flags |= AVFMT_FLAG_CUSTOM_IO;
-							aopen = avformat_open_input(&afmt, "", NULL, NULL);
-						} else {
-							av_free(abuf);
-						}
-					}
-				} else {
-					aopen = avformat_open_input(&afmt, sep_aurl, NULL, NULL);
-				}
-				if (aopen == 0 && avformat_find_stream_info(afmt, NULL) >= 0) {
-					for (unsigned i = 0; i < afmt->nb_streams; i++) {
-						if (afmt->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
-							sep_aidx = (int)i;
-							break;
-						}
+	const char *sep_aurl = youtube && aidx < 0 && !is_live ? cfg->audio_url : NULL;
+	if (sep_aurl && *sep_aurl) {
+		afmt = avformat_alloc_context();
+		if (afmt) {
+			afmt->interrupt_callback.callback = ffmpeg_interrupt_cb;
+			afmt->interrupt_callback.opaque = (void *)cfg;
+			int aopen = -1;
+			if (gv_is_https(sep_aurl)) {
+				unsigned char *abuf = av_malloc(32768);
+				if (abuf) {
+					agv.url = sep_aurl;
+					agv.ua = ua;
+					agv.cfg = cfg;
+					agv.total_len = gv_parse_clen(sep_aurl);
+					agv_avio = avio_alloc_context(abuf, 32768, 0, &agv, gv_read_packet, NULL, gv_seek);
+					if (agv_avio) {
+						afmt->pb = agv_avio;
+						afmt->flags |= AVFMT_FLAG_CUSTOM_IO;
+						aopen = avformat_open_input(&afmt, "", NULL, NULL);
+					} else {
+						av_free(abuf);
 					}
 				}
-				if (sep_aidx < 0) {
-					avformat_close_input(&afmt);
-					if (agv_avio) { av_freep(&agv_avio->buffer); avio_context_free(&agv_avio); }
-					avio_closep(&agv.inner);
+			} else {
+				AVDictionary *aopts = NULL;
+				av_dict_set(&aopts, "rw_timeout", "12000000", 0);
+				av_dict_set(&aopts, "user_agent", ua, 0);
+				av_dict_set(&aopts, "tls_verify", "1", 0);
+				if (access("/etc/ssl/certs/ca-certificates.crt", R_OK) == 0)
+					av_dict_set(&aopts, "ca_file", "/etc/ssl/certs/ca-certificates.crt", 0);
+				aopen = avformat_open_input(&afmt, sep_aurl, NULL, &aopts);
+				av_dict_free(&aopts);
+			}
+			if (aopen == 0 && avformat_find_stream_info(afmt, NULL) >= 0) {
+				for (unsigned i = 0; i < afmt->nb_streams; i++) {
+					if (afmt->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
+						sep_aidx = (int)i;
+						break;
+					}
 				}
+			}
+			if (sep_aidx < 0) {
+				avformat_close_input(&afmt);
+				if (agv_avio) { av_freep(&agv_avio->buffer); avio_context_free(&agv_avio); }
+				avio_closep(&agv.inner);
 			}
 		}
 	}
@@ -743,21 +754,24 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 	uint32_t last_w = (uint32_t)vctx->width, last_h = (uint32_t)vctx->height;
 	uint32_t extra_flags = is_live ? PD10_MEDIA_FRAME_FLAG_LIVE : 0U;
 
-	write_state(cfg, "PLAYING", backend, codec_name, last_w, last_h, 0, 0, dur_s,
-		    is_live ? "Podgląd na żywo" : "Odtwarzanie");
+	int first_frame = 0, stopped_by_control = 0;
+	write_state(cfg, "BUFFERING", backend, codec_name, last_w, last_h, 0, 0, dur_s,
+		    "Oczekiwanie na pierwszą klatkę");
 
 	while (!g_stop && !alarm_preempts(cfg)) {
 		if (g_pause_sig) { g_pause_sig = 0; paused = !paused; }
 		int carg = 0;
 		enum ctrl_action act = poll_ctrl(cfg->ctrl_path, &carg);
-		if (act == CTRL_STOP) break;
+		if (act == CTRL_STOP) { stopped_by_control = 1; break; }
 		if (act == CTRL_PAUSE) {
 			paused = 1;
 			write_state(cfg, "PAUSED", backend, codec_name, last_w, last_h, 0, pos_s, dur_s, "Wstrzymano");
 		} else if (act == CTRL_RESUME) {
 			paused = 0;
 			base_pts = -1.0;
-			write_state(cfg, "PLAYING", backend, codec_name, last_w, last_h, cur_fps, pos_s, dur_s, "Odtwarzanie");
+			write_state(cfg, first_frame ? "PLAYING" : "BUFFERING", backend, codec_name,
+				    last_w, last_h, cur_fps, pos_s, dur_s,
+				    first_frame ? "Odtwarzanie" : "Oczekiwanie na pierwszą klatkę");
 		} else if ((act == CTRL_SEEK_REL || act == CTRL_SEEK_ABS) && !is_live && dur_s > 0) {
 			int target = (act == CTRL_SEEK_ABS) ? carg : (pos_s + carg);
 			if (target < 0) target = 0;
@@ -778,9 +792,13 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 		}
 		int r = av_read_frame(fmt, pkt);
 		if (r < 0) {
-			if (r == AVERROR_EOF) { rc = 0; break; }
+			if (r == AVERROR_EOF || g_stop || alarm_preempts(cfg)) break;
 			if (r == AVERROR(EAGAIN)) { sleep_ms(10U); continue; }
-			break;
+			char err[96], msg[160];
+			av_strerror(r, err, sizeof(err));
+			snprintf(msg, sizeof(msg), "Przerwano odczyt strumienia: %.80s", err);
+			write_state(cfg, "ERROR", backend, codec_name, last_w, last_h, 0, pos_s, dur_s, msg);
+			goto fail;
 		}
 		if (pkt->stream_index == vidx) {
 			if (avcodec_send_packet(vctx, pkt) == 0) {
@@ -809,6 +827,8 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 						last_w = (uint32_t)vfrm->width;
 						last_h = (uint32_t)vfrm->height;
 						fps_cnt++;
+						if (!first_frame) state_next_ms = 0;
+						first_frame = 1;
 					}
 					now_ms = mono_ms();
 					if (now_ms >= fps_win_ms + 1000ULL) {
@@ -816,7 +836,7 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 						fps_cnt = 0;
 						fps_win_ms = now_ms;
 					}
-					if (now_ms >= state_next_ms) {
+					if (first_frame && now_ms >= state_next_ms) {
 						state_next_ms = now_ms + 1000ULL;
 						write_state(cfg, "PLAYING", backend, codec_name,
 							    last_w, last_h, cur_fps, pos_s, dur_s,
@@ -868,6 +888,11 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 				av_packet_unref(pkt);
 			}
 		}
+	}
+	if (!first_frame && !g_stop && !alarm_preempts(cfg) && !stopped_by_control) {
+		write_state(cfg, "ERROR", backend, codec_name, last_w, last_h, 0, pos_s, dur_s,
+			    "Strumień nie dostarczył klatek wideo");
+		goto fail;
 	}
 	rc = 0;
 	write_state(cfg, "STOPPED", backend, codec_name, last_w, last_h, 0, pos_s, dur_s,
@@ -949,6 +974,7 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "--url") && i + 1 < argc) cfg.url = argv[++i];
 		else if (!strcmp(argv[i], "--title") && i + 1 < argc) cfg.title = argv[++i];
 		else if (!strcmp(argv[i], "--ua") && i + 1 < argc) cfg.user_agent = argv[++i];
+		else if (!strcmp(argv[i], "--audio-url") && i + 1 < argc) cfg.audio_url = argv[++i];
 		else if (!strcmp(argv[i], "--auth-file") && i + 1 < argc) cfg.auth_file = argv[++i];
 		else if (!strcmp(argv[i], "--frame") && i + 1 < argc) cfg.frame_path = argv[++i];
 		else if (!strcmp(argv[i], "--state") && i + 1 < argc) cfg.state_path = argv[++i];

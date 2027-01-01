@@ -28,3 +28,38 @@ zlecenia. W razie problemu w `yt-status.txt` z SMB należy sprawdzić
 `TV`, `REFRESH` i `VER`. Wartość `RAM` oznacza sesję do restartu,
 `REVOKED` wymaga ponownej autoryzacji. Nie udostępniać plików OAuth,
 kodu logowania ani adresów strumieni.
+
+## Naprawa logowania i odtwarzania na bazie adf927f
+
+Po wyświetleniu QR błąd mógł pochodzić z pierwszego odpytywania
+serwera. Obsługa HTTP odczytywała błąd przed złożeniem fragmentów
+odpowiedzi i sprawdzała go tylko na podstawie tekstowej diagnostyki.
+Obecna obsługa interpretuje wynik po złożeniu odpowiedzi, także przy
+HTTP 200 i 403. Oczekiwanie, ograniczenia częstotliwości i przejściowe
+problemy mają oddzielne stany. Proces logowania respektuje czas
+ważności kodu podany przez serwer w zakresie do 3600 sekund. Zamknięcie
+aktywnego okna QR anuluje oczekiwanie.
+
+Wersja odtwarzacza otrzymuje w jednym prywatnym poleceniu adres filmu,
+adres powiązanego audio i identyfikację HTTP klienta, który uzyskał
+strumień. Wybór preferuje bezpośrednio dostępne MP4 z H.264 w ustawionej
+rozdzielczości oraz zachowuje obsługę HLS. Dekoder oddziela oczekiwanie
+na pierwszą klatkę od odtwarzania i zachowuje przyczynę błędu także po
+zakończeniu procesu. Przy logowaniu yt-status.txt zawiera pola
+LOGIN_STAGE, RESULT i HTTP z ograniczonym zestawem identyfikatorów.
+
+Wcześniejsze elementy zachowane w tym wydaniu:
+
+| Zmiana | Co nadal obowiązuje |
+| --- | --- |
+| dacbc6c | Puste linie IPC i osobna kopia pola wyszukiwania. |
+| 0a31d85, a01d7c9, df39cb4 | Logowanie urządzeniowe, kod tekstowy i pełny QR wersji 3. |
+| d0dc99c, 78d4a53 | Dobór H.264 i porcjowanie odczytu googlevideo. |
+| ef37a94, ba2e3c8 | Ustawienie jakości, osobna ścieżka audio i User-Agent strumienia. |
+| 1a881a6 | Próba odnowienia sesji TV, odświeżenie wersji klienta i otwieranie UI po przekazaniu żądania. |
+
+Testy lokalne wykorzystują symulowane odpowiedzi OAuth, w tym odpowiedź
+dzielącą identyfikator błędu między fragmenty HTTP. Odtwarzanie na
+koncie wymaga potwierdzenia na urządzeniu. Pliki yt-status.txt,
+media-state.txt i media-video.log służą do rozróżnienia błędu sesji,
+wyboru strumienia i rozruchu dekodera.

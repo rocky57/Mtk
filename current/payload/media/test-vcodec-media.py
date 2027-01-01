@@ -181,6 +181,27 @@ int main(int argc, char **argv) {
     assert(strstr(buf, "STATE=STOPPED") != NULL);
     assert(strstr(buf, "Budzik") != NULL);
     assert(strstr(buf, "TOK123") == NULL);
+    assert(media_hub_request_play_ex(dir, "yt", "video", "https://cdn.example/video",
+            "Film", NULL, "PD10\r\nbad", NULL) < 0);
+    assert(media_hub_request_play_ex(dir, "yt", "video", "https://cdn.example/video",
+            "Film", NULL, "PD10 test", "/tmp/local") < 0);
+    assert(media_hub_request_play_ex(dir, "yt", "video", "https://cdn.example/video",
+            "Film\nDruga linia", NULL, "PD10 test", "https://cdn.example/audio") == 0);
+    char request[512];
+    snprintf(request, sizeof(request), "%s/media-request.txt", dir);
+    f = fopen(request, "rb"); assert(f);
+    n = fread(buf, 1, sizeof(buf)-1, f); fclose(f);
+    buf[n]=0;
+    assert(!strcmp(buf, "play\nyt\nvideo\nhttps://cdn.example/video\n"
+                       "Film Druga linia\n0\nPD10 test\nhttps://cdn.example/audio\n"));
+    media_hub_write_state(dir, "ERROR", "yt", "video", "Film", "HTTP 403");
+    media_stream_job = 123;
+    strcpy(media_stream_owner, "yt");
+    assert(media_hub_handle_reap(123, 2 << 8, dir));
+    f = fopen(sp, "rb"); assert(f);
+    n = fread(buf, 1, sizeof(buf)-1, f); fclose(f);
+    buf[n]=0;
+    assert(strstr(buf, "STATE=ERROR") && strstr(buf, "HTTP 403"));
     return 0;
 }
 '''
@@ -253,7 +274,7 @@ def test_generic_parent_wiring() -> None:
     assert 'media_player_open_now("yt", "video"' in yt_ui
     assert 'media_player_open_now("ha", "mjpeg"' in ha_ui
     assert 'pd10-vcodec-engine.h' not in yt_ui and 'pd10-vcodec-engine.h' not in ha_ui
-    assert 'media_hub_request_play(run_dir,"yt","video"' in net_c
+    assert 'media_hub_request_play_ex(run_dir,"yt","video"' in net_c
     assert 'media_hub_request_play(run_dir,"ha","mjpeg"' in net_c
     assert 'media_hub_stop(run_dir);' in net_c
 

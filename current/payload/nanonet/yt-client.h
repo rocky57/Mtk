@@ -366,6 +366,37 @@ static int yt_extract_playability(const char *json, char *out, size_t cap) {
  return out[0] != 0;
 }
 
+/* The PD10 video decoder is built for H.264. Read each format's URL and
+ * MIME from the same object so an audio or cipher entry cannot supply a URL
+ * to a different video entry. Keep itag-only progressive replies usable. */
+static int yt_pick_mp4(const char *arr,const char *limit,int adaptive,int max_w,
+                       char *out,size_t cap){
+ if(!arr||*arr!='[')return 0;
+ const char *end=yt_container_end(arr,limit);
+ long best=-1;
+ for(const char *p=arr+1;p<end;){
+  while(p<end&&(isspace((unsigned char)*p)||*p==','))p++;
+  if(p>=end||*p!='{')break;
+  const char *next=yt_container_end(p,end);
+  char mime[144]="",url[2560];
+  (void)yt_json_str(p,next,"mimeType",mime,sizeof mime,1);
+  const char *codecs=strstr(mime,"codecs=");
+  long width=yt_json_num(p,next,"width");
+  if(width<0)width=0;
+  if((!mime[0]?!adaptive:!strncmp(mime,"video/mp4",9))&&
+     (!codecs||strstr(codecs,"avc1")||strstr(codecs,"avc3"))&&
+     width<=max_w&&
+     yt_json_str(p,next,"url",url,sizeof url,1)&&strlen(url)<cap&&
+     (!strncmp(url,"https://",8)||!strncmp(url,"http://",7))&&width>best){
+   strcpy(out,url);
+   best=width;
+  }
+  if(next>=end)break;
+  p=next+1;
+ }
+ return best>=0;
+}
+
 /* Extract progressive MP4 (or HLS live / adaptive fallback) stream URL from YouTube
  * Innertube (/youtubei/v1/player), Invidious (/api/v1/videos/<id>), or Piped (/streams/<id>). */
 static int yt_parse_video_stream_ex(const char *json, char *mp4_url, size_t mp4_cap,
@@ -393,19 +424,7 @@ static int yt_parse_video_stream_ex(const char *json, char *mp4_url, size_t mp4_
   const char *sd_end = yt_container_end(sd, end);
   const char *fmts = yt_value(sd, sd_end, "formats");
   const char *adap = yt_value(sd, sd_end, "adaptiveFormats");
-  const char *flim = yt_container_end(fmts, sd_end);
-  if (fmts) {
-   const char *p = fmts;
-   while ((p = strstr(p, "\"url\"")) && p < flim) {
-    char u[2560] = "";
-    if (yt_json_str(p, flim, "url", u, sizeof u, 1) && strlen(u) < mp4_cap &&
-        (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
-     snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), u);
-     return 1;
-    }
-    p += 5;
-   }
-  }
+  if (yt_pick_mp4(fmts,sd_end,0,max_w,mp4_url,mp4_cap)) return 1;
   /* Live / iOS HLS manifest fallback (natively playable by Chromecast) */
   char hls[2560] = "";
   if (yt_json_str(sd, sd_end, "hlsManifestUrl", hls, sizeof hls, 1) && strlen(hls) < mp4_cap &&
@@ -413,39 +432,7 @@ static int yt_parse_video_stream_ex(const char *json, char *mp4_url, size_t mp4_
    snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), hls);
    return 1;
   }
-  /* Adaptive MP4 fallback when progressive formats are absent: prefer H.264 (avc1) SD (<=480p) over 1080p/AV1 */
-  if (adap) {
-   const char *p = adap, *adap_end = yt_container_end(adap, sd_end);
-   char best_sd[2560] = "", best_avc[2560] = "", best_mp4[2560] = "";
-   while ((p = strstr(p, "\"url\"")) && p < adap_end) {
-    const char *obj = p;
-    while (obj > adap && *obj != '{') obj--;
-    const char *nxt = strstr(p + 5, "\"url\"");
-    const char *lim = yt_container_end(obj, adap_end);
-    char u[2560] = "";
-    if (yt_json_str(p, lim, "url", u, sizeof u, 1) && strlen(u) < mp4_cap &&
-        (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
-     const char *vm = strstr(obj, "video/mp4");
-     if (vm && vm < lim) {
-      const char *avc = strstr(vm, "avc1");
-      if (avc && avc < lim) {
-       long w = yt_json_num(obj, lim, "width");
-       if (w > 0 && w <= (long)max_w && !best_sd[0]) snprintf(best_sd, sizeof best_sd, "%s", u);
-       if (!best_avc[0]) snprintf(best_avc, sizeof best_avc, "%s", u);
-      } else if (!best_mp4[0]) {
-       snprintf(best_mp4, sizeof best_mp4, "%s", u);
-      }
-     }
-    }
-    if (!nxt) break;
-    p = nxt;
-   }
-   const char *pick = best_sd[0] ? best_sd : (best_avc[0] ? best_avc : best_mp4);
-   if (pick[0]) {
-    snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), pick);
-    return 1;
-   }
-  }
+  if (yt_pick_mp4(adap,sd_end,1,max_w,mp4_url,mp4_cap)) return 1;
  }
 
  /* 2. Invidious: look inside "formatStreams":[...] */

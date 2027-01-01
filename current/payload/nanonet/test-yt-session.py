@@ -11,15 +11,35 @@ src = (root / "nano-net.c").read_text()
 a = src.index("static int yt_oauth_save(")
 b = src.index("static void yt_poll_requests(", a)
 worker = src[a:b].replace("https_yt_prefix(", "fake_post(").replace("https_get(", "fake_get(")
-worker = worker.replace("sleep((unsigned)interval)", "fake_sleep((unsigned)interval)")
+flow = worker.index("static void yt_login_device_flow(void)")
+end_flow = worker.index("static void yt_worker_run(", flow)
+worker = worker[:flow] + worker[flow:end_flow].replace("sleep((unsigned)", "fake_sleep((unsigned)").replace(
+    "mono_time()", "fake_now") + worker[end_flow:]
 mock = r'''
 #include <assert.h>
 static int scenario, refreshes, players, guests, sleeps, polls;
+static time_t fake_now;
 static const char *video="{\"playabilityStatus\":{\"status\":\"OK\"},"
  "\"streamingData\":{\"formats\":[{\"url\":\"https://cdn.example/demo.mp4\"}]}}";
 static const char *login="{\"playabilityStatus\" : { \"status\" : \"LOGIN_REQUIRED\", \"reason\":\"Sign in\" }}";
 static const char *reload="{\"playabilityStatus\":{\"status\":\"UNPLAYABLE\",\"reason\":\"The page needs to be reloaded.\"}}";
-static void fake_sleep(unsigned delay){assert(delay==(sleeps<2?5U:10U));sleeps++;}
+static void fake_sleep(unsigned delay){
+ const unsigned recovery[]={5,5,10,20};
+ const unsigned expiry[]={5,5,2};
+ if(scenario==6){assert(sleeps<4&&delay==recovery[sleeps]);}
+ else if(scenario==12){assert(sleeps<3&&delay==expiry[sleeps]);}
+ else assert(scenario==11&&sleeps==0&&delay==5);
+ sleeps++;fake_now+=delay;
+}
+static int oauth_reply(int code,const char *error,char *out,size_t cap,char *diag,size_t dc){
+ char raw[384],json[128];
+ snprintf(json,sizeof json,"{\"error\":\"%s\",\"error_description\":\"redact this token\"}",error);
+ const unsigned split=17;
+ int n=snprintf(raw,sizeof raw,"HTTP/1.1 %d status\r\nTransfer-Encoding: chunked\r\n\r\n"
+  "%x\r\n%.*s\r\n%zx\r\n%s\r\n0\r\n\r\n",code,split,(int)split,json,strlen(json+split),json+split);
+ assert(n>0&&(size_t)n<sizeof raw);
+ return yt_http_prefix_decode(raw,(size_t)n,out,cap,diag,dc);
+}
 static int fake_get(const char *h,const char *url,char *out,size_t cap){
  (void)h;(void)url;(void)out;(void)cap;return -1;
 }
@@ -33,13 +53,16 @@ static int fake_post(const char *host,const char *uri,const char *ua,const char 
  }
  if(!strcmp(uri,"/device/code")){
   assert(!strcmp(host,"oauth2.googleapis.com"));
-  return snprintf(out,cap,"{\"device_code\":\"x+y\",\"user_code\":\"ABCD\",\"interval\":5}");
+  return snprintf(out,cap,"{\"device_code\":\"x+y\",\"user_code\":\"ABCD\",\"interval\":5,\"expires_in\":%d}",scenario==12?12:1800);
  }
  if(!strcmp(uri,"/token")||!strcmp(uri,"/o/oauth2/token")){
-  if(scenario==6){
+  if(scenario==6||scenario==11||scenario==12){
    assert(strstr(body,"device_code=x%2By"));
    polls++;
-   if(polls<3){snprintf(diag,dc,"HTTP 400 (%s)",polls==1?"authorization_pending":"slow_down");return -1;}
+   if(scenario==11)return oauth_reply(403,"access_denied",out,cap,diag,dc);
+   if(scenario==12||polls==1)return oauth_reply(403,"authorization_pending",out,cap,diag,dc);
+   if(polls==2)return oauth_reply(200,"slow_down",out,cap,diag,dc);
+   if(polls==3)return oauth_reply(503,"temporarily_unavailable",out,cap,diag,dc);
    return snprintf(out,cap,"{\"access_token\": \"switched\"}");
   }
   assert(++refreshes==1);
@@ -77,7 +100,7 @@ int main(void){
  test_mode=1;
  strcpy(run_dir,".");
  strcpy(yt_oauth_file,"./account");
- for(scenario=0;scenario<11;scenario++){
+ for(scenario=0;scenario<13;scenario++){
   refreshes=players=guests=0;
   struct yt_session s={0};
   if(scenario!=5){strcpy(s.client,"example");strcpy(s.secret,"s+e");s.google=1;}
@@ -85,11 +108,25 @@ int main(void){
   strcpy(s.refresh,"a+b");
   if(scenario==9){s.access[0]=0;s.refresh[0]=0;}
   assert(!yt_session_store(&s));
-  if(scenario==6){
+  if(scenario==6||scenario==11||scenario==12){
+   fake_now=100;polls=sleeps=0;
    yt_worker_run("login_start","","");
    alarm(0);
    yt_session_load(&s);
-   assert(polls==3&&sleeps==3&&!strcmp(s.access,"switched")&&!s.refresh[0]);
+   char log[544],login_state[512];
+   assert(read_bounded(".","yt-status.txt",log,sizeof log)>0);
+   assert(read_bounded(".","yt-login.txt",login_state,sizeof login_state)>0);
+   assert(!strstr(log,"ABCD")&&!strstr(log,"x+y")&&!strstr(log,"switched")&&
+          !strstr(log,"redact this token"));
+   if(scenario==6){
+    assert(polls==4&&sleeps==4&&!strcmp(s.access,"switched")&&!s.refresh[0]);
+    assert(strstr(log,"LOGIN_STAGE=TOKEN RESULT=ok"));
+   }else{
+    assert(!strcmp(s.access,"stale")&&!strcmp(s.refresh,"a+b"));
+    assert(strstr(login_state,"STATE=ERR")&&!strstr(login_state,"ABCD"));
+    if(scenario==11)assert(polls==1&&strstr(log,"RESULT=access_denied HTTP=403"));
+    else assert(polls==2&&sleeps==3&&strstr(log,"RESULT=expired"));
+   }
    continue;
   }
   unlink("media-request.txt");
@@ -122,7 +159,20 @@ int main(void){
  yt_session_load(&s);
  assert(strlen(s.access)==900);
  struct stat st;assert(!stat("yt-oauth.conf",&st)&&(st.st_mode&0777)==0600);
- puts("PASS: TV reload, LOGIN_REQUIRED, HTTP 401/403, refresh-only, revoked, retry limit, account switch, RAM session, redaction");
+ /* Background discovery cannot interrupt a live device authorization. */
+ yt_job=fork();assert(yt_job>=0);
+ if(!yt_job){for(;;)pause();}
+ yt_login_job=1;
+ pid_t login_pid=yt_job;
+ yt_write_login_state("WAIT","ABCD","https://www.google.com/device","Czekam");
+ assert(!atomic(".","yt-request.txt","discover\n"));
+ yt_poll_requests(-1);
+ assert(yt_job==login_pid&&waitpid(login_pid,NULL,WNOHANG)==0);
+ assert(!atomic(".","yt-request.txt","login_cancel\n"));
+ yt_poll_requests(-1);
+ assert(!yt_job&&!yt_login_job&&waitpid(login_pid,NULL,WNOHANG)==-1&&errno==ECHILD);
+ assert(read_bounded(".","yt-login.txt",buf,sizeof buf)>0&&!strncmp(buf,"STATE=IDLE",10));
+ puts("PASS: TV reload, OAuth chunked poll/slow-down/network retry, provider expiry, refusal, cancellation, redaction");
  return 0;
 }
 '''
@@ -163,7 +213,11 @@ int main(void){
  f=fopen("yt-login.txt","w");assert(f);
  fputs("STATE=WAIT\nCODE=ABCD\n",f);fclose(f);
  assert(yt_ui_poll_dirty()&&!strcmp(yt_login_code,"ABCD"));
- yt_login_modal=0;
+ yt_ui_touch(300,450);
+ assert(!yt_login_modal);
+ f=fopen("yt-request.txt","r");assert(f);
+ char cancel[32];
+ assert(fgets(cancel,sizeof cancel,f)&&!strcmp(cancel,"login_cancel\n"));fclose(f);
  yt_ui_touch(100,280);
  assert(!mp_active&&yt_play_pending);
  status_file("Przekazano film do odtwarzacza\nFilm testowy\nTV=OK\n");

@@ -317,7 +317,10 @@ static void yt_login_modal_render(void) {
 }
 
 static void yt_login_modal_touch(int x, int y) {
- if (hit(x, y, 246, 436, 160, 44) || !hit(x, y, 222, 96, 580, 408)) yt_login_modal = 0;
+ if (hit(x, y, 246, 436, 160, 44) || !hit(x, y, 222, 96, 580, 408)) {
+  if (!strcmp(yt_login_state, "WAIT")) yt_write_request_ex("login_cancel", "", NULL);
+  yt_login_modal = 0;
+ }
 }
 
 static void yt_cast_modal_render(void) {
