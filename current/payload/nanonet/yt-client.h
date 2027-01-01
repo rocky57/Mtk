@@ -146,12 +146,6 @@ static int yt_json_nested_text(const char *start, const char *limit, const char 
  return 0;
 }
 
-static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap,
-                                 char *title, size_t title_cap,
-                                 char *author, size_t author_cap) {
- return yt_parse_video_stream_ex(json, mp4_url, mp4_cap, title, title_cap, author, author_cap, 640);
-}
-
 static long yt_json_num(const char *start, const char *limit, const char *key) {
  if (!start || !limit || limit <= start) return -1;
  char pat[64];
@@ -182,12 +176,6 @@ static int yt_seen_id(const char seen[YT_MAX_RESULTS][12], int count, const char
   if (!strcmp(seen[i], vid)) return 1;
  }
  return 0;
-}
-
-static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap,
-                                 char *title, size_t title_cap,
-                                 char *author, size_t author_cap) {
- return yt_parse_video_stream_ex(json, mp4_url, mp4_cap, title, title_cap, author, author_cap, 640);
 }
 
 /* Parse YouTube Innertube (/youtubei/v1/search), Invidious (/api/v1/search),
@@ -478,7 +466,7 @@ static int yt_parse_video_stream_ex(const char *json, char *mp4_url, size_t mp4_
  return 0;
 }
 
-static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap,
+static __attribute__((unused)) int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap,
                                  char *title, size_t title_cap,
                                  char *author, size_t author_cap) {
  return yt_parse_video_stream_ex(json, mp4_url, mp4_cap, title, title_cap, author, author_cap, 640);
@@ -513,12 +501,6 @@ static int yt_parse_audio_stream(const char *json, char *audio_url, size_t audio
   p = nxt;
  }
  return 0;
-}
-
-static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap,
-                                 char *title, size_t title_cap,
-                                 char *author, size_t author_cap) {
- return yt_parse_video_stream_ex(json, mp4_url, mp4_cap, title, title_cap, author, author_cap, 640);
 }
 
 #endif
