@@ -1496,25 +1496,31 @@ static int mesa_gl_probe_sa9(void)
  static const char *const temp_pool[] = {"8", "12", "16"};
  enum { primary_trials = sizeof(primary_order), pair_trials = 4, temp_pools = 3,
         secondary_trials = 6, pa_trials = 2,
-        pa_end = primary_trials + pa_trials,
-        temp_end = pa_end + pair_trials * temp_pools, trial_end = temp_end + secondary_trials };
+        matrix_first = 21, matrix_lanes = 4, matrix_samples = 8, iterator_check = 37,
+        pa_end = primary_trials + pa_trials, matrix_end = pa_end + 2 * matrix_samples + 1,
+        temp_end = matrix_end + pair_trials * temp_pools, trial_end = temp_end + secondary_trials };
  if (g_mesa_gl.scanout_rgb565 || !g_mesa_gl.glReadPixels || !g_mesa_gl.glFinish ||
      !g_mesa_gl.prog_rect || getenv("PD10_SA9_PROBE") || getenv("PD10_SA_ALLOC_PROBE") ||
      getenv("PD10_TEMP_POOL_PROBE") || g_mesa_gl.width < 16 || g_mesa_gl.height < 16)
   return 0;
  unsigned passes = 0, previous_rgb = 0, pair_ok[temp_pools] = {0}, pair_checked[temp_pools] = {0};
  unsigned sa_ok[3] = {0}, sa_checked[3] = {0}, pa_ok = 0, pa_checked = 0;
+ unsigned matrix_ok[2] = {0}, matrix_checked[2] = {0};
+ unsigned iter_checked = 0, iter_ok = 0;
  int interrupted = 0;
  for (unsigned i = 0; i < trial_end; i++) {
-  static const char modes[] = "0123456789abcdefghijk";
+  static const char modes[] = "0123456789abcdefghijklmnopqrstuvwxyzAB";
   unsigned test, pool = 0;
   if (i < primary_trials) {
    test = primary_order[i];
   } else if (i < pa_end) {
    test = 19 + i - primary_trials;
+  } else if (i < matrix_end) {
+   const unsigned item = i - pa_end;
+   test = item == matrix_samples ? iterator_check : matrix_first + item - (item > matrix_samples);
   } else if (i < temp_end) {
-   test = 15 + (i - pa_end) % pair_trials;
-   pool = (i - pa_end) / pair_trials;
+   test = 15 + (i - matrix_end) % pair_trials;
+   pool = (i - matrix_end) / pair_trials;
   } else {
    test = 9 + i - temp_end;
   }
@@ -1522,9 +1528,23 @@ static int mesa_gl_probe_sa9(void)
   /* Match the primary USSE probe palette in build-mesa.sh. */
   unsigned expected = test >= 1 && test <= 8 ? 0x203040u + test * 0x0b0d11u :
                       colors[test ? 2 - (test & 1u) : 0];
-  unsigned other = 0;
+  unsigned other = 0, pa = 0, iterator = 0, palette = 0;
+  uint32_t words[matrix_lanes] = {0};
   int pair = test >= 15 && test < 19;
-  if (pair) {
+  if (test >= matrix_first) {
+   if (test == iterator_check) {
+    iterator = 1;
+    expected = 0x112233;
+   } else {
+    const unsigned row = test - matrix_first;
+    iterator = row / matrix_samples;
+    palette = (row / matrix_lanes) & 1u;
+    pa = 16 + (row % matrix_lanes);
+    for (unsigned j = 0; j < matrix_lanes; j++)
+     words[j] = palette ? 0x963014u + j * 0x0d1521u : 0x284058u + j * 0x101319u;
+    expected = words[pa - 16];
+   }
+  } else if (pair) {
    unsigned variant = test - 15;
    unsigned r1 = 0xc04010u + variant * 0x030907u;
    unsigned r5 = 0x207080u + variant * 0x041105u;
@@ -1558,14 +1578,30 @@ static int mesa_gl_probe_sa9(void)
   unsigned rgb = (rgba[0] << 16) | (rgba[1] << 8) | rgba[2];
   unsigned bg_rgb = (background[0] << 16) | (background[1] << 8) | background[2];
   int ok = complete && !err && rgb == expected && bg_rgb == (bg & 0xffffffu);
-  fprintf(stderr, "[mesa-gl] sa9 case=%s alloc=1 temps=%s expected=%06x rgb=%06x other=%06x other_match=%d bg=%06x want_bg=%06x prev_match=%d submitted=%d rc=%d irq=%u bif=%08x/%08x err=0x%x result=%s\n",
-          names[test], pair ? temp_pool[pool] : "default", expected, rgb, other,
-          pair && rgb == other,
-          bg_rgb, bg & 0xffffffu, ((test >= 1 && test <= 8) || pair) && rgb == previous_rgb, submitted, rc, irq, status, fault, err,
-          ok ? "PASS" : "FAIL");
+  if (test >= matrix_first) {
+   int match = -1;
+   if (test != iterator_check)
+    for (unsigned j = 0; j < matrix_lanes; j++)
+     if (rgb == words[j]) match = 16 + (int)j;
+   fprintf(stderr, "[mesa-gl] pa-matrix iterator=%u palette=%u pa=%u want=%06x rgb=%06x match_pa=%d bg=%06x want_bg=%06x submitted=%d rc=%d irq=%u bif=%08x/%08x err=0x%x result=%s\n",
+           iterator, palette, pa, expected, rgb, match, bg_rgb, bg & 0xffffffu,
+           submitted, rc, irq, status, fault, err, ok ? "PASS" : "FAIL");
+  } else {
+   fprintf(stderr, "[mesa-gl] sa9 case=%s alloc=1 temps=%s expected=%06x rgb=%06x other=%06x other_match=%d bg=%06x want_bg=%06x prev_match=%d submitted=%d rc=%d irq=%u bif=%08x/%08x err=0x%x result=%s\n",
+           names[test], pair ? temp_pool[pool] : "default", expected, rgb, other,
+           pair && rgb == other,
+           bg_rgb, bg & 0xffffffu, ((test >= 1 && test <= 8) || pair) && rgb == previous_rgb, submitted, rc, irq, status, fault, err,
+           ok ? "PASS" : "FAIL");
+  }
   previous_rgb = rgb;
   fflush(stderr);
-  if (test >= 19) {
+  if (test == iterator_check) {
+   iter_checked++;
+   iter_ok += ok;
+  } else if (test >= matrix_first) {
+   matrix_checked[iterator]++;
+   matrix_ok[iterator] += ok;
+  } else if (test >= 19) {
    pa_checked++;
    pa_ok += ok;
   } else if (pair) {
@@ -1588,6 +1624,10 @@ static int mesa_gl_probe_sa9(void)
           temp_pool[p], pair_ok[p], pair_checked[p], pair_ok[p] == 4);
  fprintf(stderr, "[mesa-gl] primary-pa-summary pass=%u checked=%u total=2 confirmed=%d\n",
          pa_ok, pa_checked, pa_ok == 2);
+ for (unsigned i = 0; i < 2; i++)
+  fprintf(stderr, "[mesa-gl] pa-matrix-summary iterator=%u pass=%u checked=%u total=8\n",
+          i, matrix_ok[i], matrix_checked[i]);
+ fprintf(stderr, "[mesa-gl] pa-iterator-control pass=%u checked=%u total=1\n", iter_ok, iter_checked);
  fprintf(stderr, "[mesa-gl] sa9-summary alloc=1 limm=%u/%u doutd=%u/%u doutd-b25=%u/%u expected_per_route=2\n",
          sa_ok[0], sa_checked[0], sa_ok[1], sa_checked[1], sa_ok[2], sa_checked[2]);
  fflush(stderr);

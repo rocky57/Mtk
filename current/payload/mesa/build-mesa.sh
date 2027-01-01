@@ -444,7 +444,19 @@ pd10_probe_sa_ctl(uint32_t ctl, unsigned base, unsigned count)
    return ctl;
 }
 
-/* Single-register controls, paired r1/r5, and direct SA9 readback. */
+enum { PD10_PA_MATRIX_FIRST = 21, PD10_PA_MATRIX_ITER_CHECK = 37 };
+
+static int
+pd10_sa9_case(const char *mode)
+{
+   static const char modes[] = "0123456789abcdefghijklmnopqrstuvwxyzAB";
+   if (!mode || !mode[0] || mode[1])
+      return -1;
+   const char *selected = strchr(modes, mode[0]);
+   return selected ? (int)(selected - modes) : -1;
+}
+
+/* Single-register controls, paired r1/r5, and direct SA and PA readback. */
 static int
 pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
               uint32_t source_va, uint32_t source[4], uint32_t pds[3])
@@ -453,9 +465,8 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
    static const uint32_t colors[] = {0xffd03080u, 0xffb06090u, 0xff40b0e0u};
    if (!mode)
       return 0;
-   static const char modes[] = "0123456789abcdefghijk";
-   const char *selected = !mode[0] || mode[1] ? NULL : strchr(modes, mode[0]);
-   if (!selected)
+   int selected = pd10_sa9_case(mode);
+   if (selected < 0)
       return -EINVAL;
    if (!h->clear || h->n_tris != 2 || h->n_texs)
       return -EINVAL;
@@ -469,11 +480,16 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
          return -EINVAL;
    }
 
-   const unsigned test = selected - modes;
+   const unsigned test = selected;
    /* Match the unique primary-register colours in mesa_gl_probe_sa9(). */
    const uint32_t color = test >= 1 && test <= 8 ? 0xff203040u + test * 0x0b0d11u :
                           colors[test ? 2 - (test & 1u) : 0];
    const bool primary = test >= 19;
+   const bool matrix = test >= PD10_PA_MATRIX_FIRST;
+   const bool iter_check = test == PD10_PA_MATRIX_ITER_CHECK;
+   const unsigned row = matrix && !iter_check ? test - PD10_PA_MATRIX_FIRST : 0;
+   const unsigned pa_read = iter_check ? 0 : 16 + (row & 3u);
+   const bool iterator = iter_check || (row & 8u);
    const bool pair = test >= 15 && !primary;
    const bool dma = test >= 11 && test <= 14;
    const uint32_t limit = c->pds_pix.hi ? c->pds_pix.hi : c->pds_pix.size;
@@ -486,7 +502,7 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
    unsigned temps = 2, instructions = 1;
    uint32_t code[6];
    if (primary) {
-      code[0] = 0xa0000000u | (16u << 7) | 16u; /* or o0, pa16, pa16 [end] */
+      code[0] = 0xa0000000u | (pa_read << 7) | pa_read; /* or o0, paN, paN [end] */
       code[1] = 0x50841009u;
       temps = 0;
    } else if (pair) {
@@ -526,11 +542,22 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
    sgxws_code_free(c, use);
 
    if (primary) {
+      /* The matrix uses the same object size and SA allocation as the
+       * GLSL uniform probe and sends four DOUTA packets to PA16..PA19. */
+      uint32_t data[4] = {color};
+      const unsigned palette = (row >> 2) & 1u;
+      if (matrix)
+         for (unsigned i = 0; i < 4; i++)
+            data[i] = palette ? 0xff963014u + i * 0x0d1521u : 0xff284058u + i * 0x101319u;
+      const uint32_t douti = 0x0f40000fu; /* set 0, two F32 components, perspective, last */
+      unsigned psize = matrix ? 24 : 17;
       pds[0] = secondary;
-      pds[1] = ht_obj_ctl(17);
-      pds[2] = pd10_primary_pds(c, use, NULL, 0, &color, 16, 1);
-      fprintf(stderr, "[sgx-primary] pa=16 color=%08x psize=17 pds=%08x/%08x/%08x\\n",
-              color, pds[0], pds[1], pds[2]);
+      pds[1] = ht_obj_ctl(psize) | (matrix ? 1u << 18 : 0);
+      pds[2] = pd10_primary_pds(c, use, iterator ? &douti : NULL, iterator,
+                               data, 16, matrix ? 4 : 1);
+      fprintf(stderr, "[sgx-primary] pa=%u iterator=%u count=%u palette=%u data=%08x/%08x/%08x/%08x psize=%u pds=%08x/%08x/%08x\\n",
+              pa_read, (unsigned)iterator, matrix ? 4u : 1u, palette,
+              data[0], data[1], data[2], data[3], psize, pds[0], pds[1], pds[2]);
       return pds[2] ? 1 : -ENOMEM;
    }
 
@@ -609,7 +636,7 @@ s = s.replace(old_sa_begin,
     "                      p->sa_base != last_base || n_sa != last_n_sa)) {\n")
 s = s.replace(old_sa_call,
     "            /* A frame may contain both literal-only and uniform shaders. */\n"
-    "            if (p->sa_base >= 128 || n_sa > 128 - p->sa_base) {\n"
+    "            if (p->sa_base >= 128u || n_sa > 128u - p->sa_base) {\n"
     "               free(cnt), free(at);\n"
     "               return -EINVAL;\n"
     "            }\n"
@@ -666,8 +693,16 @@ if any(s.count(anchor) != 1 for anchor in (probe_layout_begin, probe_layout_end)
     sys.exit("[pd10-mesa-build] ERROR: expected parameter buffer probe anchors")
 s = s.replace(probe_layout_begin, probe_layout_begin +
     "   const char *probe_mode = getenv(\"PD10_SA9_PROBE\");\n"
+    "   const bool probe_uv = pd10_sa9_case(probe_mode) >= PD10_PA_MATRIX_FIRST;\n"
     "   j->pd10_sa9_probe = false;\n"
     "   j->pd10_primary_const = false;\n")
+probe_size = "ALIGN_POT((tri_isp(h, tri) + 11 + !!(tri->isp.a & HT_ISPA_ISPC)) * 4, 16);"
+probe_stream = "st[1] = tri->obj / 4 + tri_isp(h, tri);"
+if any(s.count(anchor) != 1 for anchor in (probe_size, probe_stream)):
+    sys.exit("[pd10-mesa-build] ERROR: expected PA probe object and stream layout")
+s = s.replace(probe_size,
+    "ALIGN_POT(((probe_uv ? tex_isp(false) : tri_isp(h, tri)) + 11 + !!(tri->isp.a & HT_ISPA_ISPC)) * 4, 16);")
+s = s.replace(probe_stream, "st[1] = tri->obj / 4 + (probe_uv ? tex_isp(false) : tri_isp(h, tri));")
 s = s.replace(probe_layout_end, probe_layout_end +
     "   const uint32_t probe_off = ALIGN_POT(end, 64);\n"
     "   if (probe_mode) end = probe_off + 64;\n")
@@ -683,7 +718,13 @@ s = s.replace(probe_begin,
     "   j->pd10_sa9_probe = probe > 0;\n" + probe_begin)
 s = s.replace(probe_object,
     "      if (probe > 0) {\n"
-    "         object(w + tri->obj / 4, probe_pds, tri->argb, &tri->isp, tri->v, tri->z, tri->rhw);\n"
+    "         if (probe_uv) {\n"
+    "            /* Fixed UV makes an iterator read of PA0 a known pixel. */\n"
+    "            const float sets[6] = {0x1.224466p-1f, 0.25f, 0x1.224466p-1f, 0.25f, 0x1.224466p-1f, 0.25f};\n"
+    "            object_sets(w + tri->obj / 4, probe_pds, 2, sets, &tri->isp, tri->v, tri->z, tri->rhw);\n"
+    "         } else {\n"
+    "            object(w + tri->obj / 4, probe_pds, tri->argb, &tri->isp, tri->v, tri->z, tri->rhw);\n"
+    "         }\n"
     "         continue;\n"
     "      }\n\n" + probe_object)
 p.write_text(s)

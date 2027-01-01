@@ -48,6 +48,29 @@ zamyka również kontekst i plik DRM, gdy PD10 odtwarza ekran EGL. Wpis
 stron GPU wokół zwalniania pul. Własność bufora prezentowanego przez
 KMS jest rozliczana niezależnie przez odwołania sterownika.
 
+## Odczyt czterech rejestrów PA z iteratorem i bez niego
+
+Na tablecie tryb 6 dał dwa poprawne odczyty `r5`, 12/12 prób pary
+`r1/r5` i 2/2 odczyty pojedynczego `pa16`. Weryfikacja sceny pokazała
+poprawny blend i pojedynczy kolor uniformu (`fsu=1a67e5`), lecz cztery
+odczyty zmienianego uniformu dały `001f00`. Przy `primary=1` i poprawnym
+IRQ nadal zawiodły gradient i tekstura z modulacją. Nano Home wybrało
+`baseline`.
+
+Nowa próba używa 24 rejestrów na piksel, tej samej wielkości co shader
+GLSL z czterema uniformami. W jednym zadaniu PDS wysyła cztery DOUTA do
+`pa16..pa19`. Każdy odczyt wykonuje osobny krótki shader USSE, dla dwóch
+palet i obu ustawień iteratora DOUTI. Identyczny format obiektu i stałe
+współrzędne UV obowiązują w obu wariantach. Osobny odczyt `pa0` ma
+potwierdzić, że iterator faktycznie dostarczył współrzędną.
+
+W `home.txt` `pa-matrix-summary` podaje osobno dwa wyniki po 8 prób.
+`pa-iterator-control` podaje wynik kontrolnego odczytu `pa0`, a `match_pa`
+w poszczególnych wierszach pokazuje, z którym markerem zgadza się piksel.
+Zaliczenie wymaga właściwego koloru, aktualnego tła i poprawnego zadania
+GPU. Wyniki tej próby służą do diagnozy. Aktywacja GPU UI nadal podlega
+pełnemu testowi sceny i uniformów.
+
 ## Szybki test przez GitHub OTA
 
 Workflow **PD10 Mesa SGX531 GitHub OTA** uruchamia się po pushu na
