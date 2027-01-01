@@ -1350,35 +1350,43 @@ static __attribute__((unused)) int mesa_gl_reinit_xr24(void)
  * substitutes the probe program only for this marked geometry on XR24. */
 static int mesa_gl_probe_sa9(void)
 {
- static const char *const names[] = {"control", "limm-a", "limm-b", "no-phas-a", "no-phas-b"};
- static const uint8_t expected[][3] = {
-  {208, 48, 128}, {208, 48, 128}, {64, 176, 224}, {208, 48, 128}, {64, 176, 224}
- };
- if (g_mesa_gl.scanout_rgb565 || !g_mesa_gl.glReadPixels || !g_mesa_gl.prog_rect ||
-     getenv("PD10_SA9_PROBE") || g_mesa_gl.width < 16 || g_mesa_gl.height < 16)
+ static const char *const names[] = {"control", "doutd-a", "doutd-b"};
+ static const uint8_t expected[][3] = {{208, 48, 128}, {176, 96, 144}, {64, 176, 224}};
+ if (g_mesa_gl.scanout_rgb565 || !g_mesa_gl.glReadPixels || !g_mesa_gl.glFinish ||
+     !g_mesa_gl.prog_rect || getenv("PD10_SA9_PROBE") ||
+     g_mesa_gl.width < 16 || g_mesa_gl.height < 16)
   return 0;
- int no_phas_passes = 0;
+ unsigned passes = 0;
  for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
   char mode[] = {(char)('0' + i), 0};
   uint8_t rgba[4] = {0};
   if (setenv("PD10_SA9_PROBE", mode, 1) != 0)
    return 0;
+  unsetenv("PD10_SA9_RESULT");
   if (g_mesa_gl.glGetError) (void)g_mesa_gl.glGetError();
   mesa_gl_begin_frame(0xff0a1122u);
   mesa_gl_draw_rect(0, 0, 16, 16, 0xff00ff00u);
-  if (g_mesa_gl.glFinish) g_mesa_gl.glFinish();
+  g_mesa_gl.glFinish();
   g_mesa_gl.glReadPixels(8, g_mesa_gl.height - 1 - 8, 1, 1, 0x1908, 0x1401, rgba);
   unsigned err = g_mesa_gl.glGetError ? g_mesa_gl.glGetError() : 0;
+  int rc = -1;
+  unsigned irq = 0, status = 0, fault = 0;
+  const char *reply = getenv("PD10_SA9_RESULT");
+  int submitted = reply && sscanf(reply, "%d %u %x %x", &rc, &irq, &status, &fault) == 4;
   unsetenv("PD10_SA9_PROBE");
-  int ok = !err && !memcmp(rgba, expected[i], 3);
-  fprintf(stderr, "[mesa-gl] sa9 case=%s expected=%02x%02x%02x rgb=%02x%02x%02x err=0x%x result=%s\n",
+  unsetenv("PD10_SA9_RESULT");
+  int complete = submitted && rc == 0 && irq && !(status & 0x3fffu) && !fault;
+  int ok = complete && !err && !memcmp(rgba, expected[i], 3);
+  fprintf(stderr, "[mesa-gl] sa9 case=%s expected=%02x%02x%02x rgb=%02x%02x%02x submitted=%d rc=%d irq=%u bif=%08x/%08x err=0x%x result=%s\n",
           names[i], expected[i][0], expected[i][1], expected[i][2],
-          rgba[0], rgba[1], rgba[2], err, ok ? "PASS" : "FAIL");
+          rgba[0], rgba[1], rgba[2], submitted, rc, irq, status, fault, err,
+          ok ? "PASS" : "FAIL");
   fflush(stderr);
-  if (!i && !ok) break;
-  if (i >= 3 && ok) no_phas_passes++;
+  if (!complete || (!i && !ok))
+   return 0;
+  passes += ok;
  }
- return no_phas_passes == 2;
+ return passes == sizeof(names) / sizeof(names[0]);
 }
 
 /* Try alternatives before exporting any scanout BO. A new EGL context

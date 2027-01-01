@@ -293,18 +293,16 @@ sa_secondary_douta(struct sgxws_ctx *c, const uint32_t *sa, unsigned n, unsigned
    at = pds_put(c, p, rows, n + 2, &stored_rows);
    return pds_state(c, at, stored_rows);
 }"""
-sa9_probe_fn = """/* Standalone opaque quad, with no NIR fragment shader or DOUTA/DOUTD. */
+sa9_probe_fn = """/* Opaque control and stock-format four-dword DOUTD readback. */
 static int
 pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
-              uint32_t scratch_va, uint32_t pds[3])
+              uint32_t source_va, uint32_t source[4], uint32_t pds[3])
 {
    const struct sgxws_ht *h = c->ht;
-   static const uint32_t colors[] = {
-      0xffd03080u, 0xffd03080u, 0xff40b0e0u, 0xffd03080u, 0xff40b0e0u
-   };
+   static const uint32_t colors[] = {0xffd03080u, 0xffb06090u, 0xff40b0e0u};
    if (!mode)
       return 0;
-   if (mode[0] < '0' || mode[0] > '4' || mode[1])
+   if (mode[0] < '0' || mode[0] > '2' || mode[1])
       return -EINVAL;
    if (!h->clear || h->n_tris != 2 || h->n_texs)
       return -EINVAL;
@@ -322,63 +320,50 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
    const uint32_t color = colors[test];
    const uint32_t limit = c->pds_pix.hi ? c->pds_pix.hi : c->pds_pix.size;
    const uint32_t used = ALIGN_POT(c->pds_pix.used, 64);
-   if (!scratch_va || used > limit || limit - used < 512)
+   if (used > limit || limit - used < 512)
       return -ENOMEM;
+   if (test && (!source || !source_va || (source_va & 15u)))
+      return -EINVAL;
 
-   /* The store, IDF and WDF encodings are from the PD10's Stage 5 probe.
-    * Write a signature, then the payload read back from PA9 (R0 in control).
-    * Both writes go to the reserved parameter-buffer scratch words. */
-   uint32_t code[20];
-   unsigned k = 0;
-   if (test && test < 3) {
-      code[2 * k] = 0;
-      code[2 * k++ + 1] = 0xfa440700u; /* phas.i #0, #0 [wait=7] */
-   }
-   pd10_limm(code + 2 * k++, 0, 1, scratch_va);
-   pd10_limm(code + 2 * k++, 0, 2, 0x53475831u);
-   code[2 * k] = 0x80004002u; /* st [r1], r2 */
-   code[2 * k++ + 1] = 0xf02a0000u;
-   if (test) {
-      pd10_limm(code + 2 * k++, 2, 9, color);
-      code[2 * k] = 0xa0400489u; /* or r2, pa9, pa9 */
-      code[2 * k++ + 1] = 0x50801008u;
-   } else {
-      pd10_limm(code + 2 * k++, 0, 0, color);
-   }
-   code[2 * k] = test ? 0x80004082u : 0x80004080u; /* st [r1+4], r2 or r0 */
-   code[2 * k++ + 1] = 0xf02a0000u;
-   code[2 * k] = 0;
-   code[2 * k++ + 1] = 0xf8200000u; /* idf drc0 */
-   code[2 * k] = 0;
-   code[2 * k++ + 1] = 0xf9200000u; /* wdf drc0 */
-   code[2 * k] = 0;
-   code[2 * k++ + 1] = test ? 0xf8040140u : 0x50841009u; /* nop / or o0,r0,r0 [end] */
-   uint32_t use = sgxws_usse_upload(c, false, code, k, NULL, 0);
+   uint32_t ctrl[4];
+   pd10_limm(ctrl, 0, 0, color);
+   ctrl[2] = 0;
+   ctrl[3] = 0x50841009u; /* or o0, r0, r0 [end] */
+   /* Reassemble the color from all four SA words using two temporaries. */
+   const uint32_t read_sa[] = {
+      0xf000048au, 0x50801008u, /* or r0, sa9, sa10 */
+      0xf020058cu, 0x50801008u, /* or r1, sa11, sa12 */
+      0x00000001u, 0x50841009u  /* or o0, r0, r1 [end] */
+   };
+   const uint32_t use = sgxws_usse_upload(c, false, test ? read_sa : ctrl,
+                                        test ? 3 : 2, NULL, 0);
    if (!use)
       return -ENOMEM;
    sgxws_code_free(c, use);
 
-   unsigned temps = 3;
+   const uint32_t dma_ctrl = 0x00600903u; /* Stock 0x30650, width=4, height=1, SA=9. */
    if (test) {
-      const uint32_t sec[6] = {doutu(c, use, temps), 4, 0, 0, DOUTU_DS0, HALT};
-      uint32_t sec_rows, sec_va = pds_put(c, sec, 1, 2, &sec_rows);
+      /* Split green between words 0 and 2, so every word affects XR24 RGB. */
+      source[0] = color & 0xff002000u;
+      source[1] = color & 0x00ff0000u;
+      source[2] = color & 0x0000df00u;
+      source[3] = color & 0x000000ffu;
+      const uint32_t sec[] = {
+         doutu(c, h->nop_use, 0), 4, 0, 0,
+         source_va, dma_ctrl, 0, 0,
+         MOVS(1, 0, 0, 1, DOUTD), DOUTU_DS0, HALT
+      };
+      uint32_t sec_rows, sec_va = pds_put(c, sec, 2, 3, &sec_rows);
       secondary = pds_state(c, sec_va, sec_rows);
-
-      const uint32_t read_sa[] = {0xf0000489u, 0x50841009u}; /* or o0,sa9,sa9 [end] */
-      use = sgxws_usse_upload(c, false, read_sa, 1, NULL, 0);
-      if (!use)
-         return -ENOMEM;
-      sgxws_code_free(c, use);
-      temps = 1;
    }
 
-   uint32_t prim[14] = {doutu(c, use, temps), 4, [12] = DOUTU_DS0, [13] = HALT};
+   uint32_t prim[14] = {doutu(c, use, 2), 4, [12] = DOUTU_DS0, [13] = HALT};
    uint32_t rows, at = pds_put(c, prim, 3, 2, &rows);
    pds[0] = secondary;
    pds[1] = ht_obj_ctl(4) | (1u << 18);
    pds[2] = pds_state(c, at, rows);
-   fprintf(stderr, "[sgx-sa9] case=%u source=%08x pds=%08x/%08x/%08x\\n",
-           test, color, pds[0], pds[1], pds[2]);
+   fprintf(stderr, "[sgx-sa9] case=%u source=%08x dma_va=%08x dma_ctrl=%08x pds=%08x/%08x/%08x\\n",
+           test, color, test ? source_va : 0, test ? dma_ctrl : 0, pds[0], pds[1], pds[2]);
    return 1;
 }"""
 old_sa_fn = "static uint32_t\n" + old_sa_fn
@@ -441,29 +426,26 @@ probe_begin = "   uint32_t last_sec = 0;\n"
 probe_object = "      /* (the test hook's program: its registers, r0 up, come from the\n"
 if any(s.count(anchor) != 1 for anchor in (probe_begin, probe_object)):
     sys.exit("[pd10-mesa-build] ERROR: expected host-tiled object anchors for SA9 probe")
-scratch_begin = "   int e, load = -1;\n"
-scratch_end = "   end += h->n_sa_data * 4;\n"
-if any(s.count(anchor) != 1 for anchor in (scratch_begin, scratch_end)):
-    sys.exit("[pd10-mesa-build] ERROR: expected parameter buffer scratch anchors")
-s = s.replace(scratch_begin, scratch_begin +
+probe_layout_begin = "   int e, load = -1;\n"
+probe_layout_end = "   end += h->n_sa_data * 4;\n"
+if any(s.count(anchor) != 1 for anchor in (probe_layout_begin, probe_layout_end)):
+    sys.exit("[pd10-mesa-build] ERROR: expected parameter buffer probe anchors")
+s = s.replace(probe_layout_begin, probe_layout_begin +
     "   const char *probe_mode = getenv(\"PD10_SA9_PROBE\");\n"
-    "   j->pd10_probe_words = NULL;\n")
-s = s.replace(scratch_end, scratch_end +
+    "   j->pd10_sa9_probe = false;\n")
+s = s.replace(probe_layout_end, probe_layout_end +
     "   const uint32_t probe_off = ALIGN_POT(end, 64);\n"
     "   if (probe_mode) end = probe_off + 64;\n")
 s = s.replace(probe_begin,
     "   uint32_t probe_pds[3];\n"
-    "   int probe = pd10_sa9_probe(c, probe_mode, clear_pds[0], base + probe_off, probe_pds);\n"
+    "   int probe = pd10_sa9_probe(c, probe_mode, clear_pds[0], base + probe_off,\n"
+    "                             probe_mode ? w + probe_off / 4 : NULL, probe_pds);\n"
     "   if (probe < 0) {\n"
     "      fprintf(stderr, \"[sgx-sa9] skipped rc=%d\\n\", probe);\n"
     "      free(cnt), free(at);\n"
     "      return probe;\n"
     "   }\n"
-    "   if (probe > 0) {\n"
-    "      uint32_t *scratch = w + probe_off / 4;\n"
-    "      scratch[0] = scratch[1] = 0x11111111u;\n"
-    "      j->pd10_probe_words = scratch;\n"
-    "   }\n" + probe_begin)
+    "   j->pd10_sa9_probe = probe > 0;\n" + probe_begin)
 s = s.replace(probe_object,
     "      if (probe > 0) {\n"
     "         object(w + tri->obj / 4, probe_pds, tri->argb, &tri->isp, tri->v, tri->z, tri->rhw);\n"
@@ -478,7 +460,7 @@ s = p.read_text()
 anchor = "      const struct sgxws_bo *pb;\n   } ht_job;"
 if s.count(anchor) != 1:
     sys.exit("[pd10-mesa-build] ERROR: expected host-tiled job in sgx_frame.h")
-p.write_text(s.replace(anchor, "      const volatile uint32_t *pd10_probe_words;\n" + anchor))
+p.write_text(s.replace(anchor, "      bool pd10_sa9_probe;\n" + anchor))
 PY
    python3 - "$MESA_SRC/src/gallium/drivers/sgx/sgx_screen.c" "$MESA_SRC/src/gallium/drivers/sgx/sgx_resource.c" <<'PY'
 import pathlib, sys

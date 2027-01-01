@@ -1,38 +1,29 @@
 # STATUS — Mesa na PD10
 
-Baza poprawki to 3366cc6. W b474-103d824 kontrola r0 zwróciła
-d03080 zgodnie z oczekiwaniem. Wszystkie cztery próby SA9 zwróciły
-22175d, mimo zmiany danych wejściowych i SKIPINV. Testy mieszania
-i gradientu zakończyły się błędem. KMS zapisał PHASE=BASIC,
-PRESENT=DRM_KMS_CPU, DIRECT_KMS=0 i CONFIRMED=0.
+Build `b476-3719c67` zakończył kontrolę SA9 błędem submitu
+`rc=-5 irq=0 bif=0000c400/0e904000`. Odczytany piksel `e82020`
+pochodził z obszaru poprzedniego testu. `nolit32` dał oczekiwany
+`fsc=1ae733`. `fsu`, mieszanie i gradient nadal nie przeszły.
+KMS zapisał `PHASE=BASIC`, `QUEUED=0`, `CONFIRMED=0`.
 
-Nowa próba używa jednego kwadratu 16 na 16 pikseli i dwóch słów
-roboczych w buforze parametrów tej klatki. Program zapisuje do nich
-sygnaturę 53475831 i odczytaną wartość. Kontrola robi oba zapisy
-w zadaniu głównym z r0. Próby wtórne zapisują sygnaturę i odczyt PA9
-w tym samym zadaniu, które ładuje PA9. Zadanie główne czyta SA9
-do piksela. Słowa mają początkowo wartość 11111111. Po udanym
-zakończeniu 3D backend wypisuje [sgx-sa9] gpu_store.
+Nowa próba używa jednego kwadratu 16 × 16. Kontrola generuje
+`d03080` w głównym programie USSE. Próby DOUTD czytają cztery
+słowa z bufora parametrów klatki do `sa9–sa12` i składają z nich
+kolor. Słowo `0x00600903` odpowiada blokowi czterech słów
+w generatorze stockowego `libGLESv2_mtk.so` pod offsetem ELF
+`0x30650`. Zadanie wtórne uruchamia istniejący program nop.
 
-| Wynik | Co można sprawdzić |
-| --- | --- |
-| Kontrola zapisuje sygnaturę i kolor, a zadanie wtórne zostawia 11111111 | Ślad po wykonaniu zadania wtórnego jest niedostępny. Sprawdzenia wymaga uruchomienie zadania i dostęp do zapisu z tego zadania. |
-| Zadanie wtórne zapisuje sygnaturę, lecz zły odczyt PA9 | Zadanie wykonało zapis do RAM. Sprawdzenia wymaga instrukcja zapisu lub odczytu PA9. |
-| Odczyt PA9 jest poprawny, a piksel SA9 błędny | Zapis i odczyt lokalnego PA9 działają. Problem pojawia się przy przekazaniu wartości do zadania głównego lub jego odczycie SA9. |
+W `home.txt` szukaj trzech wierszy `[mesa-gl] sa9`:
+`control=d03080`, `doutd-a=b06090`, `doutd-b=40b0e0`.
+Każdy wynik PASS wymaga poprawnego piksela, `submitted=1`,
+`rc=0`, niezerowego IRQ i czystego BIF. Po błędzie submitu
+dalsze próby w tym zestawie są pomijane. Pełne UI nadal przechodzi
+dotychczasową kwalifikację renderowania i prezentacji.
 
-Para limm-a/b używa PHAS. Para no-phas-a/b wykonuje to samo bez PHAS.
-Jeżeli oba piksele z pary no-phas będą poprawne, Nano Home sprawdzi
-tryb 5. Tryb 5 ładuje pełen blok SA bez PHAS, z takim samym polem
-tymczasowych rejestrów DOUTU i z NO_LIT32. Pozostaje aktywny po
-przejściu istniejącej kwalifikacji mieszania, gradientu, tekstury
-i shaderów fragmentów. Po niepowodzeniu zostają próba trybu 3 i
-dotychczasowe reguły wyboru GPU lub CPU.
-
-Wersja obrazu narzędziowego Mesy to 17. Builder nadal używa
-powervr_sgx w rewizji 7b957a3bd9cda71b58ea35d49986b8c60e7e9df7.
-Weryfikacja urządzenia obejmuje [mesa-gl] sa9, [sgx-sa9] gpu_store,
-[mesa-gl] verify i wybrany tryb w home.txt. Przy uruchomieniu
-sprzętowym licznik CONFIRMED w sgx-kms.txt powinien rosnąć.
+Wersja obrazu narzędziowego Mesy to 18. Istniejący eksport SMB
+przekazuje `home.txt`, `mesa-probe.txt`, `sgx-nano-home.txt`
+oraz `sgx-kms.txt`. Weryfikacja sprzętowa po zbudowaniu obrazu
+eMMC z `PD10_MESA_STACK=1` pozostaje do wykonania.
 
 ## Zarejestrowane próby na PD10
 
