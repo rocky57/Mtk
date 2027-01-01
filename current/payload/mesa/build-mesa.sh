@@ -181,7 +181,7 @@ p.write_text(s.replace(anchor, anchor +
     "   /* SGX531: test fragment literals without secondary attributes. */\n"
     "   const char *sa_mode = getenv(\"SGX_SA_MODE\");\n"
     "   if (opts->sgx530 && c->stage == MESA_SHADER_FRAGMENT &&\n"
-    "       sa_mode && !strcmp(sa_mode, \"3\"))\n"
+    "       sa_mode && (!strcmp(sa_mode, \"3\") || !strcmp(sa_mode, \"4\")))\n"
     "      c->debug |= SGX_DBG_NO_LIT32;\n"))
 PY
    python3 - "$MESA_SRC/src/gallium/winsys/sgx/drm/sgx_frame530.c" <<'PY'
@@ -251,9 +251,45 @@ new_sa_fn = (
     "   return pds_state(c, at, rows);\n"
     "}"
 )
+douta_sa_fn = """/* DS0/DS1 words 0x30 and above are temporaries. Row 0 DS0 holds DOUTU. */
+#define PD10_SA_DOUTA_MAX 47u
+static uint32_t
+sa_secondary_douta(struct sgxws_ctx *c, const uint32_t *sa, unsigned n, unsigned base)
+{
+   uint32_t p[4 * 24 + PD10_SA_DOUTA_MAX + 2] = {0};
+   unsigned rows = 1 + n / 2;
+   uint32_t stored_rows, at;
+
+   if (!n || n > PD10_SA_DOUTA_MAX || base >= 128 || n > 128 - base)
+      return 0;
+   /* pds_put() aligns the upload to 64 bytes. Reserve space for the
+    * later pixel event program before adding this task to the frame. */
+   const uint32_t limit = c->pds_pix.hi ? c->pds_pix.hi : c->pds_pix.size;
+   const uint32_t used = ALIGN_POT(c->pds_pix.used, 64);
+   const uint32_t bytes = 4 * (4 * pds_rows(rows) + n + 2);
+   if (used > limit || bytes + 256 > limit - used)
+      return 0;
+
+   p[0] = doutu(c, c->ht->nop_use, 0);
+   p[1] = 4;
+   for (unsigned i = 0; i < n; i++) {
+      const unsigned pair = i + 1;
+      const unsigned row = pair / 2;
+      const bool ds1 = pair & 1;
+      p[2 * pair] = sa[i];
+      p[2 * pair + 1] = (base + i) << 8;
+      /* DOUTA consumes only the value and the register selector. */
+      p[4 * rows + i] = ds1 ? MOVS(0, row, 2, 3, 6)
+                            : MOVS(row, 0, 0, 1, 6);
+   }
+   p[4 * rows + n] = DOUTU_DS0;
+   p[4 * rows + n + 1] = HALT;
+   at = pds_put(c, p, rows, n + 2, &stored_rows);
+   return pds_state(c, at, stored_rows);
+}"""
 if s.count(old_sa_fn) != 1:
     sys.exit("[pd10-mesa-build] ERROR: expected upstream SA DMA loader")
-s = s.replace(old_sa_fn, new_sa_fn)
+s = s.replace(old_sa_fn, "\n\n".join((new_sa_fn, douta_sa_fn)))
 old_sa_begin = "         if (tri->n_sa && (!last_sec || tri->sa != last_sa || p->sa_base != last_base)) {\n"
 old_sa_call = "            last_sec = sa_secondary(c, base + sa_at + tri->sa * 4, tri->n_sa, p->sa_base);"
 old_last = "last_sa = 0, last_base = 0"
@@ -270,7 +306,11 @@ s = s.replace(old_sa_call,
     "               free(cnt), free(at);\n"
     "               return -EINVAL;\n"
     "            }\n"
-    "            last_sec = sa_secondary_limm(c, w + sa_at / 4 + tri->sa, tri->n_sa, p->sa_base);\n"
+    "            const uint32_t *sa = w + sa_at / 4 + tri->sa;\n"
+    "            if (mode && !strcmp(mode, \"4\") && tri->n_sa <= PD10_SA_DOUTA_MAX)\n"
+    "               last_sec = sa_secondary_douta(c, sa, tri->n_sa, p->sa_base);\n"
+    "            else\n"
+    "               last_sec = sa_secondary_limm(c, sa, tri->n_sa, p->sa_base);\n"
     "            if (!last_sec) {\n"
     "               free(cnt), free(at);\n"
     "               return -ENOMEM;\n"

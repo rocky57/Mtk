@@ -36,7 +36,7 @@ def check_sa_mode_selection(cc, tmp):
 static struct {
     int scanout_rgb565, scanout_ok, verify_ok, fragment_ok;
 } g_mesa_gl;
-static int scenario, mode, starts, xr24_retries;
+static int scenario, mode, starts, xr24_retries, first_candidate;
 
 static int mesa_gl_init(int width, int height)
 {
@@ -44,6 +44,8 @@ static int mesa_gl_init(int width, int height)
     const char *env = getenv("SGX_SA_MODE");
     mode = env ? atoi(env) : 0;
     starts++;
+    if (mode && !first_candidate)
+        first_candidate = mode;
     g_mesa_gl.scanout_rgb565 = scenario == 5 && !xr24_retries;
     g_mesa_gl.scanout_ok = !(scenario == 2 && mode == 1);
     return scenario == 1 || (scenario == 2 && mode == 3) ? -1 : 0;
@@ -65,7 +67,8 @@ static int mesa_gl_verify_rendering(void)
 {
     g_mesa_gl.verify_ok = !(scenario == 5 && !xr24_retries);
     g_mesa_gl.fragment_ok = scenario == 0 || scenario == 5 ||
-                            (scenario == 2 && (mode == 1 || mode == 2));
+                            (scenario == 2 && (mode == 1 || mode == 2)) ||
+                            (scenario == 4 && mode == 4);
     return g_mesa_gl.verify_ok;
 }
 """
@@ -77,23 +80,141 @@ int main(void)
     scenario = 1;
     assert(mesa_gl_start_verified(1024, 600) == -1 && starts == 2);
     scenario = 2;
-    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 6 && mode == 2);
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 7 && mode == 2 && first_candidate == 4);
     assert(strcmp(getenv("SGX_SA_MODE"), "2") == 0);
     assert(unsetenv("SGX_SA_MODE") == 0);
     scenario = 3;
-    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 11 && mode == 0);
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 13 && mode == 0);
     assert(g_mesa_gl.verify_ok && !g_mesa_gl.fragment_ok && !getenv("SGX_SA_MODE"));
     assert(setenv("SGX_SA_MODE", "2", 1) == 0);
-    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 12 && mode == 2);
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 14 && mode == 2);
+    assert(unsetenv("SGX_SA_MODE") == 0);
+    scenario = 4;
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 16 && mode == 4);
+    assert(strcmp(getenv("SGX_SA_MODE"), "4") == 0);
     assert(unsetenv("SGX_SA_MODE") == 0);
     scenario = 5;
-    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 14 && xr24_retries == 1);
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 18 && xr24_retries == 1);
     return 0;
 }
 """
     source = tmp / 'mesa-sa-startup.c'
     exe = tmp / 'mesa-sa-startup'
     source.write_text(mock + home[begin:end] + exercises, encoding='utf-8')
+    subprocess.run([*cc, '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
+                    str(source), '-o', str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
+
+
+def check_douta_program(cc, tmp, script):
+    """Decode the production PDS program without a hardware dependency."""
+    begin = script.index('new_sa_fn = (')
+    end = script.index('old_sa_begin = ', begin)
+    splice = {'s': 'upstream SA loader', 'old_sa_fn': 'upstream SA loader'}
+    exec(compile(script[begin:end], 'build-mesa.sh', 'exec'), splice)
+    functions = splice['s']
+    mock = r"""
+#include <assert.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define ALIGN_POT(v, n) (((v) + (n) - 1) & ~((n) - 1))
+#define MOVS(r1, r2, a, b, dest) \
+    (0x07000000u | (r1) << 18 | (r2) << 13 | (a) << 11 | (b) << 9 | (dest))
+#define DOUTU_DS0 0x07000305u
+#define HALT 0xaf000000u
+struct sgx_ht { uint32_t nop_use; };
+struct sgxws_ctx {
+    struct sgx_ht *ht;
+    struct { uint32_t hi, size, used; } pds_pix;
+};
+
+static const uint32_t *expected;
+static unsigned count, first, uploads;
+static uint32_t doutu(struct sgxws_ctx *c, uint32_t use, unsigned temps)
+{
+    assert(use == c->ht->nop_use && !temps);
+    return 0x124;
+}
+
+static uint32_t sgxws_usse_upload(struct sgxws_ctx *c, bool vertex,
+                                  const uint32_t *code, unsigned n,
+                                  const uint8_t *reloc, unsigned nreloc)
+{
+    (void)c; (void)vertex; (void)code; (void)n; (void)reloc; (void)nreloc;
+    return 0;
+}
+
+static void sgxws_code_free(struct sgxws_ctx *c, uint32_t use)
+{
+    (void)c; (void)use;
+}
+
+static unsigned pds_rows(unsigned rows) { return rows; }
+
+static unsigned pick(unsigned word, unsigned select)
+{
+    unsigned bank = select >> 1;
+    unsigned row = bank ? (word >> 13) & 31 : (word >> 18) & 63;
+    assert(row < 24);
+    return 4 * row + 2 * bank + (select & 1);
+}
+
+static uint32_t pds_put(struct sgxws_ctx *c, const uint32_t *p, unsigned rows,
+                        unsigned words, uint32_t *out)
+{
+    assert(c->pds_pix.size && rows <= 24 && words == count + 2);
+    assert(p[0] == 0x124 && p[1] == 4);
+    for (unsigned i = 0; i < count; i++) {
+        const uint32_t inst = p[4 * rows + i];
+        assert((inst & 31) == 6);
+        assert(p[pick(inst, (inst >> 11) & 3)] == expected[i]);
+        assert(p[pick(inst, (inst >> 9) & 3)] == (first + i) * 256);
+    }
+    assert(p[4 * rows + count] == DOUTU_DS0);
+    assert(p[4 * rows + count + 1] == HALT);
+    *out = rows;
+    uploads++;
+    return 0x100;
+}
+
+static uint32_t pds_state(struct sgxws_ctx *c, uint32_t va, uint32_t rows)
+{
+    assert(c->pds_pix.size && rows > 0 && rows <= 24);
+    return va;
+}
+"""
+    exercises = r"""
+int main(void)
+{
+    (void)sa_secondary_limm;
+    struct sgx_ht ht = { .nop_use = 1 };
+    struct sgxws_ctx ctx = { .ht = &ht, .pds_pix = { .size = 4096 } };
+    uint32_t values[PD10_SA_DOUTA_MAX] = {0};
+    for (unsigned i = 0; i < PD10_SA_DOUTA_MAX; i++)
+        values[i] = 0x12345670u + i;
+    expected = values;
+    for (count = 1; count <= PD10_SA_DOUTA_MAX; count++) {
+        first = 128 - count;
+        assert(sa_secondary_douta(&ctx, values, count, first) == 0x100);
+    }
+    assert(uploads == PD10_SA_DOUTA_MAX);
+    assert(sa_secondary_douta(&ctx, values, 0, 0) == 0);
+    assert(sa_secondary_douta(&ctx, values, PD10_SA_DOUTA_MAX + 1, 0) == 0);
+    assert(sa_secondary_douta(&ctx, values, 2, 127) == 0);
+    ctx.pds_pix.used = 4092;
+    assert(sa_secondary_douta(&ctx, values, 1, 0) == 0);
+    ctx.pds_pix.used = 0;
+    ctx.pds_pix.hi = 256;
+    assert(sa_secondary_douta(&ctx, values, 1, 0) == 0);
+    assert(uploads == PD10_SA_DOUTA_MAX);
+    return 0;
+}
+"""
+    source = tmp / 'mesa-pds-douta.c'
+    exe = tmp / 'mesa-pds-douta'
+    source.write_text(mock + '\nstatic uint32_t\n' + functions + exercises, encoding='utf-8')
     subprocess.run([*cc, '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
                     str(source), '-o', str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
@@ -133,6 +254,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         check_sa_mode_selection(cc, tmp)
+        check_douta_program(cc, tmp, script)
         exe = tmp / 'pd10-mesa-smoke'
         cmd = [*cc, '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
                str(P / 'pd10-mesa-smoke.c'), '-o', str(exe)]
@@ -186,7 +308,7 @@ def main() -> None:
         assert 'file /lib/pd10-mesa/libEGL.so.1 ' in with_mesa
         assert 'file /lib/pd10-mesa/sgx_dri.so ' in with_mesa
 
-    print('PASS: Stage 2 Mesa cross-build policy, smoke binary, SA mode selection and eMMC-only packaging guard verified')
+    print('PASS: Stage 2 Mesa cross-build policy, smoke binary, SA mode selection, DOUTA packet encoding and eMMC-only packaging guard verified')
 
 
 if __name__ == '__main__':

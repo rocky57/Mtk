@@ -1,9 +1,14 @@
 # STATUS — Mesa na PD10
 
-Baza Mtk to 0434b144f3bdbe432cf11cb20c8a443f97705da1. Builder pobiera
-sterownik z publicznego powervr_sgx w rewizji
+Baza tego wydania to e2516f6. W logach b471 tryb 3 poprawił
+fsc z ff00ff do 1ae733. Wynik fsu pozostał 00ff00, a test mieszania
+i gradientu zakończył się błędem. Nano Home przeszło na CPU z
+GPU_UI=0, DIRECT_KMS=0 i KMS_TEST=FAIL PHASE=BASIC, bez zakolejkowanego
+page flipu z GPU.
+
+Builder nadal używa powervr_sgx z rewizji
 7b957a3bd9cda71b58ea35d49986b8c60e7e9df7. Wersja obrazu narzędziowego
-Mesy wzrosła do 14, aby lokalny wrapper przebudował bibliotekę.
+Mesy wzrosła do 15, aby lokalny wrapper przebudował bibliotekę.
 
 W trybie automatycznym Nano Home zaczyna od dotychczasowej konfiguracji.
 Gdy test renderowania lub kolory shaderów fragmentów są błędne, otwiera
@@ -11,11 +16,15 @@ nowy kontekst EGL dla każdego kolejnego wariantu:
 
 | Tryb | Zmiana |
 | --- | --- |
+| 4 | NO_LIT32 oraz słowa SA przekazywane wprost przez PDS DOUTA. |
 | 3 | Flaga NO_LIT32 w kompilatorze fragmentów. Stałe trafiają do instrukcji LIMM. Shadery z uniformami nadal mogą ładować SA. |
 | 1 | Zmniejszenie PDSTASK z 16 do 8 w HT_OBJ_CTL dla obiektów używających SA. |
 | 2 | Co najmniej dwa bloki SA w HT_OBJ_CTL dla obiektów używających SA. |
 
-Ładowanie uniformów w tej ścieżce pozostaje przy programie USSE LIMM.
+Tryb 4 wzoruje się na udokumentowanym wtórnym zadaniu DOUTA ze stosu
+SGX. Mieści do 47 słów w dostępnych parach DS0/DS1. Większe bloki
+korzystają z istniejącego programu USSE LIMM. Zgodność transferu DOUTA
+do rejestrów używanych przez shadery na PD10 wymaga testu sprzętowego.
 
 Pierwszy wariant, który przejdzie odczyt pikseli po czyszczeniu,
 rysowaniu, mieszaniu, teksturowaniu i gradiencie oraz test stałej
@@ -27,8 +36,9 @@ Ustawienie SGX_SA_MODE w środowisku pozwala sprawdzić jeden profil.
 
 Pakiet przeznaczony jest dla eMMC (BOOTIMG + SYSTEM). W home.txt pojawia
 się [mesa-gl] sa-matrix selected=... oraz wynik odczytu pikseli i startu UI.
-Do potwierdzenia na PD10 pozostaje poprawny odczyt pikseli i powtarzalny
-page flip na fizycznym ekranie.
+Po zastosowaniu obrazu na PD10 właściwy wynik obejmuje poprawne fsu,
+mieszanie, gradient, wybór trybu 4 i rosnący licznik CONFIRMED w sgx-kms.txt.
+Obowiązują dotychczasowe progi odczytu pikseli.
 
 ## Zarejestrowane próby na PD10
 

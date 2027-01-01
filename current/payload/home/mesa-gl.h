@@ -1363,7 +1363,7 @@ static __attribute__((unused)) int mesa_gl_start_verified(int width, int height)
      (g_mesa_gl.verify_ok && g_mesa_gl.fragment_ok))
   return 0;
 
- static const char *const modes[] = {"3", "1", "2"};
+ static const char *const modes[] = {"4", "3", "1", "2"};
  for (unsigned i = 0; i < sizeof(modes) / sizeof(modes[0]); i++) {
   if (setenv("SGX_SA_MODE", modes[i], 1) != 0)
    break;
