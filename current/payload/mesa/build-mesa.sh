@@ -293,7 +293,18 @@ sa_secondary_douta(struct sgxws_ctx *c, const uint32_t *sa, unsigned n, unsigned
    at = pds_put(c, p, rows, n + 2, &stored_rows);
    return pds_state(c, at, stored_rows);
 }"""
-sa9_probe_fn = """/* Single-register controls, then direct SA9 readback. */
+sa9_probe_fn = """/* Scope the experimental PDS allocation to the diagnostic SA9 range. */
+static uint32_t
+pd10_probe_sa_ctl(uint32_t ctl, unsigned base, unsigned count)
+{
+   const char *alloc = getenv("PD10_SA_ALLOC_PROBE");
+   if (alloc && alloc[0] >= '2' && alloc[0] <= '4' && !alloc[1] &&
+       base == 9 && count && count <= 7)
+      return (ctl & ~(0x7fu << 18)) | (uint32_t)(alloc[0] - '0') << 18;
+   return ctl;
+}
+
+/* Single-register controls, paired r1/r5, and direct SA9 readback. */
 static int
 pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
               uint32_t source_va, uint32_t source[4], uint32_t pds[3])
@@ -302,7 +313,7 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
    static const uint32_t colors[] = {0xffd03080u, 0xffb06090u, 0xff40b0e0u};
    if (!mode)
       return 0;
-   static const char modes[] = "0123456789abcde";
+   static const char modes[] = "0123456789abcdefghi";
    const char *selected = !mode[0] || mode[1] ? NULL : strchr(modes, mode[0]);
    if (!selected)
       return -EINVAL;
@@ -319,8 +330,11 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
    }
 
    const unsigned test = selected - modes;
-   const uint32_t color = colors[test ? 2 - (test & 1u) : 0];
-   const bool dma = test >= 11;
+   /* Match the unique primary-register colours in mesa_gl_probe_sa9(). */
+   const uint32_t color = test >= 1 && test <= 8 ? 0xff203040u + test * 0x0b0d11u :
+                          colors[test ? 2 - (test & 1u) : 0];
+   const bool pair = test >= 15;
+   const bool dma = test >= 11 && !pair;
    const uint32_t limit = c->pds_pix.hi ? c->pds_pix.hi : c->pds_pix.size;
    const uint32_t used = ALIGN_POT(c->pds_pix.used, 64);
    if (used > limit || limit - used < 512)
@@ -329,8 +343,25 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
       return -EINVAL;
 
    unsigned temps = 2, instructions = 1;
-   uint32_t code[4];
-   if (test <= 8) {
+   uint32_t code[6];
+   if (pair) {
+      const unsigned variant = test - 15;
+      const uint32_t r1 = 0xffc04010u + variant * 0x030907u;
+      const uint32_t r5 = 0xff207080u + variant * 0x041105u;
+      const unsigned read = variant & 1u ? 5 : 1;
+      const unsigned r1_ins = (variant & 2u) ? 2 : 0;
+      pd10_limm(code + r1_ins, 0, 1, r1);
+      pd10_limm(code + (2 - r1_ins), 0, 5, r5);
+      code[4] = read << 7 | read; /* or o0, r[read], r[read] [end] */
+      code[5] = 0x50841009u;
+      const char *pool = getenv("PD10_TEMP_POOL_PROBE");
+      temps = 8;
+      if (pool && !strcmp(pool, "12"))
+         temps = 12;
+      if (pool && !strcmp(pool, "16"))
+         temps = 16;
+      instructions = 3;
+   } else if (test <= 8) {
       static const unsigned regs[] = {0, 1, 2, 5};
       const unsigned reg = test ? regs[(test - 1) / 2] : 0;
       /* Keep the same DOUTU temporary count for each of the eight trials. */
@@ -373,9 +404,11 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
    uint32_t rows, at = pds_put(c, prim, 3, 2, &rows);
    pds[0] = secondary;
    pds[1] = ht_obj_ctl(4) | (1u << 18);
+   if (test >= 9 && !pair)
+      pds[1] = pd10_probe_sa_ctl(pds[1], 9, dma ? 4 : 1);
    pds[2] = pds_state(c, at, rows);
-   fprintf(stderr, "[sgx-sa9] case=%u source=%08x dma_va=%08x dma_ctrl=%08x pds=%08x/%08x/%08x\\n",
-           test, color, dma ? source_va : 0, dma_ctrl, pds[0], pds[1], pds[2]);
+   fprintf(stderr, "[sgx-sa9] case=%u alloc=%u temps=%u dma_va=%08x dma_ctrl=%08x pds=%08x/%08x/%08x\\n",
+           test, (pds[1] >> 18) & 0x7fu, temps, dma ? source_va : 0, dma_ctrl, pds[0], pds[1], pds[2]);
    return 1;
 }"""
 old_sa_fn = "static uint32_t\n" + old_sa_fn
@@ -418,19 +451,22 @@ new_prog = (
     "         if (tri->n_sa && mode && !strcmp(mode, \"2\") &&\n"
     "             (pds[1] & (0xfu << 18)) < (2u << 18))\n"
     "            pds[1] = (pds[1] & ~(0xfu << 18)) | (2u << 18);\n"
+    "         if (tri->n_sa)\n"
+    "            pds[1] = pd10_probe_sa_ctl(pds[1], p->sa_base, tri->n_sa);\n"
     "         pds[2] = prog_prims[tri->prog];\n"
-    "         { static int pd10_pd = 0; if (pd10_pd < 6) { pd10_pd++;\n"
+    "         { static int pd10_pd = 0; const char *uniform = getenv(\"PD10_UNIFORM_PROBE\");\n"
+    "           if (pd10_pd < 6 || uniform) { if (pd10_pd < 6) pd10_pd++;\n"
     "           const uint32_t *sd = tri->n_sa ? (w + sa_at / 4 + tri->sa) : NULL;\n"
-    "           fprintf(stderr, \"[sgx_ht] sa_mode=%s prog=%d code=0x%x psize=%u n_iters=%u n_tex=%u sa_base=%u n_sa=%u sa_va=0x%x pds=%08x/%08x/%08x sa0..3=%08x,%08x,%08x,%08x\\n\",\n"
+    "           fprintf(stderr, \"[sgx_ht] sa_mode=%s prog=%d code=0x%x psize=%u n_iters=%u n_tex=%u sa_base=%u n_sa=%u sa_va=0x%x pds=%08x/%08x/%08x sa0..3=%08x,%08x,%08x,%08x probe=%s\\n\",\n"
     "                   mode ? mode : \"0\", tri->prog, p->code, p->psize, p->n_iters, p->n_tex, p->sa_base, tri->n_sa,\n"
     "                   tri->n_sa ? (base + sa_at + tri->sa * 4) : 0u, pds[0], pds[1], pds[2],\n"
     "                   sd && tri->n_sa > 0 ? sd[0] : 0u, sd && tri->n_sa > 1 ? sd[1] : 0u,\n"
-    "                   sd && tri->n_sa > 2 ? sd[2] : 0u, sd && tri->n_sa > 3 ? sd[3] : 0u);\n"
+    "                   sd && tri->n_sa > 2 ? sd[2] : 0u, sd && tri->n_sa > 3 ? sd[3] : 0u, uniform ? uniform : \"-\");\n"
     "           fflush(stderr); } }"
 )
 if old_prog in s:
     s = s.replace(old_prog, new_prog, 1)
-    print("[pd10-mesa-build] Patched sgx_frame530.c: added one-shot [sgx_ht] prog/SA dump")
+    print("[pd10-mesa-build] Patched sgx_frame530.c: added [sgx_ht] prog/SA dump for startup and uniform probe")
 else:
     print("[pd10-mesa-build] ERROR: prog_prims pattern not found in sgx_frame530.c", file=sys.stderr)
     sys.exit(1)

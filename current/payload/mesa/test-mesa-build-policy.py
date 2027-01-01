@@ -70,6 +70,11 @@ static int mesa_gl_verify_rendering(void)
     return g_mesa_gl.verify_ok;
 }
 
+static void mesa_gl_probe_uniform(const char *label)
+{
+    assert(atoi(label) == mode && !g_mesa_gl.fragment_ok);
+}
+
 static int mesa_gl_probe_sa9(void)
 {
     assert(mode == 0 && !g_mesa_gl.scanout_rgb565);
@@ -138,18 +143,44 @@ static void finish(void)
         "0 0 00008000 00000000", "0 1 00008001 00000000", "0 1 00008000 0e904000",
         "0 1 00008000 00000000"
     };
-    const char *reply = scenario == 7 ? replies[draws == 6 ? 2 : 0] : replies[scenario];
+    const char *reply = scenario == 7 ? replies[draws == 6 ? 2 : 0] : replies[scenario < 6 ? scenario : 0];
     if (reply)
         assert(setenv("PD10_SA9_RESULT", reply, 1) == 0);
 }
 static void read_pixels(int x, int y, int w, int h, unsigned fmt, unsigned type, void *out)
 {
-    assert(x == 8 && y == 23 && w == 1 && h == 1 && fmt == 0x1908 && type == 0x1401);
+    assert(((x == 8 && y == 23) || (x == 31 && y == 0)) && w == 1 && h == 1);
+    assert(fmt == 0x1908 && type == 0x1401);
     const char *mode = getenv("PD10_SA9_PROBE");
-    assert(mode && mode[0] == "0123456789abcde"[draws - 1]);
-    const uint8_t colors[][3] = {{208, 48, 128}, {176, 96, 144}, {64, 176, 224}};
-    const unsigned i = draws - 1;
-    memcpy(out, colors[scenario == 6 && draws == 2 ? 2 : i ? 2 - (i & 1u) : 0], 3);
+    const char cases[] = "0123456789abcdefghi";
+    const unsigned pos = draws - 1;
+    const char want_mode = pos < 9 ? "012345786"[pos] : pos < 21 ? "fghi"[(pos - 9) % 4] :
+                            "9abcde"[(pos - 21) % 6];
+    assert(mode && mode[0] == want_mode);
+    const unsigned i = strchr(cases, mode[0]) - cases;
+    const char *alloc = getenv("PD10_SA_ALLOC_PROBE"), *pool = getenv("PD10_TEMP_POOL_PROBE");
+    if (pos >= 27)
+        assert(alloc && alloc[0] == '1' + (int)(pos - 21) / 6 && !alloc[1]);
+    else
+        assert(!alloc);
+    if (pos >= 13 && pos < 21)
+        assert(pool && !strcmp(pool, pos < 17 ? "12" : "16"));
+    else
+        assert(!pool);
+    const uint32_t colors[] = {0xd03080u, 0xb06090u, 0x40b0e0u};
+    uint32_t rgb = i >= 1 && i <= 8 ? 0x203040u + i * 0x0b0d11u : colors[i ? 2 - (i & 1u) : 0];
+    if (i >= 15) {
+        const unsigned v = i - 15;
+        rgb = (v & 1u) && scenario != 9 ? 0x207080u + v * 0x041105u : 0xc04010u + v * 0x030907u;
+    }
+    if (scenario == 6 && i == 7)
+        rgb = 0x203040u + 5 * 0x0b0d11u; /* r5 returns preceding r2 */
+    if (x == 31)
+        rgb = 0x0a1122u + (scenario == 8 && i == 7 ? 5 : i) * 0x010101u;
+    uint8_t *p = out;
+    p[0] = rgb >> 16;
+    p[1] = rgb >> 8;
+    p[2] = rgb;
 }
 static struct {
     int scanout_rgb565, prog_rect, width, height;
@@ -159,7 +190,10 @@ static struct {
 } g_mesa_gl = {0, 1, 32, 32, read_pixels, finish, error_free};
 static void mesa_gl_begin_frame(uint32_t color)
 {
-    assert(color == 0xff0a1122u && !getenv("PD10_SA9_RESULT"));
+    const int primary[] = {0, 1, 2, 3, 4, 5, 7, 8, 6};
+    const unsigned i = draws < 9 ? primary[draws] : draws < 21 ? 15 + (draws - 9) % 4 :
+                       9 + (draws - 21) % 6;
+    assert(color == 0xff0a1122u + i * 0x010101u && !getenv("PD10_SA9_RESULT"));
 }
 static void mesa_gl_draw_rect(int x, int y, int w, int h, uint32_t color)
 {
@@ -170,12 +204,13 @@ static void mesa_gl_draw_rect(int x, int y, int w, int h, uint32_t color)
     exercises = r"""
 int main(void)
 {
-    for (scenario = 0; scenario < 8; scenario++) {
+    for (scenario = 0; scenario < 10; scenario++) {
         draws = 0;
         assert(setenv("PD10_SA9_RESULT", "0 1 00008000 00000000", 1) == 0);
-        assert(mesa_gl_probe_sa9() == (scenario == 0));
-        assert(draws == (scenario == 7 ? 6 : scenario == 0 || scenario == 6 ? 15 : 1));
+        assert(mesa_gl_probe_sa9() == (scenario == 0 || scenario == 9));
+        assert(draws == (scenario == 7 ? 6 : scenario == 0 || scenario == 6 || scenario >= 8 ? 45 : 1));
         assert(!getenv("PD10_SA9_RESULT") && !getenv("PD10_SA9_PROBE"));
+        assert(!getenv("PD10_SA_ALLOC_PROBE") && !getenv("PD10_TEMP_POOL_PROBE"));
     }
     return 0;
 }
@@ -185,7 +220,142 @@ int main(void)
     source.write_text(mock + home[begin:end] + exercises, encoding='utf-8')
     subprocess.run([*cc, '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
                     str(source), '-o', str(exe)], check=True)
-    subprocess.run([str(exe)], check=True)
+    result = subprocess.run([str(exe)], capture_output=True, text=True, check=True)
+    assert '[mesa-gl] temp-summary temps=16 pass=4 checked=4 total=4 confirmed=1' in result.stderr
+    assert '[mesa-gl] sa9-summary alloc=4 limm=2/2 doutd=2/2 doutd-b25=2/2' in result.stderr
+    assert any('pair-5-1-read5 alloc=1 temps=16' in line and 'other_match=1' in line and
+               line.endswith('FAIL') for line in result.stderr.splitlines())
+
+
+def check_uniform_readback(cc, tmp):
+    """Check two independent submissions and two colours queued in one submission."""
+    home = (PAYLOAD / 'home' / 'mesa-gl.h').read_text(encoding='utf-8')
+    begin = home.index('static void mesa_gl_probe_uniform(')
+    end = home.index('\n}', begin) + 2
+    mock = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef unsigned mesa_gl_uint_t;
+typedef int mesa_gl_int_t;
+static const char mesa_gl_iso_vertex[] = "test vertex";
+static const char mesa_gl_iso_uniform[] = "test fragment";
+static const unsigned rgb[][3] = {{47, 86, 221}, {201, 49, 118}, {101, 178, 62}, {152, 75, 43}};
+static int scenario, frames, pending, total_draws, programs, deleted, bg;
+static unsigned error_free(void) { return 0; }
+static unsigned mesa_gl_build_prog(const char *v, const char *f)
+{
+    assert(v == mesa_gl_iso_vertex && f == mesa_gl_iso_uniform);
+    programs++;
+    return 17;
+}
+static void mesa_gl_begin_frame(uint32_t color)
+{
+    assert(getenv("PD10_UNIFORM_PROBE") && !getenv("PD10_UNIFORM_RESULT") && pending == 0);
+    assert(color == 0xff0a1122u + (frames % 3) * 0x010101u);
+    const char *alloc = getenv("PD10_SA_ALLOC_PROBE");
+    if (frames >= 3)
+        assert(alloc && alloc[0] == '1' + frames / 3 && !alloc[1]);
+    else
+        assert(!alloc);
+    bg = color & 0xffffffu;
+}
+static void state(unsigned cap) { assert(cap == 0x0be2); }
+static void use(unsigned program) { assert(program == 17 || program == 0); }
+static void del(unsigned program) { assert(program == 17); deleted++; }
+static int location(unsigned program, const char *name)
+{
+    assert(program == 17);
+    return strcmp(name, "uRect") == 0 ? 1 : 2;
+}
+static void uniform(int loc, float x, float y, float z, float w)
+{
+    assert(w == 1.0f);
+    if (loc == 1) {
+        assert(x == (float)pending - 1.0f && y == -1.0f && z == 1.0f);
+    } else {
+        assert(loc == 2 && (unsigned)(x * 255 + .5f) == rgb[total_draws % 4][0] &&
+               (unsigned)(y * 255 + .5f) == rgb[total_draws % 4][1] &&
+               (unsigned)(z * 255 + .5f) == rgb[total_draws % 4][2]);
+    }
+}
+static void attr(unsigned index) { assert(index == 0); }
+static void pointer(unsigned idx, int size, unsigned type, unsigned char norm, int stride, const void *ptr)
+{
+    assert(idx == 0 && size == 2 && type == 0x1406 && !norm && !stride && ptr);
+}
+static void draw(unsigned mode, int first, int n)
+{
+    assert(mode == 5 && first == 0 && n == 4);
+    pending++;
+    total_draws++;
+}
+static void finish(void)
+{
+    assert(pending == (frames % 3 == 2 ? 2 : 1));
+    pending = 0;
+    frames++;
+    if (scenario != 2)
+        assert(setenv("PD10_UNIFORM_RESULT", "0 1 00008000 00000000", 1) == 0);
+}
+static void read_pixels(int x, int y, int w, int h, unsigned fmt, unsigned type, void *out)
+{
+    assert(w == 1 && h == 1 && fmt == 0x1908 && type == 0x1401);
+    uint8_t *p = out;
+    if (y == 48) {
+        assert(x == 16);
+        p[0] = bg >> 16; p[1] = bg >> 8; p[2] = bg;
+        return;
+    }
+    assert(y == 16 && (x == 16 || x == 48));
+    unsigned sample = (frames - 1) % 3 + (x == 48);
+    if (scenario == 1 && sample == 3 && frames <= 3)
+        sample = 2;
+    p[0] = rgb[sample][0]; p[1] = rgb[sample][1] + 1; p[2] = rgb[sample][2];
+}
+static struct {
+    int scanout_rgb565, width, height;
+    void (*glReadPixels)(int, int, int, int, unsigned, unsigned, void *);
+    void (*glFinish)(void);
+    unsigned (*glGetError)(void);
+    void (*glDisable)(unsigned), (*glEnable)(unsigned), (*glDeleteProgram)(unsigned), (*glUseProgram)(unsigned);
+    int (*glGetUniformLocation)(unsigned, const char *);
+    void (*glUniform4f)(int, float, float, float, float);
+    void (*glEnableVertexAttribArray)(unsigned);
+    void (*glVertexAttribPointer)(unsigned, int, unsigned, unsigned char, int, const void *);
+    void (*glDrawArrays)(unsigned, int, int);
+} g_mesa_gl = {0, 64, 64, read_pixels, finish, error_free, state, state, del, use,
+               location, uniform, attr, pointer, draw};
+"""
+    exercises = r"""
+int main(void)
+{
+    for (scenario = 0; scenario < 3; scenario++) {
+        frames = total_draws = programs = deleted = 0;
+        char label[] = {(char)('0' + scenario), 0};
+        mesa_gl_probe_uniform(label);
+        assert(programs == 1 && deleted == 1);
+        assert(frames == (scenario == 2 ? 1 : 12) && total_draws == (scenario == 2 ? 1 : 16));
+        assert(!getenv("PD10_UNIFORM_PROBE") && !getenv("PD10_UNIFORM_RESULT") && !getenv("PD10_SA_ALLOC_PROBE"));
+    }
+    return 0;
+}
+"""
+    source = tmp / 'mesa-uniform-readback.c'
+    exe = tmp / 'mesa-uniform-readback'
+    source.write_text(mock + home[begin:end] + exercises, encoding='utf-8')
+    subprocess.run([*cc, '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
+                    str(source), '-o', str(exe)], check=True)
+    result = subprocess.run([str(exe)], capture_output=True, text=True, check=True)
+    rows = [line for line in result.stderr.splitlines() if 'uniform-probe' in line]
+    assert len(rows) == 33 and all(line.endswith('PASS') for line in rows[:19] + rows[20:32])
+    assert 'mode=1 alloc=1 pass=3 draw=2' in rows[19] and rows[19].endswith('FAIL')
+    assert 'mode=2 alloc=1 pass=1 draw=1' in rows[32] and 'submitted=0' in rows[32] and rows[32].endswith('FAIL')
+    assert 'uniform-summary mode=1 alloc=1 pass=3 checked=4 total=4 confirmed=0' in result.stderr
+    assert 'uniform-summary mode=1 alloc=4 pass=4 checked=4 total=4 confirmed=1' in result.stderr
 
 
 def check_sa_programs(cc, tmp, script):
@@ -202,6 +372,7 @@ def check_sa_programs(cc, tmp, script):
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define ALIGN_POT(v, n) (((v) + (n) - 1) & ~((n) - 1))
@@ -232,6 +403,7 @@ struct sgxws_ctx {
 static const uint32_t *expected;
 static unsigned count, first, uploads, probe_uploads;
 static int probe_case = -1;
+static unsigned pair_temps = 8;
 static const uint32_t color[] = {0xffd03080u, 0xffb06090u, 0xff40b0e0u};
 static uint32_t ht_obj_ctl(unsigned pixel_words) { return 0x20030000u | pixel_words; }
 
@@ -243,8 +415,9 @@ static uint32_t limm_color(const uint32_t *ins)
 static uint32_t doutu(struct sgxws_ctx *c, uint32_t use, unsigned temps)
 {
     if (probe_case >= 0) {
-        assert((use == 0x200 && temps == (probe_case >= 1 && probe_case <= 8 ? 6 : 2)) ||
-               (use == 0x300 && temps == (probe_case == 16 ? 0 : 3)) ||
+        assert((use == 0x200 && temps == (probe_case >= 15 && probe_case <= 18 ? pair_temps :
+               probe_case >= 1 && probe_case <= 8 ? 6 : 2)) ||
+               (use == 0x300 && temps == (probe_case == 20 ? 0 : 3)) ||
                (probe_case >= 11 && use == c->ht->nop_use && !temps));
         return use;
     }
@@ -258,14 +431,14 @@ static uint32_t sgxws_usse_upload(struct sgxws_ctx *c, bool vertex,
 {
     (void)c;
     assert(!vertex && !reloc && !nreloc);
-    if ((probe_case >= 15) ||
+    if ((probe_case >= 19) ||
         ((probe_case == 9 || probe_case == 10) && n == 2)) {
-        const unsigned k = probe_case == 16 ? 2 : 0;
+        const unsigned k = probe_case == 20 ? 2 : 0;
         assert(n == k / 2 + 2);
         if (k)
             assert(code[0] == 0 && code[1] == 0xfa440700u);
         assert(code[k] >> 21 == 9 && (code[k + 1] & 15u) == 2);
-        assert(limm_color(code + k) == color[probe_case >= 15 ? 0 : 2 - (probe_case & 1)]);
+        assert(limm_color(code + k) == color[probe_case >= 19 ? 0 : 2 - (probe_case & 1)]);
         assert(code[k + 2] == 0 && code[k + 3] == 0xf8040140u);
         return 0x300;
     }
@@ -273,9 +446,18 @@ static uint32_t sgxws_usse_upload(struct sgxws_ctx *c, bool vertex,
     if (probe_case <= 8) {
         static const unsigned regs[] = {0, 1, 2, 5};
         const unsigned r = probe_case ? regs[(probe_case - 1) / 2] : 0;
-        assert(n == 2 && limm_color(code) == color[probe_case ? 2 - (probe_case & 1) : 0]);
+        const uint32_t want = probe_case ? 0xff203040u + probe_case * 0x0b0d11u : color[0];
+        assert(n == 2 && limm_color(code) == want);
         assert(code[0] >> 21 == r && (code[1] & 15u) == 0);
         assert(code[2] == (r << 7 | r) && code[3] == 0x50841009u);
+    } else if (probe_case >= 15) {
+        const unsigned v = probe_case - 15;
+        const unsigned i1 = v & 2 ? 2 : 0, i5 = 2 - i1, read = v & 1 ? 5 : 1;
+        assert(n == 3 && code[i1] >> 21 == 1 && code[i5] >> 21 == 5);
+        assert((code[i1 + 1] & 15u) == 0 && (code[i5 + 1] & 15u) == 0);
+        assert(limm_color(code + i1) == 0xffc04010u + v * 0x030907u);
+        assert(limm_color(code + i5) == 0xff207080u + v * 0x041105u);
+        assert(code[4] == (read << 7 | read) && code[5] == 0x50841009u);
     } else {
         assert(n == 1 && code[0] == 0xf0000489u && code[1] == 0x50841009u);
     }
@@ -301,7 +483,7 @@ static uint32_t pds_put(struct sgxws_ctx *c, const uint32_t *p, unsigned rows,
                         unsigned words, uint32_t *out)
 {
     if (probe_case >= 0 && rows == 1) {
-        assert((probe_case == 9 || probe_case == 10 || probe_case >= 15) && rows == 1 && words == 2 && p[4] == DOUTU_DS0 && p[5] == HALT);
+        assert((probe_case == 9 || probe_case == 10 || probe_case >= 19) && rows == 1 && words == 2 && p[4] == DOUTU_DS0 && p[5] == HALT);
         assert(p[0] == 0x300 && p[1] == 4);
         *out = rows;
         return 0x80;
@@ -373,7 +555,7 @@ int main(void)
     uint32_t pds[3], source[4];
     assert(pd10_sa9_probe(&ctx, NULL, 0, SCRATCH_VA, source, pds) == 0);
     assert(pd10_sa9_probe(&ctx, "", 0, SCRATCH_VA, source, pds) == -EINVAL);
-    assert(pd10_sa9_probe(&ctx, "f", 0, SCRATCH_VA, source, pds) == -EINVAL);
+    assert(pd10_sa9_probe(&ctx, "j", 0, SCRATCH_VA, source, pds) == -EINVAL);
     assert(pd10_sa9_probe(&ctx, "1", 0, SCRATCH_VA, source, pds) == -EINVAL);
     ht.clear = true;
     ht.n_tris = 2;
@@ -386,14 +568,14 @@ int main(void)
     ctx.pds_pix.hi = 0;
     assert(pd10_sa9_probe(&ctx, "b", 0, SCRATCH_VA + 4, source, pds) == -EINVAL);
     assert(pd10_sa9_probe(&ctx, "b", 0, SCRATCH_VA, NULL, pds) == -EINVAL);
-    for (probe_case = 0; probe_case < 15; probe_case++) {
-        const char mode[] = {"0123456789abcde"[probe_case], 0};
+    for (probe_case = 0; probe_case < 19; probe_case++) {
+        const char mode[] = {"0123456789abcdefghi"[probe_case], 0};
         for (unsigned i = 0; i < 4; i++)
             source[i] = 0xdeadbeefu;
         assert(pd10_sa9_probe(&ctx, mode, 0x40, SCRATCH_VA, source, pds) == 1);
-        assert(pds[0] == (probe_case >= 9 ? 0x80 : 0x40));
+        assert(pds[0] == (probe_case >= 9 && probe_case < 15 ? 0x80 : 0x40));
         assert(pds[1] == 0x20070004u && pds[2] == 0xc0);
-        if (probe_case >= 11) {
+        if (probe_case >= 11 && probe_case < 15) {
             assert(source[0] == color[2 - (probe_case & 1)]);
             assert(!source[1] && !source[2] && !source[3]);
         } else {
@@ -401,12 +583,38 @@ int main(void)
                 assert(source[i] == 0xdeadbeefu);
         }
     }
+    for (unsigned a = 2; a <= 4; a++) {
+        const char alloc[] = {(char)('0' + a), 0};
+        assert(setenv("PD10_SA_ALLOC_PROBE", alloc, 1) == 0);
+        for (probe_case = 9; probe_case < 15; probe_case++) {
+            const char mode[] = {"0123456789abcde"[probe_case], 0};
+            assert(pd10_sa9_probe(&ctx, mode, 0x40, SCRATCH_VA, source, pds) == 1);
+            assert(pds[0] == 0x80 && pds[1] == (0x20030004u | a << 18) && pds[2] == 0xc0);
+            if (probe_case >= 11)
+                assert(source[0] == color[2 - (probe_case & 1)] && !source[1] && !source[2] && !source[3]);
+        }
+        assert(pd10_probe_sa_ctl(0x20078006u, 3, 5) == 0x20078006u);
+        assert(pd10_probe_sa_ctl(0x20078006u, 9, 8) == 0x20078006u);
+        assert(pd10_probe_sa_ctl(0x20078006u, 9, 5) == (0x20038006u | a << 18));
+    }
+    assert(setenv("PD10_SA_ALLOC_PROBE", "5", 1) == 0);
+    assert(pd10_probe_sa_ctl(0x20078006u, 9, 5) == 0x20078006u);
+    assert(unsetenv("PD10_SA_ALLOC_PROBE") == 0);
+    for (pair_temps = 12; pair_temps <= 16; pair_temps += 4) {
+        assert(setenv("PD10_TEMP_POOL_PROBE", pair_temps == 12 ? "12" : "16", 1) == 0);
+        for (probe_case = 15; probe_case < 19; probe_case++) {
+            const char mode[] = {"fghi"[probe_case - 15], 0};
+            assert(pd10_sa9_probe(&ctx, mode, 0x40, SCRATCH_VA, source, pds) == 1);
+            assert(pds[0] == 0x40 && pds[1] == 0x20070004u && pds[2] == 0xc0);
+        }
+    }
+    assert(unsetenv("PD10_TEMP_POOL_PROBE") == 0);
     ht.tris[1].argb[0] = 0;
     assert(pd10_sa9_probe(&ctx, "1", 0, SCRATCH_VA, source, pds) == -EINVAL);
-    assert(probe_uploads == 15);
-    probe_case = 15;
+    assert(probe_uploads == 45);
+    probe_case = 19;
     assert(sa_secondary_limm(&ctx, color, 1, 9, false) == 0x80);
-    probe_case = 16;
+    probe_case = 20;
     assert(sa_secondary_limm(&ctx, color, 1, 9, true) == 0x80);
     return 0;
 }
@@ -454,6 +662,7 @@ def main() -> None:
         tmp = Path(td)
         check_sa_mode_selection(cc, tmp)
         check_sa9_readback(cc, tmp)
+        check_uniform_readback(cc, tmp)
         check_sa_programs(cc, tmp, script)
         exe = tmp / 'pd10-mesa-smoke'
         cmd = [*cc, '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
@@ -508,7 +717,7 @@ def main() -> None:
         assert 'file /lib/pd10-mesa/libEGL.so.1 ' in with_mesa
         assert 'file /lib/pd10-mesa/sgx_dri.so ' in with_mesa
 
-    print('PASS: Stage 2 Mesa cross-build policy, smoke binary, SA mode selection, DOUTA and isolated SA9 encoding and eMMC-only packaging guard verified')
+    print('PASS: Stage 2 Mesa cross-build policy, smoke binary, SA mode selection, DOUTA, uniform updates and isolated SA9 encoding and eMMC-only packaging guard verified')
 
 
 if __name__ == '__main__':
