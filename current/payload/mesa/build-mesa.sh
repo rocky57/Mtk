@@ -229,7 +229,7 @@ old_sa_fn = (
     "}"
 )
 new_sa_fn = (
-    "sa_secondary_limm(struct sgxws_ctx *c, const uint32_t *sa, unsigned n, unsigned base)\n"
+    "sa_secondary_limm(struct sgxws_ctx *c, const uint32_t *sa, unsigned n, unsigned base, bool skipinv)\n"
     "{\n"
     "   /* SGX531: phas.i wait=7 + limm pa[base+i] + nop [end] */\n"
     "   uint32_t code[2 * 130];\n"
@@ -238,7 +238,7 @@ new_sa_fn = (
     "   for (unsigned i = 0; i < n; i++) {\n"
     "      uint32_t v = sa[i];\n"
     "      code[2 * (i + 1)] = (v & 0x1fffffu) | ((base + i) << 21);\n"
-    "      code[2 * (i + 1) + 1] = 0xfca00002u | (((v >> 21) & 0x1fu) << 4) | ((v >> 26) << 12);\n"
+    "      code[2 * (i + 1) + 1] = 0xfc200002u | (skipinv ? 0x00800000u : 0u) | (((v >> 21) & 0x1fu) << 4) | ((v >> 26) << 12);\n"
     "   }\n"
     "   code[2 * (n + 1)] = 0x00000000u;\n"
     "   code[2 * (n + 1) + 1] = 0xf8040140u; /* nop [end] */\n"
@@ -287,9 +287,68 @@ sa_secondary_douta(struct sgxws_ctx *c, const uint32_t *sa, unsigned n, unsigned
    at = pds_put(c, p, rows, n + 2, &stored_rows);
    return pds_state(c, at, stored_rows);
 }"""
+sa9_probe_fn = """/* Standalone opaque quad, with no NIR fragment shader or DOUTA/DOUTD. */
+static int
+pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary, uint32_t pds[3])
+{
+   const struct sgxws_ht *h = c->ht;
+   static const uint32_t colors[] = {
+      0xffd03080u, 0xffd03080u, 0xff40b0e0u, 0xffd03080u, 0xff40b0e0u
+   };
+   if (!mode)
+      return 0;
+   if (mode[0] < '0' || mode[0] > '4' || mode[1])
+      return -EINVAL;
+   if (!h->clear || h->n_tris != 2 || h->n_texs)
+      return -EINVAL;
+
+   for (unsigned i = 0; i < h->n_tris; i++) {
+      const struct ht_tri *tri = &h->tris[i];
+      if (tri->prog >= 0 || tri->tex >= 0 || tri->isp.a != HT_ISPA_DEFAULT ||
+          tri->isp.b != HT_ISPB_DEFAULT ||
+          tri->argb[0] != 0xff00ff00u || tri->argb[1] != tri->argb[0] ||
+          tri->argb[2] != tri->argb[0])
+         return -EINVAL;
+   }
+
+   const unsigned test = mode[0] - '0';
+   const uint32_t color = colors[test];
+   const uint32_t limit = c->pds_pix.hi ? c->pds_pix.hi : c->pds_pix.size;
+   const uint32_t used = ALIGN_POT(c->pds_pix.used, 64);
+   if (used > limit || limit - used < 512)
+      return -ENOMEM;
+
+   /* Control: LIMM r0, color; OR o0, r0, r0 [end].
+    * Trial: OR o0, sa9, sa9 [end]. Encoded by tools/sgx-usse-asm.py. */
+   const uint32_t ctrl[] = {
+      color & 0x1fffffu,
+      0xfca00000u | ((color >> 21 & 0x1fu) << 4) | ((color >> 26) << 12),
+      0u, 0x50841009u
+   };
+   const uint32_t read_sa[] = {0xf0000489u, 0x50841009u};
+   const uint32_t use = sgxws_usse_upload(c, false, test ? read_sa : ctrl,
+                                        test ? 1 : 2, NULL, 0);
+   if (!use)
+      return -ENOMEM;
+   sgxws_code_free(c, use);
+
+   if (test) {
+      secondary = sa_secondary_limm(c, &color, 1, 9, test < 3);
+      if (!secondary)
+         return -ENOMEM;
+   }
+   uint32_t prim[14] = {doutu(c, use, 1), 4, [12] = DOUTU_DS0, [13] = HALT};
+   uint32_t rows, at = pds_put(c, prim, 3, 2, &rows);
+   pds[0] = secondary;
+   pds[1] = ht_obj_ctl(4) | (1u << 18);
+   pds[2] = pds_state(c, at, rows);
+   fprintf(stderr, "[sgx-sa9] case=%u source=%08x pds=%08x/%08x/%08x\\n",
+           test, color, pds[0], pds[1], pds[2]);
+   return 1;
+}"""
 if s.count(old_sa_fn) != 1:
     sys.exit("[pd10-mesa-build] ERROR: expected upstream SA DMA loader")
-s = s.replace(old_sa_fn, "\n\n".join((new_sa_fn, douta_sa_fn)))
+s = s.replace(old_sa_fn, "\n\n".join((new_sa_fn, douta_sa_fn, sa9_probe_fn)))
 old_sa_begin = "         if (tri->n_sa && (!last_sec || tri->sa != last_sa || p->sa_base != last_base)) {\n"
 old_sa_call = "            last_sec = sa_secondary(c, base + sa_at + tri->sa * 4, tri->n_sa, p->sa_base);"
 old_last = "last_sa = 0, last_base = 0"
@@ -310,7 +369,7 @@ s = s.replace(old_sa_call,
     "            if (mode && !strcmp(mode, \"4\") && tri->n_sa <= PD10_SA_DOUTA_MAX)\n"
     "               last_sec = sa_secondary_douta(c, sa, tri->n_sa, p->sa_base);\n"
     "            else\n"
-    "               last_sec = sa_secondary_limm(c, sa, tri->n_sa, p->sa_base);\n"
+    "               last_sec = sa_secondary_limm(c, sa, tri->n_sa, p->sa_base, true);\n"
     "            if (!last_sec) {\n"
     "               free(cnt), free(at);\n"
     "               return -ENOMEM;\n"
@@ -341,6 +400,23 @@ if old_prog in s:
 else:
     print("[pd10-mesa-build] ERROR: prog_prims pattern not found in sgx_frame530.c", file=sys.stderr)
     sys.exit(1)
+probe_begin = "   uint32_t last_sec = 0;\n"
+probe_object = "      /* (the test hook's program: its registers, r0 up, come from the\n"
+if any(s.count(anchor) != 1 for anchor in (probe_begin, probe_object)):
+    sys.exit("[pd10-mesa-build] ERROR: expected host-tiled object anchors for SA9 probe")
+s = s.replace(probe_begin,
+    "   uint32_t probe_pds[3];\n"
+    "   int probe = pd10_sa9_probe(c, getenv(\"PD10_SA9_PROBE\"), clear_pds[0], probe_pds);\n"
+    "   if (probe < 0) {\n"
+    "      fprintf(stderr, \"[sgx-sa9] skipped rc=%d\\n\", probe);\n"
+    "      free(cnt), free(at);\n"
+    "      return probe;\n"
+    "   }\n" + probe_begin)
+s = s.replace(probe_object,
+    "      if (probe > 0) {\n"
+    "         object(w + tri->obj / 4, probe_pds, tri->argb, &tri->isp, tri->v, tri->z, tri->rhw);\n"
+    "         continue;\n"
+    "      }\n\n" + probe_object)
 p.write_text(s)
 PY
    python3 - "$MESA_SRC/src/gallium/drivers/sgx/sgx_screen.c" "$MESA_SRC/src/gallium/drivers/sgx/sgx_resource.c" <<'PY'

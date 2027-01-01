@@ -1346,6 +1346,38 @@ static __attribute__((unused)) int mesa_gl_reinit_xr24(void)
  return mesa_gl_init(w, h);
 }
 
+/* Each frame contains only the clear and one opaque quad. The winsys
+ * substitutes the probe program only for this marked geometry on XR24. */
+static void mesa_gl_probe_sa9(void)
+{
+ static const char *const names[] = {"control", "limm-a", "limm-b", "noskip-a", "noskip-b"};
+ static const uint8_t expected[][3] = {
+  {208, 48, 128}, {208, 48, 128}, {64, 176, 224}, {208, 48, 128}, {64, 176, 224}
+ };
+ if (g_mesa_gl.scanout_rgb565 || !g_mesa_gl.glReadPixels || !g_mesa_gl.prog_rect ||
+     getenv("PD10_SA9_PROBE") || g_mesa_gl.width < 64 || g_mesa_gl.height < 64)
+  return;
+ for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+  char mode[] = {(char)('0' + i), 0};
+  uint8_t rgba[4] = {0};
+  if (setenv("PD10_SA9_PROBE", mode, 1) != 0)
+   return;
+  if (g_mesa_gl.glGetError) (void)g_mesa_gl.glGetError();
+  mesa_gl_begin_frame(0xff0a1122u);
+  mesa_gl_draw_rect(0, 0, 64, 64, 0xff00ff00u);
+  if (g_mesa_gl.glFinish) g_mesa_gl.glFinish();
+  g_mesa_gl.glReadPixels(32, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, rgba);
+  unsigned err = g_mesa_gl.glGetError ? g_mesa_gl.glGetError() : 0;
+  unsetenv("PD10_SA9_PROBE");
+  int ok = !err && !memcmp(rgba, expected[i], 3);
+  fprintf(stderr, "[mesa-gl] sa9 case=%s expected=%02x%02x%02x rgb=%02x%02x%02x err=0x%x result=%s\n",
+          names[i], expected[i][0], expected[i][1], expected[i][2],
+          rgba[0], rgba[1], rgba[2], err, ok ? "PASS" : "FAIL");
+  fflush(stderr);
+  if (!i && !ok) break;
+ }
+}
+
 /* Try alternatives before exporting any scanout BO. A new EGL context
  * recompiles the real UI shaders with the candidate's compiler settings. */
 static __attribute__((unused)) int mesa_gl_start_verified(int width, int height)
@@ -1363,7 +1395,8 @@ static __attribute__((unused)) int mesa_gl_start_verified(int width, int height)
      (g_mesa_gl.verify_ok && g_mesa_gl.fragment_ok))
   return 0;
 
- static const char *const modes[] = {"4", "3", "1", "2"};
+ mesa_gl_probe_sa9();
+ static const char *const modes[] = {"3"};
  for (unsigned i = 0; i < sizeof(modes) / sizeof(modes[0]); i++) {
   if (setenv("SGX_SA_MODE", modes[i], 1) != 0)
    break;
