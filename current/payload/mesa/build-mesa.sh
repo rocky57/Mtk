@@ -192,6 +192,89 @@ if old_pbe in s:
 else:
     print("[pd10-mesa-build] ERROR: HT_PBE word 2 pattern not found in sgx_frame530.c", file=sys.stderr)
     sys.exit(1)
+old_sa_fn = (
+    "sa_secondary(struct sgxws_ctx *c, uint32_t va, unsigned n, unsigned base)\n"
+    "{\n"
+    "   unsigned dmas = DIV_ROUND_UP(n, 16), rows = 1 + dmas, k = 0;\n"
+    "   uint32_t p[4 * 9 + 10], at;\n"
+    "\n"
+    "   memset(p, 0, sizeof(p));\n"
+    "   p[0] = doutu(c, c->ht->nop_use, 0);\n"
+    "   p[1] = 0x00000004;\n"
+    "   for (unsigned d = 0; d < dmas; d++) {\n"
+    "      p[4 * (d + 1)] = va + 64 * d;\n"
+    "      p[4 * (d + 1) + 1] = (MIN2(n - 16 * d, 16) - 1) | (base + 16 * d) << 8;\n"
+    "   }\n"
+    "   for (unsigned d = 0; d < dmas; d++)\n"
+    "      p[4 * rows + k++] = MOVS(d + 1, 0, 0, 1, DOUTD);"
+)
+new_sa_fn = (
+    "sa_secondary(struct sgxws_ctx *c, uint32_t va, unsigned n, unsigned base, int sa_mode)\n"
+    "{\n"
+    "   unsigned dmas = DIV_ROUND_UP(n, 16), rows = 1 + dmas, k = 0;\n"
+    "   uint32_t p[4 * 9 + 10], at;\n"
+    "\n"
+    "   memset(p, 0, sizeof(p));\n"
+    "   p[0] = doutu(c, c->ht->nop_use, 0);\n"
+    "   p[1] = 0x00000004;\n"
+    "   for (unsigned d = 0; d < dmas; d++) {\n"
+    "      unsigned cnt = MIN2(n - 16 * d, 16);\n"
+    "      unsigned dst = base + 16 * d;\n"
+    "      p[4 * (d + 1)] = va + 64 * d;\n"
+    "      if (sa_mode == 2)\n"
+    "         p[4 * (d + 1) + 1] = (cnt - 1) | (dst << 8) | (((cnt - 1) & 3u) << 22) | (1u << 25);\n"
+    "      else if (sa_mode == 3)\n"
+    "         p[4 * (d + 1) + 1] = (cnt - 1) | (dst << 4);\n"
+    "      else\n"
+    "         p[4 * (d + 1) + 1] = (cnt - 1) | (dst << 8);\n"
+    "   }\n"
+    "   for (unsigned d = 0; d < dmas; d++)\n"
+    "      p[4 * rows + k++] = (sa_mode == 2) ? (MOVS(d + 1, 0x18, 0, 1, DOUTD) | (1u << 5)) : MOVS(d + 1, 0, 0, 1, DOUTD);"
+)
+if old_sa_fn in s:
+    s = s.replace(old_sa_fn, new_sa_fn, 1)
+    print("[pd10-mesa-build] Patched sgx_frame530.c: 4-mode SA diagnostic matrix in sa_secondary()")
+else:
+    print("[pd10-mesa-build] ERROR: sa_secondary() block not found in sgx_frame530.c", file=sys.stderr)
+    sys.exit(1)
+old_sa_call = (
+    "         if (tri->n_sa && (!last_sec || tri->sa != last_sa || p->sa_base != last_base)) {\n"
+    "            last_sec = sa_secondary(c, base + sa_at + tri->sa * 4, tri->n_sa, p->sa_base);\n"
+    "            last_sa = tri->sa;\n"
+    "            last_base = p->sa_base;\n"
+    "         }\n"
+    "         if (tri->n_sa)\n"
+    "            pds[0] = last_sec;\n"
+    "         /* b18-21: the secondary attributes, sa0 on, in 32s (1 the stock\n"
+    "          * triangles'; 2026-12-07); 1 doesn't reach sa31 (2026-12-07) */\n"
+    "         pds[1] = ht_obj_ctl(p->psize) | ((p->sa_base + tri->n_sa) / 32 + 1) << 18;"
+)
+new_sa_call = (
+    "         int sa_mode = 0;\n"
+    "         if (tri->n_sa) {\n"
+    "            const uint32_t *sdm = w + sa_at / 4 + tri->sa;\n"
+    "            for (unsigned si = 0; si < tri->n_sa; si++) {\n"
+    "               if (sdm[si] == 0x3e800000u) { sa_mode = 1; break; }\n"
+    "               if (sdm[si] == 0x3f400000u) { sa_mode = 2; break; }\n"
+    "               if (sdm[si] == 0x3e000000u) { sa_mode = 3; break; }\n"
+    "            }\n"
+    "         }\n"
+    "         if (tri->n_sa && (!last_sec || tri->sa != last_sa || p->sa_base != last_base || sa_mode)) {\n"
+    "            last_sec = sa_secondary(c, base + sa_at + tri->sa * 4, tri->n_sa, p->sa_base, sa_mode);\n"
+    "            last_sa = tri->sa;\n"
+    "            last_base = p->sa_base;\n"
+    "         }\n"
+    "         if (tri->n_sa)\n"
+    "            pds[0] = last_sec;\n"
+    "         unsigned sa_chunks = (sa_mode >= 1) ? MIN2(15u, DIV_ROUND_UP(p->sa_base + tri->n_sa, 4)) : ((p->sa_base + tri->n_sa) / 32 + 1);\n"
+    "         pds[1] = ht_obj_ctl(p->psize) | sa_chunks << 18;"
+)
+if old_sa_call in s:
+    s = s.replace(old_sa_call, new_sa_call, 1)
+    print("[pd10-mesa-build] Patched sgx_frame530.c: sa_mode sentinel dispatch and pds[1] sa_chunks")
+else:
+    print("[pd10-mesa-build] ERROR: sa_secondary() call block not found in sgx_frame530.c", file=sys.stderr)
+    sys.exit(1)
 old_prog = "         pds[2] = prog_prims[tri->prog];"
 new_prog = (
     "         pds[2] = prog_prims[tri->prog];\n"
