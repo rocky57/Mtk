@@ -222,6 +222,82 @@ int main(void)
     print('PASS: MT6575 LARB0/2 M4U policy, UAPI ABI sizes, HW-JPEG, Full HD 1080p SPS/DPB/YUV->RGB565, and pd10-vcodec-ctl verified')
 
 
+def test_mfv_report() -> None:
+    """Compile the sysfs formatter and check distinct DMA and ID results."""
+    drv = (P / 'pd10-vcodec-drv.c').read_text(encoding='utf-8')
+    fields = drv[drv.index('\tint mfv_fw_result,'):drv.index('\n};', drv.index('\tint mfv_fw_result,'))]
+    formatter = drv[drv.index('static ssize_t mfv_report_show('):drv.index('static DEVICE_ATTR_RO(mfv_report)')]
+    mock = """
+#include <assert.h>
+#include <errno.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/types.h>
+#define PD10_MFV_FW_DMA_DONE 2U
+#define sysfs_emit(buf, ...) snprintf(buf, 1024, __VA_ARGS__)
+#define dev_get_drvdata(dev) ((dev)->data)
+typedef uint32_t u32;
+struct device { void *data; };
+struct device_attribute { int unused; };
+static bool mfv_firmware_test;
+struct pd10_vcodec_drv {
+    bool clk_ok;
+""" + fields + "};\n"
+    check = """
+int main(void)
+{
+    struct pd10_vcodec_drv v = {.clk_ok = true};
+    struct device dev = {&v};
+    char buf[1024];
+
+    mfv_report_show(&dev, NULL, buf);
+    assert(strstr(buf, "FW_RESULT=SKIP"));
+    assert(strstr(buf, "DMA_DONE=0 DMA_STARTED=0"));
+
+    mfv_firmware_test = true;
+    v.mfv_fw_result = -ETIMEDOUT;
+    mfv_report_show(&dev, NULL, buf);
+    assert(strstr(buf, "FW_RESULT=FAIL"));
+    assert(strstr(buf, "DMA_DONE=0 DMA_STARTED=0"));
+
+    v.mfv_fw_dma_started = true;
+    v.mfv_fw_quarantined = true;
+    mfv_report_show(&dev, NULL, buf);
+    assert(strstr(buf, "DMA_DONE=0 DMA_STARTED=1"));
+    assert(strstr(buf, "DMA_QUARANTINED=1"));
+
+    v.mfv_fw_reset_ok = true;
+    v.mfv_fw_quarantined = false;
+    v.mfv_fw_result = 0;
+    v.mfv_fw_status = PD10_MFV_FW_DMA_DONE;
+    v.mfv_fw_id_result = -ETIMEDOUT;
+    mfv_report_show(&dev, NULL, buf);
+    assert(strstr(buf, "FW_RESULT=UNVERIFIED RC=0 STA=00000002 ID=0"));
+    assert(strstr(buf, "DMA_DONE=1 DMA_STARTED=1 RESET_OK=1 ID_CHECKED=1 ID_VERIFIED=0"));
+    assert(strstr(buf, "DBK_SUBMITTED=0 DBK_CAPABLE=0"));
+
+    v.mfv_fw_id = 5;
+    v.mfv_fw_id_result = 0;
+    mfv_report_show(&dev, NULL, buf);
+    assert(strstr(buf, "FW_RESULT=PASS RC=0 STA=00000002 ID=5"));
+    assert(strstr(buf, "ID_CHECKED=1 ID_VERIFIED=1"));
+    return 0;
+}
+"""
+    cc = shlex.split(os.environ.get('CC', 'cc'))
+    with tempfile.TemporaryDirectory(prefix='pd10-mfv-report-') as td:
+        src = Path(td) / 'test.c'
+        exe = Path(td) / 'test'
+        src.write_text(mock + formatter + check, encoding='utf-8')
+        subprocess.run([*cc, '-std=c11', '-Wall', '-Wextra', '-Werror',
+                        '-Wno-unused-parameter', str(src), '-o', str(exe)], check=True)
+        subprocess.run([str(exe)], check=True)
+    print('PASS: MFV report distinguishes skipped, timeout, DMA-only and verified ID results')
+
+
 if __name__ == '__main__':
     test_driver_safety_invariants()
+    test_mfv_report()
     test_m4u_and_jpeg_c_policy()

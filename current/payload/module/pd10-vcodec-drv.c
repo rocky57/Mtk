@@ -174,9 +174,10 @@ struct pd10_vcodec_drv {
 	u32 jpg_st_int, jpg_st_hw, jpg_st_mcu, jpg_st_brp, jpg_st_tbl_nz;
 	u32 jpg_st_irqs;
 	bool jpg_st_timeout;
-	int mfv_fw_result;
+	int mfv_fw_result, mfv_fw_id_result;
 	u32 mfv_fw_status, mfv_fw_id;
-	bool mfv_fw_quarantined;
+	u32 mfv_fw_id_before_reset, mfv_fw_id_after_reset, mfv_fw_id_at_dma_done;
+	bool mfv_fw_reset_ok, mfv_fw_dma_started, mfv_fw_quarantined;
 };
 
 static int pd10_vcodec_clk_get(struct pd10_vcodec_drv *v)
@@ -976,12 +977,15 @@ static void pd10_vcodec_selftest_mfv_fw(struct pd10_vcodec_drv *v)
 	}
 	memcpy(cpu, fw->data, fw->size);
 
-	/* Stock h264bsdFilterPicture @ 0x1c788. SPI remains masked in Linux. */
+	/* Stock h264bsdFilterPicture @ 0x1c788 reads ID before reset. */
+	v->mfv_fw_id_before_reset = readl(base + PD10_MFV_FW_ID);
 	writel(1, base + PD10_VDEC_GCON_00);
 	rc = readl_poll_timeout(base + PD10_VDEC_GCON_00, reset,
 				!(reset & BIT(0)), 10, 5000);
 	if (rc)
 		goto free_dma;
+	v->mfv_fw_reset_ok = true;
+	v->mfv_fw_id_after_reset = readl(base + PD10_MFV_FW_ID);
 	writel(PD10_MFV_FW_DMA_DONE, base + PD10_VDEC_INT_ACK);
 	if (readl(base + PD10_VDEC_INT_STA) & PD10_MFV_FW_DMA_DONE) {
 		rc = -EIO;
@@ -990,6 +994,7 @@ static void pd10_vcodec_selftest_mfv_fw(struct pd10_vcodec_drv *v)
 	writel(PD10_MFV_FW_DMA_DONE, base + PD10_MFV_IRQ_ENABLE);
 	dma_wmb();
 	writel(lower_32_bits(dma + PD10_MFV_FW_HEADER), base + PD10_MFV_FW_DMA_ADDR);
+	v->mfv_fw_dma_started = true;
 	writel(1, base + PD10_MFV_FW_DMA_START);
 	rc = readl_poll_timeout(base + PD10_VDEC_INT_STA, status,
 				status & PD10_MFV_FW_DMA_DONE, 10, 50000);
@@ -1002,9 +1007,11 @@ static void pd10_vcodec_selftest_mfv_fw(struct pd10_vcodec_drv *v)
 		quarantined = true;
 		goto release_fw;
 	}
+	v->mfv_fw_id_at_dma_done = readl(base + PD10_MFV_FW_ID);
 	writel(PD10_MFV_FW_DMA_DONE, base + PD10_VDEC_INT_ACK);
-	rc = readl_poll_timeout(base + PD10_MFV_FW_ID, id,
-				id == PD10_MFV_H264_ID, 10, 5000);
+	/* Unlike DMA_DONE, the ID is only a residency observation here. */
+	v->mfv_fw_id_result = readl_poll_timeout(base + PD10_MFV_FW_ID, id,
+						id == PD10_MFV_H264_ID, 10, 5000);
 free_dma:
 	dma_free_coherent(v->dev, PAGE_ALIGN(PD10_MFV_FW_SIZE), cpu, dma);
 release_fw:
@@ -1014,8 +1021,11 @@ report:
 	v->mfv_fw_status = status;
 	v->mfv_fw_id = id;
 	v->mfv_fw_quarantined = quarantined;
-	dev_info(v->dev, "VCODEC_VDEC_MTX NAME=V2_MFV_FW OK=%u RC=%d STA=%08x ID=%u DMA_QUARANTINED=%u\n",
-		 rc == 0, rc, status, id, quarantined);
+	dev_info(v->dev, "VCODEC_VDEC_MTX NAME=V3_MFV_FW DMA_OK=%u RC=%d STA=%08x RESET_OK=%u DMA_STARTED=%u ID_BEFORE_RESET=%u ID_AFTER_RESET=%u ID_AT_DMA_DONE=%u ID=%u ID_RC=%d DMA_QUARANTINED=%u\n",
+		 rc == 0, rc, status, v->mfv_fw_reset_ok, v->mfv_fw_dma_started,
+		 v->mfv_fw_id_before_reset, v->mfv_fw_id_after_reset,
+		 v->mfv_fw_id_at_dma_done, id, rc ? -ENODATA : v->mfv_fw_id_result,
+		 quarantined);
 }
 
 static bool pd10_vcodec_selftest_jpeg_hw(struct pd10_vcodec_drv *v)
@@ -1663,14 +1673,21 @@ static ssize_t mfv_report_show(struct device *dev, struct device_attribute *attr
 			       char *buf)
 {
 	struct pd10_vcodec_drv *v = dev_get_drvdata(dev);
+	bool dma_done = mfv_firmware_test && v->mfv_fw_result == 0 &&
+			(v->mfv_fw_status & PD10_MFV_FW_DMA_DONE);
+	bool id_verified = dma_done && v->mfv_fw_id_result == 0;
+	const char *fw_result = !mfv_firmware_test ? "SKIP" : !dma_done ? "FAIL" :
+				id_verified ? "PASS" : "UNVERIFIED";
 
 	return sysfs_emit(buf,
-		"MFV_REPORT=1\nFW_REQUESTED=%u CLK_OK=%u FW_RESULT=%s RC=%d STA=%08x ID=%u DMA_QUARANTINED=%u\n"
+		"MFV_REPORT=2\nFW_REQUESTED=%u CLK_OK=%u FW_RESULT=%s RC=%d STA=%08x ID=%u DMA_QUARANTINED=%u\n"
+		"DMA_DONE=%u DMA_STARTED=%u RESET_OK=%u ID_CHECKED=%u ID_VERIFIED=%u ID_RC=%d ID_BEFORE_RESET=%u ID_AFTER_RESET=%u ID_AT_DMA_DONE=%u\n"
 		"DBK_SUBMITTED=0 DBK_CAPABLE=0 MB_RECORD_B=272 MB_PADDING_RECORDS=8 WORK_STOCK_B=15360\n",
-		mfv_firmware_test, v->clk_ok,
-		!mfv_firmware_test ? "SKIP" : v->mfv_fw_result ? "FAIL" : "PASS",
-		v->mfv_fw_result, v->mfv_fw_status, v->mfv_fw_id,
-		v->mfv_fw_quarantined);
+		mfv_firmware_test, v->clk_ok, fw_result,
+		v->mfv_fw_result, v->mfv_fw_status, v->mfv_fw_id, v->mfv_fw_quarantined,
+		dma_done, v->mfv_fw_dma_started, v->mfv_fw_reset_ok, dma_done, id_verified,
+		dma_done ? v->mfv_fw_id_result : -ENODATA,
+		v->mfv_fw_id_before_reset, v->mfv_fw_id_after_reset, v->mfv_fw_id_at_dma_done);
 }
 static DEVICE_ATTR_RO(mfv_report);
 
@@ -1851,7 +1868,7 @@ static int pd10_vcodec_drv_probe(struct platform_device *pdev)
 		pd10_vcodec_clk_put(v);
 	} else if (mfv_firmware_test) {
 		v->mfv_fw_result = ret;
-		dev_info(dev, "VCODEC_VDEC_MTX NAME=V2_MFV_FW OK=0 RC=%d CLK_OK=0\n", ret);
+		dev_info(dev, "VCODEC_VDEC_MTX NAME=V3_MFV_FW DMA_OK=0 RC=%d CLK_OK=0\n", ret);
 	}
 
 	if (selftest) {

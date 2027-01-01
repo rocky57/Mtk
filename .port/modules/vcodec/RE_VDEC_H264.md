@@ -120,8 +120,13 @@ python3 tools/pd10-extract-mfv-fw.py /ścieżka/libh264dec_ca9_lib.so current/pa
 
 Obecność tego pliku w obrazie włącza test przy `insmod`. W trybie slim
 plik nie jest pakowany. Wynik znajdziesz w `vcodec-probe.txt` i w logu
-kernela pod `NAME=V2_MFV_FW`. `OK=1 STA=00000002 ID=5` potwierdza
-transfer oraz ID mikrokodu. Test kończy się przed `GO`. Nie wystawia
+kernela pod `NAME=V3_MFV_FW`. `DMA_DONE=1` oznacza zgłoszone
+zakończenie transferu. `ID_VERIFIED=1` oznacza osobne potwierdzenie ID 5.
+W boocie `b478-544577f` wynik `STA=00000002 ID=0 RC=-110`
+odpowiadał timeoutowi sprawdzania ID po zakończeniu DMA. Nowy raport dla
+tego przypadku zwróci `FW_RESULT=UNVERIFIED RC=0 DMA_DONE=1 ID_RC=-110`.
+Pola `ID_BEFORE_RESET`, `ID_AFTER_RESET` i `ID_AT_DMA_DONE` umożliwiają
+porównanie ID przed resetem, po resecie i po transferze przed ACK. Test kończy się przed `GO`. Nie wystawia
 `PD10_VCODEC_CAP_MFV_DBK` i nie przekazuje klatek do MFV. Następną
 weryfikowaną częścią kontraktu jest format i rozmiar tablic bS/QP oraz
 bufora roboczego i status końca operacji.

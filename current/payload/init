@@ -1050,9 +1050,9 @@ $result"
  {
   printf 'BUILD_TAG=%s\n' "$BUILD_TAG"
   if [ ! -d /sys/firmware/devicetree/base/vcodec@c2084000 ]; then
-   printf 'MFV_REPORT=1\nFW_RESULT=SKIP REASON=DT_DISABLED\n'
+   printf 'MFV_REPORT=2\nFW_RESULT=SKIP REASON=DT_DISABLED\n'
   elif ! $BB cat /sys/bus/platform/devices/c2084000.vcodec/mfv_report 2>/dev/null; then
-   printf 'MFV_REPORT=1\nFW_RESULT=UNAVAILABLE REASON=DRIVER_REPORT_MISSING\n'
+   printf 'MFV_REPORT=2\nFW_RESULT=UNAVAILABLE REASON=DRIVER_REPORT_MISSING\n'
   fi
  } > "$LOG/mfv-vdec.tmp" 2>&1 &&
   $BB mv -f "$LOG/mfv-vdec.tmp" "$LOG/mfv-vdec.txt" || $BB rm -f "$LOG/mfv-vdec.tmp"
