@@ -1180,6 +1180,13 @@ static ssize_t smb_read_log(const char *run_dir, const char *name, unsigned char
  int fd = open(p, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
  if (fd < 0) return -1;
  if (fstat(fd, &st) || !S_ISREG(st.st_mode)) { close(fd); return -1; }
+ /* Nano Home appends each new OTA session to the same log. A prefix can
+  * miss the current GPU tests and make later appends invisible to SMB. */
+ if (!strcmp(name, "home.txt") && st.st_size > (off_t)max_bytes &&
+     lseek(fd, st.st_size - (off_t)max_bytes, SEEK_SET) < 0) {
+  close(fd);
+  return -1;
+ }
  size_t used = 0;
  while (used < max_bytes) {
   ssize_t r = read(fd, buf + used, max_bytes - used);

@@ -564,6 +564,11 @@ int main(void) {
     assert 'DRM_IOCTL_DEF_DRV(PD10_SGX_BO_CREATE' in probe_src
     assert 'DRM_RENDER_ALLOW' in probe_src
     assert 'drm_mm_init(&s->mm' in probe_src
+    gem_ops = probe_src.split('pd10_sgx_gem_funcs = {', 1)[1].split('};', 1)[0]
+    vm_ops = probe_src.split('pd10_sgx_gem_vm_ops = {', 1)[1].split('};', 1)[0]
+    assert '.mmap = pd10_sgx_bo_mmap,' in gem_ops
+    assert '.vm_ops = &pd10_sgx_gem_vm_ops,' in gem_ops
+    assert '.open = drm_gem_vm_open,' in vm_ops and '.close = drm_gem_vm_close,' in vm_ops
     assert 'PD10_SGX_CLKGATECTL_RUN' in probe_src
     assert 'SGX531_USE_CODE_BASE15' in probe_src and 'SGX531_PDS_EXEC_BASE' in probe_src and 'SGX531_EVENT_KICKER' in probe_src
     assert 'SGX531_EVENT_KICK' in probe_src and 'PD10_SGX_PDS_INST_HALT' in probe_src and 'SGX531_PDS_INV' in probe_src

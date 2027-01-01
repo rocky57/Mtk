@@ -423,9 +423,16 @@ static struct sg_table *pd10_sgx_bo_get_sg_table(struct drm_gem_object *obj)
 	return sgt;
 }
 
+/* GEM and PRIME each take a reference for the mapped VMA. */
+static const struct vm_operations_struct pd10_sgx_gem_vm_ops = {
+	.open = drm_gem_vm_open,
+	.close = drm_gem_vm_close,
+};
+
 static const struct drm_gem_object_funcs pd10_sgx_gem_funcs = {
 	.free = pd10_sgx_bo_free,
 	.mmap = pd10_sgx_bo_mmap,
+	.vm_ops = &pd10_sgx_gem_vm_ops,
 	.get_sg_table = pd10_sgx_bo_get_sg_table,
 };
 
