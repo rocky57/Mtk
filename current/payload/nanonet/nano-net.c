@@ -1824,6 +1824,11 @@ static int yt_search_api(const char *query,char *out_lines,size_t out_cap,char *
  free(json);
  return cnt;
 }
+static int yt_oauth_save(const char *data){
+ char parent[PATH_MAX];snprintf(parent,sizeof parent,"%s",yt_oauth_file);
+ char *q=strrchr(parent,'/');if(!q||!data||!*data)return -1;*q++=0;
+ return settings_atomic(parent,q,data);
+}
 static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_fb,size_t audio_cap,char *title,size_t title_cap,char *author,size_t author_cap,char *diag,size_t diag_cap){
  if(diag&&diag_cap)diag[0]=0;
  if(audio_fb&&audio_cap)audio_fb[0]=0;
@@ -1929,7 +1934,7 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
          char cbuf[2560];
          if(oauth_custom)snprintf(cbuf,sizeof cbuf,"client_id=%s\nclient_secret=%s\naccess_token=%s\nrefresh_token=%s\n",oauth_cid,oauth_sec,oauth_tok,oauth_ref);
          else snprintf(cbuf,sizeof cbuf,"access_token=%s\nrefresh_token=%s\n",oauth_tok,oauth_ref);
-         if(smb_pass_save_to(yt_oauth_file,cbuf)!=0)(void)atomic(run_dir,"yt-oauth.conf",cbuf);
+         if(yt_oauth_save(cbuf)!=0)(void)atomic(run_dir,"yt-oauth.conf",cbuf);
          snprintf(auth_hdr,sizeof auth_hdr,"%sAuthorization: Bearer %s\r\n",clients[ci].hdrs,oauth_tok);
          got=https_post_prefix_ex(clients[ci].host,"/youtubei/v1/player?prettyPrint=false",clients[ci].ua,auth_hdr,body,json,jcap,pdiag,sizeof pdiag);
         }
@@ -2064,7 +2069,8 @@ static void yt_login_device_flow(void){
      snprintf(cbuf,sizeof cbuf,"client_id=%s\nclient_secret=%s\naccess_token=%s\nrefresh_token=%s\n",cid,csec,atok,rtok);
     else
      snprintf(cbuf,sizeof cbuf,"access_token=%s\nrefresh_token=%s\n",atok,rtok);
-    if(smb_pass_save_to(yt_oauth_file,cbuf)!=0)(void)atomic(run_dir,"yt-oauth.conf",cbuf);
+    if(yt_oauth_save(cbuf)!=0)(void)atomic(run_dir,"yt-oauth.conf",cbuf);
+    else (void)atomic(run_dir,"sd-config-backup-request","1\n");
     yt_write_login_state("OK",ucode,vurl,"Zalogowano i zapisano w bazie!");
     return;
    }
@@ -2407,7 +2413,7 @@ static void import_sd(void){
    struct stat fst;
    if(!fstat(fd,&fst)&&S_ISREG(fst.st_mode)&&fst.st_size>0&&fst.st_size<=4096){
     char yb[4097];ssize_t yn=read(fd,yb,4096);
-    if(yn>0){yb[yn]=0;if(strstr(yb,"access_token=")||strstr(yb,"refresh_token="))(void)smb_pass_save_to(yt_oauth_file,yb);}
+    if(yn>0){yb[yn]=0;if(strstr(yb,"access_token=")||strstr(yb,"refresh_token="))(void)yt_oauth_save(yb);}
     smb_zero(yb,sizeof yb);
    }
    close(fd);

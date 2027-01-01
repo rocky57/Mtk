@@ -1,8 +1,8 @@
-# Plan kroku: audio (boot-2b90ec28)
+# Plan kroku: audio (boot-1a624356)
 
-- **Hipoteza**: W `boot-2b90ec28` `top=80000008` i `ul_src0=000a0001` zapisały się poprawnie, ale `vul_cur=00000180` nadal stoi. Wg MT6575 `AudioYusuApStreamIn.cpp` + `AudioAfe.cpp` + `auddrv_kernel_driver.c`: `VUL` to wyłącznie uplink modemu, a **nagrywanie mikrofonu na AP używa `AWB` (DRAM DMA: `AFE_AWB_BASE=0x070`, `AFE_AWB_CUR=0x074`, `AFE_AWB_END=0x078`, `AFE_CONN2=0x84000000`, `AFE_DAC_CON1` `4<<12` + `0<<23`, `AFE_DAC_CON0` `BIT(6)`)**.
-- **Zakres**: `current/payload/module/pd10-audio-source-profile.h` (`pd10_source_capture_ul`, `pd10_source_capture_poweroff`), `current/payload/module/pd10-audio-native.c` (`cap_prepare`, `cap_trigger`, `poll_cap`).
+- **Hipoteza**: AWB DMA już działa w 100% (`MIC_TEST PASS frames=32000`, `awb_cur` przesuwa się dokładnie 64000 B/s = 16 kHz stereo, `top=80000000`), ale próbki są zerowe (`peak=0 nonzero=0`), bo w `pd10_source_capture_analog` analogowy tor mikrofonu jest wyłączony: `AUDIO_CON23` (`0x38c`) ma `0x4400` („close MIC power” wg MT6575 `AudioYusuApStreamIn.cpp`) zamiast `0xCC00`, `AUDIO_CON21`/`22` mają `0x0100`/`0x0200` zamiast `0x1100`, `AUDIO_CON20` ma gain `0x0000`, a brakuje `AUDIO_CON31=0x8000`, `AUDIO_CON34=0x8000` (VMIC), `AUDIO_CON14=0x00c0`, `AUDIO_CON24=0x0000`, `AUDIO_NCP0=0x102b` oraz `ABB+0x100=0x8020`.
+- **Zakres**: `current/payload/module/pd10-audio-source-profile.h` (`pd10_source_capture_analog`, `pd10_source_capture_poweroff`).
 - **Zmiana**:
-  1. W `pd10_source_capture_ul`: dodać `AFE_CONN2` (`0x028`, maska `0x84000000`, wartość `0x84000000`) i `AFE_DAC_CON1` (`0x014`, maska `0x0080f000`, wartość `0x00004000`: AWB 16 kHz stereo); w `pd10_source_capture_poweroff` wyzerować `AFE_CONN2` (`0x84000000`).
-  2. W `pd10-audio-native.c`: przełączyć capture z `VUL_CUR` (`0x084`) / `BIT(3)` na `AWB_BASE`/`AWB_CUR`/`AWB_END` (`0x070`/`0x074`/`0x078`) i `AWB_ENABLE` (`BIT(6)`) + wyczyścić `BIT(3)` w `AUDIO_TOP_CON0` (`0x0001007c`).
-- **Weryfikacja**: `python3 current/payload/native/test-audio-driver.py` (CI Linux); na PD10 `awb_cur` przesuwa się w `[cap_dma, cap_dma+cap_bytes)` i `audio-test-mic.txt` kończy się sukcesem.
+  1. W `pd10_source_capture_analog` ustawić pełną sekwencję MT6575 `LADIN_Microphone1` z `AudioYusuApStreamIn.cpp`: `ABB+0x100` (`0x8020`), `AUDIO_NCP0` (`0x400`=`0x102b`), `AUDIO_NCP1` (`0x404`=`0x0600`), `AUDIO_CON31` (`0x3ac`=`0x8000`), `AUDIO_CON20` (`0x380`=`0x3f3f`), `AUDIO_CON34` (`0x3b8`=`0x8000`), `AUDIO_CON14` (`0x338`=`0x00c0`, maska `0xc0c0`), `AUDIO_CON24` (`0x390`=`0x0000`), `AUDIO_CON23` (`0x38c`=`0xCC00`), `AUDIO_CON21` (`0x384`=`0x1100`), `AUDIO_CON22` (`0x388`=`0x1100`).
+  2. W `pd10_source_capture_poweroff` dodać gaszenie `AUDIO_CON23=0x4400`, `AUDIO_CON34=0x0000`, `AUDIO_CON31=0x0000`, `AUDIO_CON20=0x0000`.
+- **Weryfikacja**: `test-audio-driver.py` (CI Linux); na PD10 `MIC_TEST PASS frames=32000 peak>0 nonzero>0` w `audio-test-mic.txt`.

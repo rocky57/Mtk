@@ -158,20 +158,24 @@ static const struct pd10_audio_step pd10_source_poweroff[] = {
  * Analog bias and PGA/ADC power-up (AUDIO_CON20..32) + AFE UL_SRC_0 (0x114).
  */
 static const struct pd10_audio_step pd10_source_capture_analog[] = {
-	{ 0x440, PD10_AUDIO_BANK_ABB, 0xffff, 0x1030, 0 }, /* AUDIO_LDO0 */
+	{ 0x100, PD10_AUDIO_BANK_ABB, 0x8020, 0x8020, 0 }, /* ABB audio clock */
+	{ 0x400, PD10_AUDIO_BANK_ABB, 0xffff, 0x102b, 0 }, /* AUDIO_NCP0 */
+	{ 0x404, PD10_AUDIO_BANK_ABB, 0x0e00, 0x0600, 0 }, /* AUDIO_NCP1 */
+	{ 0x440, PD10_AUDIO_BANK_ABB, 0x1fff, 0x1030, 0 }, /* AUDIO_LDO0 */
 	{ 0x444, PD10_AUDIO_BANK_ABB, 0xffff, 0x3010, 0 }, /* AUDIO_LDO1 */
-	{ 0x448, PD10_AUDIO_BANK_ABB, 0xffff, 0x0013, 0 }, /* AUDIO_LDO2 */
+	{ 0x448, PD10_AUDIO_BANK_ABB, 0x0013, 0x0013, 0 }, /* AUDIO_LDO2 */
 	{ 0x480, PD10_AUDIO_BANK_ABB, 0xffff, 0x2920, 0 }, /* AUDIO_GLB0 */
 	{ 0x484, PD10_AUDIO_BANK_ABB, 0xffff, 0x0000, 0 }, /* AUDIO_GLB1 */
-	{ 0x4c4, PD10_AUDIO_BANK_ABB, 0xffff, 0x0001, 0 }, /* AUDIO_REG1 */
+	{ 0x4c4, PD10_AUDIO_BANK_ABB, 0x0001, 0x0001, 0 }, /* AUDIO_REG1 */
 	{ 0x30c, PD10_AUDIO_BANK_ABB, 0x0002, 0x0000, 0 }, /* AUDIO_CON3: bias on */
-	{ 0x380, PD10_AUDIO_BANK_ABB, 0xffff, 0x0000, 0 }, /* AUDIO_CON20 */
-	{ 0x384, PD10_AUDIO_BANK_ABB, 0xffff, 0x0100, 0 }, /* AUDIO_CON21 */
-	{ 0x388, PD10_AUDIO_BANK_ABB, 0xffff, 0x0200, 0 }, /* AUDIO_CON22 */
-	{ 0x38c, PD10_AUDIO_BANK_ABB, 0xffff, 0x4400, 0 }, /* AUDIO_CON23 */
-	{ 0x3a4, PD10_AUDIO_BANK_ABB, 0xffff, 0x1154, 0 }, /* AUDIO_CON29 */
-	{ 0x3a8, PD10_AUDIO_BANK_ABB, 0xffff, 0x0154, 0 }, /* AUDIO_CON30 */
-	{ 0x3b0, PD10_AUDIO_BANK_ABB, 0x1515, 0x1515, 0 }, /* AUDIO_CON32 */
+	{ 0x3ac, PD10_AUDIO_BANK_ABB, 0xffff, 0x8000, 200 }, /* AUDIO_CON31 */
+	{ 0x380, PD10_AUDIO_BANK_ABB, 0xffff, 0x3f3f, 0 }, /* AUDIO_CON20: uplink preamp gain */
+	{ 0x3b8, PD10_AUDIO_BANK_ABB, 0xffff, 0x8000, 0 }, /* AUDIO_CON34: VMIC power */
+	{ 0x338, PD10_AUDIO_BANK_ABB, 0xc0c0, 0x00c0, 200 }, /* AUDIO_CON14: uplink preamp */
+	{ 0x390, PD10_AUDIO_BANK_ABB, 0xffff, 0x0000, 0 }, /* AUDIO_CON24: analog mic */
+	{ 0x38c, PD10_AUDIO_BANK_ABB, 0xffff, 0xcc00, 200 }, /* AUDIO_CON23: L/R ADC + preamp on */
+	{ 0x384, PD10_AUDIO_BANK_ABB, 0xffff, 0x1100, 0 }, /* AUDIO_CON21: L preamp input mic1 */
+	{ 0x388, PD10_AUDIO_BANK_ABB, 0xffff, 0x1100, 0 }, /* AUDIO_CON22: R preamp input mic1 */
 };
 
 static const struct pd10_audio_step pd10_source_capture_ul[] = {
@@ -183,6 +187,10 @@ static const struct pd10_audio_step pd10_source_capture_ul[] = {
 static const struct pd10_audio_step pd10_source_capture_poweroff[] = {
 	{ 0x114, PD10_AUDIO_BANK_AFE, 0x00000003, 0x00000000, 0 }, /* AFE_UL_SRC_0 off */
 	{ 0x028, PD10_AUDIO_BANK_AFE, 0x84000000, 0x00000000, 0 }, /* AFE_CONN2: disconnect UL_SRC -> AWB */
+	{ 0x38c, PD10_AUDIO_BANK_ABB, 0xffff, 0x4400, 0 }, /* AUDIO_CON23: close MIC power */
+	{ 0x3b8, PD10_AUDIO_BANK_ABB, 0xffff, 0x0000, 0 }, /* AUDIO_CON34: VMIC off */
+	{ 0x3ac, PD10_AUDIO_BANK_ABB, 0xffff, 0x0000, 0 }, /* AUDIO_CON31 off */
+	{ 0x380, PD10_AUDIO_BANK_ABB, 0xffff, 0x0000, 0 }, /* AUDIO_CON20: gain 0 */
 };
 
 #endif

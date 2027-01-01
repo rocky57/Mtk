@@ -133,6 +133,7 @@ net_stage_calendar() {
  [ -f "$NET_CACHE/pd10-web-pass" ] || net_copy "$ROOT/pd10-web-pass" pd10-web-pass 512 || :
  [ -f "$NET_CACHE/pd10-wpa.conf" ] || net_copy "$ROOT/pd10-wpa.conf" pd10-wpa.conf 8192 || :
  [ -f "$NET_CACHE/pd10-vault.db" ] || net_copy "$ROOT/pd10-vault.db" pd10-vault.db 2048 || :
+ [ -f "$NET_CACHE/pd10-yt-oauth" ] || net_copy "$ROOT/pd10-yt-oauth" pd10-yt-oauth 4096 || :
 }
 net_stage_track() {
  [ -f "$NET_CACHE/.active" ] || return 0
