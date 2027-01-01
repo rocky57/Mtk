@@ -105,7 +105,8 @@ static int __attribute__((unused)) kms_flip_pending = 0;
 static int __attribute__((unused)) kms_direct_gpu = 0;
 #if defined(__linux__) && !defined(NANO_HOST_TEST)
 static int kms_back = 1;
-static uint32_t kms_crtc_id = 0;
+static uint32_t kms_crtc_id, kms_connector_id, kms_current_format;
+static struct kms_mode_modeinfo kms_mode;
 static uint32_t kms_fb_id[2] = { 0, 0 };
 static uint32_t kms_handle[2] = { 0, 0 };
 static uint32_t kms_prime_fb[2] = { 0, 0 };
@@ -134,6 +135,18 @@ static uint64_t kms_mono_ms(void)
  struct timespec ts;
  if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0ULL;
  return (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)(ts.tv_nsec / 1000000L);
+}
+
+static int kms_set_crtc(uint32_t fb)
+{
+ struct kms_mode_crtc crtc = {0};
+ crtc.set_connectors_ptr = (uint64_t)(uintptr_t)&kms_connector_id;
+ crtc.count_connectors = 1U;
+ crtc.crtc_id = kms_crtc_id;
+ crtc.fb_id = fb;
+ crtc.mode_valid = 1U;
+ crtc.mode = kms_mode;
+ return ioctl(kms_fd, KMS_IOCTL_SETCRTC, &crtc);
 }
 
 static void kms_mark_summary(void)
@@ -183,6 +196,7 @@ static void __attribute__((unused)) kms_close(void)
  }
  close(kms_fd);
  kms_fd = -1;
+ kms_current_format = 0;
  kms_prev_valid = 0;
  kms_flip_ts_ms = 0;
 #endif
@@ -202,7 +216,6 @@ static int __attribute__((unused)) kms_try_init(int w, int h)
  struct kms_mode_card_res res;
  struct kms_mode_get_connector conn;
  struct kms_mode_modeinfo modes[4];
- struct kms_mode_crtc crtc;
  uint32_t crtcs[4], conns[4], encs[4], fbs[4];
  int fd, i;
 
@@ -239,6 +252,8 @@ static int __attribute__((unused)) kms_try_init(int w, int h)
  }
  kms_fd = fd;
  kms_crtc_id = crtcs[0];
+ kms_connector_id = conns[0];
+ kms_mode = modes[0];
  for (i = 0; i < 2; i++) {
   struct kms_mode_create_dumb d;
   struct kms_mode_map_dumb m;
@@ -262,14 +277,8 @@ static int __attribute__((unused)) kms_try_init(int w, int h)
   if (ioctl(fd, KMS_IOCTL_ADDFB2, &f) != 0) { kms_close(); return 0; }
   kms_fb_id[i] = f.fb_id;
  }
- memset(&crtc, 0, sizeof crtc);
- crtc.set_connectors_ptr = (uint64_t)(uintptr_t)&conns[0];
- crtc.count_connectors = 1U;
- crtc.crtc_id = kms_crtc_id;
- crtc.fb_id = kms_fb_id[0];
- crtc.mode_valid = 1U;
- crtc.mode = modes[0];
- if (ioctl(fd, KMS_IOCTL_SETCRTC, &crtc) != 0) { kms_close(); return 0; }
+ if (kms_set_crtc(kms_fb_id[0]) != 0) { kms_close(); return 0; }
+ kms_current_format = KMS_FORMAT_RGB565;
  kms_back = 1;
  kms_prev_valid = 0;
  kms_flip_pending = 0;
@@ -324,16 +333,16 @@ static void kms_report_display(void)
  if (!fclose(f)) rename("/run/pd10/.sgx-display.next", "/run/pd10/sgx-display.txt");
 }
 
-static void kms_complete(void)
+static int kms_complete(void)
 {
  struct drm_pd10_sgx_kms_status st = {0};
  if (ioctl(kms_fd, DRM_IOCTL_PD10_SGX_KMS_STATUS, &st) < 0) {
   kms_fail("STATUS", errno, 1);
-  return;
+  return 0;
  }
  if (st.fb_id != kms_expected_fb || st.error || (kms_flips && st.vsync == kms_vsync)) {
   kms_fail("DPI_OR_MDP", st.error ? (int)st.error : EIO, 1);
-  return;
+  return 0;
  }
  kms_vsync = st.vsync;
  kms_flip_pending = 0;
@@ -347,6 +356,7 @@ static void kms_complete(void)
   }
  }
  kms_report_display();
+ return 1;
 }
 
 /* drm_event_vblank has an 8-byte header followed by the u64 user cookie. */
@@ -368,14 +378,31 @@ static int kms_matching_flip(const unsigned char *data, size_t n)
  return 0;
 }
 
-static int kms_queue(uint32_t fb, int prime)
+static int kms_queue(uint32_t fb, int prime, uint32_t format)
 {
+ if (format != kms_current_format) {
+  /* Legacy PAGE_FLIP requires the new framebuffer to match the
+   * current pixel format. SETCRTC applies the same mode with the new FB. */
+  if (kms_set_crtc(fb) != 0) {
+   kms_fail("SETCRTC_FORMAT", errno, !prime);
+   return 0;
+  }
+  fprintf(stderr, "[kms] format %08x -> %08x via SETCRTC fb=%u\n",
+          kms_current_format, format, fb);
+  kms_current_format = format;
+  kms_pending_prime = prime;
+  kms_expected_fb = fb;
+  if (prime) kms_queued++;
+  return kms_complete();
+ }
  struct kms_mode_page_flip pf = { kms_crtc_id, fb, 1U, 0U, ++kms_cookie };
  for (int attempt = 0; ; ++attempt) {
   if (ioctl(kms_fd, KMS_IOCTL_PAGE_FLIP, &pf) == 0) break;
-  if (errno != EBUSY) return 0;
-  kms_busy_count++;
-  if (attempt == 3) return 0;
+  if (errno == EBUSY) kms_busy_count++;
+  if (errno != EBUSY || attempt == 3) {
+   kms_fail(prime ? "PAGE_FLIP" : "CPU_FLIP", errno, !prime);
+   return 0;
+  }
   (void)poll(NULL, 0, 1);
  }
  kms_pending_prime = prime;
@@ -481,10 +508,8 @@ static int __attribute__((unused)) kms_present_dmabuf(
   kms_fail("ADDFB2", e, 0);
   return 0;
  }
- if (!kms_queue(fb.fb_id, 1)) {
-  e = errno;
-  (void)ioctl(kms_fd, KMS_IOCTL_RMFB, &fb.fb_id);
-  kms_fail("PAGE_FLIP", e, 0);
+ if (!kms_queue(fb.fb_id, 1, fmt)) {
+  if (kms_fd >= 0) (void)ioctl(kms_fd, KMS_IOCTL_RMFB, &fb.fb_id);
   return 0;
  }
  if (kms_prime_fb[kms_prime_slot])
@@ -503,10 +528,7 @@ static int __attribute__((unused)) kms_flip_direct(int x0, int y0, int x1, int y
  return 0;
 #else
  if (!kms_active || kms_flip_pending || !kms_map[kms_back]) return 0;
- if (!kms_queue(kms_fb_id[kms_back], 0)) {
-  kms_fail("CPU_FLIP", errno, 1);
-  return 0;
- }
+ if (!kms_queue(kms_fb_id[kms_back], 0, KMS_FORMAT_RGB565)) return 0;
  kms_prev_x0 = x0; kms_prev_y0 = y0;
  kms_prev_x1 = x1; kms_prev_y1 = y1;
  kms_prev_valid = 1;
