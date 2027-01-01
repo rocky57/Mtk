@@ -138,8 +138,9 @@ static void finish(void)
         "0 0 00008000 00000000", "0 1 00008001 00000000", "0 1 00008000 0e904000",
         "0 1 00008000 00000000"
     };
-    if (replies[scenario])
-        assert(setenv("PD10_SA9_RESULT", replies[scenario], 1) == 0);
+    const char *reply = scenario == 7 ? replies[draws == 6 ? 2 : 0] : replies[scenario];
+    if (reply)
+        assert(setenv("PD10_SA9_RESULT", reply, 1) == 0);
 }
 static void read_pixels(int x, int y, int w, int h, unsigned fmt, unsigned type, void *out)
 {
@@ -147,7 +148,8 @@ static void read_pixels(int x, int y, int w, int h, unsigned fmt, unsigned type,
     const char *mode = getenv("PD10_SA9_PROBE");
     assert(mode && mode[0] == '0' + draws - 1);
     const uint8_t colors[][3] = {{208, 48, 128}, {176, 96, 144}, {64, 176, 224}};
-    memcpy(out, colors[scenario == 6 && draws == 2 ? 2 : draws - 1], 3);
+    const unsigned i = draws - 1;
+    memcpy(out, colors[scenario == 6 && draws == 2 ? 2 : i ? 2 - (i & 1u) : 0], 3);
 }
 static struct {
     int scanout_rgb565, prog_rect, width, height;
@@ -168,11 +170,11 @@ static void mesa_gl_draw_rect(int x, int y, int w, int h, uint32_t color)
     exercises = r"""
 int main(void)
 {
-    for (scenario = 0; scenario < 7; scenario++) {
+    for (scenario = 0; scenario < 8; scenario++) {
         draws = 0;
         assert(setenv("PD10_SA9_RESULT", "0 1 00008000 00000000", 1) == 0);
         assert(mesa_gl_probe_sa9() == (scenario == 0));
-        assert(draws == (scenario == 0 || scenario == 6 ? 3 : 1));
+        assert(draws == (scenario == 7 ? 6 : scenario == 0 || scenario == 6 ? 9 : 1));
         assert(!getenv("PD10_SA9_RESULT") && !getenv("PD10_SA9_PROBE"));
     }
     return 0;
@@ -239,13 +241,10 @@ static uint32_t limm_color(const uint32_t *ins)
 }
 static uint32_t doutu(struct sgxws_ctx *c, uint32_t use, unsigned temps)
 {
-    if (probe_case >= 3) {
-        assert(use == 0x300 && temps == (probe_case == 4 ? 0 : 3));
-        return use;
-    }
     if (probe_case >= 0) {
-        assert((use == 0x200 && temps == 2) ||
-               (probe_case > 0 && use == c->ht->nop_use && !temps));
+        assert((use == 0x200 && temps == (probe_case == 1 || probe_case == 2 ? 6 : 2)) ||
+               (use == 0x300 && temps == (probe_case == 10 ? 0 : 3)) ||
+               (probe_case >= 5 && use == c->ht->nop_use && !temps));
         return use;
     }
     assert(use == c->ht->nop_use && !temps);
@@ -258,13 +257,14 @@ static uint32_t sgxws_usse_upload(struct sgxws_ctx *c, bool vertex,
 {
     (void)c;
     assert(!vertex && !reloc && !nreloc);
-    if (probe_case >= 3) {
-        const unsigned k = probe_case == 4 ? 2 : 0;
+    if ((probe_case >= 9) ||
+        ((probe_case == 3 || probe_case == 4) && n == 2)) {
+        const unsigned k = probe_case == 10 ? 2 : 0;
         assert(n == k / 2 + 2);
         if (k)
             assert(code[0] == 0 && code[1] == 0xfa440700u);
         assert(code[k] >> 21 == 9 && (code[k + 1] & 15u) == 2);
-        assert(limm_color(code + k) == color[0]);
+        assert(limm_color(code + k) == color[probe_case >= 9 ? 0 : 2 - (probe_case & 1)]);
         assert(code[k + 2] == 0 && code[k + 3] == 0xf8040140u);
         return 0x300;
     }
@@ -273,10 +273,18 @@ static uint32_t sgxws_usse_upload(struct sgxws_ctx *c, bool vertex,
         assert(n == 2 && limm_color(code) == color[0]);
         assert(code[0] >> 21 == 0 && (code[1] & 15u) == 0);
         assert(code[2] == 0 && code[3] == 0x50841009u);
+    } else if (probe_case <= 2) {
+        static const uint32_t mask[4] = {0xff002000u, 0x00ff0000u, 0x0000df00u, 0x000000ffu};
+        assert(n == 7);
+        for (unsigned i = 0; i < 4; i++) {
+            assert((code[i * 2] >> 21) == i + 2 && !(code[i * 2 + 1] & 15u));
+            assert(limm_color(code + i * 2) == (color[probe_case] & mask[i]));
+        }
+        assert(code[8] == 0x00000103u && code[9] == 0x50801008u);
+        assert(code[10] == 0x00200205u && code[11] == 0x50801008u);
+        assert(code[12] == 1 && code[13] == 0x50841009u);
     } else {
-        assert(n == 3 && code[0] == 0xf000048au && code[1] == 0x50801008u);
-        assert(code[2] == 0xf020058cu && code[3] == 0x50801008u);
-        assert(code[4] == 1 && code[5] == 0x50841009u);
+        assert(n == 1 && code[0] == 0xf0000489u && code[1] == 0x50841009u);
     }
     return 0x200;
 }
@@ -299,8 +307,8 @@ static unsigned pick(unsigned word, unsigned select)
 static uint32_t pds_put(struct sgxws_ctx *c, const uint32_t *p, unsigned rows,
                         unsigned words, uint32_t *out)
 {
-    if (probe_case >= 3) {
-        assert(rows == 1 && words == 2 && p[4] == DOUTU_DS0 && p[5] == HALT);
+    if (probe_case >= 0 && rows == 1) {
+        assert((probe_case == 3 || probe_case == 4 || probe_case >= 9) && rows == 1 && words == 2 && p[4] == DOUTU_DS0 && p[5] == HALT);
         assert(p[0] == 0x300 && p[1] == 4);
         *out = rows;
         return 0x80;
@@ -308,13 +316,14 @@ static uint32_t pds_put(struct sgxws_ctx *c, const uint32_t *p, unsigned rows,
     if (probe_case >= 0) {
         *out = rows;
         if (rows == 2) {
-            assert(probe_case > 0 && words == 3);
+            assert(probe_case >= 5 && probe_case <= 8 && words == 3);
+            const uint32_t ctrl = probe_case >= 7 ? 0x02600903u : 0x00600903u;
             assert(p[0] == c->ht->nop_use && p[1] == 4);
-            assert(p[4] == SCRATCH_VA && p[5] == 0x00600903u);
+            assert(p[4] == SCRATCH_VA && p[5] == ctrl);
             const uint32_t inst = p[8];
             assert((inst & 31) == 3);
             assert(p[pick(inst, (inst >> 11) & 3)] == SCRATCH_VA);
-            assert(p[pick(inst, (inst >> 9) & 3)] == 0x00600903u);
+            assert(p[pick(inst, (inst >> 9) & 3)] == ctrl);
             assert(p[9] == DOUTU_DS0 && p[10] == HALT);
             return 0x80;
         }
@@ -371,7 +380,7 @@ int main(void)
     uint32_t pds[3], source[4];
     assert(pd10_sa9_probe(&ctx, NULL, 0, SCRATCH_VA, source, pds) == 0);
     assert(pd10_sa9_probe(&ctx, "", 0, SCRATCH_VA, source, pds) == -EINVAL);
-    assert(pd10_sa9_probe(&ctx, "3", 0, SCRATCH_VA, source, pds) == -EINVAL);
+    assert(pd10_sa9_probe(&ctx, "9", 0, SCRATCH_VA, source, pds) == -EINVAL);
     assert(pd10_sa9_probe(&ctx, "1", 0, SCRATCH_VA, source, pds) == -EINVAL);
     ht.clear = true;
     ht.n_tris = 2;
@@ -382,21 +391,18 @@ int main(void)
     ht.tris[0] = ht.tris[1] = tri;
     assert(pd10_sa9_probe(&ctx, "1", 0, SCRATCH_VA, source, pds) == -ENOMEM);
     ctx.pds_pix.hi = 0;
-    assert(pd10_sa9_probe(&ctx, "1", 0, SCRATCH_VA + 4, source, pds) == -EINVAL);
-    assert(pd10_sa9_probe(&ctx, "1", 0, SCRATCH_VA, NULL, pds) == -EINVAL);
-    for (probe_case = 0; probe_case < 3; probe_case++) {
+    assert(pd10_sa9_probe(&ctx, "5", 0, SCRATCH_VA + 4, source, pds) == -EINVAL);
+    assert(pd10_sa9_probe(&ctx, "5", 0, SCRATCH_VA, NULL, pds) == -EINVAL);
+    for (probe_case = 0; probe_case < 9; probe_case++) {
         const char mode[] = {'0' + probe_case, 0};
         for (unsigned i = 0; i < 4; i++)
             source[i] = 0xdeadbeefu;
         assert(pd10_sa9_probe(&ctx, mode, 0x40, SCRATCH_VA, source, pds) == 1);
-        assert(pds[0] == (probe_case ? 0x80 : 0x40));
+        assert(pds[0] == (probe_case >= 3 ? 0x80 : 0x40));
         assert(pds[1] == 0x20070004u && pds[2] == 0xc0);
-        if (probe_case) {
-            assert(source[0] == 0xff002000u);
-            assert(source[1] == (color[probe_case] & 0x00ff0000u));
-            assert(source[2] == (color[probe_case] & 0x0000df00u));
-            assert(source[3] == (color[probe_case] & 0x000000ffu));
-            assert((source[0] | source[1] | source[2] | source[3]) == color[probe_case]);
+        if (probe_case >= 5) {
+            assert(source[0] == color[2 - (probe_case & 1)]);
+            assert(!source[1] && !source[2] && !source[3]);
         } else {
             for (unsigned i = 0; i < 4; i++)
                 assert(source[i] == 0xdeadbeefu);
@@ -404,10 +410,10 @@ int main(void)
     }
     ht.tris[1].argb[0] = 0;
     assert(pd10_sa9_probe(&ctx, "1", 0, SCRATCH_VA, source, pds) == -EINVAL);
-    assert(probe_uploads == 3);
-    probe_case = 3;
+    assert(probe_uploads == 9);
+    probe_case = 9;
     assert(sa_secondary_limm(&ctx, color, 1, 9, false) == 0x80);
-    probe_case = 4;
+    probe_case = 10;
     assert(sa_secondary_limm(&ctx, color, 1, 9, true) == 0x80);
     return 0;
 }

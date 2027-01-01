@@ -1,29 +1,34 @@
 # STATUS — Mesa na PD10
 
-Build `b476-3719c67` zakończył kontrolę SA9 błędem submitu
-`rc=-5 irq=0 bif=0000c400/0e904000`. Odczytany piksel `e82020`
-pochodził z obszaru poprzedniego testu. `nolit32` dał oczekiwany
-`fsc=1ae733`. `fsu`, mieszanie i gradient nadal nie przeszły.
-KMS zapisał `PHASE=BASIC`, `QUEUED=0`, `CONFIRMED=0`.
+Build `b477-4879b88` zaliczył kontrolę `d03080`. Dwie próby DOUTD
+z deskryptorem `0x00600903` zakończyły się z `rc=0`, `irq=1`,
+`bif=00008000/00000000`, ale obie dały `fffffc`. W trybie 3
+`fsc=1ae733`, `fsu=00ff00`, a mieszanie i gradient nadal nie przeszły.
+KMS zakończył kwalifikację w fazie BASIC. Nano Home wybrało `CPU_SAFE`.
 
-Nowa próba używa jednego kwadratu 16 × 16. Kontrola generuje
-`d03080` w głównym programie USSE. Próby DOUTD czytają cztery
-słowa z bufora parametrów klatki do `sa9–sa12` i składają z nich
-kolor. Słowo `0x00600903` odpowiada blokowi czterech słów
-w generatorze stockowego `libGLESv2_mtk.so` pod offsetem ELF
-`0x30650`. Zadanie wtórne uruchamia istniejący program nop.
+W nowej macierzy `home.txt` zawiera wpisy `[mesa-gl] sa9`:
+- `control` zachowuje działający kwadrat i oczekuje `d03080`.
+- `or-a/b` wykonują drzewo OR z b477 na znanych rejestrach tymczasowych.
+- `limm-a/b` czytają bezpośrednio SA9 po załadowaniu przez wtórny USSE
+  w wariancie bez PHAS.
+- `doutd-a/b` używają `0x00600903`, a `doutd-b25-a/b` używają
+  `0x02600903`. Obie pary wysyłają cztery słowa od SA9. Główny shader
+  czyta tylko SA9 i ma ten sam kod co w próbach LIMM.
 
-W `home.txt` szukaj trzech wierszy `[mesa-gl] sa9`:
-`control=d03080`, `doutd-a=b06090`, `doutd-b=40b0e0`.
-Każdy wynik PASS wymaga poprawnego piksela, `submitted=1`,
-`rc=0`, niezerowego IRQ i czystego BIF. Po błędzie submitu
-dalsze próby w tym zestawie są pomijane. Pełne UI nadal przechodzi
-dotychczasową kwalifikację renderowania i prezentacji.
+Próby A i B oczekują odpowiednio `b06090` i `40b0e0`. Wynik wymaga
+`submitted=1`, `rc=0`, niezerowego IRQ i czystego BIF. Błąd submitu
+kończy zestaw. Czysty submit z niepoprawnym kolorem pozwala uruchomić
+pozostałe warianty. Wynik jednej pary nie zastępuje testów pełnego UI.
 
-Wersja obrazu narzędziowego Mesy to 18. Istniejący eksport SMB
+Jeśli tylko DOUTD z bitem 25 przejdzie, ten wariant kwalifikuje się do
+sprawdzenia uniformów Mesy w następnym kroku. Jeśli bezpośredni odczyt
+LIMM działa, a obie pary DOUTD zawodzą, dalsze próby powinny rozdzielić
+źródło transferu i stan zadania secondary. W obu przypadkach istniejące
+testy obrazu i KMS nadal rozstrzygają wybór renderera.
+
+Wersja obrazu narzędziowego Mesy to 19. Istniejący eksport SMB
 przekazuje `home.txt`, `mesa-probe.txt`, `sgx-nano-home.txt`
-oraz `sgx-kms.txt`. Weryfikacja sprzętowa po zbudowaniu obrazu
-eMMC z `PD10_MESA_STACK=1` pozostaje do wykonania.
+oraz `sgx-kms.txt`.
 
 ## Zarejestrowane próby na PD10
 

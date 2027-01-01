@@ -293,7 +293,7 @@ sa_secondary_douta(struct sgxws_ctx *c, const uint32_t *sa, unsigned n, unsigned
    at = pds_put(c, p, rows, n + 2, &stored_rows);
    return pds_state(c, at, stored_rows);
 }"""
-sa9_probe_fn = """/* Opaque control and stock-format four-dword DOUTD readback. */
+sa9_probe_fn = """/* Quad controls, then direct SA9 readback with three upload paths. */
 static int
 pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
               uint32_t source_va, uint32_t source[4], uint32_t pds[3])
@@ -302,7 +302,7 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
    static const uint32_t colors[] = {0xffd03080u, 0xffb06090u, 0xff40b0e0u};
    if (!mode)
       return 0;
-   if (mode[0] < '0' || mode[0] > '2' || mode[1])
+   if (mode[0] < '0' || mode[0] > '8' || mode[1])
       return -EINVAL;
    if (!h->clear || h->n_tris != 2 || h->n_texs)
       return -EINVAL;
@@ -317,37 +317,57 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
    }
 
    const unsigned test = mode[0] - '0';
-   const uint32_t color = colors[test];
+   const uint32_t color = colors[test ? 2 - (test & 1u) : 0];
+   const bool dma = test >= 5;
    const uint32_t limit = c->pds_pix.hi ? c->pds_pix.hi : c->pds_pix.size;
    const uint32_t used = ALIGN_POT(c->pds_pix.used, 64);
    if (used > limit || limit - used < 512)
       return -ENOMEM;
-   if (test && (!source || !source_va || (source_va & 15u)))
+   if (dma && (!source || !source_va || (source_va & 15u)))
       return -EINVAL;
 
-   uint32_t ctrl[4];
-   pd10_limm(ctrl, 0, 0, color);
-   ctrl[2] = 0;
-   ctrl[3] = 0x50841009u; /* or o0, r0, r0 [end] */
-   /* Reassemble the color from all four SA words using two temporaries. */
-   const uint32_t read_sa[] = {
-      0xf000048au, 0x50801008u, /* or r0, sa9, sa10 */
-      0xf020058cu, 0x50801008u, /* or r1, sa11, sa12 */
-      0x00000001u, 0x50841009u  /* or o0, r0, r1 [end] */
-   };
-   const uint32_t use = sgxws_usse_upload(c, false, test ? read_sa : ctrl,
-                                        test ? 3 : 2, NULL, 0);
+   unsigned temps = 2, instructions = 2;
+   uint32_t code[14];
+   if (!test) {
+      pd10_limm(code, 0, 0, color);
+      code[2] = 0;
+      code[3] = 0x50841009u; /* or o0, r0, r0 [end] */
+   } else if (test <= 2) {
+      /* Same OR tree as b477, with known temporaries replacing SA sources. */
+      pd10_limm(code,     0, 2, color & 0xff002000u);
+      pd10_limm(code + 2, 0, 3, color & 0x00ff0000u);
+      pd10_limm(code + 4, 0, 4, color & 0x0000df00u);
+      pd10_limm(code + 6, 0, 5, color & 0x000000ffu);
+      code[8]  = 0x00000103u; /* or r0, r2, r3 */
+      code[9]  = 0x50801008u;
+      code[10] = 0x00200205u; /* or r1, r4, r5 */
+      code[11] = 0x50801008u;
+      code[12] = 0x00000001u; /* or o0, r0, r1 [end] */
+      code[13] = 0x50841009u;
+      temps = 6;
+      instructions = 7;
+   } else {
+      code[0] = 0xf0000489u; /* or o0, sa9, sa9 [end] */
+      code[1] = 0x50841009u;
+      instructions = 1;
+   }
+
+   const uint32_t use = sgxws_usse_upload(c, false, code, instructions, NULL, 0);
    if (!use)
       return -ENOMEM;
    sgxws_code_free(c, use);
 
-   const uint32_t dma_ctrl = 0x00600903u; /* Stock 0x30650, width=4, height=1, SA=9. */
-   if (test) {
-      /* Split green between words 0 and 2, so every word affects XR24 RGB. */
-      source[0] = color & 0xff002000u;
-      source[1] = color & 0x00ff0000u;
-      source[2] = color & 0x0000df00u;
-      source[3] = color & 0x000000ffu;
+   uint32_t dma_ctrl = 0;
+   if (test == 3 || test == 4) {
+      secondary = sa_secondary_limm(c, &color, 1, 9, false);
+      if (!secondary)
+         return -ENOMEM;
+   }
+   if (dma) {
+      /* Match the four-word stock-format burst. Test only bit 25. */
+      dma_ctrl = 0x00600903u | (test >= 7 ? 1u << 25 : 0u);
+      source[0] = color;
+      source[1] = source[2] = source[3] = 0;
       const uint32_t sec[] = {
          doutu(c, h->nop_use, 0), 4, 0, 0,
          source_va, dma_ctrl, 0, 0,
@@ -357,13 +377,13 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
       secondary = pds_state(c, sec_va, sec_rows);
    }
 
-   uint32_t prim[14] = {doutu(c, use, 2), 4, [12] = DOUTU_DS0, [13] = HALT};
+   uint32_t prim[14] = {doutu(c, use, temps), 4, [12] = DOUTU_DS0, [13] = HALT};
    uint32_t rows, at = pds_put(c, prim, 3, 2, &rows);
    pds[0] = secondary;
    pds[1] = ht_obj_ctl(4) | (1u << 18);
    pds[2] = pds_state(c, at, rows);
    fprintf(stderr, "[sgx-sa9] case=%u source=%08x dma_va=%08x dma_ctrl=%08x pds=%08x/%08x/%08x\\n",
-           test, color, test ? source_va : 0, test ? dma_ctrl : 0, pds[0], pds[1], pds[2]);
+           test, color, dma ? source_va : 0, dma_ctrl, pds[0], pds[1], pds[2]);
    return 1;
 }"""
 old_sa_fn = "static uint32_t\n" + old_sa_fn

@@ -1350,7 +1350,10 @@ static __attribute__((unused)) int mesa_gl_reinit_xr24(void)
  * substitutes the probe program only for this marked geometry on XR24. */
 static int mesa_gl_probe_sa9(void)
 {
- static const char *const names[] = {"control", "doutd-a", "doutd-b"};
+ static const char *const names[] = {
+  "control", "or-a", "or-b", "limm-a", "limm-b",
+  "doutd-a", "doutd-b", "doutd-b25-a", "doutd-b25-b"
+ };
  static const uint8_t expected[][3] = {{208, 48, 128}, {176, 96, 144}, {64, 176, 224}};
  if (g_mesa_gl.scanout_rgb565 || !g_mesa_gl.glReadPixels || !g_mesa_gl.glFinish ||
      !g_mesa_gl.prog_rect || getenv("PD10_SA9_PROBE") ||
@@ -1359,6 +1362,7 @@ static int mesa_gl_probe_sa9(void)
  unsigned passes = 0;
  for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
   char mode[] = {(char)('0' + i), 0};
+  const uint8_t *rgb = expected[i ? 2 - (i & 1u) : 0];
   uint8_t rgba[4] = {0};
   if (setenv("PD10_SA9_PROBE", mode, 1) != 0)
    return 0;
@@ -1376,9 +1380,9 @@ static int mesa_gl_probe_sa9(void)
   unsetenv("PD10_SA9_PROBE");
   unsetenv("PD10_SA9_RESULT");
   int complete = submitted && rc == 0 && irq && !(status & 0x3fffu) && !fault;
-  int ok = complete && !err && !memcmp(rgba, expected[i], 3);
+  int ok = complete && !err && !memcmp(rgba, rgb, 3);
   fprintf(stderr, "[mesa-gl] sa9 case=%s expected=%02x%02x%02x rgb=%02x%02x%02x submitted=%d rc=%d irq=%u bif=%08x/%08x err=0x%x result=%s\n",
-          names[i], expected[i][0], expected[i][1], expected[i][2],
+          names[i], rgb[0], rgb[1], rgb[2],
           rgba[0], rgba[1], rgba[2], submitted, rc, irq, status, fault, err,
           ok ? "PASS" : "FAIL");
   fflush(stderr);
