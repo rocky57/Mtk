@@ -457,7 +457,14 @@ static int gv_open_chunk(struct gv_chunk_ctx *g, int64_t start)
 	AVDictionary *copts = NULL;
 	av_dict_set(&copts, "rw_timeout", "12000000", 0);
 	av_dict_set(&copts, "seekable", "0", 0);
-	av_dict_set(&copts, "user_agent", g->ua, 0);
+	const char *ua = g->ua;
+	if (strstr(g->url, "c=IOS"))
+		ua = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
+	else if (strstr(g->url, "c=ANDROID_VR"))
+		ua = "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L) gzip";
+	else if (strstr(g->url, "c=ANDROID"))
+		ua = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip";
+	av_dict_set(&copts, "user_agent", ua, 0);
 	if (access("/etc/ssl/certs/ca-certificates.crt", R_OK) == 0)
 		av_dict_set(&copts, "ca_file", "/etc/ssl/certs/ca-certificates.crt", 0);
 	AVIOInterruptCB cb = { ffmpeg_interrupt_cb, (void *)g->cfg };
