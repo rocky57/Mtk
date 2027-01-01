@@ -176,7 +176,7 @@ static const struct pd10_audio_step pd10_source_capture_analog[] = {
 
 static const struct pd10_audio_step pd10_source_capture_ul[] = {
 	{ 0x014, PD10_AUDIO_BANK_AFE, 0x004f0000, 0x00010000, 0 }, /* DAC_CON1: VUL 16 kHz stereo */
-	{ 0x114, PD10_AUDIO_BANK_AFE, 0x00060403, 0x00020403, 0 }, /* AFE_UL_SRC_0: 16 kHz, UL_SRC_ON */
+	{ 0x114, PD10_AUDIO_BANK_AFE, 0x001e0783, 0x000a0001, 0 }, /* AFE_UL_SRC_0: 16 kHz (SR<<17|SR<<19), UL_SRC_ON */
 };
 
 static const struct pd10_audio_step pd10_source_capture_poweroff[] = {

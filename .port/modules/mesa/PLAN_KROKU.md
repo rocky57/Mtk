@@ -1,8 +1,7 @@
-# Plan kroku: mesa (boot-27e81c13)
+# Plan kroku: mesa (boot-2b3d7a12)
 
-- **Hipoteza**: 4 z 5 testów (`clr=1`, `rop=1`, `rbl=1`, `tex=1`) już przeszły na `RGB565`! Jedynie `grad=081021(0)` nadal zwraca kolor tła, bo w `prog_grad` (`gfs_src`) drugi `if (outCol.a < 0.004) discard;` (lub gałąź `uParams.w > 0.0` przy `brd_argb == 0`) odrzuca piksele.
-- **Zakres**: `current/payload/home/mesa-gl.h` (`gfs_src`, `mesa_gl_draw_rr_grad`).
+- **Hipoteza**: W `boot-2b3d7a12` (`home.txt`) shadery bez Secondary Attributes (`prog_rect`: `rop=1, rbl=1` oraz `f_traw`: `traw=00ff00`) **działają**, natomiast każdy shader czytający SA (`prog_tex`: `tex=000000`, `f_fsu`: `fsu=000000`, `f_fsc`: `fsc=0000ff`, `prog_grad`: `grad=081021`) czyta zera. Powód: `sa_secondary()` w `sgx_frame530.c` (SGX530) koduje `DOUTD` word 1 jako `(cnt - 1) | (reg << 8)` bez bitu 25 (`secondary=1`, `1u << 25`) i bez `kind` w bitach 22–23 (`((cnt - 1) & 3) << 22`), których wymaga SGX535/SGX531 (`sgx_frame.c` linia 945 / `sgx_pds.h`).
+- **Zakres**: `current/payload/mesa/build-mesa.sh` (patch na `sgx_frame530.c`: `sa_secondary()`).
 - **Zmiana**:
-  1. W `mesa_gl_draw_rr_grad()` przekazywać `brd_argb ? 1.5f : 0.0f` jako `uParams.w` (zamiast stałego `1.5f`).
-  2. W `gfs_src` usunąć `if (outCol.a < 0.004) discard;` (przy `GL_BLEND` przezroczystość obsługuje blender, a `discard` nie jest potrzebny).
-- **Weryfikacja**: `python3 current/payload/home/test-gpu-dl.py`; na PD10 `[mesa-gl] verify fmt=0x36314752 ... ok=1` i `GPU_UI=1 DIRECT_KMS=1`!
+  1. W `build-mesa.sh` dodać patch na `sa_secondary()` w `sgx_frame530.c`: w słowie kontrolnym `DOUTD` (`p[4 * (d + 1) + 1]`) ustawić `(1u << 25) | (((cnt - 1u) & 3u) << 22)` obok `(cnt - 1u) | ((base + 16u * d) << 8)`.
+- **Weryfikacja**: `bash -n current/payload/mesa/build-mesa.sh`, `python3 current/payload/home/test-gpu-dl.py`; na PD10 `[mesa-gl] verify fmt=0x36314752 ... ok=1` (`grad=1`, `tex=1`) i `GPU_UI=1 DIRECT_KMS=1`.

@@ -38,9 +38,7 @@
 #define DL1_BASE 0x040
 #define DL1_CUR 0x044
 #define DL1_END 0x048
-#define VUL_BASE 0x080
 #define VUL_CUR 0x084
-#define VUL_END 0x088
 #define IRQ_CON 0x3a0
 #define IRQ_STATUS 0x3a4
 #define IRQ_CLEAR 0x3a8
@@ -1344,8 +1342,8 @@ static enum hrtimer_restart poll_cap(struct hrtimer *timer)
   static int cap_poll_cnt;
   cap_poll_cnt++;
   if (cap_poll_cnt == 1 || cap_poll_cnt == 5) {
-   dev_info(a->dev, "CAP_CUR_DIAG n=%d vul_cur=%08x cap_dma=%08x sram=%d dac0=%08x dac1=%08x ul_src0=%08x\n",
-            cap_poll_cnt, cur, (u32)a->cap_dma, !!a->sram, readl(a->afe + DAC0), readl(a->afe + DAC1), readl(a->afe + 0x114));
+   dev_info(a->dev, "CAP_CUR_DIAG n=%d vul_cur=%08x cap_dma=%08x sram=%d top=%08x dac0=%08x dac1=%08x ul_src0=%08x\n",
+            cap_poll_cnt, cur, (u32)a->cap_dma, !!a->sram, readl(a->afe + TOP), readl(a->afe + DAC0), readl(a->afe + DAC1), readl(a->afe + 0x114));
   }
  }
  if (cur >= a->cap_dma && cur - a->cap_dma < a->cap_bytes) {
@@ -1475,7 +1473,7 @@ static int cap_prepare(struct snd_pcm_substream *s)
                    BANK_SC, 0x300, SC_CLKREQ2MD, SC_CLKREQ2MD, readl(a->sc_clk));
   goto out;
  }
- writel(readl(a->afe + TOP) & ~(BIT(2) | BIT(16)), a->afe + TOP);
+ writel(readl(a->afe + TOP) & ~0x00010074U, a->afe + TOP);
  if (readl(a->afe + TOP) & (BIT(2) | BIT(16))) {
   rc = audio_error(a, "cap-afe-clock-readback", -EIO,
                    BANK_AFE, TOP, BIT(2) | BIT(16), 0, readl(a->afe + TOP));
@@ -1489,8 +1487,6 @@ static int cap_prepare(struct snd_pcm_substream *s)
  a->cap_last = a->cap_last_observed = a->cap_carry = 0;
  memset(a->cap_dma_area, 0, a->cap_bytes);
  dma_wmb();
- writel(lower_32_bits(a->cap_dma), a->afe + VUL_BASE);
- writel(lower_32_bits(a->cap_dma) + a->cap_bytes - 1, a->afe + VUL_END);
  rc = dac0_enable_afe(a);
  if (rc) goto out;
  spin_lock_irqsave(&a->lock, flags);

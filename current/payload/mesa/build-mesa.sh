@@ -192,6 +192,19 @@ if old_pbe in s:
 else:
     print("[pd10-mesa-build] ERROR: HT_PBE word 2 pattern not found in sgx_frame530.c", file=sys.stderr)
     sys.exit(1)
+old_sa = "      p[4 * (d + 1) + 1] = (MIN2(n - 16 * d, 16) - 1) | (base + 16 * d) << 8;"
+new_sa = (
+    "      {\n"
+    "         unsigned cnt = MIN2(n - 16 * d, 16);\n"
+    "         p[4 * (d + 1) + 1] = (cnt - 1) | (base + 16 * d) << 8 | (((cnt - 1) & 3u) << 22) | (1u << 25); /* SGX531 SA DOUTD */\n"
+    "      }"
+)
+if old_sa in s:
+    s = s.replace(old_sa, new_sa, 1)
+    print("[pd10-mesa-build] Patched sgx_frame530.c: sa_secondary() SGX531 DOUTD bit25 + kind")
+else:
+    print("[pd10-mesa-build] ERROR: sa_secondary() DOUTD pattern not found in sgx_frame530.c", file=sys.stderr)
+    sys.exit(1)
 old_prog = "         pds[2] = prog_prims[tri->prog];"
 new_prog = (
     "         pds[2] = prog_prims[tri->prog];\n"
