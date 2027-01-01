@@ -14,7 +14,7 @@ struct yt_item {
 static char yt_query[192] = "";
 static char yt_status[192] = "Wpisz frazę w pasek wyszukiwania lub wybierz kategorię.";
 static char yt_title[192] = "";
-static int yt_playing;
+static int yt_playing, yt_play_pending;
 static int yt_keyboard;
 static int yt_kb_drawn;
 static int yt_kb_text_only;
@@ -110,7 +110,7 @@ static void yt_qr_draw(int ox, int oy, int scale, const char *url) {
  uint8_t cw[DC + EC];
  memset(cw, 0, sizeof cw);
  size_t len = strlen(url);
- if (len > 53) len = 53;
+ if (len > 53) return;
  uint8_t bits[DC * 8];
  int nb = 0;
  for (int b = 3; b >= 0; b--) bits[nb++] = (uint8_t)((4 >> b) & 1);
@@ -195,6 +195,7 @@ static void yt_check_vcodec(void) {
 }
 
 static void yt_write_request_ex(const char *cmd, const char *arg, const char *cast_ip) {
+ yt_play_pending = 0;
  /* Write pending status atomically first so yt_poll_status() doesn't re-read stale status. */
  FILE *sf = fopen("/run/pd10/yt-status.tmp", "wb");
  if (sf) {
@@ -212,6 +213,10 @@ static void yt_write_request_ex(const char *cmd, const char *arg, const char *ca
  fclose(f);
  if (rename("/run/pd10/yt-request.tmp", "/run/pd10/yt-request.txt") != 0)
   snprintf(yt_status, sizeof yt_status, "Błąd rename /run/pd10/yt-request.txt");
+ else if (!strcmp(cmd, "play")) {
+  yt_play_pending = 1;
+  yt_playing = 0;
+ }
 }
 
 static void yt_write_request(const char *cmd, const char *arg) {
@@ -304,7 +309,8 @@ static void yt_login_modal_render(void) {
   snprintf(qr_url, sizeof qr_url, "%s%suser_code=%s", yt_login_url, strchr(yt_login_url, '?') ? "&" : "?", yt_login_code);
  else
   snprintf(qr_url, sizeof qr_url, "%s", yt_login_url);
- yt_qr_draw(mx + 392, my + 116, 5, qr_url);
+ if (yt_login_code[0] && !strcmp(yt_login_state, "WAIT"))
+  yt_qr_draw(mx + 392, my + 116, 5, strlen(qr_url) <= 53 ? qr_url : yt_login_url);
  bento_fill_rr(mx + 24, my + 340, 160, 44, 10, rgb(36, 40, 54), 255U);
  bento_stroke_rr(mx + 24, my + 340, 160, 44, 10, rgb(255, 255, 255), 70U);
  text(mx + 64, my + 353, "ZAMKNIJ", 1, rgb(255, 255, 255));
@@ -420,7 +426,7 @@ static off_t yt_stat_st_sz, yt_stat_res_sz;
 static int yt_stat_inited;
 
 static int yt_ui_busy(void) {
- return yt_cast_loading ||
+ return yt_cast_loading || yt_login_modal || yt_play_pending ||
         !strncmp(yt_status, "Szukanie", 8) ||
         !strncmp(yt_status, "Wysyłanie", 9) ||
         !strncmp(yt_status, "Pobieranie", 10);
@@ -576,6 +582,7 @@ static struct {
  int src_slot;
  uint16_t px[YT_HERO_TW * YT_HERO_TH];
 } yt_hero_cache;
+static ino_t yt_poll_login_ino;
 static ino_t yt_poll_st_ino, yt_poll_res_ino, yt_poll_cast_ino;
 static time_t yt_poll_st_mt, yt_poll_res_mt, yt_poll_cast_mt;
 static off_t yt_poll_st_sz, yt_poll_res_sz;
@@ -583,6 +590,24 @@ static off_t yt_poll_st_sz, yt_poll_res_sz;
 static int yt_ui_poll_dirty(void) {
  struct stat st;
  int ch = 0;
+ if (stat("/run/pd10/yt-login.txt", &st) == 0 && st.st_ino != yt_poll_login_ino) {
+  yt_poll_login_ino = st.st_ino;
+  yt_poll_login_file();
+  ch = 1;
+ }
+ if (yt_login_modal && yt_login_ok_at) {
+  yt_poll_login_file();
+  ch = 1;
+ }
+ if (yt_play_pending) {
+  yt_poll_status();
+  if (strncmp(yt_status, "Uruchamianie", 12)) {
+   yt_play_pending = 0;
+   if (!strcmp(yt_status, "Przekazano film do odtwarzacza") && !mp_active)
+    media_player_open_now("yt", "video", yt_title);
+   ch = 1;
+  }
+ }
  if (stat("/run/pd10/yt-status.txt", &st) == 0) {
   if (st.st_ino != yt_poll_st_ino || st.st_mtime != yt_poll_st_mt || st.st_size != yt_poll_st_sz) {
    yt_poll_st_ino = st.st_ino; yt_poll_st_mt = st.st_mtime; yt_poll_st_sz = st.st_size; ch = 1;
@@ -968,7 +993,7 @@ static void yt_ui_render(void) {
  bento_fill_rr(hx + 512, hy + 194, 114, 44, 10, strcmp(yt_login_state, "OK") == 0 ? rgb(20, 83, 45) : rgb(36, 40, 54), 225U);
  bento_stroke_rr(hx + 512, hy + 194, 114, 44, 10, rgb(255, 255, 255), 70U);
  {
-  const char *llbl = strcmp(yt_login_state, "OK") == 0 ? "KONTO OK" : "ZALOGUJ";
+  const char *llbl = strcmp(yt_login_state, "OK") == 0 ? "KONTO OK" : !strcmp(yt_login_state, "SAVED") ? "KONTO" : "ZALOGUJ";
   text(hx + 512 + (114 - text_cols(llbl) * 10) / 2, hy + 207, llbl, 1, white);
  }
 
@@ -1090,7 +1115,6 @@ static void yt_ui_touch(int x, int y) {
     yt_keyboard = 0; yt_kb_drawn = 0; yt_kb_text_only = 0;
     snprintf(yt_status, sizeof yt_status, "Uruchamianie filmu (vcodec)...");
     yt_write_request("play", yt_query);
-    media_player_open_now("yt", "video", yt_title);
    }
   }
   return;
@@ -1099,7 +1123,6 @@ static void yt_ui_touch(int x, int y) {
  /* Hero Billboard CTAs (hx=18, hy=68 -> buttons at y=262, h=44) */
  if (hit(x, y, 44, 262, 174, 44)) {
   const char *target = (yt_selected >= 0 && yt_selected < yt_list_count) ? yt_list[yt_selected].url : yt_query;
-  const char *tname = (yt_selected >= 0 && yt_selected < yt_list_count) ? yt_list[yt_selected].title : yt_title;
   if (yt_playing) {
    yt_playing = 0;
    snprintf(yt_status, sizeof yt_status, "Wstrzymano");
@@ -1110,7 +1133,6 @@ static void yt_ui_touch(int x, int y) {
   } else {
    snprintf(yt_status, sizeof yt_status, "Uruchamianie filmu (vcodec)...");
    yt_write_request("play", target);
-   media_player_open_now("yt", "video", tname[0] ? tname : target);
   }
   return;
  }
@@ -1134,12 +1156,17 @@ static void yt_ui_touch(int x, int y) {
   return;
  }
  if (hit(x, y, 530, 262, 114, 44)) {
+  /* Ignore a stale OK or code from a previous device authorization. */
+  (void)unlink("/run/pd10/yt-login.txt");
+  yt_poll_login_ino = 0;
   yt_login_modal = 1;
   yt_login_ok_at = 0;
   snprintf(yt_login_state, sizeof yt_login_state, "WAIT");
   yt_login_code[0] = 0;
   snprintf(yt_login_msg, sizeof yt_login_msg, "Pobieranie kodu...");
+  snprintf(yt_status, sizeof yt_status, "Logowanie do YouTube...");
   yt_write_request("login_start", "");
+  if (!strncmp(yt_status, "Błąd", 5)) yt_login_modal = 0;
   return;
  }
 
@@ -1161,7 +1188,6 @@ static void yt_ui_touch(int x, int y) {
     /* Second tap on selected card: launch shared local vcodec media player */
     snprintf(yt_status, sizeof yt_status, "Uruchamianie: %.71s...", yt_list[i].title);
     yt_write_request("play", yt_list[i].url);
-    media_player_open_now("yt", "video", yt_list[i].title);
    } else {
     yt_selected = i;
     snprintf(yt_title, sizeof yt_title, "%.71s", yt_list[i].title);

@@ -125,6 +125,30 @@ int main(void) {
  assert(yt_parse_audio_stream(it_audio, aud, sizeof aud));
  assert(!strcmp(aud, "https://rr1.googlevideo.com/videoplayback?itag=140&mime=audio%2Fmp4"));
 
+ /* Only complete URLs can be handed to the media worker. */
+ const char *pretty =
+  "{ \"playabilityStatus\" : { \"status\" : \"LOGIN_REQUIRED\", \"reason\" : \"Sign in\" } }";
+ assert(yt_extract_playability(pretty, why, sizeof why));
+ assert(!strcmp(why, "LOGIN_REQUIRED: Sign in"));
+ const char *spaced =
+  "{ \"streamingData\" : { \"formats\" : [ { \"url\" : \"https://cdn.example/demo.mp4\" } ] } }";
+ assert(yt_parse_video_stream(spaced, mp4, sizeof mp4, title, sizeof title, author, sizeof author));
+ assert(!strcmp(mp4,"https://cdn.example/demo.mp4"));
+ assert(!yt_parse_video_stream(long_json, mp4, sizeof mp4, title, sizeof title, author, sizeof author));
+ const char *cut = "{\"streamingData\":{\"formats\":[{\"url\":\"https://cdn.example/truncated";
+ assert(!yt_parse_video_stream(cut,mp4,sizeof mp4,title,sizeof title,author,sizeof author));
+ const char *audio_only =
+  "{\"streamingData\":{\"adaptiveFormats\":[{\"mimeType\":\"audio/mp4\",\"url\":\"https://cdn.example/audio\"}]}}";
+ assert(!yt_parse_video_stream(audio_only,mp4,sizeof mp4,title,sizeof title,author,sizeof author));
+ assert(yt_parse_audio_stream(audio_only,aud,sizeof aud));
+
+ const char *mixed =
+  "{\"streamingData\":{\"adaptiveFormats\":[{\"url\":\"https://cdn.example/audio\",\"mimeType\":\"audio/mp4\"},"
+  "{\"mimeType\":\"video/mp4\",\"signatureCipher\":\"not-a-direct-url\"}]},"
+  "\"thumbnail\":{\"url\":\"https://cdn.example/image.jpg\"}}";
+ assert(!yt_parse_video_stream(mixed,mp4,sizeof mp4,title,sizeof title,author,sizeof author));
+ assert(yt_parse_audio_stream(mixed,aud,sizeof aud)&&!strcmp(aud,"https://cdn.example/audio"));
+
  puts("PASS: yt-client (Innertube search/player + adaptive/long URL + audio fallback + playability diag + Invidious/Piped)");
  return 0;
 }

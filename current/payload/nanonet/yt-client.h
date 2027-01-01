@@ -88,27 +88,40 @@ static int yt_json_escape(const char *in, char *out, size_t cap) {
  return w > 0;
 }
 
+/* Accept both compact and pretty-printed JSON. Do not remove whitespace
+ * inside string values (titles, server reasons and signed URLs). */
+static const char *yt_value(const char *p, const char *limit, const char *key) {
+ char pat[64];
+ int n = snprintf(pat, sizeof pat, "\"%s\"", key);
+ if (n <= 0 || (size_t)n >= sizeof pat) return NULL;
+ while (p < limit && (p = strstr(p, pat)) && p < limit) {
+  p += n;
+  while (p < limit && isspace((unsigned char)*p)) p++;
+  if (p >= limit || *p++ != ':') continue;
+  while (p < limit && isspace((unsigned char)*p)) p++;
+  if (p < limit) return p;
+ }
+ return NULL;
+}
+
 /* Extract JSON string for key in [start, limit), unescaping \/ and \u0026/\u003d. */
 static int yt_json_str(const char *start, const char *limit, const char *key,
                        char *out, size_t cap, int allow_pipe) {
  if (!start || !limit || limit <= start || !out || cap < 2) return 0;
- char pat[64];
- int pn = snprintf(pat, sizeof pat, "\"%s\":\"", key);
- if (pn <= 0 || (size_t)pn >= sizeof pat) return 0;
- const char *hit = strstr(start, pat);
- if (!hit || hit >= limit) return 0;
- const char *q = hit + pn;
+ const char *q = yt_value(start, limit, key);
+ if (!q || *q++ != '"') return 0;
  size_t w = 0;
  while (q < limit && *q && *q != '"') {
+  if (allow_pipe && w + 1 >= cap) return 0;
   unsigned char c = (unsigned char)*q;
-  if (c == '\\' && q + 1 < limit) {
+  if (c == '\\' && limit - q > 1) {
    char nx = q[1];
-   if (nx == 'u' && q + 5 < limit && !strncmp(q + 2, "0026", 4)) {
+   if (nx == 'u' && limit - q > 5 && !strncmp(q + 2, "0026", 4)) {
     if (w + 1 < cap) out[w++] = '&';
     q += 6;
     continue;
    }
-   if (nx == 'u' && q + 5 < limit && !strncmp(q + 2, "003d", 4)) {
+   if (nx == 'u' && limit - q > 5 && !strncmp(q + 2, "003d", 4)) {
     if (w + 1 < cap) out[w++] = '=';
     q += 6;
     continue;
@@ -126,6 +139,7 @@ static int yt_json_str(const char *start, const char *limit, const char *key,
   }
   q++;
  }
+ if (allow_pipe && (q >= limit || *q != '"')) return 0;
  out[w] = 0;
  return w > 0;
 }
@@ -148,14 +162,8 @@ static int yt_json_nested_text(const char *start, const char *limit, const char 
 
 static long yt_json_num(const char *start, const char *limit, const char *key) {
  if (!start || !limit || limit <= start) return -1;
- char pat[64];
- int pn = snprintf(pat, sizeof pat, "\"%s\":", key);
- if (pn <= 0 || (size_t)pn >= sizeof pat) return -1;
- const char *hit = strstr(start, pat);
- if (!hit || hit >= limit) return -1;
- const char *q = hit + pn;
- while (q < limit && (*q == ' ' || *q == '\t')) q++;
- if (q >= limit || (*q != '-' && !isdigit((unsigned char)*q))) return -1;
+ const char *q = yt_value(start, limit, key);
+ if (!q || (*q != '-' && !isdigit((unsigned char)*q))) return -1;
  char *end = NULL;
  long v = strtol(q, &end, 10);
  return end > q ? v : -1;
@@ -325,15 +333,30 @@ static int yt_extract_result_ids(const char *lines, char ids[YT_MAX_RESULTS][12]
  return n;
 }
 
+/* Limit each lookup to its own JSON object or array. The HTTP prefix may
+ * end between entries, so keep complete preceding formats usable. */
+static const char *yt_container_end(const char *p, const char *end) {
+ if (!p || p >= end || (*p != '[' && *p != '{')) return p;
+ int depth = 0, quoted = 0;
+ for (; p < end; p++) {
+  if (quoted) {
+   if (*p == '\\' && p + 1 < end) p++;
+   else if (*p == '"') quoted = 0;
+  } else if (*p == '"') quoted = 1;
+  else if (*p == '[' || *p == '{') depth++;
+  else if ((*p == ']' || *p == '}') && --depth == 0) return p;
+ }
+ return end;
+}
+
 /* Extract playabilityStatus.status / reason from YouTube player JSON for diagnostics. */
 static int yt_extract_playability(const char *json, char *out, size_t cap) {
  if (!json || !out || cap < 8) return 0;
  out[0] = 0;
  const char *end = json + strlen(json);
- const char *ps = strstr(json, "\"playabilityStatus\":{");
- if (!ps) return 0;
- const char *lim = ps + 2048;
- if (lim > end) lim = end;
+ const char *ps = yt_value(json, end, "playabilityStatus");
+ if (!ps || *ps != '{') return 0;
+ const char *lim = yt_container_end(ps, end - ps > 2048 ? ps + 2048 : end);
  char st[40] = "", rsn[96] = "";
  (void)yt_json_str(ps, lim, "status", st, sizeof st, 0);
  (void)yt_json_str(ps, lim, "reason", rsn, sizeof rsn, 0);
@@ -352,7 +375,7 @@ static int yt_parse_video_stream_ex(const char *json, char *mp4_url, size_t mp4_
  if (max_w <= 0) max_w = 640;
  mp4_url[0] = 0;
  const char *end = json + strlen(json);
- const char *vd = strstr(json, "\"videoDetails\":{");
+ const char *vd = yt_value(json, end, "videoDetails");
  const char *meta_start = vd ? vd : json;
  if (title && title_cap) {
   title[0] = 0;
@@ -365,41 +388,42 @@ static int yt_parse_video_stream_ex(const char *json, char *mp4_url, size_t mp4_
  }
 
  /* 1. YouTube Innertube: "streamingData" -> "formats":[...] (muxed MP4 H.264+AAC) */
- const char *sd = strstr(json, "\"streamingData\":{");
- if (sd) {
-  const char *fmts = strstr(sd, "\"formats\":[");
-  const char *adap = strstr(sd, "\"adaptiveFormats\":[");
-  const char *flim = (adap && adap > fmts) ? adap : end;
+ const char *sd = yt_value(json, end, "streamingData");
+ if (sd && *sd == '{') {
+  const char *sd_end = yt_container_end(sd, end);
+  const char *fmts = yt_value(sd, sd_end, "formats");
+  const char *adap = yt_value(sd, sd_end, "adaptiveFormats");
+  const char *flim = yt_container_end(fmts, sd_end);
   if (fmts) {
    const char *p = fmts;
-   while ((p = strstr(p, "\"url\":\"http")) && p < flim) {
-    char u[2048] = "";
-    if (yt_json_str(p, flim, "url", u, sizeof u, 1) &&
+   while ((p = strstr(p, "\"url\"")) && p < flim) {
+    char u[2560] = "";
+    if (yt_json_str(p, flim, "url", u, sizeof u, 1) && strlen(u) < mp4_cap &&
         (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
      snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), u);
      return 1;
     }
-    p += 11;
+    p += 5;
    }
   }
   /* Live / iOS HLS manifest fallback (natively playable by Chromecast) */
-  char hls[2048] = "";
-  if (yt_json_str(sd, end, "hlsManifestUrl", hls, sizeof hls, 1) &&
+  char hls[2560] = "";
+  if (yt_json_str(sd, sd_end, "hlsManifestUrl", hls, sizeof hls, 1) && strlen(hls) < mp4_cap &&
       (!strncmp(hls, "https://", 8) || !strncmp(hls, "http://", 7))) {
    snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), hls);
    return 1;
   }
   /* Adaptive MP4 fallback when progressive formats are absent: prefer H.264 (avc1) SD (<=480p) over 1080p/AV1 */
   if (adap) {
-   const char *p = adap;
-   char best_sd[2048] = "", best_avc[2048] = "", best_mp4[2048] = "", audio_fb[2048] = "";
-   while ((p = strstr(p, "\"url\":\"http")) && p < end) {
+   const char *p = adap, *adap_end = yt_container_end(adap, sd_end);
+   char best_sd[2560] = "", best_avc[2560] = "", best_mp4[2560] = "";
+   while ((p = strstr(p, "\"url\"")) && p < adap_end) {
     const char *obj = p;
     while (obj > adap && *obj != '{') obj--;
-    const char *nxt = strstr(p + 11, "\"url\":\"http");
-    const char *lim = nxt ? nxt : end;
-    char u[2048] = "";
-    if (yt_json_str(p, lim, "url", u, sizeof u, 1) &&
+    const char *nxt = strstr(p + 5, "\"url\"");
+    const char *lim = yt_container_end(obj, adap_end);
+    char u[2560] = "";
+    if (yt_json_str(p, lim, "url", u, sizeof u, 1) && strlen(u) < mp4_cap &&
         (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
      const char *vm = strstr(obj, "video/mp4");
      if (vm && vm < lim) {
@@ -412,15 +436,11 @@ static int yt_parse_video_stream_ex(const char *json, char *mp4_url, size_t mp4_
        snprintf(best_mp4, sizeof best_mp4, "%s", u);
       }
      }
-     const char *am = strstr(obj, "audio/mp4");
-     if (!audio_fb[0] && am && am < lim) {
-      snprintf(audio_fb, sizeof audio_fb, "%s", u);
-     }
     }
     if (!nxt) break;
     p = nxt;
    }
-   const char *pick = best_sd[0] ? best_sd : (best_avc[0] ? best_avc : (best_mp4[0] ? best_mp4 : audio_fb));
+   const char *pick = best_sd[0] ? best_sd : (best_avc[0] ? best_avc : best_mp4);
    if (pick[0]) {
     snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), pick);
     return 1;
@@ -429,31 +449,33 @@ static int yt_parse_video_stream_ex(const char *json, char *mp4_url, size_t mp4_
  }
 
  /* 2. Invidious: look inside "formatStreams":[...] */
- const char *sec = strstr(json, "\"formatStreams\"");
+ const char *sec = yt_value(json, end, "formatStreams");
  if (sec) {
-  const char *p = sec;
-  while ((p = strstr(p, "\"url\":\"http"))) {
-   char u[2048] = "";
-   if (yt_json_str(p, end, "url", u, sizeof u, 1) &&
+  const char *p = sec, *last = yt_container_end(sec, end);
+  while ((p = strstr(p, "\"url\"")) && p < last) {
+   char u[2560] = "";
+   if (yt_json_str(p, last, "url", u, sizeof u, 1) && strlen(u) < mp4_cap &&
        (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
     snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), u);
     return 1;
    }
-   p += 11;
+   p += 5;
   }
  }
 
  /* 3. Piped: look inside "videoStreams":[...] for "videoOnly":false */
- sec = strstr(json, "\"videoStreams\"");
+ sec = yt_value(json, end, "videoStreams");
  if (sec) {
-  const char *p = sec;
-  while ((p = strstr(p, "\"url\":\"http"))) {
-   const char *nxt = strstr(p + 11, "\"url\":\"http");
-   const char *lim = nxt ? nxt : end;
-   const char *vo = strstr(p, "\"videoOnly\":false");
-   if (vo && vo < lim) {
-    char u[2048] = "";
-    if (yt_json_str(p, lim, "url", u, sizeof u, 1) &&
+  const char *p = sec, *last = yt_container_end(sec, end);
+  while ((p = strstr(p, "\"url\"")) && p < last) {
+   const char *nxt = strstr(p + 5, "\"url\"");
+   const char *obj = p;
+   while (obj > sec && *obj != '{') obj--;
+   const char *lim = yt_container_end(obj, last);
+   const char *vo = yt_value(obj, lim, "videoOnly");
+   if (vo && !strncmp(vo, "false", 5)) {
+    char u[2560] = "";
+    if (yt_json_str(p, lim, "url", u, sizeof u, 1) && strlen(u) < mp4_cap &&
         (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
      snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), u);
      return 1;
@@ -477,19 +499,18 @@ static int yt_parse_audio_stream(const char *json, char *audio_url, size_t audio
  if (!json || !audio_url || audio_cap < 32) return 0;
  audio_url[0] = 0;
  const char *end = json + strlen(json);
- const char *sec = strstr(json, "\"adaptiveFormats\":[");
- if (!sec) sec = strstr(json, "\"audioStreams\":[");
+ const char *sec = yt_value(json, end, "adaptiveFormats");
+ if (!sec) sec = yt_value(json, end, "audioStreams");
  if (!sec) return 0;
+ end = yt_container_end(sec, end);
  const char *p = sec;
- while ((p = strstr(p, "\"url\":\"http")) && p < end) {
+ while ((p = strstr(p, "\"url\"")) && p < end) {
   const char *obj = p;
   while (obj > sec && *obj != '{') obj--;
-  const char *nxt = strstr(p + 11, "\"url\":\"http");
-  const char *obj_end = strchr(p, '}');
-  const char *lim = nxt ? nxt : end;
-  if (obj_end && obj_end < lim) lim = obj_end;
+  const char *nxt = strstr(p + 5, "\"url\"");
+  const char *lim = yt_container_end(obj, end);
   char u[2560] = "";
-  if (yt_json_str(p, lim, "url", u, sizeof u, 1) &&
+  if (yt_json_str(p, lim, "url", u, sizeof u, 1) && strlen(u) < audio_cap &&
       (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
    const char *am = strstr(obj, "audio/mp4");
    if ((am && am < lim) || strstr(u, "mime=audio%2Fmp4")) {
