@@ -1,40 +1,38 @@
 # STATUS — Mesa na PD10
 
-Baza tego wydania to 5dc96d3. W b472-adf927f tryb 4 z DOUTA zwrócił
-fsc=000000 i fsu=000000. Tryb 3 z NO_LIT32 ponownie uzyskał fsc=1ae733
-i fsu=00ff00. Mieszanie i gradient nadal nie przeszły. Nano Home
-uruchomiło się z GPU_UI=0, DIRECT_KMS=0 i KMS_TEST=FAIL PHASE=BASIC.
+Baza poprawki to 3366cc6. W b474-103d824 kontrola r0 zwróciła
+d03080 zgodnie z oczekiwaniem. Wszystkie cztery próby SA9 zwróciły
+22175d, mimo zmiany danych wejściowych i SKIPINV. Testy mieszania
+i gradientu zakończyły się błędem. KMS zapisał PHASE=BASIC,
+PRESENT=DRM_KMS_CPU, DIRECT_KMS=0 i CONFIRMED=0.
 
-Próby b459 i b461 korzystały z GLSL i zmieniały sposób dostarczania
-bloków SA przez DOUTD. Późniejsze próby LIMM także sprawdzały wynik
-shadera skompilowanego przez Mesę. W tej rewizji niewielki prostokąt
-XR24 dostaje ręcznie zakodowany program fragmentu, a wynik jest
-odczytywany z bufora przed eksportem KMS.
+Nowa próba używa jednego kwadratu 16 na 16 pikseli i dwóch słów
+roboczych w buforze parametrów tej klatki. Program zapisuje do nich
+sygnaturę 53475831 i odczytaną wartość. Kontrola robi oba zapisy
+w zadaniu głównym z r0. Próby wtórne zapisują sygnaturę i odczyt PA9
+w tym samym zadaniu, które ładuje PA9. Zadanie główne czyta SA9
+do piksela. Słowa mają początkowo wartość 11111111. Po udanym
+zakończeniu 3D backend wypisuje [sgx-sa9] gpu_store.
 
-| Klatka | Program i oczekiwany piksel |
+| Wynik | Co można sprawdzić |
 | --- | --- |
-| control | LIMM do r0 i odczyt r0, d03080 |
-| limm-a / limm-b | Zadanie wtórne zapisuje PA9 z SKIPINV i program główny czyta SA9, odpowiednio d03080 i 40b0e0 |
-| noskip-a / noskip-b | To samo z wyłączonym SKIPINV w instrukcji zapisu, d03080 i 40b0e0 |
+| Kontrola zapisuje sygnaturę i kolor, a zadanie wtórne zostawia 11111111 | Ślad po wykonaniu zadania wtórnego jest niedostępny. Sprawdzenia wymaga uruchomienie zadania i dostęp do zapisu z tego zadania. |
+| Zadanie wtórne zapisuje sygnaturę, lecz zły odczyt PA9 | Zadanie wykonało zapis do RAM. Sprawdzenia wymaga instrukcja zapisu lub odczytu PA9. |
+| Odczyt PA9 jest poprawny, a piksel SA9 błędny | Zapis i odczyt lokalnego PA9 działają. Problem pojawia się przy przekazaniu wartości do zadania głównego lub jego odczycie SA9. |
 
-Po nieudanej klatce kontrolnej dalsze próby są pomijane. Gdy para
-kolorów przejdzie, dany wariant potwierdzi odczyt SA9 po pojedynczym
-zapisie i pozwoli wrócić do testów większego bloku SA. Jeżeli tylko
-kontrola przejdzie, trzeba sprawdzić, czy wtórne zadanie zapisuje
-do rejestru widocznego dla zadania głównego oraz czy jego alokacja i
-uruchomienie są prawidłowe.
+Para limm-a/b używa PHAS. Para no-phas-a/b wykonuje to samo bez PHAS.
+Jeżeli oba piksele z pary no-phas będą poprawne, Nano Home sprawdzi
+tryb 5. Tryb 5 ładuje pełen blok SA bez PHAS, z takim samym polem
+tymczasowych rejestrów DOUTU i z NO_LIT32. Pozostaje aktywny po
+przejściu istniejącej kwalifikacji mieszania, gradientu, tekstury
+i shaderów fragmentów. Po niepowodzeniu zostają próba trybu 3 i
+dotychczasowe reguły wyboru GPU lub CPU.
 
-Po nieudanej kwalifikacji bazowej jedynym automatycznym kandydatem
-jest tryb 3. Zmierzony odczyt SA9 nie zmienia warunków włączenia GPU
-i nie modyfikuje renderowania interfejsu. Tryby 1, 2 i 4 pozostają
-dostępne przez SGX_SA_MODE. Builder używa powervr_sgx z rewizji
-7b957a3bd9cda71b58ea35d49986b8c60e7e9df7. Wersja obrazu
-narzędziowego Mesy to 16.
-
-Pakiet przeznaczony jest dla eMMC (BOOTIMG + SYSTEM). W home.txt
-należy sprawdzić wiersze [mesa-gl] sa9 case=... oraz [sgx-sa9].
-Start interfejsu i prezentację sprzętową nadal potwierdzają
-GPU_UI=1, DIRECT_KMS=1 oraz rosnący licznik CONFIRMED w sgx-kms.txt.
+Wersja obrazu narzędziowego Mesy to 17. Builder nadal używa
+powervr_sgx w rewizji 7b957a3bd9cda71b58ea35d49986b8c60e7e9df7.
+Weryfikacja urządzenia obejmuje [mesa-gl] sa9, [sgx-sa9] gpu_store,
+[mesa-gl] verify i wybrany tryb w home.txt. Przy uruchomieniu
+sprzętowym licznik CONFIRMED w sgx-kms.txt powinien rosnąć.
 
 ## Zarejestrowane próby na PD10
 

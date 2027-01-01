@@ -191,15 +191,24 @@ static inline void pd10_vc_cpu_i420_to_rgb565(
 	uint32_t dw, uint32_t dh)
 {
 	if (!y_p || !u_p || !v_p || !dst || !sw || !sh || !dw || !dh) return;
+	/* Keep the exact nearest-neighbor positions without a divide per pixel. */
+	const uint32_t x_step = sw / dw, x_rem = sw % dw;
 	for (uint32_t dy = 0; dy < dh; dy++) {
 		uint32_t sy = (uint32_t)((uint64_t)dy * sh / dh);
 		const uint8_t *yr = y_p + (size_t)sy * y_stride;
 		const uint8_t *ur = u_p + (size_t)(sy >> 1) * u_stride;
 		const uint8_t *vr = v_p + (size_t)(sy >> 1) * v_stride;
 		uint16_t *out = dst + (size_t)dy * dst_stride_px;
+		uint32_t sx = 0;
+		uint64_t rem = 0;
 		for (uint32_t dx = 0; dx < dw; dx++) {
-			uint32_t sx = (uint32_t)((uint64_t)dx * sw / dw);
 			out[dx] = pd10_vc_yuv_to_rgb565_px(yr[sx], ur[sx >> 1], vr[sx >> 1]);
+			sx += x_step;
+			rem += x_rem;
+			if (rem >= dw) {
+				rem -= dw;
+				sx++;
+			}
 		}
 	}
 }
@@ -346,6 +355,9 @@ static inline int pd10_media_frame_writer_open(struct pd10_media_frame_writer *w
 		w->seq = (hdr->seq + 2U) & ~1U;
 	else
 		memset(m, 0, PD10_MEDIA_FRAME_BYTES);
+	/* A new stream publishes its own first frame before the reader can reuse this mmap. */
+	hdr->seq = w->seq | 1U;
+	__sync_synchronize();
 	hdr->magic = PD10_MEDIA_FRAME_MAGIC;
 	hdr->width = PD10_MEDIA_FRAME_W;
 	hdr->height = PD10_MEDIA_FRAME_H;

@@ -1116,7 +1116,7 @@ static void yt_ui_touch(int x, int y) {
     yt_playing = 0;
     snprintf(yt_title, sizeof yt_title, "%.191s", yt_query);
     yt_keyboard = 0; yt_kb_drawn = 0; yt_kb_text_only = 0;
-    snprintf(yt_status, sizeof yt_status, "Uruchamianie filmu (vcodec)...");
+    snprintf(yt_status, sizeof yt_status, "Uruchamianie filmu (szukanie strumienia)...");
     yt_write_request("play", yt_query);
    }
   }
@@ -1134,7 +1134,7 @@ static void yt_ui_touch(int x, int y) {
    snprintf(yt_status, sizeof yt_status, "Najpierw wyszukaj lub wybierz film.");
    yt_keyboard = 1;
   } else {
-   snprintf(yt_status, sizeof yt_status, "Uruchamianie filmu (vcodec)...");
+   snprintf(yt_status, sizeof yt_status, "Uruchamianie filmu (szukanie strumienia)...");
    yt_write_request("play", target);
   }
   return;

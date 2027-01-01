@@ -52,7 +52,8 @@ static int mp_dur_s = 0;
 static int mp_have_frame = 0;
 static uint32_t mp_last_seq = 0U;
 static uint32_t mp_gpu_gen = 0U;
-static uint16_t mp_frame_buf[W * H];
+static uint16_t mp_frame_buf[2][W * H];
+static unsigned mp_frame_front;
 static int mp_map_fd = -1;
 static const struct mp_frame_hdr *mp_map_hdr = NULL;
 static time_t mp_state_mt = 0;
@@ -193,15 +194,18 @@ static int mp_poll_frame(void)
  if (mp_map_hdr->width != (uint32_t)W || mp_map_hdr->height != (uint32_t)H)
   return 0;
  const uint16_t *src = (const uint16_t *)((const uint8_t *)mp_map_hdr + sizeof(*mp_map_hdr));
- memcpy(mp_frame_buf, src, sizeof mp_frame_buf);
+ unsigned back = mp_frame_front ^ 1U;
+ memcpy(mp_frame_buf[back], src, sizeof mp_frame_buf[back]);
+ uint32_t flags = mp_map_hdr->flags;
  __sync_synchronize();
  uint32_t s2 = mp_map_hdr->seq;
- if (s1 != s2) return 0; /* writer raced; retry on next tick */
+ if (s1 != s2) return 0; /* keep the last complete frame on screen */
+ mp_frame_front = back;
  mp_last_seq = s1;
  mp_have_frame = 1;
  mp_gpu_gen++;
  if (!mp_gpu_gen) mp_gpu_gen = 1U;
- if (mp_map_hdr->flags & MP_FRAME_FLAG_HW_MDP)
+ if (flags & MP_FRAME_FLAG_HW_MDP)
   snprintf(mp_backend, sizeof mp_backend, "MDP_HW");
  return 1;
 }
@@ -245,12 +249,12 @@ static void media_player_render(void)
  if (mp_have_frame) {
 #ifdef PD10_GPU_DL_H
   if (gpu_dl_active()) {
-   gpu_dl_publish_image(GPU_IMG_HA_CAM, W, H, mp_frame_buf, mp_gpu_gen);
+   gpu_dl_publish_image(GPU_IMG_HA_CAM, W, H, mp_frame_buf[mp_frame_front], mp_gpu_gen);
    gpu_dl_image_clip(GPU_IMG_HA_CAM, 0, 0, W, H, 0, 0xffffffffU, 0, 0, W, H);
   } else
 #endif
   {
-   memcpy(pixels, mp_frame_buf, sizeof mp_frame_buf);
+   memcpy(pixels, mp_frame_buf[mp_frame_front], sizeof mp_frame_buf[mp_frame_front]);
   }
  } else {
   rect(0, 0, W, H, rgb(8, 10, 16));

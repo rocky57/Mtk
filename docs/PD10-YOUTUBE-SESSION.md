@@ -87,3 +87,27 @@ a `SRC` profil, który uzyskał adres bezpośrednio od YouTube.
 jest dostępny. Gdy pojawi się `SRC=TV` lub nazwa klienta mobilnego,
 o starcie obrazu i dźwięku rozstrzygają odtwarzanie na tablecie,
 `media-state.txt` i `media-video.log`.
+
+## Lokalny odtwarzacz i spójność klatki
+
+W kolejnym zgłoszeniu zapisano komunikat „Uruchamianie filmu (vcodec)…”.
+Taki wpis powstaje przy zleceniu wyszukania strumienia. Na innym filmie
+klatka pojawiła się na ekranie z poszatkowanymi pasami. Są to osobne
+etapy, a samo zdjęcie nie określa, gdzie powstały artefakty.
+
+Odtwarzacz lokalny używa standardowego wejścia FFmpeg, które obsługuje
+zakresy HTTP na adresie przekazanym przez usługę. Wybiera dekodowalną
+ścieżkę dopasowaną do jakości użytkownika, w tym w playlistach HLS,
+i pomija klatki zgłoszone jako uszkodzone przez dekoder. W trybie
+YouTube używa konwersji RGB565 w CPU. Konwersja korzysta ze stride
+każdej płaszczyzny AVFrame i mapuje piksele bez dzielenia w pętli
+wewnętrznej. Nano Home publikuje dopiero zweryfikowaną kopię klatki.
+Jeśli zapis nakłada się na odczyt, na ekranie pozostaje poprzednia
+pełna klatka.
+
+Worker zapisuje STAGE=RESOLVE po przyjęciu zlecenia. Profile iOS
+i Android są sparowane z User-Agent z tego samego publicznego źródła
+co profil TV. Pola IOS, AND i VR w yt-status.txt pokazują wynik prób
+anonimowych. Odtwarzanie wymaga adresu rzeczywiście zwróconego przez
+usługę. Po uzyskaniu adresu media-state.txt i media-video.log pokazują
+start strumienia, kodek i backend konwersji.

@@ -450,6 +450,11 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
            req.bif_int_stat, req.bif_fault);
    fflush(stderr);
   }
+  if (!rc && j->pd10_probe_words) {
+   fprintf(stderr, "[sgx-sa9] gpu_store signature=%08x payload=%08x\n",
+           j->pd10_probe_words[0], j->pd10_probe_words[1]);
+   fflush(stderr);
+  }
   return rc;
  }
  struct pd10_kif_bo *ta_bo = pd10_find_bo(kd, &c->vdm.bo);

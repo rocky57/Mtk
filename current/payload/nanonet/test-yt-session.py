@@ -80,11 +80,19 @@ static int fake_post(const char *host,const char *uri,const char *ua,const char 
   return snprintf(out,cap,"{\"access_token\": \"fresh\",\"refresh_token\": \"rotated\"}");
  }
  assert(strstr(uri,"/player?"));
+ if(scenario==13&&players==0){
+  char pending[384];
+  assert(read_bounded(".","yt-status.txt",pending,sizeof pending)>0);
+  assert(strstr(pending,"Uruchamianie filmu (pobieranie strumienia)")&&strstr(pending,"STAGE=RESOLVE"));
+ }
  if(!strstr(hdr,"Authorization:")){
   guests++;
   assert(!strstr(hdr,"fresh")&&!strstr(hdr,"stale")&&!strstr(body,"rotated"));
-  if(scenario==13||scenario==14)
+  if(scenario==13||scenario==14){
    assert(!strcmp(host,"youtubei.googleapis.com")&&guests<=3);
+   if(guests==1)assert(strstr(hdr,"21.26.4")&&strstr(body,"21.26.4")&&strstr(ua,"21.26.4"));
+   if(guests==2)assert(strstr(hdr,"21.26.364")&&strstr(body,"21.26.364")&&strstr(ua,"21.26.364"));
+  }
   if(scenario==13&&guests==3){
    assert(strstr(body,"ANDROID_VR")&&strstr(ua,"youtube.vr"));
    return snprintf(out,cap,"%s",video);
@@ -161,8 +169,8 @@ int main(void){
   }else if(scenario==13||scenario==14){
    assert(players==2&&boots==1&&refreshes==1&&guests==3&&!mirrors);
    assert(strstr(status,"TV=RELOAD REFRESH=OK VER=7.20260707.07.00"));
-   assert(strstr(status,scenario==13?"BOOT=SAME_VERSION GUEST=3 SRC=VR":
-                                    "BOOT=HTTP_ERROR GUEST=3 SRC=NONE"));
+   assert(strstr(status,scenario==13?"BOOT=SAME_VERSION GUEST=3 SRC=VR IOS=LOGIN AND=LOGIN VR=OK":
+                                    "BOOT=HTTP_ERROR GUEST=3 SRC=NONE IOS=LOGIN AND=LOGIN VR=LOGIN"));
    if(scenario==13)
     assert(rc>0&&strstr(req,"https://cdn.example/demo.mp4")&&strstr(req,"youtube.vr"));
    else assert(rc<0&&strstr(status,"Klient TV nadal wymaga przeładowania"));

@@ -65,15 +65,17 @@ static int mesa_gl_verify_rendering(void)
 {
     g_mesa_gl.verify_ok = !(scenario == 5 && !xr24_retries);
     g_mesa_gl.fragment_ok = scenario == 0 || scenario == 5 ||
-                            (scenario == 4 && mode == 3);
+                            ((scenario == 4 || scenario == 7) && mode == 3) ||
+                            (scenario == 6 && mode == 5);
     return g_mesa_gl.verify_ok;
 }
 
-static void mesa_gl_probe_sa9(void)
+static int mesa_gl_probe_sa9(void)
 {
     assert(mode == 0 && !g_mesa_gl.scanout_rgb565);
     assert(!g_mesa_gl.fragment_ok);
     sa9_calls++;
+    return scenario == 6 || scenario == 7;
 }
 """
     exercises = r"""
@@ -97,6 +99,13 @@ int main(void)
     assert(unsetenv("SGX_SA_MODE") == 0);
     scenario = 5;
     assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 13 && xr24_retries == 1 && sa9_calls == 3);
+    scenario = 6;
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 15 && mode == 5 && sa9_calls == 4);
+    assert(strcmp(getenv("SGX_SA_MODE"), "5") == 0);
+    assert(unsetenv("SGX_SA_MODE") == 0);
+    scenario = 7;
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 18 && mode == 3 && sa9_calls == 5);
+    assert(strcmp(getenv("SGX_SA_MODE"), "3") == 0);
     return 0;
 }
 """
@@ -110,9 +119,9 @@ int main(void)
 
 def check_sa_programs(cc, tmp, script):
     """Decode the production PDS program without a hardware dependency."""
-    begin = script.index('new_sa_fn = (')
+    begin = script.index('limm_fn = """')
     end = script.index('old_sa_begin = ', begin)
-    splice = {'s': 'upstream SA loader', 'old_sa_fn': 'upstream SA loader'}
+    splice = {'s': 'static uint32_t\nupstream SA loader', 'old_sa_fn': 'upstream SA loader'}
     exec(compile(script[begin:end], 'build-mesa.sh', 'exec'), splice)
     functions = splice['s']
     mock = r"""
@@ -131,6 +140,7 @@ def check_sa_programs(cc, tmp, script):
 #define HT_ISPA_DEFAULT 0x01d00200u
 #define HT_ISPB_DEFAULT 0x000000f0u
 #define MARKER 0xff00ff00u
+#define SCRATCH_VA 0x040d2040u
 struct sgxws_ht {
     uint32_t nop_use;
     bool clear;
@@ -162,7 +172,12 @@ static uint32_t limm_color(const uint32_t *ins)
 static uint32_t doutu(struct sgxws_ctx *c, uint32_t use, unsigned temps)
 {
     if (probe_case >= 0) {
-        assert((use == 0x200 && temps == 1) || (use == 0x300 && temps == 0));
+        if (probe_case == 0)
+            assert(use == 0x200 && temps == 3);
+        else if (use == 0x200)
+            assert(temps == 1);
+        else
+            assert(use == 0x300 && temps == (probe_case == 6 ? 0 : 3));
         return use;
     }
     assert(use == c->ht->nop_use && !temps);
@@ -176,22 +191,45 @@ static uint32_t sgxws_usse_upload(struct sgxws_ctx *c, bool vertex,
     (void)c;
     assert(probe_case >= 0 && !vertex && !reloc && !nreloc);
     probe_uploads++;
-    if (n == 3) {
-        assert(probe_case);
-        assert(code[0] == 0 && code[1] == 0xfa440700u);
-        assert(code[2] >> 21 == 9 && (code[3] & 7) == 2);
-        assert(!!(code[3] & 0x00800000u) == (probe_case < 3));
-        assert(limm_color(code + 2) == color[probe_case]);
-        assert(code[4] == 0 && code[5] == 0xf8040140u);
+    if (probe_case >= 5) {
+        const unsigned k = probe_case == 6 ? 2 : 0;
+        assert(n == k / 2 + 2);
+        if (k)
+            assert(code[0] == 0 && code[1] == 0xfa440700u);
+        assert(code[k] >> 21 == 9 && (code[k + 1] & 15u) == 2);
+        assert(limm_color(code + k) == color[0]);
+        assert(code[k + 2] == 0 && code[k + 3] == 0xf8040140u);
         return 0x300;
     }
-    if (probe_case)
-        assert(n == 1 && code[0] == 0xf0000489u && code[1] == 0x50841009u);
-    else {
-        assert(n == 2 && limm_color(code) == color[0] && (code[1] & 7) == 0);
-        assert(code[2] == 0 && code[3] == 0x50841009u);
+    if (n == 1) {
+        assert(probe_case > 0 && code[0] == 0xf0000489u && code[1] == 0x50841009u);
+        return 0x200;
     }
-    return 0x200;
+
+    unsigned k = 0;
+    if (probe_case == 1 || probe_case == 2) {
+        assert(code[0] == 0 && code[1] == 0xfa440700u);
+        k += 2;
+    }
+    assert(n == k / 2 + (probe_case ? 9 : 8));
+    assert(code[k] >> 21 == 1 && (code[k + 1] & 15u) == 0);
+    assert(limm_color(code + k) == SCRATCH_VA);
+    assert(code[k + 2] >> 21 == 2 && limm_color(code + k + 2) == 0x53475831u);
+    assert(code[k + 4] == 0x80004002u && code[k + 5] == 0xf02a0000u);
+    assert(limm_color(code + k + 6) == color[probe_case]);
+    if (probe_case) {
+        assert(code[k + 6] >> 21 == 9 && (code[k + 7] & 15u) == 2);
+        assert(code[k + 8] == 0xa0400489u && code[k + 9] == 0x50801008u);
+        k += 2;
+    } else {
+        assert(code[k + 6] >> 21 == 0 && (code[k + 7] & 15u) == 0);
+    }
+    assert(code[k + 8] == (probe_case ? 0x80004082u : 0x80004080u));
+    assert(code[k + 9] == 0xf02a0000u);
+    assert(code[k + 10] == 0 && code[k + 11] == 0xf8200000u);
+    assert(code[k + 12] == 0 && code[k + 13] == 0xf9200000u);
+    assert(code[k + 14] == 0 && code[k + 15] == (probe_case ? 0xf8040140u : 0x50841009u));
+    return probe_case ? 0x300 : 0x200;
 }
 
 static void sgxws_code_free(struct sgxws_ctx *c, uint32_t use)
@@ -265,9 +303,9 @@ int main(void)
     assert(uploads == PD10_SA_DOUTA_MAX);
 
     uint32_t pds[3];
-    assert(pd10_sa9_probe(&ctx, NULL, 0, pds) == 0);
-    assert(pd10_sa9_probe(&ctx, "", 0, pds) == -EINVAL);
-    assert(pd10_sa9_probe(&ctx, "1", 0, pds) == -EINVAL);
+    assert(pd10_sa9_probe(&ctx, NULL, 0, SCRATCH_VA, pds) == 0);
+    assert(pd10_sa9_probe(&ctx, "", 0, SCRATCH_VA, pds) == -EINVAL);
+    assert(pd10_sa9_probe(&ctx, "1", 0, SCRATCH_VA, pds) == -EINVAL);
     ht.clear = true;
     ht.n_tris = 2;
     const struct ht_tri tri = {
@@ -275,23 +313,28 @@ int main(void)
         .argb = {MARKER, MARKER, MARKER}
     };
     ht.tris[0] = ht.tris[1] = tri;
-    assert(pd10_sa9_probe(&ctx, "1", 0, pds) == -ENOMEM);
+    assert(pd10_sa9_probe(&ctx, "1", 0, SCRATCH_VA, pds) == -ENOMEM);
     ctx.pds_pix.hi = 0;
     for (probe_case = 0; probe_case < 5; probe_case++) {
         const char mode[] = {'0' + probe_case, 0};
-        assert(pd10_sa9_probe(&ctx, mode, 0x40, pds) == 1);
+        assert(pd10_sa9_probe(&ctx, mode, 0x40, SCRATCH_VA, pds) == 1);
         assert(pds[0] == (probe_case ? 0x80 : 0x40));
         assert(pds[1] == 0x20070004u && pds[2] == 0xc0);
     }
     ht.tris[1].argb[0] = 0;
-    assert(pd10_sa9_probe(&ctx, "1", 0, pds) == -EINVAL);
+    assert(pd10_sa9_probe(&ctx, "1", 0, SCRATCH_VA, pds) == -EINVAL);
     assert(probe_uploads == 9);
+    probe_case = 5;
+    assert(sa_secondary_limm(&ctx, color, 1, 9, false) == 0x80);
+    probe_case = 6;
+    assert(sa_secondary_limm(&ctx, color, 1, 9, true) == 0x80);
+    assert(probe_uploads == 11);
     return 0;
 }
 """
     source = tmp / 'mesa-pds-douta.c'
     exe = tmp / 'mesa-pds-douta'
-    source.write_text(mock + '\nstatic uint32_t\n' + functions + exercises, encoding='utf-8')
+    source.write_text(mock + '\n' + functions + exercises, encoding='utf-8')
     subprocess.run([*cc, '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
                     str(source), '-o', str(exe)], check=True)
     subprocess.run([str(exe)], check=True)

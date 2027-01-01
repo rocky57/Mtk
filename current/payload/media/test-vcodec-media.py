@@ -61,6 +61,25 @@ int main(void) {
     unsigned r5 = (px >> 11) & 31U, g6 = (px >> 5) & 63U, b5 = px & 31U;
     assert(r5 >= 28 && g6 <= 4 && b5 <= 4);
 
+    /* Odd scaling ratios must keep the original nearest-neighbor samples. */
+    for (unsigned i = 0; i < sizeof y; i++) y[i] = (uint8_t)(i % 220 + 16);
+    for (unsigned i = 0; i < sizeof u; i++) {
+        u[i] = (uint8_t)(70 + i);
+        v[i] = (uint8_t)(180 - i);
+    }
+    const unsigned widths[] = {7, 16, 29};
+    for (unsigned k = 0; k < sizeof widths / sizeof widths[0]; k++) {
+        unsigned dw = widths[k];
+        pd10_vc_cpu_i420_to_rgb565(y, u, v, 16, 8, 8, 16, 16, dst, 32, dw, 27);
+        for (unsigned dy = 0; dy < 27; dy++) {
+            unsigned sy = dy * 16 / 27;
+            for (unsigned dx = 0; dx < dw; dx++) {
+                unsigned sx = dx * 16 / dw, uv = (sy / 2) * 8 + sx / 2;
+                assert(dst[dy * 32 + dx] == pd10_vc_yuv_to_rgb565_px(y[sy * 16 + sx], u[uv], v[uv]));
+            }
+        }
+    }
+
     /* 3. Mirror constants in pd10-vcodec-engine.h match kernel uapi. */
     assert(PD10_VCODEC_CAP_MDP_BLIT == (1U << 10));
     assert(PD10_VCODEC_FMT_I420 == 1U);
@@ -234,7 +253,24 @@ static void text(int x, int y, const char *s, int sc, uint16_t c) { (void)x;(voi
 static void text_wrap_clip(int x, int y, const char *s, int sc, uint16_t c, int mw, int ml, int x0, int y0, int x1, int y1) {
  (void)x;(void)y;(void)s;(void)sc;(void)c;(void)mw;(void)ml;(void)x0;(void)y0;(void)x1;(void)y1;
 }
+#include <string.h>
+static void *copy_test_frame(void *, const void *, size_t);
+#define memcpy copy_test_frame
 #include "home/media-player-ui.h"
+#undef memcpy
+
+static struct {
+    struct mp_frame_hdr header;
+    uint16_t pixels[W * H];
+} test_frame;
+static int race_copy;
+
+static void *copy_test_frame(void *dst, const void *src, size_t n) {
+    void *result = memcpy(dst, src, n);
+    if (src == test_frame.pixels && race_copy)
+        test_frame.header.seq += 2U;
+    return result;
+}
 
 static int overlaps(struct mp_btn_rect a, struct mp_btn_rect b) {
     return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -248,7 +284,29 @@ int main(void) {
     }
     media_player_open("yt", "video", "Test Film", 1000ULL);
     assert(mp_active == 1 && mp_hud_visible == 1);
+    mp_map_hdr = &test_frame.header;
+    test_frame.header = (struct mp_frame_hdr){.magic = MP_FRAME_MAGIC, .seq = 2,
+                                             .width = W, .height = H};
+    test_frame.pixels[0] = 0x1234;
+    test_frame.pixels[W * H - 1] = 0x5678;
+    assert(mp_poll_frame() && mp_have_frame);
+    uint32_t gen = mp_gpu_gen;
+
+    test_frame.header.seq = 4;
+    test_frame.pixels[0] = 0x4321;
+    test_frame.pixels[W * H - 1] = 0x8765;
+    race_copy = 1;
+    assert(!mp_poll_frame() && mp_gpu_gen == gen);
     media_player_render();
+    assert(pixels[W * 100] == 0);
+    assert(mp_frame_buf[mp_frame_front][0] == 0x1234);
+    assert(mp_frame_buf[mp_frame_front][W * H - 1] == 0x5678);
+
+    race_copy = 0;
+    assert(mp_poll_frame() && mp_gpu_gen != gen && mp_last_seq == 6);
+    assert(mp_frame_buf[mp_frame_front][0] == 0x4321);
+    assert(mp_frame_buf[mp_frame_front][W * H - 1] == 0x8765);
+    mp_map_hdr = NULL;
     /* Alarm preemption closes player immediately. */
     assert(media_player_tick(1200ULL, 1) == 1);
     assert(mp_active == 0);

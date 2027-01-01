@@ -1980,17 +1980,17 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
  {
   static const struct { const char *tag; const char *host; const char *ua; const char *hdrs; const char *pre; const char *suf; int use_oauth; } clients[] = {
    {"IOS", "youtubei.googleapis.com",
-    "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-    "X-YouTube-Client-Name: 5\r\nX-YouTube-Client-Version: 20.10.4\r\n",
-    "{\"context\":{\"client\":{\"clientName\":\"IOS\",\"clientVersion\":\"20.10.4\",\"deviceMake\":\"Apple\",\"deviceModel\":\"iPhone16,2\",\"osName\":\"iPhone\",\"osVersion\":\"18.3.2.22D82\",\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
+    "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+    "X-YouTube-Client-Name: 5\r\nX-YouTube-Client-Version: 21.26.4\r\n",
+    "{\"context\":{\"client\":{\"clientName\":\"IOS\",\"clientVersion\":\"21.26.4\",\"deviceMake\":\"Apple\",\"deviceModel\":\"iPhone16,2\",\"osName\":\"iPhone\",\"osVersion\":\"18.3.2.22D82\",\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
     "\"}", 0},
    {"TV", "youtubei.googleapis.com", YT_TV_UA,
     "X-YouTube-Client-Name: 7\r\n",
     "", "", 1},
    {"AND", "youtubei.googleapis.com",
-    "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
-    "X-YouTube-Client-Name: 3\r\nX-YouTube-Client-Version: 20.10.38\r\n",
-    "{\"context\":{\"client\":{\"clientName\":\"ANDROID\",\"clientVersion\":\"20.10.38\",\"androidSdkVersion\":34,\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
+    "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip",
+    "X-YouTube-Client-Name: 3\r\nX-YouTube-Client-Version: 21.26.364\r\n",
+    "{\"context\":{\"client\":{\"clientName\":\"ANDROID\",\"clientVersion\":\"21.26.364\",\"androidSdkVersion\":30,\"osName\":\"Android\",\"osVersion\":\"11\",\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
     "\"}", 0},
    {"VR", "youtubei.googleapis.com",
     "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
@@ -2023,6 +2023,9 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
    if(qv==426||qv==640||qv==854)yt_max_w=qv;
   }
   int refresh=0,attempted=0,login=0,bootstrapped=0,blocked=0,guest_attempts=0;
+  const char *guest_results[3]={"-","-","-"};
+  time_t deadline=mono_time()+35;
+  int time_budget_used=0;
   const char *tv="NONE",*bootstrap="SKIP",*source="NONE";
   char version[32];
   /* The first ten characters are the fixed prefix and release date. */
@@ -2041,7 +2044,6 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
     if(clients[ci].use_oauth!=auth||(auth&&!sess.access[0]))continue;
     /* After RELOAD try only the three existing public mobile profiles. */
     if(!auth&&guest_attempts==3&&!strcmp(tv,"RELOAD"))break;
-    if(!auth)guest_attempts++;
     char body[640],pdiag[128],auth_hdr[1408],why[128];
     snprintf(body,sizeof body,"%s%.11s%s",clients[ci].pre,vid,clients[ci].suf);
     for(;;){
@@ -2054,23 +2056,31 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
       if(n<0||(size_t)n>=sizeof auth_hdr)break;
       headers=auth_hdr;
      }
+     if(mono_time()>=deadline){
+      time_budget_used=1;
+      break;
+     }
+     if(!auth)guest_attempts++;
      pdiag[0]=why[0]=0;
      int got=https_yt_prefix(clients[ci].host,"/youtubei/v1/player?prettyPrint=false",
                                   clients[ci].ua,headers,body,json,jcap,pdiag,sizeof pdiag);
      if(got>0)(void)yt_extract_playability(json,why,sizeof why);
      int denied=!strncmp(why,"LOGIN_REQUIRED",14)||!strncmp(pdiag,"HTTP 401",8)||!strncmp(pdiag,"HTTP 403",8);
      int reload=!strncmp(why,"UNPLAYABLE",10)&&strstr(why,"page needs to be reloaded");
-     if(auth&&reload&&!bootstrapped){
+     if(auth&&reload&&!bootstrapped&&mono_time()<deadline){
       bootstrapped=1;
       bootstrap=yt_reload_tv(clients[ci].ua,version,json,jcap);
       if(!strcmp(bootstrap,"UPDATED"))continue;
      }
-     if(auth&&(denied||reload)&&!attempted&&sess.refresh[0]){
+     if(auth&&(denied||reload)&&!attempted&&sess.refresh[0]&&mono_time()<deadline){
       attempted=1;
       refresh=yt_refresh_session(&sess,cid,sec);
       if(refresh>0)continue;
      }
      if(denied)login=1;
+     if(!auth&&guest_attempts<=3)
+      guest_results[guest_attempts-1]=denied?"LOGIN":got<=0?"NET":
+       (!why[0]||!strcmp(why,"OK")||!strncmp(why,"OK:",3))?"NO_URL":"DENIED";
      if(auth){
       if(denied||refresh<0||(!reload&&!strncmp(why,"UNPLAYABLE",10)))blocked=1;
       tv=denied?"LOGIN_REQUIRED":reload?"RELOAD":got<=0?"HTTP_ERROR":
@@ -2080,6 +2090,7 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
         yt_parse_video_stream_ex(json,mp4,mp4_cap,title,title_cap,author,author_cap,yt_max_w)){
       ok=1;
       source=clients[ci].tag;
+      if(!auth&&guest_attempts<=3)guest_results[guest_attempts-1]="OK";
       *stream_ua=clients[ci].ua;
       if(audio_fb&&audio_cap)(void)yt_parse_audio_stream(json,audio_fb,audio_cap);
       if(auth){
@@ -2090,18 +2101,22 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
      }
      break;
     }
+    if(time_budget_used)break;
    }
+   if(time_budget_used)break;
   }
   const char *state=refresh<0?"REVOKED":!attempted?"NONE":!refresh?"FAILED":
                     refresh==1?"OK":refresh==2?"RAM":"UNSAVED";
   int relog=!ok&&(refresh<0||!strcmp(tv,"LOGIN_REQUIRED")||(!sess.access[0]&&login));
   if(relog)yt_write_login_state("ERR","","https://www.google.com/device","Zaloguj ponownie do YouTube");
-  snprintf(yt_play_diag,sizeof yt_play_diag,"TV=%s REFRESH=%s VER=%s BOOT=%s GUEST=%d SRC=%s",
-           tv,state,version,bootstrap,guest_attempts,source);
-  if(diag&&diag_cap)snprintf(diag,diag_cap,"%s",relog?"LOGIN_REQUIRED":
+  snprintf(yt_play_diag,sizeof yt_play_diag,
+           "TV=%s REFRESH=%s VER=%s BOOT=%s GUEST=%d SRC=%s IOS=%s AND=%s VR=%s",
+           tv,state,version,bootstrap,guest_attempts,source,
+           guest_results[0],guest_results[1],guest_results[2]);
+  if(diag&&diag_cap)snprintf(diag,diag_cap,"%s",relog?"LOGIN_REQUIRED":time_budget_used?"TIMEOUT":
     !strcmp(tv,"RELOAD")?"RELOAD":!strcmp(tv,"UNPLAYABLE")?"UNPLAYABLE":login?"GUEST_LOGIN_REQUIRED":"NO_STREAM");
   smb_zero(&sess,sizeof sess);
-  if(blocked||(!ok&&(login||!strcmp(tv,"RELOAD")))){free(json);return 0;}
+  if(blocked||time_budget_used||(!ok&&(login||!strcmp(tv,"RELOAD")))){free(json);return 0;}
  }
  /* 2. Fallback: public Invidious / Piped instances. */
  if(!ok){
@@ -2305,10 +2320,15 @@ static void yt_worker_run(const char *cmd,const char *arg,const char *cast_ip){
  }
  char mp4[2560]="",audio_fb[2560]="",title[128]="",author[64]="";
  const char *stream_ua=NULL;
+ if(!strcmp(cmd,"play")){
+  snprintf(yt_play_diag,sizeof yt_play_diag,"STAGE=RESOLVE");
+  yt_write_status("Uruchamianie filmu (pobieranie strumienia)...",ftitle[0]?ftitle:vid);
+ }
  if(!yt_resolve_api(vid,mp4,sizeof mp4,audio_fb,sizeof audio_fb,title,sizeof title,author,sizeof author,diag,sizeof diag,&stream_ua)){
   const char *reason=!strncmp(diag,"LOGIN_REQUIRED",14)?"Brak sesji. Wybierz ZALOGUJ i ponów odtwarzanie.":
                      !strncmp(diag,"RELOAD",6)?"Klient TV nadal wymaga przeładowania. Brak dostępnego strumienia YouTube.":
                      !strcmp(diag,"UNPLAYABLE")?"Nie można odtworzyć tego filmu na koncie.":
+                     !strcmp(diag,"TIMEOUT")?"Przekroczono czas wyszukiwania strumienia YouTube.":
                      "Brak dostępnego strumienia YouTube.";
   snprintf(msg,sizeof msg,"%s [%.11s] %.40s",reason,vid,diag[0]?diag:"ERROR");
   yt_write_status(msg,ftitle[0]?ftitle:vid);
