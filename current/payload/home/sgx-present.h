@@ -28,6 +28,7 @@ struct sgx_view {
  int gpu_ui_ready;
  int gpu_ui_mode;
  int direct_kms;
+ int mdp_kms, basic_ok, gradient_texture;
  int font_atlas_ok;
  int grad_shader_ok;
  int shadow_shader_ok;
@@ -435,15 +436,16 @@ static void sgx_compositor(int link)
    else mesa_rc=-1;
   }
   if(mesa_rc==0){
-   if(!v_ok)g_mesa_gl.scanout_ok=0;
+   sgx_shared->basic_ok=g_mesa_gl.basic_ok;
+   sgx_shared->gradient_texture=g_mesa_gl.gradient_texture;
    sgx_shared->mesa_active=1;
    sgx_shared->font_atlas_ok=mesa_gl_init_font_atlas(glyph_small);
    mesa_gl_init_extra_fonts(glyph_medium,glyph_clock);
-   sgx_shared->grad_shader_ok=(g_mesa_gl.prog_grad!=0);
+   sgx_shared->grad_shader_ok=(v_ok&&!g_mesa_gl.gradient_texture);
    sgx_shared->shadow_shader_ok=(g_mesa_gl.prog_shadow!=0);
    sgx_shared->gpu_ui_ready=(g_mesa_gl.ready&&g_mesa_gl.scanout_ok&&v_ok&&
                              g_mesa_gl.prog_rect&&g_mesa_gl.prog_tex&&
-                             g_mesa_gl.prog_grad&&sgx_shared->font_atlas_ok)?1:0;
+                             (sgx_shared->grad_shader_ok||sgx_shared->gradient_texture)&&sgx_shared->font_atlas_ok)?1:0;
    snprintf(sgx_shared->mesa_renderer,sizeof sgx_shared->mesa_renderer,"%.47s",
             g_mesa_gl.renderer[0]?g_mesa_gl.renderer:"Mesa GLES2");
   }
@@ -464,6 +466,7 @@ static void sgx_compositor(int link)
   int out_dmabuf_fd=-1;
   alarm(5);
   if(g_mesa_gl.ready){
+   mesa_gl_retire_previous();
    mesa_gl_begin_frame(0xff0a1122U);
    if(sgx_shared->gpu_ui_mode){
     /* 100% pure GPU UI path: sync only changed image slots, then execute Display List on SGX531. */
@@ -514,7 +517,6 @@ static void sgx_compositor(int link)
    if(out_dmabuf_fd>=0&&(fmt==MESA_GBM_FORMAT_RGB565||fmt==MESA_GBM_FORMAT_XRGB8888||fmt==MESA_GBM_FORMAT_ARGB8888)){
     sgx_shared->dmabuf_pitch=pitch;
     sgx_shared->dmabuf_fmt=fmt;
-    sgx_shared->direct_kms=1;
     p.raster=0;
    } else {
     static int rej_logged=0;
@@ -524,9 +526,6 @@ static void sgx_compositor(int link)
      fflush(stderr);
     }
     if(out_dmabuf_fd>=0){close(out_dmabuf_fd);out_dmabuf_fd=-1;}
-    if(!g_mesa_gl.scanout_ok)mesa_gl_end_frame();
-    sgx_shared->direct_kms=0;
-    sgx_shared->gpu_ui_ready=0;
     p.raster=1;
    }
    p.frames++;
@@ -549,16 +548,16 @@ static void sgx_compositor(int link)
    if(pct>sgx_shared->gpu_busy_pct)sgx_shared->gpu_busy_pct=pct>100U?100U:pct;
   }
   if(p.frames==1||!(p.frames%30)||p.frames==1000){
-   const char *present=sgx_shared->direct_kms?"SGX_DRM_KMS_DIRECT":(sgx_shared->kms_active?"DRM_KMS_ZERO_COPY":(p.raster?"CPU_RGB565":"DPI_DMA"));
+   const char *present=sgx_shared->direct_kms?"SGX_DRM_KMS_DIRECT":sgx_shared->mdp_kms?"SGX_DRM_KMS_MDP":(sgx_shared->kms_active?"DRM_KMS_CPU":(p.raster?"CPU_RGB565":"DPI_DMA"));
    const char *mode=g_mesa_gl.ready?"MESA_GLES2":(p.raster?"GPU_RASTER":"GPU_HYBRID");
    if(p.frames==1)sgx_summary_mode(mode,present);
    if(!sgx_shared->kms_active)
     sgx_report("display","FORMAT=RGB565 PRESENT=%s VSYNC=%u FLIPS=%u BUFFERS=2\n",present,p.vsync,p.raster?0:p.frames);
    sgx_report("queue","TICKET=%u IRQ=%u GPU_US=%u RECTANGLES=%u\n",p.wait.ticket,p.wait.irq,sgx_shared->gpu_frame_us,sgx_shared->count);
-   sgx_report("nano-home","RENDERER=%s FRAMES=%u GPU_US=%u GPU_PCT=%u DRAW_RECTS=%u CPU_UI=%d GPU_UI=%d DL_CMDS=%u DL_DROP=%u FONT_ATLAS=%d GRAD_SHADER=%d DIRECT_KMS=%d\n",
+   sgx_report("nano-home","RENDERER=%s FRAMES=%u GPU_US=%u GPU_PCT=%u DRAW_RECTS=%u CPU_UI=%d GPU_UI=%d DL_CMDS=%u DL_DROP=%u FONT_ATLAS=%d GRAD_SHADER=%d GRAD_TEXTURE=%d DIRECT_KMS=%d MDP_KMS=%d\n",
               mode,p.frames,sgx_shared->gpu_frame_us,sgx_shared->gpu_busy_pct,sgx_shared->count,
               sgx_shared->gpu_ui_mode?0:1,sgx_shared->gpu_ui_mode,sgx_shared->dl_cur.count,sgx_shared->dl_cur.dropped,
-              sgx_shared->font_atlas_ok,sgx_shared->grad_shader_ok,sgx_shared->direct_kms);
+              sgx_shared->font_atlas_ok,sgx_shared->grad_shader_ok,sgx_shared->gradient_texture,sgx_shared->direct_kms,sgx_shared->mdp_kms);
    sgx_report("stage9","RENDERER=%s PRESENT=%s CPU_UI=%d GPU_UI=%d DL_CMDS=%u DIRECT_KMS=%d FRAMES=%u\n",
               mode,present,sgx_shared->gpu_ui_mode?0:1,sgx_shared->gpu_ui_mode,sgx_shared->dl_cur.count,sgx_shared->direct_kms,p.frames);
   }
@@ -605,23 +604,37 @@ static int sgx_tick_pipe(void)
   if(n!=1){
    if(dmabuf_fd>=0)close(dmabuf_fd);
    fprintf(stderr,"[nano-home] parent=recv_fail n=%zd errno=%d\n",n,errno); fflush(stderr);
+#if defined(PD10_KMS_PRESENT_H) && defined(__linux__) && !defined(NANO_HOST_TEST)
+   if(sgx_shared->mesa_active || !sgx_active)kms_fail("COMPOSITOR",EPIPE,0);
+#endif
    sgx_stop_pipe();
    sgx_report("nano-home","RENDERER=CPU_SAFE\n");
    sgx_report("stage9","RENDERER=CPU_SAFE PRESENT=CPU_RGB565\n");
    sgx_summary_mode("CPU_SAFE","CPU_RGB565");
    return 1;
   }
-  if(dmabuf_fd>=0){
-#ifdef PD10_KMS_PRESENT_H
-   if(!kms_present_dmabuf(dmabuf_fd,W,H,sgx_shared->dmabuf_pitch,sgx_shared->dmabuf_fmt)){
-    sgx_shared->direct_kms=0;
-    sgx_shared->gpu_ui_ready=0;
+#if defined(PD10_KMS_PRESENT_H) && defined(__linux__) && !defined(NANO_HOST_TEST)
+  if(!sgx_active && kms_active && !sgx_shared->mesa_active){
+   kms_fail("MESA_INIT",ENODEV,0);
+  } else if(sgx_shared->mesa_active && !sgx_active){
+   kms_gradient=sgx_shared->gradient_texture?"texture":sgx_shared->grad_shader_ok?"shader":"failed";
+   if(!sgx_shared->gpu_ui_ready || !kms_active){
+    const char *why=!kms_active?"NO_KMS":!sgx_shared->basic_ok?"BASIC":
+                    !sgx_shared->font_atlas_ok?"FONT":"GRADIENT_OR_SCANOUT";
+    kms_fail(why,ENOTSUP,0);
+   } else {
+    kms_start_ms=kms_mono_ms();
+    kms_record("READY",0);
    }
-#else
-   close(dmabuf_fd);
-   if(sgx_shared){sgx_shared->direct_kms=0;sgx_shared->gpu_ui_ready=0;}
-#endif
+  } else if(sgx_shared->mesa_active && dmabuf_fd<0){
+   kms_fail("SWAP_EXPORT",EIO,0);
   }
+  if(dmabuf_fd>=0)
+   (void)kms_present_dmabuf(dmabuf_fd,W,H,sgx_shared->dmabuf_pitch,sgx_shared->dmabuf_fmt);
+  if(kms_failed)return 1;
+#else
+  if(dmabuf_fd>=0)close(dmabuf_fd);
+#endif
   int dirty=!sgx_active||sgx_pending;
   sgx_active=1;
   sgx_busy=sgx_pending=0;
@@ -633,6 +646,9 @@ static int sgx_tick_pipe(void)
  int mode=0,n=fscanf(f,"%d %79s",&mode,sgx_tag);
  fclose(f);
  if(n!=2||!(mode&2))return 0;
+#if defined(PD10_KMS_PRESENT_H) && defined(__linux__) && !defined(NANO_HOST_TEST)
+ kms_build=sgx_tag;
+#endif
  int pair[2];
  if(socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair))goto fail;
  {
@@ -666,9 +682,23 @@ static int sgx_submit_view(time_t now,int animate)
 {
  if(!sgx_active)return 0;
 #ifdef PD10_KMS_PRESENT_H
+ if(kms_flip_pending)return 0;
  sgx_shared->kms_active=(unsigned)kms_active;
 #endif
  if(sgx_busy){sgx_pending=1;return 1;}
+#ifdef PD10_KMS_PRESENT_H
+ if(sgx_shared->gpu_ui_mode){
+#if defined(__linux__) && !defined(NANO_HOST_TEST)
+  if(!sgx_shared->dl_cur.count || sgx_shared->dl_cur.dropped ||
+     (sgx_shared->slide_active && sgx_shared->dl_prev.dropped)){
+   kms_fail("DISPLAY_LIST",EOVERFLOW,0);
+   return 0;
+  }
+#endif
+  sgx_shared->direct_kms=kms_direct_gpu&&sgx_shared->dmabuf_fmt==MESA_GBM_FORMAT_RGB565;
+  sgx_shared->mdp_kms=kms_direct_gpu&&!sgx_shared->direct_kms;
+ }
+#endif
  if(sgx_shared->gpu_ui_mode){sgx_shared->offset=sgx_shared->bytes=0;}
  else if(animate)sgx_shared->offset=sgx_shared->bytes=0;
  else if(sgx_shared->slide_active&&sgx_view_sent)sgx_shared->offset=sgx_shared->bytes=0;
@@ -684,6 +714,9 @@ static int sgx_submit_view(time_t now,int animate)
  }
  if(send(sgx_link,"F",1,MSG_NOSIGNAL|MSG_DONTWAIT)!=1){
   fprintf(stderr,"[nano-home] parent=send_fail errno=%d\n",errno); fflush(stderr);
+#if defined(PD10_KMS_PRESENT_H) && defined(__linux__) && !defined(NANO_HOST_TEST)
+  if(sgx_shared->mesa_active)kms_fail("SEND",EPIPE,0);
+#endif
   sgx_stop_pipe();
   return 0;
  }

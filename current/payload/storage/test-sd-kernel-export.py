@@ -19,6 +19,7 @@ printf '=== console-ramoops-0 ===\nprevious panic\n' > "$LOG/pstore-previous.txt
 printf 'PD10-v32.6-unified: PID1 started\n' > "$LOG/stages.txt"
 printf 'SMB LOGS OK: uploaded 5 files\n' > "$LOG/smb-log-status.txt"
 printf 'SGX_PROBE_DT=PRESENT\nMMIO_READ=1\n' > "$LOG/sgx-probe.txt"
+printf 'KMS_TEST=PASS CONFIRMED=300\n' > "$LOG/sgx-kms.txt"
 printf 'SECRET' > "$LOG/spotify-token"
 printf 'SECRET' > "$LOG/nano-home.conf"
 printf 'PRIVATE' > "$LOG/spotify-playlists.txt"
@@ -103,7 +104,8 @@ with tempfile.TemporaryDirectory(prefix='pd10-klog-export-') as tmp:
             assert copy_events.index('COPY sgx-probe.txt') < copy_events.index('COPY kernel-boot.log'), copy_events
             assert copy_events.index('COPY smb-log-status.txt') < copy_events.index('COPY kernel-boot.log'), copy_events
             assert f'SAVED SD/PD10-Logs/boot-{tag}' in status, status
-            assert {x.name for x in dest.iterdir()} == {'kernel-boot.log', 'pstore-previous.txt', 'stages.txt', 'smb-log-status.txt', 'sgx-probe.txt'}
+            assert {x.name for x in dest.iterdir()} == {'kernel-boot.log', 'pstore-previous.txt', 'stages.txt', 'smb-log-status.txt', 'sgx-probe.txt', 'sgx-kms.txt'}
+            assert (dest / 'sgx-kms.txt').read_text() == 'KMS_TEST=PASS CONFIRMED=300\n'
             assert (dest / 'pstore-previous.txt').read_text() == '=== console-ramoops-0 ===\nprevious panic\n'
             if scenario == 'bounded':
                 assert (dest / 'kernel-boot.log').read_bytes() == b'k' * 262144

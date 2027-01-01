@@ -99,6 +99,9 @@ int main(void)
     assert (d/'sgx-wall.rgb565').stat().st_size==1024*600*2
     init = (root/'init').read_text()
     fragment = init[init.index(' sgx_record()'):init.index(' if [ -d /sys/firmware/devicetree/base/vcodec@')]
+    # The VCODEC probe now sits between the SGX summary and its ready flag.
+    ready_start = init.index(' if [ "$eight" = PASS ] && [ "$safe" = 1 ]; then', init.index(' sgx_summary COMPLETE'))
+    fragment += init[ready_start:init.index(" mesa_smoke_bin=''", ready_start)]
     fragment = fragment.replace('/sys/firmware/devicetree/base/gpu@c2060000',str(d/'gpu'))
     fragment = fragment.replace('/bin/pd10-sgx-test',str(d/'probe'))
     fragment = fragment.replace('/lib/pd10/',str(d)+'/')

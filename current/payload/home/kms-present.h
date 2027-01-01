@@ -4,6 +4,7 @@
 #ifndef PD10_KMS_PRESENT_H
 #define PD10_KMS_PRESENT_H
 
+#include "../module/pd10-sgx-uapi.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -95,6 +96,9 @@ struct kms_gem_close {
 #define KMS_FORMAT_ARGB8888       0x34325241U
 #endif
 
+#define KMS_TEST_FRAMES 300U
+static unsigned __attribute__((unused)) kms_confirmed;
+static int __attribute__((unused)) kms_failed;
 static int __attribute__((unused)) kms_active = 0;
 static int __attribute__((unused)) kms_fd = -1;
 static int __attribute__((unused)) kms_flip_pending = 0;
@@ -105,7 +109,18 @@ static uint32_t kms_crtc_id = 0;
 static uint32_t kms_fb_id[2] = { 0, 0 };
 static uint32_t kms_handle[2] = { 0, 0 };
 static uint32_t kms_prime_fb[2] = { 0, 0 };
-static uint32_t kms_prime_hnd[2] = { 0, 0 };
+static uint64_t kms_cookie, kms_start_ms;
+static uint32_t kms_expected_fb, kms_format, kms_stride, kms_vsync;
+static unsigned kms_queued, kms_busy_count, kms_timeouts;
+static int kms_pending_prime, kms_blocked;
+static const char *kms_build = "unknown";
+static const char *kms_gradient = "unknown";
+static const char *kms_path(void)
+{
+ if (!kms_active) return "FB0";
+ if (!kms_direct_gpu) return "DRM_KMS_CPU";
+ return kms_format == KMS_FORMAT_RGB565 ? "SGX_DRM_KMS_DIRECT" : "SGX_DRM_KMS_MDP";
+}
 static int kms_prime_slot = 0;
 static uint32_t kms_pitch = 0;
 static size_t kms_size[2] = { 0, 0 };
@@ -130,7 +145,7 @@ static void kms_mark_summary(void)
   char line[192];
   while (fgets(line, sizeof line, in))
    if (strncmp(line, "PRESENT=", 8)) fputs(line, out);
-  fprintf(out, "PRESENT=%s\n", kms_direct_gpu ? "SGX_DRM_KMS_DIRECT" : "DRM_KMS_ZERO_COPY");
+  fprintf(out, "PRESENT=%s\n", kms_path());
   int bad = ferror(in) || ferror(out);
   if (!fclose(out) && !bad)
    rename("/run/pd10/.sgx-summary.kms", "/run/pd10/sgx-summary.txt");
@@ -149,11 +164,6 @@ static void __attribute__((unused)) kms_close(void)
    unsigned int fid = kms_prime_fb[i];
    (void)ioctl(kms_fd, KMS_IOCTL_RMFB, &fid);
    kms_prime_fb[i] = 0;
-  }
-  if (kms_prime_hnd[i]) {
-   struct kms_gem_close cl = { kms_prime_hnd[i], 0U };
-   (void)ioctl(kms_fd, KMS_IOCTL_GEM_CLOSE, &cl);
-   kms_prime_hnd[i] = 0;
   }
   if (kms_fb_id[i]) {
    unsigned int fid = kms_fb_id[i];
@@ -197,6 +207,7 @@ static int __attribute__((unused)) kms_try_init(int w, int h)
  int fd, i;
 
  if (kms_active) return 1;
+ if (kms_blocked) return 0;
  now = time(NULL);
  if (now == last_try) return 0;
  last_try = now;
@@ -265,33 +276,130 @@ static int __attribute__((unused)) kms_try_init(int w, int h)
  kms_flip_ts_ms = 0;
  kms_active = 1;
  kms_mark_summary();
- fprintf(stderr, "[nano-home] DRM KMS zero-copy active on /dev/dri/card0 %dx%d pitch=%u\n",
+ fprintf(stderr, "[nano-home] DRM KMS CPU buffers ready on /dev/dri/card0 %dx%d pitch=%u\n",
          w, h, kms_pitch);
  return 1;
 #endif
 }
 
+#if defined(__linux__) && !defined(NANO_HOST_TEST)
+static void kms_record(const char *phase, int error)
+{
+ uint64_t elapsed = kms_start_ms ? kms_mono_ms() - kms_start_ms : 0;
+ FILE *f = fopen("/run/pd10/.sgx-kms.next", "w");
+ if (!f) return;
+ fprintf(f, "BUILD_TAG=%s\n", kms_build);
+ fprintf(f, "KMS_TEST=%s PHASE=%s ERRNO=%d PRESENT=%s DIRECT_KMS=%d GRADIENT=%s\n"
+            "FORMAT=%08x PITCH=%u QUEUED=%u CONFIRMED=%u TARGET=%u VSYNC=%u "
+            "BUSY=%u TIMEOUTS=%u MS=%llu FPS_X100=%llu\n",
+         error ? "FAIL" : kms_confirmed >= KMS_TEST_FRAMES ? "PASS" : "RUNNING",
+         phase, error, kms_path(), kms_direct_gpu && kms_format == KMS_FORMAT_RGB565,
+         kms_gradient, kms_format, kms_stride, kms_queued, kms_confirmed, KMS_TEST_FRAMES,
+         kms_vsync, kms_busy_count, kms_timeouts, (unsigned long long)elapsed,
+         elapsed ? kms_confirmed * 100000ULL / elapsed : 0ULL);
+ int bad = ferror(f);
+ if (!fclose(f) && !bad) rename("/run/pd10/.sgx-kms.next", "/run/pd10/sgx-kms.txt");
+}
+
+static void kms_fail(const char *phase, int error, int disable_kms)
+{
+ fprintf(stderr, "[kms] failure=%s errno=%d confirmed=%u\n", phase, error, kms_confirmed);
+ kms_failed = 1;
+ kms_direct_gpu = 0;
+ kms_prev_valid = 0;
+ if (disable_kms) { kms_blocked = 1; kms_close(); }
+ kms_record(phase, error ? error : EIO);
+ kms_mark_summary();
+}
+
+static void kms_report_display(void)
+{
+ FILE *f;
+ if (kms_flips != 1 && kms_flips % 30 &&
+     !(kms_pending_prime && (kms_confirmed == 1 || kms_confirmed == KMS_TEST_FRAMES))) return;
+ f = fopen("/run/pd10/.sgx-display.next", "w");
+ if (!f) return;
+ fprintf(f, "FORMAT=RGB565 PRESENT=%s VSYNC=%u FLIPS=%u BUFFERS=2 PRIME_CONFIRMED=%u\n",
+         kms_path(), kms_vsync, kms_flips, kms_confirmed);
+ if (!fclose(f)) rename("/run/pd10/.sgx-display.next", "/run/pd10/sgx-display.txt");
+}
+
+static void kms_complete(void)
+{
+ struct drm_pd10_sgx_kms_status st = {0};
+ if (ioctl(kms_fd, DRM_IOCTL_PD10_SGX_KMS_STATUS, &st) < 0) {
+  kms_fail("STATUS", errno, 1);
+  return;
+ }
+ if (st.fb_id != kms_expected_fb || st.error || (kms_flips && st.vsync == kms_vsync)) {
+  kms_fail("DPI_OR_MDP", st.error ? (int)st.error : EIO, 1);
+  return;
+ }
+ kms_vsync = st.vsync;
+ kms_flip_pending = 0;
+ kms_direct_gpu = kms_pending_prime;
+ kms_flips++;
+ if (kms_pending_prime) {
+  kms_confirmed++;
+  if (kms_confirmed == 1 || kms_confirmed == KMS_TEST_FRAMES) {
+   kms_record("DPI", 0);
+   kms_mark_summary();
+  }
+ }
+ kms_report_display();
+}
+
+/* drm_event_vblank has an 8-byte header followed by the u64 user cookie. */
+static int kms_matching_flip(const unsigned char *data, size_t n)
+{
+ while (n >= 8) {
+  uint32_t type, len;
+  uint64_t cookie;
+  memcpy(&type, data, 4);
+  memcpy(&len, data+4, 4);
+  if (len < 8 || len > n) return 0;
+  if (type == 2U && len >= 32) {
+   memcpy(&cookie, data+8, 8);
+   if (cookie == kms_cookie) return 1;
+  }
+  n -= len;
+  data += len;
+ }
+ return 0;
+}
+
+static int kms_queue(uint32_t fb, int prime)
+{
+ struct kms_mode_page_flip pf = { kms_crtc_id, fb, 1U, 0U, ++kms_cookie };
+ for (int attempt = 0; ; ++attempt) {
+  if (ioctl(kms_fd, KMS_IOCTL_PAGE_FLIP, &pf) == 0) break;
+  if (errno != EBUSY) return 0;
+  kms_busy_count++;
+  if (attempt == 3) return 0;
+  (void)poll(NULL, 0, 1);
+ }
+ kms_pending_prime = prime;
+ kms_expected_fb = fb;
+ kms_flip_pending = 1;
+ kms_flip_ts_ms = kms_mono_ms();
+ if (prime) kms_queued++;
+ return 1;
+}
+#endif
+
 static void __attribute__((unused)) kms_drain_events(void)
 {
 #if defined(__linux__) && !defined(NANO_HOST_TEST)
- struct pollfd pfd;
- unsigned char evbuf[64];
- if (!kms_active || kms_fd < 0 || !kms_flip_pending) return;
- pfd.fd = kms_fd; pfd.events = POLLIN; pfd.revents = 0;
- while (poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN)) {
-  if (read(kms_fd, evbuf, sizeof evbuf) <= 0) break;
-  kms_flip_pending = 0;
-  kms_flip_ts_ms = 0;
-  pfd.revents = 0;
+ struct pollfd pfd = { kms_fd, POLLIN, 0 };
+ unsigned char buf[512];
+ if (!kms_active || !kms_flip_pending) return;
+ if (poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN)) {
+  ssize_t n = read(kms_fd, buf, sizeof buf);
+  if (n > 0 && kms_matching_flip(buf, (size_t)n)) { kms_complete(); return; }
  }
- if (kms_flip_pending && kms_flip_ts_ms) {
-  uint64_t now_ms = kms_mono_ms();
-  if (now_ms >= kms_flip_ts_ms && now_ms - kms_flip_ts_ms >= 300ULL) {
-   fprintf(stderr, "[nano-home] KMS flip event timeout (>300ms), clearing pending\n");
-   fflush(stderr);
-   kms_flip_pending = 0;
-   kms_flip_ts_ms = 0;
-  }
+ if (kms_mono_ms() - kms_flip_ts_ms >= 300ULL) {
+  kms_timeouts++;
+  kms_fail("EVENT_TIMEOUT", ETIMEDOUT, 1);
  }
 #endif
 }
@@ -328,22 +436,7 @@ static uint16_t __attribute__((unused)) *kms_prepare_backbuffer(int w, int h, in
 #endif
 }
 
-static void __attribute__((unused)) kms_report_display(void)
-{
-#if defined(__linux__) && !defined(NANO_HOST_TEST)
- FILE *f;
- if (!kms_active) return;
- if (kms_flips != 1U && (kms_flips % 30U) != 0U) return;
- f = fopen("/run/pd10/.sgx-display.next", "w");
- if (!f) return;
- fprintf(f, "FORMAT=RGB565 PRESENT=%s VSYNC=1 FLIPS=%u BUFFERS=2\n",
-         kms_direct_gpu ? "SGX_DRM_KMS_DIRECT" : "DRM_KMS_ZERO_COPY", kms_flips);
- if (!fclose(f)) rename("/run/pd10/.sgx-display.next", "/run/pd10/sgx-display.txt");
-#endif
-}
-
-/* Zero-copy SGX531 -> DRM KMS direct scanout via PRIME DMA-BUF fd.
- * Always takes ownership of dmabuf_fd and closes it. Returns 1 on flip queued, 0 on fallback. */
+/* Takes ownership of the fd. A queued flip is not a displayed frame. */
 static int __attribute__((unused)) kms_present_dmabuf(
  int dmabuf_fd, uint32_t w, uint32_t h, uint32_t pitch, uint32_t fmt)
 {
@@ -354,29 +447,22 @@ static int __attribute__((unused)) kms_present_dmabuf(
 #else
  struct kms_prime_handle ph;
  struct kms_mode_fb_cmd2 fb;
- struct kms_mode_page_flip pf;
- int slot;
- static int err_logged = 0;
-
- if (dmabuf_fd < 0) return 0;
- if (!kms_active || kms_fd < 0 ||
-     (fmt != KMS_FORMAT_RGB565 && fmt != KMS_FORMAT_XRGB8888 && fmt != KMS_FORMAT_ARGB8888) || !pitch) {
-  if (!err_logged++)
-   fprintf(stderr, "[kms] dmabuf reject active=%d fd=%d fmt=0x%08x pitch=%u\n", kms_active, kms_fd, fmt, pitch);
-  close(dmabuf_fd);
+ int rgb = fmt == KMS_FORMAT_RGB565;
+ int xr = fmt == KMS_FORMAT_XRGB8888 || fmt == KMS_FORMAT_ARGB8888;
+ kms_format = fmt;
+ kms_stride = pitch;
+ if (dmabuf_fd < 0 || !kms_active || kms_flip_pending || w != 1024 || h != 600 ||
+     !(rgb ? pitch == 2048 : xr && pitch >= 4096 && !(pitch & 3))) {
+  if (dmabuf_fd >= 0) close(dmabuf_fd);
+  kms_fail("LAYOUT", EINVAL, kms_flip_pending);
   return 0;
- }
- kms_drain_events();
- if (kms_flip_pending) {
-  close(dmabuf_fd);
-  return 1;
  }
  memset(&ph, 0, sizeof ph);
  ph.fd = dmabuf_fd;
  if (ioctl(kms_fd, KMS_IOCTL_PRIME_FD_TO_HND, &ph) != 0 || !ph.handle) {
-  if (!err_logged++)
-   fprintf(stderr, "[kms] PRIME_FD_TO_HND failed errno=%d hnd=%u\n", errno, ph.handle);
+  int e = errno;
   close(dmabuf_fd);
+  kms_fail("PRIME", e, 0);
   return 0;
  }
  close(dmabuf_fd);
@@ -386,46 +472,26 @@ static int __attribute__((unused)) kms_present_dmabuf(
  fb.pixel_format = fmt;
  fb.handles[0] = ph.handle;
  fb.pitches[0] = pitch;
- if (ioctl(kms_fd, KMS_IOCTL_ADDFB2, &fb) != 0 || !fb.fb_id) {
-  if (!err_logged++)
-   fprintf(stderr, "[kms] ADDFB2 failed errno=%d fmt=0x%08x %ux%u pitch=%u\n", errno, fmt, w, h, pitch);
-  struct kms_gem_close cl = { ph.handle, 0U };
-  (void)ioctl(kms_fd, KMS_IOCTL_GEM_CLOSE, &cl);
+ int rc = ioctl(kms_fd, KMS_IOCTL_ADDFB2, &fb);
+ int e = errno;
+ /* The framebuffer holds a GEM reference. Do not retain duplicate PRIME handles. */
+ struct kms_gem_close cl = { ph.handle, 0U };
+ (void)ioctl(kms_fd, KMS_IOCTL_GEM_CLOSE, &cl);
+ if (rc != 0 || !fb.fb_id) {
+  kms_fail("ADDFB2", e, 0);
   return 0;
  }
- memset(&pf, 0, sizeof pf);
- pf.crtc_id = kms_crtc_id;
- pf.fb_id = fb.fb_id;
- pf.flags = 1U; /* DRM_MODE_PAGE_FLIP_EVENT */
- if (ioctl(kms_fd, KMS_IOCTL_PAGE_FLIP, &pf) != 0) {
-  int e = errno;
-  unsigned int fid = fb.fb_id;
-  struct kms_gem_close cl = { ph.handle, 0U };
-  (void)ioctl(kms_fd, KMS_IOCTL_RMFB, &fid);
-  (void)ioctl(kms_fd, KMS_IOCTL_GEM_CLOSE, &cl);
-  if (e != EBUSY && !err_logged++)
-   fprintf(stderr, "[kms] PAGE_FLIP failed errno=%d fb=%u fmt=0x%08x\n", e, fid, fmt);
-  return (e == EBUSY) ? 1 : 0;
+ if (!kms_queue(fb.fb_id, 1)) {
+  e = errno;
+  (void)ioctl(kms_fd, KMS_IOCTL_RMFB, &fb.fb_id);
+  kms_fail("PAGE_FLIP", e, 0);
+  return 0;
  }
- slot = kms_prime_slot;
- if (kms_prime_fb[slot]) {
-  unsigned int old_fid = kms_prime_fb[slot];
-  (void)ioctl(kms_fd, KMS_IOCTL_RMFB, &old_fid);
- }
- if (kms_prime_hnd[slot]) {
-  struct kms_gem_close cl = { kms_prime_hnd[slot], 0U };
-  (void)ioctl(kms_fd, KMS_IOCTL_GEM_CLOSE, &cl);
- }
- kms_prime_fb[slot] = fb.fb_id;
- kms_prime_hnd[slot] = ph.handle;
+ if (kms_prime_fb[kms_prime_slot])
+  (void)ioctl(kms_fd, KMS_IOCTL_RMFB, &kms_prime_fb[kms_prime_slot]);
+ kms_prime_fb[kms_prime_slot] = fb.fb_id;
  kms_prime_slot ^= 1;
- kms_flip_pending = 1;
- kms_flip_ts_ms = kms_mono_ms();
- kms_direct_gpu = 1;
  kms_prev_valid = 0;
- kms_flips++;
- if (kms_flips == 1U || kms_flips == 30U) kms_mark_summary();
- kms_report_display();
  return 1;
 #endif
 }
@@ -436,26 +502,16 @@ static int __attribute__((unused)) kms_flip_direct(int x0, int y0, int x1, int y
  (void)x0; (void)y0; (void)x1; (void)y1;
  return 0;
 #else
- struct kms_mode_page_flip pf;
- if (!kms_active || kms_fd < 0 || !kms_map[kms_back]) return 0;
- memset(&pf, 0, sizeof pf);
- pf.crtc_id = kms_crtc_id;
- pf.fb_id = kms_fb_id[kms_back];
- pf.flags = 1U; /* DRM_MODE_PAGE_FLIP_EVENT */
- if (ioctl(kms_fd, KMS_IOCTL_PAGE_FLIP, &pf) < 0) {
-  if (errno == EBUSY) return 1;
-  kms_close();
+ if (!kms_active || kms_flip_pending || !kms_map[kms_back]) return 0;
+ if (!kms_queue(kms_fb_id[kms_back], 0)) {
+  kms_fail("CPU_FLIP", errno, 1);
   return 0;
  }
- kms_flip_pending = 1;
- kms_flip_ts_ms = kms_mono_ms();
  kms_prev_x0 = x0; kms_prev_y0 = y0;
  kms_prev_x1 = x1; kms_prev_y1 = y1;
  kms_prev_valid = 1;
  kms_back ^= 1;
- kms_flips++;
- if (kms_flips == 1U || kms_flips == 30U) kms_mark_summary();
- kms_report_display();
+
  return 1;
 #endif
 }

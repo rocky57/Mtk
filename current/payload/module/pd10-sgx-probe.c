@@ -188,6 +188,7 @@ struct pd10_sgx_probe {
 	void *kms_xr24_cpu[2];
 	dma_addr_t kms_xr24_dma[2];
 	u8 kms_xr24_slot;
+	struct drm_pd10_sgx_kms_status kms_status; /* protected by drm->event_lock */
 #endif
 	struct mutex mmu_lock;
  struct drm_file *lcd_owner;
@@ -2978,6 +2979,19 @@ static int pd10_sgx_ioctl_submit_job(struct drm_device *drm, void *data,
 	return ret;
 }
 
+#if IS_ENABLED(CONFIG_DRM_KMS_HELPER)
+static int pd10_kms_get_status(struct drm_device *drm, void *data, struct drm_file *file)
+{
+	struct pd10_sgx_probe *s = drm->dev_private;
+	unsigned long flags;
+
+	spin_lock_irqsave(&drm->event_lock, flags);
+	*(struct drm_pd10_sgx_kms_status *)data = s->kms_status;
+	spin_unlock_irqrestore(&drm->event_lock, flags);
+	return 0;
+}
+#endif
+
 static const struct drm_ioctl_desc pd10_sgx_ioctls[] = {
 	DRM_IOCTL_DEF_DRV(PD10_SGX_GET_PARAM, pd10_sgx_ioctl_get_param, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_CREATE, pd10_sgx_ioctl_bo_create, DRM_RENDER_ALLOW),
@@ -3002,6 +3016,9 @@ static const struct drm_ioctl_desc pd10_sgx_ioctls[] = {
 	DRM_IOCTL_DEF_DRV(PD10_SGX_SUBMIT_JOB, pd10_sgx_ioctl_submit_job, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_WAIT, pd10_sgx_ioctl_bo_wait, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(PD10_SGX_BO_INFO, pd10_sgx_ioctl_bo_info, DRM_RENDER_ALLOW),
+#if IS_ENABLED(CONFIG_DRM_KMS_HELPER)
+	DRM_IOCTL_DEF_DRV(PD10_SGX_KMS_STATUS, pd10_kms_get_status, DRM_MASTER),
+#endif
 };
 
 DEFINE_DRM_GEM_FOPS(pd10_sgx_drm_fops);
@@ -3089,6 +3106,7 @@ static void pd10_kms_pipe_update(struct drm_simple_display_pipe *pipe,
 	struct pd10_sgx_probe *s = crtc->dev->dev_private;
 	struct drm_pending_vblank_event *event;
 	u32 seq = 0U;
+	int rc = -EOPNOTSUPP;
 
 	(void)old_state;
 	if (s && state && state->fb) {
@@ -3105,7 +3123,7 @@ static void pd10_kms_pipe_update(struct drm_simple_display_pipe *pipe,
 					if (fmt == DRM_FORMAT_RGB565 &&
 					    bo->dma_addr <= 0x20000000U - (1024U * 600U * 2U)) {
 						mutex_lock(&s->hw_lock);
-						(void)flip((u32)bo->dma_addr, &seq);
+						rc = flip((u32)bo->dma_addr, &seq);
 						mutex_unlock(&s->hw_lock);
 					} else if ((fmt == DRM_FORMAT_XRGB8888 || fmt == DRM_FORMAT_ARGB8888) &&
 						   s->kms_xr24_dma[0] && s->kms_xr24_dma[1] &&
@@ -3116,7 +3134,6 @@ static void pd10_kms_pipe_update(struct drm_simple_display_pipe *pipe,
 							u8 slot = s->kms_xr24_slot;
 							int brc;
 
-							s->kms_xr24_slot ^= 1U;
 							brc = mdp((u32)bo->dma_addr,
 								  (u32)s->kms_xr24_dma[slot],
 								  PD10_MDP_FMT_XRGB8888,
@@ -3124,9 +3141,12 @@ static void pd10_kms_pipe_update(struct drm_simple_display_pipe *pipe,
 							symbol_put(pd10_mdp_blit_phys);
 							if (brc == 0) {
 								mutex_lock(&s->hw_lock);
-								(void)flip((u32)s->kms_xr24_dma[slot], &seq);
+								rc = flip((u32)s->kms_xr24_dma[slot], &seq);
+								if (!rc)
+									s->kms_xr24_slot ^= 1U;
 								mutex_unlock(&s->hw_lock);
 							} else {
+								rc = brc;
 								dev_warn_ratelimited(s->dev,
 									"kms xr24 mdp blit failed: rc=%d src=%pad dst=%pad pitch=%u\n",
 									brc, &bo->dma_addr, &s->kms_xr24_dma[slot],
@@ -3139,7 +3159,16 @@ static void pd10_kms_pipe_update(struct drm_simple_display_pipe *pipe,
 			}
 		}
 	}
+	/* Always complete the DRM event. Userspace checks this result before
+	 * recycling the previous scanout BO or counting a successful flip. */
+	if (s && state && state->fb && rc)
+		pd10_kms_restore_fb0(s);
 	spin_lock_irq(&crtc->dev->event_lock);
+	if (s) {
+		s->kms_status.fb_id = state && state->fb ? state->fb->base.id : 0;
+		s->kms_status.vsync = seq;
+		s->kms_status.error = rc < 0 ? -rc : (rc ? EIO : 0);
+	}
 	event = crtc->state ? crtc->state->event : NULL;
 	if (event) {
 		crtc->state->event = NULL;
@@ -3159,6 +3188,14 @@ static struct drm_framebuffer *pd10_kms_fb_create(struct drm_device *drm,
 						  const struct drm_mode_fb_cmd2 *mode_cmd)
 {
 	struct pd10_sgx_probe *s = drm->dev_private;
+
+	/* DPI reads tightly packed RGB565. MDP consumes a linear 32-bit source. */
+	if (mode_cmd->width != 1024 || mode_cmd->height != 600 ||
+	    mode_cmd->offsets[0] || mode_cmd->modifier[0] ||
+	    (mode_cmd->pixel_format == DRM_FORMAT_RGB565 ?
+	     mode_cmd->pitches[0] != 2048 :
+	     (mode_cmd->pitches[0] < 4096 || (mode_cmd->pitches[0] & 3))))
+		return ERR_PTR(-EINVAL);
 
 	if (mode_cmd->pixel_format == DRM_FORMAT_XRGB8888 ||
 	    mode_cmd->pixel_format == DRM_FORMAT_ARGB8888) {

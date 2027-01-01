@@ -5,6 +5,7 @@ from pathlib import Path
 import platform
 import shlex
 import subprocess
+import sys
 import tempfile
 
 P = Path(__file__).resolve().parent
@@ -132,9 +133,9 @@ int main(int argc, char **argv) {
  /* 1. Open from Settings -> runs 128 hardware submits, blits 512x256, closes GEM + fd. */
  mock_mode = 0;
 #ifdef TEST_FULL_NANO_HOME
- photo_settings_screen = 1;
- photo_settings_touch(500, 480, 100, 1000);
- assert(!photo_settings_screen && sgx_screen);
+ settings_screen = 1;
+ settings_touch(180, 320, 1000);
+ assert(!settings_screen && sgx_screen);
 #else
  sgx_ui_open();
  assert(sgx_screen);
@@ -145,7 +146,7 @@ int main(int argc, char **argv) {
  assert(mock_gem_closes == 1 && mock_open_calls == mock_close_calls);
  assert(strstr(sgx_ui_status, "SGX531 PASS: SUBMIT 128/128") != NULL);
 
- memset(pixels, 0, sizeof pixels);
+ memset(pixels, 0, W * H * sizeof(*pixels));
  sgx_ui_render();
  /* Verify 2x upscale wrote non-zero GPU pixels inside (32..543, 84..339). */
  assert(pixels[90 * W + 40] != 0);
@@ -212,6 +213,7 @@ def main() -> None:
         if full_linux:
             subprocess.run(cc + flags + [str(P/'test-present.c'), '-o', str(exe)], check=True, timeout=90)
             subprocess.run([exe], check=True, timeout=30)
+            subprocess.run([sys.executable, P/"test-kms-present.py"], check=True, timeout=60)
     mode = 'full nano-home.c' if full_linux else 'standalone sgx-ui.h'
     print(f'PASS: SGX531 UI render, 2x blit, preset cycle, ENOENT/BIF-fault safety verified ({mode})')
 

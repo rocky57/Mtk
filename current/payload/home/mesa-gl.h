@@ -38,6 +38,9 @@ struct mesa_gl_state {
  int scanout_rgb565;
  int scanout_ok;
  int verify_ok;
+ int basic_ok, gradient_texture;
+ struct { mesa_gl_uint_t id; uint32_t top, bottom; } ramps[32];
+ unsigned next_ramp;
  uint32_t gbm_format;
  void *lib_gbm;
  void *lib_egl;
@@ -810,7 +813,7 @@ static __attribute__((unused)) void mesa_gl_draw_rr_grad(
 static __attribute__((unused)) void mesa_gl_draw_shadow(
  int x, int y, int w, int h, float radius, float spread, float alpha)
 {
- if (!g_mesa_gl.ready || !g_mesa_gl.prog_shadow || w <= 0 || h <= 0 || alpha <= 0.0f) return;
+ if (g_mesa_gl.gradient_texture || !g_mesa_gl.ready || !g_mesa_gl.prog_shadow || w <= 0 || h <= 0 || alpha <= 0.0f) return;
  static const float quad[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
  int sx = x - (int)spread, sy = y - (int)spread;
  int sw = w + (int)(spread * 2.0f), sh = h + (int)(spread * 2.0f);
@@ -827,10 +830,14 @@ static __attribute__((unused)) void mesa_gl_draw_shadow(
  g_mesa_gl.glDrawArrays(0x0005, 0, 4);
 }
 
-static void mesa_gl_end_frame(void)
+/* The parent requests a new frame only after the previous flip completed.
+ * Keep the current BO locked until its replacement has reached DPI. */
+static void mesa_gl_retire_previous(void)
 {
- if (!g_mesa_gl.ready) return;
- g_mesa_gl.eglSwapBuffers(g_mesa_gl.egl_dpy, g_mesa_gl.egl_surf);
+ if (g_mesa_gl.gbm_prev_bo) {
+  g_mesa_gl.gbm_surface_release_buffer(g_mesa_gl.gbm_surf, g_mesa_gl.gbm_prev_bo);
+  g_mesa_gl.gbm_prev_bo = NULL;
+ }
 }
 
 /* Swap GBM surface and export the rendered front BO as a PRIME DMA-BUF fd for zero-copy KMS flip.
@@ -839,9 +846,21 @@ static __attribute__((unused)) int mesa_gl_swap_export_dmabuf(uint32_t *pitch_ou
 {
  static int export_logged = 0;
  if (!g_mesa_gl.ready || !g_mesa_gl.scanout_ok ||
-     !g_mesa_gl.gbm_surface_lock_front_buffer || !g_mesa_gl.gbm_bo_get_fd)
+     !g_mesa_gl.gbm_surface_lock_front_buffer || !g_mesa_gl.gbm_bo_get_fd ||
+     !g_mesa_gl.gbm_surface_release_buffer || !g_mesa_gl.gbm_bo_get_stride ||
+     !g_mesa_gl.gbm_bo_get_format || !g_mesa_gl.glFinish || !g_mesa_gl.eglSwapBuffers)
   return -1;
- g_mesa_gl.eglSwapBuffers(g_mesa_gl.egl_dpy, g_mesa_gl.egl_surf);
+ /* No explicit render fence in the PD10 PRIME path. */
+ g_mesa_gl.glFinish();
+ if (g_mesa_gl.glGetError && g_mesa_gl.glGetError()) {
+  fprintf(stderr, "[mesa-gl] frame GL error before swap\n");
+  return -1;
+ }
+ if (!g_mesa_gl.eglSwapBuffers(g_mesa_gl.egl_dpy, g_mesa_gl.egl_surf)) {
+  fprintf(stderr, "[mesa-gl] swap failed EGL=0x%x\n",
+          g_mesa_gl.eglGetError ? g_mesa_gl.eglGetError() : 0);
+  return -1;
+ }
  void *bo = g_mesa_gl.gbm_surface_lock_front_buffer(g_mesa_gl.gbm_surf);
  if (!bo) {
   if (!export_logged++) {
@@ -850,27 +869,20 @@ static __attribute__((unused)) int mesa_gl_swap_export_dmabuf(uint32_t *pitch_ou
   }
   return -1;
  }
- uint32_t st = g_mesa_gl.gbm_bo_get_stride ? g_mesa_gl.gbm_bo_get_stride(bo) : 0U;
- uint32_t fm = g_mesa_gl.gbm_bo_get_format ? g_mesa_gl.gbm_bo_get_format(bo) : 0U;
+ uint32_t st = g_mesa_gl.gbm_bo_get_stride(bo);
+ uint32_t fm = g_mesa_gl.gbm_bo_get_format(bo);
  int fd = g_mesa_gl.gbm_bo_get_fd(bo);
- if (!export_logged++) {
+ if (fd < 0 || !st || !fm || !export_logged++) {
   fprintf(stderr, "[mesa-gl] export bo=%p fd=%d errno=%d fmt=0x%08x stride=%u\n",
-          bo, fd, fd < 0 ? errno : 0, (unsigned)(fm ? fm : g_mesa_gl.gbm_format), (unsigned)st);
-  fflush(stderr);
+          bo, fd, fd < 0 ? errno : 0, (unsigned)fm, (unsigned)st);
  }
- if (fd < 0) {
-  if (g_mesa_gl.gbm_surface_release_buffer)
-   g_mesa_gl.gbm_surface_release_buffer(g_mesa_gl.gbm_surf, bo);
+ if (fd < 0 || !st || !fm) {
+  if (fd >= 0) close(fd);
+  g_mesa_gl.gbm_surface_release_buffer(g_mesa_gl.gbm_surf, bo);
   return -1;
  }
- if (pitch_out) {
-  *pitch_out = st ? st : ((g_mesa_gl.gbm_format == MESA_GBM_FORMAT_RGB565) ?
-                          (uint32_t)g_mesa_gl.width * 2U : (uint32_t)g_mesa_gl.width * 4U);
- }
- if (fmt_out)
-  *fmt_out = fm ? fm : g_mesa_gl.gbm_format;
- if (g_mesa_gl.gbm_prev_bo && g_mesa_gl.gbm_surface_release_buffer)
-  g_mesa_gl.gbm_surface_release_buffer(g_mesa_gl.gbm_surf, g_mesa_gl.gbm_prev_bo);
+ if (pitch_out) *pitch_out = st;
+ if (fmt_out) *fmt_out = fm;
  g_mesa_gl.gbm_prev_bo = g_mesa_gl.gbm_cur_bo;
  g_mesa_gl.gbm_cur_bo = bo;
  return fd;
@@ -983,6 +995,7 @@ static __attribute__((unused)) int mesa_gl_init_font_atlas(const unsigned char (
  g_mesa_gl.glTexImage2D(0x0DE1, 0, 0x1908 /* GL_RGBA */, aw, ah, 0,
                         0x1908 /* GL_RGBA */, 0x1401 /* GL_UNSIGNED_BYTE */, rgba);
  free(rgba);
+ if (!g_mesa_gl.ui_font_tex || (g_mesa_gl.glGetError && g_mesa_gl.glGetError())) return 0;
  g_mesa_gl.font_atlas_ready = 1;
  return 1;
 }
@@ -1061,11 +1074,8 @@ static __attribute__((unused)) void mesa_gl_sync_image(int slot, int w, int h, u
  g_mesa_gl.ui_img_gen[slot] = gen;
 }
 
-static __attribute__((unused)) void mesa_gl_draw_image(int slot, int x, int y, int w, int h, uint32_t tint)
+static void mesa_gl_textured_quad(mesa_gl_uint_t tex, int x, int y, int w, int h, uint32_t tint)
 {
- if (!g_mesa_gl.ready || !g_mesa_gl.prog_tex ||
-     slot < 0 || slot >= MESA_IMG_TEX_SLOTS || !g_mesa_gl.ui_img_w[slot] || w <= 0 || h <= 0)
-  return;
  static const float quad[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
  float nx = (2.0f * x) / g_mesa_gl.width - 1.0f;
  float ny = 1.0f - (2.0f * (y + h)) / g_mesa_gl.height;
@@ -1076,7 +1086,7 @@ static __attribute__((unused)) void mesa_gl_draw_image(int slot, int x, int y, i
  float g = ((tint >> 8) & 0xff) / 255.0f;
  float b = (tint & 0xff) / 255.0f;
  if (g_mesa_gl.glActiveTexture) g_mesa_gl.glActiveTexture(0x84C0);
- g_mesa_gl.glBindTexture(0x0DE1, g_mesa_gl.ui_img_tex[slot]);
+ g_mesa_gl.glBindTexture(0x0DE1, tex);
  g_mesa_gl.glUseProgram(g_mesa_gl.prog_tex);
  g_mesa_gl.glUniform4f(g_mesa_gl.loc_tex_rect, nx, ny, nw, nh);
  g_mesa_gl.glUniform4f(g_mesa_gl.loc_tex_uv, 0.0f, 0.0f, 1.0f, 1.0f);
@@ -1087,10 +1097,59 @@ static __attribute__((unused)) void mesa_gl_draw_image(int slot, int x, int y, i
  g_mesa_gl.glDrawArrays(0x0005, 0, 4);
 }
 
+static __attribute__((unused)) void mesa_gl_draw_image(int slot, int x, int y, int w, int h, uint32_t tint)
+{
+ if (!g_mesa_gl.ready || !g_mesa_gl.prog_tex ||
+     slot < 0 || slot >= MESA_IMG_TEX_SLOTS || !g_mesa_gl.ui_img_w[slot] || w <= 0 || h <= 0)
+  return;
+ mesa_gl_textured_quad(g_mesa_gl.ui_img_tex[slot], x, y, w, h, tint);
+}
+
+/* Avoid multi-uniform SDF programs on affected SGX builds. A cached 128-byte
+ * RGBA ramp uses the same sampler as images. No full-size CPU surface. */
+static void mesa_gl_draw_ramp(int x, int y, int w, int h, uint32_t top, uint32_t bottom,
+                              uint32_t edge, int bw)
+{
+ unsigned i;
+ if (w <= 0 || h <= 0) return;
+ for (i = 0; i < 32; ++i)
+  if (g_mesa_gl.ramps[i].id && g_mesa_gl.ramps[i].top == top &&
+      g_mesa_gl.ramps[i].bottom == bottom) break;
+ if (i == 32) {
+  uint8_t rgba[16][2][4];
+  static const unsigned shift[] = {16, 8, 0, 24};
+  i = g_mesa_gl.next_ramp++ % 32;
+  for (unsigned row = 0; row < 16; ++row)
+   for (unsigned k = 0; k < 4; ++k) {
+    unsigned a = (top >> shift[k]) & 255U, b = (bottom >> shift[k]) & 255U;
+    rgba[row][0][k] = rgba[row][1][k] = (uint8_t)((a*(15-row) + b*row + 7)/15);
+   }
+  if (!g_mesa_gl.ramps[i].id) g_mesa_gl.glGenTextures(1, &g_mesa_gl.ramps[i].id);
+  if (!g_mesa_gl.ramps[i].id) return;
+  if (g_mesa_gl.glActiveTexture) g_mesa_gl.glActiveTexture(0x84C0);
+  g_mesa_gl.glBindTexture(0x0DE1, g_mesa_gl.ramps[i].id);
+  g_mesa_gl.glTexParameteri(0x0DE1, 0x2801, 0x2601);
+  g_mesa_gl.glTexParameteri(0x0DE1, 0x2800, 0x2601);
+  g_mesa_gl.glTexParameteri(0x0DE1, 0x2802, 0x812F);
+  g_mesa_gl.glTexParameteri(0x0DE1, 0x2803, 0x812F);
+  g_mesa_gl.glTexImage2D(0x0DE1, 0, 0x1908, 2, 16, 0, 0x1908, 0x1401, rgba);
+  g_mesa_gl.ramps[i].top = top;
+  g_mesa_gl.ramps[i].bottom = bottom;
+ }
+ mesa_gl_textured_quad(g_mesa_gl.ramps[i].id, x, y, w, h, 0xffffffffU);
+ if ((edge >> 24) && bw > 0) {
+  if (2*bw >= w || 2*bw >= h) { mesa_gl_draw_rect(x,y,w,h,edge); return; }
+  mesa_gl_draw_rect(x,y,w,bw,edge);
+  mesa_gl_draw_rect(x,y+h-bw,w,bw,edge);
+  mesa_gl_draw_rect(x,y+bw,bw,h-2*bw,edge);
+  mesa_gl_draw_rect(x+w-bw,y+bw,bw,h-2*bw,edge);
+ }
+}
+
 static __attribute__((unused)) void mesa_gl_draw_bg_mesh(int mode, int x, int y, int w, int h)
 {
  if (!g_mesa_gl.ready || w <= 0 || h <= 0) return;
- if (!g_mesa_gl.prog_bg) {
+ if (g_mesa_gl.gradient_texture || !g_mesa_gl.prog_bg) {
   uint32_t fb_col = (mode == 1) ? 0xffe0eef6U : (mode == 2) ? 0xff09090dU : (mode == 3) ? 0xff0a0b10U : 0xff0f172aU;
   mesa_gl_draw_rect(x, y, w, h, fb_col);
   return;
@@ -1150,7 +1209,7 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
 {
  if (!g_mesa_gl.ready || !g_mesa_gl.glReadPixels || g_mesa_gl.width < 512 || g_mesa_gl.height < 320)
   return 0;
- uint8_t p_clr[4] = {0}, p_rop[4] = {0}, p_rbl[4] = {0}, p_grad[4] = {0}, p_tex[4] = {0};
+ uint8_t p_clr[4] = {0}, p_rop[4] = {0}, p_rbl[4] = {0}, p_grad[4] = {0}, p_end[4] = {0}, p_tex[4] = {0};
  uint8_t p_traw[4] = {0}, p_fsc[4] = {0}, p_fsu[4] = {0}, p_fuv[4] = {0};
  static const uint16_t green_2x2[4] = { 0x07e0U, 0x07e0U, 0x07e0U, 0x07e0U };
  static const float quad[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
@@ -1174,9 +1233,9 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
  if (g_mesa_gl.glDisable) g_mesa_gl.glDisable(0x0BE2 /* GL_BLEND */);
  mesa_gl_draw_rect(0, 0, 64, 64, 0xffe82020U);
  if (g_mesa_gl.glEnable) g_mesa_gl.glEnable(0x0BE2 /* GL_BLEND */);
- mesa_gl_draw_rect(64, 0, 64, 64, 0xffe82020U);
+ mesa_gl_draw_rect(64, 0, 64, 64, 0x80e82020U);
  if (g_mesa_gl.glDisable) g_mesa_gl.glDisable(0x0BE2 /* GL_BLEND */);
- mesa_gl_draw_rr_grad(128, 0, 64, 64, 0.0f, 0xff1860e8U, 0xff1860e8U, 0U);
+ mesa_gl_draw_rr_grad(128, 0, 64, 64, 8.0f, 0xff0000ffU, 0xffff0000U, 0U);
  mesa_gl_sync_image(0, 2, 2, 1U, green_2x2);
  mesa_gl_draw_image(0, 192, 0, 64, 64, 0xffffffffU);
  {
@@ -1225,7 +1284,8 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
  g_mesa_gl.glReadPixels(32, g_mesa_gl.height - 1 - 300, 1, 1, 0x1908 /* GL_RGBA */, 0x1401 /* GL_UNSIGNED_BYTE */, p_clr);
  g_mesa_gl.glReadPixels(32, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_rop);
  g_mesa_gl.glReadPixels(96, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_rbl);
- g_mesa_gl.glReadPixels(160, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_grad);
+ g_mesa_gl.glReadPixels(160, g_mesa_gl.height - 9, 1, 1, 0x1908, 0x1401, p_grad);
+ g_mesa_gl.glReadPixels(160, g_mesa_gl.height - 57, 1, 1, 0x1908, 0x1401, p_end);
  g_mesa_gl.glReadPixels(224, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_tex);
  g_mesa_gl.glReadPixels(288, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_traw);
  g_mesa_gl.glReadPixels(352, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_fsc);
@@ -1233,10 +1293,26 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
  g_mesa_gl.glReadPixels(480, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_fuv);
  int clr_ok  = (p_clr[0] < 48 && p_clr[1] < 56 && p_clr[2] < 72);
  int rop_ok  = (p_rop[0] > 170 && p_rop[1] < 80 && p_rop[2] < 80);
- int rbl_ok  = (p_rbl[0] > 170 && p_rbl[1] < 80 && p_rbl[2] < 80);
- int grad_ok = (p_grad[2] > 160 && p_grad[0] < 80);
+ int rbl_ok  = (p_rbl[0] > 95 && p_rbl[0] < 155 && p_rbl[1] < 80 && p_rbl[2] < 80);
+ int grad_ok = g_mesa_gl.prog_grad && p_grad[2] > 175 && p_grad[0] < 80 && p_grad[1] < 80 &&
+               p_end[0] > 175 && p_end[2] < 80 && p_end[1] < 80;
  int tex_ok  = (p_tex[1] > 170 && p_tex[0] < 80 && p_tex[2] < 80);
- int ok = (clr_ok && rop_ok && rbl_ok && grad_ok && tex_ok) ? 1 : 0;
+ if (g_mesa_gl.glGetError) gl_err |= g_mesa_gl.glGetError();
+ g_mesa_gl.basic_ok = !gl_err && clr_ok && rop_ok && rbl_ok && tex_ok;
+ g_mesa_gl.gradient_texture = 0;
+ if (g_mesa_gl.basic_ok && !grad_ok) {
+  uint8_t top[4] = {0}, bottom[4] = {0};
+  mesa_gl_begin_frame(0xff0a1122U);
+  mesa_gl_draw_ramp(128, 0, 64, 64, 0xff0000ffU, 0xffff0000U, 0, 0);
+  g_mesa_gl.glReadPixels(160, g_mesa_gl.height-9, 1, 1, 0x1908, 0x1401, top);
+  g_mesa_gl.glReadPixels(160, g_mesa_gl.height-57, 1, 1, 0x1908, 0x1401, bottom);
+  if (g_mesa_gl.glGetError) gl_err |= g_mesa_gl.glGetError();
+  g_mesa_gl.gradient_texture = !gl_err && top[2] > 175 && top[0] < 80 && top[1] < 80 &&
+                               bottom[0] > 175 && bottom[2] < 80 && bottom[1] < 80;
+ }
+ int ok = g_mesa_gl.basic_ok && (grad_ok || g_mesa_gl.gradient_texture);
+ fprintf(stderr, "[mesa-gl] basic=%d gradient_shader=%d gradient_texture=%d scanout_capable=%d\n",
+         g_mesa_gl.basic_ok, grad_ok, g_mesa_gl.gradient_texture, g_mesa_gl.scanout_ok);
  fprintf(stderr,
          "[mesa-gl] verify fmt=0x%08x clr=%02x%02x%02x(%d) rop=%02x%02x%02x(%d) rbl=%02x%02x%02x(%d) grad=%02x%02x%02x(%d) tex=%02x%02x%02x(%d) traw=%02x%02x%02x fsc=%02x%02x%02x fsu=%02x%02x%02x fuv=%02x%02x%02x err=0x%x ok=%d\n",
          (unsigned)g_mesa_gl.gbm_format,
@@ -1251,7 +1327,7 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
          p_fuv[0], p_fuv[1], p_fuv[2],
          gl_err, ok);
  fflush(stderr);
- if (!(p_fsc[1] > 180 && p_fsc[0] < 80 && p_fsc[2] < 80)) {
+ if (getenv("PD10_SA_DIAGNOSTICS") && !(p_fsc[1] > 180 && p_fsc[0] < 80 && p_fsc[2] < 80)) {
   uint8_t m[3][4] = {{0}};
   float nw = (2.0f * 64.0f) / g_mesa_gl.width;
   float nh = (2.0f * 64.0f) / g_mesa_gl.height;
@@ -1612,7 +1688,9 @@ static __attribute__((unused)) void mesa_gl_exec_dl(const struct gpu_dl *dl, int
     break;
    case GPU_CMD_RR_GRAD: {
     float bw = (float)c->p0 * 0.1f;
-    if (!g_mesa_gl.prog_grad) {
+    if (g_mesa_gl.gradient_texture) {
+     mesa_gl_draw_ramp(c->x + ox, c->y, c->w, c->h, c->c0, c->c1, c->c2, (int)(bw + 0.5f));
+    } else if (!g_mesa_gl.prog_grad) {
      mesa_gl_draw_rect(c->x + ox, c->y, c->w, c->h, (c->c0 >> 24) ? c->c0 : c->c2);
     } else {
      static const float quad[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
@@ -1655,7 +1733,7 @@ static __attribute__((unused)) void mesa_gl_exec_dl(const struct gpu_dl *dl, int
     break;
    case GPU_CMD_BLUR: {
     int x = c->x + ox, y = c->y, w = c->w, h = c->h;
-    if (!g_mesa_gl.prog_blur || w <= 0 || h <= 0) {
+    if (g_mesa_gl.gradient_texture || !g_mesa_gl.prog_blur || w <= 0 || h <= 0) {
      mesa_gl_draw_rect(x, y, w, h, c->c0);
     } else {
      static const float quad[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };

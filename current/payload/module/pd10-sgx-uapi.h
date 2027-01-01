@@ -31,6 +31,16 @@ typedef uint64_t pd10_sgx_u64;
 
 #define DRM_PD10_SGX_TA_SUBMIT 13
 
+/* A DRM flip event alone cannot carry an error from the atomic update. */
+#define DRM_PD10_SGX_KMS_STATUS 23
+struct drm_pd10_sgx_kms_status {
+	pd10_sgx_u32 fb_id;
+	pd10_sgx_u32 vsync;
+	pd10_sgx_u32 error; /* positive errno, zero after DPI latched the buffer */
+};
+#define DRM_IOCTL_PD10_SGX_KMS_STATUS \
+	DRM_IOWR(DRM_COMMAND_BASE + DRM_PD10_SGX_KMS_STATUS, struct drm_pd10_sgx_kms_status)
+
 #define PD10_SGX_RENDER3D_SIDE  64U
 #define PD10_SGX_RENDER3D_BYTES (PD10_SGX_RENDER3D_SIDE * PD10_SGX_RENDER3D_SIDE * 4U)
 #define PD10_SGX_RENDER3D_CLEAR 0U
