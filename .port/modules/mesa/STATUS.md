@@ -21,6 +21,21 @@ Wersja obrazu narzędziowego Mesy to 20. Logi `home.txt`,
 `mesa-probe.txt`, `sgx-nano-home.txt` i `sgx-kms.txt` są
 w istniejącym eksporcie SMB.
 
+## Szybki test przez GitHub OTA
+
+Workflow **PD10 Mesa SGX531 GitHub OTA** uruchamia się po pushu na
+`pd10/mesa-hot-ota/*`. Buduje tylko Nano Home i Mesę ARM. Po kontroli
+ABI publikuje `sgx_dri.so` oraz `nano-home` w `pd10-ota-latest` i
+aktualizuje ich wpisy w manifeście. Obrazy w manifeście nadal wskazują
+ostatnie pełne wydanie. Test wymaga działającego systemu z Mesą ARM,
+dopasowanego do SONAME i wersji runtime aktualnego wydania GitHub.
+
+Po zielonym kroku publikacji wybierz **Sprawdź GitHub** i **Aktualizuj (GitHub)**
+w Nano Home. Na telefonie możesz użyć panelu `http://IP-TABLETU:8080`
+i przycisku **Aktualizuj UI w RAM** w sekcji aktualizacji GitHub.
+W `home.txt` wpis `[mesa-gl] OTA DRI loaded` podaje ścieżkę
+załadowanej biblioteki. Wpisy `sa9` pokazują wyniki prób rejestrów.
+
 ## Zarejestrowane próby na PD10
 
 | Build | Próba i wynik |

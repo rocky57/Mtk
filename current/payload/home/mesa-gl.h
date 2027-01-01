@@ -42,6 +42,7 @@ struct mesa_gl_state {
  struct { mesa_gl_uint_t id; uint32_t top, bottom; } ramps[32];
  unsigned next_ramp;
  uint32_t gbm_format;
+ void *lib_ota_dri;
  void *lib_gbm;
  void *lib_egl;
  void *lib_gles;
@@ -199,6 +200,7 @@ static void mesa_gl_shutdown(void)
  if (g_mesa_gl.lib_gles) dlclose(g_mesa_gl.lib_gles);
  if (g_mesa_gl.lib_egl) dlclose(g_mesa_gl.lib_egl);
  if (g_mesa_gl.lib_gbm) dlclose(g_mesa_gl.lib_gbm);
+ if (g_mesa_gl.lib_ota_dri) dlclose(g_mesa_gl.lib_ota_dri);
  memset(&g_mesa_gl, 0, sizeof(g_mesa_gl));
  g_mesa_gl.drm_fd = -1;
 }
@@ -241,6 +243,34 @@ static mesa_gl_uint_t mesa_gl_build_prog(const char *vs_src, const char *fs_src)
  return prog;
 }
 
+/* Mesa also resolves the Gallium SONAME as a dependency of EGL and dri_gbm.
+ * Load the verified OTA object first, then prefer its directory to boot aliases. */
+static int mesa_gl_load_ota_dri(void)
+{
+ static const char *const candidates[] = {
+  "/run/pd10/ota/lib/sgx_dri.so", "/var/lib/pd10-ota/active/lib/sgx_dri.so"
+ };
+ static const char paths[] = "/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:"
+                             "/run/pd10/mesa-dri:/lib/pd10-mesa:/usr/lib/pd10-mesa";
+ for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); i++) {
+  const char *path = candidates[i];
+  if (access(path, R_OK) != 0) continue;
+  g_mesa_gl.lib_ota_dri = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+  if (!g_mesa_gl.lib_ota_dri) {
+   fprintf(stderr, "[mesa-gl] OTA DRI load failed %s (%s)\n", path, dlerror());
+   return -1;
+  }
+  if (setenv("LIBGL_DRIVERS_PATH", paths, 1) != 0 ||
+      setenv("GBM_DRIVERS_PATH", paths, 1) != 0) {
+   fprintf(stderr, "[mesa-gl] OTA DRI path failed (%s)\n", strerror(errno));
+   return -1;
+  }
+  fprintf(stderr, "[mesa-gl] OTA DRI loaded %s\n", path);
+  break;
+ }
+ return 0;
+}
+
 static int mesa_gl_init(int width, int height)
 {
  if (g_mesa_gl.ready) return 0;
@@ -250,6 +280,10 @@ static int mesa_gl_init(int width, int height)
   return -1;
  }
 
+ if (mesa_gl_load_ota_dri() != 0) {
+  mesa_gl_shutdown();
+  return -1;
+ }
  g_mesa_gl.lib_gbm = dlopen("libgbm.so.1", RTLD_NOW | RTLD_LOCAL);
  g_mesa_gl.lib_egl = dlopen("libEGL.so.1", RTLD_NOW | RTLD_LOCAL);
  g_mesa_gl.lib_gles = dlopen("libGLESv2.so.2", RTLD_NOW | RTLD_LOCAL);
