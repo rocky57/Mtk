@@ -890,7 +890,14 @@ static void mesa_gl_retire_previous(void)
 
 /* Swap GBM surface and export the rendered front BO as a PRIME DMA-BUF fd for zero-copy KMS flip.
  * Returns >= 0 fd on success (caller owns fd), or -1 if RGB565 scanout/PRIME is unavailable. */
-static __attribute__((unused)) int mesa_gl_swap_export_dmabuf(uint32_t *pitch_out, uint32_t *fmt_out)
+static int mesa_gl_ui_submit_error(void)
+{
+ const char *result = getenv("PD10_UI_FRAME_RESULT");
+ return !result || !strcmp(result, "pending") ? ENODATA : atoi(result);
+}
+
+static __attribute__((unused)) int mesa_gl_swap_export_dmabuf(uint32_t *pitch_out, uint32_t *fmt_out,
+                                                               int *submit_error)
 {
  static int export_logged = 0;
  if (!g_mesa_gl.ready || !g_mesa_gl.scanout_ok ||
@@ -900,11 +907,18 @@ static __attribute__((unused)) int mesa_gl_swap_export_dmabuf(uint32_t *pitch_ou
   return -1;
  /* No explicit render fence in the PD10 PRIME path. */
  g_mesa_gl.glFinish();
+ *submit_error = mesa_gl_ui_submit_error();
+ if (*submit_error && *submit_error != ENODATA)
+  return -1;
  if (g_mesa_gl.glGetError && g_mesa_gl.glGetError()) {
   fprintf(stderr, "[mesa-gl] frame GL error before swap\n");
   return -1;
  }
- if (!g_mesa_gl.eglSwapBuffers(g_mesa_gl.egl_dpy, g_mesa_gl.egl_surf)) {
+ int swapped = g_mesa_gl.eglSwapBuffers(g_mesa_gl.egl_dpy, g_mesa_gl.egl_surf);
+ *submit_error = mesa_gl_ui_submit_error();
+ if (*submit_error)
+  return -1;
+ if (!swapped) {
   fprintf(stderr, "[mesa-gl] swap failed EGL=0x%x\n",
           g_mesa_gl.eglGetError ? g_mesa_gl.eglGetError() : 0);
   return -1;
@@ -1417,7 +1431,7 @@ static int mesa_gl_probe_uniform(const char *mode)
   return 0;
  }
  unsigned passed = 0, checked = 0;
- const int needs_primary = !strcmp(mode, "6");
+ const int needs_primary = !strcmp(mode, "6") || !strcmp(mode, "7");
  for (unsigned pass = 0; pass < 3; pass++) {
   const unsigned draws = pass == 2 ? 2 : 1;
   const uint32_t bg = 0xff0a1122u + pass * 0x010101u;
@@ -1654,8 +1668,8 @@ static __attribute__((unused)) int mesa_gl_start_verified(int width, int height)
   return 0;
 
  const int probes = mesa_gl_probe_sa9();
- static const struct { const char *mode; int need; } modes[] = {
-  {"6", MESA_GL_PROBE_PRIMARY_PA}, {"5", MESA_GL_PROBE_SA9}, {"3", 0}
+ static const struct { const char *mode; int need, verify_uniform; } modes[] = {
+  {"7", 0, 1}, {"6", MESA_GL_PROBE_PRIMARY_PA, 1}, {"5", MESA_GL_PROBE_SA9, 0}, {"3", 0, 0}
  };
  for (unsigned i = 0; i < sizeof(modes) / sizeof(modes[0]); i++) {
   const char *mode = modes[i].mode;
@@ -1668,7 +1682,7 @@ static __attribute__((unused)) int mesa_gl_start_verified(int width, int height)
   mesa_gl_shutdown();
   if (mesa_gl_init(width, height) == 0) {
    int verified = mesa_gl_verify_rendering() && g_mesa_gl.fragment_ok && g_mesa_gl.scanout_ok;
-   if (modes[i].need == MESA_GL_PROBE_PRIMARY_PA) {
+   if (modes[i].verify_uniform) {
     int uniform_ok = mesa_gl_probe_uniform(mode);
     verified = verified && uniform_ok;
    }
@@ -1677,7 +1691,7 @@ static __attribute__((unused)) int mesa_gl_start_verified(int width, int height)
     fflush(stderr);
     return 0;
    }
-   if (modes[i].need != MESA_GL_PROBE_PRIMARY_PA)
+   if (!modes[i].verify_uniform)
     mesa_gl_probe_uniform(mode);
   }
  }

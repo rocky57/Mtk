@@ -27,6 +27,7 @@ struct sgx_view {
  int mesa_active;
  int gpu_ui_ready;
  int gpu_ui_mode;
+ int gpu_submit_error;
  int direct_kms;
  int mdp_kms, basic_ok, gradient_texture;
  int font_atlas_ok;
@@ -458,6 +459,8 @@ static void sgx_compositor(int link)
   int out_dmabuf_fd=-1;
   alarm(5);
   if(g_mesa_gl.ready){
+   int tracking=setenv("PD10_UI_FRAME_RESULT","pending",1);
+   sgx_shared->gpu_submit_error=tracking==0?0:errno;
    mesa_gl_retire_previous();
    mesa_gl_begin_frame(0xff0a1122U);
    if(sgx_shared->gpu_ui_mode){
@@ -505,7 +508,9 @@ static void sgx_compositor(int link)
     }
    }
    uint32_t pitch=0,fmt=0;
-   out_dmabuf_fd=mesa_gl_swap_export_dmabuf(&pitch,&fmt);
+   if(tracking==0)
+    out_dmabuf_fd=mesa_gl_swap_export_dmabuf(&pitch,&fmt,&sgx_shared->gpu_submit_error);
+   unsetenv("PD10_UI_FRAME_RESULT");
    if(out_dmabuf_fd>=0&&(fmt==MESA_GBM_FORMAT_RGB565||fmt==MESA_GBM_FORMAT_XRGB8888||fmt==MESA_GBM_FORMAT_ARGB8888)){
     sgx_shared->dmabuf_pitch=pitch;
     sgx_shared->dmabuf_fmt=fmt;
@@ -619,7 +624,8 @@ static int sgx_tick_pipe(void)
     kms_record("READY",0);
    }
   } else if(sgx_shared->mesa_active && dmabuf_fd<0){
-   kms_fail("SWAP_EXPORT",EIO,0);
+   int gpu_error=sgx_shared->gpu_submit_error;
+   kms_fail(gpu_error?"GPU_SUBMIT":"SWAP_EXPORT",gpu_error?gpu_error:EIO,0);
   }
   if(dmabuf_fd>=0)
    (void)kms_present_dmabuf(dmabuf_fd,W,H,sgx_shared->dmabuf_pitch,sgx_shared->dmabuf_fmt);

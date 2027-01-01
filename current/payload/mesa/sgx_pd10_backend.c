@@ -388,6 +388,15 @@ static void pd10_rt_fini(struct sgxws_ctx *ctx, struct sgxws_rt *rt) {
  (void)ctx; (void)rt;
 }
 
+static void pd10_ui_submit_result(int rc) {
+ const char *frame = getenv("PD10_UI_FRAME_RESULT");
+ if (frame && (!strcmp(frame, "pending") || (rc && !strcmp(frame, "0")))) {
+  char result[16];
+  (void)snprintf(result, sizeof result, "%d", rc < 0 ? -rc : rc);
+  (void)setenv("PD10_UI_FRAME_RESULT", result, 1);
+ }
+}
+
 static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
  if (!c || !c->dev) return -EINVAL;
  struct pd10_kif_dev *kd = pd10_dev(c->dev);
@@ -414,6 +423,7 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
   req.use10_va = j->pixel_event;
   req.timeout_ms = 500;
   int rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_SUBMIT_JOB, &req);
+  pd10_ui_submit_result(rc);
   const char *uniform_probe = getenv("PD10_UNIFORM_PROBE");
   if (j->pd10_sa9_probe || uniform_probe || seq <= 3U || rc != 0) {
    fprintf(stderr, "[sgx_pd10] ht_kick seq=%u pb=%u rt=%u %ux%u pb_va=0x%x rgn=0x%x pds=0x%x u0=0x%x pixev=0x%x rows=%u rc=%d irq=%u bif=%08x/%08x\n",

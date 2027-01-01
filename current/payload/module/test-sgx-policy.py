@@ -345,6 +345,10 @@ static void test_compact_frame(void)
 }
 
 int main(void) {
+    assert(!pd10_sgx_reset_drained(0, 0));
+    assert(!pd10_sgx_reset_drained(1, 1));
+    assert(pd10_sgx_reset_drained(1, 0));
+    assert(pd10_sgx_reset_drained(1, 0x100));
     test_compact_frame();
     test_stage6_bif();
     test_full_frame();
@@ -580,7 +584,7 @@ int main(void) {
     # Regression guard (b415-13919ee): CLKGATECTL_AUTO (0x000aaa6a) sets FORCE_ON on bit 3
     # (CLKGATESTATUS=0x8), pinning MMSYS2_MFG_IDLE=0 and causing -EAGAIN on every subsequent submit.
     # All post-SOFT_RESET idle paths must zero CLKGATECTL/CLKGATECTL2 instead.
-    for anchor in ('static u32 pd10_sgx_wait_mfg_idle(', 'reset_gpu:', 'static int pd10_sgx_ioctl_recover('):
+    for anchor in ('static u32 pd10_sgx_wait_mfg_idle(', 'reset_gpu:', 'static int pd10_sgx_recover_locked('):
         pos = probe_src.index(anchor)
         end = probe_src.index('\n}\n', pos)
         window = probe_src[pos:end]

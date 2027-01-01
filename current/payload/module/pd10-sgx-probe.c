@@ -194,6 +194,7 @@ struct pd10_sgx_probe {
  struct drm_file *lcd_owner;
  struct drm_gem_object *front, *quarantine;
  bool queue_fault;
+ bool ht_recovery_failed; /* protected by hw_lock */
  u32 reset_count;
 	spinlock_t bif_lock;
 	bool trace_render, bif_irq_seen;
@@ -797,6 +798,12 @@ static u32 pd10_sgx_wait_mfg_idle(struct pd10_sgx_probe *s, u32 mm2_400_cur,
 	if (!(idle & 0x1U) && sgx && s->valid_id &&
 	    pd10_sgx_mmio_gate(1, mm2_400_cur, mm2_504_cur) == PD10_SGX_MMIO_OK &&
 	    pd10_sgx_larb3_m4u_bypass(l3_mmu)) {
+		dev_warn_ratelimited(s->dev,
+			"MFG_PRE_RESET: idle=%08x memreq=%08x bif=%08x/%08x evt=%08x/%08x clkstat=%08x\n",
+			idle, readl(sgx + SGX531_BIF_MEM_REQ),
+			readl(sgx + SGX531_BIF_INT_STAT), readl(sgx + SGX531_BIF_FAULT),
+			readl(sgx + SGX531_EVENT_STATUS), readl(sgx + SGX531_EVENT_STATUS2),
+			readl(sgx + SGX531_CLKGATESTATUS));
 		writel(PD10_SGX_SOFT_RESET_ALL, sgx + SGX531_SOFT_RESET);
 		(void)readl(sgx + SGX531_SOFT_RESET);
 		udelay(30);
@@ -2475,32 +2482,25 @@ static int pd10_sgx_ioctl_wait_fence(struct drm_device *drm, void *data,
 	return ret;
 }
 
-static int pd10_sgx_ioctl_recover(struct drm_device *drm, void *data,
-				  struct drm_file *file)
+static int pd10_sgx_recover_locked(struct pd10_sgx_probe *s,
+				    struct drm_pd10_sgx_recover *args)
 {
-	struct pd10_sgx_probe *s = drm->dev_private;
-	struct drm_pd10_sgx_recover *args = data;
 	void __iomem *sgx = s->sgx;
 	void __iomem *mm2 = s->mm2;
 	void __iomem *larb3 = s->larb3;
 	void __iomem *gdc = s->gdc;
 	u32 mm2_400_old = 0, mm2_504_old = 0, mm2_400_cur, mm2_504_cur;
+	u32 idle, outstanding;
 	bool mm2_400_en = false, mm2_504_en = false;
 	int poll, ret;
 
-	(void)file;
-	if (!capable(CAP_SYS_ADMIN))
-		return -EACCES;
-	if (args->version != PD10_SGX_ABI || args->flags)
-		return -EINVAL;
+	lockdep_assert_held(&s->hw_lock);
 	if (!sgx || !mm2 || !larb3 || !gdc || !s->mmu_pd_cpu)
 		return -ENODEV;
-	if (mutex_lock_interruptible(&s->hw_lock))
-		return -ERESTARTSYS;
 
 	ret = clk_bulk_prepare_enable(PD10_SGX_NCLKS, s->clks);
 	if (ret)
-		goto out_unlock;
+		return ret;
 
 	if (s->ap) {
 		u16 v = readw(s->ap);
@@ -2550,8 +2550,10 @@ static int pd10_sgx_ioctl_recover(struct drm_device *drm, void *data,
 	udelay(20);
 	writel(0U, sgx + SGX531_CLKGATECTL);
 	writel(0U, sgx + SGX531_CLKGATECTL2);
-	for (poll = 0; poll < 100; poll++) {
-		if (readl(mm2 + MMSYS2_MFG_IDLE) & 0x1U)
+	for (poll = 0; poll < 500; poll++) {
+		idle = readl(mm2 + MMSYS2_MFG_IDLE);
+		outstanding = readl(sgx + SGX531_BIF_MEM_REQ);
+		if (pd10_sgx_reset_drained(idle, outstanding))
 			break;
 		udelay(10);
 	}
@@ -2563,17 +2565,22 @@ static int pd10_sgx_ioctl_recover(struct drm_device *drm, void *data,
 	args->post_clkstat = readl(sgx + SGX531_CLKGATESTATUS);
 	writel(0U, sgx + SGX531_BIF_DIR_BASE0);
 
-	s->queue_fault = false;
 	s->reset_count++;
 	args->reset_count = s->reset_count;
 	ret = pd10_sgx_id_valid(args->post_core_id, args->post_core_rev) &&
 	      pd10_sgx_bif_fault_clean(args->post_bif_stat) &&
 	      args->post_bif_fault == 0U ? 0 : -EIO;
+	if (!ret && !pd10_sgx_reset_drained(idle, outstanding))
+		ret = -ETIMEDOUT;
+	if (!ret) {
+		s->queue_fault = false;
+		s->ht_recovery_failed = false;
+	}
 	dev_info(s->dev,
-		 "FAZA2 RECOVER: epoch=%u ret=%d pre_bif=%08x/%08x post_id=%08x/%08x post_bif=%08x/%08x clkstat=%08x\n",
+		 "FAZA2 RECOVER: epoch=%u ret=%d pre_bif=%08x/%08x post_id=%08x/%08x post_bif=%08x/%08x clkstat=%08x idle=%08x memreq=%08x\n",
 		 args->reset_count, ret, args->pre_bif_stat, args->pre_bif_fault,
 		 args->post_core_id, args->post_core_rev,
-		 args->post_bif_stat, args->post_bif_fault, args->post_clkstat);
+		 args->post_bif_stat, args->post_bif_fault, args->post_clkstat, idle, outstanding);
 
 out_mm2:
 	if (mm2_504_en)
@@ -2581,7 +2588,24 @@ out_mm2:
 	if (mm2_400_en)
 		writel(mm2_400_old, mm2 + MMSYS2_MFG_CTL);
 	clk_bulk_disable_unprepare(PD10_SGX_NCLKS, s->clks);
-out_unlock:
+	return ret;
+}
+
+static int pd10_sgx_ioctl_recover(struct drm_device *drm, void *data,
+				  struct drm_file *file)
+{
+	struct pd10_sgx_probe *s = drm->dev_private;
+	struct drm_pd10_sgx_recover *args = data;
+	int ret;
+
+	(void)file;
+	if (!capable(CAP_SYS_ADMIN))
+		return -EACCES;
+	if (args->version != PD10_SGX_ABI || args->flags)
+		return -EINVAL;
+	if (mutex_lock_interruptible(&s->hw_lock))
+		return -ERESTARTSYS;
+	ret = pd10_sgx_recover_locked(s, args);
 	mutex_unlock(&s->hw_lock);
 	return ret;
 }
@@ -2840,6 +2864,11 @@ static int pd10_sgx_submit_host_tiled(struct drm_device *drm,
 		ret = -ERESTARTSYS;
 		goto out_put;
 	}
+	if (s->ht_recovery_failed) {
+		mutex_unlock(&s->hw_lock);
+		ret = -EIO;
+		goto out_put;
+	}
 	memset(&r3d, 0, sizeof(r3d));
 	r3d.out_handle = args->rt_handle;
 	r3d.scene = PD10_SGX_RENDER3D_RED;
@@ -2853,6 +2882,22 @@ static int pd10_sgx_submit_host_tiled(struct drm_device *drm,
 	s->ht_cur.bg_depth = args->clear_argb ? args->clear_argb : 0x3f800000U;
 	s->ht_cur.active = true;
 	ret = pd10_sgx_run_hw(s, (u32)rt_bo->node.start, NULL, &r3d, &layout, file);
+	if ((ret == -EAGAIN || ret == -ETIMEDOUT || ret == -EIO) &&
+	    (args->flags & PD10_JOB_FLAG_AUTO_RECOVER) && capable(CAP_SYS_ADMIN)) {
+		struct drm_pd10_sgx_recover rec = { .version = PD10_SGX_ABI };
+		bool retry = ret == -EAGAIN;
+		int recovered = pd10_sgx_recover_locked(s, &rec);
+
+		/* EAGAIN means the job never reached a kick. A render that
+		 * timed out may already have modified its target. */
+		if (!recovered && retry)
+			ret = pd10_sgx_run_hw(s, (u32)rt_bo->node.start, NULL, &r3d, &layout, file);
+		if (recovered || (retry && ret)) {
+			s->ht_recovery_failed = true;
+			dev_warn(s->dev, "SGX host-tiled recovery blocked: reset=%d submit=%d; explicit RECOVER required\n",
+				 recovered, ret);
+		}
+	}
 	s->ht_cur.active = false;
 	dma_rmb();
 	s->stats.jobs++;
@@ -2959,7 +3004,8 @@ static int pd10_sgx_ioctl_submit_job(struct drm_device *drm, void *data,
 	}
 	}
 
-	if (ret && (args->flags & PD10_JOB_FLAG_AUTO_RECOVER) && capable(CAP_SYS_ADMIN)) {
+	if (ret && !(args->flags & PD10_JOB_FLAG_HOST_TILED) &&
+	    (args->flags & PD10_JOB_FLAG_AUTO_RECOVER) && capable(CAP_SYS_ADMIN)) {
 		struct drm_pd10_sgx_recover rec;
 
 		memset(&rec, 0, sizeof(rec));

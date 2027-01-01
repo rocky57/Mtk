@@ -77,6 +77,13 @@ static inline int pd10_sgx_stage2b_ready(
 #define PD10_SGX_BIF_FAULT_MASK    0x00003fffU
 #define PD10_SGX_BIF_MEM_REQ_MASK  0x000000ffU
 
+static inline int pd10_sgx_reset_drained(unsigned int mfg_idle,
+                                        unsigned int outstanding)
+{
+	return (mfg_idle & 1U) != 0U &&
+	       (outstanding & PD10_SGX_BIF_MEM_REQ_MASK) == 0U;
+}
+
 /* BIF Page Directory base must be nonzero, 32-bit, and 4 KiB aligned. */
 static inline int pd10_sgx_bif_dir_aligned(unsigned long long addr)
 {
