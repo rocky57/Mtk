@@ -388,24 +388,28 @@ static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap
    snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), hls);
    return 1;
   }
-  /* Adaptive MP4 fallback when progressive formats are absent */
+  /* Adaptive MP4 fallback when progressive formats are absent: prefer H.264 (avc1) SD (<=480p) over 1080p/AV1 */
   if (adap) {
    const char *p = adap;
-   char audio_fb[2048] = "";
+   char best_sd[2048] = "", best_avc[2048] = "", best_mp4[2048] = "", audio_fb[2048] = "";
    while ((p = strstr(p, "\"url\":\"http")) && p < end) {
     const char *obj = p;
     while (obj > adap && *obj != '{') obj--;
     const char *nxt = strstr(p + 11, "\"url\":\"http");
-    const char *obj_end = strchr(p, '}');
     const char *lim = nxt ? nxt : end;
-    if (obj_end && obj_end < lim) lim = obj_end;
     char u[2048] = "";
     if (yt_json_str(p, lim, "url", u, sizeof u, 1) &&
         (!strncmp(u, "https://", 8) || !strncmp(u, "http://", 7))) {
      const char *vm = strstr(obj, "video/mp4");
      if (vm && vm < lim) {
-      snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), u);
-      return 1;
+      const char *avc = strstr(vm, "avc1");
+      if (avc && avc < lim) {
+       long w = yt_json_num(obj, lim, "width");
+       if (w > 0 && w <= 854 && !best_sd[0]) snprintf(best_sd, sizeof best_sd, "%s", u);
+       if (!best_avc[0]) snprintf(best_avc, sizeof best_avc, "%s", u);
+      } else if (!best_mp4[0]) {
+       snprintf(best_mp4, sizeof best_mp4, "%s", u);
+      }
      }
      const char *am = strstr(obj, "audio/mp4");
      if (!audio_fb[0] && am && am < lim) {
@@ -415,8 +419,9 @@ static int yt_parse_video_stream(const char *json, char *mp4_url, size_t mp4_cap
     if (!nxt) break;
     p = nxt;
    }
-   if (audio_fb[0]) {
-    snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), audio_fb);
+   const char *pick = best_sd[0] ? best_sd : (best_avc[0] ? best_avc : (best_mp4[0] ? best_mp4 : audio_fb));
+   if (pick[0]) {
+    snprintf(mp4_url, mp4_cap, "%.*s", (int)(mp4_cap - 1U), pick);
     return 1;
    }
   }
