@@ -63,3 +63,27 @@ dzielącą identyfikator błędu między fragmenty HTTP. Odtwarzanie na
 koncie wymaga potwierdzenia na urządzeniu. Pliki yt-status.txt,
 media-state.txt i media-video.log służą do rozróżnienia błędu sesji,
 wyboru strumienia i rozruchu dekodera.
+
+## Powtórne RELOAD po odnowieniu tokenu
+
+W zgłoszonym logu widoczny jest wynik
+`TV=RELOAD REFRESH=OK VER=7.20250312.16.00`. Serwer OAuth przyjął
+odnowienie sesji, a klient TV powtórzył żądanie przeładowania przed
+przekazaniem adresu filmu do odtwarzacza. Bazą poprawki jest `103d824`.
+
+Profil TV używa wersji `7.20260707.07.00` i odpowiadającego jej
+User-Agent Cobalt z publicznej konfiguracji
+[yt-dlp 526601c4](https://github.com/yt-dlp/yt-dlp/blob/526601c4a3910b18638c9def33cb677dfa901317/yt_dlp/extractor/youtube/_base.py#L361).
+Starsze wersje według daty z lokalnego cache i bootstrapu są pomijane.
+Po powtórnym RELOAD klient sprawdza istniejące profile IOS, AND i VR
+anonimowo, w obrębie tego samego hosta YouTube. Odmowa autoryzacji,
+cofnięcie zgody i inne przyczyny odmowy odtwarzania na koncie kończą
+próbę. Tryb anonimowy sprawdza dane dostępne publicznie i używa
+User-Agent profilu, który otrzymał adres filmu.
+
+`BOOT` podaje wynik pobrania wersji, `GUEST` liczbę prób anonimowych,
+a `SRC` profil, który uzyskał adres bezpośrednio od YouTube.
+`TV=RELOAD REFRESH=OK SRC=NONE` oznacza, że adres filmu dalej nie
+jest dostępny. Gdy pojawi się `SRC=TV` lub nazwa klienta mobilnego,
+o starcie obrazu i dźwięku rozstrzygają odtwarzanie na tablecie,
+`media-state.txt` i `media-video.log`.

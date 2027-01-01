@@ -17,7 +17,7 @@ worker = worker[:flow] + worker[flow:end_flow].replace("sleep((unsigned)", "fake
     "mono_time()", "fake_now") + worker[end_flow:]
 mock = r'''
 #include <assert.h>
-static int scenario, refreshes, players, guests, sleeps, polls;
+static int scenario, refreshes, players, guests, boots, mirrors, sleeps, polls;
 static time_t fake_now;
 static const char *video="{\"playabilityStatus\":{\"status\":\"OK\"},"
  "\"streamingData\":{\"formats\":[{\"url\":\"https://cdn.example/demo.mp4\"}]}}";
@@ -41,14 +41,18 @@ static int oauth_reply(int code,const char *error,char *out,size_t cap,char *dia
  return yt_http_prefix_decode(raw,(size_t)n,out,cap,diag,dc);
 }
 static int fake_get(const char *h,const char *url,char *out,size_t cap){
- (void)h;(void)url;(void)out;(void)cap;return -1;
+ (void)h;(void)url;(void)out;(void)cap;mirrors++;return -1;
 }
 static int fake_post(const char *host,const char *uri,const char *ua,const char *hdr,const char *body,
                      char *out,size_t cap,char *diag,size_t dc){
- (void)ua;
  if(!strcmp(uri,"/tv")){
   assert(!hdr&&!body&&!strcmp(host,"www.youtube.com"));
-  if(scenario==8)return snprintf(out,cap,"{\"INNERTUBE_CLIENT_VERSION\":\"7.20260401.02.00\"}");
+  assert(strstr(ua,"Cobalt/25.lts."));
+  assert(++boots==1);
+  if(scenario==13)return snprintf(out,cap,"{\"INNERTUBE_CLIENT_VERSION\":\"7.20260707.07.00\"}");
+  if(scenario==14){snprintf(diag,dc,"HTTP 503");return -1;}
+  if(scenario==16)return snprintf(out,cap,"{\"INNERTUBE_CLIENT_VERSION\":\"7.20250312.16.00\"}");
+  if(scenario==8)return snprintf(out,cap,"{\"INNERTUBE_CLIENT_VERSION\":\"7.20260801.02.00\"}");
   return snprintf(out,cap,"{\"INNERTUBE_CLIENT_VERSION\":\"7.1.bad\"}");
  }
  if(!strcmp(uri,"/device/code")){
@@ -72,22 +76,36 @@ static int fake_post(const char *host,const char *uri,const char *ua,const char 
    assert(strstr(body,"client_id=example")&&strstr(body,"client_secret=s%2Be"));
    assert(strstr(body,"refresh_token=a%2Bb"));
   }
-  if(scenario==3){snprintf(diag,dc,"HTTP 400 (invalid_grant)");return -1;}
+  if(scenario==3||scenario==16){snprintf(diag,dc,"HTTP 400 (invalid_grant)");return -1;}
   return snprintf(out,cap,"{\"access_token\": \"fresh\",\"refresh_token\": \"rotated\"}");
  }
  assert(strstr(uri,"/player?"));
  if(!strstr(hdr,"Authorization:")){
   guests++;
-  assert(!strstr(hdr,"fresh")&&!strstr(hdr,"stale"));
+  assert(!strstr(hdr,"fresh")&&!strstr(hdr,"stale")&&!strstr(body,"rotated"));
+  if(scenario==13||scenario==14)
+   assert(!strcmp(host,"youtubei.googleapis.com")&&guests<=3);
+  if(scenario==13&&guests==3){
+   assert(strstr(body,"ANDROID_VR")&&strstr(ua,"youtube.vr"));
+   return snprintf(out,cap,"%s",video);
+  }
   return snprintf(out,cap,"%s",login);
  }
  assert(!strcmp(host,"youtubei.googleapis.com")&&strstr(body,"TVHTML5"));
+ assert(strstr(ua,"Cobalt/25.lts."));
  players++;
+ if(players==1||scenario!=8){
+  assert(strstr(hdr,"X-YouTube-Client-Version: 7.20260707.07.00"));
+  assert(strstr(body,"\"clientVersion\":\"7.20260707.07.00\""));
+ }
  if(scenario==8){
   if(players==1)return snprintf(out,cap,"%s",reload);
-  assert(strstr(hdr,"7.20260401.02.00")&&strstr(body,"7.20260401.02.00"));
+  assert(strstr(hdr,"7.20260801.02.00")&&strstr(body,"7.20260801.02.00"));
   return snprintf(out,cap,"%s",video);
  }
+ if(scenario==13||scenario==14||scenario==16)
+  return snprintf(out,cap,"%s",reload);
+ if(scenario==15)return snprintf(out,cap,"%s",video);
  if(strstr(hdr,"Bearer fresh"))return snprintf(out,cap,"%s",scenario==4?login:video);
  assert(strstr(hdr,"Bearer stale"));
  if(scenario==2||scenario==10){snprintf(diag,dc,"HTTP %d",scenario==2?401:403);return -1;}
@@ -100,8 +118,11 @@ int main(void){
  test_mode=1;
  strcpy(run_dir,".");
  strcpy(yt_oauth_file,"./account");
- for(scenario=0;scenario<13;scenario++){
-  refreshes=players=guests=0;
+ for(scenario=0;scenario<17;scenario++){
+  refreshes=players=guests=boots=mirrors=0;
+  unlink("yt-tv-version");
+  if(scenario==15||scenario==16)
+   assert(!atomic(".","yt-tv-version","7.20250312.16.00"));
   struct yt_session s={0};
   if(scenario!=5){strcpy(s.client,"example");strcpy(s.secret,"s+e");s.google=1;}
   if(scenario!=1)strcpy(s.access,"stale");
@@ -137,13 +158,34 @@ int main(void){
   int rc=read_bounded(".","media-request.txt",req,sizeof req);
   if(scenario==9){
    assert(rc<0&&players==0&&guests>0&&!refreshes&&strstr(status,"LOGIN_REQUIRED"));
+  }else if(scenario==13||scenario==14){
+   assert(players==2&&boots==1&&refreshes==1&&guests==3&&!mirrors);
+   assert(strstr(status,"TV=RELOAD REFRESH=OK VER=7.20260707.07.00"));
+   assert(strstr(status,scenario==13?"BOOT=SAME_VERSION GUEST=3 SRC=VR":
+                                    "BOOT=HTTP_ERROR GUEST=3 SRC=NONE"));
+   if(scenario==13)
+    assert(rc>0&&strstr(req,"https://cdn.example/demo.mp4")&&strstr(req,"youtube.vr"));
+   else assert(rc<0&&strstr(status,"Klient TV nadal wymaga przeładowania"));
+   yt_session_load(&s);
+   assert(!strcmp(s.access,"fresh")&&!strcmp(s.refresh,"rotated"));
+  }else if(scenario==15){
+   assert(rc>0&&players==1&&!boots&&!refreshes&&!guests&&!mirrors);
+   assert(strstr(status,"TV=OK REFRESH=NONE VER=7.20260707.07.00 BOOT=SKIP GUEST=0 SRC=TV"));
+  }else if(scenario==16){
+   assert(rc<0&&players==1&&boots==1&&refreshes==1&&!guests&&!mirrors);
+   assert(strstr(status,"TV=RELOAD REFRESH=REVOKED"));
+   assert(strstr(status,"BOOT=OLDER_VERSION GUEST=0 SRC=NONE"));
   }else if(scenario==3||scenario==4||scenario==7){
    assert(rc<0&&!guests);
    assert(refreshes==(scenario==7?0:1));
    assert(strstr(status,scenario==3?"REVOKED":scenario==4?"TV=LOGIN_REQUIRED":"TV=UNPLAYABLE"));
   }else{
    assert(rc>0&&strstr(req,"play\nyt\nvideo\nhttps://cdn.example/demo.mp4\n"));
-   if(scenario==8){assert(players==2&&!refreshes);continue;}
+   if(scenario==8){
+    assert(players==2&&boots==1&&!refreshes);
+    assert(strstr(status,"VER=7.20260801.02.00 BOOT=UPDATED"));
+    continue;
+   }
    assert(!guests&&players==(scenario==1?1:2)&&refreshes==1);
    yt_session_load(&s);
    assert(!strcmp(s.access,"fresh")&&!strcmp(s.refresh,"rotated"));
@@ -172,7 +214,7 @@ int main(void){
  yt_poll_requests(-1);
  assert(!yt_job&&!yt_login_job&&waitpid(login_pid,NULL,WNOHANG)==-1&&errno==ECHILD);
  assert(read_bounded(".","yt-login.txt",buf,sizeof buf)>0&&!strncmp(buf,"STATE=IDLE",10));
- puts("PASS: TV reload, OAuth chunked poll/slow-down/network retry, provider expiry, refusal, cancellation, redaction");
+ puts("PASS: TV version, bounded reload recovery, OAuth chunked poll/slow-down/network retry, provider expiry, refusal, cancellation, redaction");
  return 0;
 }
 '''
