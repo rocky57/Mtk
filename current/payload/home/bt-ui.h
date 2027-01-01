@@ -679,8 +679,16 @@ static void bt_ui_disconnect(void)
 {
  if (bt_conn_pid > 0) {
   kill(bt_conn_pid, SIGTERM);
-  while (waitpid(bt_conn_pid, NULL, 0) < 0 && errno == EINTR) {}
-  bt_conn_pid = -1;
+  for (int i = 0; i < 20; i++) {
+   pid_t r = waitpid(bt_conn_pid, NULL, WNOHANG);
+   if (r == bt_conn_pid || (r < 0 && errno != EINTR)) { bt_conn_pid = -1; break; }
+   usleep(5000);
+  }
+  if (bt_conn_pid > 0) {
+   kill(bt_conn_pid, SIGKILL);
+   waitpid(bt_conn_pid, NULL, WNOHANG);
+   bt_conn_pid = -1;
+  }
  }
  if (bt_conn_pipe >= 0) { close(bt_conn_pipe); bt_conn_pipe = -1; }
  bt_connecting = 0;
@@ -688,6 +696,7 @@ static void bt_ui_disconnect(void)
  bt_conn_addr[0] = 0;
  bt_conn_name[0] = 0;
  unlink("/run/pd10/bt-connected.txt");
+ unlink("/run/pd10/bt-a2dp.pcm");
  snprintf(bt_data.status, sizeof bt_data.status, "Rozlaczono Bluetooth");
 }
 

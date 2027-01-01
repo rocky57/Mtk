@@ -1,8 +1,7 @@
-# Plan kroku: bluetooth (A2DP + SBC audio na PD10)
+# Plan kroku: bluetooth (A2DP + SBC audio w pd10-media.c)
 
-- **Cel**: Pełne odtwarzanie dźwięku (muzyka, YouTube, `pd10-media`/`pd10-video`) na podłączonym głośniku Bluetooth przez A2DP bez ciężkiego `bluetoothd`/BlueZ (limit Recovery `6 291 456 B`).
+- **Cel**: Naprawić błąd `RADIO PCM setup failed: stage=OPEN errno=16 (Device or resource busy)` przy aktywnym połączeniu A2DP (`/run/pd10/bt-a2dp.pcm`).
+- **Hipoteza**: `pd10-media.c` przed `pcm_write()` zawsze otwiera lokalne `/dev/snd/pcmC0D0p` w `pcm_open()`, co przy zajętym urządzeniu ALSA zwraca `EBUSY (16)` i przerywa radio, zanim dźwięk trafi do `/run/pd10/bt-a2dp.pcm`. Ponadto otwieranie/zamykanie FIFO w każdym `pcm_write()` powoduje zbędne `EOF` po stronie `bt_a2dp_stream_loop()`.
 - **Zakres**:
-  1. `current/payload/home/bt-ui.h`: pełna sygnalizacja AVDTP (`DISCOVER` → `GET_CAPABILITIES` → `SET_CONFIGURATION` SBC 48/44.1 kHz → `OPEN` → drugi socket L2CAP `PSM 0x0019` Media → `START`) oraz keepalive.
-  2. `current/payload/home/bt-a2dp-sbc.h` (nowy lekki nagłówek w czystym C): enkoder SBC + pakowanie RTP/SBC (`12 B` RTP + `1 B` SBC header + ramki SBC), czytający PCM S16LE stereo z FIFO `/run/pd10/bt-a2dp.pcm` i wysyłający na kanał L2CAP Media z pacingiem.
-  3. `current/payload/media/pd10-media.c` + `pd10-video.c`: gdy istnieje `/run/pd10/bt-a2dp.pcm`, kierować PCM do FIFO A2DP zamiast lokalnego `/dev/snd/pcmC0D0p` (z zachowaniem priorytetu alarmu offline na głośnik lokalny).
-- **Weryfikacja**: `test-gpu-dl.py`, `test-pcm-io.py`, `test-vcodec-media.py`, a na PD10 połączenie z głośnikiem BT i odtwarzanie muzyki/YouTube.
+  1. `current/payload/media/pd10-media.c`: gdy `pcm_preemptible` i istnieje `/run/pd10/bt-a2dp.pcm`, otworzyć FIFO raz jako `sink->fd` (z `O_WRONLY | O_NONBLOCK | O_CLOEXEC`) zamiast `/dev/snd/pcmC0D0p`, a w `pcm_write()` pisać bezpośrednio do `sink->fd` (bez `ioctl(WRITEI_FRAMES)` i bez `open`/`close` w pętli).
+- **Weryfikacja**: `python3 tools/pd10-quality.py` / `test-pcm-io.py`, a na PD10 uruchomienie radia przy połączonym głośniku BT.

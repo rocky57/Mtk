@@ -75,7 +75,14 @@ static void matrix_timeout(int signal_number)
  matrix_expired=1;
 }
 static unsigned pcm_test_variant; /* process-local; normal MP3 and alarm use D0 */
+static int pcm_is_bt_a2dp;
 static int pcm(long rate,int channels){
+ pcm_is_bt_a2dp=0;
+ if(pcm_preemptible&&channels==2&&access("/run/pd10/bt-a2dp.pcm",F_OK)==0){
+  pcm_setup_stage="BT_A2DP_OPEN";
+  int afd=open("/run/pd10/bt-a2dp.pcm",O_WRONLY|O_NONBLOCK|O_CLOEXEC);
+  if(afd>=0){pcm_is_bt_a2dp=1;pcm_setup_stage="READY";return afd;}
+ }
  pcm_setup_stage="OPEN";
  static const char *const devices[]={"/dev/snd/pcmC0D0p","/dev/snd/pcmC0D1p","/dev/snd/pcmC0D2p",
   "/dev/snd/pcmC0D3p","/dev/snd/pcmC0D4p","/dev/snd/pcmC0D5p"};
@@ -109,19 +116,18 @@ static int pcm_write(struct pcm_sink *sink,const void *data,size_t frames){
   frames=(size_t)(sink->frame_limit-sink->frames);
  while(frames&&!stopped&&!matrix_expired){
   if(pcm_preemptible&&access("/run/pd10/alarm-pcm-priority",F_OK)==0){stopped=1;errno=EINTR;return -1;}
-  if(pcm_preemptible&&sink->channels==2&&access("/run/pd10/bt-a2dp.pcm",F_OK)==0){
-   int afd=open("/run/pd10/bt-a2dp.pcm",O_WRONLY|O_NONBLOCK|O_CLOEXEC);
-   if(afd>=0){
-    size_t bytes=frames*4U,off=0;
-    while(off<bytes&&!stopped&&!matrix_expired){
-     ssize_t nw=write(afd,p+off,bytes-off);
-     if(nw>0){off+=(size_t)nw;continue;}
-     if(nw<0&&(errno==EAGAIN||errno==EINTR)){struct timespec ts={0,2000000L};nanosleep(&ts,NULL);continue;}
-     break;
-    }
-    close(afd);
-    if(off==bytes){sink->frames+=frames;return 0;}
+  if(pcm_is_bt_a2dp){
+   size_t bytes=frames*sink->channels*2U,off=0;
+   while(off<bytes&&!stopped&&!matrix_expired){
+    if(pcm_preemptible&&access("/run/pd10/alarm-pcm-priority",F_OK)==0){stopped=1;errno=EINTR;return -1;}
+    ssize_t nw=write(sink->fd,p+off,bytes-off);
+    if(nw>0){off+=(size_t)nw;continue;}
+    if(nw<0&&(errno==EAGAIN||errno==EINTR)){struct timespec ts={0,2000000L};nanosleep(&ts,NULL);continue;}
+    if(nw<0)return -1;
+    errno=EIO;return -1;
    }
+   if(stopped||matrix_expired){errno=EINTR;return -1;}
+   sink->frames+=frames;return 0;
   }
   struct snd_xferi a={.buf=(void*)p,.frames=frames};
   pcm_io_stage="WRITEI";
