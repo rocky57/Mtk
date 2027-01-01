@@ -75,6 +75,8 @@ static void matrix_timeout(int signal_number)
  matrix_expired=1;
 }
 static unsigned pcm_test_variant; /* process-local; normal MP3 and alarm use D0 */
+/* The command entry point enables this only for regular playback/test tone. */
+static int pcm_preemptible;
 static int pcm_is_bt_a2dp;
 static int pcm(long rate,int channels){
  pcm_is_bt_a2dp=0;
@@ -107,8 +109,6 @@ static int pcm(long rate,int channels){
  return f;
 fail: {int save=errno;close(f);errno=save;return -1;}
 }
-/* The command entry point enables this only for regular playback/test tone. */
-static int pcm_preemptible;
 struct pcm_sink { int fd; unsigned channels; uint64_t frames, frame_limit; };
 static int pcm_write(struct pcm_sink *sink,const void *data,size_t frames){
  const unsigned char *p=data;unsigned retries=0;
