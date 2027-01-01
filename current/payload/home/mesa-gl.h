@@ -1327,7 +1327,7 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
          p_fuv[0], p_fuv[1], p_fuv[2],
          gl_err, ok);
  fflush(stderr);
- if (getenv("PD10_SA_DIAGNOSTICS") && !(p_fsc[1] > 180 && p_fsc[0] < 80 && p_fsc[2] < 80)) {
+ if (!(p_fsc[1] > 180 && p_fsc[0] < 80 && p_fsc[2] < 80)) {
   uint8_t m[3][4] = {{0}};
   float nw = (2.0f * 64.0f) / g_mesa_gl.width;
   float nh = (2.0f * 64.0f) / g_mesa_gl.height;
@@ -1338,14 +1338,27 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
    g_mesa_gl.glEnableVertexAttribArray(0);
    g_mesa_gl.glVertexAttribPointer(0, 2, 0x1406, 0, 0, quad);
    for (int mi = 0; mi < 3; mi++) {
-    char ms[4] = { (char)('1' + mi), 0, 0, 0 };
-    setenv("SGX_SA_MODE", ms, 1);
+    mesa_gl_uint_t pr_use = pr_m;
+    if (mi < 2) {
+     char ms[4] = { (char)('1' + mi), 0, 0, 0 };
+     setenv("SGX_SA_MODE", ms, 1);
+    } else {
+     unsetenv("SGX_SA_MODE");
+     setenv("SGX_DEBUG", "nolit32", 1);
+     pr_use = mesa_gl_build_prog(v_iso, f_fsc);
+    }
     mesa_gl_begin_frame(0xff0a1122U);
-    g_mesa_gl.glUseProgram(pr_m);
-    g_mesa_gl.glUniform4f(g_mesa_gl.glGetUniformLocation(pr_m, "uRect"), (2.0f * 320.0f) / g_mesa_gl.width - 1.0f, ny, nw, nh);
-    g_mesa_gl.glDrawArrays(0x0005, 0, 4);
+    if (pr_use) {
+     g_mesa_gl.glUseProgram(pr_use);
+     g_mesa_gl.glUniform4f(g_mesa_gl.glGetUniformLocation(pr_use, "uRect"), (2.0f * 320.0f) / g_mesa_gl.width - 1.0f, ny, nw, nh);
+     g_mesa_gl.glDrawArrays(0x0005, 0, 4);
+    }
     if (g_mesa_gl.glFinish) g_mesa_gl.glFinish();
     g_mesa_gl.glReadPixels(352, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, m[mi]);
+    if (mi == 2) {
+     unsetenv("SGX_DEBUG");
+     if (pr_use && g_mesa_gl.glDeleteProgram) g_mesa_gl.glDeleteProgram(pr_use);
+    }
    }
    unsetenv("SGX_SA_MODE");
    if (g_mesa_gl.glDeleteProgram) g_mesa_gl.glDeleteProgram(pr_m);

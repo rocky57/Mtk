@@ -1,5 +1,5 @@
 # STATUS — mesa
 
-- **Ostatnia zmiana:** W `current/payload/mesa/build-mesa.sh` (`sa_secondary()` w `sgx_frame530.c`) dodano prolog `phas.i #0, #0 [wait=7]`, zapis `limm pa[base+i]` (`0xfca00002u`) i epilog `nop [end]` (`cnt + 2` instrukcji), oraz przełącznik `SGX_SA_MODE=1..3` dla jednobootowej macierzy w `current/payload/home/mesa-gl.h` (`[mesa-gl] sa-matrix`).
-- **Oczekiwany efekt:** `sa_secondary()` zapisuje `sa[9..12]`, `grad`/`fsc`/`fsu` przechodzą (`ok=1` w `home.txt`), a w razie dalszego failu `sa-matrix m1..m3` wskaże wariant (`sa` vs `p[1]=0` vs `rows=3`).
-- **Następny krok:** Build/boot i sprawdzenie `[mesa-gl] verify` / `sa-matrix` w `home.txt` oraz `GPU_UI=1 DIRECT_KMS=1` w `sgx-nano-home.txt`.
+- **Ostatnia zmiana:** W `current/payload/mesa/build-mesa.sh` (`sgx_frame530.c`) dodano `SGX_SA_MODE=1` (`pds[1]` b28 zamiast b29) i `SGX_SA_MODE=2` (`sa_alloc=2` w b18..21); w `current/payload/home/mesa-gl.h` rozszerzono `sa-matrix` o `m1` (`SGX_SA_MODE=1`), `m2` (`SGX_SA_MODE=2`) i `m3` (`SGX_DEBUG=nolit32`).
+- **Oczekiwany efekt:** `[mesa-gl] sa-matrix m1=... m2=... m3=...` w `home.txt` wskaże, czy odblokowuje się przez bit 28 w `HT_OBJ_CTL`, większą alokację SA, czy `SGX_DEBUG=nolit32`.
+- **Następny krok:** Build/boot i odczyt `[mesa-gl] sa-matrix` z `home.txt`.

@@ -264,6 +264,9 @@ else:
     sys.exit(1)
 old_prog = "         pds[2] = prog_prims[tri->prog];"
 new_prog = (
+    "         { const char *m_env = getenv(\"SGX_SA_MODE\"); int m = m_env ? atoi(m_env) : 0;\n"
+    "           if (m == 1) pds[1] = (pds[1] & ~(3u << 28)) | (1u << 28);\n"
+    "           else if (m == 2) pds[1] = (pds[1] & ~(0xfu << 18)) | (2u << 18); }\n"
     "         pds[2] = prog_prims[tri->prog];\n"
     "         { static int pd10_pd = 0; if (pd10_pd < 6) { pd10_pd++;\n"
     "           const uint32_t *sd = tri->n_sa ? (w + sa_at / 4 + tri->sa) : NULL;\n"
