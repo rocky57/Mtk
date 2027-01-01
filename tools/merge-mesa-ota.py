@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Merge two verified Mesa OTA files into the current GitHub release manifest."""
+"""Merge verified Mesa or Nano Net OTA files into the current release manifest."""
 
 import argparse
 import hashlib
@@ -9,7 +9,8 @@ import re
 import subprocess
 
 MANIFEST = 'pd10-ota-manifest.txt'
-HOT_FILES = {'nano-home', 'sgx_dri.so'}
+MESA_FILES = frozenset({'nano-home', 'sgx_dri.so'})
+NET_FILES = frozenset({'nano-net'})
 
 
 def entries(directory):
@@ -56,20 +57,23 @@ def elf_abi(path):
     return sonames, libraries, versions
 
 
-def merge(previous, update, output):
+def merge(previous, update, output, files=MESA_FILES):
     old_header, old = entries(previous)
     new_header, new = entries(update)
     if old_header[1] != new_header[1]:
         raise ValueError('Runtime version differs from the rolling release')
-    if set(new) != HOT_FILES or not HOT_FILES <= old.keys():
-        raise ValueError('Both manifests must declare nano-home and sgx_dri.so, with only those files in the update')
-    for name in sorted(HOT_FILES):
+    if set(new) != files or not files <= old.keys():
+        expected = ", ".join(sorted(files))
+        raise ValueError(f"Both manifests must declare {expected}, with only those files in the update")
+    for name in sorted(files):
         for directory, records in ((previous, old), (update, new)):
             if not records[name].startswith('FILE '):
                 raise ValueError(f'Expected a FILE entry for {name}')
             check_file(directory / name, records[name])
         old_soname, old_deps, old_versions = elf_abi(previous / name)
         soname, deps, versions = elf_abi(update / name)
+        if name == 'nano-net' and (soname or deps):
+            raise ValueError('nano-net must be a static executable')
         if name == 'sgx_dri.so' and (len(soname) != 1 or not soname[0].startswith('libgallium-')):
             raise ValueError('sgx_dri.so must contain Gallium itself')
         if soname != old_soname or not deps <= old_deps or any(
@@ -85,12 +89,13 @@ def merge(previous, update, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--net-only', action='store_true', help='Update only nano-net')
     parser.add_argument('previous', type=Path)
     parser.add_argument('update', type=Path)
     parser.add_argument('output', type=Path)
     args = parser.parse_args()
     try:
-        merge(args.previous, args.update, args.output)
+        merge(args.previous, args.update, args.output, NET_FILES if args.net_only else MESA_FILES)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f'{error}\n')
 

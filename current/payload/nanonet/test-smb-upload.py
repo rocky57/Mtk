@@ -536,6 +536,23 @@ def main():
         sig2 = subprocess.run([str(exe), '--sig', str(run_dir)], check=True, capture_output=True, text=True).stdout.strip()
         assert sig2 != sig1, f'Signature did not change: {sig1} == {sig2}'
 
+        # Appending after the cap must update the signature and the uploaded tail.
+        home = run_dir / 'home.txt'
+        original = b'old startup\n' * 7000
+        newest = b'[mesa-gl] primary-pa-summary pass=2 checked=2 total=2 confirmed=1\n'
+        home.write_bytes(original)
+        sig_home = subprocess.check_output([str(exe), '--sig', str(run_dir)])
+        with home.open('ab') as log:
+            log.write(newest)
+        assert subprocess.check_output([str(exe), '--sig', str(run_dir)]) != sig_home
+        with MockSMB2Server('Dane') as srv:
+            unc = f'\\\\127.0.0.1:{srv.port}\\Dane\\PD10\\Logs'
+            result = subprocess.run([str(exe), '--upload', str(run_dir), unc, '', ''],
+                                    check=True, capture_output=True, text=True, timeout=15)
+            assert result.stdout.startswith('RC=0 ') and not srv.errors, result.stdout
+            assert bytes(srv.files[prefix + 'home.txt']) == (original + newest)[-65536:]
+        home.unlink()
+
         # 7. Closed port must return RETRY cleanly
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         s.bind(('127.0.0.1', 0))

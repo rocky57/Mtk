@@ -1,0 +1,89 @@
+name: PD10 Nano Net GitHub OTA
+on:
+  push:
+    branches: ['pd10/nanonet-hot-ota/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test SMB log export
+        run: python3 current/payload/nanonet/test-smb-upload.py
+      - name: Build ARM Nano Net
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/nanonet-update"
+          docker run --rm \
+            -e PD10_NANONET_OTA_BUILD="n${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:7}" \
+            -e PD10_NANONET_OTA_UID="$(id -u)" -e PD10_NANONET_OTA_GID="$(id -g)" \
+            -v "$RUNNER_TEMP/nanonet-update:/out" -v "$GITHUB_WORKSPACE:/repo:ro" \
+            debian:bookworm-slim bash -euc '
+              export DEBIAN_FRONTEND=noninteractive LC_ALL=C
+              dpkg --add-architecture armhf
+              apt-get update -qq
+              apt-get install -y --no-install-recommends gcc-arm-linux-gnueabihf \
+                libc6-dev-armhf-cross libmbedtls-dev:armhf python3
+              stage=$(mktemp -d)
+              bash /repo/current/payload/build-nanonet.sh "$stage/nano-net"
+              runtime=$(tr -d "\r\n" < /repo/current/payload/runtime-version)
+              python3 /repo/tools/publish-smb-ota.py --dest /out --build "$PD10_NANONET_OTA_BUILD" \
+                --runtime "$runtime" --file "$stage/nano-net"
+              chown "$PD10_NANONET_OTA_UID:$PD10_NANONET_OTA_GID" /out/nano-net /out/pd10-ota-manifest.txt
+            '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PD10-Nano-Net-OTA-${{ github.run_number }}
+          path: ${{ runner.temp }}/nanonet-update
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    if: github.repository == 'rocky57/Mtk' && startsWith(github.ref, 'refs/heads/pd10/nanonet-hot-ota/')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    concurrency:
+      group: mtk-pd10-build-main
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: PD10-Nano-Net-OTA-${{ github.run_number }}
+          path: ${{ runner.temp }}/nanonet-update
+      - name: Publish Nano Net to the GitHub OTA release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          previous=$RUNNER_TEMP/nanonet-previous
+          update=$RUNNER_TEMP/nanonet-update
+          release=$RUNNER_TEMP/nanonet-release
+          manifest=pd10-ota-manifest.txt
+          args=(pd10-ota-latest --repo "$GITHUB_REPOSITORY")
+          mkdir -p "$previous" "$release"
+          gh release download "${args[@]}" --dir "$previous" --pattern "$manifest" --pattern nano-net
+          python3 tools/merge-mesa-ota.py --net-only "$previous" "$update" "$release/$manifest"
+          upload() {
+            for attempt in 1 2 3; do
+              gh release upload "${args[@]}" --clobber "$@" && return 0
+              sleep 2
+            done
+            return 1
+          }
+          if ! upload "$update/nano-net" || ! upload "$release/$manifest"; then
+            echo 'Publication failed. Restoring previous files.' >&2
+            upload "$previous/nano-net" && upload "$previous/$manifest" || \
+              echo 'Rollback failed. Restore assets from the last successful release.' >&2
+            exit 1
+          fi
+          cat "$release/$manifest" >> "$GITHUB_STEP_SUMMARY"
