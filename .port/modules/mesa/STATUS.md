@@ -1,8 +1,9 @@
 # Status modułu: mesa (SGX531, Linux 5.19)
 
-- **Ostatni test sprzętowy (`boot-2b3d7a12`, `b448-0b59f3c`)**:
-  - Shadery bez SA działają (`rop=1`, `rbl=1`, `traw=00ff00`), a wszystkie z SA czytają zera (`tex=000000`, `fsu=000000`, `fsc=0000ff`, `grad=081021`).
+- **Ostatni test sprzętowy (`boot-2b90ec28`, `b456-59c9742`)**:
+  - `fsc=ff00ff`, `fsu=00ff00`, `grad=081021(0)` — identyczne jak `b453` (same nasycone `00`/`ff`, brak wartości pośrednich).
 - **Zmieniono**:
-  - `current/payload/mesa/build-mesa.sh`: dodano patch na `sa_secondary()` w `sgx_frame530.c` ustawiający `(1u << 25) | (((cnt - 1) & 3u) << 22)` w słowie kontrolnym `DOUTD` (SGX531 SA DMA).
-- **Oczekiwane na urządzeniu**: `[mesa-gl] verify fmt=0x36314752 ... grad=...(1) tex=...(1) ... ok=1` w `home.txt` i `GPU_UI=1 DIRECT_KMS=1` w `sgx-nano-home.txt`.
-- **Następny krok**: commit → build CI → OTA → weryfikacja `ok=1` i `GPU_UI=1` na PD10.
+  - `current/payload/mesa/build-mesa.sh`: w `sa_secondary()` dodano `0x80000000u` (bit 31 `LAST`) na ostatnim `DOUTD`.
+  - `current/payload/home/mesa-gl.h`: dodano sondę `fuv` (`vec4(vUv.x, vUv.y, 0.0, 1.0)`, 0 SA) w `mesa_gl_verify`, aby rozdzielić `sgx_nir` od `sa_secondary` DMA.
+- **Oczekiwane na urządzeniu**: `fuv=~808000`, `fsc=~19e533`, `fsu=~1966e5` i `ok=1` (`GPU_UI=1 DIRECT_KMS=1`).
+- **Następny krok**: commit → build CI → OTA → odczyt `home.txt` na PD10.

@@ -196,7 +196,7 @@ old_sa = "      p[4 * (d + 1) + 1] = (MIN2(n - 16 * d, 16) - 1) | (base + 16 * d
 new_sa = (
     "      {\n"
     "         unsigned cnt = MIN2(n - 16 * d, 16);\n"
-    "         p[4 * (d + 1) + 1] = (cnt - 1) | (base + 16 * d) << 8 | (((cnt - 1) & 3u) << 22) | (1u << 25); /* SGX531 SA DOUTD */\n"
+    "         p[4 * (d + 1) + 1] = (cnt - 1) | (base + 16 * d) << 8 | (((cnt - 1) & 3u) << 22) | (1u << 25) | (d + 1 == dmas ? 0x80000000u : 0u); /* SGX531 SA DOUTD + LAST */\n"
     "      }"
 )
 if old_sa in s:

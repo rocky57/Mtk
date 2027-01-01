@@ -1148,10 +1148,10 @@ static __attribute__((unused)) void mesa_gl_draw_bg_mesh(int mode, int x, int y,
  * Prevents flipping corrupted/green frames onto the LCD if a format or shader path misbehaves. */
 static __attribute__((unused)) int mesa_gl_verify_rendering(void)
 {
- if (!g_mesa_gl.ready || !g_mesa_gl.glReadPixels || g_mesa_gl.width < 448 || g_mesa_gl.height < 320)
+ if (!g_mesa_gl.ready || !g_mesa_gl.glReadPixels || g_mesa_gl.width < 512 || g_mesa_gl.height < 320)
   return 0;
  uint8_t p_clr[4] = {0}, p_rop[4] = {0}, p_rbl[4] = {0}, p_grad[4] = {0}, p_tex[4] = {0};
- uint8_t p_traw[4] = {0}, p_fsc[4] = {0}, p_fsu[4] = {0};
+ uint8_t p_traw[4] = {0}, p_fsc[4] = {0}, p_fsu[4] = {0}, p_fuv[4] = {0};
  static const uint16_t green_2x2[4] = { 0x07e0U, 0x07e0U, 0x07e0U, 0x07e0U };
  static const float quad[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
  static const char *v_iso =
@@ -1166,6 +1166,9 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
  static const char *f_fsu =
   "precision mediump float; varying vec2 vUv; uniform vec4 uCol;\n"
   "void main(){ gl_FragColor = uCol + vec4(0.0, vUv.x * 0.01, 0.0, 0.0); }\n";
+ static const char *f_fuv =
+  "precision mediump float; varying vec2 vUv;\n"
+  "void main(){ gl_FragColor = vec4(vUv.x, vUv.y, 0.0, 1.0); }\n";
  if (g_mesa_gl.glGetError) while (g_mesa_gl.glGetError() != 0U) {}
  mesa_gl_begin_frame(0xff0a1122U);
  if (g_mesa_gl.glDisable) g_mesa_gl.glDisable(0x0BE2 /* GL_BLEND */);
@@ -1180,6 +1183,7 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
   mesa_gl_uint_t pr_traw = mesa_gl_build_prog(v_iso, f_traw);
   mesa_gl_uint_t pr_fsc = mesa_gl_build_prog(v_iso, f_fsc);
   mesa_gl_uint_t pr_fsu = mesa_gl_build_prog(v_iso, f_fsu);
+  mesa_gl_uint_t pr_fuv = mesa_gl_build_prog(v_iso, f_fuv);
   float nw = (2.0f * 64.0f) / g_mesa_gl.width;
   float nh = (2.0f * 64.0f) / g_mesa_gl.height;
   float ny = 1.0f - (2.0f * 64.0f) / g_mesa_gl.height;
@@ -1207,6 +1211,12 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
    g_mesa_gl.glDrawArrays(0x0005, 0, 4);
    if (g_mesa_gl.glDeleteProgram) g_mesa_gl.glDeleteProgram(pr_fsu);
   }
+  if (pr_fuv) {
+   g_mesa_gl.glUseProgram(pr_fuv);
+   g_mesa_gl.glUniform4f(g_mesa_gl.glGetUniformLocation(pr_fuv, "uRect"), (2.0f * 448.0f) / g_mesa_gl.width - 1.0f, ny, nw, nh);
+   g_mesa_gl.glDrawArrays(0x0005, 0, 4);
+   if (g_mesa_gl.glDeleteProgram) g_mesa_gl.glDeleteProgram(pr_fuv);
+  }
  }
  g_mesa_gl.ui_img_gen[0] = 0U; g_mesa_gl.ui_img_w[0] = 0; g_mesa_gl.ui_img_h[0] = 0;
  if (g_mesa_gl.glEnable) g_mesa_gl.glEnable(0x0BE2 /* GL_BLEND */);
@@ -1220,6 +1230,7 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
  g_mesa_gl.glReadPixels(288, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_traw);
  g_mesa_gl.glReadPixels(352, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_fsc);
  g_mesa_gl.glReadPixels(416, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_fsu);
+ g_mesa_gl.glReadPixels(480, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_fuv);
  int clr_ok  = (p_clr[0] < 48 && p_clr[1] < 56 && p_clr[2] < 72);
  int rop_ok  = (p_rop[0] > 170 && p_rop[1] < 80 && p_rop[2] < 80);
  int rbl_ok  = (p_rbl[0] > 170 && p_rbl[1] < 80 && p_rbl[2] < 80);
@@ -1227,7 +1238,7 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
  int tex_ok  = (p_tex[1] > 170 && p_tex[0] < 80 && p_tex[2] < 80);
  int ok = (clr_ok && rop_ok && rbl_ok && grad_ok && tex_ok) ? 1 : 0;
  fprintf(stderr,
-         "[mesa-gl] verify fmt=0x%08x clr=%02x%02x%02x(%d) rop=%02x%02x%02x(%d) rbl=%02x%02x%02x(%d) grad=%02x%02x%02x(%d) tex=%02x%02x%02x(%d) traw=%02x%02x%02x fsc=%02x%02x%02x fsu=%02x%02x%02x err=0x%x ok=%d\n",
+         "[mesa-gl] verify fmt=0x%08x clr=%02x%02x%02x(%d) rop=%02x%02x%02x(%d) rbl=%02x%02x%02x(%d) grad=%02x%02x%02x(%d) tex=%02x%02x%02x(%d) traw=%02x%02x%02x fsc=%02x%02x%02x fsu=%02x%02x%02x fuv=%02x%02x%02x err=0x%x ok=%d\n",
          (unsigned)g_mesa_gl.gbm_format,
          p_clr[0], p_clr[1], p_clr[2], clr_ok,
          p_rop[0], p_rop[1], p_rop[2], rop_ok,
@@ -1237,6 +1248,7 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
          p_traw[0], p_traw[1], p_traw[2],
          p_fsc[0], p_fsc[1], p_fsc[2],
          p_fsu[0], p_fsu[1], p_fsu[2],
+         p_fuv[0], p_fuv[1], p_fuv[2],
          gl_err, ok);
  fflush(stderr);
  g_mesa_gl.verify_ok = ok;

@@ -1,7 +1,8 @@
-# Plan kroku: mesa (boot-2b3d7a12)
+# Plan kroku: mesa (boot-2b90ec28)
 
-- **Hipoteza**: W `boot-2b3d7a12` (`home.txt`) shadery bez Secondary Attributes (`prog_rect`: `rop=1, rbl=1` oraz `f_traw`: `traw=00ff00`) **działają**, natomiast każdy shader czytający SA (`prog_tex`: `tex=000000`, `f_fsu`: `fsu=000000`, `f_fsc`: `fsc=0000ff`, `prog_grad`: `grad=081021`) czyta zera. Powód: `sa_secondary()` w `sgx_frame530.c` (SGX530) koduje `DOUTD` word 1 jako `(cnt - 1) | (reg << 8)` bez bitu 25 (`secondary=1`, `1u << 25`) i bez `kind` w bitach 22–23 (`((cnt - 1) & 3) << 22`), których wymaga SGX535/SGX531 (`sgx_frame.c` linia 945 / `sgx_pds.h`).
-- **Zakres**: `current/payload/mesa/build-mesa.sh` (patch na `sgx_frame530.c`: `sa_secondary()`).
+- **Hipoteza**: W `boot-2b90ec28` (`b456-59c9742`) `fsc=ff00ff` i `fsu=00ff00` są identyczne jak w `b453` (same nasycone `00`/`ff`, brak wartości pośrednich `0.1`/`0.4`/`0.9`). Albo `sa_secondary()` nadal nie zapisuje `sa` na SGX531 (brakuje bitu 31 `0x80000000u` `LAST` na ostatnim `DOUTD`, który ma działający `pixel_event` `0x80000004`), albo `sgx_nir` (używany w `grad`/`tex`/`fsc`/`fsu`, ale NIE w `rop`/`rbl`/`traw`) ma błąd pakowania wyjścia.
+- **Zakres**: `current/payload/mesa/build-mesa.sh` (`sgx_frame530.c`: `sa_secondary()`), `current/payload/home/mesa-gl.h` (`mesa_gl_verify`).
 - **Zmiana**:
-  1. W `build-mesa.sh` dodać patch na `sa_secondary()` w `sgx_frame530.c`: w słowie kontrolnym `DOUTD` (`p[4 * (d + 1) + 1]`) ustawić `(1u << 25) | (((cnt - 1u) & 3u) << 22)` obok `(cnt - 1u) | ((base + 16u * d) << 8)`.
-- **Weryfikacja**: `bash -n current/payload/mesa/build-mesa.sh`, `python3 current/payload/home/test-gpu-dl.py`; na PD10 `[mesa-gl] verify fmt=0x36314752 ... ok=1` (`grad=1`, `tex=1`) i `GPU_UI=1 DIRECT_KMS=1`.
+  1. W `build-mesa.sh` (`sa_secondary()`): na ostatnim `DOUTD` (`d == dmas - 1`) ustawić `0x80000000u` (bit 31 `LAST`, jak w działającym `pixel_event()` na SGX531).
+  2. W `mesa-gl.h` (`mesa_gl_verify`): dodać sondę `fuv` (`gl_FragColor = vec4(vUv.x, vUv.y, 0.0, 1.0);` — `sgx_nir` z **0 SA**, w środku ma dać `~808000`), żeby w 1 boocie rozdzielić `sgx_nir` od `sa_secondary` DMA.
+- **Weryfikacja**: `bash -n current/payload/mesa/build-mesa.sh`, `python3 current/payload/home/test-gpu-dl.py`; na PD10 `fuv=~808000`, `fsc=~19e533`, `fsu=~1966e5` i `ok=1` / `GPU_UI=1`.

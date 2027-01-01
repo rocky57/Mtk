@@ -38,7 +38,9 @@
 #define DL1_BASE 0x040
 #define DL1_CUR 0x044
 #define DL1_END 0x048
-#define VUL_CUR 0x084
+#define AWB_BASE 0x070
+#define AWB_CUR 0x074
+#define AWB_END 0x078
 #define IRQ_CON 0x3a0
 #define IRQ_STATUS 0x3a4
 #define IRQ_CLEAR 0x3a8
@@ -50,7 +52,7 @@
 #define TOP_CONTROL 0x200
 #define TONE_ENABLE BIT(30)
 #define DL1_ENABLE (BIT(0) | BIT(1))
-#define VUL_ENABLE BIT(3)
+#define AWB_ENABLE BIT(6)
 /* PD10 readback: DAC_CON0[12] is asserted by hardware when AFE starts.
  * Its meaning is not documented here; preserve it, never treat it as DL1. */
 #define DAC0_HW_OBSERVED BIT(12)
@@ -1337,13 +1339,13 @@ static enum hrtimer_restart poll_cap(struct hrtimer *timer)
   spin_unlock_irqrestore(&a->lock, flags);
   return HRTIMER_NORESTART;
  }
- cur = readl(a->afe + VUL_CUR);
+ cur = readl(a->afe + AWB_CUR);
  {
   static int cap_poll_cnt;
   cap_poll_cnt++;
   if (cap_poll_cnt == 1 || cap_poll_cnt == 5) {
-   dev_info(a->dev, "CAP_CUR_DIAG n=%d vul_cur=%08x cap_dma=%08x sram=%d top=%08x dac0=%08x dac1=%08x ul_src0=%08x\n",
-            cap_poll_cnt, cur, (u32)a->cap_dma, !!a->sram, readl(a->afe + TOP), readl(a->afe + DAC0), readl(a->afe + DAC1), readl(a->afe + 0x114));
+   dev_info(a->dev, "CAP_CUR_DIAG n=%d awb_cur=%08x cap_dma=%08x top=%08x dac0=%08x dac1=%08x ul_src0=%08x\n",
+            cap_poll_cnt, cur, (u32)a->cap_dma, readl(a->afe + TOP), readl(a->afe + DAC0), readl(a->afe + DAC1), readl(a->afe + 0x114));
   }
  }
  if (cur >= a->cap_dma && cur - a->cap_dma < a->cap_bytes) {
@@ -1473,7 +1475,7 @@ static int cap_prepare(struct snd_pcm_substream *s)
                    BANK_SC, 0x300, SC_CLKREQ2MD, SC_CLKREQ2MD, readl(a->sc_clk));
   goto out;
  }
- writel(readl(a->afe + TOP) & ~0x00010074U, a->afe + TOP);
+ writel(readl(a->afe + TOP) & ~0x0001007cU, a->afe + TOP);
  if (readl(a->afe + TOP) & (BIT(2) | BIT(16))) {
   rc = audio_error(a, "cap-afe-clock-readback", -EIO,
                    BANK_AFE, TOP, BIT(2) | BIT(16), 0, readl(a->afe + TOP));
@@ -1487,6 +1489,8 @@ static int cap_prepare(struct snd_pcm_substream *s)
  a->cap_last = a->cap_last_observed = a->cap_carry = 0;
  memset(a->cap_dma_area, 0, a->cap_bytes);
  dma_wmb();
+ writel(lower_32_bits(a->cap_dma), a->afe + AWB_BASE);
+ writel(lower_32_bits(a->cap_dma) + a->cap_bytes - 1, a->afe + AWB_END);
  rc = dac0_enable_afe(a);
  if (rc) goto out;
  spin_lock_irqsave(&a->lock, flags);
@@ -1506,14 +1510,14 @@ static int cap_trigger(struct snd_pcm_substream *s, int cmd)
  case SNDRV_PCM_TRIGGER_START:
   if (a->cap_prepared != s || READ_ONCE(a->fault)) { rc = -EIO; break; }
   a->cap_last = a->cap_last_observed = a->cap_carry = 0;
-  writel(readl(a->afe + DAC0) | VUL_ENABLE | BIT(0), a->afe + DAC0);
+  writel(readl(a->afe + DAC0) | AWB_ENABLE | BIT(0), a->afe + DAC0);
   readl(a->afe + DAC0);
   a->cap_running = s;
   hrtimer_start(&a->cap_poll, ns_to_ktime(PD10_POLL_NS), HRTIMER_MODE_REL);
   break;
  case SNDRV_PCM_TRIGGER_STOP:
  case SNDRV_PCM_TRIGGER_SUSPEND:
-  writel(readl(a->afe + DAC0) & ~VUL_ENABLE, a->afe + DAC0);
+  writel(readl(a->afe + DAC0) & ~AWB_ENABLE, a->afe + DAC0);
   readl(a->afe + DAC0);
   a->cap_running = NULL;
   hrtimer_try_to_cancel(&a->cap_poll);
