@@ -319,7 +319,9 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
    }
 
    const unsigned test = selected - modes;
-   const uint32_t color = colors[test ? 2 - (test & 1u) : 0];
+   /* Match the unique primary-register colours in mesa_gl_probe_sa9(). */
+   const uint32_t color = test >= 1 && test <= 8 ? 0xff203040u + test * 0x0b0d11u :
+                          colors[test ? 2 - (test & 1u) : 0];
    const bool dma = test >= 11;
    const uint32_t limit = c->pds_pix.hi ? c->pds_pix.hi : c->pds_pix.size;
    const uint32_t used = ALIGN_POT(c->pds_pix.used, 64);
@@ -419,18 +421,19 @@ new_prog = (
     "             (pds[1] & (0xfu << 18)) < (2u << 18))\n"
     "            pds[1] = (pds[1] & ~(0xfu << 18)) | (2u << 18);\n"
     "         pds[2] = prog_prims[tri->prog];\n"
-    "         { static int pd10_pd = 0; if (pd10_pd < 6) { pd10_pd++;\n"
+    "         { static int pd10_pd = 0; const char *uniform = getenv(\"PD10_UNIFORM_PROBE\");\n"
+    "           if (pd10_pd < 6 || uniform) { if (pd10_pd < 6) pd10_pd++;\n"
     "           const uint32_t *sd = tri->n_sa ? (w + sa_at / 4 + tri->sa) : NULL;\n"
-    "           fprintf(stderr, \"[sgx_ht] sa_mode=%s prog=%d code=0x%x psize=%u n_iters=%u n_tex=%u sa_base=%u n_sa=%u sa_va=0x%x pds=%08x/%08x/%08x sa0..3=%08x,%08x,%08x,%08x\\n\",\n"
+    "           fprintf(stderr, \"[sgx_ht] sa_mode=%s prog=%d code=0x%x psize=%u n_iters=%u n_tex=%u sa_base=%u n_sa=%u sa_va=0x%x pds=%08x/%08x/%08x sa0..3=%08x,%08x,%08x,%08x probe=%s\\n\",\n"
     "                   mode ? mode : \"0\", tri->prog, p->code, p->psize, p->n_iters, p->n_tex, p->sa_base, tri->n_sa,\n"
     "                   tri->n_sa ? (base + sa_at + tri->sa * 4) : 0u, pds[0], pds[1], pds[2],\n"
     "                   sd && tri->n_sa > 0 ? sd[0] : 0u, sd && tri->n_sa > 1 ? sd[1] : 0u,\n"
-    "                   sd && tri->n_sa > 2 ? sd[2] : 0u, sd && tri->n_sa > 3 ? sd[3] : 0u);\n"
+    "                   sd && tri->n_sa > 2 ? sd[2] : 0u, sd && tri->n_sa > 3 ? sd[3] : 0u, uniform ? uniform : \"-\");\n"
     "           fflush(stderr); } }"
 )
 if old_prog in s:
     s = s.replace(old_prog, new_prog, 1)
-    print("[pd10-mesa-build] Patched sgx_frame530.c: added one-shot [sgx_ht] prog/SA dump")
+    print("[pd10-mesa-build] Patched sgx_frame530.c: added [sgx_ht] prog/SA dump for startup and uniform probe")
 else:
     print("[pd10-mesa-build] ERROR: prog_prims pattern not found in sgx_frame530.c", file=sys.stderr)
     sys.exit(1)

@@ -1,25 +1,39 @@
 # STATUS — Mesa na PD10
 
-Build `b479-b1f7c08` zaliczył kontrolę `d03080`. Sekwencja OR na
-rejestrach tymczasowych dała `f83080` i `fe6fec`. Wszystkie próby
-odczytu SA9, z LIMM oraz DOUTD bez i z bitem 25, zwróciły `4760ac`
-przy poprawnym IRQ i BIF. Nano Home wybrało `CPU_SAFE`.
+Build `b481-753e574` zaliczył sprzętowe EGL/GLES2 i FBO. W Nano Home
+`r0/r1/r2` przeszły oba kolory, a `r5-a` zwrócił `40b0e0` po `r2-b`.
+Wszystkie odczyty SA9 dały `c760ac` przy poprawnych submitach. Testy
+uniformów, gradientu i blendu zostawiły renderer `CPU_SAFE`.
 
-W nowej macierzy `home.txt` zawiera wpisy `[mesa-gl] sa9`:
-- `control` zachowuje działający kwadrat i oczekuje `d03080`.
-- `r0-a/b`, `r1-a/b`, `r2-a/b` i `r5-a/b` wykonują jeden
-  LIMM i jedno OR do o0. Te osiem prób ma tę samą alokację sześciu
-  rejestrów tymczasowych i oczekuje naprzemiennie `b06090`, `40b0e0`.
-- Pary `limm-a/b`, `doutd-a/b` i `doutd-b25-a/b` zachowują
-  bezpośredni odczyt SA9 i te same dwie wartości kontrolne.
+Kolejny test zapisuje w `home.txt` dwa zestawy wyników.
 
-Każdy PASS wymaga oczekiwanego koloru, `rc=0`, IRQ i czystego BIF.
-W razie błędu submitu pozostałe próby są pomijane. Sam wynik macierzy
-nie zastępuje testu uniformów, mieszania, gradientu ani prezentacji KMS.
+- `[mesa-gl] sa9` zachowuje kontrolny `d03080` i diagnostykę LIMM/DOUTD.
+  Próby `r0/r1/r2/r5` mają różne kolory. Kolejność `r2-a, r5-a, r5-b, r2-b`
+  sprawdza przejście w obie strony. Drugie odczytanie kontroluje osobny
+  kolor tła. `prev_match=1` oznacza zgodność piksela z wynikiem z poprzedniej
+  próby, co pomaga odróżnić zatrzymanie klatki od błędnej wartości rejestru.
+- `[mesa-gl] uniform-probe` używa tego samego fragment shadera co test `fsu`.
+  Najpierw zmienia uniform w dwóch osobnych submitach, potem w dwóch
+  rysowaniach w jednym submicie. Log zawiera oczekiwane piksele, tło, IRQ,
+  BIF i tryb SA. Kryterium włączenia `GPU_UI` weryfikuje pełną scenę Nano Home.
 
-Wersja obrazu narzędziowego Mesy to 20. Logi `home.txt`,
-`mesa-probe.txt`, `sgx-nano-home.txt` i `sgx-kms.txt` są
-w istniejącym eksporcie SMB.
+Wersja obrazu narzędziowego Mesy to 21. Logi `home.txt`,
+`mesa-probe.txt`, `sgx-nano-home.txt` i `sgx-kms.txt` są w eksporcie SMB.
+
+## Szybki test przez GitHub OTA
+
+Workflow **PD10 Mesa SGX531 GitHub OTA** uruchamia się po pushu na
+`pd10/mesa-hot-ota/*`. Buduje tylko Nano Home i Mesę ARM. Po kontroli
+ABI publikuje `sgx_dri.so` oraz `nano-home` w `pd10-ota-latest` i
+aktualizuje ich wpisy w manifeście. Obrazy w manifeście nadal wskazują
+ostatnie pełne wydanie. Test wymaga działającego systemu z Mesą ARM,
+dopasowanego do SONAME i wersji runtime aktualnego wydania GitHub.
+
+Po zielonym kroku publikacji wybierz **Sprawdź GitHub** i **Aktualizuj (GitHub)**
+w Nano Home. Na telefonie możesz użyć panelu `http://IP-TABLETU:8080`
+i przycisku **Aktualizuj UI w RAM** w sekcji aktualizacji GitHub.
+W `home.txt` wpis `[mesa-gl] OTA DRI loaded` podaje ścieżkę
+załadowanej biblioteki. Wpisy `sa9` pokazują wyniki prób rejestrów.
 
 ## Zarejestrowane próby na PD10
 

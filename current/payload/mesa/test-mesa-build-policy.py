@@ -70,6 +70,11 @@ static int mesa_gl_verify_rendering(void)
     return g_mesa_gl.verify_ok;
 }
 
+static void mesa_gl_probe_uniform(const char *label)
+{
+    assert(atoi(label) == mode && !g_mesa_gl.fragment_ok);
+}
+
 static int mesa_gl_probe_sa9(void)
 {
     assert(mode == 0 && !g_mesa_gl.scanout_rgb565);
@@ -138,18 +143,28 @@ static void finish(void)
         "0 0 00008000 00000000", "0 1 00008001 00000000", "0 1 00008000 0e904000",
         "0 1 00008000 00000000"
     };
-    const char *reply = scenario == 7 ? replies[draws == 6 ? 2 : 0] : replies[scenario];
+    const char *reply = scenario == 7 ? replies[draws == 6 ? 2 : 0] : replies[scenario < 6 ? scenario : 0];
     if (reply)
         assert(setenv("PD10_SA9_RESULT", reply, 1) == 0);
 }
 static void read_pixels(int x, int y, int w, int h, unsigned fmt, unsigned type, void *out)
 {
-    assert(x == 8 && y == 23 && w == 1 && h == 1 && fmt == 0x1908 && type == 0x1401);
+    assert(((x == 8 && y == 23) || (x == 31 && y == 0)) && w == 1 && h == 1);
+    assert(fmt == 0x1908 && type == 0x1401);
     const char *mode = getenv("PD10_SA9_PROBE");
-    assert(mode && mode[0] == "0123456789abcde"[draws - 1]);
-    const uint8_t colors[][3] = {{208, 48, 128}, {176, 96, 144}, {64, 176, 224}};
-    const unsigned i = draws - 1;
-    memcpy(out, colors[scenario == 6 && draws == 2 ? 2 : i ? 2 - (i & 1u) : 0], 3);
+    const char cases[] = "0123456789abcde";
+    assert(mode && mode[0] == "0123457869abcde"[draws - 1]);
+    const unsigned i = strchr(cases, mode[0]) - cases;
+    const uint32_t colors[] = {0xd03080u, 0xb06090u, 0x40b0e0u};
+    uint32_t rgb = i >= 1 && i <= 8 ? 0x203040u + i * 0x0b0d11u : colors[i ? 2 - (i & 1u) : 0];
+    if (scenario == 6 && i == 7)
+        rgb = 0x203040u + 5 * 0x0b0d11u; /* r5 returns preceding r2 */
+    if (x == 31)
+        rgb = 0x0a1122u + (scenario == 8 && i == 7 ? 5 : i) * 0x010101u;
+    uint8_t *p = out;
+    p[0] = rgb >> 16;
+    p[1] = rgb >> 8;
+    p[2] = rgb;
 }
 static struct {
     int scanout_rgb565, prog_rect, width, height;
@@ -159,7 +174,8 @@ static struct {
 } g_mesa_gl = {0, 1, 32, 32, read_pixels, finish, error_free};
 static void mesa_gl_begin_frame(uint32_t color)
 {
-    assert(color == 0xff0a1122u && !getenv("PD10_SA9_RESULT"));
+    const unsigned order[] = {0, 1, 2, 3, 4, 5, 7, 8, 6, 9, 10, 11, 12, 13, 14};
+    assert(color == 0xff0a1122u + order[draws] * 0x010101u && !getenv("PD10_SA9_RESULT"));
 }
 static void mesa_gl_draw_rect(int x, int y, int w, int h, uint32_t color)
 {
@@ -170,11 +186,11 @@ static void mesa_gl_draw_rect(int x, int y, int w, int h, uint32_t color)
     exercises = r"""
 int main(void)
 {
-    for (scenario = 0; scenario < 8; scenario++) {
+    for (scenario = 0; scenario < 9; scenario++) {
         draws = 0;
         assert(setenv("PD10_SA9_RESULT", "0 1 00008000 00000000", 1) == 0);
         assert(mesa_gl_probe_sa9() == (scenario == 0));
-        assert(draws == (scenario == 7 ? 6 : scenario == 0 || scenario == 6 ? 15 : 1));
+        assert(draws == (scenario == 7 ? 6 : scenario == 0 || scenario == 6 || scenario == 8 ? 15 : 1));
         assert(!getenv("PD10_SA9_RESULT") && !getenv("PD10_SA9_PROBE"));
     }
     return 0;
@@ -186,6 +202,130 @@ int main(void)
     subprocess.run([*cc, '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
                     str(source), '-o', str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
+
+
+def check_uniform_readback(cc, tmp):
+    """Check two independent submissions and two colours queued in one submission."""
+    home = (PAYLOAD / 'home' / 'mesa-gl.h').read_text(encoding='utf-8')
+    begin = home.index('static void mesa_gl_probe_uniform(')
+    end = home.index('\n}', begin) + 2
+    mock = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef unsigned mesa_gl_uint_t;
+typedef int mesa_gl_int_t;
+static const char mesa_gl_iso_vertex[] = "test vertex";
+static const char mesa_gl_iso_uniform[] = "test fragment";
+static const unsigned rgb[][3] = {{47, 86, 221}, {201, 49, 118}, {101, 178, 62}, {152, 75, 43}};
+static int scenario, frames, pending, total_draws, programs, deleted, bg;
+static unsigned error_free(void) { return 0; }
+static unsigned mesa_gl_build_prog(const char *v, const char *f)
+{
+    assert(v == mesa_gl_iso_vertex && f == mesa_gl_iso_uniform);
+    programs++;
+    return 17;
+}
+static void mesa_gl_begin_frame(uint32_t color)
+{
+    assert(getenv("PD10_UNIFORM_PROBE") && !getenv("PD10_UNIFORM_RESULT") && pending == 0);
+    assert(color == 0xff0a1122u + frames * 0x010101u);
+    bg = color & 0xffffffu;
+}
+static void state(unsigned cap) { assert(cap == 0x0be2); }
+static void use(unsigned program) { assert(program == 17 || program == 0); }
+static void del(unsigned program) { assert(program == 17); deleted++; }
+static int location(unsigned program, const char *name)
+{
+    assert(program == 17);
+    return strcmp(name, "uRect") == 0 ? 1 : 2;
+}
+static void uniform(int loc, float x, float y, float z, float w)
+{
+    assert(w == 1.0f);
+    if (loc == 1) {
+        assert(x == (float)pending - 1.0f && y == -1.0f && z == 1.0f);
+    } else {
+        assert(loc == 2 && (unsigned)(x * 255 + .5f) == rgb[total_draws][0] &&
+               (unsigned)(y * 255 + .5f) == rgb[total_draws][1] &&
+               (unsigned)(z * 255 + .5f) == rgb[total_draws][2]);
+    }
+}
+static void attr(unsigned index) { assert(index == 0); }
+static void pointer(unsigned idx, int size, unsigned type, unsigned char norm, int stride, const void *ptr)
+{
+    assert(idx == 0 && size == 2 && type == 0x1406 && !norm && !stride && ptr);
+}
+static void draw(unsigned mode, int first, int n)
+{
+    assert(mode == 5 && first == 0 && n == 4);
+    pending++;
+    total_draws++;
+}
+static void finish(void)
+{
+    assert(pending == (frames == 2 ? 2 : 1));
+    pending = 0;
+    frames++;
+    if (scenario != 2)
+        assert(setenv("PD10_UNIFORM_RESULT", "0 1 00008000 00000000", 1) == 0);
+}
+static void read_pixels(int x, int y, int w, int h, unsigned fmt, unsigned type, void *out)
+{
+    assert(w == 1 && h == 1 && fmt == 0x1908 && type == 0x1401);
+    uint8_t *p = out;
+    if (y == 48) {
+        assert(x == 16);
+        p[0] = bg >> 16; p[1] = bg >> 8; p[2] = bg;
+        return;
+    }
+    assert(y == 16 && (x == 16 || x == 48));
+    unsigned sample = frames - 1 + (x == 48);
+    if (scenario == 1 && sample == 3)
+        sample = 2;
+    p[0] = rgb[sample][0]; p[1] = rgb[sample][1] + 1; p[2] = rgb[sample][2];
+}
+static struct {
+    int scanout_rgb565, width, height;
+    void (*glReadPixels)(int, int, int, int, unsigned, unsigned, void *);
+    void (*glFinish)(void);
+    unsigned (*glGetError)(void);
+    void (*glDisable)(unsigned), (*glEnable)(unsigned), (*glDeleteProgram)(unsigned), (*glUseProgram)(unsigned);
+    int (*glGetUniformLocation)(unsigned, const char *);
+    void (*glUniform4f)(int, float, float, float, float);
+    void (*glEnableVertexAttribArray)(unsigned);
+    void (*glVertexAttribPointer)(unsigned, int, unsigned, unsigned char, int, const void *);
+    void (*glDrawArrays)(unsigned, int, int);
+} g_mesa_gl = {0, 64, 64, read_pixels, finish, error_free, state, state, del, use,
+               location, uniform, attr, pointer, draw};
+"""
+    exercises = r"""
+int main(void)
+{
+    for (scenario = 0; scenario < 3; scenario++) {
+        frames = total_draws = programs = deleted = 0;
+        char label[] = {(char)('0' + scenario), 0};
+        mesa_gl_probe_uniform(label);
+        assert(programs == 1 && deleted == 1);
+        assert(frames == (scenario == 2 ? 1 : 3) && total_draws == (scenario == 2 ? 1 : 4));
+        assert(!getenv("PD10_UNIFORM_PROBE") && !getenv("PD10_UNIFORM_RESULT"));
+    }
+    return 0;
+}
+"""
+    source = tmp / 'mesa-uniform-readback.c'
+    exe = tmp / 'mesa-uniform-readback'
+    source.write_text(mock + home[begin:end] + exercises, encoding='utf-8')
+    subprocess.run([*cc, '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
+                    str(source), '-o', str(exe)], check=True)
+    result = subprocess.run([str(exe)], capture_output=True, text=True, check=True)
+    rows = result.stderr.splitlines()
+    assert len(rows) == 9 and all(line.endswith('PASS') for line in rows[:7])
+    assert 'mode=1 pass=3 draw=2' in rows[7] and rows[7].endswith('FAIL')
+    assert 'mode=2 pass=1 draw=1' in rows[8] and 'submitted=0' in rows[8] and rows[8].endswith('FAIL')
 
 
 def check_sa_programs(cc, tmp, script):
@@ -273,7 +413,8 @@ static uint32_t sgxws_usse_upload(struct sgxws_ctx *c, bool vertex,
     if (probe_case <= 8) {
         static const unsigned regs[] = {0, 1, 2, 5};
         const unsigned r = probe_case ? regs[(probe_case - 1) / 2] : 0;
-        assert(n == 2 && limm_color(code) == color[probe_case ? 2 - (probe_case & 1) : 0]);
+        const uint32_t want = probe_case ? 0xff203040u + probe_case * 0x0b0d11u : color[0];
+        assert(n == 2 && limm_color(code) == want);
         assert(code[0] >> 21 == r && (code[1] & 15u) == 0);
         assert(code[2] == (r << 7 | r) && code[3] == 0x50841009u);
     } else {
@@ -454,6 +595,7 @@ def main() -> None:
         tmp = Path(td)
         check_sa_mode_selection(cc, tmp)
         check_sa9_readback(cc, tmp)
+        check_uniform_readback(cc, tmp)
         check_sa_programs(cc, tmp, script)
         exe = tmp / 'pd10-mesa-smoke'
         cmd = [*cc, '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
@@ -508,7 +650,7 @@ def main() -> None:
         assert 'file /lib/pd10-mesa/libEGL.so.1 ' in with_mesa
         assert 'file /lib/pd10-mesa/sgx_dri.so ' in with_mesa
 
-    print('PASS: Stage 2 Mesa cross-build policy, smoke binary, SA mode selection, DOUTA and isolated SA9 encoding and eMMC-only packaging guard verified')
+    print('PASS: Stage 2 Mesa cross-build policy, smoke binary, SA mode selection, DOUTA, uniform updates and isolated SA9 encoding and eMMC-only packaging guard verified')
 
 
 if __name__ == '__main__':
