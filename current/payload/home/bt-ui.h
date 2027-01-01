@@ -682,7 +682,7 @@ static void bt_ui_disconnect(void)
   for (int i = 0; i < 20; i++) {
    pid_t r = waitpid(bt_conn_pid, NULL, WNOHANG);
    if (r == bt_conn_pid || (r < 0 && errno != EINTR)) { bt_conn_pid = -1; break; }
-   usleep(5000);
+   nanosleep(&(struct timespec){0, 5000000L}, NULL);
   }
   if (bt_conn_pid > 0) {
    kill(bt_conn_pid, SIGKILL);

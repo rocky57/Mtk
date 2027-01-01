@@ -1833,6 +1833,16 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
  /* 1. Primary: Direct YouTube Innertube player (ANDROID_VR, IOS, WEB_EMBEDDED_PLAYER with client headers). */
  {
   static const struct { const char *tag; const char *host; const char *ua; const char *hdrs; const char *pre; const char *suf; int use_oauth; } clients[] = {
+   {"TV", "youtubei.googleapis.com",
+    "Mozilla/5.0 (Cobalt) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/88.0.4324.152 Safari/537.36",
+    "X-YouTube-Client-Name: 7\r\nX-YouTube-Client-Version: 7.20250312.16.00\r\n",
+    "{\"context\":{\"client\":{\"clientName\":\"TVHTML5\",\"clientVersion\":\"7.20250312.16.00\",\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
+    "\"}", 1},
+   {"VRA", "youtubei.googleapis.com",
+    "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+    "X-YouTube-Client-Name: 28\r\nX-YouTube-Client-Version: 1.61.48\r\n",
+    "{\"context\":{\"client\":{\"clientName\":\"ANDROID_VR\",\"clientVersion\":\"1.61.48\",\"deviceMake\":\"Oculus\",\"deviceModel\":\"Quest 3\",\"osName\":\"Android\",\"osVersion\":\"12L\",\"androidSdkVersion\":32,\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
+    "\"}", 1},
    {"AND", "youtubei.googleapis.com",
     "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
     "X-YouTube-Client-Name: 3\r\nX-YouTube-Client-Version: 20.10.38\r\n",
@@ -1853,11 +1863,6 @@ static int yt_resolve_api(const char *vid,char *mp4,size_t mp4_cap,char *audio_f
     "X-YouTube-Client-Name: 5\r\nX-YouTube-Client-Version: 20.10.4\r\n",
     "{\"context\":{\"client\":{\"clientName\":\"IOS\",\"clientVersion\":\"20.10.4\",\"deviceMake\":\"Apple\",\"deviceModel\":\"iPhone16,2\",\"osName\":\"iPhone\",\"osVersion\":\"18.3.2.22D82\",\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
     "\"}", 0},
-   {"TV", "youtubei.googleapis.com",
-    "Mozilla/5.0 (Cobalt) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/88.0.4324.152 Safari/537.36",
-    "X-YouTube-Client-Name: 7\r\nX-YouTube-Client-Version: 7.20250312.16.00\r\n",
-    "{\"context\":{\"client\":{\"clientName\":\"TVHTML5\",\"clientVersion\":\"7.20250312.16.00\",\"hl\":\"en\",\"gl\":\"US\"}},\"contentCheckOk\":true,\"racyCheckOk\":true,\"videoId\":\"",
-    "\"}", 1},
    {"TVE", "youtubei.googleapis.com",
     "Mozilla/5.0 (Cobalt) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/88.0.4324.152 Safari/537.36",
     "X-YouTube-Client-Name: 85\r\nX-YouTube-Client-Version: 2.0\r\n",

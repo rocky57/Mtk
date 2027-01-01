@@ -171,8 +171,8 @@ static void yt_qr_draw(int ox, int oy, int scale, const char *url) {
  m[8][8] = m[8][N - 8] = (fmt >> 7) & 1;
  m[7][8] = m[8][N - 7] = (fmt >> 6) & 1;
  for (int i = 0; i < 6; i++) m[5 - i][8] = m[8][N - 6 + i] = (fmt >> (5 - i)) & 1;
- /* Render white quiet zone + black modules */
- bento_fill_rr(ox - scale * 2, oy - scale * 2, N * scale + scale * 4, N * scale + scale * 4, 8, rgb(255, 255, 255), 255U);
+ /* Render 4-module white quiet zone + black modules */
+ bento_fill_rr(ox - scale * 4, oy - scale * 4, N * scale + scale * 8, N * scale + scale * 8, 4, rgb(255, 255, 255), 255U);
  for (int y = 0; y < N; y++) {
   for (int cx = 0; cx < N; cx++) {
    if (m[y][cx]) bento_fill_rr(ox + cx * scale, oy + y * scale, scale, scale, 0, rgb(0, 0, 0), 255U);
