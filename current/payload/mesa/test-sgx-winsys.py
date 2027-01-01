@@ -246,8 +246,14 @@ def main() -> None:
 
     backend = (P / 'sgx_pd10_backend.c').read_text(encoding='utf-8')
     assert 'struct pd10_kif_bo {\n struct sgxws_bo_impl base;' in backend, 'struct pd10_kif_bo must embed struct sgxws_bo_impl base as first field'
-    assert backend.count('kb->base.kif = &pd10_kif;') >= 3, 'sgx_pd10_backend.c must initialize kb->base.kif for sgxws_bo_wait/kms_handle'
-    assert backend.count('bo->impl = &kb->base;') >= 3, 'sgx_pd10_backend.c must populate bo->impl = &kb->base'
+    link = backend.split('static void pd10_link_bo(', 1)[1].split('\n}', 1)[0]
+    publish = backend.split('static void pd10_set_bo(', 1)[1].split('\n}', 1)[0]
+    assert 'kb->base.kif = &pd10_kif;' in link, 'BOs must provide kif for sgxws_bo_wait/kms_handle'
+    assert 'bo->impl = &kb->base;' in publish, 'BOs must expose the stable implementation'
+    for begin, end in (('static int pd10_bo_alloc(', 'static void pd10_bo_free('),
+                       ('static int pd10_bo_import(', 'static int pd10_bo_export(')):
+        entry = backend.split(begin, 1)[1].split(end, 1)[0]
+        assert 'pd10_link_bo(kd, kb);' in entry and 'pd10_set_bo(bo, kb);' in entry
     assert 'bo->impl = NULL;' in backend, 'sgx_pd10_backend.c must clear bo->impl in pd10_bo_free()'
     smoke = (P / 'pd10-mesa-smoke.c').read_text(encoding='utf-8')
     assert 'EGL_NATIVE_VISUAL_ID' in smoke, 'pd10-mesa-smoke.c must pin EGL_NATIVE_VISUAL_ID=XRGB8888'

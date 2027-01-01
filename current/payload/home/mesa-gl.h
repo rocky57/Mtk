@@ -42,6 +42,7 @@ struct mesa_gl_state {
  struct { mesa_gl_uint_t id; uint32_t top, bottom; } ramps[32];
  unsigned next_ramp;
  uint32_t gbm_format;
+ void *lib_ota_dri;
  void *lib_gbm;
  void *lib_egl;
  void *lib_gles;
@@ -136,6 +137,8 @@ struct mesa_gl_state {
  mesa_egl_surface_t (*eglCreateWindowSurface)(mesa_egl_display_t dpy, mesa_egl_config_t cfg, void *win, const int *attrib);
  int (*eglMakeCurrent)(mesa_egl_display_t dpy, mesa_egl_surface_t draw, mesa_egl_surface_t read, mesa_egl_context_t ctx);
  int (*eglSwapBuffers)(mesa_egl_display_t dpy, mesa_egl_surface_t surf);
+ int (*eglDestroySurface)(mesa_egl_display_t dpy, mesa_egl_surface_t surf);
+ int (*eglDestroyContext)(mesa_egl_display_t dpy, mesa_egl_context_t ctx);
  int (*eglTerminate)(mesa_egl_display_t dpy);
 
  const unsigned char *(*glGetString)(unsigned int name);
@@ -189,6 +192,10 @@ static void mesa_gl_shutdown(void)
  }
  if (g_mesa_gl.egl_dpy && g_mesa_gl.egl_ctx && g_mesa_gl.eglMakeCurrent)
   g_mesa_gl.eglMakeCurrent(g_mesa_gl.egl_dpy, NULL, NULL, NULL);
+ if (g_mesa_gl.egl_dpy && g_mesa_gl.egl_surf && g_mesa_gl.eglDestroySurface)
+  g_mesa_gl.eglDestroySurface(g_mesa_gl.egl_dpy, g_mesa_gl.egl_surf);
+ if (g_mesa_gl.egl_dpy && g_mesa_gl.egl_ctx && g_mesa_gl.eglDestroyContext)
+  g_mesa_gl.eglDestroyContext(g_mesa_gl.egl_dpy, g_mesa_gl.egl_ctx);
  if (g_mesa_gl.egl_dpy && g_mesa_gl.eglTerminate)
   g_mesa_gl.eglTerminate(g_mesa_gl.egl_dpy);
  if (g_mesa_gl.gbm_surf && g_mesa_gl.gbm_surface_destroy)
@@ -199,6 +206,7 @@ static void mesa_gl_shutdown(void)
  if (g_mesa_gl.lib_gles) dlclose(g_mesa_gl.lib_gles);
  if (g_mesa_gl.lib_egl) dlclose(g_mesa_gl.lib_egl);
  if (g_mesa_gl.lib_gbm) dlclose(g_mesa_gl.lib_gbm);
+ if (g_mesa_gl.lib_ota_dri) dlclose(g_mesa_gl.lib_ota_dri);
  memset(&g_mesa_gl, 0, sizeof(g_mesa_gl));
  g_mesa_gl.drm_fd = -1;
 }
@@ -241,6 +249,34 @@ static mesa_gl_uint_t mesa_gl_build_prog(const char *vs_src, const char *fs_src)
  return prog;
 }
 
+/* Mesa also resolves the Gallium SONAME as a dependency of EGL and dri_gbm.
+ * Load the verified OTA object first, then prefer its directory to boot aliases. */
+static int mesa_gl_load_ota_dri(void)
+{
+ static const char *const candidates[] = {
+  "/run/pd10/ota/lib/sgx_dri.so", "/var/lib/pd10-ota/active/lib/sgx_dri.so"
+ };
+ static const char paths[] = "/run/pd10/ota/lib:/var/lib/pd10-ota/active/lib:"
+                             "/run/pd10/mesa-dri:/lib/pd10-mesa:/usr/lib/pd10-mesa";
+ for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); i++) {
+  const char *path = candidates[i];
+  if (access(path, R_OK) != 0) continue;
+  g_mesa_gl.lib_ota_dri = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+  if (!g_mesa_gl.lib_ota_dri) {
+   fprintf(stderr, "[mesa-gl] OTA DRI load failed %s (%s)\n", path, dlerror());
+   return -1;
+  }
+  if (setenv("LIBGL_DRIVERS_PATH", paths, 1) != 0 ||
+      setenv("GBM_DRIVERS_PATH", paths, 1) != 0) {
+   fprintf(stderr, "[mesa-gl] OTA DRI path failed (%s)\n", strerror(errno));
+   return -1;
+  }
+  fprintf(stderr, "[mesa-gl] OTA DRI loaded %s\n", path);
+  break;
+ }
+ return 0;
+}
+
 static int mesa_gl_init(int width, int height)
 {
  if (g_mesa_gl.ready) return 0;
@@ -250,6 +286,10 @@ static int mesa_gl_init(int width, int height)
   return -1;
  }
 
+ if (mesa_gl_load_ota_dri() != 0) {
+  mesa_gl_shutdown();
+  return -1;
+ }
  g_mesa_gl.lib_gbm = dlopen("libgbm.so.1", RTLD_NOW | RTLD_LOCAL);
  g_mesa_gl.lib_egl = dlopen("libEGL.so.1", RTLD_NOW | RTLD_LOCAL);
  g_mesa_gl.lib_gles = dlopen("libGLESv2.so.2", RTLD_NOW | RTLD_LOCAL);
@@ -280,6 +320,8 @@ static int mesa_gl_init(int width, int height)
  g_mesa_gl.eglCreateWindowSurface = dlsym(g_mesa_gl.lib_egl, "eglCreateWindowSurface");
  g_mesa_gl.eglMakeCurrent = dlsym(g_mesa_gl.lib_egl, "eglMakeCurrent");
  g_mesa_gl.eglSwapBuffers = dlsym(g_mesa_gl.lib_egl, "eglSwapBuffers");
+ g_mesa_gl.eglDestroySurface = dlsym(g_mesa_gl.lib_egl, "eglDestroySurface");
+ g_mesa_gl.eglDestroyContext = dlsym(g_mesa_gl.lib_egl, "eglDestroyContext");
  g_mesa_gl.eglTerminate = dlsym(g_mesa_gl.lib_egl, "eglTerminate");
 
  g_mesa_gl.glGetString = dlsym(g_mesa_gl.lib_gles, "glGetString");
@@ -392,6 +434,10 @@ static int mesa_gl_init(int width, int height)
      fprintf(stderr, "[mesa-gl] rg16_egl_fail c=%p w=%p err=0x%04x (fallback XR24)\n",
              c565, w565, g_mesa_gl.eglGetError ? (unsigned)g_mesa_gl.eglGetError() : 0U);
      fflush(stderr);
+     if (w565 && g_mesa_gl.eglDestroySurface)
+      g_mesa_gl.eglDestroySurface(g_mesa_gl.egl_dpy, w565);
+     if (c565 && g_mesa_gl.eglDestroyContext)
+      g_mesa_gl.eglDestroyContext(g_mesa_gl.egl_dpy, c565);
      g_mesa_gl.gbm_surface_destroy(s565);
     }
    } else {
@@ -1205,6 +1251,13 @@ static __attribute__((unused)) void mesa_gl_draw_bg_mesh(int mode, int x, int y,
  g_mesa_gl.glDrawArrays(0x0005, 0, 4);
 }
 
+static const char mesa_gl_iso_vertex[] =
+  "attribute vec2 aPos; uniform vec4 uRect; varying vec2 vUv;\n"
+  "void main(){ vUv = aPos; gl_Position = vec4(uRect.xy + aPos * uRect.zw, 0.0, 1.0); }\n";
+static const char mesa_gl_iso_uniform[] =
+  "precision mediump float; varying vec2 vUv; uniform vec4 uCol;\n"
+  "void main(){ gl_FragColor = uCol + vec4(0.0, vUv.x * 0.01, 0.0, 0.0); }\n";
+
 /* Verify GPU clear + opaque/blended/gradient/textured shaders via readback before taking over scanout.
  * Prevents flipping corrupted/green frames onto the LCD if a format or shader path misbehaves. */
 static __attribute__((unused)) int mesa_gl_verify_rendering(void)
@@ -1215,18 +1268,12 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
  uint8_t p_traw[4] = {0}, p_fsc[4] = {0}, p_fsu[4] = {0}, p_fuv[4] = {0};
  static const uint16_t green_2x2[4] = { 0x07e0U, 0x07e0U, 0x07e0U, 0x07e0U };
  static const float quad[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
- static const char *v_iso =
-  "attribute vec2 aPos; uniform vec4 uRect; varying vec2 vUv;\n"
-  "void main(){ vUv = aPos; gl_Position = vec4(uRect.xy + aPos * uRect.zw, 0.0, 1.0); }\n";
  static const char *f_traw =
   "precision mediump float; varying vec2 vUv; uniform sampler2D uTex;\n"
   "void main(){ gl_FragColor = texture2D(uTex, vUv); }\n";
  static const char *f_fsc =
   "precision mediump float; varying vec2 vUv;\n"
   "void main(){ gl_FragColor = vec4(0.1, 0.9, 0.2, 1.0) + vec4(0.0, vUv.x * 0.01, 0.0, 0.0); }\n";
- static const char *f_fsu =
-  "precision mediump float; varying vec2 vUv; uniform vec4 uCol;\n"
-  "void main(){ gl_FragColor = uCol + vec4(0.0, vUv.x * 0.01, 0.0, 0.0); }\n";
  static const char *f_fuv =
   "precision mediump float; varying vec2 vUv;\n"
   "void main(){ gl_FragColor = vec4(vUv.x, vUv.y, 0.0, 1.0); }\n";
@@ -1241,10 +1288,10 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
  mesa_gl_sync_image(0, 2, 2, 1U, green_2x2);
  mesa_gl_draw_image(0, 192, 0, 64, 64, 0xffffffffU);
  {
-  mesa_gl_uint_t pr_traw = mesa_gl_build_prog(v_iso, f_traw);
-  mesa_gl_uint_t pr_fsc = mesa_gl_build_prog(v_iso, f_fsc);
-  mesa_gl_uint_t pr_fsu = mesa_gl_build_prog(v_iso, f_fsu);
-  mesa_gl_uint_t pr_fuv = mesa_gl_build_prog(v_iso, f_fuv);
+  mesa_gl_uint_t pr_traw = mesa_gl_build_prog(mesa_gl_iso_vertex, f_traw);
+  mesa_gl_uint_t pr_fsc = mesa_gl_build_prog(mesa_gl_iso_vertex, f_fsc);
+  mesa_gl_uint_t pr_fsu = mesa_gl_build_prog(mesa_gl_iso_vertex, mesa_gl_iso_uniform);
+  mesa_gl_uint_t pr_fuv = mesa_gl_build_prog(mesa_gl_iso_vertex, f_fuv);
   float nw = (2.0f * 64.0f) / g_mesa_gl.width;
   float nh = (2.0f * 64.0f) / g_mesa_gl.height;
   float ny = 1.0f - (2.0f * 64.0f) / g_mesa_gl.height;
@@ -1346,52 +1393,207 @@ static __attribute__((unused)) int mesa_gl_reinit_xr24(void)
  return mesa_gl_init(w, h);
 }
 
+/* Exercise one linked program across two submissions, then update both draws
+ * before one submission. Use the same shader as the fragment verifier. */
+static int mesa_gl_probe_uniform(const char *mode)
+{
+ if (g_mesa_gl.scanout_rgb565 || !g_mesa_gl.glReadPixels || !g_mesa_gl.glFinish ||
+     !g_mesa_gl.glGetError || !g_mesa_gl.glDisable || !g_mesa_gl.glDeleteProgram ||
+     getenv("PD10_SA_ALLOC_PROBE") || g_mesa_gl.width < 32 || g_mesa_gl.height < 32)
+  return 0;
+ static const float quad[8] = {0, 0, 1, 0, 0, 1, 1, 1};
+ static const uint8_t colors[][3] = {{47, 86, 221}, {201, 49, 118}, {101, 178, 62}, {152, 75, 43}};
+ mesa_gl_uint_t prog = mesa_gl_build_prog(mesa_gl_iso_vertex, mesa_gl_iso_uniform);
+ if (!prog) {
+  fprintf(stderr, "[mesa-gl] uniform-probe mode=%s failed=shader-link\n", mode);
+  return 0;
+ }
+ mesa_gl_int_t rect = g_mesa_gl.glGetUniformLocation(prog, "uRect");
+ mesa_gl_int_t color = g_mesa_gl.glGetUniformLocation(prog, "uCol");
+ if (rect < 0 || color < 0) {
+  fprintf(stderr, "[mesa-gl] uniform-probe mode=%s failed=uniform-location rect=%d color=%d\n",
+          mode, rect, color);
+  g_mesa_gl.glDeleteProgram(prog);
+  return 0;
+ }
+ unsigned passed = 0, checked = 0;
+ const int needs_primary = !strcmp(mode, "6");
+ for (unsigned pass = 0; pass < 3; pass++) {
+  const unsigned draws = pass == 2 ? 2 : 1;
+  const uint32_t bg = 0xff0a1122u + pass * 0x010101u;
+  char label[32];
+  snprintf(label, sizeof label, "%s/%u/sa1", mode, pass + 1);
+  if (setenv("PD10_UNIFORM_PROBE", label, 1) != 0)
+   break;
+  unsetenv("PD10_UNIFORM_RESULT");
+  (void)g_mesa_gl.glGetError();
+  mesa_gl_begin_frame(bg);
+  g_mesa_gl.glDisable(0x0BE2 /* GL_BLEND */);
+  g_mesa_gl.glUseProgram(prog);
+  g_mesa_gl.glEnableVertexAttribArray(0);
+  g_mesa_gl.glVertexAttribPointer(0, 2, 0x1406 /* GL_FLOAT */, 0, 0, quad);
+  for (unsigned draw = 0; draw < draws; draw++) {
+   const uint8_t *rgb = colors[pass + draw];
+   g_mesa_gl.glUniform4f(rect, (float)draw - 1.0f, -1.0f, 1.0f, 1.0f);
+   g_mesa_gl.glUniform4f(color, rgb[0] / 255.0f, rgb[1] / 255.0f, rgb[2] / 255.0f, 1.0f);
+   g_mesa_gl.glDrawArrays(0x0005 /* GL_TRIANGLE_STRIP */, 0, 4);
+  }
+  g_mesa_gl.glFinish();
+  int rc = -1;
+  unsigned irq = 0, status = 0, fault = 0, primary = 0;
+  const char *reply = getenv("PD10_UNIFORM_RESULT");
+  int submitted = reply && sscanf(reply, "%d %u %x %x %u", &rc, &irq, &status, &fault, &primary) >= 4;
+  unsetenv("PD10_UNIFORM_PROBE");
+  unsetenv("PD10_UNIFORM_RESULT");
+  uint8_t background[4] = {0}, pixels[2][4] = {{0}};
+  g_mesa_gl.glReadPixels(g_mesa_gl.width / 4, g_mesa_gl.height * 3 / 4,
+                        1, 1, 0x1908, 0x1401, background);
+  for (unsigned draw = 0; draw < draws; draw++)
+   g_mesa_gl.glReadPixels(g_mesa_gl.width * (1 + 2 * draw) / 4, g_mesa_gl.height / 4,
+                         1, 1, 0x1908, 0x1401, pixels[draw]);
+  unsigned err = g_mesa_gl.glGetError();
+  unsigned bg_rgb = (background[0] << 16) | (background[1] << 8) | background[2];
+  int complete = submitted && rc == 0 && irq && !(status & 0x3fffu) && !fault;
+  for (unsigned draw = 0; draw < draws; draw++) {
+   const uint8_t *rgb = colors[pass + draw];
+   const uint8_t *p = pixels[draw];
+   unsigned want_g = rgb[1] + 1; /* vUv.x * 0.01 at the centre of the quad */
+   int ok = complete && (!needs_primary || primary == 1) && !err && bg_rgb == (bg & 0xffffffu) &&
+            abs(p[0] - rgb[0]) <= 1 && abs((int)p[1] - (int)want_g) <= 1 && abs(p[2] - rgb[2]) <= 1;
+   checked++;
+   passed += ok;
+   fprintf(stderr, "[mesa-gl] uniform-probe mode=%s alloc=1 pass=%u draw=%u expected=%02x%02x%02x rgb=%02x%02x%02x bg=%06x want_bg=%06x submitted=%d primary=%u rc=%d irq=%u bif=%08x/%08x err=0x%x result=%s\n",
+           mode, pass + 1, draw + 1, rgb[0], want_g, rgb[2], p[0], p[1], p[2],
+           bg_rgb, bg & 0xffffffu, submitted, primary, rc, irq, status, fault, err, ok ? "PASS" : "FAIL");
+  }
+  fflush(stderr);
+  if (!complete || err)
+   break;
+ }
+ fprintf(stderr, "[mesa-gl] uniform-summary mode=%s alloc=1 pass=%u checked=%u total=4 confirmed=%d\n",
+         mode, passed, checked, passed == 4);
+ fflush(stderr);
+ if (g_mesa_gl.glEnable) g_mesa_gl.glEnable(0x0BE2 /* GL_BLEND */);
+ g_mesa_gl.glUseProgram(0);
+ g_mesa_gl.glDeleteProgram(prog);
+ return passed == 4;
+}
+
 /* Each frame contains only the clear and one opaque quad. The winsys
  * substitutes the probe program only for this marked geometry on XR24. */
+enum { MESA_GL_PROBE_SA9 = 1, MESA_GL_PROBE_PRIMARY_PA = 2 };
+
 static int mesa_gl_probe_sa9(void)
 {
  static const char *const names[] = {
   "control", "r0-a", "r0-b", "r1-a", "r1-b", "r2-a", "r2-b", "r5-a", "r5-b",
-  "limm-a", "limm-b", "doutd-a", "doutd-b", "doutd-b25-a", "doutd-b25-b"
+  "limm-a", "limm-b", "doutd-a", "doutd-b", "doutd-b25-a", "doutd-b25-b",
+  "pair-1-5-read1", "pair-1-5-read5", "pair-5-1-read1", "pair-5-1-read5",
+  "primary-pa-a", "primary-pa-b"
  };
- static const uint8_t expected[][3] = {{208, 48, 128}, {176, 96, 144}, {64, 176, 224}};
+ static const uint32_t colors[] = {0xd03080u, 0xb06090u, 0x40b0e0u};
+ static const uint8_t primary_order[] = {0, 1, 2, 3, 4, 5, 7, 8, 6};
+ static const char *const temp_pool[] = {"8", "12", "16"};
+ enum { primary_trials = sizeof(primary_order), pair_trials = 4, temp_pools = 3,
+        secondary_trials = 6, pa_trials = 2,
+        pa_end = primary_trials + pa_trials,
+        temp_end = pa_end + pair_trials * temp_pools, trial_end = temp_end + secondary_trials };
  if (g_mesa_gl.scanout_rgb565 || !g_mesa_gl.glReadPixels || !g_mesa_gl.glFinish ||
-     !g_mesa_gl.prog_rect || getenv("PD10_SA9_PROBE") ||
-     g_mesa_gl.width < 16 || g_mesa_gl.height < 16)
+     !g_mesa_gl.prog_rect || getenv("PD10_SA9_PROBE") || getenv("PD10_SA_ALLOC_PROBE") ||
+     getenv("PD10_TEMP_POOL_PROBE") || g_mesa_gl.width < 16 || g_mesa_gl.height < 16)
   return 0;
- unsigned passes = 0;
- for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
-  static const char modes[] = "0123456789abcde";
-  char mode[] = {modes[i], 0};
-  const uint8_t *rgb = expected[i ? 2 - (i & 1u) : 0];
-  uint8_t rgba[4] = {0};
+ unsigned passes = 0, previous_rgb = 0, pair_ok[temp_pools] = {0}, pair_checked[temp_pools] = {0};
+ unsigned sa_ok[3] = {0}, sa_checked[3] = {0}, pa_ok = 0, pa_checked = 0;
+ int interrupted = 0;
+ for (unsigned i = 0; i < trial_end; i++) {
+  static const char modes[] = "0123456789abcdefghijk";
+  unsigned test, pool = 0;
+  if (i < primary_trials) {
+   test = primary_order[i];
+  } else if (i < pa_end) {
+   test = 19 + i - primary_trials;
+  } else if (i < temp_end) {
+   test = 15 + (i - pa_end) % pair_trials;
+   pool = (i - pa_end) / pair_trials;
+  } else {
+   test = 9 + i - temp_end;
+  }
+  char mode[] = {modes[test], 0};
+  /* Match the primary USSE probe palette in build-mesa.sh. */
+  unsigned expected = test >= 1 && test <= 8 ? 0x203040u + test * 0x0b0d11u :
+                      colors[test ? 2 - (test & 1u) : 0];
+  unsigned other = 0;
+  int pair = test >= 15 && test < 19;
+  if (pair) {
+   unsigned variant = test - 15;
+   unsigned r1 = 0xc04010u + variant * 0x030907u;
+   unsigned r5 = 0x207080u + variant * 0x041105u;
+   expected = variant & 1u ? r5 : r1;
+   other = variant & 1u ? r1 : r5;
+  }
+  uint32_t bg = 0xff0a1122u + test * 0x010101u;
+  uint8_t rgba[4] = {0}, background[4] = {0};
   if (setenv("PD10_SA9_PROBE", mode, 1) != 0)
    return 0;
+  if (pool > 0 && setenv("PD10_TEMP_POOL_PROBE", temp_pool[pool], 1) != 0) {
+   unsetenv("PD10_SA9_PROBE");
+   return 0;
+  }
   unsetenv("PD10_SA9_RESULT");
   if (g_mesa_gl.glGetError) (void)g_mesa_gl.glGetError();
-  mesa_gl_begin_frame(0xff0a1122u);
+  mesa_gl_begin_frame(bg);
   mesa_gl_draw_rect(0, 0, 16, 16, 0xff00ff00u);
   g_mesa_gl.glFinish();
-  g_mesa_gl.glReadPixels(8, g_mesa_gl.height - 1 - 8, 1, 1, 0x1908, 0x1401, rgba);
-  unsigned err = g_mesa_gl.glGetError ? g_mesa_gl.glGetError() : 0;
   int rc = -1;
   unsigned irq = 0, status = 0, fault = 0;
   const char *reply = getenv("PD10_SA9_RESULT");
   int submitted = reply && sscanf(reply, "%d %u %x %x", &rc, &irq, &status, &fault) == 4;
+  g_mesa_gl.glReadPixels(8, g_mesa_gl.height - 1 - 8, 1, 1, 0x1908, 0x1401, rgba);
+  g_mesa_gl.glReadPixels(g_mesa_gl.width - 1, 0, 1, 1, 0x1908, 0x1401, background);
+  unsigned err = g_mesa_gl.glGetError ? g_mesa_gl.glGetError() : 0;
   unsetenv("PD10_SA9_PROBE");
   unsetenv("PD10_SA9_RESULT");
+  unsetenv("PD10_TEMP_POOL_PROBE");
   int complete = submitted && rc == 0 && irq && !(status & 0x3fffu) && !fault;
-  int ok = complete && !err && !memcmp(rgba, rgb, 3);
-  fprintf(stderr, "[mesa-gl] sa9 case=%s expected=%02x%02x%02x rgb=%02x%02x%02x submitted=%d rc=%d irq=%u bif=%08x/%08x err=0x%x result=%s\n",
-          names[i], rgb[0], rgb[1], rgb[2],
-          rgba[0], rgba[1], rgba[2], submitted, rc, irq, status, fault, err,
+  unsigned rgb = (rgba[0] << 16) | (rgba[1] << 8) | rgba[2];
+  unsigned bg_rgb = (background[0] << 16) | (background[1] << 8) | background[2];
+  int ok = complete && !err && rgb == expected && bg_rgb == (bg & 0xffffffu);
+  fprintf(stderr, "[mesa-gl] sa9 case=%s alloc=1 temps=%s expected=%06x rgb=%06x other=%06x other_match=%d bg=%06x want_bg=%06x prev_match=%d submitted=%d rc=%d irq=%u bif=%08x/%08x err=0x%x result=%s\n",
+          names[test], pair ? temp_pool[pool] : "default", expected, rgb, other,
+          pair && rgb == other,
+          bg_rgb, bg & 0xffffffu, ((test >= 1 && test <= 8) || pair) && rgb == previous_rgb, submitted, rc, irq, status, fault, err,
           ok ? "PASS" : "FAIL");
+  previous_rgb = rgb;
   fflush(stderr);
-  if (!complete || (!i && !ok))
-   return 0;
-  passes += ok;
+  if (test >= 19) {
+   pa_checked++;
+   pa_ok += ok;
+  } else if (pair) {
+   pair_checked[pool]++;
+   pair_ok[pool] += ok;
+  } else if (test >= 9) {
+   unsigned route = (test - 9) / 2;
+   sa_checked[route]++;
+   sa_ok[route] += ok;
+  }
+  if (!complete || err || (!i && !ok)) {
+   interrupted = 1;
+   break;
+  }
+  if (test < 15)
+   passes += ok;
  }
- return passes == sizeof(names) / sizeof(names[0]);
+ for (unsigned p = 0; p < temp_pools; p++)
+  fprintf(stderr, "[mesa-gl] temp-summary temps=%s pass=%u checked=%u total=4 confirmed=%d\n",
+          temp_pool[p], pair_ok[p], pair_checked[p], pair_ok[p] == 4);
+ fprintf(stderr, "[mesa-gl] primary-pa-summary pass=%u checked=%u total=2 confirmed=%d\n",
+         pa_ok, pa_checked, pa_ok == 2);
+ fprintf(stderr, "[mesa-gl] sa9-summary alloc=1 limm=%u/%u doutd=%u/%u doutd-b25=%u/%u expected_per_route=2\n",
+         sa_ok[0], sa_checked[0], sa_ok[1], sa_checked[1], sa_ok[2], sa_checked[2]);
+ fflush(stderr);
+ /* The extra trials do not change the original mode-5 pixel gate. */
+ return (!interrupted && passes == 15 ? MESA_GL_PROBE_SA9 : 0) |
+        (pa_ok == 2 ? MESA_GL_PROBE_PRIMARY_PA : 0);
 }
 
 /* Try alternatives before exporting any scanout BO. A new EGL context
@@ -1411,19 +1613,32 @@ static __attribute__((unused)) int mesa_gl_start_verified(int width, int height)
      (g_mesa_gl.verify_ok && g_mesa_gl.fragment_ok))
   return 0;
 
- static const char *const modes[] = {"5", "3"};
- for (unsigned i = mesa_gl_probe_sa9() ? 0 : 1;
-      i < sizeof(modes) / sizeof(modes[0]); i++) {
-  if (setenv("SGX_SA_MODE", modes[i], 1) != 0)
+ const int probes = mesa_gl_probe_sa9();
+ static const struct { const char *mode; int need; } modes[] = {
+  {"6", MESA_GL_PROBE_PRIMARY_PA}, {"5", MESA_GL_PROBE_SA9}, {"3", 0}
+ };
+ for (unsigned i = 0; i < sizeof(modes) / sizeof(modes[0]); i++) {
+  const char *mode = modes[i].mode;
+  if (modes[i].need && !(probes & modes[i].need))
+   continue;
+  if (setenv("SGX_SA_MODE", mode, 1) != 0)
    break;
-  fprintf(stderr, "[mesa-gl] sa-matrix trying=%s\n", modes[i]);
+  fprintf(stderr, "[mesa-gl] sa-matrix trying=%s\n", mode);
   fflush(stderr);
   mesa_gl_shutdown();
-  if (mesa_gl_init(width, height) == 0 &&
-      mesa_gl_verify_rendering() && g_mesa_gl.fragment_ok && g_mesa_gl.scanout_ok) {
-   fprintf(stderr, "[mesa-gl] sa-matrix selected=%s\n", modes[i]);
-   fflush(stderr);
-   return 0;
+  if (mesa_gl_init(width, height) == 0) {
+   int verified = mesa_gl_verify_rendering() && g_mesa_gl.fragment_ok && g_mesa_gl.scanout_ok;
+   if (modes[i].need == MESA_GL_PROBE_PRIMARY_PA) {
+    int uniform_ok = mesa_gl_probe_uniform(mode);
+    verified = verified && uniform_ok;
+   }
+   if (verified) {
+    fprintf(stderr, "[mesa-gl] sa-matrix selected=%s\n", mode);
+    fflush(stderr);
+    return 0;
+   }
+   if (modes[i].need != MESA_GL_PROBE_PRIMARY_PA)
+    mesa_gl_probe_uniform(mode);
   }
  }
  unsetenv("SGX_SA_MODE");

@@ -1,25 +1,67 @@
 # STATUS — Mesa na PD10
 
-Build `b479-b1f7c08` zaliczył kontrolę `d03080`. Sekwencja OR na
-rejestrach tymczasowych dała `f83080` i `fe6fec`. Wszystkie próby
-odczytu SA9, z LIMM oraz DOUTD bez i z bitem 25, zwróciły `4760ac`
-przy poprawnym IRQ i BIF. Nano Home wybrało `CPU_SAFE`.
+Build `b481-753e574` zaliczył sprzętowe EGL/GLES2 i FBO. Szybkie OTA
+załadowało `sgx_dri.so` z `/run/pd10/ota/lib`. W Nano Home oba odczyty
+`r5` miały kolor `4c6484` z wcześniejszej próby `r1-b`, przy poprawnym
+kolorze tła w obu klatkach. Odczyty SA9 dały `c760ac` przy poprawnych
+submitach. Uniformy zwróciły `00ff00` w trybach 0 i 3, a renderer
+pozostał w `CPU_SAFE`.
 
-W nowej macierzy `home.txt` zawiera wpisy `[mesa-gl] sa9`:
-- `control` zachowuje działający kwadrat i oczekuje `d03080`.
-- `r0-a/b`, `r1-a/b`, `r2-a/b` i `r5-a/b` wykonują jeden
-  LIMM i jedno OR do o0. Te osiem prób ma tę samą alokację sześciu
-  rejestrów tymczasowych i oczekuje naprzemiennie `b06090`, `40b0e0`.
-- Pary `limm-a/b`, `doutd-a/b` i `doutd-b25-a/b` zachowują
-  bezpośredni odczyt SA9 i te same dwie wartości kontrolne.
+## Próba z głównym zadaniem PDS
 
-Każdy PASS wymaga oczekiwanego koloru, `rc=0`, IRQ i czystego BIF.
-W razie błędu submitu pozostałe próby są pomijane. Sam wynik macierzy
-nie zastępuje testu uniformów, mieszania, gradientu ani prezentacji KMS.
+Próby `r5` ustawiają teraz rozmiar obiektu (`psize`) na co najmniej 8.
+Rejestry tymczasowe próby pary mają pojemność 8, 12 lub 16 zarówno w
+słowie obiektu, jak i w DOUTU. Samo zwiększenie pola DOUTU w poprzednim
+OTA zostawiało cztery rejestry po stronie obiektu.
 
-Wersja obrazu narzędziowego Mesy to 20. Logi `home.txt`,
-`mesa-probe.txt`, `sgx-nano-home.txt` i `sgx-kms.txt` są
-w istniejącym eksporcie SMB.
+`primary-pa-summary` sprawdza dwa markery odczytane z `pa16`, które
+wypełnia DOUTA w głównym zadaniu PDS. Dopiero dwa poprawne odczyty
+kwalifikują tryb 6. Ten tryb pozwala prostym shaderom fragmentów
+odczytać do 16 słów uniformów i literałów z `pa16..pa31`. Obiekt dostaje
+odpowiadający rozmiar PA i podaje aktualne dane osobno dla każdego
+bloku uniformów. Shadery z próbkowaniem tekstur, indeksowaniem SA,
+blokami pamięci, `discard` albo zapisem głębi zachowują dotychczasową
+ścieżkę. `pa_load` w `[sgx_ht]` podaje bazę PA i liczbę słów.
+
+Tryb 6 wymaga pozytywnej weryfikacji pełnej sceny oraz wszystkich
+czterech pikseli `uniform-summary`. Raport uniformu wymaga potwierdzenia
+`primary=1` z submita, świeżego tła, IRQ i prawidłowego BIF. Przy braku
+kwalifikacji start nadal sprawdza dotychczasowe tryby i zachowuje CPU_SAFE.
+Szeroki sweep SA 1–4 pozostał w wynikach z poprzedniego testu; obecny OTA
+powtarza tylko wariant odniesienia SA=1. Wersja obrazu narzędziowego Mesy to 24.
+
+## Wynik matrycy po restarcie tabletu
+
+- Po kilku inicjalizacjach pierwsza sesja OTA zwracała `-ENOSPC` przy
+  `BO_CREATE` oraz alokacji puli PDS. Próby zakończyły się przed submitem.
+- Po restarcie matryca wykonała 45 prób rejestrów i wszystkie próby GLSL.
+  Pula tymczasowa 8, 12 i 16 dała po 2/4. `r1` zwracał oczekiwany kolor,
+  a `r5` odczytywał kolor poprzedniego testu `r1`, przy aktualnym tle.
+- SA9 dało `0/2` w każdej z trzech ścieżek i dla każdej alokacji 1–4.
+  Uniformy dały `0/4` przy każdej alokacji w trybach 0 i 3. Zadania miały
+  `rc=0`, `irq=1` oraz `bif=00008000/00000000`. Nano Home zgłosiło `CPU_SAFE`.
+
+Poprawka w tym OTA zamyka GEM po oddaniu ostatniego odwołania, usuwa
+lokalne mapowania i oddaje pule przy zamykaniu winsys. Przypięta Mesa
+zamyka również kontekst i plik DRM, gdy PD10 odtwarza ekran EGL. Wpis
+`[sgx_pd10] device teardown mm_pages=A->B` raportuje globalną liczbę
+stron GPU wokół zwalniania pul. Własność bufora prezentowanego przez
+KMS jest rozliczana niezależnie przez odwołania sterownika.
+
+## Szybki test przez GitHub OTA
+
+Workflow **PD10 Mesa SGX531 GitHub OTA** uruchamia się po pushu na
+`pd10/mesa-hot-ota/*`. Buduje tylko Nano Home i Mesę ARM. Po kontroli
+ABI publikuje `sgx_dri.so` oraz `nano-home` w `pd10-ota-latest` i
+aktualizuje ich wpisy w manifeście. Obrazy w manifeście nadal wskazują
+ostatnie pełne wydanie. Test wymaga działającego systemu z Mesą ARM,
+dopasowanego do SONAME i wersji runtime aktualnego wydania GitHub.
+
+Po zielonym kroku publikacji wybierz **Sprawdź GitHub** i **Aktualizuj (GitHub)**
+w Nano Home. Na telefonie możesz użyć panelu `http://IP-TABLETU:8080`
+i przycisku **Aktualizuj UI w RAM** w sekcji aktualizacji GitHub.
+W `home.txt` wpis `[mesa-gl] OTA DRI loaded` podaje ścieżkę
+załadowanej biblioteki. Podsumowania i szczegóły wszystkich prób są w tym samym pliku.
 
 ## Zarejestrowane próby na PD10
 

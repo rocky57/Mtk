@@ -129,6 +129,33 @@ else:
     print("[pd10-mesa-build] ERROR: sgxws_powervr_sgx_dev_create call not found in sgx_frame.c", file=sys.stderr)
     sys.exit(1)
 PY
+   python3 - "$MESA_SRC/src/gallium/drivers/sgx/sgx_screen.c" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+# PD10 uses synchronous kernel jobs without the stock services microkernel.
+# Retaining the discarded screen can pin its GEM objects and old DRM file
+# across an EGL restart. Use the existing normal destruction path every time.
+keep = "/* a destroyed screen's connection and hardware context, for the next screen */"
+if s.count(keep) != 1 or s.count("   simple_mtx_lock(&kept_lock);") != 2:
+    sys.exit("[pd10-mesa-build] ERROR: expected pinned SGX screen retention block")
+a = s.index(keep)
+b = s.index("static void\nsgx_screen_destroy(", a)
+s = s[:a] + s[b:]
+a = s.index("   /* Keep the services connection")
+b = s.index("   if (screen->fd != screen->dev_fd)", a)
+s = s[:a] + (
+    "   if (screen->hw)\n"
+    "      sgxws_ctx_destroy(screen->hw);\n"
+    "   sgxws_dev_destroy(screen->dev);\n"
+    "   close(screen->dev_fd);\n"
+) + s[b:]
+a = s.index("   simple_mtx_lock(&kept_lock);")
+b = s.index("   const struct sgxws_dev_options wsopts", a)
+s = s[:a] + s[b:]
+p.write_text(s)
+print("[pd10-mesa-build] PD10 releases the SGX screen and its DRM file at teardown")
+PY
    python3 - "$MESA_SRC/src/sgx/common/sgx_core.c" <<'PY'
 import pathlib, re, sys
 p = pathlib.Path(sys.argv[1])
@@ -182,8 +209,87 @@ p.write_text(s.replace(anchor, anchor +
     "   const char *sa_mode = getenv(\"SGX_SA_MODE\");\n"
     "   if (opts->sgx530 && c->stage == MESA_SHADER_FRAGMENT &&\n"
     "       sa_mode && (!strcmp(sa_mode, \"3\") || !strcmp(sa_mode, \"4\") ||\n"
-    "                   !strcmp(sa_mode, \"5\")))\n"
+    "                   !strcmp(sa_mode, \"5\") || !strcmp(sa_mode, \"6\")))\n"
     "      c->debug |= SGX_DBG_NO_LIT32;\n"))
+PY
+   python3 - "$MESA_SRC" <<'PY'
+import pathlib, sys
+root = pathlib.Path(sys.argv[1]) / 'src'
+
+def edit(path, old, new):
+    p = root / path
+    s = p.read_text()
+    if s.count(old) != 1:
+        sys.exit(f"[pd10-mesa-build] ERROR: primary constants anchor in {path}")
+    p.write_text(s.replace(old, new))
+
+c = 'sgx/compiler/'
+w = 'gallium/winsys/sgx/drm/'
+d = 'gallium/drivers/sgx/'
+edit(c + 'sgx_priv.h', '   unsigned sa_base;\n',
+     '   unsigned sa_base;\n   unsigned pd10_const_pa;\n')
+edit(c + 'sgx_compiler.h', '   unsigned sa_slots;\n',
+     '   unsigned sa_slots;\n   unsigned pd10_const_pa; /* 0: constants use SA */\n')
+edit(w + 'sgxws.h', '   uint8_t sa_base;\n',
+     '   uint8_t sa_base;\n   uint8_t pd10_const_pa, pd10_const_words;\n')
+edit(d + 'sgx_program.c', '   p->sa_base = SGXWS_HT_SA_BASE;\n',
+     '   p->sa_base = SGXWS_HT_SA_BASE;\n'
+     '   p->pd10_const_pa = out->pd10_const_pa;\n'
+     '   p->pd10_const_words = out->pd10_const_pa ? out->sa_slots : 0;\n')
+
+p = root / (c + 'sgx_program.c')
+s = p.read_text().replace('#include <stdio.h>\n', '#include <stdio.h>\n#include <stdlib.h>\n', 1)
+a = s.index('   /* PA registers: the iterations and the color */')
+b = s.index('   /* vertex: the live input mask */', a)
+pa = s[a:b]
+s = s[:a] + s[b:]
+anchor = '   bool frag = c->stage == MESA_SHADER_FRAGMENT;\n'
+if s.count(anchor) != 1:
+    sys.exit('[pd10-mesa-build] ERROR: fragment PA layout in sgx_program.c')
+s = s.replace(anchor, anchor + pa + r'''   /* Mode 6 reserves PA16..PA31 ahead of encoding.  Indexed constants,
+    * dependent texture state and fixed-function SA keep the regular path. */
+   const char *mode = getenv("SGX_SA_MODE");
+   if (frag && c->opts->sgx530 && mode && !strcmp(mode, "6") &&
+       n_pa <= 16 && c->n_sa_phys && c->n_sa_phys <= 16 &&
+       16 + c->n_sa_phys + c->n_temps <= 48 && !c->mem_dwords &&
+       !c->n_dep_states && !c->discards && !c->has_depth) {
+      bool eligible = true;
+      list_for_each_entry (struct sgx_ins, i, &c->ins, link) {
+         if (i->kind == SGX_INS_SAMPLE) {
+            eligible = false;
+            break;
+         }
+         for (unsigned k = 0; k < i->nops; k++) {
+            const struct sgx_ref *r = &i->op[k];
+            if (r->file == SGX_F_SA || r->file == SGX_F_IXSA || r->file == SGX_F_USLOT)
+               eligible = false;
+         }
+      }
+      if (eligible) {
+         c->pd10_const_pa = 16;
+         n_pa = 16 + c->n_sa_phys;
+      }
+   }
+''')
+s = s.replace('   out->sa_slots = c->n_sa_phys;\n',
+              '   out->sa_slots = c->n_sa_phys;\n   out->pd10_const_pa = c->pd10_const_pa;\n', 1)
+p.write_text(s)
+
+p = root / (c + 'sgx_compile.c')
+s = p.read_text()
+a = s.index('static struct sgx_isa_src\nphys_opd(')
+b = s.index('static int encode_ins(', a)
+func = s[a:b]
+assert func.count('return o;') == 2
+mapping = r'''if (c->pd10_const_pa && (r->file == SGX_F_U || r->file == SGX_F_LIT)) {
+%so.num = c->pd10_const_pa + (o.num - c->sa_base);
+%so.file = SGX_ISA_FILE_PA;
+%s}
+%sreturn o;'''
+import re
+func = re.sub(r'(?m)^([ ]+)return o;',
+              lambda m: m[1] + mapping % (m[1] + '   ', m[1] + '   ', m[1], m[1]), func)
+p.write_text(s[:a] + func + s[b:])
 PY
    python3 - "$MESA_SRC/src/gallium/winsys/sgx/drm/sgx_frame530.c" <<'PY'
 import pathlib, sys
@@ -293,7 +399,52 @@ sa_secondary_douta(struct sgxws_ctx *c, const uint32_t *sa, unsigned n, unsigned
    at = pds_put(c, p, rows, n + 2, &stored_rows);
    return pds_state(c, at, stored_rows);
 }"""
-sa9_probe_fn = """/* Single-register controls, then direct SA9 readback. */
+primary_fn = """/* DOUTA during the primary pixel task fills a reserved PA range. */
+static uint32_t
+pd10_primary_pds(struct sgxws_ctx *c, uint32_t use, const uint32_t *douti,
+                 unsigned iters, const uint32_t *data, unsigned pa, unsigned count)
+{
+   enum { max_rows = 24, max_iters = 14, max_constants = 16 };
+   if (!data || !count || count > max_constants || pa < 16 || pa + count > 32 ||
+       iters > max_iters || (iters && !douti))
+      return 0;
+   unsigned first = iters < 2 ? 2 : iters;
+   unsigned rows = first + (count + 1) / 2;
+   uint32_t p[4 * max_rows + max_iters + max_constants + 2] = {0};
+   unsigned n = 0;
+   p[0] = doutu(c, use, 0) | (iters ? 1u << 19 : 0);
+   p[1] = 4;
+   for (unsigned i = 0; i < iters; i++)
+      p[4 * i + 3] = douti[i];
+   for (unsigned i = 0; i < count; i++) {
+      unsigned row = first + i / 2, lane = i & 1u;
+      p[4 * row + 2 * lane] = data[i];
+      p[4 * row + 2 * lane + 1] = (pa + i) << 8;
+      p[4 * rows + n++] = lane ? MOVS(0, row, 2, 3, 6) : MOVS(row, 0, 0, 1, 6);
+   }
+   p[4 * rows + n++] = DOUTU_DS0;
+   for (unsigned i = 0; i < iters; i++)
+      p[4 * rows + n++] = DOUTI_DS1 | i << 13;
+   p[4 * rows + n++] = HALT;
+   const uint32_t used = ALIGN_POT(c->pds_pix.used, 64);
+   const uint32_t limit = c->pds_pix.hi ? c->pds_pix.hi : c->pds_pix.size;
+   if (used > limit || (pds_rows(rows) * 4 + n) * 4 > limit - used)
+      return 0;
+   uint32_t stored, va = pds_put(c, p, rows, n, &stored);
+   return pds_state(c, va, stored);
+}"""
+sa9_probe_fn = """/* Scope the experimental PDS allocation to the diagnostic SA9 range. */
+static uint32_t
+pd10_probe_sa_ctl(uint32_t ctl, unsigned base, unsigned count)
+{
+   const char *alloc = getenv("PD10_SA_ALLOC_PROBE");
+   if (alloc && alloc[0] >= '2' && alloc[0] <= '4' && !alloc[1] &&
+       base == 9 && count && count <= 7)
+      return (ctl & ~(0x7fu << 18)) | (uint32_t)(alloc[0] - '0') << 18;
+   return ctl;
+}
+
+/* Single-register controls, paired r1/r5, and direct SA9 readback. */
 static int
 pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
               uint32_t source_va, uint32_t source[4], uint32_t pds[3])
@@ -302,7 +453,7 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
    static const uint32_t colors[] = {0xffd03080u, 0xffb06090u, 0xff40b0e0u};
    if (!mode)
       return 0;
-   static const char modes[] = "0123456789abcde";
+   static const char modes[] = "0123456789abcdefghijk";
    const char *selected = !mode[0] || mode[1] ? NULL : strchr(modes, mode[0]);
    if (!selected)
       return -EINVAL;
@@ -319,8 +470,12 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
    }
 
    const unsigned test = selected - modes;
-   const uint32_t color = colors[test ? 2 - (test & 1u) : 0];
-   const bool dma = test >= 11;
+   /* Match the unique primary-register colours in mesa_gl_probe_sa9(). */
+   const uint32_t color = test >= 1 && test <= 8 ? 0xff203040u + test * 0x0b0d11u :
+                          colors[test ? 2 - (test & 1u) : 0];
+   const bool primary = test >= 19;
+   const bool pair = test >= 15 && !primary;
+   const bool dma = test >= 11 && test <= 14;
    const uint32_t limit = c->pds_pix.hi ? c->pds_pix.hi : c->pds_pix.size;
    const uint32_t used = ALIGN_POT(c->pds_pix.used, 64);
    if (used > limit || limit - used < 512)
@@ -329,8 +484,29 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
       return -EINVAL;
 
    unsigned temps = 2, instructions = 1;
-   uint32_t code[4];
-   if (test <= 8) {
+   uint32_t code[6];
+   if (primary) {
+      code[0] = 0xa0000000u | (16u << 7) | 16u; /* or o0, pa16, pa16 [end] */
+      code[1] = 0x50841009u;
+      temps = 0;
+   } else if (pair) {
+      const unsigned variant = test - 15;
+      const uint32_t r1 = 0xffc04010u + variant * 0x030907u;
+      const uint32_t r5 = 0xff207080u + variant * 0x041105u;
+      const unsigned read = variant & 1u ? 5 : 1;
+      const unsigned r1_ins = (variant & 2u) ? 2 : 0;
+      pd10_limm(code + r1_ins, 0, 1, r1);
+      pd10_limm(code + (2 - r1_ins), 0, 5, r5);
+      code[4] = read << 7 | read; /* or o0, r[read], r[read] [end] */
+      code[5] = 0x50841009u;
+      const char *pool = getenv("PD10_TEMP_POOL_PROBE");
+      temps = 8;
+      if (pool && !strcmp(pool, "12"))
+         temps = 12;
+      if (pool && !strcmp(pool, "16"))
+         temps = 16;
+      instructions = 3;
+   } else if (test <= 8) {
       static const unsigned regs[] = {0, 1, 2, 5};
       const unsigned reg = test ? regs[(test - 1) / 2] : 0;
       /* Keep the same DOUTU temporary count for each of the eight trials. */
@@ -348,6 +524,15 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
    if (!use)
       return -ENOMEM;
    sgxws_code_free(c, use);
+
+   if (primary) {
+      pds[0] = secondary;
+      pds[1] = ht_obj_ctl(17);
+      pds[2] = pd10_primary_pds(c, use, NULL, 0, &color, 16, 1);
+      fprintf(stderr, "[sgx-primary] pa=16 color=%08x psize=17 pds=%08x/%08x/%08x\\n",
+              color, pds[0], pds[1], pds[2]);
+      return pds[2] ? 1 : -ENOMEM;
+   }
 
    uint32_t dma_ctrl = 0;
    if (test == 9 || test == 10) {
@@ -372,43 +557,77 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
    uint32_t prim[14] = {doutu(c, use, temps), 4, [12] = DOUTU_DS0, [13] = HALT};
    uint32_t rows, at = pds_put(c, prim, 3, 2, &rows);
    pds[0] = secondary;
-   pds[1] = ht_obj_ctl(4) | (1u << 18);
+   /* R files are provisioned by the ISP object's pixel size. */
+   unsigned psize = pair ? temps : (test == 7 || test == 8 ? 8 : 4);
+   pds[1] = ht_obj_ctl(psize) | (1u << 18);
+   if (test >= 9 && !pair)
+      pds[1] = pd10_probe_sa_ctl(pds[1], 9, dma ? 4 : 1);
    pds[2] = pds_state(c, at, rows);
-   fprintf(stderr, "[sgx-sa9] case=%u source=%08x dma_va=%08x dma_ctrl=%08x pds=%08x/%08x/%08x\\n",
-           test, color, dma ? source_va : 0, dma_ctrl, pds[0], pds[1], pds[2]);
+   fprintf(stderr, "[sgx-sa9] case=%u alloc=%u temps=%u psize=%u dma_va=%08x dma_ctrl=%08x pds=%08x/%08x/%08x\\n",
+           test, (pds[1] >> 18) & 0x7fu, temps, psize, dma ? source_va : 0, dma_ctrl, pds[0], pds[1], pds[2]);
    return 1;
 }"""
 old_sa_fn = "static uint32_t\n" + old_sa_fn
 if s.count(old_sa_fn) != 1:
     sys.exit("[pd10-mesa-build] ERROR: expected upstream SA DMA loader")
-s = s.replace(old_sa_fn, "\n\n".join((limm_fn, new_sa_fn, douta_sa_fn, sa9_probe_fn)))
+s = s.replace(old_sa_fn, "\n\n".join((limm_fn, new_sa_fn, douta_sa_fn, primary_fn, sa9_probe_fn)))
 old_sa_begin = "         if (tri->n_sa && (!last_sec || tri->sa != last_sa || p->sa_base != last_base)) {\n"
 old_sa_call = "            last_sec = sa_secondary(c, base + sa_at + tri->sa * 4, tri->n_sa, p->sa_base);"
 old_last = "last_sa = 0, last_base = 0"
 if any(s.count(anchor) != 1 for anchor in (old_sa_begin, old_sa_call, old_last)):
     sys.exit("[pd10-mesa-build] ERROR: expected SA upload and reuse in sgx_frame530.c")
-s = s.replace(old_last, old_last + ", last_n_sa = 0")
+s = s.replace(old_last, old_last + ", last_n_sa = 0;\n"
+    "   uint32_t last_primary = 0;\n"
+    "   unsigned last_primary_sa = 0;\n"
+    "   int last_primary_prog = -1")
 s = s.replace(old_sa_begin,
     "         const char *mode = getenv(\"SGX_SA_MODE\");\n"
-    "         if (tri->n_sa && (!last_sec || tri->sa != last_sa ||\n"
-    "                          p->sa_base != last_base || tri->n_sa != last_n_sa)) {\n")
+    "         unsigned n_sa = tri->n_sa;\n"
+    "         uint32_t primary = prog_prims[tri->prog];\n"
+    "         if (p->pd10_const_words) {\n"
+    "            unsigned prefix = p->sa_base <= 9 ? 9 - p->sa_base : 128;\n"
+    "            if (p->n_tex || p->doutu1 || prefix + p->pd10_const_words > n_sa) {\n"
+    "               free(cnt), free(at);\n"
+    "               return -EINVAL;\n"
+    "            }\n"
+    "            if (last_primary_prog != tri->prog || last_primary_sa != tri->sa) {\n"
+    "               const uint32_t *data = w + sa_at / 4 + tri->sa + prefix;\n"
+    "               last_primary = pd10_primary_pds(c, p->code, p->douti, p->n_iters, data,\n"
+    "                                             p->pd10_const_pa, p->pd10_const_words);\n"
+    "               if (!last_primary) {\n"
+    "                  free(cnt), free(at);\n"
+    "                  return -ENOMEM;\n"
+    "               }\n"
+    "               last_primary_prog = tri->prog;\n"
+    "               last_primary_sa = tri->sa;\n"
+    "            }\n"
+    "            primary = last_primary;\n"
+    "            j->pd10_primary_const = true;\n"
+    "            if (n_sa == prefix + p->pd10_const_words) n_sa = prefix;\n"
+    "         }\n"
+    "         if (n_sa && (!last_sec || tri->sa != last_sa ||\n"
+    "                      p->sa_base != last_base || n_sa != last_n_sa)) {\n")
 s = s.replace(old_sa_call,
     "            /* A frame may contain both literal-only and uniform shaders. */\n"
-    "            if (p->sa_base >= 128 || tri->n_sa > 128 - p->sa_base) {\n"
+    "            if (p->sa_base >= 128 || n_sa > 128 - p->sa_base) {\n"
     "               free(cnt), free(at);\n"
     "               return -EINVAL;\n"
     "            }\n"
     "            const uint32_t *sa = w + sa_at / 4 + tri->sa;\n"
-    "            if (mode && !strcmp(mode, \"4\") && tri->n_sa <= PD10_SA_DOUTA_MAX)\n"
-    "               last_sec = sa_secondary_douta(c, sa, tri->n_sa, p->sa_base);\n"
+    "            if (mode && !strcmp(mode, \"4\") && n_sa <= PD10_SA_DOUTA_MAX)\n"
+    "               last_sec = sa_secondary_douta(c, sa, n_sa, p->sa_base);\n"
     "            else\n"
-    "               last_sec = sa_secondary_limm(c, sa, tri->n_sa, p->sa_base,\n"
+    "               last_sec = sa_secondary_limm(c, sa, n_sa, p->sa_base,\n"
     "                                            !mode || strcmp(mode, \"5\"));\n"
     "            if (!last_sec) {\n"
     "               free(cnt), free(at);\n"
     "               return -ENOMEM;\n"
     "            }\n"
-    "            last_n_sa = tri->n_sa;")
+    "            last_n_sa = n_sa;")
+s = s.replace("         if (tri->n_sa)\n            pds[0] = last_sec;",
+              "         if (n_sa)\n            pds[0] = last_sec;")
+s = s.replace("((p->sa_base + tri->n_sa) / 32 + 1) << 18;",
+              "((p->sa_base + n_sa) / 32 + 1) << 18;")
 old_prog = "         pds[2] = prog_prims[tri->prog];"
 new_prog = (
     "         /* Lower PDSTASK from 16 to 8. Never increase a smaller task budget. */\n"
@@ -418,19 +637,22 @@ new_prog = (
     "         if (tri->n_sa && mode && !strcmp(mode, \"2\") &&\n"
     "             (pds[1] & (0xfu << 18)) < (2u << 18))\n"
     "            pds[1] = (pds[1] & ~(0xfu << 18)) | (2u << 18);\n"
-    "         pds[2] = prog_prims[tri->prog];\n"
-    "         { static int pd10_pd = 0; if (pd10_pd < 6) { pd10_pd++;\n"
+    "         if (tri->n_sa)\n"
+    "            pds[1] = pd10_probe_sa_ctl(pds[1], p->sa_base, tri->n_sa);\n"
+    "         pds[2] = primary;\n"
+    "         { static int pd10_pd = 0; const char *uniform = getenv(\"PD10_UNIFORM_PROBE\");\n"
+    "           if (pd10_pd < 6 || uniform) { if (pd10_pd < 6) pd10_pd++;\n"
     "           const uint32_t *sd = tri->n_sa ? (w + sa_at / 4 + tri->sa) : NULL;\n"
-    "           fprintf(stderr, \"[sgx_ht] sa_mode=%s prog=%d code=0x%x psize=%u n_iters=%u n_tex=%u sa_base=%u n_sa=%u sa_va=0x%x pds=%08x/%08x/%08x sa0..3=%08x,%08x,%08x,%08x\\n\",\n"
-    "                   mode ? mode : \"0\", tri->prog, p->code, p->psize, p->n_iters, p->n_tex, p->sa_base, tri->n_sa,\n"
+    "           fprintf(stderr, \"[sgx_ht] sa_mode=%s prog=%d code=0x%x psize=%u n_iters=%u n_tex=%u sa_base=%u n_sa=%u pa_load=%u/%u sa_va=0x%x pds=%08x/%08x/%08x sa0..3=%08x,%08x,%08x,%08x probe=%s\\n\",\n"
+    "                   mode ? mode : \"0\", tri->prog, p->code, p->psize, p->n_iters, p->n_tex, p->sa_base, tri->n_sa, p->pd10_const_pa, p->pd10_const_words,\n"
     "                   tri->n_sa ? (base + sa_at + tri->sa * 4) : 0u, pds[0], pds[1], pds[2],\n"
     "                   sd && tri->n_sa > 0 ? sd[0] : 0u, sd && tri->n_sa > 1 ? sd[1] : 0u,\n"
-    "                   sd && tri->n_sa > 2 ? sd[2] : 0u, sd && tri->n_sa > 3 ? sd[3] : 0u);\n"
+    "                   sd && tri->n_sa > 2 ? sd[2] : 0u, sd && tri->n_sa > 3 ? sd[3] : 0u, uniform ? uniform : \"-\");\n"
     "           fflush(stderr); } }"
 )
 if old_prog in s:
     s = s.replace(old_prog, new_prog, 1)
-    print("[pd10-mesa-build] Patched sgx_frame530.c: added one-shot [sgx_ht] prog/SA dump")
+    print("[pd10-mesa-build] Patched sgx_frame530.c: added [sgx_ht] prog/SA dump for startup and uniform probe")
 else:
     print("[pd10-mesa-build] ERROR: prog_prims pattern not found in sgx_frame530.c", file=sys.stderr)
     sys.exit(1)
@@ -444,7 +666,8 @@ if any(s.count(anchor) != 1 for anchor in (probe_layout_begin, probe_layout_end)
     sys.exit("[pd10-mesa-build] ERROR: expected parameter buffer probe anchors")
 s = s.replace(probe_layout_begin, probe_layout_begin +
     "   const char *probe_mode = getenv(\"PD10_SA9_PROBE\");\n"
-    "   j->pd10_sa9_probe = false;\n")
+    "   j->pd10_sa9_probe = false;\n"
+    "   j->pd10_primary_const = false;\n")
 s = s.replace(probe_layout_end, probe_layout_end +
     "   const uint32_t probe_off = ALIGN_POT(end, 64);\n"
     "   if (probe_mode) end = probe_off + 64;\n")
@@ -472,7 +695,7 @@ s = p.read_text()
 anchor = "      const struct sgxws_bo *pb;\n   } ht_job;"
 if s.count(anchor) != 1:
     sys.exit("[pd10-mesa-build] ERROR: expected host-tiled job in sgx_frame.h")
-p.write_text(s.replace(anchor, "      bool pd10_sa9_probe;\n" + anchor))
+p.write_text(s.replace(anchor, "      bool pd10_sa9_probe, pd10_primary_const;\n" + anchor))
 PY
    python3 - "$MESA_SRC/src/gallium/drivers/sgx/sgx_screen.c" "$MESA_SRC/src/gallium/drivers/sgx/sgx_resource.c" <<'PY'
 import pathlib, sys

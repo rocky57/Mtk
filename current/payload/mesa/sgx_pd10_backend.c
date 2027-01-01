@@ -3,6 +3,7 @@
  * Mesa Gallium sgx winsys (implements sgxws_kif over pd10-sgx-uapi.h). */
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -33,7 +34,7 @@ struct pd10_drm_gem_close {
 
 struct pd10_kif_bo {
  struct sgxws_bo_impl base;
- struct sgxws_bo *bo;
+ unsigned refs;
  uint32_t handle;
  uint32_t size;
  uint32_t raw_size;
@@ -49,7 +50,6 @@ static const struct sgxws_kif pd10_kif;
 struct pd10_pool {
  uint32_t handle;
  uint32_t raw_size;
- uint32_t raw_va;
  void *raw_cpu;
  uint32_t base_va;
  void *base_cpu;
@@ -60,6 +60,7 @@ struct pd10_pool {
 struct pd10_kif_dev {
  struct sgxws_dev base;
  int fd;
+ pthread_mutex_t bo_lock;
  struct pd10_kif_bo *bos;
  struct pd10_pool pds_pix_pool;
  struct pd10_pool pds_vtx_pool;
@@ -69,8 +70,6 @@ struct pd10_kif_dev {
  uint32_t ta_scratch_va;
  void *ta_scratch_cpu;
 };
-
-static struct pd10_kif_dev *g_pd10_kd = NULL;
 
 static struct pd10_kif_dev *pd10_dev(struct sgxws_dev *d) {
  return (struct pd10_kif_dev *)d;
@@ -84,20 +83,62 @@ static int pd10_xioctl(int fd, unsigned long req, void *arg) {
  return r == -1 ? -errno : 0;
 }
 
+static void pd10_gem_close(struct pd10_kif_dev *kd, uint32_t handle) {
+ if (!handle) return;
+ struct pd10_drm_gem_close req = { .handle = handle };
+ int rc = pd10_xioctl(kd->fd, PD10_DRM_IOCTL_GEM_CLOSE, &req);
+ if (rc) fprintf(stderr, "[sgx_pd10] gem_close handle=%u rc=%d\n", handle, rc);
+}
+
+static void pd10_unmap_close(struct pd10_kif_dev *kd, uint32_t handle,
+                             void *cpu, uint32_t size) {
+ if (cpu) munmap(cpu, size);
+ pd10_gem_close(kd, handle);
+}
+
 static void pd10_dev_destroy(struct sgxws_dev *d) {
  struct pd10_kif_dev *kd = pd10_dev(d);
+ struct drm_pd10_sgx_param before = {0}, after = {0};
+ int rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_GET_PARAM, &before);
  struct pd10_kif_bo *kb = kd->bos;
  while (kb) {
   struct pd10_kif_bo *next = kb->next;
-  if (!kb->is_suballoc && kb->raw_cpu) munmap(kb->raw_cpu, kb->raw_size);
+  if (!kb->is_suballoc) pd10_unmap_close(kd, kb->handle, kb->raw_cpu, kb->raw_size);
   free(kb);
   kb = next;
  }
- if (kd->pds_pix_pool.raw_cpu) munmap(kd->pds_pix_pool.raw_cpu, kd->pds_pix_pool.raw_size);
- if (kd->pds_vtx_pool.raw_cpu) munmap(kd->pds_vtx_pool.raw_cpu, kd->pds_vtx_pool.raw_size);
- if (kd->usse_pool.raw_cpu) munmap(kd->usse_pool.raw_cpu, kd->usse_pool.raw_size);
- if (kd->ta_scratch_cpu) munmap(kd->ta_scratch_cpu, kd->ta_scratch_size);
- free(d);
+ struct pd10_pool *pools[] = {&kd->pds_pix_pool, &kd->pds_vtx_pool, &kd->usse_pool};
+ for (unsigned i = 0; i < sizeof pools / sizeof pools[0]; i++) {
+  const struct pd10_pool *pool = pools[i];
+  pd10_unmap_close(kd, pool->handle, pool->raw_cpu, pool->raw_size);
+ }
+ pd10_unmap_close(kd, kd->ta_scratch_handle, kd->ta_scratch_cpu, kd->ta_scratch_size);
+ if (!rc && !pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_GET_PARAM, &after))
+  fprintf(stderr, "[sgx_pd10] device teardown mm_pages=%u->%u\n",
+          before.mm_alloc_pages, after.mm_alloc_pages);
+ pthread_mutex_destroy(&kd->bo_lock);
+ free(kd);
+}
+
+static int pd10_map_bo(struct pd10_kif_dev *kd, uint32_t handle,
+                       uint32_t size, void **cpu) {
+ struct drm_pd10_sgx_bo_mmap req = { .version = PD10_SGX_ABI, .handle = handle };
+ int rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_MMAP, &req);
+ if (rc) return rc;
+ void *map = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, kd->fd, (off_t)req.offset);
+ if (map == MAP_FAILED) return -errno;
+ *cpu = map;
+ return 0;
+}
+
+static int pd10_create_bo(struct pd10_kif_dev *kd, struct drm_pd10_sgx_bo_create *req,
+                          uint32_t size, void **cpu) {
+ *req = (struct drm_pd10_sgx_bo_create){ .size = size };
+ int rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_CREATE, req);
+ if (rc) return rc;
+ rc = pd10_map_bo(kd, req->handle, req->actual_size, cpu);
+ if (rc) pd10_gem_close(kd, req->handle);
+ return rc;
 }
 
 static int pd10_pool_alloc(struct pd10_kif_dev *kd, struct pd10_pool *pool,
@@ -106,28 +147,17 @@ static int pd10_pool_alloc(struct pd10_kif_dev *kd, struct pd10_pool *pool,
                            uint32_t *out_va, void **out_cpu) {
  if (!pool->handle) {
   struct drm_pd10_sgx_bo_create req;
-  memset(&req, 0, sizeof(req));
-  req.size = raw_size;
-  int rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_CREATE, &req);
+  void *cpu;
+  int rc = pd10_create_bo(kd, &req, raw_size, &cpu);
   if (rc) return rc;
-  struct drm_pd10_sgx_bo_mmap mreq;
-  memset(&mreq, 0, sizeof(mreq));
-  mreq.version = PD10_SGX_ABI;
-  mreq.handle = req.handle;
-  rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_MMAP, &mreq);
-  if (rc) return rc;
-  void *p = mmap(NULL, req.size, PROT_READ | PROT_WRITE, MAP_SHARED,
-                 kd->fd, (off_t)mreq.offset);
-  if (p == MAP_FAILED) return -errno;
   uint32_t aligned_va = (req.gpu_va + window - 1U) & ~(window - 1U);
   uint32_t shift = aligned_va - req.gpu_va;
   pool->handle = req.handle;
-  pool->raw_size = req.size;
-  pool->raw_va = req.gpu_va;
-  pool->raw_cpu = p;
+  pool->raw_size = req.actual_size;
+  pool->raw_cpu = cpu;
   pool->base_va = aligned_va;
-  pool->base_cpu = (uint8_t *)p + shift;
-  pool->cap = req.size > shift ? req.size - shift : 0;
+  pool->base_cpu = (uint8_t *)cpu + shift;
+  pool->cap = req.actual_size > shift ? req.actual_size - shift : 0;
   if (pool->cap > window) pool->cap = window;
   pool->used = 0;
  }
@@ -141,14 +171,24 @@ static int pd10_pool_alloc(struct pd10_kif_dev *kd, struct pd10_pool *pool,
  return 0;
 }
 
-static struct pd10_kif_bo *pd10_find_bo(struct pd10_kif_dev *kd,
-                                        const struct sgxws_bo *bo) {
- if (!kd || !bo) return NULL;
- for (struct pd10_kif_bo *kb = kd->bos; kb; kb = kb->next) {
-  if (kb->bo == bo || (bo->va && kb->gpu_va == bo->va))
-   return kb;
- }
- return NULL;
+/* Gallium moves and copies BO descriptors. The implementation is stable. */
+static struct pd10_kif_bo *pd10_get_bo(const struct sgxws_bo *bo) {
+ if (!bo || !bo->impl || bo->impl->kif != &pd10_kif) return NULL;
+ return (struct pd10_kif_bo *)bo->impl;
+}
+
+static void pd10_link_bo(struct pd10_kif_dev *kd, struct pd10_kif_bo *kb) {
+ kb->refs = 1;
+ kb->base.kif = &pd10_kif;
+ kb->base.size = kb->size;
+ kb->next = kd->bos;
+ kd->bos = kb;
+}
+
+static void pd10_set_bo(struct sgxws_bo *bo, struct pd10_kif_bo *kb) {
+ bo->va = kb->gpu_va;
+ bo->map = kb->cpu;
+ bo->impl = &kb->base;
 }
 
 static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
@@ -156,124 +196,74 @@ static int pd10_bo_alloc(struct sgxws_dev *d, struct sgxws_bo *bo,
                          uint32_t align) {
  (void)attribs;
  struct pd10_kif_dev *kd = pd10_dev(d);
- if (heap == SGX_HEAP_PDSPIXEL || heap == SGX_HEAP_PDSVERTEX ||
-     heap == SGX_HEAP_PIXSHADER || heap == SGX_HEAP_VTXSHADER) {
-  bool is_pds = (heap == SGX_HEAP_PDSPIXEL || heap == SGX_HEAP_PDSVERTEX);
+ struct pd10_kif_bo *kb = calloc(1, sizeof(*kb));
+ if (!kb) return -ENOMEM;
+ kb->size = size ? size : 4096U;
+ bool is_pds = heap == SGX_HEAP_PDSPIXEL || heap == SGX_HEAP_PDSVERTEX;
+ bool is_code = heap == SGX_HEAP_PIXSHADER || heap == SGX_HEAP_VTXSHADER;
+ if (is_pds || is_code) {
   struct pd10_pool *pool = (heap == SGX_HEAP_PDSPIXEL) ? &kd->pds_pix_pool :
                            (heap == SGX_HEAP_PDSVERTEX) ? &kd->pds_vtx_pool : &kd->usse_pool;
-  uint32_t raw_sz = is_pds ? 0x400000U : 0x100000U;
-  uint32_t win_sz = is_pds ? 0x200000U : 0x50000U;
-  uint32_t va = 0;
-  void *cpu = NULL;
-  int rc = pd10_pool_alloc(kd, pool, raw_sz, is_pds ? win_sz : 0x80000U, size, align, &va, &cpu);
+  pthread_mutex_lock(&kd->bo_lock);
+  int rc = pd10_pool_alloc(kd, pool, is_pds ? 0x400000U : 0x100000U,
+                           is_pds ? 0x200000U : 0x80000U,
+                           kb->size, align, &kb->gpu_va, &kb->cpu);
   if (rc) {
-   fprintf(stderr, "[sgx_pd10] pool_alloc heap=%d size=%u rc=%d\n",
-           (int)heap, size, rc);
+   pthread_mutex_unlock(&kd->bo_lock);
+   fprintf(stderr, "[sgx_pd10] pool_alloc heap=%d size=%u rc=%d\n", (int)heap, size, rc);
+   free(kb);
    return rc;
   }
-  struct pd10_kif_bo *kb = calloc(1, sizeof(*kb));
-  if (!kb) return -ENOMEM;
-  kb->bo = bo;
   kb->handle = pool->handle;
-  kb->size = size ? size : 4096U;
-  kb->base.kif = &pd10_kif;
-  kb->base.size = kb->size;
-  kb->base.cpu_dirty = false;
-  kb->gpu_va = va;
-  kb->cpu = cpu;
   kb->is_suballoc = true;
-  kb->next = kd->bos;
-  kd->bos = kb;
   if (is_pds) {
    d->heap_base[heap] = pool->base_va;
   } else {
    d->heap_base[SGX_HEAP_PIXSHADER] = pool->base_va;
    d->heap_base[SGX_HEAP_VTXSHADER] = pool->base_va;
   }
-  bo->va = kb->gpu_va;
-  bo->map = kb->cpu;
-  bo->impl = &kb->base;
-  return 0;
+ } else {
+  uint32_t pad_align = (align > 4096U && (align & (align - 1U)) == 0U &&
+                        align <= 0x100000U) ? align : 0U;
+  if (kb->size > UINT32_MAX - pad_align) {
+   free(kb);
+   return -EOVERFLOW;
+  }
+  struct drm_pd10_sgx_bo_create req;
+  uint32_t bytes = kb->size + pad_align;
+  int rc = pd10_create_bo(kd, &req, bytes, &kb->raw_cpu);
+  if (rc) {
+   fprintf(stderr, "[sgx_pd10] bo_alloc heap=%d size=%u rc=%d\n", (int)heap, bytes, rc);
+   free(kb);
+   return rc;
+  }
+  kb->handle = req.handle;
+  kb->raw_size = req.actual_size;
+  kb->gpu_va = pad_align ? (req.gpu_va + pad_align - 1U) & ~(pad_align - 1U) : req.gpu_va;
+  uint32_t shift = kb->gpu_va - req.gpu_va;
+  kb->size = req.actual_size - shift;
+  kb->cpu = (uint8_t *)kb->raw_cpu + shift;
+  pthread_mutex_lock(&kd->bo_lock);
  }
- struct drm_pd10_sgx_bo_create req;
- memset(&req, 0, sizeof(req));
- uint32_t req_sz = size ? size : 4096U;
- uint32_t pad_align = (align > 4096U && (align & (align - 1U)) == 0U && align <= 0x100000U) ? align : 0U;
- req.size = pad_align ? (req_sz + pad_align) : req_sz;
- int rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_CREATE, &req);
- if (rc) {
-  fprintf(stderr, "[sgx_pd10] bo_create heap=%d size=%u rc=%d\n",
-          (int)heap, req.size, rc);
-  return rc;
- }
-
- struct pd10_kif_bo *kb = calloc(1, sizeof(*kb));
- if (!kb) return -ENOMEM;
- kb->bo = bo;
- kb->handle = req.handle;
- kb->raw_size = req.size;
- uint32_t aligned_va = pad_align ? ((req.gpu_va + pad_align - 1U) & ~(pad_align - 1U)) : req.gpu_va;
- uint32_t va_shift = aligned_va - req.gpu_va;
- kb->size = req.size > va_shift ? (req.size - va_shift) : req.size;
- kb->gpu_va = aligned_va;
-
- struct drm_pd10_sgx_bo_mmap mreq;
- memset(&mreq, 0, sizeof(mreq));
- mreq.version = PD10_SGX_ABI;
- mreq.handle = req.handle;
- rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_MMAP, &mreq);
- if (rc) {
-  fprintf(stderr, "[sgx_pd10] bo_mmap heap=%d handle=%u rc=%d\n",
-          (int)heap, req.handle, rc);
-  free(kb);
-  return rc;
- }
- void *p = mmap(NULL, kb->raw_size, PROT_READ | PROT_WRITE, MAP_SHARED,
-                kd->fd, (off_t)mreq.offset);
- if (p == MAP_FAILED) {
-  int err = -errno;
-  fprintf(stderr, "[sgx_pd10] mmap heap=%d size=%u err=%d\n",
-          (int)heap, kb->raw_size, err);
-  free(kb);
-  return err;
- }
- kb->raw_cpu = p;
- kb->cpu = (uint8_t *)p + va_shift;
-
- if ((heap == SGX_HEAP_PIXSHADER || heap == SGX_HEAP_VTXSHADER) &&
-     d->heap_base[heap] == 0x00400000U) {
-  d->heap_base[heap] = kb->gpu_va & ~0x7FFFFU;
- }
- if ((heap == SGX_HEAP_PDSPIXEL || heap == SGX_HEAP_PDSVERTEX) &&
-     d->heap_base[heap] == 0x00400000U) {
-  d->heap_base[heap] = kb->gpu_va & ~0xFFFFFU;
- }
-
- kb->next = kd->bos;
- kd->bos = kb;
- kb->base.kif = &pd10_kif;
- kb->base.size = kb->size;
- kb->base.cpu_dirty = false;
- bo->va = kb->gpu_va;
- bo->map = kb->cpu;
- bo->impl = &kb->base;
+ pd10_link_bo(kd, kb);
+ pthread_mutex_unlock(&kd->bo_lock);
+ pd10_set_bo(bo, kb);
  return 0;
 }
 
 static void pd10_bo_free(struct sgxws_dev *d, struct sgxws_bo *bo) {
- if (!d || !bo) return;
+ struct pd10_kif_bo *kb = pd10_get_bo(bo);
+ if (!kb) return;
  struct pd10_kif_dev *kd = pd10_dev(d);
+ pthread_mutex_lock(&kd->bo_lock);
  struct pd10_kif_bo **pp = &kd->bos;
- while (*pp) {
-  struct pd10_kif_bo *kb = *pp;
-  if (kb->bo == bo) {
-   *pp = kb->next;
-   if (!kb->is_suballoc && kb->raw_cpu) munmap(kb->raw_cpu, kb->raw_size);
-   free(kb);
-   break;
-  }
-  pp = &kb->next;
+ while (*pp && *pp != kb) pp = &(*pp)->next;
+ if (*pp && --kb->refs == 0) {
+  *pp = kb->next;
+  if (!kb->is_suballoc) pd10_unmap_close(kd, kb->handle, kb->raw_cpu, kb->raw_size);
+  free(kb);
  }
+ pthread_mutex_unlock(&kd->bo_lock);
  bo->map = NULL;
  bo->impl = NULL;
 }
@@ -282,78 +272,60 @@ static int pd10_bo_import(struct sgxws_dev *d, struct sgxws_bo *bo,
                           int fd, uint32_t size) {
  if (!d || !bo || fd < 0) return -EINVAL;
  struct pd10_kif_dev *kd = pd10_dev(d);
- struct pd10_drm_prime_handle ph;
- memset(&ph, 0, sizeof(ph));
- ph.fd = fd;
+ struct pd10_drm_prime_handle ph = { .fd = fd };
+ pthread_mutex_lock(&kd->bo_lock);
  int rc = pd10_xioctl(kd->fd, PD10_DRM_IOCTL_PRIME_FD_TO_HANDLE, &ph);
- if (rc) return rc;
+ if (rc) goto out_unlock;
 
- struct drm_pd10_sgx_bo_info info;
- memset(&info, 0, sizeof(info));
- info.version = PD10_SGX_ABI;
- info.handle = ph.handle;
+ /* Importing the same dma-buf again returns the same GEM handle. */
+ for (struct pd10_kif_bo *kb = kd->bos; kb; kb = kb->next) {
+  if (kb->handle != ph.handle) continue;
+  if (kb->is_suballoc || size > kb->size) {
+   rc = -EINVAL;
+  } else {
+   kb->refs++;
+   pd10_set_bo(bo, kb);
+  }
+  goto out_unlock;
+ }
+
+ struct drm_pd10_sgx_bo_info info = { .version = PD10_SGX_ABI, .handle = ph.handle };
  rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_INFO, &info);
- if (rc || !info.gpu_va || !info.size) {
-  struct pd10_drm_gem_close cl = { ph.handle, 0U };
-  (void)pd10_xioctl(kd->fd, PD10_DRM_IOCTL_GEM_CLOSE, &cl);
-  return rc ? rc : -EINVAL;
+ if (rc) goto out_close;
+ if (!info.gpu_va || !info.size || size > info.size) {
+  rc = -EINVAL;
+  goto out_close;
  }
- if (size && info.size < size) {
-  struct pd10_drm_gem_close cl = { ph.handle, 0U };
-  (void)pd10_xioctl(kd->fd, PD10_DRM_IOCTL_GEM_CLOSE, &cl);
-  return -EINVAL;
- }
-
- struct drm_pd10_sgx_bo_mmap mreq;
- memset(&mreq, 0, sizeof(mreq));
- mreq.version = PD10_SGX_ABI;
- mreq.handle = ph.handle;
- rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_MMAP, &mreq);
- if (rc) {
-  struct pd10_drm_gem_close cl = { ph.handle, 0U };
-  (void)pd10_xioctl(kd->fd, PD10_DRM_IOCTL_GEM_CLOSE, &cl);
-  return rc;
- }
-
- void *p = mmap(NULL, info.size, PROT_READ | PROT_WRITE, MAP_SHARED,
-                kd->fd, (off_t)mreq.offset);
- if (p == MAP_FAILED) {
-  int err = -errno;
-  struct pd10_drm_gem_close cl = { ph.handle, 0U };
-  (void)pd10_xioctl(kd->fd, PD10_DRM_IOCTL_GEM_CLOSE, &cl);
-  return err;
- }
-
  struct pd10_kif_bo *kb = calloc(1, sizeof(*kb));
  if (!kb) {
-  munmap(p, info.size);
-  struct pd10_drm_gem_close cl = { ph.handle, 0U };
-  (void)pd10_xioctl(kd->fd, PD10_DRM_IOCTL_GEM_CLOSE, &cl);
-  return -ENOMEM;
+  rc = -ENOMEM;
+  goto out_close;
  }
- kb->bo = bo;
+ rc = pd10_map_bo(kd, ph.handle, info.size, &kb->raw_cpu);
+ if (rc) {
+  free(kb);
+  goto out_close;
+ }
  kb->handle = ph.handle;
- kb->raw_size = info.size;
- kb->size = info.size;
+ kb->size = kb->raw_size = info.size;
  kb->gpu_va = info.gpu_va;
- kb->raw_cpu = p;
- kb->cpu = p;
- kb->next = kd->bos;
- kd->bos = kb;
- kb->base.kif = &pd10_kif;
- kb->base.size = kb->size;
- kb->base.cpu_dirty = false;
- bo->va = kb->gpu_va;
- bo->map = kb->cpu;
- bo->impl = &kb->base;
- return 0;
+ kb->cpu = kb->raw_cpu;
+ pd10_link_bo(kd, kb);
+ pd10_set_bo(bo, kb);
+ goto out_unlock;
+
+out_close:
+ pd10_gem_close(kd, ph.handle);
+out_unlock:
+ pthread_mutex_unlock(&kd->bo_lock);
+ return rc;
 }
 
 static int pd10_bo_export(struct sgxws_dev *d, const struct sgxws_bo *bo,
                           int *fd) {
  if (!d || !bo || !fd) return -EINVAL;
  struct pd10_kif_dev *kd = pd10_dev(d);
- struct pd10_kif_bo *kb = pd10_find_bo(kd, bo);
+ struct pd10_kif_bo *kb = pd10_get_bo(bo);
  if (!kb || !kb->handle || kb->is_suballoc) {
   fprintf(stderr, "[sgx_pd10] bo_export fail kb=%p h=%u sub=%d va=0x%llx\n",
           (void *)kb, kb ? (unsigned)kb->handle : 0U, kb ? (int)kb->is_suballoc : -1,
@@ -374,8 +346,8 @@ static int pd10_bo_export(struct sgxws_dev *d, const struct sgxws_bo *bo,
 }
 
 static int pd10_bo_kms_handle(const struct sgxws_bo *bo, uint32_t *handle) {
- if (!bo || !handle || !g_pd10_kd) return -EINVAL;
- struct pd10_kif_bo *kb = pd10_find_bo(g_pd10_kd, bo);
+ if (!bo || !handle) return -EINVAL;
+ struct pd10_kif_bo *kb = pd10_get_bo(bo);
  if (!kb) return -ENOENT;
  *handle = kb->handle;
  return 0;
@@ -419,10 +391,10 @@ static void pd10_rt_fini(struct sgxws_ctx *ctx, struct sgxws_rt *rt) {
 static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
  if (!c || !c->dev) return -EINVAL;
  struct pd10_kif_dev *kd = pd10_dev(c->dev);
- struct pd10_kif_bo *rt_bo = pd10_find_bo(kd, c->target.bo);
+ struct pd10_kif_bo *rt_bo = pd10_get_bo(c->target.bo);
  if (c->dev->core && c->dev->core->host_tiled && c->ht_job.pb) {
   const struct sgxws_ht_job *j = &c->ht_job;
-  struct pd10_kif_bo *pb_bo = pd10_find_bo(kd, j->pb);
+  struct pd10_kif_bo *pb_bo = pd10_get_bo(j->pb);
   uint32_t rgn_off = (j->region_headers >= j->pb->va) ? (j->region_headers - j->pb->va) : 0U;
   uint32_t bg_depth_u32 = 0x3f800000U;
   memcpy(&bg_depth_u32, &j->bg_depth, sizeof(bg_depth_u32));
@@ -442,7 +414,8 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
   req.use10_va = j->pixel_event;
   req.timeout_ms = 500;
   int rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_SUBMIT_JOB, &req);
-  if (j->pd10_sa9_probe || seq <= 3U || rc != 0) {
+  const char *uniform_probe = getenv("PD10_UNIFORM_PROBE");
+  if (j->pd10_sa9_probe || uniform_probe || seq <= 3U || rc != 0) {
    fprintf(stderr, "[sgx_pd10] ht_kick seq=%u pb=%u rt=%u %ux%u pb_va=0x%x rgn=0x%x pds=0x%x u0=0x%x pixev=0x%x rows=%u rc=%d irq=%u bif=%08x/%08x\n",
            seq, req.ta_handle, req.rt_handle, req.width, req.height,
            req.request_base, j->region_headers, req.pds_va, req.use0_va,
@@ -450,39 +423,30 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
            req.bif_int_stat, req.bif_fault);
    fflush(stderr);
   }
-  if (j->pd10_sa9_probe) {
+  if (j->pd10_sa9_probe || uniform_probe) {
    char result[96];
-   snprintf(result, sizeof result, "%d %u %08x %08x",
-            rc, req.r3d_irq_hits, req.bif_int_stat, req.bif_fault);
-   (void)setenv("PD10_SA9_RESULT", result, 1);
+   snprintf(result, sizeof result, "%d %u %08x %08x %u",
+            rc, req.r3d_irq_hits, req.bif_int_stat, req.bif_fault,
+            (unsigned)j->pd10_primary_const);
+   (void)setenv(j->pd10_sa9_probe ? "PD10_SA9_RESULT" : "PD10_UNIFORM_RESULT", result, 1);
   }
   return rc;
  }
- struct pd10_kif_bo *ta_bo = pd10_find_bo(kd, &c->vdm.bo);
+ struct pd10_kif_bo *ta_bo = pd10_get_bo(&c->vdm.bo);
  uint32_t ta_handle = ta_bo ? ta_bo->handle : 0;
  int empty_vdm = 0;
  if (ta_bo && ta_bo->size < 0x320000U) {
   if (!kd->ta_scratch_handle) {
    struct drm_pd10_sgx_bo_create breq;
-   memset(&breq, 0, sizeof(breq));
-   breq.size = 0x320000U;
-   if (pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_CREATE, &breq) == 0) {
-    struct drm_pd10_sgx_bo_mmap mreq;
-    memset(&mreq, 0, sizeof(mreq));
-    mreq.version = PD10_SGX_ABI;
-    mreq.handle = breq.handle;
-    if (pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_BO_MMAP, &mreq) == 0) {
-     void *p = mmap(NULL, breq.size, PROT_READ | PROT_WRITE, MAP_SHARED,
-                    kd->fd, (off_t)mreq.offset);
-     if (p != MAP_FAILED) {
-      kd->ta_scratch_handle = breq.handle;
-      kd->ta_scratch_size = breq.size;
-      kd->ta_scratch_va = breq.gpu_va;
-      kd->ta_scratch_cpu = p;
-     }
-    }
+   void *cpu;
+   if (!pd10_create_bo(kd, &breq, 0x320000U, &cpu)) {
+    kd->ta_scratch_handle = breq.handle;
+    kd->ta_scratch_size = breq.actual_size;
+    kd->ta_scratch_va = breq.gpu_va;
+    kd->ta_scratch_cpu = cpu;
    }
   }
+
   if (kd->ta_scratch_handle && kd->ta_scratch_cpu && ta_bo->cpu) {
    uint32_t vdm_off = 0;
    if (c->vdm_start >= c->vdm.bo.va && c->vdm_start < c->vdm.bo.va + ta_bo->size)
@@ -510,6 +474,7 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
     fprintf(stderr, "[sgx_pd10] vdm_scan size=%u first_nz_off=0x%x val=0x%08x map_eq=%d\n",
             ta_bo->size, nz_off, nz_val, ta_bo->cpu == c->vdm.bo.map);
     if (seq <= 2U) {
+     pthread_mutex_lock(&kd->bo_lock);
      for (struct pd10_kif_bo *kb = kd->bos; kb; kb = kb->next) {
       if (!kb->cpu || kb->size < 16U) continue;
       const uint32_t *kw = (const uint32_t *)kb->cpu;
@@ -521,6 +486,7 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
        fprintf(stderr, "[sgx_pd10] bo_nz h=%u sub=%d va=0x%x sz=%u off=0x%x w=%08x/%08x\n",
                kb->handle, kb->is_suballoc, kb->gpu_va, kb->size, f_off, f_v0, f_v1);
      }
+     pthread_mutex_unlock(&kd->bo_lock);
     }
    }
    ta_handle = kd->ta_scratch_handle;
@@ -605,8 +571,12 @@ int sgxws_open_powervr_sgx(int fd, const struct sgxws_opts *opts,
 
  struct pd10_kif_dev *kd = calloc(1, sizeof(*kd));
  if (!kd) return -ENOMEM;
+ rc = pthread_mutex_init(&kd->bo_lock, NULL);
+ if (rc) {
+  free(kd);
+  return -rc;
+ }
  kd->fd = fd;
- g_pd10_kd = kd;
  kd->base.kif = &pd10_kif;
  kd->base.info.core_id = param.core_id;
  kd->base.info.core_revision = param.core_rev;
