@@ -213,14 +213,15 @@ static int mesa_gl_verify_rendering(void)
     g_mesa_gl.verify_ok = !(scenario == 5 && !xr24_retries);
     g_mesa_gl.fragment_ok = scenario == 0 || scenario == 5 ||
                             ((scenario == 4 || scenario == 7) && mode == 3) ||
-                            (scenario == 6 && mode == 5) || (scenario >= 8 && mode == 6);
+                            (scenario == 6 && mode == 5) || ((scenario == 8 || scenario == 9) && mode == 6) ||
+                            ((scenario == 10 || scenario == 11) && mode == 7);
     return g_mesa_gl.verify_ok;
 }
 
 static int mesa_gl_probe_uniform(const char *label)
 {
-    assert(atoi(label) == mode && (mode == 6 || !g_mesa_gl.fragment_ok));
-    return scenario == 8;
+    assert(atoi(label) == mode && (mode == 6 || mode == 7 || !g_mesa_gl.fragment_ok));
+    return (scenario == 8 && mode == 6) || (scenario == 10 && mode == 7);
 }
 
 static int mesa_gl_probe_sa9(void)
@@ -229,7 +230,7 @@ static int mesa_gl_probe_sa9(void)
     assert(!g_mesa_gl.fragment_ok);
     sa9_calls++;
     return (scenario == 6 || scenario == 7 ? MESA_GL_PROBE_SA9 : 0) |
-           (scenario >= 8 ? MESA_GL_PROBE_PRIMARY_PA : 0);
+           (scenario == 8 || scenario == 9 ? MESA_GL_PROBE_PRIMARY_PA : 0);
 }
 """
     exercises = r"""
@@ -240,33 +241,40 @@ int main(void)
     scenario = 1;
     assert(mesa_gl_start_verified(1024, 600) == -1 && starts == 2);
     scenario = 2;
-    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 5 && mode == 0 && sa9_calls == 1);
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 6 && mode == 0 && sa9_calls == 1);
     scenario = 3;
-    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 8 && mode == 0 && sa9_calls == 2);
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 10 && mode == 0 && sa9_calls == 2);
     assert(g_mesa_gl.verify_ok && !g_mesa_gl.fragment_ok && !getenv("SGX_SA_MODE"));
     assert(setenv("SGX_SA_MODE", "2", 1) == 0);
-    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 9 && mode == 2 && sa9_calls == 2);
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 11 && mode == 2 && sa9_calls == 2);
     assert(unsetenv("SGX_SA_MODE") == 0);
     scenario = 4;
-    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 11 && mode == 3 && sa9_calls == 3);
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 14 && mode == 3 && sa9_calls == 3);
     assert(strcmp(getenv("SGX_SA_MODE"), "3") == 0);
     assert(unsetenv("SGX_SA_MODE") == 0);
     scenario = 5;
-    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 13 && xr24_retries == 1 && sa9_calls == 3);
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 16 && xr24_retries == 1 && sa9_calls == 3);
     scenario = 6;
-    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 15 && mode == 5 && sa9_calls == 4);
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 19 && mode == 5 && sa9_calls == 4);
     assert(strcmp(getenv("SGX_SA_MODE"), "5") == 0);
     assert(unsetenv("SGX_SA_MODE") == 0);
     scenario = 7;
-    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 18 && mode == 3 && sa9_calls == 5);
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 23 && mode == 3 && sa9_calls == 5);
     assert(strcmp(getenv("SGX_SA_MODE"), "3") == 0);
     assert(unsetenv("SGX_SA_MODE") == 0);
     scenario = 8;
-    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 20 && mode == 6 && sa9_calls == 6);
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 26 && mode == 6 && sa9_calls == 6);
     assert(strcmp(getenv("SGX_SA_MODE"), "6") == 0);
     assert(unsetenv("SGX_SA_MODE") == 0);
     scenario = 9;
-    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 24 && mode == 0 && sa9_calls == 7);
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 31 && mode == 0 && sa9_calls == 7);
+    assert(!getenv("SGX_SA_MODE"));
+    scenario = 10;
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 33 && mode == 7 && sa9_calls == 8);
+    assert(strcmp(getenv("SGX_SA_MODE"), "7") == 0);
+    assert(unsetenv("SGX_SA_MODE") == 0);
+    scenario = 11;
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 37 && mode == 0 && sa9_calls == 9);
     assert(!getenv("SGX_SA_MODE"));
     return 0;
 }
@@ -473,7 +481,7 @@ static void finish(void)
     pending = 0;
     frames++;
     if (scenario != 2)
-        assert(setenv("PD10_UNIFORM_RESULT", scenario == 4 ? "0 1 00008000 00000000 1" :
+        assert(setenv("PD10_UNIFORM_RESULT", (scenario == 4 || scenario == 6) ? "0 1 00008000 00000000 1" :
                       "0 1 00008000 00000000 0", 1) == 0);
 }
 static void read_pixels(int x, int y, int w, int h, unsigned fmt, unsigned type, void *out)
@@ -508,10 +516,10 @@ static struct {
     exercises = r"""
 int main(void)
 {
-    for (scenario = 0; scenario < 5; scenario++) {
+    for (scenario = 0; scenario < 7; scenario++) {
         frames = total_draws = programs = deleted = 0;
-        char label[] = {(char)(scenario >= 3 ? '6' : '0' + scenario), 0};
-        assert(mesa_gl_probe_uniform(label) == (scenario == 0 || scenario == 4));
+        char label[] = {(char)(scenario >= 5 ? '7' : scenario >= 3 ? '6' : '0' + scenario), 0};
+        assert(mesa_gl_probe_uniform(label) == (scenario == 0 || scenario == 4 || scenario == 6));
         assert(programs == 1 && deleted == 1);
         assert(frames == (scenario == 2 ? 1 : 3) && total_draws == (scenario == 2 ? 1 : 4));
         assert(!getenv("PD10_UNIFORM_PROBE") && !getenv("PD10_UNIFORM_RESULT") && !getenv("PD10_SA_ALLOC_PROBE"));
@@ -526,9 +534,11 @@ int main(void)
                     str(source), '-o', str(exe)], check=True)
     result = subprocess.run([str(exe)], capture_output=True, text=True, check=True)
     rows = [line for line in result.stderr.splitlines() if 'uniform-probe' in line]
-    assert len(rows) == 17 and all(line.endswith('PASS') for line in rows[:7] + rows[13:])
+    assert len(rows) == 25 and all(line.endswith('PASS') for line in rows[:7] + rows[13:17] + rows[21:])
     assert all('primary=0' in line and line.endswith('FAIL') for line in rows[9:13])
-    assert all('primary=1' in line for line in rows[13:])
+    assert all('primary=1' in line for line in rows[13:17] + rows[21:])
+    assert all('primary=0' in line and line.endswith('FAIL') for line in rows[17:21])
+    assert 'uniform-summary mode=7 alloc=1 pass=4 checked=4 total=4 confirmed=1' in result.stderr
     assert 'mode=1 alloc=1 pass=3 draw=2' in rows[7] and rows[7].endswith('FAIL')
     assert 'mode=2 alloc=1 pass=1 draw=1' in rows[8] and 'submitted=0' in rows[8] and rows[8].endswith('FAIL')
     assert 'uniform-summary mode=1 alloc=1 pass=3 checked=4 total=4 confirmed=0' in result.stderr
@@ -563,6 +573,12 @@ def check_sa_programs(cc, tmp, script):
 #define HT_ISPB_DEFAULT 0x000000f0u
 #define MARKER 0xff00ff00u
 #define SCRATCH_VA 0x040d2040u
+#define SGXWS_HT_SA_BASE 9
+struct sgxws_ht_prog {
+    unsigned pd10_const_words, pd10_const_pa, sa_base, psize;
+    uint32_t doutu1;
+};
+struct sgxws_blend { int dummy; };
 struct sgxws_ht {
     uint32_t nop_use;
     bool clear;
@@ -590,6 +606,25 @@ static uint32_t limm_color(const uint32_t *ins)
     return (ins[0] & 0x1fffffu) | ((ins[1] >> 4 & 31u) << 21) |
            ((ins[1] >> 12 & 63u) << 26);
 }
+static const uint32_t *inline_values;
+static const uint64_t inline_body[] = {0xf0000001000000ffull, 0x50841009a0000000ull};
+static const struct sgxws_blend inline_blend = {0};
+static unsigned inline_uploads;
+static uint32_t sgxws_ht_upload_fs(struct sgxws_ctx *c, const uint64_t *code, unsigned n,
+                                  unsigned color_pa, const struct sgxws_blend *blend,
+                                  int plane_pa, uint32_t *doutu1)
+{
+    assert(c && n == 6 && color_pa == 3 && plane_pa == 2 && blend == &inline_blend);
+    for (unsigned i = 0; i < 4; i++) {
+        const uint32_t words[2] = {(uint32_t)code[i], (uint32_t)(code[i] >> 32)};
+        assert(words[0] >> 21 == 4 + i && (words[1] & 15u) == 2);
+        assert(limm_color(words) == inline_values[i]);
+    }
+    assert(!memcmp(code + 4, inline_body, sizeof(inline_body)));
+    *doutu1 = 0x1000001;
+    return ++inline_uploads * 0x100;
+}
+
 static uint32_t doutu(struct sgxws_ctx *c, uint32_t use, unsigned temps)
 {
     if (probe_case >= 0) {
@@ -745,6 +780,18 @@ int main(void)
 {
     struct sgxws_ht ht = { .nop_use = 1 };
     struct sgxws_ctx ctx = { .ht = &ht, .pds_pix = { .size = 4096 } };
+    uint32_t uniforms[] = {0xaaaaaaaau, 0xbbbbbbbbu, 0x3f123456u, 0x40000000u, 0x7fabcdefu, 0xffc00001u};
+    struct sgxws_ht_prog p = {.pd10_const_words = 4, .pd10_const_pa = 4, .sa_base = 7, .psize = 8};
+    inline_values = uniforms + 2;
+    assert(sgxws_ht_upload_fs_inline(&ctx, inline_body, 2, 3, &inline_blend, 2, &p, uniforms, 5) == 0);
+    assert(sgxws_ht_upload_fs_inline(&ctx, inline_body, 2, 3, &inline_blend, 2, &p, uniforms, 6) == 0x100);
+    assert(p.doutu1 == 0x1000001);
+    uniforms[2] = 0x3f800000u;
+    uniforms[5] = 0;
+    assert(sgxws_ht_upload_fs_inline(&ctx, inline_body, 2, 3, &inline_blend, 2, &p, uniforms, 6) == 0x200);
+    p.psize = 7;
+    assert(sgxws_ht_upload_fs_inline(&ctx, inline_body, 2, 3, &inline_blend, 2, &p, uniforms, 6) == 0);
+    assert(inline_uploads == 2);
     uint32_t values[PD10_SA_DOUTA_MAX] = {0};
     for (unsigned i = 0; i < PD10_SA_DOUTA_MAX; i++)
         values[i] = 0x12345670u + i;

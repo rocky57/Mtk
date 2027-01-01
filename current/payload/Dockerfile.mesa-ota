@@ -1,0 +1,9 @@
+FROM docker.io/library/debian:bookworm-slim
+ENV DEBIAN_FRONTEND=noninteractive LC_ALL=C
+RUN dpkg --add-architecture armhf && apt-get update -qq && \
+    apt-get install -y --no-install-recommends \
+      gcc g++ g++-arm-linux-gnueabihf libc6-dev-armhf-cross ccache pkg-config ninja-build \
+      python3-pip python3-mako python3-yaml python3-pycparser bison flex patch curl xz-utils ca-certificates \
+      libdrm-dev:armhf zlib1g-dev:armhf libexpat1-dev:armhf libelf-dev:armhf && \
+    pip3 install --break-system-packages 'meson>=1.4.0' && \
+    rm -rf /var/lib/apt/lists/*

@@ -209,7 +209,7 @@ p.write_text(s.replace(anchor, anchor +
     "   const char *sa_mode = getenv(\"SGX_SA_MODE\");\n"
     "   if (opts->sgx530 && c->stage == MESA_SHADER_FRAGMENT &&\n"
     "       sa_mode && (!strcmp(sa_mode, \"3\") || !strcmp(sa_mode, \"4\") ||\n"
-    "                   !strcmp(sa_mode, \"5\") || !strcmp(sa_mode, \"6\")))\n"
+    "                   !strcmp(sa_mode, \"5\") || !strcmp(sa_mode, \"6\") || !strcmp(sa_mode, \"7\")))\n"
     "      c->debug |= SGX_DBG_NO_LIT32;\n"))
 PY
    python3 - "$MESA_SRC" <<'PY'
@@ -227,15 +227,44 @@ c = 'sgx/compiler/'
 w = 'gallium/winsys/sgx/drm/'
 d = 'gallium/drivers/sgx/'
 edit(c + 'sgx_priv.h', '   unsigned sa_base;\n',
-     '   unsigned sa_base;\n   unsigned pd10_const_pa;\n')
+     '   unsigned sa_base;\n   unsigned pd10_const_pa;\n   bool pd10_const_inline;\n')
 edit(c + 'sgx_compiler.h', '   unsigned sa_slots;\n',
-     '   unsigned sa_slots;\n   unsigned pd10_const_pa; /* 0: constants use SA */\n')
+     '   unsigned sa_slots;\n   unsigned pd10_const_pa; /* 0: constants use SA */\n   bool pd10_const_inline;\n')
 edit(w + 'sgxws.h', '   uint8_t sa_base;\n',
-     '   uint8_t sa_base;\n   uint8_t pd10_const_pa, pd10_const_words;\n')
+     '   uint8_t sa_base;\n   uint8_t pd10_const_pa, pd10_const_words;\n   bool pd10_const_inline;\n')
 edit(d + 'sgx_program.c', '   p->sa_base = SGXWS_HT_SA_BASE;\n',
      '   p->sa_base = SGXWS_HT_SA_BASE;\n'
      '   p->pd10_const_pa = out->pd10_const_pa;\n'
-     '   p->pd10_const_words = out->pd10_const_pa ? out->sa_slots : 0;\n')
+     '   p->pd10_const_words = out->pd10_const_pa ? out->sa_slots : 0;\n'
+     '   p->pd10_const_inline = out->pd10_const_inline;\n')
+edit(w + 'sgxws.h', 'int sgxws_ht_tri_prog(',
+     '''/* Upload this draw's constants as LIMM instructions in its fragment program. */
+uint32_t sgxws_ht_upload_fs_inline(struct sgxws_ctx *c, const uint64_t *code, unsigned n,
+                                 unsigned color_pa, const struct sgxws_blend *blend,
+                                 int plane_pa, struct sgxws_ht_prog *p,
+                                 const uint32_t *sa, unsigned n_sa);
+int sgxws_ht_tri_prog(''')
+edit(d + 'sgx_draw530.c', '      if (epilogue && hs.color_mask &&\n          !(',
+     '      if (epilogue && hs.color_mask && !st->prog_hw.pd10_const_inline &&\n          !(')
+edit(d + 'sgx_draw530.c', '   if (sgx_draw_begin_frame(ctx)) {\n',
+     '''   if (sgx_draw_begin_frame(ctx)) {
+      if (kind == SGX_SHADER_COMPILED && st->prog_hw.pd10_const_inline) {
+         st->prog_hw.code = sgxws_ht_upload_fs_inline(ctx->hw, fs->code, fs->n_code,
+                                                     fs->color_reg,
+                                                     epilogue && hs.color_mask ? &epi : NULL,
+                                                     fs->ht_plane, &st->prog_hw,
+                                                     st->sa, st->n_sa);
+         if (!st->prog_hw.code)
+            goto unmap_draw_buffers;
+      }
+''')
+edit(d + 'sgx_draw530.c', '      draw_flush(draw);\n      sgxws_ht_const_mem',
+     '      draw_flush(draw);\n'
+     '      if (st->prog && st->prog_hw.pd10_const_inline)\n'
+     '         sgxws_code_free(ctx->hw, st->prog_hw.code);\n'
+     '      sgxws_ht_const_mem')
+edit(d + 'sgx_draw530.c', '   simple_mtx_unlock(&screen->lock);\n   for (unsigned i',
+     'unmap_draw_buffers:\n   simple_mtx_unlock(&screen->lock);\n   for (unsigned i')
 
 p = root / (c + 'sgx_program.c')
 s = p.read_text().replace('#include <stdio.h>\n', '#include <stdio.h>\n#include <stdlib.h>\n', 1)
@@ -246,33 +275,37 @@ s = s[:a] + s[b:]
 anchor = '   bool frag = c->stage == MESA_SHADER_FRAGMENT;\n'
 if s.count(anchor) != 1:
     sys.exit('[pd10-mesa-build] ERROR: fragment PA layout in sgx_program.c')
-s = s.replace(anchor, anchor + pa + r'''   /* Mode 6 reserves PA16..PA31 ahead of encoding.  Indexed constants,
-    * dependent texture state and fixed-function SA keep the regular path. */
+s = s.replace(anchor, anchor + pa + r'''   /* Mode 7 writes constants in the primary USSE program after iteration.
+    * Keep fixed-function SA in place and reserve PA after the varyings. */
    const char *mode = getenv("SGX_SA_MODE");
-   if (frag && c->opts->sgx530 && mode && !strcmp(mode, "6") &&
-       n_pa <= 16 && c->n_sa_phys && c->n_sa_phys <= 16 &&
-       16 + c->n_sa_phys + c->n_temps <= 48 && !c->mem_dwords &&
-       !c->n_dep_states && !c->discards && !c->has_depth) {
+   bool inline_const = mode && !strcmp(mode, "7");
+   unsigned first = inline_const ? MAX2(4u, (n_pa + 3u) & ~3u) : 16;
+   if (frag && c->opts->sgx530 && (inline_const || (mode && !strcmp(mode, "6"))) &&
+       n_pa <= first && c->n_sa_phys && c->n_sa_phys <= (inline_const ? 24 : 16) &&
+       first + c->n_sa_phys + c->n_temps <= 48 && !c->mem_dwords &&
+       !c->n_dep_states && (inline_const || !c->discards) && !c->has_depth) {
       bool eligible = true;
       list_for_each_entry (struct sgx_ins, i, &c->ins, link) {
-         if (i->kind == SGX_INS_SAMPLE) {
+         if (!inline_const && i->kind == SGX_INS_SAMPLE) {
             eligible = false;
             break;
          }
          for (unsigned k = 0; k < i->nops; k++) {
             const struct sgx_ref *r = &i->op[k];
-            if (r->file == SGX_F_SA || r->file == SGX_F_IXSA || r->file == SGX_F_USLOT)
+            if ((!inline_const && r->file == SGX_F_SA) || r->file == SGX_F_IXSA || r->file == SGX_F_USLOT)
                eligible = false;
          }
       }
       if (eligible) {
-         c->pd10_const_pa = 16;
-         n_pa = 16 + c->n_sa_phys;
+         c->pd10_const_pa = first;
+         c->pd10_const_inline = inline_const;
+         n_pa = first + c->n_sa_phys;
       }
    }
 ''')
 s = s.replace('   out->sa_slots = c->n_sa_phys;\n',
-              '   out->sa_slots = c->n_sa_phys;\n   out->pd10_const_pa = c->pd10_const_pa;\n', 1)
+              '   out->sa_slots = c->n_sa_phys;\n   out->pd10_const_pa = c->pd10_const_pa;\n'
+              '   out->pd10_const_inline = c->pd10_const_inline;\n', 1)
 p.write_text(s)
 
 p = root / (c + 'sgx_compile.c')
@@ -340,6 +373,36 @@ pd10_limm(uint32_t *ins, unsigned bank, unsigned reg, uint32_t value)
 {
    ins[0] = (value & 0x1fffffu) | reg << 21;
    ins[1] = 0xfca00000u | bank | ((value >> 21 & 0x1fu) << 4) | ((value >> 26) << 12);
+}"""
+inline_fn = """uint32_t
+sgxws_ht_upload_fs_inline(struct sgxws_ctx *c, const uint64_t *code, unsigned n,
+                         unsigned color_pa, const struct sgxws_blend *blend,
+                         int plane_pa, struct sgxws_ht_prog *p,
+                         const uint32_t *sa, unsigned n_sa)
+{
+   const unsigned count = p->pd10_const_words;
+   const unsigned pa = p->pd10_const_pa;
+   if (p->sa_base > SGXWS_HT_SA_BASE)
+      return 0;
+   const unsigned prefix = SGXWS_HT_SA_BASE - p->sa_base;
+   if (!code || !n || !sa || !count || count > 24 ||
+       pa < 4 || pa + count > p->psize || p->psize > 48 || prefix + count > n_sa)
+      return 0;
+
+   /* Branches inside the compiler's code use relative targets. Insert the
+    * entire prologue as a block before the first compiler instruction. */
+   uint64_t *program = malloc(((size_t)n + count) * sizeof(*program));
+   if (!program)
+      return 0;
+   for (unsigned i = 0; i < count; i++) {
+      uint32_t words[2];
+      pd10_limm(words, 2, pa + i, sa[prefix + i]);
+      program[i] = (uint64_t)words[1] << 32 | words[0];
+   }
+   memcpy(program + count, code, n * sizeof(*code));
+   uint32_t va = sgxws_ht_upload_fs(c, program, n + count, color_pa, blend, plane_pa, &p->doutu1);
+   free(program);
+   return va;
 }"""
 new_sa_fn = """static uint32_t
 sa_secondary_limm(struct sgxws_ctx *c, const uint32_t *sa, unsigned n, unsigned base, bool phas)
@@ -597,7 +660,7 @@ pd10_sa9_probe(struct sgxws_ctx *c, const char *mode, uint32_t secondary,
 old_sa_fn = "static uint32_t\n" + old_sa_fn
 if s.count(old_sa_fn) != 1:
     sys.exit("[pd10-mesa-build] ERROR: expected upstream SA DMA loader")
-s = s.replace(old_sa_fn, "\n\n".join((limm_fn, new_sa_fn, douta_sa_fn, primary_fn, sa9_probe_fn)))
+s = s.replace(old_sa_fn, "\n\n".join((limm_fn, inline_fn, new_sa_fn, douta_sa_fn, primary_fn, sa9_probe_fn)))
 old_sa_begin = "         if (tri->n_sa && (!last_sec || tri->sa != last_sa || p->sa_base != last_base)) {\n"
 old_sa_call = "            last_sec = sa_secondary(c, base + sa_at + tri->sa * 4, tri->n_sa, p->sa_base);"
 old_last = "last_sa = 0, last_base = 0"
@@ -611,7 +674,11 @@ s = s.replace(old_sa_begin,
     "         const char *mode = getenv(\"SGX_SA_MODE\");\n"
     "         unsigned n_sa = tri->n_sa;\n"
     "         uint32_t primary = prog_prims[tri->prog];\n"
-    "         if (p->pd10_const_words) {\n"
+    "         if (p->pd10_const_inline) {\n"
+    "            unsigned prefix = SGXWS_HT_SA_BASE - p->sa_base;\n"
+    "            if (n_sa == prefix + p->pd10_const_words) n_sa = prefix;\n"
+    "            j->pd10_primary_const = true;\n"
+    "         } else if (p->pd10_const_words) {\n"
     "            unsigned prefix = p->sa_base <= 9 ? 9 - p->sa_base : 128;\n"
     "            if (p->n_tex || p->doutu1 || prefix + p->pd10_const_words > n_sa) {\n"
     "               free(cnt), free(at);\n"
