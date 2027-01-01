@@ -39,7 +39,8 @@ if [[ ! -d "$MESA_SRC/src/gallium" && "${PD10_FETCH_POWERVR_SGX:-0}" == "1" ]]; 
  MESA_FB_URL="https://gitlab.freedesktop.org/mesa/mesa/-/archive/mesa-26.2.5/mesa-mesa-26.2.5.tar.gz"
  MESA_FB_SHA256="ff22016690626c557b981e6b44ea7dc0a27143abb57e366c70be441a793bd307"
  SGX_TAR="$TMP_FETCH/powervr_sgx.tar.gz"
- SGX_URL="https://github.com/The1TrueJoe/powervr_sgx/archive/refs/heads/main.tar.gz"
+ SGX_REV="7b957a3bd9cda71b58ea35d49986b8c60e7e9df7"
+ SGX_URL="https://github.com/The1TrueJoe/powervr_sgx/archive/$SGX_REV.tar.gz"
  log "Fetching Mesa 26.2.5 + The1TrueJoe/powervr_sgx overlay into $TMP_FETCH"
  if curl -fL --retry 2 --retry-delay 3 --connect-timeout 10 -o "$MESA_TAR" "$MESA_URL"; then
   echo "$MESA_SHA256  $MESA_TAR" | sha256sum -c -
@@ -169,6 +170,20 @@ if n:
 else:
     print("[pd10-mesa-build] WARN: s->options == &options assert not found in sgx_nir.c", file=sys.stderr)
 PY
+   python3 - "$MESA_SRC/src/sgx/compiler/sgx_compile.c" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+anchor = "   c->stage = nir->info.stage;\n"
+if s.count(anchor) != 1:
+    sys.exit("[pd10-mesa-build] ERROR: SGX compiler stage anchor changed")
+p.write_text(s.replace(anchor, anchor +
+    "   /* SGX531: test fragment literals without secondary attributes. */\n"
+    "   const char *sa_mode = getenv(\"SGX_SA_MODE\");\n"
+    "   if (opts->sgx530 && c->stage == MESA_SHADER_FRAGMENT &&\n"
+    "       sa_mode && !strcmp(sa_mode, \"3\"))\n"
+    "      c->debug |= SGX_DBG_NO_LIT32;\n"))
+PY
    python3 - "$MESA_SRC/src/gallium/winsys/sgx/drm/sgx_frame530.c" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])
@@ -214,64 +229,67 @@ old_sa_fn = (
     "}"
 )
 new_sa_fn = (
-    "sa_secondary(struct sgxws_ctx *c, const uint32_t *sa, unsigned n, unsigned base)\n"
+    "sa_secondary_limm(struct sgxws_ctx *c, const uint32_t *sa, unsigned n, unsigned base)\n"
     "{\n"
     "   /* SGX531: phas.i wait=7 + limm pa[base+i] + nop [end] */\n"
-    "   const char *m_env = getenv(\"SGX_SA_MODE\");\n"
-    "   int mode = m_env ? atoi(m_env) : 0;\n"
     "   uint32_t code[2 * 130];\n"
-    "   unsigned cnt = MIN2(n, 128u);\n"
-    "   uint32_t hi_base = (mode == 1) ? 0xfca00003u : 0xfca00002u;\n"
     "   code[0] = 0x00000000u;\n"
     "   code[1] = 0xfa440700u; /* phas.i #0, #0 [wait=7] */\n"
-    "   for (unsigned i = 0; i < cnt; i++) {\n"
+    "   for (unsigned i = 0; i < n; i++) {\n"
     "      uint32_t v = sa[i];\n"
-    "      unsigned reg = (base + i) & 0x7fu;\n"
-    "      code[2 * (i + 1)] = (v & 0x1fffffu) | (reg << 21);\n"
-    "      code[2 * (i + 1) + 1] = hi_base | (((v >> 21) & 0x1fu) << 4) | ((v >> 26) << 12);\n"
+    "      code[2 * (i + 1)] = (v & 0x1fffffu) | ((base + i) << 21);\n"
+    "      code[2 * (i + 1) + 1] = 0xfca00002u | (((v >> 21) & 0x1fu) << 4) | ((v >> 26) << 12);\n"
     "   }\n"
-    "   code[2 * (cnt + 1)] = 0x00000000u;\n"
-    "   code[2 * (cnt + 1) + 1] = 0xf8040140u; /* nop [end] */\n"
-    "   uint32_t use = cnt ? sgxws_usse_upload(c, false, code, cnt + 2, NULL, 0) : 0;\n"
-    "   if (use)\n"
-    "      sgxws_code_free(c, use);\n"
-    "   else\n"
-    "      use = c->ht->nop_use;\n"
-    "   uint32_t p[4 * 3 + 2];\n"
-    "   memset(p, 0, sizeof(p));\n"
-    "   p[0] = doutu(c, use, 0);\n"
-    "   p[1] = (mode == 2) ? 0u : 0x00000004u;\n"
-    "   unsigned in_rows = (mode == 3) ? 3u : 1u;\n"
-    "   p[4 * in_rows] = DOUTU_DS0;\n"
-    "   p[4 * in_rows + 1] = HALT;\n"
-    "   uint32_t rows = in_rows, at = pds_put(c, p, in_rows, 2, &rows);\n"
+    "   code[2 * (n + 1)] = 0x00000000u;\n"
+    "   code[2 * (n + 1) + 1] = 0xf8040140u; /* nop [end] */\n"
+    "   uint32_t use = sgxws_usse_upload(c, false, code, n + 2, NULL, 0);\n"
+    "   if (!use)\n"
+    "      return 0;\n"
+    "   sgxws_code_free(c, use);\n"
+    "   const uint32_t p[6] = {doutu(c, use, 0), 4, 0, 0, DOUTU_DS0, HALT};\n"
+    "   uint32_t rows, at = pds_put(c, p, 1, 2, &rows);\n"
     "   return pds_state(c, at, rows);\n"
     "}"
 )
-if old_sa_fn in s:
-    s = s.replace(old_sa_fn, new_sa_fn, 1)
-    print("[pd10-mesa-build] Patched sgx_frame530.c: sa_secondary() USSE limm pa[base+i] for SGX531")
-else:
-    print("[pd10-mesa-build] ERROR: sa_secondary() block not found in sgx_frame530.c", file=sys.stderr)
-    sys.exit(1)
-old_sa_call = "last_sec = sa_secondary(c, base + sa_at + tri->sa * 4, tri->n_sa, p->sa_base);"
-new_sa_call = "last_sec = sa_secondary(c, w + sa_at / 4 + tri->sa, tri->n_sa, p->sa_base);"
-if old_sa_call in s:
-    s = s.replace(old_sa_call, new_sa_call, 1)
-    print("[pd10-mesa-build] Patched sgx_frame530.c: sa_secondary() pass CPU SA pointer")
-else:
-    print("[pd10-mesa-build] ERROR: sa_secondary() call not found in sgx_frame530.c", file=sys.stderr)
-    sys.exit(1)
+if s.count(old_sa_fn) != 1:
+    sys.exit("[pd10-mesa-build] ERROR: expected upstream SA DMA loader")
+s = s.replace(old_sa_fn, new_sa_fn)
+old_sa_begin = "         if (tri->n_sa && (!last_sec || tri->sa != last_sa || p->sa_base != last_base)) {\n"
+old_sa_call = "            last_sec = sa_secondary(c, base + sa_at + tri->sa * 4, tri->n_sa, p->sa_base);"
+old_last = "last_sa = 0, last_base = 0"
+if any(s.count(anchor) != 1 for anchor in (old_sa_begin, old_sa_call, old_last)):
+    sys.exit("[pd10-mesa-build] ERROR: expected SA upload and reuse in sgx_frame530.c")
+s = s.replace(old_last, old_last + ", last_n_sa = 0")
+s = s.replace(old_sa_begin,
+    "         const char *mode = getenv(\"SGX_SA_MODE\");\n"
+    "         if (tri->n_sa && (!last_sec || tri->sa != last_sa ||\n"
+    "                          p->sa_base != last_base || tri->n_sa != last_n_sa)) {\n")
+s = s.replace(old_sa_call,
+    "            /* A frame may contain both literal-only and uniform shaders. */\n"
+    "            if (p->sa_base >= 128 || tri->n_sa > 128 - p->sa_base) {\n"
+    "               free(cnt), free(at);\n"
+    "               return -EINVAL;\n"
+    "            }\n"
+    "            last_sec = sa_secondary_limm(c, w + sa_at / 4 + tri->sa, tri->n_sa, p->sa_base);\n"
+    "            if (!last_sec) {\n"
+    "               free(cnt), free(at);\n"
+    "               return -ENOMEM;\n"
+    "            }\n"
+    "            last_n_sa = tri->n_sa;")
 old_prog = "         pds[2] = prog_prims[tri->prog];"
 new_prog = (
-    "         { const char *m_env = getenv(\"SGX_SA_MODE\"); int m = m_env ? atoi(m_env) : 0;\n"
-    "           if (m == 1) pds[1] = (pds[1] & ~(3u << 28)) | (1u << 28);\n"
-    "           else if (m == 2) pds[1] = (pds[1] & ~(0xfu << 18)) | (2u << 18); }\n"
+    "         /* Lower PDSTASK from 16 to 8. Never increase a smaller task budget. */\n"
+    "         if (tri->n_sa && mode && !strcmp(mode, \"1\") &&\n"
+    "             (pds[1] & (0x1fu << 25)) == (16u << 25))\n"
+    "            pds[1] = (pds[1] & ~(0x1fu << 25)) | (8u << 25);\n"
+    "         if (tri->n_sa && mode && !strcmp(mode, \"2\") &&\n"
+    "             (pds[1] & (0xfu << 18)) < (2u << 18))\n"
+    "            pds[1] = (pds[1] & ~(0xfu << 18)) | (2u << 18);\n"
     "         pds[2] = prog_prims[tri->prog];\n"
     "         { static int pd10_pd = 0; if (pd10_pd < 6) { pd10_pd++;\n"
     "           const uint32_t *sd = tri->n_sa ? (w + sa_at / 4 + tri->sa) : NULL;\n"
-    "           fprintf(stderr, \"[sgx_ht] prog=%d code=0x%x psize=%u n_iters=%u n_tex=%u sa_base=%u n_sa=%u sa_va=0x%x pds=%08x/%08x/%08x sa0..3=%08x,%08x,%08x,%08x\\n\",\n"
-    "                   tri->prog, p->code, p->psize, p->n_iters, p->n_tex, p->sa_base, tri->n_sa,\n"
+    "           fprintf(stderr, \"[sgx_ht] sa_mode=%s prog=%d code=0x%x psize=%u n_iters=%u n_tex=%u sa_base=%u n_sa=%u sa_va=0x%x pds=%08x/%08x/%08x sa0..3=%08x,%08x,%08x,%08x\\n\",\n"
+    "                   mode ? mode : \"0\", tri->prog, p->code, p->psize, p->n_iters, p->n_tex, p->sa_base, tri->n_sa,\n"
     "                   tri->n_sa ? (base + sa_at + tri->sa * 4) : 0u, pds[0], pds[1], pds[2],\n"
     "                   sd && tri->n_sa > 0 ? sd[0] : 0u, sd && tri->n_sa > 1 ? sd[1] : 0u,\n"
     "                   sd && tri->n_sa > 2 ? sd[2] : 0u, sd && tri->n_sa > 3 ? sd[3] : 0u);\n"

@@ -38,7 +38,7 @@ struct mesa_gl_state {
  int scanout_rgb565;
  int scanout_ok;
  int verify_ok;
- int basic_ok, gradient_texture;
+ int basic_ok, gradient_texture, fragment_ok;
  struct { mesa_gl_uint_t id; uint32_t top, bottom; } ramps[32];
  unsigned next_ramp;
  uint32_t gbm_format;
@@ -187,6 +187,8 @@ static void mesa_gl_shutdown(void)
   if (g_mesa_gl.gbm_prev_bo)
    g_mesa_gl.gbm_surface_release_buffer(g_mesa_gl.gbm_surf, g_mesa_gl.gbm_prev_bo);
  }
+ if (g_mesa_gl.egl_dpy && g_mesa_gl.egl_ctx && g_mesa_gl.eglMakeCurrent)
+  g_mesa_gl.eglMakeCurrent(g_mesa_gl.egl_dpy, NULL, NULL, NULL);
  if (g_mesa_gl.egl_dpy && g_mesa_gl.eglTerminate)
   g_mesa_gl.eglTerminate(g_mesa_gl.egl_dpy);
  if (g_mesa_gl.gbm_surf && g_mesa_gl.gbm_surface_destroy)
@@ -1291,7 +1293,8 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
  g_mesa_gl.glReadPixels(352, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_fsc);
  g_mesa_gl.glReadPixels(416, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_fsu);
  g_mesa_gl.glReadPixels(480, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, p_fuv);
- int clr_ok  = (p_clr[0] < 48 && p_clr[1] < 56 && p_clr[2] < 72);
+ int clr_ok  = (p_clr[0] < 32 && p_clr[1] >= 8 && p_clr[1] < 40 &&
+                p_clr[2] >= 20 && p_clr[2] < 56);
  int rop_ok  = (p_rop[0] > 170 && p_rop[1] < 80 && p_rop[2] < 80);
  int rbl_ok  = (p_rbl[0] > 95 && p_rbl[0] < 155 && p_rbl[1] < 80 && p_rbl[2] < 80);
  int grad_ok = g_mesa_gl.prog_grad && p_grad[2] > 175 && p_grad[0] < 80 && p_grad[1] < 80 &&
@@ -1311,8 +1314,11 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
                                bottom[0] > 175 && bottom[2] < 80 && bottom[1] < 80;
  }
  int ok = g_mesa_gl.basic_ok && (grad_ok || g_mesa_gl.gradient_texture);
- fprintf(stderr, "[mesa-gl] basic=%d gradient_shader=%d gradient_texture=%d scanout_capable=%d\n",
-         g_mesa_gl.basic_ok, grad_ok, g_mesa_gl.gradient_texture, g_mesa_gl.scanout_ok);
+ g_mesa_gl.fragment_ok = !gl_err &&
+  p_fsc[0] < 80 && p_fsc[1] > 180 && p_fsc[2] < 80 &&
+  p_fsu[0] < 65 && p_fsu[1] > 65 && p_fsu[1] < 145 && p_fsu[2] > 180;
+ fprintf(stderr, "[mesa-gl] basic=%d gradient_shader=%d gradient_texture=%d scanout_capable=%d fragment=%d\n",
+         g_mesa_gl.basic_ok, grad_ok, g_mesa_gl.gradient_texture, g_mesa_gl.scanout_ok, g_mesa_gl.fragment_ok);
  fprintf(stderr,
          "[mesa-gl] verify fmt=0x%08x clr=%02x%02x%02x(%d) rop=%02x%02x%02x(%d) rbl=%02x%02x%02x(%d) grad=%02x%02x%02x(%d) tex=%02x%02x%02x(%d) traw=%02x%02x%02x fsc=%02x%02x%02x fsu=%02x%02x%02x fuv=%02x%02x%02x err=0x%x ok=%d\n",
          (unsigned)g_mesa_gl.gbm_format,
@@ -1327,47 +1333,6 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
          p_fuv[0], p_fuv[1], p_fuv[2],
          gl_err, ok);
  fflush(stderr);
- if (!(p_fsc[1] > 180 && p_fsc[0] < 80 && p_fsc[2] < 80)) {
-  uint8_t m[3][4] = {{0}};
-  float nw = (2.0f * 64.0f) / g_mesa_gl.width;
-  float nh = (2.0f * 64.0f) / g_mesa_gl.height;
-  float ny = 1.0f - (2.0f * 64.0f) / g_mesa_gl.height;
-  mesa_gl_uint_t pr_m = mesa_gl_build_prog(v_iso, f_fsc);
-  if (pr_m) {
-   if (g_mesa_gl.glDisable) g_mesa_gl.glDisable(0x0BE2);
-   g_mesa_gl.glEnableVertexAttribArray(0);
-   g_mesa_gl.glVertexAttribPointer(0, 2, 0x1406, 0, 0, quad);
-   for (int mi = 0; mi < 3; mi++) {
-    mesa_gl_uint_t pr_use = pr_m;
-    if (mi < 2) {
-     char ms[4] = { (char)('1' + mi), 0, 0, 0 };
-     setenv("SGX_SA_MODE", ms, 1);
-    } else {
-     unsetenv("SGX_SA_MODE");
-     setenv("SGX_DEBUG", "nolit32", 1);
-     pr_use = mesa_gl_build_prog(v_iso, f_fsc);
-    }
-    mesa_gl_begin_frame(0xff0a1122U);
-    if (pr_use) {
-     g_mesa_gl.glUseProgram(pr_use);
-     g_mesa_gl.glUniform4f(g_mesa_gl.glGetUniformLocation(pr_use, "uRect"), (2.0f * 320.0f) / g_mesa_gl.width - 1.0f, ny, nw, nh);
-     g_mesa_gl.glDrawArrays(0x0005, 0, 4);
-    }
-    if (g_mesa_gl.glFinish) g_mesa_gl.glFinish();
-    g_mesa_gl.glReadPixels(352, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, m[mi]);
-    if (mi == 2) {
-     unsetenv("SGX_DEBUG");
-     if (pr_use && g_mesa_gl.glDeleteProgram) g_mesa_gl.glDeleteProgram(pr_use);
-    }
-   }
-   unsetenv("SGX_SA_MODE");
-   if (g_mesa_gl.glDeleteProgram) g_mesa_gl.glDeleteProgram(pr_m);
-   if (g_mesa_gl.glEnable) g_mesa_gl.glEnable(0x0BE2);
-   fprintf(stderr, "[mesa-gl] sa-matrix m1=%02x%02x%02x m2=%02x%02x%02x m3=%02x%02x%02x\n",
-           m[0][0], m[0][1], m[0][2], m[1][0], m[1][1], m[1][2], m[2][0], m[2][1], m[2][2]);
-   fflush(stderr);
-  }
- }
  g_mesa_gl.verify_ok = ok;
  return ok;
 }
@@ -1379,6 +1344,47 @@ static __attribute__((unused)) int mesa_gl_reinit_xr24(void)
  mesa_gl_shutdown();
  setenv("PD10_MESA_SKIP_RG16", "1", 1);
  return mesa_gl_init(w, h);
+}
+
+/* Try alternatives before exporting any scanout BO. A new EGL context
+ * recompiles the real UI shaders with the candidate's compiler settings. */
+static __attribute__((unused)) int mesa_gl_start_verified(int width, int height)
+{
+ if (mesa_gl_init(width, height) != 0)
+  return -1;
+
+ if (!mesa_gl_verify_rendering() && g_mesa_gl.scanout_rgb565) {
+  fprintf(stderr, "[mesa-gl] rg16 verify failed -> retrying XR24\n");
+  if (mesa_gl_reinit_xr24() != 0)
+   return -1;
+  mesa_gl_verify_rendering();
+ }
+ if (getenv("SGX_SA_MODE") || !g_mesa_gl.scanout_ok ||
+     (g_mesa_gl.verify_ok && g_mesa_gl.fragment_ok))
+  return 0;
+
+ static const char *const modes[] = {"3", "1", "2"};
+ for (unsigned i = 0; i < sizeof(modes) / sizeof(modes[0]); i++) {
+  if (setenv("SGX_SA_MODE", modes[i], 1) != 0)
+   break;
+  fprintf(stderr, "[mesa-gl] sa-matrix trying=%s\n", modes[i]);
+  fflush(stderr);
+  mesa_gl_shutdown();
+  if (mesa_gl_init(width, height) == 0 &&
+      mesa_gl_verify_rendering() && g_mesa_gl.fragment_ok && g_mesa_gl.scanout_ok) {
+   fprintf(stderr, "[mesa-gl] sa-matrix selected=%s\n", modes[i]);
+   fflush(stderr);
+   return 0;
+  }
+ }
+ unsetenv("SGX_SA_MODE");
+ fprintf(stderr, "[mesa-gl] sa-matrix selected=baseline\n");
+ fflush(stderr);
+ mesa_gl_shutdown();
+ if (mesa_gl_init(width, height) != 0)
+  return -1;
+ mesa_gl_verify_rendering();
+ return 0;
 }
 
 static __attribute__((unused)) void mesa_gl_draw_line_px(int x0, int y0, int x1, int y1, uint32_t argb)

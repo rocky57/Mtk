@@ -22,6 +22,83 @@ def load_prepare():
     return mod
 
 
+def check_sa_mode_selection(cc, tmp):
+    """Compile the real startup selector with simulated EGL and pixel checks."""
+    home = (PAYLOAD / 'home' / 'mesa-gl.h').read_text(encoding='utf-8')
+    begin = home.index('static __attribute__((unused)) int mesa_gl_start_verified(')
+    end = home.index('static __attribute__((unused)) void mesa_gl_draw_line_px(', begin)
+    mock = r"""
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static struct {
+    int scanout_rgb565, scanout_ok, verify_ok, fragment_ok;
+} g_mesa_gl;
+static int scenario, mode, starts, xr24_retries;
+
+static int mesa_gl_init(int width, int height)
+{
+    assert(width == 1024 && height == 600);
+    const char *env = getenv("SGX_SA_MODE");
+    mode = env ? atoi(env) : 0;
+    starts++;
+    g_mesa_gl.scanout_rgb565 = scenario == 5 && !xr24_retries;
+    g_mesa_gl.scanout_ok = !(scenario == 2 && mode == 1);
+    return scenario == 1 || (scenario == 2 && mode == 3) ? -1 : 0;
+}
+
+static void mesa_gl_shutdown(void)
+{
+    memset(&g_mesa_gl, 0, sizeof(g_mesa_gl));
+}
+
+static int mesa_gl_reinit_xr24(void)
+{
+    xr24_retries++;
+    mesa_gl_shutdown();
+    return mesa_gl_init(1024, 600);
+}
+
+static int mesa_gl_verify_rendering(void)
+{
+    g_mesa_gl.verify_ok = !(scenario == 5 && !xr24_retries);
+    g_mesa_gl.fragment_ok = scenario == 0 || scenario == 5 ||
+                            (scenario == 2 && (mode == 1 || mode == 2));
+    return g_mesa_gl.verify_ok;
+}
+"""
+    exercises = r"""
+int main(void)
+{
+    assert(unsetenv("SGX_SA_MODE") == 0);
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 1 && mode == 0);
+    scenario = 1;
+    assert(mesa_gl_start_verified(1024, 600) == -1 && starts == 2);
+    scenario = 2;
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 6 && mode == 2);
+    assert(strcmp(getenv("SGX_SA_MODE"), "2") == 0);
+    assert(unsetenv("SGX_SA_MODE") == 0);
+    scenario = 3;
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 11 && mode == 0);
+    assert(g_mesa_gl.verify_ok && !g_mesa_gl.fragment_ok && !getenv("SGX_SA_MODE"));
+    assert(setenv("SGX_SA_MODE", "2", 1) == 0);
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 12 && mode == 2);
+    assert(unsetenv("SGX_SA_MODE") == 0);
+    scenario = 5;
+    assert(mesa_gl_start_verified(1024, 600) == 0 && starts == 14 && xr24_retries == 1);
+    return 0;
+}
+"""
+    source = tmp / 'mesa-sa-startup.c'
+    exe = tmp / 'mesa-sa-startup'
+    source.write_text(mock + home[begin:end] + exercises, encoding='utf-8')
+    subprocess.run([*cc, '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
+                    str(source), '-o', str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
+
+
 def main() -> None:
     # 1. Verify Meson cross file targets MT6575 Cortex-A9 ARMv7 hard-float
     cross = (P / 'cross-armhf.ini').read_text(encoding='utf-8')
@@ -36,9 +113,9 @@ def main() -> None:
                  '0x30008000u', 'PIPE_FORMAT_B5G6R5_UNORM', 'sgx_resource.c linear target RGB565'):
         assert want in script, f'missing {want} in build-mesa.sh'
 
-    # 3. Verify Dockerfile.mesa layers cleanly on bookworm-armhf-media-v3 without LLVM
+    # 3. Verify Dockerfile.mesa layers cleanly on the WLAN-enabled media image without LLVM
     df = (PAYLOAD / 'Dockerfile.mesa').read_text(encoding='utf-8')
-    assert 'FROM localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3' in df
+    assert df.splitlines()[0] == 'FROM localhost/tabletos-pd10-toolchain:bookworm-armhf-media-v3-wlan-v3'
     assert 'llvm' not in df.lower()
     assert 'build-mesa.sh' in df
     wrapper = PAYLOAD.parent / 'wrapper.sh.in'
@@ -55,6 +132,7 @@ def main() -> None:
     cc = shlex.split(os.environ.get('CC', 'cc'))
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
+        check_sa_mode_selection(cc, tmp)
         exe = tmp / 'pd10-mesa-smoke'
         cmd = [*cc, '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
                str(P / 'pd10-mesa-smoke.c'), '-o', str(exe)]
@@ -108,7 +186,7 @@ def main() -> None:
         assert 'file /lib/pd10-mesa/libEGL.so.1 ' in with_mesa
         assert 'file /lib/pd10-mesa/sgx_dri.so ' in with_mesa
 
-    print('PASS: Stage 2 Mesa cross-build policy, smoke binary, and eMMC-only packaging guard verified')
+    print('PASS: Stage 2 Mesa cross-build policy, smoke binary, SA mode selection and eMMC-only packaging guard verified')
 
 
 if __name__ == '__main__':

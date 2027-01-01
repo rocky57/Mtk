@@ -426,16 +426,9 @@ static void sgx_compositor(int link)
  sigaction(SIGABRT,&sa,NULL);
  sigaction(SIGILL,&sa,NULL);
  sigaction(SIGBUS,&sa,NULL);
- int mesa_rc=mesa_gl_init(W,H);
+ int mesa_rc=mesa_gl_start_verified(W,H);
  if(mesa_rc==0){
-  int v_ok=mesa_gl_verify_rendering();
-  if(!v_ok&&g_mesa_gl.scanout_rgb565){
-   fprintf(stderr,"[mesa-gl] rg16 verify failed -> retrying XR24\n");
-   fflush(stderr);
-   if(mesa_gl_reinit_xr24()==0)v_ok=mesa_gl_verify_rendering();
-   else mesa_rc=-1;
-  }
-  if(mesa_rc==0){
+   int v_ok=g_mesa_gl.verify_ok;
    sgx_shared->basic_ok=g_mesa_gl.basic_ok;
    sgx_shared->gradient_texture=g_mesa_gl.gradient_texture;
    sgx_shared->mesa_active=1;
@@ -448,7 +441,6 @@ static void sgx_compositor(int link)
                              (sgx_shared->grad_shader_ok||sgx_shared->gradient_texture)&&sgx_shared->font_atlas_ok)?1:0;
    snprintf(sgx_shared->mesa_renderer,sizeof sgx_shared->mesa_renderer,"%.47s",
             g_mesa_gl.renderer[0]?g_mesa_gl.renderer:"Mesa GLES2");
-  }
  }
  fprintf(stderr,"[nano-home] mesa_gl_init rc=%d active=%d gpu_ui=%d verify=%d renderer=%s scanout_ok=%d fmt=%08x font=%d grad=%d bg=%u\n",
          mesa_rc,sgx_shared->mesa_active,sgx_shared->gpu_ui_ready,g_mesa_gl.verify_ok,g_mesa_gl.renderer,
