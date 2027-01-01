@@ -1,8 +1,9 @@
 # Status modułu: mesa (SGX531, Linux 5.19)
 
-- **Ostatni test sprzętowy (`boot-01b5529b`, `b458-70069cf`)**:
-  - `fuv=817e00` (`RGB565: 847d00`) przeszło idealnie co do piksela — `sgx_nir`, USSE, interpolacja `vUv` i PBE działają w 100%; jedyny bloker to SA (`sa_secondary()` / `pds[1]`).
+- **Ostatni test sprzętowy (`boot-4aa1a940`, `b459-14899ea`)**:
+  - `sa=00ff00/00ff00/00ff00/00ff00` — sentinele w `uCol.a` zostały prawdopodobnie wycięte przez NIR na celach bez alfy (`RG16`/`XR24`).
 - **Zmieniono**:
-  - `current/payload/mesa/build-mesa.sh` + `current/payload/home/mesa-gl.h`: dodano jednobootową macierz 4 wariantów SA (`sa=sa0/sa1/sa2/sa3`, cel `~1966e5`) rozróżnianych przez `uCol.a`: `sa0` baza, `sa1` alokacja 4-dwordowa w `pds[1]`, `sa2` `DOUTD` `sgx_frame.c` (`r2=0x18`, `bit25|kind<<22`), `sa3` `dst<<4`.
-- **Oczekiwane na urządzeniu**: linia `[mesa-gl] verify ... sa=.../.../.../...` w `home.txt` wskazująca wariant dający `~1966e5`.
-- **Następny krok**: commit → build CI → OTA → odczyt `sa=...` i wdrożenie wygrywającego wariantu.
+  - `current/payload/home/mesa-gl.h`: przeniesiono znaczniki macierzy z `uCol.a` do żywego kanału `uCol.r` (`0.125f`, `0.25f`, `0.5f`, `0.75f`).
+  - `current/payload/mesa/build-mesa.sh`: zaktualizowano sentinele (`0x3e800000->1`, `0x3f000000->2`, `0x3f400000->3`) i dodano jednorazowy log `[sgx_ht_sa] mode=%d pds0=... pds1=...` per tryb.
+- **Oczekiwane na urządzeniu**: wpisy `[sgx_ht_sa] mode=1..3` i wynik `sa=...` w `home.txt`.
+- **Następny krok**: commit → build CI → OTA → odczyt `[sgx_ht_sa]` i `sa=...` na PD10.

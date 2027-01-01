@@ -1206,7 +1206,7 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
    if (g_mesa_gl.glDeleteProgram) g_mesa_gl.glDeleteProgram(pr_fsc);
   }
   if (pr_fsu) {
-   static const float sa_tag[4] = { 0.5f, 0.25f, 0.75f, 0.125f };
+   static const float sa_tag[4] = { 0.125f, 0.25f, 0.5f, 0.75f };
    float ny2 = 1.0f - (2.0f * 128.0f) / g_mesa_gl.height;
    g_mesa_gl.glUseProgram(pr_fsu);
    g_mesa_gl.glUniform4f(g_mesa_gl.glGetUniformLocation(pr_fsu, "uRect"), (2.0f * 384.0f) / g_mesa_gl.width - 1.0f, ny, nw, nh);
@@ -1214,7 +1214,7 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
    g_mesa_gl.glDrawArrays(0x0005, 0, 4);
    for (int mi = 0; mi < 4; mi++) {
     g_mesa_gl.glUniform4f(g_mesa_gl.glGetUniformLocation(pr_fsu, "uRect"), (2.0f * (mi * 64.0f)) / g_mesa_gl.width - 1.0f, ny2, nw, nh);
-    g_mesa_gl.glUniform4f(g_mesa_gl.glGetUniformLocation(pr_fsu, "uCol"), 0.1f, 0.4f, 0.9f, sa_tag[mi]);
+    g_mesa_gl.glUniform4f(g_mesa_gl.glGetUniformLocation(pr_fsu, "uCol"), sa_tag[mi], 0.4f, 0.9f, 1.0f);
     g_mesa_gl.glDrawArrays(0x0005, 0, 4);
    }
    if (g_mesa_gl.glDeleteProgram) g_mesa_gl.glDeleteProgram(pr_fsu);
