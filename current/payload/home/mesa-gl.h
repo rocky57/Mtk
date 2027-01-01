@@ -1351,8 +1351,8 @@ static __attribute__((unused)) int mesa_gl_reinit_xr24(void)
 static int mesa_gl_probe_sa9(void)
 {
  static const char *const names[] = {
-  "control", "or-a", "or-b", "limm-a", "limm-b",
-  "doutd-a", "doutd-b", "doutd-b25-a", "doutd-b25-b"
+  "control", "r0-a", "r0-b", "r1-a", "r1-b", "r2-a", "r2-b", "r5-a", "r5-b",
+  "limm-a", "limm-b", "doutd-a", "doutd-b", "doutd-b25-a", "doutd-b25-b"
  };
  static const uint8_t expected[][3] = {{208, 48, 128}, {176, 96, 144}, {64, 176, 224}};
  if (g_mesa_gl.scanout_rgb565 || !g_mesa_gl.glReadPixels || !g_mesa_gl.glFinish ||
@@ -1361,7 +1361,8 @@ static int mesa_gl_probe_sa9(void)
   return 0;
  unsigned passes = 0;
  for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
-  char mode[] = {(char)('0' + i), 0};
+  static const char modes[] = "0123456789abcde";
+  char mode[] = {modes[i], 0};
   const uint8_t *rgb = expected[i ? 2 - (i & 1u) : 0];
   uint8_t rgba[4] = {0};
   if (setenv("PD10_SA9_PROBE", mode, 1) != 0)

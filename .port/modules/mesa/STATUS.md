@@ -1,34 +1,25 @@
 # STATUS — Mesa na PD10
 
-Build `b477-4879b88` zaliczył kontrolę `d03080`. Dwie próby DOUTD
-z deskryptorem `0x00600903` zakończyły się z `rc=0`, `irq=1`,
-`bif=00008000/00000000`, ale obie dały `fffffc`. W trybie 3
-`fsc=1ae733`, `fsu=00ff00`, a mieszanie i gradient nadal nie przeszły.
-KMS zakończył kwalifikację w fazie BASIC. Nano Home wybrało `CPU_SAFE`.
+Build `b479-b1f7c08` zaliczył kontrolę `d03080`. Sekwencja OR na
+rejestrach tymczasowych dała `f83080` i `fe6fec`. Wszystkie próby
+odczytu SA9, z LIMM oraz DOUTD bez i z bitem 25, zwróciły `4760ac`
+przy poprawnym IRQ i BIF. Nano Home wybrało `CPU_SAFE`.
 
 W nowej macierzy `home.txt` zawiera wpisy `[mesa-gl] sa9`:
 - `control` zachowuje działający kwadrat i oczekuje `d03080`.
-- `or-a/b` wykonują drzewo OR z b477 na znanych rejestrach tymczasowych.
-- `limm-a/b` czytają bezpośrednio SA9 po załadowaniu przez wtórny USSE
-  w wariancie bez PHAS.
-- `doutd-a/b` używają `0x00600903`, a `doutd-b25-a/b` używają
-  `0x02600903`. Obie pary wysyłają cztery słowa od SA9. Główny shader
-  czyta tylko SA9 i ma ten sam kod co w próbach LIMM.
+- `r0-a/b`, `r1-a/b`, `r2-a/b` i `r5-a/b` wykonują jeden
+  LIMM i jedno OR do o0. Te osiem prób ma tę samą alokację sześciu
+  rejestrów tymczasowych i oczekuje naprzemiennie `b06090`, `40b0e0`.
+- Pary `limm-a/b`, `doutd-a/b` i `doutd-b25-a/b` zachowują
+  bezpośredni odczyt SA9 i te same dwie wartości kontrolne.
 
-Próby A i B oczekują odpowiednio `b06090` i `40b0e0`. Wynik wymaga
-`submitted=1`, `rc=0`, niezerowego IRQ i czystego BIF. Błąd submitu
-kończy zestaw. Czysty submit z niepoprawnym kolorem pozwala uruchomić
-pozostałe warianty. Wynik jednej pary nie zastępuje testów pełnego UI.
+Każdy PASS wymaga oczekiwanego koloru, `rc=0`, IRQ i czystego BIF.
+W razie błędu submitu pozostałe próby są pomijane. Sam wynik macierzy
+nie zastępuje testu uniformów, mieszania, gradientu ani prezentacji KMS.
 
-Jeśli tylko DOUTD z bitem 25 przejdzie, ten wariant kwalifikuje się do
-sprawdzenia uniformów Mesy w następnym kroku. Jeśli bezpośredni odczyt
-LIMM działa, a obie pary DOUTD zawodzą, dalsze próby powinny rozdzielić
-źródło transferu i stan zadania secondary. W obu przypadkach istniejące
-testy obrazu i KMS nadal rozstrzygają wybór renderera.
-
-Wersja obrazu narzędziowego Mesy to 19. Istniejący eksport SMB
-przekazuje `home.txt`, `mesa-probe.txt`, `sgx-nano-home.txt`
-oraz `sgx-kms.txt`.
+Wersja obrazu narzędziowego Mesy to 20. Logi `home.txt`,
+`mesa-probe.txt`, `sgx-nano-home.txt` i `sgx-kms.txt` są
+w istniejącym eksporcie SMB.
 
 ## Zarejestrowane próby na PD10
 
