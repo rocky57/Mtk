@@ -596,6 +596,10 @@ static int run_ffmpeg_player(const struct video_cfg *cfg, const char *auth_hdr)
 		char errbuf[96], msg[160];
 		av_strerror(open_rc, errbuf, sizeof(errbuf));
 		fprintf(stderr, "[pd10-video] open_input rc=%d (%s)\n", open_rc, errbuf);
+		if (cfg->url) {
+			const char *it = strstr(cfg->url, "itag="), *cl = strstr(cfg->url, "&c=");
+			fprintf(stderr, "[pd10-video] url_meta itag=%.12s c=%.16s\n", it ? it : "?", cl ? cl + 1 : "?");
+		}
 		snprintf(msg, sizeof(msg), "Nie można otworzyć strumienia: %.80s", errbuf);
 		write_state(cfg, "ERROR", backend, codec_name, 0, 0, 0, 0, 0, msg);
 		goto fail;

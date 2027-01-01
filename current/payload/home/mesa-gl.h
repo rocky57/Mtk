@@ -1251,6 +1251,34 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
          p_fuv[0], p_fuv[1], p_fuv[2],
          gl_err, ok);
  fflush(stderr);
+ if (!(p_fsc[1] > 180 && p_fsc[0] < 80 && p_fsc[2] < 80)) {
+  uint8_t m[3][4] = {{0}};
+  float nw = (2.0f * 64.0f) / g_mesa_gl.width;
+  float nh = (2.0f * 64.0f) / g_mesa_gl.height;
+  float ny = 1.0f - (2.0f * 64.0f) / g_mesa_gl.height;
+  mesa_gl_uint_t pr_m = mesa_gl_build_prog(v_iso, f_fsc);
+  if (pr_m) {
+   if (g_mesa_gl.glDisable) g_mesa_gl.glDisable(0x0BE2);
+   g_mesa_gl.glEnableVertexAttribArray(0);
+   g_mesa_gl.glVertexAttribPointer(0, 2, 0x1406, 0, 0, quad);
+   for (int mi = 0; mi < 3; mi++) {
+    char ms[4] = { (char)('1' + mi), 0, 0, 0 };
+    setenv("SGX_SA_MODE", ms, 1);
+    mesa_gl_begin_frame(0xff0a1122U);
+    g_mesa_gl.glUseProgram(pr_m);
+    g_mesa_gl.glUniform4f(g_mesa_gl.glGetUniformLocation(pr_m, "uRect"), (2.0f * 320.0f) / g_mesa_gl.width - 1.0f, ny, nw, nh);
+    g_mesa_gl.glDrawArrays(0x0005, 0, 4);
+    if (g_mesa_gl.glFinish) g_mesa_gl.glFinish();
+    g_mesa_gl.glReadPixels(352, g_mesa_gl.height - 1 - 32, 1, 1, 0x1908, 0x1401, m[mi]);
+   }
+   unsetenv("SGX_SA_MODE");
+   if (g_mesa_gl.glDeleteProgram) g_mesa_gl.glDeleteProgram(pr_m);
+   if (g_mesa_gl.glEnable) g_mesa_gl.glEnable(0x0BE2);
+   fprintf(stderr, "[mesa-gl] sa-matrix m1=%02x%02x%02x m2=%02x%02x%02x m3=%02x%02x%02x\n",
+           m[0][0], m[0][1], m[0][2], m[1][0], m[1][1], m[1][2], m[2][0], m[2][1], m[2][2]);
+   fflush(stderr);
+  }
+ }
  g_mesa_gl.verify_ok = ok;
  return ok;
 }
