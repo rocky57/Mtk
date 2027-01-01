@@ -142,7 +142,17 @@ jobs:
             mtk-v32-v2-${{ steps.base-cache.outputs.cache-primary-key }}-${{ hashFiles('current/payload/Dockerfile*', 'current/payload/build-*.sh', 'current/payload/enable-debian-sources.sh', 'current/payload/media/**', 'current/payload/network/build-wifi.sh', 'current/payload/network/wifi-service.sh', 'current/payload/network/test-wpa-config.py', 'tools/ci-images.sh') }}-
       - name: Incremental ARM build and verified SYSTEM packaging
         id: build
-        run: PD10_BUILD_TAG="b${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:7}" bash tools/ci-build.sh
+        run: |
+          set -euo pipefail
+          mfv_dir=$(mktemp -d "$RUNNER_TEMP/pd10-mfv.XXXXXXXX")
+          trap 'rm -rf -- "$mfv_dir"' EXIT
+          python3 tools/pd10-extract-mfv-fw.py drivers/system_lib/libh264dec_ca9_lib.so "$mfv_dir"
+          firmware="$mfv_dir/pd10-mfv-h264.bin"
+          PD10_IMAGE_MODE=emmc PD10_MFV_FW="$firmware" \
+            PD10_BUILD_TAG="b${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:7}" bash tools/ci-build.sh
+          system="$MTK_CI_ROOT/base/work/out-v32.6-unified/system.squashfs"
+          unsquashfs -cat "$system" lib/firmware/pd10-mfv-h264.bin | cmp - "$firmware"
+          echo 'PASS: stock PD10 MFV firmware verified in eMMC SYSTEM'
       - name: Check whether incremental tree is reusable
         id: cache-ready
         if: always()

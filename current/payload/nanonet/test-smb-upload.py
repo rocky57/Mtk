@@ -461,6 +461,12 @@ def main():
         sig1 = subprocess.run([str(exe), '--sig', str(run_dir)], check=True, capture_output=True, text=True).stdout.strip()
         assert sig1.endswith(' 5'), f'Expected 5 whitelisted regular logs, got: {sig1}'
 
+        mfv_report = b'MFV_REPORT=1\nFW_RESULT=PASS ID=5\nDBK_SUBMITTED=0\n'
+        (run_dir / 'mfv-vdec.txt').write_bytes(mfv_report)
+        sig_mfv = subprocess.run([str(exe), '--sig', str(run_dir)], check=True,
+                                 capture_output=True, text=True).stdout.strip()
+        assert sig_mfv.endswith(' 6'), sig_mfv
+
         # 3. Guest upload test (with multi-chunk >32 KiB kernel-boot.log)
         with MockSMB2Server('Dane') as srv:
             unc = f'\\\\127.0.0.1:{srv.port}\\Dane\\PD10\\Logs'
@@ -468,7 +474,7 @@ def main():
                                  check=True, capture_output=True, text=True, timeout=15)
             out = res.stdout.strip()
             assert not srv.errors, f'Server errors: {srv.errors}'
-            assert out.startswith('RC=0 COUNT=5 STATUS=SMB LOGS OK: 5 files ->'), out
+            assert out.startswith('RC=0 COUNT=6 STATUS=SMB LOGS OK: 6 files ->'), out
             assert 'PD10' in srv.dirs and 'PD10\\Logs' in srv.dirs and 'PD10\\Logs\\boot-a1b2c3d4' in srv.dirs
             prefix = 'PD10\\Logs\\boot-a1b2c3d4\\'
             assert set(srv.files.keys()) == {
@@ -477,10 +483,14 @@ def main():
                 prefix + 'power.txt',
                 prefix + 'audio-test.txt',
                 prefix + 'sgx-stage6.txt',
+                prefix + 'mfv-vdec.txt',
             }, f'Unexpected uploaded files: {set(srv.files.keys())}'
+            assert bytes(srv.files[prefix + 'mfv-vdec.txt']) == mfv_report
             assert bytes(srv.files[prefix + 'sgx-stage6.txt']) == report
             assert bytes(srv.files[prefix + 'kernel-boot.log']) == large_klog
             assert bytes(srv.files[prefix + 'power.txt']) == b'VBAT=4120 mV CHG=1\n'
+
+        (run_dir / 'mfv-vdec.txt').unlink()
 
         success = b'BUILD_TAG=b156-test\nSTAGE6_SUMMARY CLEAR_OK=1 TRIANGLES_OK=4/4 TILE=PASS\nSTAGE6_RENDER_TEST=PASS\nSTAGE6_EXIT=0\nSTAGE6_REPORT=COMPLETE\n'
         stage6.with_suffix('.tmp').write_bytes(success)

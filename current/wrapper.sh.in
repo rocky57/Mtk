@@ -40,6 +40,20 @@ PD10_UNIFIED_PAYLOAD
 printf '%s  %s\n' '__MTK_PAYLOAD_SHA256__' "$tmp/payload.tar.gz" | sha256sum -c -
 mkdir "$tmp/payload"; tar -xzf "$tmp/payload.tar.gz" -C "$tmp/payload"
 payload=$tmp/payload
+# Supply local stock firmware without embedding it in the source wrapper.
+if [[ -n ${PD10_MFV_FW:-} ]]; then
+ [[ "$PD10_IMAGE_MODE" == emmc && "$PD10_VCODEC_PROBE" == 1 ]] || {
+  echo 'PD10_MFV_FW requires PD10_IMAGE_MODE=emmc and PD10_VCODEC_PROBE=1' >&2
+  exit 2
+ }
+ [[ -f "$PD10_MFV_FW" ]] || { echo 'PD10_MFV_FW file not found' >&2; exit 2; }
+ install -m 0600 -- "$PD10_MFV_FW" "$payload/native/pd10-mfv-h264.bin"
+ mfv_sha=$(sha256sum < "$payload/native/pd10-mfv-h264.bin")
+ [[ "${mfv_sha%% *}" == 18d72cd9848301e6fe3f547953aad36a057870b1d82d610aeb47de899f295c39 ]] || {
+  echo 'PD10_MFV_FW does not match the stock PD10 microcode' >&2
+  exit 2
+ }
+fi
 if [[ ${1:-} == --repair-boot ]]; then
  echo 'v32.6 requires the corrected MMC host and its EXT_CSD layout API. The old BOOT-only rewrite cannot install them. Run this script normally to build v32.6; historical rescue source remains in history.' >&2
  exit 2
@@ -125,6 +139,10 @@ if ! command -v mksquashfs >/dev/null || ! command -v unsquashfs >/dev/null || !
 fi
 for tool in mksquashfs unsquashfs mke2fs e2fsck; do command -v "$tool" >/dev/null || { echo "$tool required" >&2; exit 1; }; done
 while IFS= read -r -d '' f; do name=${f#"$payload/"}; mkdir -p "$(dirname "$p/$name")"; cmp -s "$f" "$p/$name" || cp "$f" "$p/$name"; done < <(find "$payload" -type f -print0)
+# Opt-in MFV firmware belongs to this payload, never a previous build.
+if [[ ! -f "$payload/native/pd10-mfv-h264.bin" ]]; then
+ rm -f -- "$p/native/pd10-mfv-h264.bin"
+fi
 # Search all existing patch directories (including previous naming conventions).
 # Never trigger ADB during the normal build. Device-specific NVRAM remains local.
 if [[ -z ${PD10_MT6620_SOURCE:-} ]]; then

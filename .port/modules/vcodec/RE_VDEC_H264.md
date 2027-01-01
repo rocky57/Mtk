@@ -97,3 +97,92 @@ Zweryfikowane z `libmhalmdp.so` (`RDMA_I::_Config`, `RESZ_I::_Config`, `ROTDMA_I
 1. **Boot 1 (obecny `M18_*`):** potwierdzić na PD10 bit-exact `RGB565`, skalowanie `2x` i `I420 → RGB565` (biały + czerwony).
 2. **Iteracja 2 (MDP ioctl + userspace):** zaimplementować `PD10_VCODEC_IOCTL_MDP_BLIT` w `pd10-vcodec-drv.c` (z pollingiem `ROT_DONE` zamiast `udelay(500)` i sprzątaniem starych `ioremap`), podpiąć gotowy szkielet `current/payload/media/pd10-vcodec-mdp.h` pod kamerę HA i YouTube/FFmpeg NEON → tekstura SGX531.
 3. **Iteracja 3 (opcjonalnie MFV DBK):** jeśli przy H.264 720p będzie potrzebne odciążenie CPU, włączyć `PD10_VCODEC_IOCTL_MFV_DBK` (21 rejestrów z §2 + ładowanie mikrokodu do `0xc2084084`).
+
+## 5. Kwalifikacja mikrokodu w porcie
+
+Stockowe `h264bsdFilterPicture`, ARM `0x1c788..0x1c7c8`, odczytuje ID
+z `+0x43c`, resetuje MFV, ustawia maskę `2`, podaje adres firmware
+przesunięty o 16 bajtów i uruchamia jego transfer. Bit 1 statusu
+`+0x10` kończy transfer. To osobne zdarzenie od zakończenia filtrowania.
+W `0x1c84c..0x1c87c` biblioteka wybiera naprzemiennie tablice makrobloków
+i zapisuje na MMIO adres początku oraz adres przesunięty o 128 B.
+Sama ta sekwencja nie określa zawartości ani stride rekordu bS/QP.
+
+Podkatalog `video/` projektu The1TrueJoe/powervr_sgx dotyczy dekodera
+Intel Cedarview MSVDX i jego ABI VA-API. Sekwencja MMIO i firmware tutaj
+pochodzą z biblioteki Androida PD10.
+
+Dołączenie własnego dumpa do testowego pełnego obrazu:
+
+```sh
+python3 tools/pd10-extract-mfv-fw.py /ścieżka/libh264dec_ca9_lib.so current/payload/native
+```
+
+Obecność tego pliku w obrazie włącza test przy `insmod`. W trybie slim
+plik nie jest pakowany. Wynik znajdziesz w `vcodec-probe.txt` i w logu
+kernela pod `NAME=V2_MFV_FW`. `OK=1 STA=00000002 ID=5` potwierdza
+transfer oraz ID mikrokodu. Test kończy się przed `GO`. Nie wystawia
+`PD10_VCODEC_CAP_MFV_DBK` i nie przekazuje klatek do MFV. Następną
+weryfikowaną częścią kontraktu jest format i rozmiar tablic bS/QP oraz
+bufora roboczego i status końca operacji.
+
+## 6. Raport sieciowy i wektor porównawczy
+
+Pełny obraz testowy buduj z `PD10_VCODEC_PROBE=1` i lokalnie wyodrębnionym
+firmware z §5. Po uruchomieniu `mfv-vdec.txt` zawiera identyfikator buildu,
+wynik ładowania, status MFV, ID i informację o buforze zachowanym po
+timeout. Raport jest publikowany atomowo w `/run/pd10` i trafia do
+istniejącego eksportu SMB `boot-<id>/mfv-vdec.txt`, jeśli Samba jest
+skonfigurowana. Kopia trafia także na oznaczoną kartę diagnostyczną SD.
+
+Stockowy wektor 32×32 składa się z `mb.bin` (4 aktywne rekordy po
+272 B, opcjonalnie wraz z 8 rekordami zapasu), `before.i420` i
+`stock.i420` (ciasne Y, U, V, po 1536 B na obraz). Porównanie dwóch
+niezależnych przebiegów:
+
+```sh
+python3 tools/pd10-mfv-vectors.py capture replay-1.i420 replay-2.i420
+```
+
+Narzędzie kontroluje rozmiary i odczytuje QP oraz parametry filtra,
+a przy rozbieżności podaje położenie pierwszego różnego piksela na
+każdej płaszczyźnie. Zalicza wektor tylko wtedy, gdy stock zmienił
+piksele i oba przebiegi dały identyczny wynik ze stockiem. Przechwycenie
+stocka i uruchomienie sprzętowego GO wymagają odrębnej implementacji
+po ustaleniu pól odczytywanych przez firmware i granic DMA.
+
+## 7. Lokalny firmware i klatka kontrolna
+
+Opcja `PD10_MFV_FW=/ścieżka/pd10-mfv-h264.bin` przekazuje mikrokod
+prywatnie na hoście budującym. Wymaga trybu eMMC i `PD10_VCODEC_PROBE=1`.
+Można zbudować wrapper bez pliku binarnego w drzewie źródeł:
+
+```sh
+python3 tools/pd10-extract-mfv-fw.py /ścieżka/libh264dec_ca9_lib.so /katalog
+PD10_IMAGE_MODE=emmc PD10_VCODEC_PROBE=1 PD10_MFV_FW=/katalog/pd10-mfv-h264.bin \
+  bash Patch-PD10-v32.6-unified-Manjaro.sh
+```
+
+`python3 tools/pd10-mfv-make-vector.py vector32` generuje jednoklatkowy
+strumień Baseline H.264 i programowy wynik FFmpeg przed i po filtrze.
+`input.h264` nadaje się do przechwycenia na stocku. Programowy
+`ffmpeg-filtered.i420` nie jest wynikiem MFV. Porównanie replay na
+urządzeniu wymaga prawdziwego `stock.i420` i stockowych rekordów.
+
+W disassembly `h264bsdActivateParamSets` (@ `0xa24c–0xa2a4`) alokuje
+dwie tablice po `(pic_size_in_mbs + 8) * 272` B, wyrównane do 32 B.
+W rekordzie QP luma siedzi pod `0x77`, wartości sterujące deblockingiem
+pod `0x79–0x7b`. Rekord przenosi również dane rekonstrukcji i prywatne
+wskaźniki CPU. Sama znajomość stride i QP nie określa kompletu odczytów
+mikrokodu. Stock prosi o 15 360 B obszaru roboczego, a drugi wskaźnik
+ustawia na `work + 128 * mb_width`. Przy 120 MB trafia on w koniec
+nominalnej alokacji, więc jej rozmiar nie jest zweryfikowanym limitem
+transferów. Użytkowy kod Androida sprawdza flagę zakończenia w bloku
+HWLock i używa ioctl `0x40044d0b`; maska końca filtrowania w MFV
+pozostaje do potwierdzenia na urządzeniu.
+
+Build eMMC w GitHub Actions wyodrębnia mikrokod z wersjonowanej
+`drivers/system_lib/libh264dec_ca9_lib.so` do tymczasowego katalogu
+runnera. Po buildzie porównuje zawartość pliku w `system.squashfs`
+z wyodrębnionymi bajtami. Plik nie jest eksportowany jako osobny
+artefakt firmware MT6620. Workflow Recovery nie uruchamia tej ekstrakcji.

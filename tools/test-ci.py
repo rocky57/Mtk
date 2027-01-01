@@ -15,6 +15,48 @@ assert 'PD10_AUDIO_NATIVE: source' in normal, 'ARM CI must compile the active au
 assert 'PD10_BUILD_TAG=' in normal
 assert 'PD10_SGX_PROBE:' in normal
 assert 'PD10_VCODEC_PROBE:' in normal
+# Run the real eMMC step with the checked-in Android source and simulated image build.
+start=normal.index('      - name: Incremental ARM build and verified SYSTEM packaging\n')
+end=normal.index('      - name:',start+8)
+step='\n'.join(line.removeprefix('          ') for line in
+               normal[start:end].split('        run: |\n',1)[1].splitlines())
+with tempfile.TemporaryDirectory() as td:
+ t=Path(td)
+ (t/'tools').mkdir()
+ (t/'drivers/system_lib').mkdir(parents=True)
+ (t/'tools/pd10-extract-mfv-fw.py').symlink_to(r/'tools/pd10-extract-mfv-fw.py')
+ (t/'drivers/system_lib/libh264dec_ca9_lib.so').symlink_to(
+     r/'drivers/system_lib/libh264dec_ca9_lib.so')
+ (t/'tools/ci-build.sh').write_text("""set -eu
+[ "$PD10_IMAGE_MODE" = emmc ] && [ "$PD10_BUILD_TAG" = b42-abcdef0 ] || exit 2
+out="$MTK_CI_ROOT/base/work/out-v32.6-unified"
+mkdir -p "$out"
+if [ "${BAD_SYSTEM:-0}" = 1 ]; then
+ printf 'wrong firmware' > "$out/system.squashfs"
+else
+ cp "$PD10_MFV_FW" "$out/system.squashfs"
+fi
+touch "$MTK_CI_ROOT/built"
+""")
+ unsquash=t/'unsquashfs'
+ unsquash.write_text("""#!/bin/sh
+[ "$1" = -cat ] && [ "$3" = lib/firmware/pd10-mfv-h264.bin ] || exit 2
+cat "$2"
+""")
+ unsquash.chmod(0o700)
+ env=dict(os.environ,RUNNER_TEMP=td,MTK_CI_ROOT=td,GITHUB_RUN_NUMBER='42',
+          GITHUB_SHA='abcdef01234567',PATH=td+os.pathsep+os.environ['PATH'])
+ subprocess.run(['bash','-c',step],cwd=t,env=env,check=True)
+ assert not list(t.glob('pd10-mfv.*')), 'Temporary firmware was retained'
+ bad=subprocess.run(['bash','-c',step],cwd=t,env=dict(env,BAD_SYSTEM='1'),capture_output=True)
+ assert bad.returncode and not list(t.glob('pd10-mfv.*')), 'Wrong SYSTEM firmware accepted'
+ (t/'built').unlink()
+ stock=t/'drivers/system_lib/libh264dec_ca9_lib.so'
+ stock.unlink()
+ stock.write_bytes(b'wrong')
+ bad=subprocess.run(['bash','-c',step],cwd=t,env=env,capture_output=True)
+ assert bad.returncode and not (t/'built').exists(), 'Invalid firmware reached the builder'
+print('PASS: eMMC workflow extracts real stock firmware, checks SYSTEM contents and cleans temporary files')
 assert '.pd10-v32-cache-*' in normal and 'out-v32.6-unified/' in normal
 for a in json.loads((r/'build-assets/manifest.json').read_text()):
  data=(r/'build-assets'/a['sha256']).read_bytes();assert len(data)==a['size'] and hashlib.sha256(data).hexdigest()==a['sha256']

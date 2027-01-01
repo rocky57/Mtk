@@ -15,3 +15,4 @@ private-backup/
 *.pem
 pd10-wifi-nvram.bin
 .port/modules/vcodec/disasm/
+/current/payload/native/pd10-mfv-h264.bin

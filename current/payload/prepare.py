@@ -55,6 +55,11 @@ def prepare(w,network=False,native_audio=False,native_wlan=False,sgx_drm=False,s
   for fw in ('regulatory.db','regulatory.db.p7s'):
    result+=f'file /lib/firmware/{fw} /opt/pd10-wlan-armhf/{fw} 0644 0 0\n'
   if (p/'native/pd10-wifi-nvram.bin').is_file():result+=f'file /lib/firmware/pd10-wifi-nvram.bin {target}/native/pd10-wifi-nvram.bin 0400 0 0\n'
+ mfv_fw=p/'native/pd10-mfv-h264.bin'
+ if not slim_sgx_recovery and mfv_fw.is_file():
+  require(sha(mfv_fw)=='18d72cd9848301e6fe3f547953aad36a057870b1d82d610aeb47de899f295c39','Unexpected PD10 MFV firmware')
+  if not any(x.startswith('dir /lib/firmware ') for x in result.splitlines()):result+='dir /lib/firmware 0755 0 0\n'
+  result+=f'file /lib/firmware/{mfv_fw.name} {target}/native/{mfv_fw.name} 0400 0 0\n'
  if network:
   # /etc exists in the base RAM root; avoid duplicate directory entries.
   if not any(x.startswith('dir /etc ') for x in result.splitlines()):result+='dir /etc 0755 0 0\n'

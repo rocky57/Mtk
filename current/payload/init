@@ -1041,7 +1041,23 @@ $result"
  sgx_record recovery "SUBMIT_SAFE=$safe" "FAZA2_RECOVER=$faza2_res" "$faza2_info"
  sgx_summary COMPLETE
  if [ -d /sys/firmware/devicetree/base/vcodec@c2084000 ]; then
-  lab_load pd10-vcodec-drv
+  if [ -f /lib/firmware/pd10-mfv-h264.bin ]; then
+   lab_load pd10-vcodec-drv mfv_firmware_test=1
+  else
+   lab_load pd10-vcodec-drv
+  fi
+ fi
+ {
+  printf 'BUILD_TAG=%s\n' "$BUILD_TAG"
+  if [ ! -d /sys/firmware/devicetree/base/vcodec@c2084000 ]; then
+   printf 'MFV_REPORT=1\nFW_RESULT=SKIP REASON=DT_DISABLED\n'
+  elif ! $BB cat /sys/bus/platform/devices/c2084000.vcodec/mfv_report 2>/dev/null; then
+   printf 'MFV_REPORT=1\nFW_RESULT=UNAVAILABLE REASON=DRIVER_REPORT_MISSING\n'
+  fi
+ } > "$LOG/mfv-vdec.tmp" 2>&1 &&
+  $BB mv -f "$LOG/mfv-vdec.tmp" "$LOG/mfv-vdec.txt" || $BB rm -f "$LOG/mfv-vdec.tmp"
+
+ if [ -d /sys/firmware/devicetree/base/vcodec@c2084000 ]; then
   {
    printf 'VCODEC_PROBE_DT=PRESENT\n'
    if [ -r /sys/bus/platform/devices/c2084000.vcodec/vcodec_info ]; then
