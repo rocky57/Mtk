@@ -425,7 +425,7 @@ static void pd10_trace_ui_submit(struct sgxws_ctx *c, uint32_t seq,
  const struct sgxws_pd10_ht_sample sample = {
   .metrics = j->pd10_metrics,
   .seq = seq, .slot = c->slot, .width = req->width, .height = req->height,
-  .pb_va = req->request_base, .pb_size = j->pb->size,
+  .pb_va = req->request_base, .pb_size = j->pb->impl ? j->pb->impl->size : 0U,
   .rgn_va = j->region_headers, .target_va = c->target.va,
   .pds_base = req->pds_va, .pds_bo = c->pds_pix.bo.va, .pds_used = c->pds_pix.used,
   .pds_limit = c->pds_pix.hi ? c->pds_pix.hi : c->pds_pix.size,
