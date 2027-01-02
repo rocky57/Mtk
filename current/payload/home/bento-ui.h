@@ -197,9 +197,34 @@ static void bento_live_meter_clip(int x, int y, int w, int h, const char *label,
 }
 
 static unsigned bento_cube_phase;
-__attribute__((unused)) static uint64_t bento_cube_next_ms;
+static uint64_t bento_cube_next_ms;
 static int topbar_open, topbar_drag_y, topbar_anim_h;
 static int hero_page, hero_slide_x, hero_drag_dx;
+
+static __attribute__((unused)) int bento_buddy_tick(uint64_t now_ms, int visible)
+{
+ const uint64_t period_ms = 75;
+ if (!visible) {
+  bento_cube_next_ms = 0;
+  return 0;
+ }
+ if (!bento_cube_next_ms) bento_cube_next_ms = now_ms;
+ if (now_ms < bento_cube_next_ms) return 0;
+ uint64_t steps = (now_ms - bento_cube_next_ms) / period_ms + 1U;
+ bento_cube_phase = (bento_cube_phase + (unsigned)(steps & 63U)) & 63U;
+ bento_cube_next_ms += steps * period_ms;
+ return 1;
+}
+
+static __attribute__((unused)) int bento_shade_move(int height)
+{
+ /* Zero means released. Keep an almost closed shade attached to the finger. */
+ if (height < 1) height = 1;
+ if (height > BENTO_TOP_SHADE_H) height = BENTO_TOP_SHADE_H;
+ if (height == topbar_drag_y) return 0;
+ topbar_drag_y = topbar_anim_h = height;
+ return 1;
+}
 static int desktop_slide_active, desktop_slide_x, desktop_slide_dir;
 static uint32_t desktop_slide_gen;
 static uint16_t desktop_prev_frame[W * H];

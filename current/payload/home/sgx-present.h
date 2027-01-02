@@ -12,6 +12,12 @@
 #endif
 #define SGX_VISIBLE (W*H*2U)
 #define SGX_CAPACITY (W*608U*4U+4096U)
+enum sgx_ui_perf_mode {
+ SGX_UI_PERF_NONE,
+ SGX_UI_PERF_SHADE,
+ SGX_UI_PERF_BUDDY,
+};
+
 struct sgx_view {
  uint16_t image[W*H];
  uint16_t prev_image[W*H];
@@ -43,6 +49,8 @@ struct sgx_view {
  unsigned gpu_frames;
  unsigned gpu_frame_us;
  unsigned gpu_busy_pct;
+ enum sgx_ui_perf_mode ui_perf_mode;
+ uint64_t ui_frame_start_us, ui_prepare_us, ui_draw_us, ui_finish_swap_us;
  unsigned kms_active;
 };
 static struct sgx_view *sgx_shared;
@@ -508,8 +516,13 @@ static void sgx_compositor(int link)
     }
    }
    uint32_t pitch=0,fmt=0;
+   uint64_t finish_start=sgx_shared->gpu_ui_mode&&sgx_shared->ui_perf_mode?sgx_mono_us():0;
    if(tracking==0)
     out_dmabuf_fd=mesa_gl_swap_export_dmabuf(&pitch,&fmt,&sgx_shared->gpu_submit_error);
+   if(finish_start){
+    sgx_shared->ui_draw_us=finish_start-f_t0;
+    sgx_shared->ui_finish_swap_us=sgx_mono_us()-finish_start;
+   }
    unsetenv("PD10_UI_FRAME_RESULT");
    if(out_dmabuf_fd>=0&&(fmt==MESA_GBM_FORMAT_RGB565||fmt==MESA_GBM_FORMAT_XRGB8888||fmt==MESA_GBM_FORMAT_ARGB8888)){
     sgx_shared->dmabuf_pitch=pitch;
@@ -627,8 +640,24 @@ static int sgx_tick_pipe(void)
    int gpu_error=sgx_shared->gpu_submit_error;
    kms_fail(gpu_error?"GPU_SUBMIT":"SWAP_EXPORT",gpu_error?gpu_error:EIO,0);
   }
-  if(dmabuf_fd>=0)
-   (void)kms_present_dmabuf(dmabuf_fd,W,H,sgx_shared->dmabuf_pitch,sgx_shared->dmabuf_fmt);
+  if(dmabuf_fd>=0){
+   enum sgx_ui_perf_mode mode=sgx_shared->gpu_ui_mode?sgx_shared->ui_perf_mode:SGX_UI_PERF_NONE;
+   uint64_t queue_start=mode?sgx_mono_us():0;
+   int queued=kms_present_dmabuf(dmabuf_fd,W,H,sgx_shared->dmabuf_pitch,sgx_shared->dmabuf_fmt);
+   if(queued&&queue_start){
+    static uint64_t next_log_us[SGX_UI_PERF_BUDDY+1];
+    if(queue_start>=next_log_us[mode]){
+     uint64_t done=sgx_mono_us();
+     next_log_us[mode]=done+600000ULL;
+     fprintf(stderr,"[sgx-motion] %s commands=%u prepare_us=%llu draw_us=%llu"
+             " finish_swap_us=%llu kms_queue_us=%llu to_queue_us=%llu\n",
+             mode==SGX_UI_PERF_SHADE?"shade":"buddy",sgx_shared->dl_cur.count,
+             (unsigned long long)sgx_shared->ui_prepare_us,(unsigned long long)sgx_shared->ui_draw_us,
+             (unsigned long long)sgx_shared->ui_finish_swap_us,(unsigned long long)(done-queue_start),
+             (unsigned long long)(done-sgx_shared->ui_frame_start_us));
+    }
+   }
+  }
   if(kms_failed)return 1;
 #else
   if(dmabuf_fd>=0)close(dmabuf_fd);
