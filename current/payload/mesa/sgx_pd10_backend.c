@@ -397,6 +397,56 @@ static void pd10_ui_submit_result(int rc) {
  }
 }
 
+static void pd10_log_ui_submit(const char *state, const struct sgxws_pd10_ht_sample *sample) {
+ const struct sgxws_pd10_ht_metrics *m = &sample->metrics;
+
+ fprintf(stderr, "[sgx-ht-timeout] %s seq=%u slot=%u size=%ux%u target=0x%x"
+         " triangles=%u tiles=%u entries=%u peak=%u tile=%u,%u programs=%u textures=%u sa_words=%u"
+         " pb=0x%x pb_bytes=%u/%u rgn=0x%x pds=0x%x pds_bo=0x%x pds_bytes=%u/%u"
+         " pds_programs=%u pds_max_rows=%u pds_max_code_words=%u"
+         " use=0x%x pixev=0x%x rows=%u irq=%u bif=%08x/%08x\n",
+         state, sample->seq, sample->slot, sample->width, sample->height, sample->target_va,
+         m->triangles, m->tiles, m->tile_entries, m->max_tile_entries, m->tile_x, m->tile_y,
+         m->programs, m->textures, m->sa_words, sample->pb_va, m->pb_used, sample->pb_size,
+         sample->rgn_va, sample->pds_base, sample->pds_bo, sample->pds_used, sample->pds_limit,
+         m->pds_programs, m->max_pds_rows, m->max_pds_code_words,
+         sample->use_base, sample->pixev, sample->pixev_rows, sample->irq,
+         sample->bif_stat, sample->bif_fault);
+}
+
+static void pd10_trace_ui_submit(struct sgxws_ctx *c, uint32_t seq,
+                                 const struct drm_pd10_sgx_submit_job *req, int rc) {
+ if (c->pd10_ui_timeout_logged || !getenv("PD10_UI_FRAME_RESULT"))
+  return;
+ if (rc != -ETIMEDOUT && (rc || !req->r3d_irq_hits))
+  return;
+
+ const struct sgxws_ht_job *j = &c->ht_job;
+ const struct sgxws_pd10_ht_sample sample = {
+  .metrics = j->pd10_metrics,
+  .seq = seq, .slot = c->slot, .width = req->width, .height = req->height,
+  .pb_va = req->request_base, .pb_size = j->pb->size,
+  .rgn_va = j->region_headers, .target_va = c->target.va,
+  .pds_base = req->pds_va, .pds_bo = c->pds_pix.bo.va, .pds_used = c->pds_pix.used,
+  .pds_limit = c->pds_pix.hi ? c->pds_pix.hi : c->pds_pix.size,
+  .use_base = req->use0_va, .pixev = req->use10_va, .pixev_rows = j->pixel_event_rows,
+  .irq = req->r3d_irq_hits, .bif_stat = req->bif_int_stat, .bif_fault = req->bif_fault,
+ };
+
+ if (!rc) {
+  c->pd10_last_ui_submit = sample;
+  return;
+ }
+
+ c->pd10_ui_timeout_logged = true;
+ if (c->pd10_last_ui_submit.metrics.tiles)
+  pd10_log_ui_submit("last-ok", &c->pd10_last_ui_submit);
+ else
+  fputs("[sgx-ht-timeout] last-ok unavailable\n", stderr);
+ pd10_log_ui_submit("timeout", &sample);
+ fflush(stderr);
+}
+
 static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
  if (!c || !c->dev) return -EINVAL;
  struct pd10_kif_dev *kd = pd10_dev(c->dev);
@@ -424,6 +474,7 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
   req.timeout_ms = 500;
   int rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_SUBMIT_JOB, &req);
   pd10_ui_submit_result(rc);
+  pd10_trace_ui_submit(c, seq, &req, rc);
   const char *uniform_probe = getenv("PD10_UNIFORM_PROBE");
   if (j->pd10_sa9_probe || uniform_probe || seq <= 3U || rc != 0) {
    fprintf(stderr, "[sgx_pd10] ht_kick seq=%u pb=%u rt=%u %ux%u pb_va=0x%x rgn=0x%x pds=0x%x u0=0x%x pixev=0x%x rows=%u rc=%d irq=%u bif=%08x/%08x\n",

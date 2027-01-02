@@ -956,7 +956,7 @@ def check_kms_frame_gating(cc, tmp):
     start = home.index('static int mesa_gl_ui_submit_error(')
     stop = home.index('static __attribute__((unused)) uint32_t mesa_gl_hash_rgb565(', start)
     note = backend.index('static void pd10_ui_submit_result(')
-    kick = backend.index('static int pd10_kick(', note)
+    end_note = backend.index('static void pd10_log_ui_submit(', note)
     mock = r"""
 #include <assert.h>
 #include <errno.h>
@@ -1032,7 +1032,7 @@ int main(void)
 """
     source = tmp / 'pd10-kms-frame-gating.c'
     exe = tmp / 'pd10-kms-frame-gating'
-    source.write_text(mock + backend[note:kick] + home[start:stop] + exercises, encoding='utf-8')
+    source.write_text(mock + backend[note:end_note] + home[start:stop] + exercises, encoding='utf-8')
     subprocess.run([*cc, '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
                     str(source), '-o', str(exe)], check=True)
     subprocess.run([str(exe)], check=True)

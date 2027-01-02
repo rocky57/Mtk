@@ -882,6 +882,33 @@ pds_full:
    free(at);
    return -ENOSPC;
 }""")
+ht_replace("   uint32_t end = ALIGN_POT(HT_HEADERS + tiles * 12, HT_PAGE);",
+           """   unsigned max_tile = 0;
+   for (unsigned i = 1; i < tiles; i++) {
+      if (cnt[i] > cnt[max_tile])
+         max_tile = i;
+   }
+   j->pd10_metrics = (struct sgxws_pd10_ht_metrics){
+      .triangles = h->n_tris,
+      .tiles = tiles,
+      .tile_entries = n_entries + tiles, /* includes each tile's clear */
+      .max_tile_entries = cnt[max_tile] + 1,
+      .tile_x = max_tile % nx,
+      .tile_y = max_tile / nx,
+      .programs = h->n_progs,
+      .textures = h->n_texs,
+      .sa_words = h->n_sa_data,
+   };
+   uint32_t end = ALIGN_POT(HT_HEADERS + tiles * 12, HT_PAGE);""")
+ht_replace("   end += h->n_sa_data * 4;",
+           "   end += h->n_sa_data * 4;\n   j->pd10_metrics.pb_used = end;")
+ht_replace("   *rows_out = out;\n   return va;",
+           """   struct sgxws_pd10_ht_metrics *metrics = &c->ht_job.pd10_metrics;
+   metrics->pds_programs++;
+   metrics->max_pds_rows = MAX2(metrics->max_pds_rows, out);
+   metrics->max_pds_code_words = MAX2(metrics->max_pds_code_words, code_words);
+   *rows_out = out;
+   return va;""")
 p.write_text(s)
 PY
    python3 - "$MESA_SRC/src/gallium/winsys/sgx/drm/sgx_frame.h" <<'PY'
@@ -891,7 +918,21 @@ s = p.read_text()
 anchor = "      const struct sgxws_bo *pb;\n   } ht_job;"
 if s.count(anchor) != 1:
     sys.exit("[pd10-mesa-build] ERROR: expected host-tiled job in sgx_frame.h")
-p.write_text(s.replace(anchor, "      bool pd10_sa9_probe, pd10_primary_const;\n" + anchor))
+s = s.replace(anchor, """      bool pd10_sa9_probe, pd10_primary_const;
+      struct sgxws_pd10_ht_metrics {
+         uint32_t triangles, tiles, tile_entries, max_tile_entries, tile_x, tile_y;
+         uint32_t programs, textures, sa_words, pb_used;
+         uint32_t pds_programs, max_pds_rows, max_pds_code_words;
+      } pd10_metrics;
+""" + anchor + """
+   struct sgxws_pd10_ht_sample {
+      struct sgxws_pd10_ht_metrics metrics;
+      uint32_t seq, slot, width, height, pb_va, pb_size, rgn_va, target_va;
+      uint32_t pds_base, pds_bo, pds_used, pds_limit, use_base, pixev, pixev_rows;
+      uint32_t irq, bif_stat, bif_fault;
+   } pd10_last_ui_submit;
+   bool pd10_ui_timeout_logged;""")
+p.write_text(s)
 PY
    python3 - "$MESA_SRC/src/gallium/drivers/sgx/sgx_screen.c" "$MESA_SRC/src/gallium/drivers/sgx/sgx_resource.c" <<'PY'
 import pathlib, sys
