@@ -1,0 +1,59 @@
+"""Pin previous PD10 state identifiers from verified main packaging jobs."""
+import io
+import os
+import re
+import subprocess
+import json
+import zipfile
+from pathlib import Path
+
+API = 'repos/rocky57/Mtk/actions/'
+LIMIT = 32 * 1024 * 1024
+
+
+def extract(blob):
+    with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+        for item in archive.infolist():
+            if not re.fullmatch(r'build/\d+_Incremental ARM build and verified SYSTEM packaging\.txt', item.filename):
+                continue
+            if item.file_size > LIMIT:
+                continue
+            data = archive.read(item)
+            # Ignore self-tests with synthetic images. Use the final packaged pair.
+            if b'PASS: verified image pair:' not in data:
+                continue
+            matches = re.findall(
+                rb'PASS: full immutable SYSTEM verified: ([0-9]+)/134217728 bytes; 1 MiB scratch; 401604608 bytes ext4 state; full raw image 536870912 bytes\r?\n'
+                rb'[^\r\n]*PASS: BOOTIMG \+ SYSTEM \+ state match exact archive id ([a-f0-9]{64})\r?$',
+                data, re.M)
+            if matches and 1048576 <= int(matches[-1][0]) <= 134217728:
+                return matches[-1][1].decode()
+
+
+def api(path):
+    return subprocess.run(['gh','api',API+path], check=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, timeout=18).stdout
+
+
+def main():
+    if os.environ.get('GITHUB_REPOSITORY') != 'rocky57/Mtk':
+        raise SystemExit('Unexpected repository')
+    runs = json.loads(api('workflows/build-pd10.yml/runs?branch=main&event=push&status=success&per_page=30'))
+    ids = set()
+    for run in runs['workflow_runs']:
+        if (run['head_branch'],run['event'],run['conclusion'],run['head_repository']['full_name']) != ('main','push','success','rocky57/Mtk'):
+            continue
+        try:
+            value = extract(api('runs/%d/logs' % run['id']))
+        except (subprocess.SubprocessError, zipfile.BadZipFile):
+            continue
+        if value:
+            ids.add(value)
+            print('Verified prior state',run['run_number'],value[:32])
+    if not ids:
+        raise SystemExit('No verified state IDs found. Refusing to build migration image.')
+    Path('current/payload/emmc/prior-state.ids').write_text(''.join(i+'\n' for i in sorted(ids)))
+
+
+if __name__ == '__main__':
+    main()

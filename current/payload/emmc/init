@@ -102,6 +102,40 @@ log 'END SYSTEM mount'
 [ -r /pd10-lower/etc/pd10-system-id ] && $BB cmp /pd10-lower/etc/pd10-system-id /pd10-system-id || stop 'BOOT and SYSTEM are from different builds'
 [ -x /pd10-lower/init ] && [ -x /pd10-lower/bin/busybox ] || stop 'SYSTEM missing init/busybox'
 # Root image identity verified before enabling any physical write.
+# For verified older images never activate stale binaries or OTA pointers.
+prepare_state(){
+ state_root=/pd10-state
+ if [ -f /pd10-previous ]; then
+  state_root=/pd10-state/settings-v1
+  [ ! -L "$state_root" ] || return 1
+  if [ ! -e "$state_root" ]; then
+   (
+    set -e
+    umask 077
+    tmp=$($BB mktemp -d /pd10-state/.upgrade.XXXXXX) || exit 1
+    $BB mkdir -p "$tmp/upper/etc" "$tmp/work" || exit 1
+    $BB chmod 755 "$tmp/upper" "$tmp/upper/etc" || exit 1
+    src=/pd10-state/upper/etc
+    [ ! -L /pd10-state/upper ] && [ ! -L "$src" ] || exit 1
+    for name in nano-home.conf pd10-wpa.conf pd10-smb-secret pd10-smb-photo-secret pd10-web-pass pd10-ha-token nano-home.spotify-token pd10-yt-oauth pd10-touch-cal.conf; do
+     f=$src/$name
+     [ -e "$f" ] || continue
+     [ -f "$f" ] && [ ! -L "$f" ] || exit 1
+     n=$($BB stat -c %s "$f") || exit 1
+     [ "$n" -le 262144 ] || exit 1
+     $BB cat "$f" > "$tmp/upper/etc/$name" || exit 1
+     $BB cmp "$f" "$tmp/upper/etc/$name" || exit 1
+    done
+    $BB sync || exit 1
+    $BB mv "$tmp" "$state_root" || exit 1
+    $BB sync || exit 1
+   ) || return 1
+   log 'STATE settings copied and verified; old overlay retained'
+  fi
+ fi
+ [ ! -L "$state_root/upper" ] && [ ! -L "$state_root/work" ] || return 1
+ $BB mkdir -p "$state_root/upper" "$state_root/work" "$state_root/upper/var/lib/pd10-ota" || return 1
+}
 state_loop=''
 PD10_EMMC_STATE=ram
 # Recovery-style override, useful if persistent state becomes unusable.
@@ -115,11 +149,11 @@ case " $($BB cat /proc/cmdline) " in
    log 'BEGIN ext4 and persistent overlay mount'
    if $BB mount -t ext4 -o rw,noatime,nodiscard,errors=remount-ro "$state_loop" /pd10-state &&
       $BB awk '$2=="/pd10-state" && $3=="ext4" && $4 ~ /^rw(,|$)/ {ok=1} END{exit !ok}' /proc/mounts &&
-      $BB mkdir -p /pd10-state/upper /pd10-state/work /pd10-state/upper/var/lib/pd10-ota &&
-      $BB mount -t overlay -o lowerdir=/pd10-lower,upperdir=/pd10-state/upper,workdir=/pd10-state/work,index=off overlay /pd10-root; then
+      prepare_state &&
+      $BB mount -t overlay -o lowerdir=/pd10-lower,upperdir="$state_root/upper",workdir="$state_root/work",index=off overlay /pd10-root; then
     PD10_EMMC_STATE=rw
     # Auto-rollback an unconfirmed persistent Delta-OTA slot after 2 failed boots.
-    ota_dir=/pd10-state/upper/var/lib/pd10-ota
+    ota_dir=$state_root/upper/var/lib/pd10-ota
     if [ -f "$ota_dir/pending" ]; then
      tries=0
      [ ! -r "$ota_dir/tries" ] || read -r tries < "$ota_dir/tries" || tries=0

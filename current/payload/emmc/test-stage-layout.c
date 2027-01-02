@@ -6,6 +6,18 @@
 #include <assert.h>
 int main(void)
 {
+ unsigned char previous[1024]={0};
+ previous[56]=0x53;previous[57]=0xef;put32(previous+24,2);
+ put32(previous+4,STATE_LIMIT/4096);put32(previous+92,4);
+ put32(previous+96,0x42);put32(previous+100,3);
+ memcpy(previous+120,"PD10_STATE",10);
+ char ids[66];memset(ids,'1',64);ids[64]='\n';ids[65]=0;
+ FILE *list=fmemopen(ids,65,"r");assert(list);
+ assert(!previous_state(list,previous));
+ memset(previous+104,0x11,16);rewind(list);assert(previous_state(list,previous));
+ previous[56]=0;rewind(list);assert(!previous_state(list,previous));
+ previous[56]=0x53;ids[4]='z';rewind(list);assert(!previous_state(list,previous));
+ fclose(list);
  const char *tmpdir=getenv("TMPDIR");
  if(!tmpdir||!*tmpdir)tmpdir="/tmp";
  char name[4096];

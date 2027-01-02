@@ -223,6 +223,19 @@ int main(void) {{
  assert(alarm_settings_screen == 1);
  alarm_settings_screen = 0;
 
+ /* A delayed redraw advances to the wall-clock phase. Covering Buddy pauses it. */
+ bento_cube_phase = 0;
+ assert(bento_buddy_tick(1000, 1) && bento_cube_phase == 1);
+ assert(!bento_buddy_tick(1074, 1));
+ assert(bento_buddy_tick(1226, 1) && bento_cube_phase == 4);
+ assert(!bento_buddy_tick(9999, 0) && bento_cube_phase == 4);
+ assert(bento_buddy_tick(20000, 1) && bento_cube_phase == 5);
+ bento_cube_phase = 0;
+ bento_buddy_tick(0, 0);
+ assert(bento_shade_move(BENTO_TOP_SHADE_H + 20) && topbar_anim_h == BENTO_TOP_SHADE_H);
+ assert(bento_shade_move(0) && topbar_drag_y == 1 && topbar_anim_h == 1);
+ bento_topbar_set_open(0);
+ topbar_anim_h = 0;
  /* 5. Smooth Hero Clock <-> Mini-Calendar carousel + Hero-only dirty-rect cache */
  assert(hero_page == 0 && hero_slide_x == 0);
  bento_hero_set_page(1);

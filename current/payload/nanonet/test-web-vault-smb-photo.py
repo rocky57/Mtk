@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Host regression tests for Bootstrap web UI login, password hashing, session cookies, and SMB photo helpers."""
+import os
 import pathlib
+import shutil
 import subprocess
 import tempfile
 
@@ -76,8 +78,9 @@ static int spotify_sha256(const unsigned char *in, size_t n, unsigned char out[3
 }
 static int settings_atomic(const char *dir, const char *name, const char *data) {
  char p[PATH_MAX], tmp[PATH_MAX];
- snprintf(p, sizeof p, "%s/%s", dir, name);
- snprintf(tmp, sizeof tmp, "%s/.%s.tmp", dir, name);
+ int plen = snprintf(p, sizeof p, "%s/%s", dir, name);
+ int tlen = snprintf(tmp, sizeof tmp, "%s/.%s.tmp", dir, name);
+ if (plen < 0 || (size_t)plen >= sizeof p || tlen < 0 || (size_t)tlen >= sizeof tmp) return -1;
  int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
  if (fd < 0) return -1;
  FILE *w = fdopen(fd, "w");
@@ -216,7 +219,10 @@ int main(int argc, char **argv) {
         src = t / 'test.c'
         exe = t / 'test'
         src.write_text(test_c)
-        for cc in ('cc', 'clang', 'gcc'):
+        compilers = ('cc', 'clang', 'gcc')
+        if os.environ.get('CC') == 'clang' and not shutil.which('gcc'):
+            compilers = ('clang',)
+        for cc in compilers:
             subprocess.run(
                 [cc, '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror',
                  '-Wno-misleading-indentation', '-I', str(ROOT), str(src), '-o', str(exe)],

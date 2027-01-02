@@ -1,7 +1,7 @@
 name: PD10 eMMC (BOOTIMG + SYSTEM)
 on:
   push:
-    branches: [main]
+    branches: [main, 'pd10/state-test/**']
   pull_request:
     branches: [main]
     paths:
@@ -29,10 +29,26 @@ concurrency:
   group: mtk-pd10-build-${{ github.ref_name }}
   cancel-in-progress: false
 jobs:
+  state-regression:
+    if: startsWith(github.ref, 'refs/heads/pd10/state-test/')
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y clang libjpeg-dev libpng-dev libmpg123-dev libmbedtls-dev squashfs-tools e2fsprogs
+          python3 current/payload/emmc/test-emmc.py
+          python3 tools/pd10-quality.py --timeout 1200
   build:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     timeout-minutes: 360
     env:
       MTK_CI_ROOT: /home/runner/.cache/mtk-pd10-ci
@@ -57,6 +73,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends podman squashfs-tools e2fsprogs build-essential pkg-config libjpeg-dev libpng-dev libmpg123-dev libmbedtls-dev python3 device-tree-compiler rsync cpio xz-utils file zstd
           podman info
           mkdir -p "$MTK_CI_ROOT/logs"
+      - name: Collect verified PD10 state IDs
+        if: startsWith(github.ref, 'refs/heads/pd10/state-test/')
+        timeout-minutes: 11
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/test-pd10-state-history.py
+          python3 current/payload/emmc/test-state-migration.py
+          python3 tools/pd10-state-history.py
       - name: Assemble wrappers and validate source
         run: |
           python3 tools/test-ci.py

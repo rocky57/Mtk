@@ -113,39 +113,82 @@ static int cal_write_atomic(const char *path,const char *data,size_t len){
  int ok=!fchmod(fd,0600);
  size_t off=0;
  while(ok&&off<len){ssize_t z=write(fd,data+off,len-off);if(z<0&&errno==EINTR)continue;if(z<=0)ok=0;else off+=(size_t)z;}
+ if(ok&&fsync(fd))ok=0;
  if(close(fd))ok=0;
  if(!ok||rename(tmp,path)!=0){(void)unlink(tmp);return 0;}
  return 1;
 }
-static int cal_load_sd(int *corrupt){
+static const char *cal_local_path(void){
+ const char *mode=getenv("PD10_EMMC_STATE");
+ return mode&&!strcmp(mode,"rw")?cal_path_env("PD10_TOUCH_CAL_LOCAL","/etc/pd10-touch-cal.conf"):NULL;
+}
+static int cal_read_matrix(const char *path,double *b,int *corrupt){
  if(corrupt)*corrupt=0;
- int fd=open(cal_sd_cache_path(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
+ int fd=open(path,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
  if(fd<0){if(errno==ELOOP&&corrupt)*corrupt=1;return 0;}
  struct stat st;char buf[257];ssize_t nr=-1;
  if(fstat(fd,&st)==0&&S_ISREG(st.st_mode)&&st.st_size>0&&st.st_size<=256){
   nr=read(fd,buf,sizeof buf-1);
  }
  close(fd);
- if(nr<=0){if(corrupt)*corrupt=1;return 0;}
+ if(nr<=0||nr!=st.st_size||memchr(buf,0,(size_t)nr)){if(corrupt)*corrupt=1;return 0;}
  buf[nr]=0;
- double b[6];
  if(!cal_parse_line(buf,b)){if(corrupt)*corrupt=1;return 0;}
+ return 1;
+}
+static int cal_save_local(const char *path,const char *line,size_t len){
+ double verify[6],expected[6];
+ if(!cal_parse_line(line,expected)||!cal_write_atomic(path,line,len))return 0;
+ char dir[PATH_MAX];
+ if(strlen(path)>=sizeof dir)return 0;
+ strcpy(dir,path);
+ char *slash=strrchr(dir,'/');
+ if(!slash)return 0;
+ *slash=0;
+ int fd=open(dir,O_RDONLY|O_DIRECTORY|O_CLOEXEC);
+ if(fd<0)return 0;
+ int synced=fsync(fd)==0;
+ close(fd);
+ if(!synced||!cal_read_matrix(path,verify,NULL))return 0;
+ for(int i=0;i<6;i++)if(verify[i]!=expected[i])return 0;
+ return 1;
+}
+static int cal_load_best(int *corrupt){
+ double b[6];
+ const char *path=cal_local_path();
+ int local=path&&cal_read_matrix(path,b,NULL);
+ const char *source=local?"EMMC":"SD";
+ if(!local){
+  if(!cal_read_matrix(cal_sd_cache_path(),b,corrupt))return 0;
+  struct stat st;
+  if(path&&lstat(path,&st)<0&&errno==ENOENT){
+   char line[256];
+   int n=snprintf(line,sizeof line,"PD10CAL 1 %.17g %.17g %.17g %.17g %.17g %.17g\n",b[0],b[1],b[2],b[3],b[4],b[5]);
+   source=n>0&&(size_t)n<sizeof line&&cal_save_local(path,line,(size_t)n)?"SD_MIGRATED":"SD_MIGRATION_FAILED";
+  }
+ }
  memcpy(cal_a,b,sizeof cal_a);cal_active=1;
  FILE *f=fopen(cal_log_path(),"w");
- if(f){fprintf(f,"CAL LOADED %.6f %.6f %.6f %.6f %.6f %.6f\n",cal_a[0],cal_a[1],cal_a[2],cal_a[3],cal_a[4],cal_a[5]);fclose(f);}
+ if(f){fprintf(f,"CAL LOADED %s %.6f %.6f %.6f %.6f %.6f %.6f\n",source,cal_a[0],cal_a[1],cal_a[2],cal_a[3],cal_a[4],cal_a[5]);fclose(f);}
  return 1;
 }
 static int cal_queue_sd_save(const double *a){
  if(!cal_matrix_valid(a))return 0;
  char line[160];int n=snprintf(line,sizeof line,"PD10CAL 1 %.6f %.6f %.6f %.6f %.6f %.6f\n",a[0],a[1],a[2],a[3],a[4],a[5]);
  if(n<=0||(size_t)n>=sizeof line)return 0;
+ const char *path=cal_local_path();
+ if(path){
+  int saved=cal_save_local(path,line,(size_t)n);
+  FILE *log=fopen(cal_log_path(),"a");
+  if(log){fprintf(log,"CAL EMMC %s\n",saved?"VERIFIED":"FAILED");fclose(log);}
+ }
  (void)cal_write_atomic(cal_sd_cache_path(),line,(size_t)n);
  (void)unlink(cal_sd_missing_path());
  return cal_write_atomic(cal_sd_save_path(),line,(size_t)n);
 }
 static int cal_boot_init(time_t now_mono){
  int corrupt=0;
- if(cal_load_sd(&corrupt)){cal_boot_state=2;return 1;}
+ if(cal_load_best(&corrupt)){cal_boot_state=2;return 1;}
  if(corrupt||access(cal_sd_missing_path(),F_OK)==0){cal_boot_state=2;cal_open_mode(0);return 1;}
  cal_boot_state=1;cal_boot_deadline=now_mono+8;
  return 0;
@@ -154,7 +197,7 @@ static int cal_boot_poll(time_t now_mono,int ui_busy){
  if(cal_boot_state==0)return 0;
  if(!cal_active&&!cal_manual&&cal_step==0){
   int corrupt=0;
-  if(cal_load_sd(&corrupt)){
+  if(cal_load_best(&corrupt)){
    cal_boot_state=2;
    if(cal_screen){cal_screen=0;return 1;}
    return 1;
@@ -187,7 +230,7 @@ static void cal_render(void){
  char msg[72];snprintf(msg,sizeof(msg),"Tap target %d / 5 and lift finger",cal_step+1);text(180,cal_step==4?195:265,msg,2,white);
  text(170,cal_step==4?390:335,cal_hint[0]?cal_hint:"Hold anywhere for 2 seconds to cancel.",1,muted);
  int x=cal_tx[cal_step],y=cal_ty[cal_step];rect(x-25,y-2,51,5,mint);rect(x-2,y-25,5,51,mint);rect(x-6,y-6,13,13,white);
- text(32,570,"Saves to SD (pd10-touch-cal.conf) / hold 2s to skip / 60s timeout.",1,muted);
+ text(32,570,cal_local_path()?"Saves to eMMC + SD backup / hold 2s to skip / 60s timeout.":"Saves to SD / hold 2s to skip / 60s timeout.",1,muted);
 }
 static void cal_touch(int x,int y,int action){
  if(action==2){cal_screen=0;cal_manual=0;return;}

@@ -103,9 +103,9 @@ int main(int argc,char **argv){
  smb_log_close();
 
 #ifdef TEST_FULL_NANO_HOME
- photo_settings_screen=1;
- photo_settings_touch(750,240,100,time(NULL));
- assert(!photo_settings_screen && smb_log_screen && smb_ui_loaded);
+ settings_screen=1;
+ settings_touch(410,140,time(NULL));
+ assert(!settings_screen && settings_return && smb_log_screen && smb_ui_loaded);
  char pstate[PATH_MAX];assert(music_path(pstate,sizeof pstate,"photo-display.txt"));
  have_photo=1;force_day=1;photo_display_state(pstate,1797202800);
  char pd[256];assert(music_read("photo-display.txt",pd,sizeof pd,NULL));

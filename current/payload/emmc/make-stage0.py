@@ -17,5 +17,11 @@ lines=['dir '+d+' 0755 0 0' for d in ('/bin','/lib','/lib/pd10','/dev','/proc','
 lines+=['nod /dev/console 0600 0 0 c 5 1','nod /dev/null 0666 0 0 c 1 3']
 lines+=list(entries.values())
 lines += [f'file /init {p}/emmc/init 0755 0 0',f'file /bin/pd10-stage {p}/emmc/pd10-stage 0755 0 0',f'file /pd10-system-id {p}/emmc/system-id.txt 0444 0 0']
+history=p/'emmc/prior-state.ids'
+if history.exists():
+    import re
+    if not re.fullmatch(rb'([0-9a-f]{64}\n){1,30}',history.read_bytes()):
+        raise ValueError('Bad prior state identifier list')
+    lines.append(f'file /pd10-prior-state.ids {history} 0444 0 0')
 (p/'emmc/stage0.list').write_text('\n'.join(lines)+'\n')
 print('PASS: stage0 includes exact original BusyBox and only four hardware modules')

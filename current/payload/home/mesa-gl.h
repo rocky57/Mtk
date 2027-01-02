@@ -805,10 +805,10 @@ static void mesa_gl_begin_frame(uint32_t clear_argb)
  g_mesa_gl.glClear(0x4000); /* GL_COLOR_BUFFER_BIT */
 }
 
-static void mesa_gl_draw_rect(int x, int y, int w, int h, uint32_t argb)
+static void mesa_gl_color_strip(int x, int y, int w, int h, uint32_t argb,
+                                const float *vertices, unsigned count)
 {
  if (!g_mesa_gl.ready || !g_mesa_gl.prog_rect || w <= 0 || h <= 0) return;
- static const float quad[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
  float nx = (2.0f * x) / g_mesa_gl.width - 1.0f;
  float ny = 1.0f - (2.0f * (y + h)) / g_mesa_gl.height;
  float nw = (2.0f * w) / g_mesa_gl.width;
@@ -822,9 +822,15 @@ static void mesa_gl_draw_rect(int x, int y, int w, int h, uint32_t argb)
  g_mesa_gl.glUniform4f(g_mesa_gl.loc_rect, nx, ny, nw, nh);
  g_mesa_gl.glUniform4f(g_mesa_gl.loc_color, r, g, b, a);
  g_mesa_gl.glEnableVertexAttribArray(0);
- g_mesa_gl.glVertexAttribPointer(0, 2, 0x1406 /* GL_FLOAT */, 0, 0, quad);
- g_mesa_gl.glDrawArrays(0x0005 /* GL_TRIANGLE_STRIP */, 0, 4);
+ g_mesa_gl.glVertexAttribPointer(0, 2, 0x1406 /* GL_FLOAT */, 0, 0, vertices);
+ g_mesa_gl.glDrawArrays(0x0005 /* GL_TRIANGLE_STRIP */, 0, count);
  if (a >= 0.996f && g_mesa_gl.glEnable) g_mesa_gl.glEnable(0x0BE2 /* GL_BLEND */);
+}
+
+static void mesa_gl_draw_rect(int x, int y, int w, int h, uint32_t argb)
+{
+ static const float quad[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
+ mesa_gl_color_strip(x, y, w, h, argb, quad, 4);
 }
 
 static __attribute__((unused)) void mesa_gl_draw_rr_grad(
@@ -896,6 +902,11 @@ static int mesa_gl_ui_submit_error(void)
  return !result || !strcmp(result, "pending") ? ENODATA : atoi(result);
 }
 
+static struct {
+ uint64_t (*clock_us)(void);
+ uint64_t finish, swap, lock, fd;
+} mesa_trace;
+
 static __attribute__((unused)) int mesa_gl_swap_export_dmabuf(uint32_t *pitch_out, uint32_t *fmt_out,
                                                                int *submit_error)
 {
@@ -906,7 +917,9 @@ static __attribute__((unused)) int mesa_gl_swap_export_dmabuf(uint32_t *pitch_ou
      !g_mesa_gl.gbm_bo_get_format || !g_mesa_gl.glFinish || !g_mesa_gl.eglSwapBuffers)
   return -1;
  /* No explicit render fence in the PD10 PRIME path. */
+ uint64_t tick = mesa_trace.clock_us ? mesa_trace.clock_us() : 0;
  g_mesa_gl.glFinish();
+ if (mesa_trace.clock_us) mesa_trace.finish = mesa_trace.clock_us() - tick;
  *submit_error = mesa_gl_ui_submit_error();
  if (*submit_error && *submit_error != ENODATA)
   return -1;
@@ -914,7 +927,9 @@ static __attribute__((unused)) int mesa_gl_swap_export_dmabuf(uint32_t *pitch_ou
   fprintf(stderr, "[mesa-gl] frame GL error before swap\n");
   return -1;
  }
+ tick = mesa_trace.clock_us ? mesa_trace.clock_us() : 0;
  int swapped = g_mesa_gl.eglSwapBuffers(g_mesa_gl.egl_dpy, g_mesa_gl.egl_surf);
+ if (mesa_trace.clock_us) mesa_trace.swap = mesa_trace.clock_us() - tick;
  *submit_error = mesa_gl_ui_submit_error();
  if (*submit_error)
   return -1;
@@ -923,7 +938,9 @@ static __attribute__((unused)) int mesa_gl_swap_export_dmabuf(uint32_t *pitch_ou
           g_mesa_gl.eglGetError ? g_mesa_gl.eglGetError() : 0);
   return -1;
  }
+ tick = mesa_trace.clock_us ? mesa_trace.clock_us() : 0;
  void *bo = g_mesa_gl.gbm_surface_lock_front_buffer(g_mesa_gl.gbm_surf);
+ if (mesa_trace.clock_us) mesa_trace.lock = mesa_trace.clock_us() - tick;
  if (!bo) {
   if (!export_logged++) {
    fprintf(stderr, "[mesa-gl] export fail: lock_front_buffer=NULL errno=%d\n", errno);
@@ -933,7 +950,9 @@ static __attribute__((unused)) int mesa_gl_swap_export_dmabuf(uint32_t *pitch_ou
  }
  uint32_t st = g_mesa_gl.gbm_bo_get_stride(bo);
  uint32_t fm = g_mesa_gl.gbm_bo_get_format(bo);
+ tick = mesa_trace.clock_us ? mesa_trace.clock_us() : 0;
  int fd = g_mesa_gl.gbm_bo_get_fd(bo);
+ if (mesa_trace.clock_us) mesa_trace.fd = mesa_trace.clock_us() - tick;
  if (fd < 0 || !st || !fm || !export_logged++) {
   fprintf(stderr, "[mesa-gl] export bo=%p fd=%d errno=%d fmt=0x%08x stride=%u\n",
           bo, fd, fd < 0 ? errno : 0, (unsigned)fm, (unsigned)st);
@@ -1136,9 +1155,9 @@ static __attribute__((unused)) void mesa_gl_sync_image(int slot, int w, int h, u
  g_mesa_gl.ui_img_gen[slot] = gen;
 }
 
-static void mesa_gl_textured_quad(mesa_gl_uint_t tex, int x, int y, int w, int h, uint32_t tint)
+static void mesa_gl_texture_strip(mesa_gl_uint_t tex, int x, int y, int w, int h, uint32_t tint,
+                                  const float *vertices, unsigned count)
 {
- static const float quad[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
  float nx = (2.0f * x) / g_mesa_gl.width - 1.0f;
  float ny = 1.0f - (2.0f * (y + h)) / g_mesa_gl.height;
  float nw = (2.0f * w) / g_mesa_gl.width;
@@ -1155,8 +1174,14 @@ static void mesa_gl_textured_quad(mesa_gl_uint_t tex, int x, int y, int w, int h
  g_mesa_gl.glUniform4f(g_mesa_gl.loc_tex_tint, r, g, b, a);
  if (g_mesa_gl.glUniform1i) g_mesa_gl.glUniform1i(g_mesa_gl.loc_tex_samp, 0);
  g_mesa_gl.glEnableVertexAttribArray(0);
- g_mesa_gl.glVertexAttribPointer(0, 2, 0x1406, 0, 0, quad);
- g_mesa_gl.glDrawArrays(0x0005, 0, 4);
+ g_mesa_gl.glVertexAttribPointer(0, 2, 0x1406, 0, 0, vertices);
+ g_mesa_gl.glDrawArrays(0x0005, 0, count);
+}
+
+static void mesa_gl_textured_quad(mesa_gl_uint_t tex, int x, int y, int w, int h, uint32_t tint)
+{
+ static const float quad[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
+ mesa_gl_texture_strip(tex, x, y, w, h, tint, quad, 4);
 }
 
 static __attribute__((unused)) void mesa_gl_draw_image(int slot, int x, int y, int w, int h, uint32_t tint)
@@ -1167,13 +1192,12 @@ static __attribute__((unused)) void mesa_gl_draw_image(int slot, int x, int y, i
  mesa_gl_textured_quad(g_mesa_gl.ui_img_tex[slot], x, y, w, h, tint);
 }
 
-/* Avoid multi-uniform SDF programs on affected SGX builds. A cached 128-byte
- * RGBA ramp uses the same sampler as images. No full-size CPU surface. */
-static void mesa_gl_draw_ramp(int x, int y, int w, int h, uint32_t top, uint32_t bottom,
-                              uint32_t edge, int bw)
+/* Keep the existing RGBA ramp. The vertex positions clip it to a rounded
+ * outline while keeping the gradient aligned to the original rectangle. */
+static mesa_gl_uint_t mesa_gl_ramp_texture(uint32_t top, uint32_t bottom)
 {
  unsigned i;
- if (w <= 0 || h <= 0) return;
+ if (!g_mesa_gl.prog_tex) return 0;
  for (i = 0; i < 32; ++i)
   if (g_mesa_gl.ramps[i].id && g_mesa_gl.ramps[i].top == top &&
       g_mesa_gl.ramps[i].bottom == bottom) break;
@@ -1187,7 +1211,7 @@ static void mesa_gl_draw_ramp(int x, int y, int w, int h, uint32_t top, uint32_t
     rgba[row][0][k] = rgba[row][1][k] = (uint8_t)((a*(15-row) + b*row + 7)/15);
    }
   if (!g_mesa_gl.ramps[i].id) g_mesa_gl.glGenTextures(1, &g_mesa_gl.ramps[i].id);
-  if (!g_mesa_gl.ramps[i].id) return;
+  if (!g_mesa_gl.ramps[i].id) return 0;
   if (g_mesa_gl.glActiveTexture) g_mesa_gl.glActiveTexture(0x84C0);
   g_mesa_gl.glBindTexture(0x0DE1, g_mesa_gl.ramps[i].id);
   g_mesa_gl.glTexParameteri(0x0DE1, 0x2801, 0x2601);
@@ -1198,14 +1222,69 @@ static void mesa_gl_draw_ramp(int x, int y, int w, int h, uint32_t top, uint32_t
   g_mesa_gl.ramps[i].top = top;
   g_mesa_gl.ramps[i].bottom = bottom;
  }
- mesa_gl_textured_quad(g_mesa_gl.ramps[i].id, x, y, w, h, 0xffffffffU);
- if ((edge >> 24) && bw > 0) {
-  if (2*bw >= w || 2*bw >= h) { mesa_gl_draw_rect(x,y,w,h,edge); return; }
-  mesa_gl_draw_rect(x,y,w,bw,edge);
-  mesa_gl_draw_rect(x,y+h-bw,w,bw,edge);
-  mesa_gl_draw_rect(x,y+bw,bw,h-2*bw,edge);
-  mesa_gl_draw_rect(x+w-bw,y+bw,bw,h-2*bw,edge);
+ return g_mesa_gl.ramps[i].id;
+}
+
+#define MESA_RR_VERTICES 16
+
+static void mesa_gl_rr_outline(float vertices[MESA_RR_VERTICES][2], int w, int h,
+                               float radius, float inset, unsigned steps)
+{
+ static const float cosine[] = {1.0f, 0.8660254f, 0.5f, 0.0f};
+ static const float sine[] = {0.0f, 0.5f, 0.8660254f, 1.0f};
+
+ for (unsigned corner = 0; corner < 4; ++corner) {
+  int right = corner == 1 || corner == 2, upper = corner >= 2;
+  float cx = right ? w - inset - radius : inset + radius;
+  float cy = upper ? h - inset - radius : inset + radius;
+  for (unsigned i = 0; i < steps; ++i) {
+   float dx = (corner & 1U) ? sine[i] : cosine[i];
+   float dy = (corner & 1U) ? cosine[i] : sine[i];
+   vertices[corner * steps + i][0] = (cx + (right ? dx : -dx) * radius) / w;
+   vertices[corner * steps + i][1] = (cy + (upper ? dy : -dy) * radius) / h;
+  }
  }
+}
+
+static void mesa_gl_draw_ramp(int x, int y, int w, int h, float radius,
+                              uint32_t top, uint32_t bottom, uint32_t edge, float bw)
+{
+ if (!g_mesa_gl.ready || w <= 0 || h <= 0) return;
+ float limit = 0.5f * (w < h ? w : h);
+ radius = radius <= 0.0f ? 0.0f : radius > limit ? limit : radius;
+ unsigned steps = radius > 0.0f ? 4 : 1, count = 4 * steps;
+ float outer[MESA_RR_VERTICES][2], strip[MESA_RR_VERTICES][2];
+ mesa_gl_rr_outline(outer, w, h, radius, 0.0f, steps);
+
+ /* Alternate around the convex outline to emit one triangle strip. */
+ memcpy(strip[0], outer[0], sizeof strip[0]);
+ for (unsigned i = 1; i < count; ++i) {
+  unsigned at = (i & 1U) ? (i + 1U) / 2U : count - i / 2U;
+  memcpy(strip[i], outer[at], sizeof strip[i]);
+ }
+ if ((top | bottom) >> 24) {
+  mesa_gl_uint_t tex = top == bottom ? 0 : mesa_gl_ramp_texture(top, bottom);
+  if (tex)
+   mesa_gl_texture_strip(tex, x, y, w, h, 0xffffffffU, strip[0], count);
+  else if (top >> 24)
+   mesa_gl_color_strip(x, y, w, h, top, strip[0], count);
+ }
+
+ if (!(edge >> 24) || bw <= 0.0f) return;
+ if (bw >= limit) {
+  mesa_gl_color_strip(x, y, w, h, edge, strip[0], count);
+  return;
+ }
+
+ float inner_radius = radius > bw ? radius - bw : 0.0f;
+ float inner[MESA_RR_VERTICES][2], rim[2 * (MESA_RR_VERTICES + 1)][2];
+ mesa_gl_rr_outline(inner, w, h, inner_radius, bw, steps);
+ for (unsigned i = 0; i <= count; ++i) {
+  unsigned at = i == count ? 0 : i;
+  memcpy(rim[2 * i], outer[at], sizeof rim[0]);
+  memcpy(rim[2 * i + 1], inner[at], sizeof rim[0]);
+ }
+ mesa_gl_color_strip(x, y, w, h, edge, rim[0], 2 * (count + 1));
 }
 
 static __attribute__((unused)) void mesa_gl_draw_bg_mesh(int mode, int x, int y, int w, int h)
@@ -1367,7 +1446,7 @@ static __attribute__((unused)) int mesa_gl_verify_rendering(void)
  if (g_mesa_gl.basic_ok && !grad_ok) {
   uint8_t top[4] = {0}, bottom[4] = {0};
   mesa_gl_begin_frame(0xff0a1122U);
-  mesa_gl_draw_ramp(128, 0, 64, 64, 0xff0000ffU, 0xffff0000U, 0, 0);
+  mesa_gl_draw_ramp(128, 0, 64, 64, 0.0f, 0xff0000ffU, 0xffff0000U, 0, 0.0f);
   g_mesa_gl.glReadPixels(160, g_mesa_gl.height-9, 1, 1, 0x1908, 0x1401, top);
   g_mesa_gl.glReadPixels(160, g_mesa_gl.height-57, 1, 1, 0x1908, 0x1401, bottom);
   if (g_mesa_gl.glGetError) gl_err |= g_mesa_gl.glGetError();
@@ -2025,10 +2104,8 @@ static __attribute__((unused)) void mesa_gl_exec_dl(const struct gpu_dl *dl, int
     break;
    case GPU_CMD_RR_GRAD: {
     float bw = (float)c->p0 * 0.1f;
-    if (g_mesa_gl.gradient_texture) {
-     mesa_gl_draw_ramp(c->x + ox, c->y, c->w, c->h, c->c0, c->c1, c->c2, (int)(bw + 0.5f));
-    } else if (!g_mesa_gl.prog_grad) {
-     mesa_gl_draw_rect(c->x + ox, c->y, c->w, c->h, (c->c0 >> 24) ? c->c0 : c->c2);
+    if (g_mesa_gl.gradient_texture || !g_mesa_gl.prog_grad) {
+     mesa_gl_draw_ramp(c->x + ox, c->y, c->w, c->h, (float)c->r, c->c0, c->c1, c->c2, bw);
     } else {
      static const float quad[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
      int x = c->x + ox, y = c->y, w = c->w, h = c->h;
@@ -2071,7 +2148,7 @@ static __attribute__((unused)) void mesa_gl_exec_dl(const struct gpu_dl *dl, int
    case GPU_CMD_BLUR: {
     int x = c->x + ox, y = c->y, w = c->w, h = c->h;
     if (g_mesa_gl.gradient_texture || !g_mesa_gl.prog_blur || w <= 0 || h <= 0) {
-     mesa_gl_draw_rect(x, y, w, h, c->c0);
+     mesa_gl_draw_ramp(x, y, w, h, (float)c->r, c->c0, c->c0, c->c1, 1.5f);
     } else {
      static const float quad[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
      int slot = c->p0;

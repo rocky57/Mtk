@@ -81,9 +81,9 @@ int main(int argc, char **argv) {
  write_file("build-tag.txt", "b123-fdd39d1\n");
  write_file("runtime-revision.txt", "RUNTIME_REVISION=v32.21\n");
 #ifdef TEST_FULL_NANO_HOME
- photo_settings_screen = 1;
- photo_settings_touch(120, 480, 100, 1000);
- assert(!photo_settings_screen && ota_screen);
+ settings_screen = 1;
+ settings_touch(740, 140, 1000);
+ assert(!settings_screen && settings_return && ota_screen);
 #else
  ota_ui_open();
  assert(ota_screen);

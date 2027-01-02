@@ -59,6 +59,10 @@ static void reset_cal_state(void) {
 int main(int argc, char **argv) {
  assert(argc == 2);
  const char *dir = argv[1];
+ char local[PATH_MAX];
+ snprintf(local,sizeof local,"%s/local.conf",dir);
+ setenv("PD10_TOUCH_CAL_LOCAL",local,1);
+ setenv("PD10_EMMC_STATE","ram",1);
  char cache_p[PATH_MAX], miss_p[PATH_MAX], req_p[PATH_MAX], log_p[PATH_MAX], sym_target[PATH_MAX];
  snprintf(cache_p, sizeof cache_p, "%s/sd-touch-cal.conf", dir);
  snprintf(miss_p, sizeof miss_p, "%s/sd-touch-cal.missing", dir);
@@ -154,6 +158,23 @@ int main(int argc, char **argv) {
  assert(unlink(cache_p) == 0 && symlink(sym_target, cache_p) == 0);
  assert(cal_boot_init(700) == 1 && cal_active == 0 && cal_screen == 1);
  assert(unlink(cache_p) == 0);
+ assert(access(local,F_OK)!=0);
+ setenv("PD10_EMMC_STATE","rw",1);
+ assert(cal_write_atomic(cache_p,line,strlen(line)));
+ reset_cal_state();
+ assert(cal_boot_init(800)&&cal_active&&access(local,F_OK)==0);
+ assert(unlink(cache_p)==0);
+ reset_cal_state();
+ assert(cal_boot_init(900)&&cal_active&&!cal_screen);
+ assert(cal_queue_sd_save(cal_a));
+ assert(cal_write_atomic(cache_p,"bad",3));
+ reset_cal_state();
+ assert(cal_boot_init(901)&&cal_active);
+ assert(cal_write_atomic(local,"bad",3));
+ assert(cal_write_atomic(cache_p,line,strlen(line)));
+ reset_cal_state();
+ assert(cal_boot_init(902)&&cal_active);
+ assert(!cal_read_matrix(local,saved,NULL));
  return 0;
 }
 '''

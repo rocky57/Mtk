@@ -850,6 +850,103 @@ ht_replace("prog_prims[k] = pds_state(c, prim_va, prim_rows);",
 ht_replace("uint32_t primary = prog_prims[tri->prog];",
            "uint32_t primary = h->progs[tri->prog].primary;")
 
+ht_tile_rows = """/* Clip the triangle's packed ISP coordinates to each tile row. */
+struct ht_bin_edge {
+   int x, y0, y1;
+   double dx_dy;
+   int x1;
+};
+
+static void
+ht_bin_edges(const struct ht_tri *tri, struct ht_bin_edge edges[3])
+{
+   for (unsigned i = 0; i < 3; i++) {
+      uint32_t first = tri->v[i], last = tri->v[(i + 1) % 3];
+      if ((uint16_t)first > (uint16_t)last) {
+         uint32_t swap = first;
+         first = last;
+         last = swap;
+      }
+      int x0 = (int)(first >> 16) - 0x4000;
+      int x1 = (int)(last >> 16) - 0x4000;
+      int y0 = (int)(uint16_t)first - 0x4000;
+      int y1 = (int)(uint16_t)last - 0x4000;
+      edges[i] = (struct ht_bin_edge){
+         .x = x0, .x1 = x1, .y0 = y0, .y1 = y1,
+         .dx_dy = y1 == y0 ? 0.0 : (double)(x1 - x0) / (y1 - y0),
+      };
+   }
+}
+
+static void
+ht_bin_row(const struct ht_tri *tri, const struct ht_bin_edge edges[3],
+           unsigned y, unsigned *begin, unsigned *end)
+{
+   *begin = tri->tx0;
+   *end = tri->tx1 + 1;
+   if (*begin + 1 == *end || tri->ty0 == tri->ty1)
+      return;
+
+   /* Keep one pixel of margin at the tile boundaries. */
+   const int top = (int)y * HT_TILE_H * 16 - 16;
+   const int bottom = top + HT_TILE_H * 16 + 32;
+   double min_x = INFINITY, max_x = -INFINITY;
+
+   for (unsigned i = 0; i < 3; i++) {
+      const struct ht_bin_edge *edge = &edges[i];
+      int lo = MAX2(edge->y0, top), hi = MIN2(edge->y1, bottom);
+      if (lo > hi)
+         continue;
+      double a = edge->x + (lo - edge->y0) * edge->dx_dy;
+      double b = hi == edge->y1 ? edge->x1 : edge->x + (hi - edge->y0) * edge->dx_dy;
+      min_x = MIN2(min_x, MIN2(a, b));
+      max_x = MAX2(max_x, MAX2(a, b));
+   }
+   if (min_x > max_x) {
+      *begin = *end;
+      return;
+   }
+
+   const unsigned left = MAX2(min_x - 16.0, 0.0) / (HT_TILE_W * 16);
+   const unsigned right = MAX2(max_x + 16.0, 0.0) / (HT_TILE_W * 16);
+   *begin = MAX2(*begin, left);
+   *end = MIN2(*end, right + 1);
+}
+"""
+ht_replace("int\nsgxws_ht_build(", ht_tile_rows + "\nint\nsgxws_ht_build(")
+ht_replace("""      for (unsigned y = tri->ty0; y <= tri->ty1; y++)
+         for (unsigned x = tri->tx0; x <= tri->tx1; x++)
+            cnt[y * nx + x]++, n_entries++;""",
+           """      struct ht_bin_edge edges[3];
+      if (tri->tx0 != tri->tx1 && tri->ty0 != tri->ty1)
+         ht_bin_edges(tri, edges);
+      for (unsigned y = tri->ty0; y <= tri->ty1; y++) {
+         unsigned begin, end;
+         ht_bin_row(tri, edges, y, &begin, &end);
+         for (unsigned x = begin; x < end; x++)
+            cnt[y * nx + x]++, n_entries++;
+      }""")
+ht_replace("""      for (unsigned y = tri->ty0; y <= tri->ty1; y++)
+         for (unsigned x = tri->tx0; x <= tri->tx1; x++) {
+            uint32_t *st = ht_entry(w, at[y * nx + x], cnt[y * nx + x]++);
+
+            st[0] = HT_STREAM_OBJ(&tri->isp);
+            st[1] = tri->obj / 4 + (probe_uv ? tex_isp(false) : tri_isp(h, tri));
+         }""",
+           """      struct ht_bin_edge edges[3];
+      if (tri->tx0 != tri->tx1 && tri->ty0 != tri->ty1)
+         ht_bin_edges(tri, edges);
+      for (unsigned y = tri->ty0; y <= tri->ty1; y++) {
+         unsigned begin, end;
+         ht_bin_row(tri, edges, y, &begin, &end);
+         for (unsigned x = begin; x < end; x++) {
+            uint32_t *st = ht_entry(w, at[y * nx + x], cnt[y * nx + x]++);
+
+            st[0] = HT_STREAM_OBJ(&tri->isp);
+            st[1] = tri->obj / 4 + (probe_uv ? tex_isp(false) : tri_isp(h, tri));
+         }
+      }""")
+
 ht_replace("""   unsigned out = pds_rows(rows);
    uint32_t *p, va = sgxws_pds_pix_alloc(c, (out * 4 + code_words) * 4, &p);""",
            """   unsigned out = pds_rows(rows);
@@ -882,6 +979,33 @@ pds_full:
    free(at);
    return -ENOSPC;
 }""")
+ht_replace("   uint32_t end = ALIGN_POT(HT_HEADERS + tiles * 12, HT_PAGE);",
+           """   unsigned max_tile = 0;
+   for (unsigned i = 1; i < tiles; i++) {
+      if (cnt[i] > cnt[max_tile])
+         max_tile = i;
+   }
+   j->pd10_metrics = (struct sgxws_pd10_ht_metrics){
+      .triangles = h->n_tris,
+      .tiles = tiles,
+      .tile_entries = n_entries + tiles, /* includes each tile's clear */
+      .max_tile_entries = cnt[max_tile] + 1,
+      .tile_x = max_tile % nx,
+      .tile_y = max_tile / nx,
+      .programs = h->n_progs,
+      .textures = h->n_texs,
+      .sa_words = h->n_sa_data,
+   };
+   uint32_t end = ALIGN_POT(HT_HEADERS + tiles * 12, HT_PAGE);""")
+ht_replace("   end += h->n_sa_data * 4;",
+           "   end += h->n_sa_data * 4;\n   j->pd10_metrics.pb_used = end;")
+ht_replace("   *rows_out = out;\n   return va;",
+           """   struct sgxws_pd10_ht_metrics *metrics = &c->ht_job.pd10_metrics;
+   metrics->pds_programs++;
+   metrics->max_pds_rows = MAX2(metrics->max_pds_rows, out);
+   metrics->max_pds_code_words = MAX2(metrics->max_pds_code_words, code_words);
+   *rows_out = out;
+   return va;""")
 p.write_text(s)
 PY
    python3 - "$MESA_SRC/src/gallium/winsys/sgx/drm/sgx_frame.h" <<'PY'
@@ -891,7 +1015,21 @@ s = p.read_text()
 anchor = "      const struct sgxws_bo *pb;\n   } ht_job;"
 if s.count(anchor) != 1:
     sys.exit("[pd10-mesa-build] ERROR: expected host-tiled job in sgx_frame.h")
-p.write_text(s.replace(anchor, "      bool pd10_sa9_probe, pd10_primary_const;\n" + anchor))
+s = s.replace(anchor, """      bool pd10_sa9_probe, pd10_primary_const;
+      struct sgxws_pd10_ht_metrics {
+         uint32_t triangles, tiles, tile_entries, max_tile_entries, tile_x, tile_y;
+         uint32_t programs, textures, sa_words, pb_used;
+         uint32_t pds_programs, max_pds_rows, max_pds_code_words;
+      } pd10_metrics;
+""" + anchor + """
+   struct sgxws_pd10_ht_sample {
+      struct sgxws_pd10_ht_metrics metrics;
+      uint32_t seq, slot, width, height, pb_va, pb_size, rgn_va, target_va;
+      uint32_t pds_base, pds_bo, pds_used, pds_limit, use_base, pixev, pixev_rows;
+      uint32_t irq, bif_stat, bif_fault;
+   } pd10_last_ui_submit;
+   bool pd10_ui_timeout_logged;""")
+p.write_text(s)
 PY
    python3 - "$MESA_SRC/src/gallium/drivers/sgx/sgx_screen.c" "$MESA_SRC/src/gallium/drivers/sgx/sgx_resource.c" <<'PY'
 import pathlib, sys

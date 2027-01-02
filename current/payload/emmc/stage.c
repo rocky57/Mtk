@@ -73,6 +73,18 @@ static int marker_uuid(const char *marker,unsigned char *uuid) {
  for(unsigned i=0;i<16;i++)uuid[i]=(unsigned char)((hexval(marker[2*i])<<4)|hexval(marker[2*i+1]));
  return 0;
 }
+/* Only immutable stage0 supplies this file. Keep all geometry, feature,
+ * label and exact UUID checks even when rolling forward from an older OTA. */
+static int previous_state(FILE *file,const unsigned char *sb){
+ char row[68];unsigned char id[16];int found=0,count=0;
+ while(fgets(row,sizeof row,file)){
+  if(++count>30||strlen(row)!=65||row[64]!='\n')return 0;
+  row[64]=0;
+  if(marker_uuid(row,id))return 0;
+  if(valid_state(sb,id))found=1;
+ }
+ return found&&!ferror(file);
+}
 static int exact_read(int fd,void *buf,size_t n,off_t off) {
  ssize_t r;do{r=pread(fd,buf,n,off);}while(r<0&&errno==EINTR);
  if(r!=(ssize_t)n){if(r>=0)errno=EIO;return -1;}return 0;
@@ -201,9 +213,33 @@ static int attach(const char *dev,int state) {
   rc=configure_loop(fd,system_offset,SQUASH_LIMIT,1);goto done;
  }
  /* stage0 already mounted SYSTEM and compared its exact build marker. */
- if(read_text("/pd10-system-id",marker,sizeof marker)||marker_uuid(marker,uuid)||
-    exact_read(fd,sb,sizeof sb,(off_t)(system_offset+STATE_RELATIVE+1024))||!valid_state(sb,uuid)){
-  fprintf(stderr,"Missing, incompatible or mismatched ext4 state; no write attempted\n");goto done;
+ if(read_text("/pd10-system-id",marker,sizeof marker)||marker_uuid(marker,uuid)){
+  fprintf(stderr,"STATE invalid boot identifier; no write attempted\n");goto done;
+ }
+ if(exact_read(fd,sb,sizeof sb,(off_t)(system_offset+STATE_RELATIVE+1024))){
+  fail("STATE superblock read; no write attempted");goto done;
+ }
+ if(!valid_state(sb,uuid)){
+  if(sb[56]!=0x53||sb[57]!=0xef){
+   fprintf(stderr,"STATE missing ext4 magic; no write attempted\n");goto done;
+  }
+  if(!valid_state(sb,sb+104)){
+   fprintf(stderr,"STATE invalid geometry, features or label; no write attempted\n");goto done;
+  }
+  fprintf(stderr,"STATE UUID differs from SYSTEM; prior ID=");
+  for(int i=0;i<16;i++)fprintf(stderr,"%02x",(unsigned)sb[104+i]);
+  fputc('\n',stderr);
+  FILE *ids=fopen("/pd10-prior-state.ids","r");
+  int matched=ids&&previous_state(ids,sb);
+  if(ids)fclose(ids);
+  if(!matched){
+   fprintf(stderr,"STATE unlisted UUID; no write attempted\n");
+   goto done;
+  }
+  fprintf(stderr,"STATE verified prior build; isolated settings migration\n");
+  int flag=open("/pd10-previous",O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC,0600);
+  if(flag<0){fail("mark previous state");goto done;}
+  close(flag);
  }
  /* Only the tested boot device is made RW. Kernel CMD policy still rejects
   * writes outside scratch/STATE even for privileged raw I/O. */
