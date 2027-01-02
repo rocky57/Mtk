@@ -53,23 +53,23 @@ static void outside_is_clear(int left,int top,int right,int bottom){int ink=0;fo
 static void save_preview(const char *dir,const char *name){char path[PATH_MAX];int n=snprintf(path,sizeof path,"%s/%s",dir,name);assert(n>0&&(size_t)n<sizeof path);assert(!preview(path));}
 int main(int argc,char **argv){
  assert(argc==2||argc==3);music_run_dir=argv[1];music_open();assert(music_screen&&!music_tab&&!music_list_kind);
- music_touch(100,240);assert(!exists("audio-toggle"));music_touch(100,300);assert(exists("audio-toggle"));remove_fixture("audio-toggle");
- music_touch(400,300);assert(exists("audio-next"));remove_fixture("audio-next");
- music_touch(700,300);assert(audio_settings_screen&&!music_screen);audio_settings_screen=0;music_open();
- music_touch(400,110);assert(music_tab==1);music_touch(100,390);request_is("spotify_play","-");
+ music_touch(100,240);assert(!exists("audio-toggle"));music_touch(410,330);assert(exists("audio-toggle"));remove_fixture("audio-toggle");
+ music_touch(780,330);assert(exists("audio-next"));remove_fixture("audio-next");
+ music_touch(410,450);assert(audio_settings_screen&&!music_screen);audio_settings_screen=0;music_open();
+ music_touch(810,110);assert(music_tab==1);music_touch(330,370);request_is("spotify_play","-");
  char original_id[33];snprintf(original_id,sizeof original_id,"%s",music_request_id);
  assert(!music_command("spotify_next"));request_is("spotify_play","-");
  fixture("music-response.txt","PD10MUSIC 2 stale DONE\n");refresh_music();assert(music_pending&&!strcmp(original_id,music_request_id));
- acknowledge("DONE");touch_command(350,390,"spotify_pause");touch_command(600,390,"spotify_previous");touch_command(800,390,"spotify_next");touch_command(750,460,"spotify_state");
+ acknowledge("DONE");touch_command(510,370,"spotify_pause");touch_command(710,370,"spotify_previous");touch_command(880,370,"spotify_next");touch_command(870,445,"spotify_state");
  assert(!music_command("spotify_auth")&&!exists("music-action"));assert(!music_send("spotify_search","track:aa\nspotify_auth",1));
  fixture("spotify-playback.txt","Source: Spotify Connect\nState: playing\nTrack: Zażółć gęślą jaźń\n");assert(refresh_music());assert(strstr(music_playback,"Zażółć"));
  remove_fixture("spotify-playback.txt");assert(refresh_music());assert(!music_playback[0]);
  fixture("music-selection.txt","PD10MUSIC 2\nSPOTIFY key0 53616c6f6e\nCAST 192.168.1.8 4b7563686e6961\nVOLUME 25\nCASTVOLUME 30\n");
  refresh_music();assert(!strcmp(music_spotify_device,"Salon")&&!strcmp(music_cast_device,"Kuchnia")&&music_volume==25&&music_cast_volume==30);
- music_touch(100,460);request_is("spotify_volume","20");acknowledge("DONE");music_touch(290,460);request_is("spotify_volume","30");acknowledge("DONE");
+ music_touch(320,445);request_is("spotify_volume","20");acknowledge("DONE");music_touch(650,445);request_is("spotify_volume","30");acknowledge("DONE");
  music_touch(210,460);assert(!exists("music-action"));
 
- music_touch(100,220);request_is("spotify_devices","-");assert(music_loading&&!music_catalog.count);
+ music_touch(350,225);request_is("spotify_devices","-");assert(music_loading&&!music_catalog.count);
  catalog_fixture("wronggeneration","devices",0,-1,12,12,"device");assert(!music_read_catalog());
  catalog_fixture(music_request_id,"devices",0,-1,12,12,"device");acknowledge("DONE");assert(music_list_kind==1&&music_catalog.count==12&&!music_loading);
  char generation[33],arg[80];snprintf(generation,sizeof generation,"%s",music_catalog.generation);
@@ -77,7 +77,7 @@ int main(int argc,char **argv){
  music_touch(60,530);assert(music_list_page==1);music_touch(100,150);snprintf(arg,sizeof arg,"%s:5",generation);request_is("music_select",arg);acknowledge("DONE");assert(!strcmp(music_catalog.generation,generation));
  music_catalog.rows[5].flags|=2;music_touch(100,150);assert(!exists("music-action"));music_catalog.rows[5].flags&=~2;
  music_touch(900,40);assert(!music_list_kind&&music_tab==1);
- music_touch(400,220);request_is("spotify_playlists","0");catalog_fixture(music_request_id,"playlists",0,10,16,10,"playlist");acknowledge("DONE");assert(music_list_kind==2);
+ music_touch(520,225);request_is("spotify_playlists","0");catalog_fixture(music_request_id,"playlists",0,10,16,10,"playlist");acknowledge("DONE");assert(music_list_kind==2);
  music_touch(250,530);assert(music_list_page==1);snprintf(generation,sizeof generation,"%s",music_catalog.generation);music_touch(250,530);snprintf(arg,sizeof arg,"%s:10",generation);request_is("music_page",arg);
  catalog_fixture(music_request_id,"playlists",10,-1,16,6,"playlist");acknowledge("DONE");assert(music_catalog.offset==10&&music_list_page==0);
  snprintf(generation,sizeof generation,"%s",music_catalog.generation);music_touch(60,530);snprintf(arg,sizeof arg,"%s:0",generation);request_is("music_page",arg);
@@ -86,31 +86,35 @@ int main(int argc,char **argv){
  /* Right margin belongs to the row, not to the smaller GRAJ button. */
  music_touch(980,150);request_is("music_open",arg);catalog_fixture(music_request_id,"playlist_tracks",0,-1,2,2,"track");acknowledge("DONE");assert(music_list_kind==5);
  snprintf(arg,sizeof arg,"%s:0",music_catalog.generation);music_touch(100,150);request_is("music_play",arg);acknowledge("DONE");
- music_touch(900,40);music_touch(600,220);request_is("spotify_saved","0");acknowledge("FAILED");assert(!music_catalog.count&&!music_loading);music_touch(900,40);
+ music_touch(900,40);music_touch(710,225);request_is("spotify_saved","0");acknowledge("FAILED");assert(!music_catalog.count&&!music_loading);music_touch(900,40);
 
  snprintf(wifi_form.ssid,sizeof wifi_form.ssid,"untouched wifi");snprintf(wifi_form.pass,sizeof wifi_form.pass,"private wifi field");int old_wifi_keys=wifi_keys;
- music_touch(800,220);assert(music_search_edit);music_query[0]=0;music_search_touch(90,310);assert(!strcmp(music_query,"1"));
+ music_touch(870,225);assert(music_search_edit);music_query[0]=0;music_search_touch(90,310);assert(!strcmp(music_query,"1"));
  music_search_touch(50,515);music_search_touch(90,356);assert(!strcmp(music_query,"1Q"));music_search_touch(350,515);music_search_touch(120,310);assert(!strcmp(music_query,"1Qą"));
  music_search_touch(760,515);assert(!strcmp(music_query,"1Q"));music_search_touch(900,515);assert(!music_query[0]);
  music_query_add("Zażółć gęślą jaźń");assert(!strcmp(wifi_form.ssid,"untouched wifi")&&!strcmp(wifi_form.pass,"private wifi field")&&wifi_keys==old_wifi_keys);
  char hex[257],query_arg[280];music_hex(music_query,hex);snprintf(query_arg,sizeof query_arg,"track:%s",hex);music_search_touch(800,190);request_is("spotify_search",query_arg);
  catalog_fixture(music_request_id,"search_track",0,-1,1,1,"track");acknowledge("DONE");assert(!music_search_edit&&music_list_kind==8);music_touch(900,40);
- music_touch(800,220);music_search_touch(300,190);assert(music_search_type==1);music_search_touch(800,190);snprintf(query_arg,sizeof query_arg,"album:%s",hex);request_is("spotify_search",query_arg);acknowledge("FAILED");assert(!music_catalog.count);music_touch(900,40);
- music_touch(800,220);music_search_touch(550,190);music_search_touch(800,190);snprintf(query_arg,sizeof query_arg,"artist:%s",hex);request_is("spotify_search",query_arg);acknowledge("FAILED");music_touch(900,40);
+ music_touch(870,225);music_search_touch(300,190);assert(music_search_type==1);music_search_touch(800,190);snprintf(query_arg,sizeof query_arg,"album:%s",hex);request_is("spotify_search",query_arg);acknowledge("FAILED");assert(!music_catalog.count);music_touch(900,40);
+ music_touch(870,225);music_search_touch(550,190);music_search_touch(800,190);snprintf(query_arg,sizeof query_arg,"artist:%s",hex);request_is("spotify_search",query_arg);acknowledge("FAILED");music_touch(900,40);
  memset(music_query,'X',128);music_query[128]=0;music_query_add("ą");assert(strlen(music_query)==128);
  music_query[127]=0;music_query_add("ą");assert(strlen(music_query)==127);music_query[0]=0;
 
- music_touch(750,110);assert(music_tab==2);music_touch(100,220);request_is("cast_devices","-");catalog_fixture(music_request_id,"cast",0,-1,1,1,"cast");acknowledge("DONE");
+ /* Shared output selector on the local tab, followed by legacy catalog controls. */
+ music_touch(120,110);assert(music_tab==0);music_touch(660,35);assert(music_cast_modal);
+ if(music_pending){request_is("cast_devices","-");acknowledge("FAILED");}
+ music_touch(820,104);assert(!music_cast_modal);
+ assert(music_browse(4));request_is("cast_devices","-");catalog_fixture(music_request_id,"cast",0,-1,1,1,"cast");acknowledge("DONE");
  snprintf(arg,sizeof arg,"%s:0",music_catalog.generation);music_touch(100,150);request_is("music_select",arg);acknowledge("DONE");music_touch(900,40);assert(music_tab==2);
- touch_command(400,220,"cast_mp3");touch_command(700,220,"cast_radio");touch_command(100,370,"cast_play");touch_command(400,370,"cast_pause");touch_command(700,370,"cast_stop");
- music_touch(100,450);request_is("cast_volume","25");acknowledge("DONE");music_touch(900,40);assert(!music_screen);
+ touch_command(590,225,"cast_mp3");touch_command(850,225,"cast_radio");touch_command(360,370,"cast_play");touch_command(620,370,"cast_pause");touch_command(850,370,"cast_stop");
+ music_touch(320,450);request_is("cast_volume","25");acknowledge("DONE");music_touch(900,40);assert(!music_screen);
 
  /* Leaving a pending view must not let a late response navigate back into it. */
- music_open();music_touch(400,110);music_touch(100,220);request_is("spotify_devices","-");music_touch(900,40);music_touch(750,110);
- assert(music_tab==2&&!music_list_kind&&!music_loading);catalog_fixture(music_request_id,"devices",0,-1,1,1,"device");acknowledge("DONE");assert(music_tab==2&&!music_list_kind);
+ music_open();music_touch(810,110);music_touch(350,225);request_is("spotify_devices","-");music_touch(900,40);music_touch(450,110);
+ assert(music_tab==3&&!music_list_kind&&!music_loading);catalog_fixture(music_request_id,"devices",0,-1,1,1,"device");acknowledge("DONE");assert(music_tab==3&&!music_list_kind);
  /* An unclaimed timed-out request can be retried, but a different producer's
   * newer mailbox is never removed. The timeout message survives refresh. */
- music_touch(400,110);music_command("spotify_state");music_deadline=music_now()-1;refresh_music();assert(!music_pending&&!exists("music-action"));assert(strstr(music_status,"Brak odpowiedzi"));refresh_music();assert(strstr(music_status,"Brak odpowiedzi"));
+ music_touch(810,110);music_command("spotify_state");music_deadline=music_now()-1;refresh_music();assert(!music_pending&&!exists("music-action"));assert(strstr(music_status,"Brak odpowiedzi"));refresh_music();assert(strstr(music_status,"Brak odpowiedzi"));
  assert(music_command("spotify_state"));request_is("spotify_state","-");fixture("music-action","PD10MUSIC 2 newer spotify_pause -\n");music_deadline=music_now()-1;refresh_music();assert(exists("music-action"));remove_fixture("music-action");
  assert(music_browse(1));catalog_fixture(music_request_id,"devices",0,30,34,30,"device");acknowledge("DONE");for(int i=0;i<5;i++)music_page_change(1);assert(music_list_page==5);snprintf(generation,sizeof generation,"%s",music_catalog.generation);music_page_change(1);snprintf(arg,sizeof arg,"%s:30",generation);request_is("music_page",arg);
  catalog_fixture(music_request_id,"devices",30,-1,34,4,"device");acknowledge("DONE");snprintf(generation,sizeof generation,"%s",music_catalog.generation);music_page_change(-1);snprintf(arg,sizeof arg,"%s:0",generation);request_is("music_page",arg);acknowledge("FAILED");
@@ -156,10 +160,10 @@ int main(int argc,char **argv){
   audio_settings_touch(800,190);assert(exists("audio-test-stop-request"));remove_fixture("audio-test-stop-request");audio_settings_screen=0;
  music_open();have_photo=1;force_day=1;char display[PATH_MAX];assert(music_path(display,sizeof display,"photo-view"));photo_display_state(display,time(NULL));assert(music_read("photo-view",body,sizeof body,NULL));assert(strstr(body,"VISIBLE=0")&&strstr(body,"REASON=other-screen"));music_screen=0;have_photo=0;
  int mark;assert(glyph_base(0x0141,&mark)=='L'&&mark==GLYPH_MARK_STROKE);assert(glyph_base(0x00d3,&mark)=='O'&&mark==GLYPH_MARK_ACUTE);assert(glyph_base(0x2014,&mark)=='-');
- memset(pixels,0,sizeof pixels);assert(text_wrap_clip(20,20,"ŁÓDŹ\r\nZażółć",2,0xffff,10,3,20,20,220,122)==2);outside_is_clear(20,20,220,122);
- memset(pixels,0,sizeof pixels);assert(text_wrap_clip(20,20,"Zażółć gęślą jaźń. A very long event that needs more than one line.",2,0xffff,10,3,20,20,220,122)==3);outside_is_clear(20,20,220,122);
+ memset(pixels,0,(size_t)W*H*sizeof *pixels);assert(text_wrap_clip(20,20,"ŁÓDŹ\r\nZażółć",2,0xffff,10,3,20,20,220,122)==2);outside_is_clear(20,20,220,122);
+ memset(pixels,0,(size_t)W*H*sizeof *pixels);assert(text_wrap_clip(20,20,"Zażółć gęślą jaźń. A very long event that needs more than one line.",2,0xffff,10,3,20,20,220,122)==3);outside_is_clear(20,20,220,122);
  assert(text_wrap_clip(0,0,"ignored",1,0xffff,0,3,0,0,100,100)==0);char huge[1500];memset(huge,'X',sizeof huge-1);huge[sizeof huge-1]=0;assert(text_wrap_clip(0,0,huge,1,0xffff,10000,1,0,0,100,100)==1);assert(text_wrap_clip(0,0,"Bad UTF-8: \xf0\x9f\x92",1,0xffff,20,1,0,0,200,40)==1);
- memset(pixels,0,sizeof pixels);wifi_button(30,40,100,40,"An overlong label — ŁÓDŹ",0,1);outside_is_clear(30,40,130,80);
+ memset(pixels,0,(size_t)W*H*sizeof *pixels);wifi_button(30,40,100,40,"An overlong label — ŁÓDŹ",0,1);outside_is_clear(30,40,130,80);
  if(argc==3){
   music_screen=music_tab=music_list_kind=0;clock_estimated=0;force_day=1;snprintf(runtime_revision,sizeof runtime_revision,"TEST");snprintf(net_agenda,sizeof net_agenda,"15.12 09:30 Długa nazwa wydarzenia — spotkanie zespołu w Krakowie");snprintf(weather_view,sizeof weather_view,"12.3°C Częściowe zachmurzenie");weather_code=2;save_preview(argv[2],"home.ppm");
   music_screen=1;snprintf(audio_label,sizeof audio_label,"MP3 ready in RAM / sample view");snprintf(audio_test_status,sizeof audio_test_status,"Speaker test not run");save_preview(argv[2],"music-local.ppm");audio_settings_screen=1;save_preview(argv[2],"audio-tests.ppm");audio_settings_screen=0;

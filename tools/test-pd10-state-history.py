@@ -39,3 +39,18 @@ for marker in [digest, '0' * 64]:
         else:
             assert expected == tag and marker == digest and result == digest
 print('PASS: archive digest and rootfs ID verified, tampered inputs rejected')
+
+# Check the actual release and test routes before generating the bootstrap.
+workflow = (Path(__file__).resolve().parents[1]/'.github/workflows/build-pd10.yml').read_text()
+assert '  build:\n    needs: state-regression' in workflow
+guard = "if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/pd10/state-test/')"
+collect = workflow.index('      - name: Collect verified PD10 state IDs')
+assemble = workflow.index('      - name: Assemble wrappers')
+build = workflow.index('      - name: Incremental ARM build')
+verify = workflow.index('      - name: Verify eMMC migration IDs')
+publish = workflow.index('      - name: Publish GitHub eMMC')
+assert collect < assemble < build < verify < publish
+assert guard in workflow[collect:assemble] and guard in workflow[verify:publish]
+assert 'test -s current/payload/emmc/prior-state.ids' in workflow[collect:assemble]
+assert "github.ref == 'refs/heads/main'" in workflow[publish:].splitlines()[1]
+print('PASS: verified IDs required before main publication and on test branches')

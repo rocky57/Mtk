@@ -30,7 +30,6 @@ concurrency:
   cancel-in-progress: false
 jobs:
   state-regression:
-    if: startsWith(github.ref, 'refs/heads/pd10/state-test/')
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -45,6 +44,7 @@ jobs:
           python3 current/payload/emmc/test-emmc.py
           python3 tools/pd10-quality.py --timeout 1200
   build:
+    needs: state-regression
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -74,7 +74,7 @@ jobs:
           podman info
           mkdir -p "$MTK_CI_ROOT/logs"
       - name: Collect verified PD10 state IDs
-        if: startsWith(github.ref, 'refs/heads/pd10/state-test/')
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/pd10/state-test/')
         timeout-minutes: 22
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,6 +83,7 @@ jobs:
           python3 tools/test-pd10-state-history.py
           python3 current/payload/emmc/test-state-migration.py
           python3 tools/pd10-state-history.py
+          test -s current/payload/emmc/prior-state.ids
       - name: Assemble wrappers and validate source
         run: |
           python3 tools/test-ci.py
@@ -179,6 +180,13 @@ jobs:
           system="$MTK_CI_ROOT/base/work/out-v32.6-unified/system.squashfs"
           unsquashfs -cat "$system" lib/firmware/pd10-mfv-h264.bin | cmp - "$firmware"
           echo 'PASS: stock PD10 MFV firmware verified in eMMC SYSTEM'
+      - name: Verify eMMC migration IDs in the checked bootstrap
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/pd10/state-test/')
+        run: |
+          set -euo pipefail
+          stage="$MTK_CI_ROOT/base/work/patch-v31.2-unified/emmc"
+          cmp current/payload/emmc/prior-state.ids "$stage/prior-state.ids"
+          grep -q '^file /pd10-prior-state.ids ' "$stage/stage0.list"
       - name: Check whether incremental tree is reusable
         id: cache-ready
         if: always()

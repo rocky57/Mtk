@@ -53,16 +53,16 @@ static void first_row(const char *kind,const char *type,const char *key,const ch
  music_render();
 }
 int main(int argc,char **argv){
- assert(argc==2);music_run_dir=argv[1];music_open();music_touch(400,110);
+ assert(argc==2);music_run_dir=argv[1];music_open();music_touch(810,110);
  assert(music_screen&&music_tab==1&&!music_spotify_key[0]);
 
- music_touch(100,220);completed();
+ music_touch(350,225);completed();
  first_row("devices","device","device-1","Mock speaker");checkpoint("devices");
  music_touch(100,150);completed();
  assert(!strcmp(music_spotify_key,"device-1")&&!strcmp(music_spotify_device,"Mock speaker"));
  assert(music_volume==37);checkpoint("selected");
 
- music_touch(900,40);music_touch(400,220);completed();
+ music_touch(900,40);music_touch(520,225);completed();
  first_row("playlists","playlist","spotify:playlist:item-1","Mock playlist");checkpoint("playlists");
  music_touch(100,150);completed();
  first_row("playlist_tracks","track","spotify:track:track-1","Mock track");
@@ -70,7 +70,7 @@ int main(int argc,char **argv){
  music_touch(100,150);completed();
  assert(strstr(music_playback,"Track: Mock track"));checkpoint("playlist-played");
 
- music_touch(900,40);music_touch(800,220);assert(music_search_edit&&!music_query[0]);
+ music_touch(900,40);music_touch(870,225);assert(music_search_edit&&!music_query[0]);
  /* Enter "łódź & 1" using the production Polish/symbol keyboard hitboxes. */
  music_touch(350,515);music_touch(400,310);music_touch(570,310);
  music_touch(350,515);music_touch(300,402);
@@ -84,7 +84,7 @@ int main(int argc,char **argv){
  music_touch(100,150);completed();
  assert(strstr(music_playback,"Track: Zażółć — próba"));checkpoint("search-played");
 
- music_touch(900,40);assert(music_volume==37);music_touch(290,460);completed();
+ music_touch(900,40);assert(music_volume==37);music_touch(650,445);completed();
  assert(music_volume==42&&strstr(music_playback,"Volume: 42%"));checkpoint("volume");
  puts("PASS: actual HOME touch → daemon/worker → catalog/ACK → HOME, without web controls");
  return 0;

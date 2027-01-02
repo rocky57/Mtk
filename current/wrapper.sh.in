@@ -139,6 +139,10 @@ if ! command -v mksquashfs >/dev/null || ! command -v unsquashfs >/dev/null || !
 fi
 for tool in mksquashfs unsquashfs mke2fs e2fsck; do command -v "$tool" >/dev/null || { echo "$tool required" >&2; exit 1; }; done
 while IFS= read -r -d '' f; do name=${f#"$payload/"}; mkdir -p "$(dirname "$p/$name")"; cmp -s "$f" "$p/$name" || cp "$f" "$p/$name"; done < <(find "$payload" -type f -print0)
+# Do not reuse migration IDs from a previous cached build.
+if [[ ! -f "$payload/emmc/prior-state.ids" ]]; then
+ rm -f -- "$p/emmc/prior-state.ids"
+fi
 # Opt-in MFV firmware belongs to this payload, never a previous build.
 if [[ ! -f "$payload/native/pd10-mfv-h264.bin" ]]; then
  rm -f -- "$p/native/pd10-mfv-h264.bin"
