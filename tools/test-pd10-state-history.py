@@ -19,3 +19,23 @@ assert not parse(4096,'b'*64)
 assert not parse(19047756,'x'*64)
 assert not parse(19047756,'c'*64,'Tests')
 print('PASS: production log, synthetic image, malformed ID and wrong job step')
+
+import hashlib
+image_id = runpy.run_path(str(Path(__file__).with_name('pd10-state-history.py')))['image_id']
+root = b'A' * 1048576
+digest = hashlib.sha256(root).hexdigest()
+for marker in [digest, '0' * 64]:
+    data = io.BytesIO()
+    with zipfile.ZipFile(data,'w') as archive:
+        archive.writestr('system-id.txt',marker+'\n')
+        archive.writestr('system-rootfs.cpio',root)
+    blob = data.getvalue()
+    tag = 'sha256:' + hashlib.sha256(blob).hexdigest()
+    for expected in [tag,'sha256:wrong']:
+        try:
+            result = image_id(blob,expected)
+        except ValueError:
+            assert marker != digest or expected != tag
+        else:
+            assert expected == tag and marker == digest and result == digest
+print('PASS: archive digest and rootfs ID verified, tampered inputs rejected')

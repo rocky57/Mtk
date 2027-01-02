@@ -75,10 +75,11 @@ jobs:
           mkdir -p "$MTK_CI_ROOT/logs"
       - name: Collect verified PD10 state IDs
         if: startsWith(github.ref, 'refs/heads/pd10/state-test/')
-        timeout-minutes: 11
+        timeout-minutes: 22
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          python3 current/payload/nanonet/test-local-vault.py
           python3 tools/test-pd10-state-history.py
           python3 current/payload/emmc/test-state-migration.py
           python3 tools/pd10-state-history.py

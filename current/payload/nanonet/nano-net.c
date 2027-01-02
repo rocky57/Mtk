@@ -172,6 +172,51 @@ static int settings_atomic(const char*dir,const char*name,const char*data){
  int d=open(dir,O_RDONLY|O_DIRECTORY|O_CLOEXEC);if(d<0)return -2;
  int rc=fsync(d);close(d);return rc?-2:0;
 }
+/* The manifest is an index, never an input for paths or credentials.
+ * Regenerate it from local files after the existing validated SD import. */
+static const char *vault_status="Oczekiwanie na odczyt ustawień";
+static int vault_refresh(const char *dir,const char *state){
+ static const char *const files[]={
+  "nano-home.conf","pd10-smb-secret","pd10-smb-photo-secret","pd10-ha-token",
+  "nano-home.spotify-token","pd10-web-pass","pd10-yt-oauth","pd10-wpa.conf",
+  "pd10-touch-cal.conf"
+ };
+ if(!state||strcmp(state,"rw")){
+  vault_status="RAM — ustawienia mogą zniknąć po restarcie";
+  return 0;
+ }
+ vault_status="eMMC — błąd aktualizacji indeksu";
+ char p[PATH_MAX],buf[512]="PD10_VAULT=1\nFILES=",old[512];
+ struct stat st;
+ size_t used=strlen(buf);
+ int first=1;
+ for(size_t i=0;i<sizeof files/sizeof files[0];i++){
+  if(!path(p,sizeof p,dir,files[i]))return -1;
+  if(lstat(p,&st)){if(errno==ENOENT)continue;return -1;}
+  if(!S_ISREG(st.st_mode)||st.st_size<=0)continue;
+  int n=snprintf(buf+used,sizeof buf-used,"%s%s",first?"":" ",files[i]);
+  if(n<0||(size_t)n>=sizeof buf-used-1)return -1;
+  used+=(size_t)n;first=0;
+ }
+ buf[used++]='\n';buf[used]=0;
+ if(!path(p,sizeof p,dir,"pd10-vault.db"))return -1;
+ if(!lstat(p,&st)){
+  if(!S_ISREG(st.st_mode)||st.st_nlink!=1)return -1;
+  if(st.st_size==(off_t)used&&(st.st_mode&0777)==0600){
+   int fd=open(p,O_RDONLY|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC);
+   if(fd<0)return -1;
+   ssize_t got=read(fd,old,sizeof old);close(fd);
+   if(got<0)return -1;
+   if(got==(ssize_t)used&&!memcmp(buf,old,used)){
+    vault_status="eMMC — indeks aktualny";
+    return 0;
+   }
+  }
+ }else if(errno!=ENOENT)return -1;
+ if(settings_atomic(dir,"pd10-vault.db",buf))return -1;
+ vault_status="eMMC — indeks zapisany";
+ return 1;
+}
 static int config_save(void){char text[8192],parent[PATH_MAX];snprintf(text,sizeof text,"cast=%s\nics=%s\nradio=%s\nlat=%s\nlon=%s\nspotify_client=%s\nspotify_redirect=%s\nspotify_device=%s\nspotify_uri=%s\nspotify_query=%s\nsmb_enabled=%d\nsmb_share=%s\nsmb_ota_share=%s\nsmb_user=%s\nsmb_photo_enabled=%d\nsmb_photo_share=%s\nsmb_photo_user=%s\nha_host=%s\nha_port=%d\nhour=%d\nminute=%d\ndays=%d\nvolume=%d\nalarm=%d\nsource=%d\ntrack=%d\ncast_music_volume=%d\nlocal_volume=%d\n",cfg.cast,cfg.ics,cfg.radio,cfg.lat,cfg.lon,cfg.spotify_client,cfg.spotify_redirect,cfg.spotify_device,cfg.spotify_uri,cfg.spotify_query,cfg.smb_enabled,cfg.smb_share,cfg.smb_ota_share,cfg.smb_user,cfg.smb_photo_enabled,cfg.smb_photo_share,cfg.smb_photo_user,cfg.ha_host,cfg.ha_port,cfg.hour,cfg.minute,cfg.days,cfg.volume,cfg.alarm,cfg.source,cfg.track,cfg.cast_music_volume,cfg.local_volume);snprintf(parent,sizeof parent,"%s",settings);char*q=strrchr(parent,'/');if(!q)return -1;*q++=0;int written=settings_atomic(parent,q,text);if(written)return written;char track[16];snprintf(track,sizeof track,"%d\n",cfg.track);(void)atomic(run_dir,"cast-track",track);local_volume_publish();char hah[128];snprintf(hah,sizeof hah,"%.95s:%d\n",cfg.ha_host[0]?cfg.ha_host:"pliki",cfg.ha_port>0?cfg.ha_port:8123);(void)atomic(run_dir,"ha-host.txt",hah);char spm[PATH_MAX];if(cfg.smb_photo_enabled&&cfg.smb_photo_share[0])(void)atomic(run_dir,"smb-photo-active","1\n");else if(path(spm,sizeof spm,run_dir,"smb-photo-active"))(void)unlink(spm);return 0;}
 static int smb_pass_save_to(const char*fpath,const char*pass){
  if(!pass||!*pass){
@@ -842,7 +887,7 @@ static void panel_view(int fd,int code,const char*notice,const struct config*vie
  web_btn(f,"sync","Synchronizuj NTP/Kalendarz","btn");
  web_btn(f,"discover","Szukaj Chromecast","btn btn-outline");
  web_btn(f,"smb_photo_fetch","Pobierz zdjęcie SMB","btn btn-outline");
- web_btn(f,"sd_backup_config","Zapisz bazę na SD","btn btn-success");
+ web_btn(f,"sd_backup_config","Zapisz kopię na SD","btn btn-success");
  fputs("</div></div></div></div>",f);
 
  /* TAB 2: MEDIA, CAST & SPOTIFY */
@@ -862,7 +907,7 @@ static void panel_view(int fd,int code,const char*notice,const struct config*vie
 
  fputs("<div class=card><div class=card-header><h2>Spotify Connect</h2>",f);
  fprintf(f,"<span class='badge %s'>%s</span></div><div class=card-body>",linked?"bg-success":"bg-warning",linked?"Połączono":"Brak tokenu");
- fputs("<p class=small>Steruje sesjami Spotify Connect (wymaga Premium). Nie przesyła Spotify bezpośrednio do PD10. Podaj Client ID, zarejestruj dokładnie Redirect URI w Spotify Developer Dashboard i zapisz callback. Token trafia do pliku 0600 oraz lokalnej bazy na SD.</p>",f);
+ fputs("<p class=small>Steruje sesjami Spotify Connect (wymaga Premium). Nie przesyła Spotify bezpośrednio do PD10. Podaj Client ID, zarejestruj dokładnie Redirect URI w Spotify Developer Dashboard i zapisz callback. Token trafia do pliku 0600 i może trafić do kopii na SD.</p>",f);
  input(f,"Spotify Client ID","spotify_client",view->spotify_client,128);
  input(f,"Loopback redirect URI (puste = domyślny)","spotify_redirect",view->spotify_redirect,191);
  fputs("<p class=small><a rel=noreferrer target=_blank href=\"https://developer.spotify.com/dashboard\">Spotify Developer Dashboard</a> — zarejestruj dokładnie ten Redirect URI (jeśli pojawi się <code>redirect_uri: no Matching Configuration</code>, sprawdź adres):</p>"
@@ -918,7 +963,7 @@ static void panel_view(int fd,int code,const char*notice,const struct config*vie
  web_btn(f,"smb_photo_fetch","Pobierz następne zdjęcie teraz","btn btn-success");
  if(smb_photo_has_secret)web_btn(f,"smb_photo_clear_pass","Usuń hasło zdjęć SMB","btn btn-danger");
  else fputs("<button type=button disabled>Brak hasła zdjęć SMB</button>",f);
- fputs("</div><p class=small>Hasło jest zapisywane osobno w pliku 0600 (/etc/pd10-smb-photo-secret) oraz w lokalnej bazie na karcie SD; nigdy nie wraca do HTML.</p></div></div></div>",f);
+ fputs("</div><p class=small>Hasło jest zapisywane osobno w pliku 0600 (/etc/pd10-smb-photo-secret) i może trafić do kopii na SD; nigdy nie wraca do HTML.</p></div></div></div>",f);
 
  /* TAB 4: HOME ASSISTANT */
  fputs("<div class='tab-pane pane-ha'><div class=card><div class=card-header><h2>Home Assistant (REST API)</h2>",f);
@@ -932,7 +977,7 @@ static void panel_view(int fd,int code,const char*notice,const struct config*vie
  web_btn(f,"ha_refresh","Testuj / Odśwież encje HA","btn btn-success");
  if(ha_has_tok)web_btn(f,"ha_clear_token","Usuń token HA","btn btn-danger");
  else fputs("<button type=button disabled>Brak tokenu HA</button>",f);
- fputs("</div><p class=small>Token HA zapisywany jest w /etc/pd10-ha-token (0600) oraz w lokalnej bazie ustawień na karcie SD.</p></div></div></div>",f);
+ fputs("</div><p class=small>Token HA zapisywany jest w /etc/pd10-ha-token (0600) i może trafić do kopii na SD.</p></div></div></div>",f);
 
  /* TAB 5: ALARM, CALENDAR & WEATHER */
  fputs("<div class='tab-pane pane-alarm'><div class=row>"
@@ -959,9 +1004,9 @@ static void panel_view(int fd,int code,const char*notice,const struct config*vie
 
  /* TAB 6: SYSTEM, SD VAULT DB, SMB LOGS, SECURITY & OTA */
  fputs("<div class='tab-pane pane-sys'><div class=row>"
-       "<div class=card><div class=card-header><h2>Lokalna baza ustawień (Karta SD)</h2><span class='badge bg-primary'>pd10-vault.db</span></div><div class=card-body>"
-       "<p class=small>Wszystkie ustawienia i sekrety (Wi-Fi, SMB logi, SMB zdjęcia, Spotify, Home Assistant, hasło panelu) są bezpiecznie zapisywane w lokalnej bazie na karcie SD (wymaga pliku <code>PD10-LOG.OK</code> i odłączonego USB od PC) i automatycznie przywracane po restarcie.</p>"
-       "<div class=vault-grid>",f);
+       "<div class=card><div class=card-header><h2>Ustawienia lokalne i kopia SD</h2><span class='badge bg-primary'>pd10-vault.db</span></div><div class=card-body>"
+       "<p class=small>Plik /etc/pd10-vault.db zawiera tylko nazwy plików ustawień. Kopia na SD może zawierać hasła i tokeny. Wymaga PD10-LOG.OK i odłączenia USB od komputera.</p>",f);
+ fprintf(f,"<p><b>%s</b></p><div class=vault-grid>",vault_status);
  fprintf(f,"<div class=vault-item><b>Ustawienia główne</b><br><span class='badge bg-success'>nano-home.conf</span></div>");
  fprintf(f,"<div class=vault-item><b>Hasło panelu WWW</b><br><span class='badge %s'>%s</span></div>",web_has_pw?"bg-success":"bg-secondary",web_has_pw?"Zapisane (SHA-256)":"Domyślny PIN");
  fprintf(f,"<div class=vault-item><b>Spotify OAuth</b><br><span class='badge %s'>%s</span></div>",token_present?"bg-success":"bg-secondary",token_present?"Token w bazie":"Brak");
@@ -969,12 +1014,12 @@ static void panel_view(int fd,int code,const char*notice,const struct config*vie
  fprintf(f,"<div class=vault-item><b>SMB Logi</b><br><span class='badge %s'>%s</span></div>",smb_has_secret?"bg-success":"bg-secondary",smb_has_secret?"Hasło zapisane":"Gość / brak");
  fprintf(f,"<div class=vault-item><b>SMB Zdjęcia</b><br><span class='badge %s'>%s</span></div>",smb_photo_has_secret?"bg-success":"bg-secondary",smb_photo_has_secret?"Hasło zapisane":"Gość / brak");
  fputs("</div><pre>",f);show_file(f,run_dir,"sd-config-backup.txt",256);fputs("</pre><div class=btn-row>",f);
- web_btn(f,"sd_backup_config","Zapisz pełną bazę ustawień na SD","btn btn-success");
+ web_btn(f,"sd_backup_config","Zapisz kopię ustawień na SD","btn btn-success");
  fputs("</div></div></div>",f);
 
  fputs("<div class=card><div class=card-header><h2>Hasło logowania panelu WWW</h2>",f);
  fprintf(f,"<span class='badge %s'>%s</span></div><div class=card-body>",web_has_pw?"bg-success":"bg-warning",web_has_pw?"Własne hasło":"Tylko PIN");
- fputs("<p class=small>Ustaw własne stałe hasło logowania (4–64 znaki). Zapisywane jest wyłącznie jako solony skrót SHA-256 (0600 + baza SD). PIN z ekranu tabletu działa dodatkowo jako dostęp awaryjny.</p>"
+ fputs("<p class=small>Ustaw własne stałe hasło logowania (4–64 znaki). Zapisywane jest wyłącznie jako solony skrót SHA-256 (0600, opcjonalna kopia SD). PIN z ekranu tabletu działa dodatkowo jako dostęp awaryjny.</p>"
        "<label>Nowe hasło panelu (puste = bez zmiany)<input type=password name=\"web_pass_new\" maxlength=\"64\" value=\"\" autocomplete=new-password></label><div class=btn-row>",f);
  web_btn(f,"save","Zapisz nowe hasło","btn");
  if(web_has_pw)web_btn(f,"web_clear_pass","Usuń własne hasło (powrót do PIN)","btn btn-danger");
@@ -1011,7 +1056,7 @@ static void panel_view(int fd,int code,const char*notice,const struct config*vie
  fputs("</div><div class=savebar><span class=small style='margin:0'>Zmiany w dowolnej zakładce zapiszesz jednym kliknięciem.</span>"
        "<div class=btn-row style='margin:0'>",f);
  web_btn(f,"save","Zapisz wszystkie ustawienia","btn btn-success");
- web_btn(f,"sd_backup_config","Zapisz + Kopia do bazy SD","btn");
+ web_btn(f,"sd_backup_config","Zapisz i wykonaj kopię na SD","btn");
  fputs("</div></div></form></div></main></html>",f);
  fclose(f);
 }
@@ -3149,7 +3194,13 @@ static int daemon_run(void){
  agenda_refresh();char track[16];snprintf(track,sizeof track,"%d\n",cfg.track);atomic(run_dir,"cast-track",track);screen_info();
  int fd=-1;time_t next_sync=0,next_agenda=0;
  while(!dying){
-  reap();ha_poll_requests(fd);yt_poll_requests(fd);media_hub_poll_requests(run_dir,fd,active_client,test_mode,alarm_active);import_sd();time_t now=mono_time();char ip[16]="";int have=network_address(ip,sizeof ip);
+  reap();ha_poll_requests(fd);yt_poll_requests(fd);media_hub_poll_requests(run_dir,fd,active_client,test_mode,alarm_active);import_sd();time_t now=mono_time();
+  static time_t next_vault;
+  if(!test_mode&&now>=next_vault){
+   next_vault=now+15;
+   (void)vault_refresh("/etc",getenv("PD10_EMMC_STATE"));
+  }
+  char ip[16]="";int have=network_address(ip,sizeof ip);
   if(strcmp(myip,have?ip:"")){if(fd>=0)close(fd);fd=-1;snprintf(myip,sizeof myip,"%s",have?ip:"");screen_info();want_sync=1;cancel_cast();if(music_job.active&&music_job.cast)music_native_cancel("Google Cast stopped: network address changed.\n");if(*myip){smb_last_sig=0;next_smb_upload=0;}else if(cfg.smb_enabled){atomic(run_dir,"smb-log-status.txt","SMB LOGS IDLE: waiting for Wi-Fi\n");}}
   if(*myip&&fd<0){fd=listen_on();if(fd<0)status("Panel bind failed\n");else status("Panel ready / LAN\n");}
   if(fd>=0&&!sync_job&&(want_sync||(!test_mode&&now>=next_sync))){want_sync=0;next_sync=now+(clock_trusted()?900:60);schedule_sync(fd,0);}
