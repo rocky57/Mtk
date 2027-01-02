@@ -850,6 +850,103 @@ ht_replace("prog_prims[k] = pds_state(c, prim_va, prim_rows);",
 ht_replace("uint32_t primary = prog_prims[tri->prog];",
            "uint32_t primary = h->progs[tri->prog].primary;")
 
+ht_tile_rows = """/* Clip the triangle's packed ISP coordinates to each tile row. */
+struct ht_bin_edge {
+   int x, y0, y1;
+   double dx_dy;
+   int x1;
+};
+
+static void
+ht_bin_edges(const struct ht_tri *tri, struct ht_bin_edge edges[3])
+{
+   for (unsigned i = 0; i < 3; i++) {
+      uint32_t first = tri->v[i], last = tri->v[(i + 1) % 3];
+      if ((uint16_t)first > (uint16_t)last) {
+         uint32_t swap = first;
+         first = last;
+         last = swap;
+      }
+      int x0 = (int)(first >> 16) - 0x4000;
+      int x1 = (int)(last >> 16) - 0x4000;
+      int y0 = (int)(uint16_t)first - 0x4000;
+      int y1 = (int)(uint16_t)last - 0x4000;
+      edges[i] = (struct ht_bin_edge){
+         .x = x0, .x1 = x1, .y0 = y0, .y1 = y1,
+         .dx_dy = y1 == y0 ? 0.0 : (double)(x1 - x0) / (y1 - y0),
+      };
+   }
+}
+
+static void
+ht_bin_row(const struct ht_tri *tri, const struct ht_bin_edge edges[3],
+           unsigned y, unsigned *begin, unsigned *end)
+{
+   *begin = tri->tx0;
+   *end = tri->tx1 + 1;
+   if (*begin + 1 == *end || tri->ty0 == tri->ty1)
+      return;
+
+   /* Keep one pixel of margin at the tile boundaries. */
+   const int top = (int)y * HT_TILE_H * 16 - 16;
+   const int bottom = top + HT_TILE_H * 16 + 32;
+   double min_x = INFINITY, max_x = -INFINITY;
+
+   for (unsigned i = 0; i < 3; i++) {
+      const struct ht_bin_edge *edge = &edges[i];
+      int lo = MAX2(edge->y0, top), hi = MIN2(edge->y1, bottom);
+      if (lo > hi)
+         continue;
+      double a = edge->x + (lo - edge->y0) * edge->dx_dy;
+      double b = hi == edge->y1 ? edge->x1 : edge->x + (hi - edge->y0) * edge->dx_dy;
+      min_x = MIN2(min_x, MIN2(a, b));
+      max_x = MAX2(max_x, MAX2(a, b));
+   }
+   if (min_x > max_x) {
+      *begin = *end;
+      return;
+   }
+
+   const unsigned left = MAX2(min_x - 16.0, 0.0) / (HT_TILE_W * 16);
+   const unsigned right = MAX2(max_x + 16.0, 0.0) / (HT_TILE_W * 16);
+   *begin = MAX2(*begin, left);
+   *end = MIN2(*end, right + 1);
+}
+"""
+ht_replace("int\nsgxws_ht_build(", ht_tile_rows + "\nint\nsgxws_ht_build(")
+ht_replace("""      for (unsigned y = tri->ty0; y <= tri->ty1; y++)
+         for (unsigned x = tri->tx0; x <= tri->tx1; x++)
+            cnt[y * nx + x]++, n_entries++;""",
+           """      struct ht_bin_edge edges[3];
+      if (tri->tx0 != tri->tx1 && tri->ty0 != tri->ty1)
+         ht_bin_edges(tri, edges);
+      for (unsigned y = tri->ty0; y <= tri->ty1; y++) {
+         unsigned begin, end;
+         ht_bin_row(tri, edges, y, &begin, &end);
+         for (unsigned x = begin; x < end; x++)
+            cnt[y * nx + x]++, n_entries++;
+      }""")
+ht_replace("""      for (unsigned y = tri->ty0; y <= tri->ty1; y++)
+         for (unsigned x = tri->tx0; x <= tri->tx1; x++) {
+            uint32_t *st = ht_entry(w, at[y * nx + x], cnt[y * nx + x]++);
+
+            st[0] = HT_STREAM_OBJ(&tri->isp);
+            st[1] = tri->obj / 4 + (probe_uv ? tex_isp(false) : tri_isp(h, tri));
+         }""",
+           """      struct ht_bin_edge edges[3];
+      if (tri->tx0 != tri->tx1 && tri->ty0 != tri->ty1)
+         ht_bin_edges(tri, edges);
+      for (unsigned y = tri->ty0; y <= tri->ty1; y++) {
+         unsigned begin, end;
+         ht_bin_row(tri, edges, y, &begin, &end);
+         for (unsigned x = begin; x < end; x++) {
+            uint32_t *st = ht_entry(w, at[y * nx + x], cnt[y * nx + x]++);
+
+            st[0] = HT_STREAM_OBJ(&tri->isp);
+            st[1] = tri->obj / 4 + (probe_uv ? tex_isp(false) : tri_isp(h, tri));
+         }
+      }""")
+
 ht_replace("""   unsigned out = pds_rows(rows);
    uint32_t *p, va = sgxws_pds_pix_alloc(c, (out * 4 + code_words) * 4, &p);""",
            """   unsigned out = pds_rows(rows);
