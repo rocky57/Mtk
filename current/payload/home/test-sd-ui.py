@@ -178,34 +178,44 @@ with tempfile.TemporaryDirectory(prefix='pd10-sd-ui-') as td:
     'test', str(usb_script)],
    capture_output=True, text=True, env=env, check=True)
 
+ # These fixtures contain only a BPB, not a complete filesystem.
+ # A nonexistent override would fall back to the runner's /sbin/fsck.fat.
+ checker = tdp / 'fsck.fat'
+ checker.write_text('#!/bin/sh\n[ "$#" = 2 ] && [ "$1" = -n ] && [ -f "$2" ] || exit 99\nexit "${MOCK_FSCK_RC:-0}"\n')
+ checker.chmod(0o700)
+
  # 1. Syntax check
  subprocess.run(['sh', '-n', str(usb_script)], check=True)
 
  # 2. Clean FAT32 image
  r = run_usb_fn(f'sd_bpb_inspect "{clean_img}"')
  assert r.stdout.strip() == 'FAT32 0 1', r.stdout
- run_usb_fn(f'sd_check_verify_ro "{clean_img}" RO', {'SD_DMESG_FILE': str(dmesg_ok), 'SD_FSCK_BIN': '/nonexistent-fsck'})
+ run_usb_fn(f'sd_check_verify_ro "{clean_img}" RO', {'SD_DMESG_FILE': str(dmesg_ok), 'SD_FSCK_BIN': str(checker)})
  health = (log_dir / 'sd-health.txt').read_text()
  assert 'STATUS=OK\n' in health and 'FS=FAT32\n' in health and 'DIRTY=0\n' in health, health
+ run_usb_fn(f'sd_check_verify_ro "{clean_img}" RO && exit 99 || :',
+            {'SD_DMESG_FILE': str(dmesg_ok), 'SD_FSCK_BIN': str(checker), 'MOCK_FSCK_RC': '1'})
+ health = (log_dir / 'sd-health.txt').read_text()
+ assert 'STATUS=ERROR\n' in health and 'rc=1)' in health, health
 
  # 3. Dirty FAT32 image
  r = run_usb_fn(f'sd_bpb_inspect "{dirty_img}"')
  assert r.stdout.strip() == 'FAT32 1 1', r.stdout
- run_usb_fn(f'sd_check_verify_ro "{dirty_img}" RO || true', {'SD_DMESG_FILE': str(dmesg_ok), 'SD_FSCK_BIN': '/nonexistent-fsck'})
+ run_usb_fn(f'sd_check_verify_ro "{dirty_img}" RO || true', {'SD_DMESG_FILE': str(dmesg_ok), 'SD_FSCK_BIN': str(checker)})
  health = (log_dir / 'sd-health.txt').read_text()
  assert 'STATUS=WARN\n' in health and 'DIRTY=1\n' in health, health
 
  # 4. Corrupt BPB image
  r = run_usb_fn(f'sd_bpb_inspect "{bad_img}"')
  assert r.stdout.strip() == 'NONFAT 0 0', r.stdout
- run_usb_fn(f'sd_check_verify_ro "{bad_img}" FAILED || true', {'SD_DMESG_FILE': str(dmesg_ok), 'SD_FSCK_BIN': '/nonexistent-fsck'})
+ run_usb_fn(f'sd_check_verify_ro "{bad_img}" FAILED || true', {'SD_DMESG_FILE': str(dmesg_ok), 'SD_FSCK_BIN': str(checker)})
  health = (log_dir / 'sd-health.txt').read_text()
  assert 'STATUS=ERROR\n' in health, health
 
  # 5. dmesg error detection
  r = run_usb_fn('sd_dmesg_err_counts', {'SD_DMESG_FILE': str(dmesg_err)})
  assert r.stdout.strip() == '1 1', r.stdout
- run_usb_fn(f'sd_check_verify_ro "{clean_img}" RO || true', {'SD_DMESG_FILE': str(dmesg_err), 'SD_FSCK_BIN': '/nonexistent-fsck'})
+ run_usb_fn(f'sd_check_verify_ro "{clean_img}" RO || true', {'SD_DMESG_FILE': str(dmesg_err), 'SD_FSCK_BIN': str(checker)})
  health = (log_dir / 'sd-health.txt').read_text()
  assert 'STATUS=WARN\n' in health and 'IO_ERR=1\n' in health and 'FAT_ERR=1\n' in health, health
 

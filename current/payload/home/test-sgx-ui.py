@@ -189,6 +189,10 @@ int main(int argc, char **argv) {
  /* 5. BACK returns from screen cleanly. */
  sgx_ui_touch(900, 36);
  assert(!sgx_screen);
+ assert(!m12_request);
+ sgx_ui_open();
+ sgx_ui_touch(650, 37);
+ assert(!sgx_screen && m12_request && !sgx_ui_anim_active);
  return 0;
 }
 '''

@@ -31,6 +31,7 @@ struct sgx_ui_gem_close {
 #define SGX_UI_DRM_GEM_CLOSE _IOW('d', 0x09, struct sgx_ui_gem_close)
 
 static int sgx_screen;
+static int m12_request;
 static int sgx_ui_have_frame;
 static unsigned sgx_ui_preset;
 static unsigned sgx_ui_runs;
@@ -266,6 +267,7 @@ static void sgx_ui_render(void) {
  uint16_t mint = rgb(120, 226, 188), warn = rgb(243, 181, 123);
  bento_sub_bg();
  text(32, 20, "PowerVR SGX531 GPU Live Render", 2, white);
+ wifi_button(578, 18, 252, 48, "TEST M12", 0, 1);
  wifi_button(850, 18, 142, 48, "BACK", 0, 2);
 
  /* 512x256 (2x upscaled 256x128) GPU viewport box */
@@ -313,6 +315,11 @@ static void sgx_ui_render(void) {
 
 static void sgx_ui_touch(int x, int y) {
  if(sgx_full){sgx_full=0;return;}
+ if(hit(x,y,578,18,252,48)){
+  m12_request=1;
+  sgx_screen=sgx_ui_anim_active=0;
+  return;
+ }
  if(hit(x,y,576,310,416,42)){
   FILE *in=fopen("/run/pd10/sgx-wall.rgb565","rb");
   if(in){fclose(in);sgx_full=1;}

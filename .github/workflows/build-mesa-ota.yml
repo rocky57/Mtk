@@ -1,0 +1,88 @@
+name: PD10 Mesa SGX531 GitHub OTA
+on:
+  push:
+    branches: ['pd10/mesa-hot-ota/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate shader generator
+        run: |
+          python3 current/payload/mesa/test-mesa-build-policy.py
+          python3 tools/test-pd10-mesa-perf.py
+          python3 current/payload/home/test-sgx-ui.py
+      - name: Restore ARM compiler cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/mesa-ccache
+          key: pd10-mesa-ota-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('current/payload/Dockerfile.mesa-ota', 'current/payload/mesa/cross-armhf.ini') }}-${{ github.run_id }}
+          restore-keys: pd10-mesa-ota-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('current/payload/Dockerfile.mesa-ota', 'current/payload/mesa/cross-armhf.ini') }}-
+      - name: Build ARM Mesa and Nano Home
+        run: |
+          mkdir -p "$RUNNER_TEMP/mesa-ccache" "$RUNNER_TEMP/mesa-update"
+          docker build -t pd10-mesa-ota -f current/payload/Dockerfile.mesa-ota current/payload
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -e CCACHE_DIR=/ccache -e CCACHE_MAXSIZE=1G -e HOME=/tmp \
+            -v "$RUNNER_TEMP/mesa-ccache:/ccache" -v "$RUNNER_TEMP/mesa-update:/out" \
+            -v "$GITHUB_WORKSPACE:/repo:ro" pd10-mesa-ota \
+            bash /repo/tools/ci-mesa-ota.sh /out "m${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:7}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PD10-Mesa-OTA-${{ github.run_number }}
+          path: ${{ runner.temp }}/mesa-update
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    if: github.repository == 'rocky57/Mtk' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/pd10/mesa-hot-ota/'))
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    # The full eMMC workflow writes to the same rolling release.
+    concurrency:
+      group: mtk-pd10-build-main
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: PD10-Mesa-OTA-${{ github.run_number }}
+          path: ${{ runner.temp }}/mesa-update
+      - name: Publish for the tablet's GitHub OTA menu
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          previous=$RUNNER_TEMP/mesa-previous
+          update=$RUNNER_TEMP/mesa-update
+          release=$RUNNER_TEMP/mesa-release
+          manifest=pd10-ota-manifest.txt
+          args=(pd10-ota-latest --repo "$GITHUB_REPOSITORY")
+          mkdir -p "$previous" "$release"
+          gh release download "${args[@]}" --dir "$previous" \
+            --pattern "$manifest" --pattern nano-home --pattern sgx_dri.so
+          python3 tools/merge-mesa-ota.py "$previous" "$update" "$release/$manifest"
+          upload() {
+            for attempt in 1 2 3; do
+              gh release upload "${args[@]}" --clobber "$@" && return 0
+              sleep 2
+            done
+            return 1
+          }
+          if ! upload "$update/sgx_dri.so" "$update/nano-home" || ! upload "$release/$manifest"; then
+            echo 'Publication failed. Restoring previous files.' >&2
+            upload "$previous/sgx_dri.so" "$previous/nano-home" && upload "$previous/$manifest" || \
+              echo 'Rollback failed. Restore assets from the last successful eMMC workflow.' >&2
+            exit 1
+          fi
+          cat "$release/$manifest" >> "$GITHUB_STEP_SUMMARY"

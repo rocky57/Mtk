@@ -239,6 +239,8 @@ edit(d + 'sgx_program.c', '   p->sa_base = SGXWS_HT_SA_BASE;\n',
      '   p->pd10_const_inline = out->pd10_const_inline;\n')
 edit(w + 'sgxws.h', 'int sgxws_ht_tri_prog(',
      '''/* Upload this draw's constants as LIMM instructions in its fragment program. */
+uint64_t pd10_perf_clock(void);
+void pd10_perf_geometry(struct sgxws_ctx *c, uint64_t start);
 uint32_t sgxws_ht_upload_fs_inline(struct sgxws_ctx *c, const uint64_t *code, unsigned n,
                                  unsigned color_pa, const struct sgxws_blend *blend,
                                  int plane_pa, struct sgxws_ht_prog *p,
@@ -258,8 +260,11 @@ edit(d + 'sgx_draw530.c', '   if (sgx_draw_begin_frame(ctx)) {\n',
             goto unmap_draw_buffers;
       }
 ''')
+edit(d + 'sgx_draw530.c', '      draw_vbo(draw, info, drawid_offset, NULL, draws, num_draws, 0);',
+     '      uint64_t pd10_start = pd10_perf_clock();\n'
+     '      draw_vbo(draw, info, drawid_offset, NULL, draws, num_draws, 0);')
 edit(d + 'sgx_draw530.c', '      draw_flush(draw);\n      sgxws_ht_const_mem',
-     '      draw_flush(draw);\n'
+     '      draw_flush(draw);\n      pd10_perf_geometry(ctx->hw, pd10_start);\n'
      '      if (st->prog && st->prog_hw.pd10_const_inline)\n'
      '         sgxws_code_free(ctx->hw, st->prog_hw.code);\n'
      '      sgxws_ht_const_mem')
@@ -913,6 +918,27 @@ ht_bin_row(const struct ht_tri *tri, const struct ht_bin_edge edges[3],
    *end = MIN2(*end, right + 1);
 }
 """
+ht_replace("#include <limits.h>", "#include <limits.h>\n#include <time.h>")
+ht_tile_rows += """
+uint64_t
+pd10_perf_clock(void)
+{
+   struct timespec ts;
+   if (!getenv("PD10_M12_FRAME") || clock_gettime(CLOCK_MONOTONIC, &ts))
+      return 0;
+   return (uint64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+}
+
+void
+pd10_perf_geometry(struct sgxws_ctx *c, uint64_t start)
+{
+   if (start) {
+      uint64_t end = pd10_perf_clock();
+      if (end >= start)
+         c->pd10_geom_us += end - start;
+   }
+}
+"""
 ht_replace("int\nsgxws_ht_build(", ht_tile_rows + "\nint\nsgxws_ht_build(")
 ht_replace("""      for (unsigned y = tri->ty0; y <= tri->ty1; y++)
          for (unsigned x = tri->tx0; x <= tri->tx1; x++)
@@ -979,13 +1005,22 @@ pds_full:
    free(at);
    return -ENOSPC;
 }""")
+ht_replace("   uint32_t *cnt = calloc(tiles, sizeof(*cnt)), *at = calloc(tiles, sizeof(*at));",
+           """   uint64_t bin_start = pd10_perf_clock();
+   uint32_t *cnt = calloc(tiles, sizeof(*cnt)), *at = calloc(tiles, sizeof(*at));""")
+ht_replace("      cnt[i] = 1;\n   }", "      cnt[i] = 1;\n   }\n   bin_start = pd10_perf_clock();")
+ht_replace("   /* a region header per tile,", """   if (bin_start)
+      j->pd10_metrics.bin_us += pd10_perf_clock() - bin_start;
+   /* a region header per tile,""")
 ht_replace("   uint32_t end = ALIGN_POT(HT_HEADERS + tiles * 12, HT_PAGE);",
-           """   unsigned max_tile = 0;
+           """   uint64_t bin_us = bin_start ? pd10_perf_clock() - bin_start : 0;
+   unsigned max_tile = 0;
    for (unsigned i = 1; i < tiles; i++) {
       if (cnt[i] > cnt[max_tile])
          max_tile = i;
    }
    j->pd10_metrics = (struct sgxws_pd10_ht_metrics){
+      .bin_us = bin_us,
       .triangles = h->n_tris,
       .tiles = tiles,
       .tile_entries = n_entries + tiles, /* includes each tile's clear */
@@ -1017,6 +1052,7 @@ if s.count(anchor) != 1:
     sys.exit("[pd10-mesa-build] ERROR: expected host-tiled job in sgx_frame.h")
 s = s.replace(anchor, """      bool pd10_sa9_probe, pd10_primary_const;
       struct sgxws_pd10_ht_metrics {
+         uint64_t bin_us;
          uint32_t triangles, tiles, tile_entries, max_tile_entries, tile_x, tile_y;
          uint32_t programs, textures, sa_words, pb_used;
          uint32_t pds_programs, max_pds_rows, max_pds_code_words;
@@ -1028,6 +1064,7 @@ s = s.replace(anchor, """      bool pd10_sa9_probe, pd10_primary_const;
       uint32_t pds_base, pds_bo, pds_used, pds_limit, use_base, pixev, pixev_rows;
       uint32_t irq, bif_stat, bif_fault;
    } pd10_last_ui_submit;
+   uint64_t pd10_geom_us;
    bool pd10_ui_timeout_logged;""")
 p.write_text(s)
 PY

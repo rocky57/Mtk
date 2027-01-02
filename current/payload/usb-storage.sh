@@ -337,7 +337,7 @@ klog_saved_signature=''
 klog_next_attempt=0
 klog_copy_count=0
 klog_large_files='pstore-previous.txt kernel-boot.log'
-klog_diag_files='sgx-stage6.txt sgx-kms.txt vcodec-probe.txt mfv-vdec.txt hang-watch.txt hang-trace.txt wdt-status.txt build-tag.txt runtime-revision.txt boot-timing.txt stages.txt module-load.txt unified.txt unified-load.txt unified-worker.txt driver-status.txt usb-storage.txt usb-storage-worker.txt sd-stage.txt sd-timing.txt sd-health.txt sd-check-status.txt radio-result.txt radio-worker.txt radio-failure.txt radio-load.txt wmt-uart.txt wlan-status.txt wlan-worker.txt wlan-events.txt wlan-supplicant.txt wlan-first-failure.txt smb-log-status.txt home.txt emmc-state.txt rtc.txt rtc-raw.txt sgx-probe.txt'
+klog_diag_files='sgx-stage6.txt sgx-kms.txt vcodec-probe.txt mfv-vdec.txt hang-watch.txt hang-trace.txt wdt-status.txt build-tag.txt runtime-revision.txt boot-timing.txt stages.txt module-load.txt unified.txt unified-load.txt unified-worker.txt driver-status.txt usb-storage.txt usb-storage-worker.txt sd-stage.txt sd-timing.txt sd-health.txt sd-check-status.txt radio-result.txt radio-worker.txt radio-failure.txt radio-load.txt wmt-uart.txt wlan-status.txt wlan-worker.txt wlan-events.txt wlan-supplicant.txt wlan-first-failure.txt smb-log-status.txt home.txt sgx-performance.txt emmc-state.txt rtc.txt rtc-raw.txt sgx-probe.txt'
 klog_export_status() {
  [ "$($BB cat "$LOG/sd-kernel-export.txt" 2>/dev/null)" = "SD KERNEL LOG V1 $*" ] && return 0
  printf 'SD KERNEL LOG V1 %s\n' "$*" > "$LOG/sd-kernel-export.tmp" && $BB mv -f "$LOG/sd-kernel-export.tmp" "$LOG/sd-kernel-export.txt"

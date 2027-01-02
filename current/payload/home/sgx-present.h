@@ -18,7 +18,25 @@ enum sgx_ui_perf_mode {
  SGX_UI_PERF_BUDDY,
 };
 
+/* Count actual GLES calls only during an explicitly requested run. */
+static void (*m12_draw_fn)(unsigned,int,int);
+static void (*m12_program_fn)(mesa_gl_uint_t);
+static unsigned m12_draws,m12_switches,m12_program;
+static void m12_draw(unsigned mode,int first,int count)
+{
+ m12_draws++;
+ m12_draw_fn(mode,first,count);
+}
+static void m12_use(mesa_gl_uint_t program)
+{
+ if(program!=m12_program){m12_program=program;m12_switches++;}
+ m12_program_fn(program);
+}
+
 struct sgx_view {
+ unsigned perf_id,perf_scene,perf_draws,perf_switches;
+ uint64_t perf_queue_us,perf_to_queue_us;
+ char perf_stats[512];
  uint16_t image[W*H];
  uint16_t prev_image[W*H];
  uint16_t img_music[256*256];
@@ -471,8 +489,27 @@ static void sgx_compositor(int link)
    int tracking=setenv("PD10_UI_FRAME_RESULT","pending",1);
    sgx_shared->gpu_submit_error=tracking==0?0:errno;
    mesa_gl_retire_previous();
+   unsigned id=sgx_shared->gpu_ui_mode?sgx_shared->perf_id:0;
+   if(id){
+    char label[32];
+    snprintf(label,sizeof label,"%u",id);
+    unsetenv("PD10_M12_STATS");
+    if(setenv("PD10_M12_FRAME",label,1))tracking=-1;
+    m12_draws=m12_switches=m12_program=0;
+    m12_draw_fn=g_mesa_gl.glDrawArrays;
+    m12_program_fn=g_mesa_gl.glUseProgram;
+    g_mesa_gl.glDrawArrays=m12_draw;
+    g_mesa_gl.glUseProgram=m12_use;
+   }
    mesa_gl_begin_frame(0xff0a1122U);
-   if(sgx_shared->gpu_ui_mode){
+   if(id&&sgx_shared->perf_scene<3){
+    if(sgx_shared->perf_scene==1)mesa_gl_draw_rect(W/4,H/4,W/2,H/2,0xff38c6aeU);
+    if(sgx_shared->perf_scene==2){
+     mesa_gl_uint_t tex=mesa_gl_ramp_texture(0xff38c6aeU,0xff6040bcU);
+     if(tex)mesa_gl_textured_quad(tex,W/4,H/4,W/2,H/2,0xffffffffU);
+     else fprintf(stderr,"[m12-error] frame=%u texture=0\n",id);
+    }
+   } else if(sgx_shared->gpu_ui_mode){
     /* 100% pure GPU UI path: sync only changed image slots, then execute Display List on SGX531. */
     for(int s=0;s<GPU_IMG_SLOTS;s++){
      if(sgx_shared->imgs[s].gen){
@@ -528,6 +565,16 @@ static void sgx_compositor(int link)
     sgx_shared->fd_us=mesa_trace.fd;
     sgx_shared->ui_draw_us=finish_start-f_t0;
     sgx_shared->ui_finish_swap_us=sgx_mono_us()-finish_start;
+   }
+   if(id){
+    g_mesa_gl.glDrawArrays=m12_draw_fn;
+    g_mesa_gl.glUseProgram=m12_program_fn;
+    unsetenv("PD10_M12_FRAME");
+    sgx_shared->perf_draws=m12_draws;
+    sgx_shared->perf_switches=m12_switches;
+    const char *stats=getenv("PD10_M12_STATS");
+    snprintf(sgx_shared->perf_stats,sizeof sgx_shared->perf_stats,"%s",stats?stats:"");
+    unsetenv("PD10_M12_STATS");
    }
    unsetenv("PD10_UI_FRAME_RESULT");
    if(out_dmabuf_fd>=0&&(fmt==MESA_GBM_FORMAT_RGB565||fmt==MESA_GBM_FORMAT_XRGB8888||fmt==MESA_GBM_FORMAT_ARGB8888)){
@@ -652,7 +699,11 @@ static int sgx_tick_pipe(void)
    int queued=kms_present_dmabuf(dmabuf_fd,W,H,sgx_shared->dmabuf_pitch,sgx_shared->dmabuf_fmt);
    if(queued&&queue_start){
     static uint64_t next_log_us[SGX_UI_PERF_BUDDY+1];
-    if(queue_start>=next_log_us[mode]){
+    if(sgx_shared->perf_id){
+     uint64_t done=sgx_mono_us();
+     sgx_shared->perf_queue_us=done-queue_start;
+     sgx_shared->perf_to_queue_us=done-sgx_shared->ui_frame_start_us;
+    } else if(queue_start>=next_log_us[mode]){
      uint64_t done=sgx_mono_us();
      next_log_us[mode]=done+600000ULL;
      fprintf(stderr,"[sgx-motion] %s commands=%u prepare_us=%llu draw_us=%llu"
@@ -725,7 +776,8 @@ static int sgx_submit_view(time_t now,int animate)
 #ifdef PD10_KMS_PRESENT_H
  if(sgx_shared->gpu_ui_mode){
 #if defined(__linux__) && !defined(NANO_HOST_TEST)
-  if(!sgx_shared->dl_cur.count || sgx_shared->dl_cur.dropped ||
+  int direct_probe=sgx_shared->perf_id&&sgx_shared->perf_scene<3&&!sgx_shared->slide_active;
+  if((!direct_probe&&!sgx_shared->dl_cur.count) || sgx_shared->dl_cur.dropped ||
      (sgx_shared->slide_active && sgx_shared->dl_prev.dropped)){
    kms_fail("DISPLAY_LIST",EOVERFLOW,0);
    return 0;

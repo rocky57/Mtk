@@ -472,7 +472,26 @@ static int pd10_kick(struct sgxws_ctx *c, uint32_t seq) {
   req.use0_va = c->dev->heap_base[SGX_HEAP_PIXSHADER];
   req.use10_va = j->pixel_event;
   req.timeout_ms = 500;
+  uint64_t start = pd10_perf_clock();
   int rc = pd10_xioctl(kd->fd, DRM_IOCTL_PD10_SGX_SUBMIT_JOB, &req);
+  if (start) {
+   uint64_t end = pd10_perf_clock();
+   const struct sgxws_pd10_ht_metrics *m = &j->pd10_metrics;
+   /* The compositor resets this bounded submit list before each frame. */
+   char stats[512];
+   const char *prev = getenv("PD10_M12_STATS");
+   int n = snprintf(stats, sizeof stats, "%s %llu,%llu,%llu,%u,%u,%u,%u,%u,%d,%u,%x,%x",
+                    prev ? prev : "", (unsigned long long)c->pd10_geom_us,
+                    (unsigned long long)m->bin_us, (unsigned long long)(end-start), req.elapsed_us,
+                    m->triangles, m->tiles, m->tile_entries, m->programs, rc,
+                    req.r3d_irq_hits, req.bif_int_stat, req.bif_fault);
+   if (n < 0 || (size_t)n >= sizeof stats || setenv("PD10_M12_STATS", stats, 1))
+    (void)setenv("PD10_M12_STATS", " overflow", 1);
+   if (rc || !req.r3d_irq_hits || req.bif_fault)
+    fprintf(stderr, "[m12-error] frame=%s seq=%u rc=%d irq=%u bif=%08x fault=%08x\n",
+            getenv("PD10_M12_FRAME"), seq, rc, req.r3d_irq_hits, req.bif_int_stat, req.bif_fault);
+  }
+  c->pd10_geom_us = 0;
   pd10_ui_submit_result(rc);
   pd10_trace_ui_submit(c, seq, &req, rc);
   const char *uniform_probe = getenv("PD10_UNIFORM_PROBE");

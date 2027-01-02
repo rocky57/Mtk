@@ -582,6 +582,7 @@ static void __attribute__((unused)) battery_badge(int night){
 static int ui_daylight,sgx_wall_visible;
 #include "kms-present.h"
 #include "sgx-present.h"
+#include "mesa-perf.h"
 #include "sgx-desktop.h"
 /* Preserve the centre strip containing the label. Side panels and the
  * equalizer are ordered ISP draws. At x=624..648 at most two bars
@@ -831,6 +832,12 @@ int main(int argc,char **argv){
   if(sgx_link<0)dirty|=sgx_desktop_tick(now);
   int night_visible=photo_night(now);
   int action=touch_action(),photo_settings_action=0;if(hw_blanked)action=0;
+  if(action&&m12.active&&!hw_alarm()&&strncmp(net_alarm,"ALARM RINGING",13)){
+   m12_stop("TOUCH");
+   bento_on_screen=0;
+   action=0;
+   dirty=1;
+  }
   /* Track the latest finger position while the compositor is busy. */
   if(!action&&bento_home_interactive&&touch_state.drag_active&&touch_state.drag_moved&&!(photo_mode&&have_photo&&!night_visible)){
    int dy0=touch_state.drag_y0,dx0=touch_state.drag_x0,dy1=touch_state.drag_y1,dx1=touch_state.drag_x1;
@@ -887,6 +894,7 @@ int main(int argc,char **argv){
      else bento_touch_home(last_x,last_y,night_visible,now);
     }
    }
+   if(m12_request)settings_return=0;
    if(settings_return&&!(cal_screen||clock_screen||calendar_screen||settings_screen||sd_screen||alarm_settings_screen||smb_log_screen||ota_screen||sgx_screen||bt_screen||audio_settings_screen||photo_settings_screen||wifi_screen||music_screen)){settings_screen=1;settings_return=0;}
    touch_wake_policy(photo_settings_action,mono.tv_sec);dirty=1;
   }
@@ -906,6 +914,21 @@ int main(int argc,char **argv){
   int pure_gpu=sgx_live_gpu_ui()&&kms_active;
   int buddy_visible=bento_home_interactive&&!topbar_open&&!topbar_anim_h&&!topbar_drag_y&&
                     !(photo_mode&&have_photo&&!night_visible);
+  if(m12_request){
+   m12_request=0;
+   if(pure_gpu&&!mp_active&&!hw_alarm()&&!hw_blanked&&!desktop_slide_active&&desktop_page==0&&
+      !photo_night(now)&&!(photo_mode&&have_photo)){
+    topbar_drag_y=topbar_anim_h=topbar_open=0;
+    m12_begin(now);
+    action=0;
+   } else fprintf(stderr,"[m12] unavailable: need daytime GPU home without photo/video\n");
+  } else if(m12.active){
+   if(action||!pure_gpu||!buddy_visible||desktop_slide_active||mp_active||hw_alarm()||hw_blanked)
+    m12_stop("CANCEL");
+   else if(!sgx_busy&&!kms_flip_pending)m12_confirm(kms_confirmed,sgx_mono_us());
+   if(!m12.active)bento_on_screen=0;
+   dirty=1;
+  }
   int bento_anim_tick=bento_buddy_tick(hw_msec(mono),buddy_visible);
   if(pure_gpu && !hw_blanked && !sgx_busy && !kms_flip_pending &&
      kms_confirmed<KMS_TEST_FRAMES)dirty=1;
@@ -917,12 +940,34 @@ int main(int argc,char **argv){
     int shade_moving=topbar_drag_y>0||topbar_anim_h!=(topbar_open?BENTO_TOP_SHADE_H:0);
     sgx_shared->ui_perf_mode=shade_moving?SGX_UI_PERF_SHADE:
                              buddy_visible?SGX_UI_PERF_BUDDY:SGX_UI_PERF_NONE;
+    sgx_shared->perf_id=0;
+    if(m12.active){
+     sgx_shared->perf_id=++m12.frame;
+     sgx_shared->perf_scene=m12.scene;
+     sgx_shared->ui_perf_mode=m12.scene==5?SGX_UI_PERF_SHADE:SGX_UI_PERF_BUDDY;
+    }
     sgx_shared->ui_frame_start_us=sgx_shared->ui_perf_mode?sgx_mono_us():0;
-    if(have_photo)sgx_publish_image(GPU_IMG_PHOTO,W,H,photo,photo_gen?photo_gen:1U);
+    if(have_photo&&(!m12.active||m12.scene>=3))sgx_publish_image(GPU_IMG_PHOTO,W,H,photo,photo_gen?photo_gen:1U);
     int keep_slide_dl=(desktop_slide_active&&desktop_slide_have_frames&&sgx_shared->slide_gen==desktop_slide_gen);
     if(!keep_slide_dl){
      g_gpu_dl_enabled=1;gpu_dl_begin(&sgx_shared->dl_cur);
-     sgx_new_scene();render(now,0);hw_keys_render();render_alarm();
+     if(m12.active&&m12.scene<3){
+      /* The compositor draws these probes directly, without a display list. */
+      sgx_new_scene();
+     }else if(m12.active){
+      unsigned phase=bento_cube_phase;
+      int drag=topbar_drag_y, height=topbar_anim_h;
+      bento_cube_phase=m12.scene==4?m12.index:0;
+      if(m12.scene==5)
+       topbar_drag_y=topbar_anim_h=1+(BENTO_TOP_SHADE_H-2)*m12.index/(M12_PERIOD-1);
+      bento_on_screen=0;
+      sgx_new_scene();render(m12.frozen,0);
+      bento_cube_phase=phase;
+      topbar_drag_y=drag;topbar_anim_h=height;
+      bento_on_screen=0;
+     }else{
+      sgx_new_scene();render(now,0);hw_keys_render();render_alarm();
+     }
      gpu_dl_end();g_gpu_dl_enabled=0;
     }
     photo_display_state("/run/pd10/photo-display.txt",now);
@@ -933,7 +978,15 @@ int main(int argc,char **argv){
     sgx_shared->slide_gen=desktop_slide_gen;
     if(sgx_shared->ui_frame_start_us)
      sgx_shared->ui_prepare_us=sgx_mono_us()-sgx_shared->ui_frame_start_us;
-    if(!sgx_submit_view(now,0)){dirty=1;}
+    if(!sgx_submit_view(now,0)){
+     if(m12.active)m12_stop("SUBMIT_ERROR");
+     dirty=1;
+    }else if(m12.active){
+     m12.pending=1;
+     m12.start=sgx_shared->ui_frame_start_us;
+     if(!m12.index)m12.last=m12.start;
+     m12.expect=kms_confirmed+1;
+    }
     if(!ready){int r=open("/run/pd10/home-ready",O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(r>=0){close(r);ready=1;}}
    } else {
     last=now/60;dirty=0;if(!kms_active&&kms_try_init(W,H))bento_on_screen=0;uint16_t *kms_dst=kms_prepare_backbuffer(W,H,0);pixels=kms_dst?kms_dst:pixels_ram;sgx_new_scene();render(now,0);hw_keys_render();render_alarm();photo_display_state("/run/pd10/photo-display.txt",now);if(sgx_shared&&!sgx_busy){sgx_shared->gpu_ui_mode=0;if(desktop_slide_active&&sgx_shared->slide_gen!=desktop_slide_gen){memcpy(sgx_shared->prev_image,desktop_prev_frame,sizeof sgx_shared->prev_image);memcpy(sgx_shared->image,desktop_next_frame,sizeof sgx_shared->image);sgx_shared->offset=0;sgx_shared->bytes=SGX_VISIBLE;sgx_shared->slide_gen=desktop_slide_gen;}sgx_shared->slide_active=desktop_slide_active;sgx_shared->slide_x=desktop_slide_x;sgx_shared->slide_dir=desktop_slide_dir;}int sgx_ok=sgx_submit_view(now,0);int direct_gpu=(sgx_ok&&sgx_shared&&sgx_shared->direct_kms);if(!direct_gpu&&(!sgx_ok||(sgx_shared&&sgx_shared->mesa_active))){if(!sgx_ok&&sgx_count){bento_on_screen=0;sgx_new_scene();render(now,0);hw_keys_render();render_alarm();}int y0=ui_dirty_y0<0?0:ui_dirty_y0,y1=ui_dirty_y1>H?H:ui_dirty_y1,x0=ui_dirty_x0<0?0:ui_dirty_x0,x1=ui_dirty_x1>W?W:ui_dirty_x1;if(kms_dst){if(!kms_flip_direct(x0,y0,x1,y1)){bento_on_screen=0;dirty=1;}}else if(x1>x0){size_t rb=(size_t)(x1-x0)*2U;for(int y=y0;y<y1;y++)memcpy((char*)fb+(size_t)y*f.line_length+(size_t)x0*2U,pixels+y*W+x0,rb);}}pixels=pixels_ram;if(!ready){int r=open("/run/pd10/home-ready",O_WRONLY|O_CREAT|O_CLOEXEC,0600);if(r>=0){close(r);ready=1;}}
